@@ -927,6 +927,11 @@ BEGIN
                 jsonb_build_object('new_level', v_new_level, 'new_title', v_new_title));
     END IF;
 
+    BEGIN
+        PERFORM add_season_xp(p_employee_id, p_xp::BIGINT, p_coins);
+    EXCEPTION WHEN undefined_function THEN NULL;
+    END;
+
     RETURN jsonb_build_object(
         'success', true, 'xp_added', p_xp, 'coins_added', p_coins,
         'total_xp', v_new_xp, 'new_level', v_new_level,

@@ -845,6 +845,34 @@ def get_power_hour_multiplier():
     return 1.0
 
 
+SKILL_EFFECT_FOR_ACTION = {
+    'call_made':     'call_xp_mult',
+    'deal_closed':   'deal_xp_mult',
+    'whatsapp_sent': 'message_xp_mult',
+}
+
+
+def get_skill_xp_multiplier(employee_id, action):
+    """XP multiplier from unlocked skills for an action (1.0 if none)."""
+    effect_key = SKILL_EFFECT_FOR_ACTION.get(action)
+    if not effect_key or not employee_id:
+        return 1.0
+    try:
+        rows = supabase.table('employee_skills').select(
+            'skill_nodes(effect)'
+        ).eq('employee_id', employee_id).execute()
+        best = 1.0
+        for r in (rows.data or []):
+            node = r.get('skill_nodes') or {}
+            eff = (node.get('effect') if isinstance(node, dict) else None) or {}
+            val = eff.get(effect_key)
+            if val:
+                best = max(best, float(val))
+        return best
+    except Exception:
+        return 1.0
+
+
 # ==================== LEADS ENDPOINTS ====================
 
 @app.route('/api/leads', methods=['GET'])
@@ -1382,7 +1410,8 @@ def log_call():
     if outcome == 'answered' and duration > 60:
         xp_config['xp'] *= 2  # مكالمة طويلة = ضعف الـ XP
     ph_mult = get_power_hour_multiplier()
-    xp_config['xp'] = int(xp_config['xp'] * ph_mult)
+    skill_mult = get_skill_xp_multiplier(request.user_id, 'call_made')
+    xp_config['xp'] = int(xp_config['xp'] * ph_mult * skill_mult)
     xp_config['coins'] = int(xp_config['coins'] * ph_mult)
 
     try:
@@ -1449,7 +1478,8 @@ def close_deal():
     elif deal_value > 100000:
         bonus_multiplier = 1.5
 
-    final_xp = int(xp_config['xp'] * bonus_multiplier * ph_mult)
+    skill_mult = get_skill_xp_multiplier(request.user_id, 'deal_closed')
+    final_xp = int(xp_config['xp'] * bonus_multiplier * ph_mult * skill_mult)
     final_coins = int(xp_config['coins'] * bonus_multiplier * ph_mult)
 
     try:

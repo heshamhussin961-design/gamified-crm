@@ -512,6 +512,18 @@ tailwind.config = {
     <!-- TRADES -->
     <div data-view="trades" class="view hidden">
       <h2 class="font-bold mb-3 text-crm-primary font-heading text-lg" data-i18n="trades">المقايضات</h2>
+
+      <!-- إنشاء عرض مقايضة -->
+      <div class="card rounded-xl p-3 mb-4">
+        <div class="text-sm font-semibold text-slate-200 mb-2" data-i18n="trade_create">اعمل عرض مقايضة</div>
+        <div class="space-y-2">
+          <input id="trade-to" class="input w-full" placeholder="ID الموظف المستهدف" />
+          <input id="trade-purchase" class="input w-full" placeholder="ID العنصر المملوك (purchase_id)" />
+          <input id="trade-coins" type="number" min="0" class="input w-full" placeholder="العملات المطلوبة" />
+          <button onclick="createTrade()" class="btn btn-primary btn-sm w-full">🔁 إرسال العرض</button>
+        </div>
+      </div>
+
       <h3 class="text-sm font-bold text-slate-300 mb-2" data-i18n="trade_incoming">العروض الواردة</h3>
       <div id="trades-incoming" class="space-y-2 mb-4"></div>
       <h3 class="text-sm font-bold text-slate-300 mb-2" data-i18n="trade_outgoing">العروض الصادرة</h3>
@@ -1678,6 +1690,20 @@ async function respondTrade(id, action) {
     const res = await api('/api/trades/' + id + '/respond', { method: 'POST', body: { action } });
     if (res.error) return toast(res.error, 'error');
     toast('تم تحديث العرض', 'ok');
+    loadTrades();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function createTrade() {
+  const to = (document.getElementById('trade-to') || {}).value;
+  const purchase = (document.getElementById('trade-purchase') || {}).value;
+  const coins = parseInt((document.getElementById('trade-coins') || {}).value || '0', 10);
+  if (!to || !purchase) return toast('املأ ID الموظف والعنصر', 'error');
+  try {
+    const res = await api('/api/trades/create', { method: 'POST', body: { to_employee: to, purchase_id: purchase, request_coins: coins } });
+    if (res.error) return toast(res.error, 'error');
+    toast('🔁 اتبعت العرض!', 'xp');
+    ['trade-to', 'trade-purchase', 'trade-coins'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
     loadTrades();
   } catch (err) { toast(err.message, 'error'); }
 }
