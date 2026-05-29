@@ -245,18 +245,19 @@ def generate_sql(leads, projects):
 
 # ==================== Supabase Uploader ====================
 
-def upload_to_supabase(leads, projects, supabase_url, supabase_key, ad_tags=None):
-    """رفع الداتا مباشرة على Supabase"""
-    try:
-        from supabase import create_client
-    except ImportError:
-        print("❌ pip install supabase")
-        sys.exit(1)
+def insert_with_client(client, leads, projects, ad_tags=None, quiet=False):
+    """رفع المشاريع والليدز باستخدام عميل Supabase موجود.
 
-    client = create_client(supabase_url, supabase_key)
+    منفصل عن upload_to_supabase عشان السيرفر (app.py) يقدر يعيد استخدامه
+    بنفس عميل الـ service key بدل ما يعمل عميل جديد.
+    Returns a dict: {inserted, projects, batches, errors}.
+    """
+    def _log(msg):
+        if not quiet:
+            print(msg)
 
     # 1. أدخل المشاريع
-    print("📁 إدخال المشاريع...")
+    _log("📁 إدخال المشاريع...")
     project_ids = {}
     for proj_name in projects:
         slug = re.sub(r'[^a-z0-9]+', '_', proj_name.lower()).strip('_')
@@ -268,12 +269,14 @@ def upload_to_supabase(leads, projects, supabase_url, supabase_key, ad_tags=None
 
         if result.data:
             project_ids[proj_name] = result.data[0]['id']
-            print(f"  ✅ {proj_name}")
+            _log(f"  ✅ {proj_name}")
 
     # 2. أدخل الليدز
-    print(f"\n📱 إدخال {len(leads)} ليد...")
+    _log(f"\n📱 إدخال {len(leads)} ليد...")
     batch_size = 50
     inserted = 0
+    batches = 0
+    errors = []
 
     for i in range(0, len(leads), batch_size):
         batch = leads[i:i + batch_size]
@@ -305,11 +308,31 @@ def upload_to_supabase(leads, projects, supabase_url, supabase_key, ad_tags=None
         try:
             result = client.table('leads').insert(records).execute()
             inserted += len(result.data) if result.data else 0
-            print(f"  📦 Batch {i // batch_size + 1}: {len(records)} leads")
+            batches += 1
+            _log(f"  📦 Batch {i // batch_size + 1}: {len(records)} leads")
         except Exception as e:
-            print(f"  ❌ Batch error: {e}")
+            errors.append(str(e))
+            _log(f"  ❌ Batch error: {e}")
 
-    return inserted
+    return {
+        'inserted': inserted,
+        'projects': len(project_ids),
+        'batches': batches,
+        'errors': errors,
+    }
+
+
+def upload_to_supabase(leads, projects, supabase_url, supabase_key, ad_tags=None):
+    """رفع الداتا مباشرة على Supabase (CLI entry — بيعمل عميل جديد)."""
+    try:
+        from supabase import create_client
+    except ImportError:
+        print("❌ pip install supabase")
+        sys.exit(1)
+
+    client = create_client(supabase_url, supabase_key)
+    result = insert_with_client(client, leads, projects, ad_tags)
+    return result['inserted']
 
 
 # ==================== Main ====================

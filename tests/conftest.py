@@ -25,7 +25,7 @@ class _Chain:
     def insert(self, data):      self._data = data; self._op = 'insert'; return self
     def update(self, data):      self._data = data; self._op = 'update'; return self
     def delete(self):            self._op = 'delete'; return self
-    def upsert(self, data):      self._data = data; self._op = 'upsert'; return self
+    def upsert(self, data, **_k): self._data = data; self._op = 'upsert'; return self
 
     def eq(self, field, val):     self._filters[field] = val; return self
     def neq(self, *_, **__):      return self

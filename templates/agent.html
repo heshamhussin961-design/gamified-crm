@@ -491,6 +491,33 @@ tailwind.config = {
       <div id="store-list" class="grid grid-cols-2 gap-2"></div>
     </div>
 
+    <!-- SKILLS TREE -->
+    <div data-view="skills" class="view hidden">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="font-bold text-crm-primary font-heading text-lg" data-i18n="skills">شجرة المهارات</h2>
+        <div class="text-xs text-slate-400">🪙 <span id="skills-coins">0</span> · ⚡ <span id="skills-xp">0</span> XP</div>
+      </div>
+      <div id="skills-list" class="space-y-4"></div>
+    </div>
+
+    <!-- SEASONS -->
+    <div data-view="seasons" class="view hidden">
+      <h2 class="font-bold mb-3 text-crm-primary font-heading text-lg" data-i18n="seasons">المواسم</h2>
+      <div id="season-banner" class="card-v2 mb-3" style="padding:var(--space-4)"></div>
+      <div id="season-myscore" class="text-xs text-slate-400 mb-3"></div>
+      <h3 class="text-sm font-bold text-slate-300 mb-2" data-i18n="season_leaderboard">ترتيب الموسم</h3>
+      <div id="season-board" class="space-y-2"></div>
+    </div>
+
+    <!-- TRADES -->
+    <div data-view="trades" class="view hidden">
+      <h2 class="font-bold mb-3 text-crm-primary font-heading text-lg" data-i18n="trades">المقايضات</h2>
+      <h3 class="text-sm font-bold text-slate-300 mb-2" data-i18n="trade_incoming">العروض الواردة</h3>
+      <div id="trades-incoming" class="space-y-2 mb-4"></div>
+      <h3 class="text-sm font-bold text-slate-300 mb-2" data-i18n="trade_outgoing">العروض الصادرة</h3>
+      <div id="trades-outgoing" class="space-y-2"></div>
+    </div>
+
     <!-- MAP -->
     <div data-view="map" class="view hidden">
       <iframe id="map-frame" class="w-full border-0 rounded-xl" style="height:calc(100vh - 130px)" loading="lazy"></iframe>
@@ -557,6 +584,9 @@ tailwind.config = {
     <button onclick="window.location.href='/game3d'" class="drawer-item nav-btn"><span class="text-lg">🎮</span> <span data-i18n="games">العالم 3D</span></button>
     <button data-nav="leaderboard" class="drawer-item nav-btn"><span class="text-lg">🏆</span> <span data-i18n="leaderboard">الترتيب</span></button>
     <button data-nav="store"       class="drawer-item nav-btn"><span class="text-lg">🛒</span> <span data-i18n="store">المتجر</span></button>
+    <button data-nav="skills"      class="drawer-item nav-btn"><span class="text-lg">🌳</span> <span data-i18n="skills">المهارات</span></button>
+    <button data-nav="seasons"     class="drawer-item nav-btn"><span class="text-lg">📅</span> <span data-i18n="seasons">المواسم</span></button>
+    <button data-nav="trades"      class="drawer-item nav-btn"><span class="text-lg">🔁</span> <span data-i18n="trades">المقايضات</span></button>
     <div style="border-top:1px solid rgba(212,168,71,.1);margin:8px 0"></div>
     <button data-nav="settings"    class="drawer-item nav-btn"><span class="text-lg">⚙️</span> <span data-i18n="settings">إعدادات</span></button>
   </nav>
@@ -971,7 +1001,7 @@ function show(name, fromPopState) {
     const f = $('#map-frame');
     if (!f.src || !f.src.includes('/map')) f.src = '/map';
   }
-  const loader = { home: loadHome, leads: () => loadLeads(), leaderboard: loadLeaderboard, store: loadStore, settings: loadSettings }[name];
+  const loader = { home: loadHome, leads: () => loadLeads(), leaderboard: loadLeaderboard, store: loadStore, skills: loadSkills, seasons: loadSeasons, trades: loadTrades, settings: loadSettings }[name];
   if (loader) loader();
   // Push to browser history so back-button works
   if (!fromPopState) {
@@ -1500,6 +1530,155 @@ async function buyItem(id) {
     toast('✅ اتشرى!', 'xp');
     loadStore();
     api('/api/me').then(r => { me = r.employee || r; renderMe(); });
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+// ============ SKILLS TREE ============
+
+const SKILL_BRANCHES = { closer: '💼 الإغلاق', hunter: '🎯 الصيد', social: '🙌 الاجتماعي', core: '✨ أساسي' };
+
+async function loadSkills() {
+  try {
+    const data = await api('/api/skills');
+    const sx = document.getElementById('skills-coins'); if (sx) sx.textContent = data.my_coins ?? 0;
+    const xx = document.getElementById('skills-xp'); if (xx) xx.textContent = data.my_xp ?? 0;
+    const skills = data.skills || [];
+    // group by branch
+    const groups = {};
+    skills.forEach(s => { (groups[s.branch] = groups[s.branch] || []).push(s); });
+    const html = Object.keys(groups).map(branch => {
+      const nodes = groups[branch].map(s => {
+        const locked = !s.unlocked;
+        const state = s.unlocked ? 'unlocked' : (s.can_unlock ? 'ready' : 'locked');
+        const border = state === 'unlocked' ? 'rgba(34,197,94,0.5)'
+                     : state === 'ready' ? 'rgba(212,168,71,0.5)' : 'rgba(100,116,139,0.25)';
+        let btn;
+        if (s.unlocked) {
+          btn = '<span class="badge badge-success" style="font-size:11px">مفتوحة ✓</span>';
+        } else if (s.can_unlock) {
+          btn = `<button onclick="unlockSkill('${s.key}')" class="btn btn-primary btn-sm">فتح · 🪙${s.coin_cost}</button>`;
+        } else if (!s.prereq_ok) {
+          btn = '<span class="text-[11px] text-slate-500">يتطلب مهارة سابقة 🔒</span>';
+        } else {
+          btn = `<span class="text-[11px] text-slate-500">🪙${s.coin_cost} · ${s.xp_required} XP</span>`;
+        }
+        return `<div class="card-v2" style="padding:var(--space-3);opacity:${locked && state==='locked' ? 0.6 : 1};border:1px solid ${border}">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span style="font-size:24px">${s.icon || '✨'}</span>
+              <div>
+                <div style="font-weight:var(--fw-semibold);font-size:var(--fs-sm);color:var(--color-text)">${s.name}</div>
+                <div style="font-size:var(--fs-xs);color:var(--color-text-muted)">${s.description || ''}</div>
+              </div>
+            </div>
+            <div>${btn}</div>
+          </div></div>`;
+      }).join('');
+      return `<div><div class="text-xs font-bold text-slate-400 mb-2">${SKILL_BRANCHES[branch] || branch}</div>
+        <div class="space-y-2">${nodes}</div></div>`;
+    }).join('');
+    const list = document.getElementById('skills-list');
+    if (list) list.innerHTML = html || '<div class="text-center text-slate-500 text-sm py-8">لا توجد مهارات بعد</div>';
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function unlockSkill(key) {
+  try {
+    const res = await api('/api/skills/unlock', { method: 'POST', body: { skill_key: key } });
+    if (res.error) return toast(res.error, 'error');
+    if (window.FX) { FX.coinSfx(); FX.vibrate(20); FX.confettiBurst(30, { small: true }); }
+    toast('✨ فتحت مهارة جديدة!', 'xp');
+    loadSkills();
+    api('/api/me').then(r => { me = r.employee || r; renderMe(); });
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+// ============ SEASONS ============
+
+function fmtDate(d) { try { return new Date(d).toLocaleDateString(getLang ? getLang() : 'ar'); } catch (e) { return d || ''; } }
+
+async function loadSeasons() {
+  try {
+    const data = await api('/api/seasons/active');
+    const s = (data && data.season) || { active: false };
+    const banner = document.getElementById('season-banner');
+    if (banner) {
+      banner.innerHTML = s.active
+        ? `<div class="flex items-center justify-between gap-2">
+             <div><div style="font-weight:var(--fw-bold);font-size:var(--fs-md);color:var(--color-primary)">📅 ${s.name}</div>
+             <div class="text-xs text-slate-400 mt-1">ينتهي: ${fmtDate(s.ends_at)}</div></div>
+             <span class="badge badge-success">نشِط</span></div>`
+        : `<div class="text-center text-slate-400 text-sm py-2" data-i18n="no_active_season">لا يوجد موسم نشِط حالياً</div>`;
+    }
+    const ms = document.getElementById('season-myscore');
+    if (ms) {
+      const my = data && data.my_score;
+      ms.textContent = (s.active && my) ? `نقاطي: ⚡ ${my.season_xp || 0} XP · 🪙 ${my.season_coins || 0}` : '';
+    }
+    const board = document.getElementById('season-board');
+    if (board) {
+      const rows = (data && data.leaderboard) || [];
+      board.innerHTML = rows.length ? rows.map((r, i) => {
+        const emp = r.employees || {};
+        return `<div class="card-v2 flex items-center justify-between" style="padding:var(--space-3)">
+          <div class="flex items-center gap-2"><span style="font-weight:var(--fw-bold);color:var(--color-primary);width:22px">${i + 1}</span>
+          <span style="font-size:var(--fs-sm);color:var(--color-text)">${emp.name || '—'}</span></div>
+          <span class="text-xs text-slate-400">⚡ ${r.season_xp || 0}</span></div>`;
+      }).join('') : '<div class="text-center text-slate-500 text-sm py-4">لا يوجد مشاركون بعد</div>';
+    }
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+// ============ TRADES ============
+
+const TRADE_STATUS = { pending: '⏳ معلّق', accepted: '✅ تمت', declined: '❌ مرفوض', cancelled: '🚫 ملغى' };
+
+async function loadTrades() {
+  try {
+    const data = await api('/api/trades');
+    const renderOffer = (o, mine) => {
+      const st = TRADE_STATUS[o.status] || o.status;
+      let actions = '';
+      if (o.status === 'pending') {
+        actions = mine
+          ? `<button onclick="respondTrade('${o.id}','cancel')" class="btn btn-ghost btn-sm">إلغاء</button>`
+          : `<button onclick="acceptTrade('${o.id}')" class="btn btn-primary btn-sm">قبول · 🪙${o.request_coins}</button>
+             <button onclick="respondTrade('${o.id}','decline')" class="btn btn-ghost btn-sm">رفض</button>`;
+      }
+      return `<div class="card-v2" style="padding:var(--space-3)">
+        <div class="flex items-center justify-between gap-2">
+          <div><div style="font-size:var(--fs-sm);color:var(--color-text)">🔁 مقابل 🪙 ${o.request_coins}</div>
+          <div class="text-xs text-slate-400 mt-1">${st} · ${fmtDate(o.created_at)}</div></div>
+          <div class="flex gap-1">${actions}</div></div></div>`;
+    };
+    const inc = document.getElementById('trades-incoming');
+    const out = document.getElementById('trades-outgoing');
+    const incoming = (data && data.incoming) || [];
+    const outgoing = (data && data.outgoing) || [];
+    if (inc) inc.innerHTML = incoming.length ? incoming.map(o => renderOffer(o, false)).join('')
+      : '<div class="text-center text-slate-500 text-sm py-3">لا توجد عروض واردة</div>';
+    if (out) out.innerHTML = outgoing.length ? outgoing.map(o => renderOffer(o, true)).join('')
+      : '<div class="text-center text-slate-500 text-sm py-3">لا توجد عروض صادرة</div>';
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function acceptTrade(id) {
+  try {
+    const res = await api('/api/trades/' + id + '/accept', { method: 'POST' });
+    if (res.error) return toast(res.error, 'error');
+    if (window.FX) { FX.coinSfx(); FX.vibrate(20); }
+    toast('✅ تمت المقايضة!', 'xp');
+    loadTrades();
+    api('/api/me').then(r => { me = r.employee || r; renderMe(); });
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function respondTrade(id, action) {
+  try {
+    const res = await api('/api/trades/' + id + '/respond', { method: 'POST', body: { action } });
+    if (res.error) return toast(res.error, 'error');
+    toast('تم تحديث العرض', 'ok');
+    loadTrades();
   } catch (err) { toast(err.message, 'error'); }
 }
 

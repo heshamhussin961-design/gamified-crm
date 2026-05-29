@@ -1959,5 +1959,284 @@ DO $$ BEGIN
 END $$;
 
 -- =====================================================================
+-- GAMIFICATION V3 — Skills Tree, Seasons, Item Trading
+-- (idempotent: safe to re-run alongside the rest of this file)
+-- =====================================================================
+
+-- ---------- 1) SKILLS TREE ----------
+-- skill_nodes: catalog of unlockable perks; employee_skills: who unlocked what.
+-- Cost model: spend syb_coins, gated by an xp_required threshold (XP is NOT
+-- deducted — that would desync leveling). Optional prerequisite via requires_key.
+CREATE TABLE IF NOT EXISTS skill_nodes (
+    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    key           TEXT UNIQUE NOT NULL,
+    name          TEXT NOT NULL,
+    description   TEXT,
+    icon          TEXT DEFAULT '✨',
+    branch        TEXT NOT NULL DEFAULT 'core',   -- closer | hunter | social | core
+    tier          INT  NOT NULL DEFAULT 1,
+    coin_cost     INT  NOT NULL DEFAULT 0,
+    xp_required   BIGINT NOT NULL DEFAULT 0,
+    requires_key  TEXT,                            -- prerequisite skill_nodes.key
+    effect        JSONB DEFAULT '{}'::jsonb,
+    is_active     BOOLEAN DEFAULT true,
+    created_at    TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_skill_nodes_branch ON skill_nodes(branch);
+
+CREATE TABLE IF NOT EXISTS employee_skills (
+    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    employee_id  UUID NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+    skill_key    TEXT NOT NULL REFERENCES skill_nodes(key) ON DELETE CASCADE,
+    coins_spent  INT DEFAULT 0,
+    unlocked_at  TIMESTAMPTZ DEFAULT now(),
+    UNIQUE (employee_id, skill_key)
+);
+CREATE INDEX IF NOT EXISTS idx_employee_skills_emp ON employee_skills(employee_id);
+
+CREATE OR REPLACE FUNCTION unlock_skill(p_employee_id UUID, p_skill_key TEXT)
+RETURNS JSONB AS $$
+DECLARE v_node RECORD; v_emp RECORD;
+BEGIN
+    SELECT * INTO v_node FROM skill_nodes WHERE key = p_skill_key AND is_active = true;
+    IF NOT FOUND THEN RETURN jsonb_build_object('error', 'skill_unavailable'); END IF;
+
+    -- already owned?
+    IF EXISTS (SELECT 1 FROM employee_skills
+               WHERE employee_id = p_employee_id AND skill_key = p_skill_key) THEN
+        RETURN jsonb_build_object('error', 'already_unlocked');
+    END IF;
+
+    -- prerequisite
+    IF v_node.requires_key IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM employee_skills
+        WHERE employee_id = p_employee_id AND skill_key = v_node.requires_key
+    ) THEN
+        RETURN jsonb_build_object('error', 'prerequisite_locked', 'requires', v_node.requires_key);
+    END IF;
+
+    SELECT level, total_xp, syb_coins INTO v_emp FROM employees WHERE id = p_employee_id FOR UPDATE;
+    IF NOT FOUND THEN RETURN jsonb_build_object('error', 'employee_not_found'); END IF;
+    IF v_emp.total_xp < v_node.xp_required THEN
+        RETURN jsonb_build_object('error', 'xp_too_low', 'need', v_node.xp_required, 'you_have', v_emp.total_xp);
+    END IF;
+    IF v_emp.syb_coins < v_node.coin_cost THEN
+        RETURN jsonb_build_object('error', 'insufficient_coins', 'need', v_node.coin_cost, 'you_have', v_emp.syb_coins);
+    END IF;
+
+    UPDATE employees SET syb_coins = syb_coins - v_node.coin_cost WHERE id = p_employee_id;
+    INSERT INTO employee_skills (employee_id, skill_key, coins_spent)
+    VALUES (p_employee_id, p_skill_key, v_node.coin_cost);
+
+    INSERT INTO activity_feed (employee_id, event_type, title, message, icon, metadata)
+    VALUES (p_employee_id, 'skill_unlocked', 'فتح مهارة: ' || v_node.name,
+            'صرف ' || v_node.coin_cost || ' عملة', v_node.icon,
+            jsonb_build_object('skill_key', p_skill_key, 'branch', v_node.branch));
+
+    RETURN jsonb_build_object('success', true, 'skill_key', p_skill_key,
+        'coins_spent', v_node.coin_cost, 'effect', v_node.effect);
+END;
+$$ LANGUAGE plpgsql;
+
+ALTER TABLE skill_nodes     ENABLE ROW LEVEL SECURITY;
+ALTER TABLE employee_skills ENABLE ROW LEVEL SECURITY;
+DO $$ BEGIN
+    CREATE POLICY skill_nodes_read ON skill_nodes FOR SELECT USING (true);
+    EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+    CREATE POLICY employee_skills_owner ON employee_skills FOR ALL USING (employee_id = auth.uid());
+    EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+-- seed a small starter tree (idempotent via ON CONFLICT)
+INSERT INTO skill_nodes (key, name, description, icon, branch, tier, coin_cost, xp_required, requires_key, effect) VALUES
+  ('closer_1', 'مفاوض مبتدئ', 'زيادة 5% XP من الصفقات', '🤝', 'closer', 1, 100, 0,     NULL,       '{"deal_xp_mult":1.05}'),
+  ('closer_2', 'مفاوض محترف', 'زيادة 10% XP من الصفقات', '💼', 'closer', 2, 300, 2000,  'closer_1', '{"deal_xp_mult":1.10}'),
+  ('closer_3', 'سيد الإغلاق', 'زيادة 20% XP + بونص عملات', '👑', 'closer', 3, 800, 8000, 'closer_2', '{"deal_xp_mult":1.20,"deal_coin_bonus":50}'),
+  ('hunter_1', 'صياد ليدز', 'زيادة 5% XP من المكالمات', '🎯', 'hunter', 1, 100, 0,     NULL,       '{"call_xp_mult":1.05}'),
+  ('hunter_2', 'صياد محترف', 'زيادة 10% XP من المكالمات', '🏹', 'hunter', 2, 300, 2000,  'hunter_1', '{"call_xp_mult":1.10}'),
+  ('social_1', 'اجتماعي', 'High-five يعطي بونص أكبر', '🙌', 'social', 1, 100, 0,     NULL,       '{"highfive_bonus":2}'),
+  ('social_2', 'قائد الفريق', 'بونص XP جماعي للسكواد', '⭐', 'social', 2, 400, 3000,  'social_1', '{"squad_xp_mult":1.05}')
+ON CONFLICT (key) DO NOTHING;
+
+-- ---------- 2) SEASONS / LIMITED-TIME EVENTS ----------
+CREATE TABLE IF NOT EXISTS seasons (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name        TEXT NOT NULL,
+    slug        TEXT UNIQUE NOT NULL,
+    theme       TEXT DEFAULT 'default',
+    starts_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    ends_at     TIMESTAMPTZ NOT NULL,
+    is_active   BOOLEAN DEFAULT true,
+    reward      JSONB DEFAULT '{}'::jsonb,
+    created_at  TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_seasons_window ON seasons(starts_at, ends_at) WHERE is_active;
+
+CREATE TABLE IF NOT EXISTS season_participants (
+    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    season_id    UUID NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
+    employee_id  UUID NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+    season_xp    BIGINT DEFAULT 0,
+    season_coins INT DEFAULT 0,
+    updated_at   TIMESTAMPTZ DEFAULT now(),
+    UNIQUE (season_id, employee_id)
+);
+CREATE INDEX IF NOT EXISTS idx_season_participants_board ON season_participants(season_id, season_xp DESC);
+
+CREATE OR REPLACE FUNCTION get_active_season()
+RETURNS JSONB AS $$
+DECLARE v RECORD;
+BEGIN
+    SELECT * INTO v FROM seasons
+    WHERE is_active = true AND now() BETWEEN starts_at AND ends_at
+    ORDER BY starts_at DESC LIMIT 1;
+    IF NOT FOUND THEN RETURN jsonb_build_object('active', false); END IF;
+    RETURN jsonb_build_object('active', true, 'id', v.id, 'name', v.name,
+        'slug', v.slug, 'theme', v.theme, 'starts_at', v.starts_at,
+        'ends_at', v.ends_at, 'reward', v.reward);
+END;
+$$ LANGUAGE plpgsql;
+
+-- add season XP/coins to the active season's scoreboard (atomic upsert)
+CREATE OR REPLACE FUNCTION add_season_xp(p_employee_id UUID, p_xp BIGINT, p_coins INT DEFAULT 0)
+RETURNS JSONB AS $$
+DECLARE v_season UUID;
+BEGIN
+    SELECT id INTO v_season FROM seasons
+    WHERE is_active = true AND now() BETWEEN starts_at AND ends_at
+    ORDER BY starts_at DESC LIMIT 1;
+    IF v_season IS NULL THEN RETURN jsonb_build_object('active', false); END IF;
+
+    INSERT INTO season_participants (season_id, employee_id, season_xp, season_coins, updated_at)
+    VALUES (v_season, p_employee_id, GREATEST(p_xp,0), GREATEST(p_coins,0), now())
+    ON CONFLICT (season_id, employee_id) DO UPDATE
+        SET season_xp = season_participants.season_xp + GREATEST(p_xp,0),
+            season_coins = season_participants.season_coins + GREATEST(p_coins,0),
+            updated_at = now();
+    RETURN jsonb_build_object('active', true, 'season_id', v_season);
+END;
+$$ LANGUAGE plpgsql;
+
+ALTER TABLE seasons             ENABLE ROW LEVEL SECURITY;
+ALTER TABLE season_participants ENABLE ROW LEVEL SECURITY;
+DO $$ BEGIN
+    CREATE POLICY seasons_read ON seasons FOR SELECT USING (true);
+    EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+    CREATE POLICY season_participants_read ON season_participants FOR SELECT USING (true);
+    EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+-- ---------- 3) ITEM TRADING (between employees) ----------
+-- Trade an owned, non-expired store purchase to another employee for coins.
+CREATE TABLE IF NOT EXISTS trade_offers (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    from_employee   UUID NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+    to_employee     UUID NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+    purchase_id     UUID NOT NULL REFERENCES employee_purchases(id) ON DELETE CASCADE,
+    request_coins   INT NOT NULL DEFAULT 0 CHECK (request_coins >= 0),
+    status          TEXT NOT NULL DEFAULT 'pending',  -- pending|accepted|declined|cancelled
+    created_at      TIMESTAMPTZ DEFAULT now(),
+    resolved_at     TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_trade_offers_to   ON trade_offers(to_employee, status);
+CREATE INDEX IF NOT EXISTS idx_trade_offers_from ON trade_offers(from_employee, status);
+
+CREATE OR REPLACE FUNCTION create_trade(p_from UUID, p_to UUID, p_purchase_id UUID, p_request_coins INT)
+RETURNS JSONB AS $$
+DECLARE v_purchase RECORD; v_trade_id UUID;
+BEGIN
+    IF p_from = p_to THEN RETURN jsonb_build_object('error', 'cannot_trade_self'); END IF;
+    SELECT * INTO v_purchase FROM employee_purchases WHERE id = p_purchase_id FOR UPDATE;
+    IF NOT FOUND THEN RETURN jsonb_build_object('error', 'purchase_not_found'); END IF;
+    IF v_purchase.employee_id <> p_from THEN RETURN jsonb_build_object('error', 'not_your_item'); END IF;
+    IF v_purchase.expires_at IS NOT NULL AND v_purchase.expires_at < now() THEN
+        RETURN jsonb_build_object('error', 'item_expired');
+    END IF;
+    -- block double-listing the same item
+    IF EXISTS (SELECT 1 FROM trade_offers WHERE purchase_id = p_purchase_id AND status = 'pending') THEN
+        RETURN jsonb_build_object('error', 'already_listed');
+    END IF;
+
+    INSERT INTO trade_offers (from_employee, to_employee, purchase_id, request_coins)
+    VALUES (p_from, p_to, p_purchase_id, GREATEST(p_request_coins, 0))
+    RETURNING id INTO v_trade_id;
+
+    INSERT INTO activity_feed (employee_id, event_type, title, message, icon, metadata)
+    VALUES (p_to, 'trade_offer', 'عرض مقايضة جديد', 'وصلك عرض مقايضة', '🔁',
+            jsonb_build_object('trade_id', v_trade_id, 'from', p_from));
+
+    RETURN jsonb_build_object('success', true, 'trade_id', v_trade_id, 'status', 'pending');
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION accept_trade(p_trade_id UUID, p_accepter UUID)
+RETURNS JSONB AS $$
+DECLARE v_trade RECORD; v_buyer RECORD; v_purchase RECORD;
+BEGIN
+    SELECT * INTO v_trade FROM trade_offers WHERE id = p_trade_id FOR UPDATE;
+    IF NOT FOUND THEN RETURN jsonb_build_object('error', 'trade_not_found'); END IF;
+    IF v_trade.status <> 'pending' THEN RETURN jsonb_build_object('error', 'not_pending'); END IF;
+    IF v_trade.to_employee <> p_accepter THEN RETURN jsonb_build_object('error', 'not_your_trade'); END IF;
+
+    -- re-validate the item is still owned by the seller and not expired
+    SELECT * INTO v_purchase FROM employee_purchases WHERE id = v_trade.purchase_id FOR UPDATE;
+    IF NOT FOUND OR v_purchase.employee_id <> v_trade.from_employee THEN
+        UPDATE trade_offers SET status = 'cancelled', resolved_at = now() WHERE id = p_trade_id;
+        RETURN jsonb_build_object('error', 'item_no_longer_available');
+    END IF;
+
+    SELECT syb_coins INTO v_buyer FROM employees WHERE id = p_accepter FOR UPDATE;
+    IF v_buyer.syb_coins < v_trade.request_coins THEN
+        RETURN jsonb_build_object('error', 'insufficient_coins',
+            'need', v_trade.request_coins, 'you_have', v_buyer.syb_coins);
+    END IF;
+
+    -- atomic transfer: coins buyer→seller, item seller→buyer
+    UPDATE employees SET syb_coins = syb_coins - v_trade.request_coins WHERE id = p_accepter;
+    UPDATE employees SET syb_coins = syb_coins + v_trade.request_coins WHERE id = v_trade.from_employee;
+    UPDATE employee_purchases SET employee_id = p_accepter WHERE id = v_trade.purchase_id;
+    UPDATE trade_offers SET status = 'accepted', resolved_at = now() WHERE id = p_trade_id;
+
+    INSERT INTO activity_feed (employee_id, event_type, title, message, icon, metadata)
+    VALUES (v_trade.from_employee, 'trade_done', 'تمت المقايضة',
+            'باع عنصر مقابل ' || v_trade.request_coins || ' عملة', '✅',
+            jsonb_build_object('trade_id', p_trade_id, 'to', p_accepter));
+
+    RETURN jsonb_build_object('success', true, 'trade_id', p_trade_id, 'status', 'accepted');
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION respond_trade(p_trade_id UUID, p_actor UUID, p_action TEXT)
+RETURNS JSONB AS $$
+DECLARE v_trade RECORD; v_new TEXT;
+BEGIN
+    SELECT * INTO v_trade FROM trade_offers WHERE id = p_trade_id FOR UPDATE;
+    IF NOT FOUND THEN RETURN jsonb_build_object('error', 'trade_not_found'); END IF;
+    IF v_trade.status <> 'pending' THEN RETURN jsonb_build_object('error', 'not_pending'); END IF;
+    IF p_action = 'decline' AND v_trade.to_employee = p_actor THEN
+        v_new := 'declined';
+    ELSIF p_action = 'cancel' AND v_trade.from_employee = p_actor THEN
+        v_new := 'cancelled';
+    ELSE
+        RETURN jsonb_build_object('error', 'not_allowed');
+    END IF;
+    UPDATE trade_offers SET status = v_new, resolved_at = now() WHERE id = p_trade_id;
+    RETURN jsonb_build_object('success', true, 'trade_id', p_trade_id, 'status', v_new);
+END;
+$$ LANGUAGE plpgsql;
+
+ALTER TABLE trade_offers ENABLE ROW LEVEL SECURITY;
+DO $$ BEGIN
+    CREATE POLICY trade_offers_party ON trade_offers FOR SELECT USING (
+        from_employee = auth.uid() OR to_employee = auth.uid()
+    );
+    EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+-- =====================================================================
 -- DONE. All tables, RPCs, triggers, RLS, and seed data in one file.
 -- =====================================================================

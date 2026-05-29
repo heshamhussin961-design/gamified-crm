@@ -191,6 +191,37 @@ const I18N = {
     map_already_claimed: 'تم الاستلام مسبقاً',
     map_not_eligible: 'لسه ما وصلتش الـ XP المطلوب',
     map_not_completed: 'لسه ما اكتملش',
+    // ─── Gamification V3: Skills / Seasons / Trading ───
+    skills: 'المهارات',
+    skill_tree: 'شجرة المهارات',
+    skill_unlock: 'فتح',
+    skill_unlocked: 'مفتوحة',
+    skill_locked: 'مقفولة',
+    skill_requires_prev: 'يتطلب مهارة سابقة',
+    skill_insufficient_coins: 'عملات غير كافية',
+    skill_unlocked_toast: 'فتحت مهارة جديدة!',
+    branch_closer: '💼 الإغلاق',
+    branch_hunter: '🎯 الصيد',
+    branch_social: '🙌 الاجتماعي',
+    branch_core: '✨ أساسي',
+    seasons: 'المواسم',
+    season_active: 'الموسم النشِط',
+    season_ends: 'ينتهي في',
+    no_active_season: 'لا يوجد موسم نشِط حالياً',
+    season_leaderboard: 'ترتيب الموسم',
+    season_my_score: 'نقاطي',
+    create_season: 'إنشاء موسم',
+    trades: 'المقايضات',
+    trade_offers: 'عروض المقايضة',
+    trade_incoming: 'الواردة',
+    trade_outgoing: 'الصادرة',
+    trade_accept: 'قبول',
+    trade_decline: 'رفض',
+    trade_cancel: 'إلغاء',
+    trade_create: 'عرض مقايضة',
+    trade_sent: 'تم إرسال عرض المقايضة',
+    trade_done: 'تمت المقايضة',
+    no_trades: 'لا توجد عروض مقايضة',
   },
   en: {
     // ─── Navigation ───
@@ -374,6 +405,37 @@ const I18N = {
     map_already_claimed: 'Already claimed',
     map_not_eligible: 'Not enough XP yet',
     map_not_completed: 'Not yet completed',
+    // ─── Gamification V3: Skills / Seasons / Trading ───
+    skills: 'Skills',
+    skill_tree: 'Skill Tree',
+    skill_unlock: 'Unlock',
+    skill_unlocked: 'Unlocked',
+    skill_locked: 'Locked',
+    skill_requires_prev: 'Requires previous skill',
+    skill_insufficient_coins: 'Not enough coins',
+    skill_unlocked_toast: 'New skill unlocked!',
+    branch_closer: '💼 Closer',
+    branch_hunter: '🎯 Hunter',
+    branch_social: '🙌 Social',
+    branch_core: '✨ Core',
+    seasons: 'Seasons',
+    season_active: 'Active Season',
+    season_ends: 'Ends',
+    no_active_season: 'No active season right now',
+    season_leaderboard: 'Season Leaderboard',
+    season_my_score: 'My Score',
+    create_season: 'Create Season',
+    trades: 'Trades',
+    trade_offers: 'Trade Offers',
+    trade_incoming: 'Incoming',
+    trade_outgoing: 'Outgoing',
+    trade_accept: 'Accept',
+    trade_decline: 'Decline',
+    trade_cancel: 'Cancel',
+    trade_create: 'Offer Trade',
+    trade_sent: 'Trade offer sent',
+    trade_done: 'Trade completed',
+    no_trades: 'No trade offers',
   },
 };
 
@@ -386,6 +448,17 @@ function getLang() {
 function t(key, lang) {
   lang = lang || getLang();
   return (I18N[lang] && I18N[lang][key]) || (I18N.ar[key]) || key;
+}
+
+// Translate a raw DB status value (e.g. 'closed_won' → 'status_closed_won' key).
+// Falls back to the raw value (humanized) if no translation exists.
+function tStatus(status, lang) {
+  if (!status) return '';
+  const key = 'status_' + String(status).toLowerCase().trim();
+  const dict = I18N[lang || getLang()] || I18N.ar;
+  if (dict[key]) return dict[key];
+  if (I18N.ar[key]) return I18N.ar[key];
+  return String(status).replace(/_/g, ' ');
 }
 
 // Apply translations to all elements with data-i18n* attributes
@@ -447,6 +520,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // Expose globals
 window.t = t;
+window.tStatus = tStatus;
 window.applyI18n = applyI18n;
 window.setLang = setLang;
 window.toggleLang = toggleLang;

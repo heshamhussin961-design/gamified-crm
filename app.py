@@ -231,6 +231,130 @@ def api_health():
     })
 
 
+# ==================== API DOCS (OpenAPI / Swagger) ====================
+# Auto-generated from Flask's url_map + view docstrings — no extra runtime dep.
+# Needed for the mobile app's client codegen. Spec is public (no secrets);
+# every route still enforces its own auth decorators.
+
+_PATH_PARAM_RE = re.compile(r'<(?:[^:<>]+:)?([^:<>]+)>')
+
+
+def _build_openapi_spec():
+    """Introspect the running app and emit an OpenAPI 3.0 document."""
+    paths = {}
+    for rule in app.url_map.iter_rules():
+        if rule.endpoint == 'static':
+            continue
+        route = rule.rule
+        if not route.startswith('/api/'):
+            continue  # document the JSON API surface only
+
+        # /api/leads/<lead_id> → /api/leads/{lead_id}
+        oapi_path = _PATH_PARAM_RE.sub(r'{\1}', route)
+        params = [
+            {
+                'name': m,
+                'in': 'path',
+                'required': True,
+                'schema': {'type': 'string'},
+            }
+            for m in _PATH_PARAM_RE.findall(route)
+        ]
+
+        view = app.view_functions.get(rule.endpoint)
+        doc = (view.__doc__ or '').strip() if view else ''
+        summary = doc.splitlines()[0].strip() if doc else rule.endpoint
+        # tag = first meaningful path segment after /api/
+        segs = [s for s in oapi_path.split('/') if s and not s.startswith('{')]
+        tag = segs[1] if len(segs) > 1 else 'api'
+
+        methods = sorted(rule.methods - {'HEAD', 'OPTIONS'})
+        entry = paths.setdefault(oapi_path, {})
+        for method in methods:
+            op = {
+                'tags': [tag],
+                'summary': summary,
+                'operationId': f'{method.lower()}_{rule.endpoint}',
+                'responses': {
+                    '200': {'description': 'Success'},
+                    '400': {'description': 'Bad request'},
+                    '401': {'description': 'Unauthorized'},
+                },
+            }
+            if params:
+                op['parameters'] = params
+            if method in ('POST', 'PUT', 'PATCH'):
+                op['requestBody'] = {
+                    'required': False,
+                    'content': {'application/json': {'schema': {'type': 'object'}}},
+                }
+            entry[method.lower()] = op
+
+    return {
+        'openapi': '3.0.3',
+        'info': {
+            'title': 'AlSaeb CRM API',
+            'description': 'Gamified real-estate sales CRM. '
+                           'Auth: send `Authorization: Bearer <supabase-jwt>`. '
+                           'Prefer the versioned prefix `/api/v1/`.',
+            'version': CURRENT_API_VERSION + '.0',
+        },
+        'servers': [
+            {'url': '/api/v1', 'description': 'Versioned (recommended)'},
+            {'url': '/api', 'description': 'Unversioned (deprecated)'},
+        ],
+        'components': {
+            'securitySchemes': {
+                'bearerAuth': {'type': 'http', 'scheme': 'bearer', 'bearerFormat': 'JWT'},
+            },
+        },
+        'security': [{'bearerAuth': []}],
+        'tags': sorted({op['tags'][0]
+                        for methods in paths.values()
+                        for op in methods.values()}),
+        'paths': {
+            # strip the /api prefix so it sits under the chosen server base
+            p[len('/api'):] or '/': v for p, v in paths.items()
+        },
+    }
+
+
+@app.route('/api/openapi.json')
+def openapi_spec():
+    """OpenAPI 3.0 spec describing every JSON endpoint (auto-generated)."""
+    return jsonify(_build_openapi_spec())
+
+
+@app.route('/api/docs')
+def api_docs():
+    """Interactive Swagger UI for the API (served from CDN)."""
+    return Response('''<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>AlSaeb CRM API — Docs</title>
+<link rel="icon" type="image/png" href="/static/logo.png"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.17.14/swagger-ui.min.css"/>
+<style>body{margin:0;background:#0a0a0a}.topbar{display:none}</style>
+</head>
+<body>
+<div id="swagger-ui"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.17.14/swagger-ui-bundle.min.js"></script>
+<script>
+window.onload = function () {
+  window.ui = SwaggerUIBundle({
+    url: '/api/openapi.json',
+    dom_id: '#swagger-ui',
+    deepLinking: true,
+    presets: [SwaggerUIBundle.presets.apis],
+  });
+};
+</script>
+</body>
+</html>''', mimetype='text/html')
+
+
 @app.route('/')
 def landing():
     return '''<!doctype html>
@@ -655,6 +779,42 @@ def error_response(message, status=400):
         'message': message,
         'timestamp': datetime.utcnow().isoformat()
     }), status
+
+
+def _render_template_vars(text, lead):
+    """استبدال متغيرات القوالب ({{name}}, {{project}}, {{phone}}, {{agent}}).
+
+    بيجيب اسم المشروع من جدول projects عبر lead.project_id (لو موجود
+    و{{project}} مستخدم في القالب فقط، عشان نتجنب query زيادة).
+    """
+    if not text:
+        return text
+
+    name = (lead.get('name') or '').strip() or 'عميلنا الكريم'
+    text = text.replace('{{name}}', name)
+    text = text.replace('{{phone}}', lead.get('phone') or lead.get('phone_clean') or '')
+
+    if '{{project}}' in text:
+        project_name = ''
+        project_id = lead.get('project_id')
+        if project_id:
+            with contextlib.suppress(Exception):
+                proj = supabase.table('projects').select('name').eq(
+                    'id', project_id
+                ).single().execute()
+                if proj.data:
+                    project_name = proj.data.get('name') or ''
+        text = text.replace('{{project}}', project_name or 'مشروعنا')
+
+    if '{{agent}}' in text:
+        agent_name = ''
+        with contextlib.suppress(Exception):
+            user = getattr(request, 'user', None)
+            if isinstance(user, dict):
+                agent_name = user.get('name') or user.get('full_name') or ''
+        text = text.replace('{{agent}}', agent_name or 'فريق المبيعات')
+
+    return text
 
 
 # ==================== XP Configuration ====================
@@ -1132,8 +1292,7 @@ def send_whatsapp():
         ).single().execute()
         if template.data:
             message = template.data['template_text']
-            message = message.replace('{{name}}', lead.data.get('name', 'عميلنا الكريم'))
-            # TODO: replace {{project}} with actual project name
+            message = _render_template_vars(message, lead.data)
 
             # حدّث عداد استخدام القالب
             supabase.table('message_templates').update({
@@ -2654,17 +2813,76 @@ def get_lead_score_distribution():
 
 @app.route('/api/admin/import', methods=['POST'])
 @check_role(['admin'])
+@audit_log('import_leads', 'leads')
 def import_leads():
-    """استيراد ليدز من ملف (Admin فقط)"""
+    """استيراد ليدز من ملف إكسل (Admin فقط).
+
+    بيستخدم نفس منطق import_leads.py: قراءة + تنظيف أرقام + dedupe،
+    وبعدين إدخال على Supabase بعميل الـ service key بتاع السيرفر.
+    Optional form fields: ad_campaign_id, utm_source, utm_medium, utm_campaign.
+    """
+    import tempfile
+
+    import import_leads as importer
+
     if 'file' not in request.files:
-        return jsonify({'error': 'No file provided'}), 400
+        return error_response('No file provided', 400)
 
     file = request.files['file']
+    if not file.filename:
+        return error_response('Empty filename', 400)
 
-    # TODO: حفظ الملف مؤقتاً وتشغيل import_leads.py
-    # هنا ممكن نستخدم نفس الـ logic من import_leads.py
+    fname = file.filename.lower()
+    if not (fname.endswith('.xlsx') or fname.endswith('.xlsm')):
+        return error_response('Only .xlsx/.xlsm files are supported', 400)
 
-    return jsonify({'message': 'Import started', 'filename': file.filename})
+    # احفظ الملف مؤقتاً (openpyxl محتاج مسار/file-like؛ نستخدم temp file آمن)
+    suffix = '.xlsx' if fname.endswith('.xlsx') else '.xlsm'
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+            file.save(tmp.name)
+            tmp_path = tmp.name
+
+        leads, skipped, duplicates = importer.read_excel(tmp_path)
+
+        if not leads:
+            return error_response(
+                f'No valid leads found (skipped={skipped}, duplicates={duplicates})', 422
+            )
+
+        projects = {lead['project'] for lead in leads if lead['project']}
+
+        # tags اختيارية لربط الليدز بحملة إعلانية
+        ad_tags = {
+            'ad_campaign_id': request.form.get('ad_campaign_id'),
+            'utm_source': request.form.get('utm_source'),
+            'utm_medium': request.form.get('utm_medium'),
+            'utm_campaign': request.form.get('utm_campaign'),
+        }
+        if not any(ad_tags.values()):
+            ad_tags = None
+
+        result = importer.insert_with_client(
+            supabase, leads, projects, ad_tags=ad_tags, quiet=True
+        )
+
+        return success_response({
+            'filename': file.filename,
+            'parsed': len(leads),
+            'inserted': result['inserted'],
+            'projects': result['projects'],
+            'skipped_no_phone': skipped,
+            'duplicates_in_file': duplicates,
+            'batch_errors': result['errors'],
+        }, message='تم استيراد الليدز بنجاح')
+    except Exception as e:
+        logger.error('Lead import failed: %s', e)
+        return error_response(f'Import failed: {e}', 500)
+    finally:
+        if tmp_path:
+            with contextlib.suppress(OSError):
+                os.remove(tmp_path)
 
 
 # ==================== ADMIN: DASHBOARD (Advanced) ====================
@@ -5400,6 +5618,214 @@ def leave_squad():
         return success_response({})
 
 
+# ==================== GAMIFICATION V3: SKILLS TREE ====================
+
+@app.route('/api/skills', methods=['GET'])
+@require_auth
+def list_skills():
+    """شجرة المهارات + المهارات اللي فتحتها + هل تقدر تفتح كل واحدة."""
+    try:
+        nodes = supabase.table('skill_nodes').select('*').eq(
+            'is_active', True
+        ).order('branch').order('tier').execute()
+        mine = supabase.table('employee_skills').select('skill_key').eq(
+            'employee_id', request.user_id
+        ).execute()
+        unlocked = {r['skill_key'] for r in (mine.data or [])}
+
+        emp = supabase.table('employees').select('total_xp, syb_coins').eq(
+            'id', request.user_id
+        ).single().execute()
+        xp = (emp.data or {}).get('total_xp', 0) or 0
+        coins = (emp.data or {}).get('syb_coins', 0) or 0
+
+        items = []
+        for n in (nodes.data or []):
+            is_unlocked = n['key'] in unlocked
+            prereq_ok = (not n.get('requires_key')) or (n['requires_key'] in unlocked)
+            items.append({
+                **n,
+                'unlocked': is_unlocked,
+                'prereq_ok': prereq_ok,
+                'can_unlock': (not is_unlocked) and prereq_ok
+                and xp >= (n.get('xp_required') or 0)
+                and coins >= (n.get('coin_cost') or 0),
+            })
+        return success_response({'skills': items, 'my_xp': xp, 'my_coins': coins,
+                                 'unlocked': list(unlocked)})
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+@app.route('/api/skills/unlock', methods=['POST'])
+@require_auth
+@rate_limit('skill_unlock', max_per_min=20)
+def unlock_skill():
+    """فتح مهارة (يصرف عملات عبر RPC ذرّي)."""
+    data = request.json or {}
+    skill_key = data.get('skill_key')
+    if not skill_key:
+        return error_response('skill_key مطلوب', 400)
+    try:
+        result = supabase.rpc('unlock_skill', {
+            'p_employee_id': request.user_id,
+            'p_skill_key': skill_key,
+        }).execute()
+        if result.data and result.data.get('error'):
+            return error_response(result.data['error'], 400)
+        return success_response(result.data, 'فتحت مهارة جديدة! ✨')
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+# ==================== GAMIFICATION V3: SEASONS ====================
+
+@app.route('/api/seasons/active', methods=['GET'])
+@require_auth
+def active_season():
+    """الموسم النشِط + ترتيبي + توب 10."""
+    try:
+        season = supabase.rpc('get_active_season', {}).execute()
+        sdata = season.data or {'active': False}
+        board = []
+        my_score = None
+        if sdata.get('active'):
+            sid = sdata['id']
+            top = supabase.table('season_participants').select(
+                'employee_id, season_xp, season_coins, employees(name, level, avatar_color)'
+            ).eq('season_id', sid).order('season_xp', desc=True).limit(10).execute()
+            board = top.data or []
+            mine = supabase.table('season_participants').select('season_xp, season_coins').eq(
+                'season_id', sid
+            ).eq('employee_id', request.user_id).execute()
+            my_score = (mine.data or [None])[0]
+        return success_response({'season': sdata, 'leaderboard': board, 'my_score': my_score})
+    except Exception:
+        return success_response({'season': {'active': False}, 'leaderboard': [], 'my_score': None})
+
+
+@app.route('/api/seasons', methods=['GET'])
+@require_auth
+def list_seasons():
+    """كل المواسم."""
+    try:
+        rows = supabase.table('seasons').select('*').order(
+            'starts_at', desc=True
+        ).execute()
+        return success_response({'seasons': rows.data or []})
+    except Exception:
+        return success_response({'seasons': []})
+
+
+@app.route('/api/admin/seasons', methods=['POST'])
+@check_role(['admin'])
+@audit_log('season_create', 'season')
+def create_season():
+    """إنشاء موسم جديد (Admin)."""
+    data = request.json or {}
+    name = (data.get('name') or '').strip()
+    slug = (data.get('slug') or '').strip()
+    ends_at = data.get('ends_at')
+    if not name or not slug or not ends_at:
+        return error_response('name و slug و ends_at مطلوبين', 400)
+    try:
+        row = supabase.table('seasons').insert({
+            'name': name,
+            'slug': slug,
+            'theme': data.get('theme', 'default'),
+            'starts_at': data.get('starts_at') or datetime.utcnow().isoformat(),
+            'ends_at': ends_at,
+            'is_active': data.get('is_active', True),
+            'reward': data.get('reward') or {},
+        }).execute()
+        return success_response(row.data[0] if row.data else {}, 'تم إنشاء الموسم 🎉')
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+# ==================== GAMIFICATION V3: ITEM TRADING ====================
+
+@app.route('/api/trades', methods=['GET'])
+@require_auth
+def list_trades():
+    """عروض المقايضة الواردة والصادرة."""
+    try:
+        incoming = supabase.table('trade_offers').select('*').eq(
+            'to_employee', request.user_id
+        ).order('created_at', desc=True).execute()
+        outgoing = supabase.table('trade_offers').select('*').eq(
+            'from_employee', request.user_id
+        ).order('created_at', desc=True).execute()
+        return success_response({
+            'incoming': incoming.data or [],
+            'outgoing': outgoing.data or [],
+        })
+    except Exception:
+        return success_response({'incoming': [], 'outgoing': []})
+
+
+@app.route('/api/trades/create', methods=['POST'])
+@require_auth
+@rate_limit('trade_create', max_per_min=20)
+def create_trade_offer():
+    """عرض عنصر مملوك للمقايضة على موظف تاني مقابل عملات."""
+    data = request.json or {}
+    to_employee = data.get('to_employee')
+    purchase_id = data.get('purchase_id')
+    request_coins = int(data.get('request_coins') or 0)
+    if not to_employee or not purchase_id:
+        return error_response('to_employee و purchase_id مطلوبين', 400)
+    try:
+        result = supabase.rpc('create_trade', {
+            'p_from': request.user_id,
+            'p_to': to_employee,
+            'p_purchase_id': purchase_id,
+            'p_request_coins': request_coins,
+        }).execute()
+        if result.data and result.data.get('error'):
+            return error_response(result.data['error'], 400)
+        return success_response(result.data, 'تم إرسال عرض المقايضة 🔁')
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+@app.route('/api/trades/<trade_id>/accept', methods=['POST'])
+@require_auth
+def accept_trade_offer(trade_id):
+    """قبول عرض مقايضة (تحويل ذرّي للعملات والعنصر)."""
+    try:
+        result = supabase.rpc('accept_trade', {
+            'p_trade_id': trade_id,
+            'p_accepter': request.user_id,
+        }).execute()
+        if result.data and result.data.get('error'):
+            return error_response(result.data['error'], 400)
+        return success_response(result.data, 'تمت المقايضة ✅')
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+@app.route('/api/trades/<trade_id>/respond', methods=['POST'])
+@require_auth
+def respond_trade_offer(trade_id):
+    """رفض (decline) أو إلغاء (cancel) عرض مقايضة."""
+    data = request.json or {}
+    action = data.get('action')
+    if action not in ('decline', 'cancel'):
+        return error_response("action لازم يكون 'decline' أو 'cancel'", 400)
+    try:
+        result = supabase.rpc('respond_trade', {
+            'p_trade_id': trade_id,
+            'p_actor': request.user_id,
+            'p_action': action,
+        }).execute()
+        if result.data and result.data.get('error'):
+            return error_response(result.data['error'], 400)
+        return success_response(result.data, 'تم تحديث العرض')
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
 # ==================== MAP REWARDS (AL SAEB Tower) ====================
 #
 # Server-authoritative milestone + skill-branch rewards for /map.
@@ -6601,3 +7027,4 @@ def health_check():
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)
+# end of app.py
