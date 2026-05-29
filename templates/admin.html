@@ -1275,6 +1275,21 @@ tailwind.config = {
         </div>
       </div>
 
+      <!-- Seasons (Gamification V3) -->
+      <div class="card rounded-xl p-5 mb-8">
+        <h3 class="font-bold text-pink-400 mb-3 font-heading">📅 المواسم / الأحداث المحدودة</h3>
+        <p class="text-xs text-slate-500 mb-3">أنشئ موسماً بفترة محددة — كل XP الفريق بيترحّل لـ leaderboard الموسم تلقائياً</p>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+          <input id="season-name" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" placeholder="اسم الموسم (مثلاً موسم رمضان)" />
+          <input id="season-slug" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" placeholder="slug (a-z0-9-)" />
+          <div><label class="text-xs text-slate-500 mb-1 block">يبدأ</label><input id="season-start" type="datetime-local" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm"></div>
+          <div><label class="text-xs text-slate-500 mb-1 block">ينتهي</label><input id="season-end" type="datetime-local" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm"></div>
+        </div>
+        <button onclick="createSeason()" class="bg-pink-500/20 border border-pink-500/30 text-pink-400 rounded-lg px-4 py-2 text-sm font-bold hover:bg-pink-500/30 transition">إنشاء موسم 📅</button>
+        <div id="season-admin-status" class="text-xs text-slate-500 mt-2"></div>
+        <div id="season-admin-list" class="text-xs text-slate-400 mt-3 space-y-1"></div>
+      </div>
+
       <!-- Active Events Status -->
       <div class="card rounded-xl p-5">
         <h3 class="font-bold text-crm-primary mb-3 font-heading">📊 Active Events</h3>
@@ -5285,6 +5300,7 @@ async function dbAction(action) {
 // ============================================================
 async function loadGameEvents() {
   const el = $('#active-events-list');
+  loadSeasonsAdmin();
   try {
     const [hotRes, phRes, hlRes, ceoRes] = await Promise.all([
       api('/api/hot-leads/active').catch(() => ({ events: [] })),
@@ -5354,6 +5370,34 @@ async function activatePowerHour() {
     $('#ph-status').textContent = `${names[type]} active for ${duration}min`;
     loadGameEvents();
   } catch (err) { toast(err.message, 'error'); }
+}
+
+// ===== Seasons (Gamification V3) =====
+async function createSeason() {
+  const g = id => (document.getElementById(id) || {}).value;
+  const name = g('season-name'), slug = g('season-slug'), end = g('season-end'), start = g('season-start');
+  if (!name || !slug || !end) return toast('املأ الاسم والـ slug وتاريخ النهاية', 'error');
+  try {
+    const body = { name, slug, ends_at: new Date(end).toISOString() };
+    if (start) body.starts_at = new Date(start).toISOString();
+    await api('/api/admin/seasons', { method: 'POST', body });
+    toast('📅 تم إنشاء الموسم!');
+    const st = document.getElementById('season-admin-status');
+    if (st) st.textContent = 'تم إنشاء: ' + name;
+    ['season-name', 'season-slug', 'season-start', 'season-end'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+    loadSeasonsAdmin();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function loadSeasonsAdmin() {
+  try {
+    const data = await api('/api/seasons');
+    const rows = (data && data.seasons) || [];
+    const list = document.getElementById('season-admin-list');
+    if (list) list.innerHTML = rows.length
+      ? rows.map(s => `<div>📅 ${s.name} — ${s.is_active ? 'نشِط ✅' : 'متوقف'} (ينتهي ${(s.ends_at || '').slice(0, 10)})</div>`).join('')
+      : 'لا توجد مواسم بعد';
+  } catch (e) { /* silent */ }
 }
 
 async function startCeoVisit() {
@@ -6396,51 +6440,4 @@ function renderIntegrationPage(key) {
 
     <div class="grid lg:grid-cols-3 gap-5">
       <!-- Config (left, 2 cols) -->
-      <div class="card-v2" style="padding: var(--space-5); grid-column: span 2;">
-        <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">⚙️ الإعدادات</h3>
-        <div class="space-y-3">
-          ${cfg.fields.map(f => `
-            <div>
-              <label class="field-label">${f.label}</label>
-              <input type="text" class="input" placeholder="${f.placeholder}" ${f.readonly ? 'readonly disabled' : ''} />
-            </div>`).join('')}
-        </div>
-        <div class="flex items-center gap-2 flex-wrap" style="margin-top: var(--space-5);">
-          <button onclick="toast('🚧 الـ Connect flow هيتفعّل لما يتعمل OAuth backend')" class="btn btn-primary btn-sm">
-            <span>🔌</span><span>${cfg.connected ? 'إعادة الاتصال' : 'ربط الحساب'}</span>
-          </button>
-          <button onclick="toast('🔍 الـ Test connection هيتفعّل بعد ضبط الـ credentials')" class="btn btn-secondary btn-sm">
-            <span>🧪</span><span>اختبار الاتصال</span>
-          </button>
-          ${cfg.connected ? `<button onclick="toast('⚠️ Disconnect غير مفعّل في هذه النسخة')" class="btn btn-danger-ghost btn-sm"><span>🔓</span><span>قطع الاتصال</span></button>` : ''}
-        </div>
-      </div>
-
-      <!-- Right column: docs + info -->
-      <div class="space-y-4">
-        <div class="card-v2" style="padding: var(--space-5);">
-          <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">📚 موارد</h3>
-          <a href="${cfg.docs}" target="_blank" rel="noopener" class="btn btn-secondary w-full" style="justify-content: flex-start;">
-            <span>📖</span><span>التوثيق الرسمي</span>
-          </a>
-          ${isWA ? `<button onclick="navigate('bot-chats')" class="btn btn-secondary w-full" style="justify-content: flex-start; margin-top: var(--space-2);"><span>🤖</span><span>محادثات البوتات</span></button>` : ''}
-        </div>
-        <div class="card-v2" style="padding: var(--space-5);">
-          <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0; color: var(--color-warning);">⚠️ ملاحظة</h3>
-          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin: 0; line-height: var(--lh-relaxed);">
-            ${isWA
-              ? 'الـ webhook الخاص بـ WhatsApp Business شغال فعلاً من خلال متغيرات البيئة. الإعدادات التفصيلية (templates، broadcast lists) هتيجي قريبا.'
-              : 'هذا الـ integration يحتاج تكامل backend (OAuth flow + token storage). الـ UI جاهز بس الـ connect logic لسه ما اتفعلش.'}
-          </p>
-        </div>
-      </div>
-    </div>`;
-}
-
-// ============================================================
-// GO
-// ============================================================
-bootstrap();
-</script>
-</body>
-</html>
+      <div class="card-v2" style="pad
