@@ -1293,7 +1293,7 @@ async function loadLeads(append = false) {
           <div style="font-weight: var(--fw-semibold); color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${l.name || 'مجهول'}</div>
           <div style="font-size: var(--fs-xs); color: var(--color-text-muted); font-family: var(--font-mono);">${l.phone || '—'}</div>
         </div>
-        <span class="chip status-${l.status}">${STATUS_LABELS[l.status] || l.status}</span>
+        <span class="chip status-${l.status}">${window.tStatus ? tStatus(l.status) : (STATUS_LABELS[l.status] || l.status)}</span>
       </div>`).join('');
 
     if (append) {
@@ -1337,7 +1337,7 @@ function renderLeadDetail(lead, actions, messages) {
           <div style="font-size: var(--fs-xl); font-weight: var(--fw-bold); color: var(--color-text);">${lead.name || 'مجهول'}</div>
           <a href="tel:${lead.phone}" style="font-size: var(--fs-sm); color: var(--color-primary); font-family: var(--font-mono);">${lead.phone || '—'}</a>
         </div>
-        <span class="chip status-${lead.status}">${STATUS_LABELS[lead.status] || lead.status}</span>
+        <span class="chip status-${lead.status}">${window.tStatus ? tStatus(lead.status) : (STATUS_LABELS[lead.status] || lead.status)}</span>
       </div>
       ${lead.projects?.name ? `<div style="font-size: var(--fs-xs); color: var(--color-text-muted);">📁 ${lead.projects.name}</div>` : ''}
 
