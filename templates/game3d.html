@@ -301,6 +301,18 @@
 }
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style id="pixxi-polish">
+  :root { --ease-smooth: cubic-bezier(.22,.61,.36,1); }
+  .view:not(.hidden) { animation: pxFade .38s var(--ease-smooth); }
+  @keyframes pxFade { from { opacity:0; transform: translateY(12px); } to { opacity:1; transform:none; } }
+  .card, .card-v2 { transition: transform .25s var(--ease-smooth), box-shadow .25s var(--ease-smooth), border-color .25s ease; }
+  .card:hover, .card-v2:hover { transform: translateY(-3px); box-shadow: 0 12px 30px rgba(0,0,0,.38), 0 0 0 1px rgba(212,168,71,.20); }
+  .btn { transition: transform .18s var(--ease-smooth), box-shadow .18s ease, opacity .18s ease; }
+  .btn:hover:not(:disabled) { transform: translateY(-1px); }
+  .btn:active:not(:disabled) { transform: translateY(0) scale(.97); }
+  .input:focus, input:focus, textarea:focus, select:focus { box-shadow: 0 0 0 3px rgba(212,168,71,.15); }
+  @media (prefers-reduced-motion: reduce) { *, .view:not(.hidden) { animation: none !important; transition: none !important; } }
+</style>
 </head>
 <body>
 
@@ -432,7 +444,7 @@ window.addEventListener('unhandledrejection', (e) => console.error('[3d promise]
 
 <!-- MINI-GAME UI: Basketball/Darts score -->
 <div id="game-score" style="position:fixed;top:140px;left:50%;transform:translateX(-50%);display:none;background:rgba(15,18,30,0.95);backdrop-filter:blur(8px);border:1px solid rgba(245,158,11,0.4);border-radius:14px;padding:8px 18px;z-index:115;pointer-events:none">
-  <span id="game-score-label" style="font-size:11px;color:#94a3b8">🏀 BASKETBALL</span>
+  <span id="game-score-label" style="font-size:11px;color:#94a3b8">🏀 كرة السلة</span>
   <span id="game-score-val" style="font-size:24px;font-weight:800;color:#fbbf24;margin-right:8px;font-variant-numeric:tabular-nums">0</span>
   <span id="game-score-time" style="font-size:11px;color:#cbd5e1"></span>
 </div>
@@ -809,7 +821,7 @@ function renderHUD() {
   const me = State.me;
   document.getElementById('hud-name').textContent = me.full_name || 'مجهول';
   document.getElementById('hud-title').textContent = me.title || '';
-  document.getElementById('hud-level').textContent = 'Lv ' + (me.level || 1);
+  document.getElementById('hud-level').textContent = 'مستوى ' + (me.level || 1);
   document.getElementById('hud-avatar').textContent = (me.full_name || '?').charAt(0).toUpperCase();
   document.getElementById('hud-coins').textContent = (me.syb_coins || 0).toLocaleString();
   const cur = me.current_xp || 0, need = me.xp_for_next || 1000;
@@ -3882,7 +3894,7 @@ function shootBasketball() {
   b.inFlight = true;
   b.lastShot = performance.now();
   document.getElementById('game-score').style.display = 'block';
-  document.getElementById('game-score-label').textContent = '🏀 BASKETBALL';
+  document.getElementById('game-score-label').textContent = '🏀 كرة السلة';
 }
 
 function updateBasketball(dt) {
@@ -3974,7 +3986,7 @@ function throwDart() {
   d.score += points;
   d.throws++;
   document.getElementById('game-score').style.display = 'block';
-  document.getElementById('game-score-label').textContent = '🎯 DARTS';
+  document.getElementById('game-score-label').textContent = '🎯 السهام';
   document.getElementById('game-score-val').textContent = d.score;
   document.getElementById('game-score-time').textContent = `${d.throws} رميات`;
   // Visual dart
