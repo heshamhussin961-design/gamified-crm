@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
-<title>AL SAEB CRM — Agent</title>
+<title>AL SAEB CRM — المندوب</title>
 <!-- Phase 1: Pixxi-inspired design tokens (Gold/Black brand) -->
 <link rel="stylesheet" href="/static/css/tokens.css" />
 <link rel="stylesheet" href="/static/css/components.css" />
@@ -272,6 +272,30 @@ tailwind.config = {
   ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.15); border-radius: 4px; }
 </style>
+<style id="pixxi-polish">
+  :root { --ease-smooth: cubic-bezier(.22,.61,.36,1); }
+  /* دخول سلس للشاشات */
+  .view:not(.hidden) { animation: pxFade .38s var(--ease-smooth); }
+  @keyframes pxFade { from { opacity:0; transform: translateY(12px); } to { opacity:1; transform:none; } }
+  /* رفع الكروت عند المرور */
+  .card, .card-v2 { transition: transform .25s var(--ease-smooth), box-shadow .25s var(--ease-smooth), border-color .25s ease; will-change: transform; }
+  .card:hover, .card-v2:hover { transform: translateY(-3px); box-shadow: 0 12px 30px rgba(0,0,0,.38), 0 0 0 1px rgba(212,168,71,.20); }
+  /* الأزرار */
+  .btn { transition: transform .18s var(--ease-smooth), box-shadow .18s ease, background-color .18s ease, opacity .18s ease; }
+  .btn:hover:not(:disabled) { transform: translateY(-1px); }
+  .btn:active:not(:disabled) { transform: translateY(0) scale(.97); }
+  /* عناصر التنقل */
+  .nav-btn, .drawer-item { transition: background-color .2s var(--ease-smooth), color .2s ease, transform .16s var(--ease-smooth); }
+  .nav-btn:hover, .drawer-item:hover { transform: translateX(-3px); }
+  /* الشيبات والإدخال */
+  .chip { transition: transform .15s var(--ease-smooth), box-shadow .15s ease; }
+  .input, input, textarea, select { transition: border-color .2s ease, box-shadow .2s ease, background-color .2s ease; }
+  .input:focus, input:focus, textarea:focus, select:focus { box-shadow: 0 0 0 3px rgba(212,168,71,.15); }
+  /* احترام تقليل الحركة */
+  @media (prefers-reduced-motion: reduce) {
+    *, .view:not(.hidden) { animation: none !important; transition: none !important; }
+  }
+</style>
 </head>
 <body class="bg-crm-bg text-slate-100 min-h-screen pb-4">
 
@@ -322,7 +346,7 @@ tailwind.config = {
       </div>
       <!-- Notification Bell -->
       <div class="relative">
-        <button id="lang-toggle" class="text-yellow-400 hover:text-yellow-300 transition-colors p-2 rounded-xl bg-crm-primary/10 border border-crm-primary/20 hover:bg-crm-primary/20" title="Language" onclick="toggleLang()" style="margin-left:4px;min-width:38px">
+        <button id="lang-toggle" class="text-yellow-400 hover:text-yellow-300 transition-colors p-2 rounded-xl bg-crm-primary/10 border border-crm-primary/20 hover:bg-crm-primary/20" title="اللغة" onclick="toggleLang()" style="margin-left:4px;min-width:38px">
           <span id="lang-toggle-label" style="font-size:13px;font-weight:700">EN</span>
         </button>
         <button id="theme-toggle" class="text-yellow-400 hover:text-yellow-300 transition-colors p-2 rounded-xl bg-crm-primary/10 border border-crm-primary/20 hover:bg-crm-primary/20 ml-2" title="تبديل المظهر" onclick="toggleTheme()" style="margin-left:6px">
@@ -517,8 +541,8 @@ tailwind.config = {
       <div class="card rounded-xl p-3 mb-4">
         <div class="text-sm font-semibold text-slate-200 mb-2" data-i18n="trade_create">اعمل عرض مقايضة</div>
         <div class="space-y-2">
-          <input id="trade-to" class="input w-full" placeholder="ID الموظف المستهدف" />
-          <input id="trade-purchase" class="input w-full" placeholder="ID العنصر المملوك (purchase_id)" />
+          <input id="trade-to" class="input w-full" placeholder="معرّف الموظف المستهدف" />
+          <input id="trade-purchase" class="input w-full" placeholder="معرّف العنصر المملوك" />
           <input id="trade-coins" type="number" min="0" class="input w-full" placeholder="العملات المطلوبة" />
           <button onclick="createTrade()" class="btn btn-primary btn-sm w-full">🔁 إرسال العرض</button>
         </div>
@@ -619,7 +643,7 @@ tailwind.config = {
     <!-- Neon ring effect -->
     <div class="absolute inset-0 -m-16 rounded-full" style="background: radial-gradient(circle, rgba(212,168,71,0.15) 0%, transparent 70%); animation: none;"></div>
     <div class="text-8xl mb-4" style="filter: drop-shadow(0 0 30px rgba(212,168,71,0.8))">🎉</div>
-    <div class="text-4xl font-black font-heading bg-gradient-to-r from-crm-primary to-crm-danger bg-clip-text text-transparent" style="text-shadow: none; filter: drop-shadow(0 0 20px rgba(212,168,71,0.5))">LEVEL UP!</div>
+    <div class="text-4xl font-black font-heading bg-gradient-to-r from-crm-primary to-crm-danger bg-clip-text text-transparent" style="text-shadow: none; filter: drop-shadow(0 0 20px rgba(212,168,71,0.5))">ترقّيت! ⬆️</div>
     <div id="lu-text" class="text-2xl mt-2 text-crm-primary font-heading">—</div>
     <button onclick="document.getElementById('level-up').classList.add('hidden')"
             class="mt-6 bg-gradient-to-r from-crm-primary to-crm-accent text-crm-bg px-8 py-2 rounded-lg font-heading font-bold tracking-wider shadow-glow hover:shadow-glow transition-shadow">تمام!</button>
@@ -1371,7 +1395,7 @@ function renderLeadDetail(lead, actions, messages) {
     <!-- AI Hint card -->
     <div class="card-v2" style="padding: var(--space-4); margin-bottom: var(--space-3);">
       <div class="flex items-center justify-between" style="margin-bottom: var(--space-2);">
-        <h3 style="font-size: var(--fs-sm); font-weight: var(--fw-bold); color: var(--color-text); margin: 0;">🤖 AI Hint</h3>
+        <h3 style="font-size: var(--fs-sm); font-weight: var(--fw-bold); color: var(--color-text); margin: 0;">🤖 اقتراح الذكاء</h3>
         <button onclick="getAiHint()" class="btn btn-primary btn-sm">طلب نصيحة</button>
       </div>
       <div id="ai-hint-box" style="font-size: var(--fs-sm); color: var(--color-text-muted); line-height: var(--lh-relaxed);">اضغط "طلب نصيحة" للحصول على اقتراح من الـ AI.</div>
@@ -1490,7 +1514,7 @@ async function getAiHint() {
     $('#ai-hint-box').innerHTML = `
       <div class="space-y-1">
         <div><b>💡 اقتراح:</b> ${h.suggestion || '—'}</div>
-        <div class="text-xs text-slate-400">Score: ${h.lead_score ?? '—'} · Mood: ${h.sentiment || '—'} · ${h.recommended_action || ''}</div>
+        <div class="text-xs text-slate-400">التقييم: ${h.lead_score ?? '—'} · المزاج: ${h.sentiment || '—'} · ${h.recommended_action || ''}</div>
       </div>`;
   } catch (err) { $('#ai-hint-box').innerHTML = `<span class="text-crm-danger">${err.message}</span>`; }
 }
@@ -1508,7 +1532,7 @@ async function loadLeaderboard() {
         <div style="font-size: var(--fs-xl); width: 32px; text-align: center; font-family: var(--font-heading);">${['🥇','🥈','🥉'][i] || `#${i+1}`}</div>
         <div style="flex: 1; min-width: 0;">
           <div style="font-weight: var(--fw-semibold); font-size: var(--fs-sm); color: ${isMe ? 'var(--color-primary)' : 'var(--color-text)'};">${emp.full_name || '—'}${isMe ? ' (أنت)' : ''}</div>
-          <div style="font-size: 10px; color: var(--color-text-muted);">Lv ${emp.level||1} · ${row.deals_closed||0} صفقة</div>
+          <div style="font-size: 10px; color: var(--color-text-muted);">مستوى ${emp.level||1} · ${row.deals_closed||0} صفقة</div>
         </div>
         <div style="color: var(--color-primary); font-size: var(--fs-sm); font-weight: var(--fw-bold); font-family: var(--font-heading);">${(row.total_xp||0).toLocaleString()}</div>
       </div>`;
@@ -1528,7 +1552,7 @@ async function loadStore() {
         <div style="color: var(--color-primary); font-size: var(--fs-sm); font-weight: var(--fw-bold); margin-bottom: var(--space-2); font-family: var(--font-heading);">🪙 ${it.coin_price}</div>
         <button onclick="buyItem('${it.id}')" ${!it.can_buy ? 'disabled' : ''}
                 class="btn ${it.can_buy ? 'btn-primary' : 'btn-ghost'} btn-sm w-full">
-          ${it.can_buy ? 'شراء' : (it.level_met ? 'عملات غير كافية' : 'Level ' + it.level_required)}
+          ${it.can_buy ? 'شراء' : (it.level_met ? 'عملات غير كافية' : 'مستوى ' + it.level_required)}
         </button>
       </div>`).join('');
   } catch (err) { toast(err.message, 'error'); }
