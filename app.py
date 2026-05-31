@@ -73,6 +73,7 @@ if SENTRY_DSN:
         logger.error('Sentry init failed: %s', e)
 
 import ai_client  # noqa: E402
+import wa_gateway  # noqa: E402
 import whatsapp_client  # noqa: E402
 
 app = Flask(__name__)
@@ -186,7 +187,7 @@ def fire_webhooks(event: str, payload: dict) -> None:
 # Browsers block cross-origin custom headers without CORS preflight approval
 CSRF_SAFE_METHODS = {'GET', 'HEAD', 'OPTIONS'}
 CSRF_EXEMPT_PATHS = {'/api/webhooks/whatsapp', '/webhook/facebook', '/webhook/lead/',
-                     '/api/billing/webhooks/stripe', '/api/health'}
+                     '/api/billing/webhooks/stripe', '/api/health', '/api/wa/gateway/'}
 
 @app.before_request
 def csrf_check():
@@ -7053,6 +7054,283 @@ def update_webhook_settings(ad_id):
         return success_response(result.data[0], 'تم تحديث إعدادات الويب هوك ✅')
     except Exception as e:
         return error_response(f"Webhook Settings Error: {str(e)}", 500)
+
+
+# ==================== WHATSAPP via QR (Baileys gateway) ====================
+# Multi-account WhatsApp linked by QR. A separate Node gateway holds the live
+# sockets; these endpoints manage accounts and bridge messages in/out.
+
+def _verify_gateway_secret() -> bool:
+    secret = os.getenv('WA_GATEWAY_SECRET', '')
+    return bool(secret) and request.headers.get('X-Gateway-Secret') == secret
+
+
+def _wa_upsert_chat(account_id, chat_jid, name=None, phone=None, is_group=False):
+    """Find or create a wa_chats row; returns its id (or None)."""
+    try:
+        existing = supabase.table('wa_chats').select('id').eq(
+            'account_id', account_id
+        ).eq('chat_jid', chat_jid).limit(1).execute()
+        if existing.data:
+            chat_id = existing.data[0]['id']
+            supabase.table('wa_chats').update({
+                'name': name, 'phone': phone,
+                'last_message_at': datetime.utcnow().isoformat(),
+            }).eq('id', chat_id).execute()
+            return chat_id
+        created = supabase.table('wa_chats').insert({
+            'account_id': account_id, 'chat_jid': chat_jid, 'name': name,
+            'phone': phone, 'is_group': is_group,
+            'last_message_at': datetime.utcnow().isoformat(),
+        }).execute()
+        return (created.data or [{}])[0].get('id')
+    except Exception as e:
+        logger.error('wa_upsert_chat failed: %s', e)
+        return None
+
+
+def _wa_ensure_lead(phone, name=None):
+    """Create a lead for a WhatsApp number if it doesn't exist (dedupe by phone)."""
+    if not phone:
+        return None
+    try:
+        clean = phone.lstrip('+').replace(' ', '')
+        existing = supabase.table('leads').select('id').eq('phone_clean', clean).limit(1).execute()
+        if existing.data:
+            return existing.data[0]['id']
+        created = supabase.table('leads').insert({
+            'name': name or 'عميل واتساب', 'phone': phone, 'phone_clean': clean,
+            'source': 'whatsapp_qr', 'status': 'new', 'quality': 'cold',
+        }).execute()
+        return (created.data or [{}])[0].get('id')
+    except Exception:
+        return None
+
+
+def _wa_analyze_chats(account_id, chats):
+    """Run AI analysis over a batch of chats and store summary/score on wa_chats."""
+    for ch in chats or []:
+        try:
+            res = ai_client.analyze_chat(ch.get('name'), ch.get('phone'), ch.get('messages') or [])
+            supabase.table('wa_chats').update({
+                'ai_summary': res.get('summary'), 'ai_score': res.get('score'),
+                'ai_status': res.get('status'),
+            }).eq('account_id', account_id).eq('chat_jid', ch.get('jid')).execute()
+        except Exception:
+            continue
+
+
+# ---- Admin: account management ----
+
+@app.route('/api/wa/accounts', methods=['POST'])
+@check_role(['admin'])
+@audit_log('wa_account_create', 'wa_account')
+def wa_create_account():
+    """إنشاء حساب واتساب جديد وبدء الربط (يطلّع QR)."""
+    data = request.json or {}
+    label = (data.get('label') or '').strip()
+    if not label:
+        return error_response('اسم الحساب مطلوب', 400)
+    try:
+        row = supabase.table('wa_accounts').insert({
+            'label': label, 'team_id': data.get('team_id'),
+            'status': 'connecting', 'provider': data.get('provider', 'baileys'),
+            'created_by': request.user_id,
+        }).execute()
+        acc = (row.data or [{}])[0]
+        wa_gateway.start_session(acc.get('id'))  # graceful if gateway down
+        return success_response(acc, 'تم إنشاء الحساب — امسح الـ QR للربط')
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+@app.route('/api/wa/accounts', methods=['GET'])
+@check_role(['admin', 'manager'])
+def wa_list_accounts():
+    """كل حسابات الواتساب + حالتها."""
+    try:
+        rows = supabase.table('wa_accounts').select(
+            'id, label, phone, status, provider, team_id, last_seen, created_at'
+        ).order('created_at', desc=True).execute()
+        return success_response({'accounts': rows.data or []})
+    except Exception:
+        return success_response({'accounts': []})
+
+
+@app.route('/api/wa/accounts/<account_id>/qr', methods=['GET'])
+@check_role(['admin', 'manager'])
+def wa_account_qr(account_id):
+    """يجيب الـ QR الحالي للحساب من الـ gateway."""
+    return success_response(wa_gateway.get_qr(account_id))
+
+
+@app.route('/api/wa/accounts/<account_id>/logout', methods=['POST'])
+@check_role(['admin'])
+@audit_log('wa_account_logout', 'wa_account')
+def wa_account_logout(account_id):
+    wa_gateway.logout(account_id)
+    with contextlib.suppress(Exception):
+        supabase.table('wa_accounts').update({'status': 'disconnected'}).eq('id', account_id).execute()
+    return success_response({}, 'تم فصل الحساب')
+
+
+@app.route('/api/wa/accounts/<account_id>', methods=['DELETE'])
+@check_role(['admin'])
+@audit_log('wa_account_delete', 'wa_account')
+def wa_account_delete(account_id):
+    wa_gateway.logout(account_id)
+    with contextlib.suppress(Exception):
+        supabase.table('wa_accounts').delete().eq('id', account_id).execute()
+    return success_response({}, 'تم حذف الحساب')
+
+
+@app.route('/api/wa/accounts/<account_id>/chats', methods=['GET'])
+@check_role(['admin', 'manager'])
+def wa_account_chats(account_id):
+    """محادثات حساب معيّن."""
+    try:
+        rows = supabase.table('wa_chats').select('*').eq(
+            'account_id', account_id
+        ).order('last_message_at', desc=True).limit(500).execute()
+        return success_response({'chats': rows.data or []})
+    except Exception:
+        return success_response({'chats': []})
+
+
+@app.route('/api/wa/chats/<chat_id>/messages', methods=['GET'])
+@check_role(['admin', 'manager'])
+def wa_chat_messages(chat_id):
+    try:
+        rows = supabase.table('wa_messages').select('*').eq(
+            'chat_id', chat_id
+        ).order('ts', desc=False).limit(300).execute()
+        return success_response({'messages': rows.data or []})
+    except Exception:
+        return success_response({'messages': []})
+
+
+@app.route('/api/wa/conversations', methods=['GET'])
+@check_role(['admin', 'manager'])
+def wa_all_conversations():
+    """كل المحادثات عبر كل الحسابات."""
+    try:
+        rows = supabase.table('wa_chats').select(
+            '*, wa_accounts(label)'
+        ).order('last_message_at', desc=True).limit(500).execute()
+        return success_response({'conversations': rows.data or []})
+    except Exception:
+        return success_response({'conversations': []})
+
+
+@app.route('/api/wa/send', methods=['POST'])
+@check_role(['admin', 'manager', 'sales_agent'])
+def wa_send_message():
+    """إرسال رسالة يدوية من موظف عبر حساب مربوط."""
+    data = request.json or {}
+    account_id = data.get('account_id')
+    to = data.get('to')
+    text = (data.get('text') or '').strip()
+    if not account_id or not to or not text:
+        return error_response('account_id و to و text مطلوبين', 400)
+    res = wa_gateway.send_message(account_id, to, text)
+    with contextlib.suppress(Exception):
+        chat_id = _wa_upsert_chat(account_id, to, phone=to)
+        supabase.table('wa_messages').insert({
+            'account_id': account_id, 'chat_id': chat_id, 'direction': 'outbound',
+            'body': text, 'type': 'text',
+        }).execute()
+    return success_response(res)
+
+
+# ---- Internal: called by the Node gateway (secret-protected) ----
+
+@app.route('/api/wa/gateway/status', methods=['POST'])
+def wa_gateway_status():
+    if not _verify_gateway_secret():
+        return error_response('unauthorized', 401)
+    data = request.json or {}
+    acc_id = data.get('account_id')
+    if not acc_id:
+        return error_response('account_id required', 400)
+    upd = {'status': data.get('status', 'connecting')}
+    if data.get('phone'):
+        upd['phone'] = data['phone']
+    if data.get('status') == 'connected':
+        upd['last_seen'] = datetime.utcnow().isoformat()
+    with contextlib.suppress(Exception):
+        supabase.table('wa_accounts').update(upd).eq('id', acc_id).execute()
+    return success_response({})
+
+
+@app.route('/api/wa/gateway/inbound', methods=['POST'])
+def wa_gateway_inbound():
+    if not _verify_gateway_secret():
+        return error_response('unauthorized', 401)
+    data = request.json or {}
+    acc_id = data.get('account_id')
+    chat_jid = data.get('chat_jid')
+    from_phone = (data.get('from') or '').lstrip('+')
+    body = data.get('body') or ''
+    if not acc_id or not chat_jid:
+        return error_response('account_id and chat_jid required', 400)
+
+    chat_id = _wa_upsert_chat(acc_id, chat_jid, data.get('name'), from_phone,
+                              bool(data.get('is_group')))
+    with contextlib.suppress(Exception):
+        supabase.table('wa_messages').insert({
+            'account_id': acc_id, 'chat_id': chat_id, 'direction': 'inbound',
+            'body': body, 'type': data.get('type', 'text'),
+            'media_url': data.get('media_url'), 'wa_msg_id': data.get('wa_msg_id'),
+        }).execute()
+
+    # route to the bots (skip groups)
+    replied = False
+    if not data.get('is_group') and from_phone:
+        try:
+            from bot_agents import handle_incoming_message
+            media = None
+            if data.get('media_id') and data.get('type') in ('image', 'document'):
+                media = {'media_id': data.get('media_id'), 'type': data.get('type'),
+                         'mime_type': data.get('mime_type')}
+            bot_result = handle_incoming_message(supabase, from_phone, body, media)
+            reply = bot_result.get('reply')
+            if reply:
+                wa_gateway.send_message(acc_id, from_phone, reply)
+                replied = True
+                with contextlib.suppress(Exception):
+                    supabase.table('wa_messages').insert({
+                        'account_id': acc_id, 'chat_id': chat_id, 'direction': 'outbound',
+                        'body': reply, 'type': 'text',
+                    }).execute()
+        except Exception as e:
+            logger.error('wa inbound bot routing failed: %s', e)
+
+    return success_response({'chat_id': chat_id, 'replied': replied})
+
+
+@app.route('/api/wa/gateway/history', methods=['POST'])
+def wa_gateway_history():
+    """يستقبل قائمة الشاتات عند ربط الحساب → يخزّن + ينشئ leads + يحلّل."""
+    if not _verify_gateway_secret():
+        return error_response('unauthorized', 401)
+    data = request.json or {}
+    acc_id = data.get('account_id')
+    chats = data.get('chats') or []
+    if not acc_id:
+        return error_response('account_id required', 400)
+    stored = 0
+    for ch in chats:
+        cid = _wa_upsert_chat(acc_id, ch.get('jid'), ch.get('name'),
+                              ch.get('phone'), bool(ch.get('is_group')))
+        if cid:
+            lead_id = _wa_ensure_lead(ch.get('phone'), ch.get('name'))
+            if lead_id:
+                with contextlib.suppress(Exception):
+                    supabase.table('wa_chats').update({'lead_id': lead_id}).eq('id', cid).execute()
+            stored += 1
+    # analyze (inline — heuristic fallback is instant; real AI batched by gateway)
+    _wa_analyze_chats(acc_id, chats)
+    return success_response({'stored': stored, 'total': len(chats)})
 
 
 # ==================== HEALTH CHECK ====================

@@ -226,6 +226,29 @@ def read_cv_image(image_bytes: bytes, mime_type: str = 'image/jpeg') -> str:
     return ''
 
 
+def analyze_chat(name: str, phone: str, messages: list) -> dict:
+    """تحليل محادثة واتساب خام → {summary, score, status}.
+
+    يعيد استخدام analyze_lead (اللي عنده fallback ذكي بدون مفاتيح).
+    messages: [{direction: 'inbound'|'outbound', body: '...'}]
+    """
+    lead = {
+        'name': name, 'phone': phone, 'status': 'new', 'quality': 'cold',
+        'contact_count': len(messages or []),
+    }
+    mapped = [
+        {'direction': m.get('direction', 'inbound'),
+         'message_text': m.get('body') or m.get('message_text', '')}
+        for m in (messages or [])
+    ]
+    res = analyze_lead(lead, mapped)
+    return {
+        'summary': res.get('suggestion', ''),
+        'score': res.get('lead_score', 50),
+        'status': res.get('recommended_action', 'follow_up'),
+    }
+
+
 def generate_text(prompt: str, max_tokens: int = 600) -> str:
     """
     Free-form text generation (not lead-specific).
