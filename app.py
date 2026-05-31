@@ -3948,9 +3948,23 @@ def whatsapp_inbound():
                 from bot_agents import handle_incoming_message
                 bot_active = _is_bot_conversation_active(from_phone)
                 if (not target.get('assigned_to')) or is_new or bot_active:
-                    bot_result = handle_incoming_message(supabase, from_phone, text)
+                    bot_media = None
+                    if m.get('media_id') and m.get('type') in ('image', 'document'):
+                        bot_media = {
+                            'media_id': m.get('media_id'),
+                            'type': m.get('type'),
+                            'mime_type': m.get('mime_type'),
+                        }
+                    bot_result = handle_incoming_message(supabase, from_phone, text, bot_media)
                     if bot_result.get('reply'):
                         whatsapp_client.send_message(from_phone, bot_result['reply'])
+                    # send brochure/document if the bot requested it
+                    out_media = bot_result.get('media')
+                    if out_media and out_media.get('url'):
+                        whatsapp_client.send_document(
+                            from_phone, out_media['url'],
+                            out_media.get('filename'), out_media.get('caption'),
+                        )
                     # If bot handed off, assign the lead to the chosen human
                     if bot_result.get('handoff_to') and target.get('id'):
                         supabase.table('leads').update({

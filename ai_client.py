@@ -190,6 +190,42 @@ def analyze_lead(lead: dict, messages: list) -> dict:
     return _fallback(lead, messages)
 
 
+def read_cv_image(image_bytes: bytes, mime_type: str = 'image/jpeg') -> str:
+    """استخراج بيانات الـ CV من صورة أو PDF باستخدام Gemini Vision.
+
+    Returns plain Arabic text summary (empty string on failure / no key).
+    Supported mime types: image/jpeg, image/png, application/pdf.
+    """
+    if not image_bytes:
+        return ''
+    prompt = (
+        'استخرج من صورة/ملف الـ CV ده: الاسم الكامل، سنوات الخبرة، '
+        'المجال أو الوظيفة، أهم المهارات، ووسيلة التواصل. '
+        'لخّصهم في نص عربي مختصر وواضح. لو مش CV، رد بكلمة: غير_صالح.'
+    )
+    if GEMINI_KEY:
+        try:
+            import base64
+            import urllib.request
+            model = AI_MODEL or 'gemini-2.0-flash'
+            url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_KEY}'
+            b64 = base64.b64encode(image_bytes).decode()
+            payload = json.dumps({
+                'contents': [{'parts': [
+                    {'text': prompt},
+                    {'inline_data': {'mime_type': mime_type, 'data': b64}},
+                ]}],
+                'generationConfig': {'maxOutputTokens': 600, 'temperature': 0.2},
+            }).encode()
+            req = urllib.request.Request(url, data=payload, headers={'Content-Type': 'application/json'})
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = json.loads(resp.read())
+            return data['candidates'][0]['content']['parts'][0]['text'].strip()
+        except Exception:
+            pass
+    return ''
+
+
 def generate_text(prompt: str, max_tokens: int = 600) -> str:
     """
     Free-form text generation (not lead-specific).

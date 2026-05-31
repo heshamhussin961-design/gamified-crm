@@ -11,6 +11,7 @@
 
 import contextlib
 import json
+import os
 import re
 from datetime import datetime
 
@@ -134,6 +135,17 @@ def _extract_json(text: str) -> dict | None:
     return None
 
 
+def _detect_lang(text: str) -> str:
+    """كشف لغة مبسّط: 'en' لو النص لاتيني بالكامل تقريباً، غير كده 'ar'."""
+    if not text:
+        return 'ar'
+    arabic = sum(1 for c in text if '\u0600' <= c <= '\u06ff')
+    latin = sum(1 for c in text if 'a' <= c.lower() <= 'z')
+    if arabic == 0 and latin >= 2:
+        return 'en'
+    return 'ar'
+
+
 def call_bot(bot_name: str, user_message: str, conversation_history: list = None,
              customer_data: dict = None) -> dict:
     """
@@ -171,11 +183,18 @@ def call_bot(bot_name: str, user_message: str, conversation_history: list = None
     if customer_data:
         data_text = f"\n**معلومات مجمعة عن العميل حتى الآن:**\n{json.dumps(customer_data, ensure_ascii=False, indent=2)}\n"
 
+    lang = _detect_lang(user_message)
+    lang_note = ''
+    if lang == 'en':
+        lang_note = ("\n\n**IMPORTANT: The customer wrote in English. "
+                     "Reply in English, keeping exactly the same JSON structure.**")
+
     prompt = (
         f"{profile['system']}\n\n"
         f"{data_text}"
         f"**المحادثة حتى الآن:**\n{history_text}\n"
-        f"**الرسالة الجديدة من العميل:** {user_message}\n\n"
+        f"**الرسالة الجديدة من العميل:** {user_message}\n"
+        f"{lang_note}\n"
         f"اكتب ردك (JSON فقط):"
     )
 
@@ -183,12 +202,19 @@ def call_bot(bot_name: str, user_message: str, conversation_history: list = None
     parsed = _extract_json(raw)
 
     if not parsed:
-        # Fallback — if AI didn't return valid JSON
-        fallback = {
-            'khaled': {'route': 'khaled', 'reply': 'حضرتك تقدر تسألني عن العقارات أو فرص العمل.'},
-            'yusuf':  {'handoff': False, 'reply': 'ممكن توضح أكتر يا فندم؟'},
-            'sara':   {'qualified': None, 'reply': 'ممكن توضح أكتر؟'},
-        }.get(bot_name, {'reply': 'مش فاهم، ممكن توضح؟'})
+        # Fallback — if AI didn't return valid JSON (localized by detected language)
+        if lang == 'en':
+            fallback = {
+                'khaled': {'route': 'khaled', 'reply': 'You can ask me about properties or job opportunities.'},
+                'yusuf':  {'handoff': False, 'reply': 'Could you clarify a bit more, please?'},
+                'sara':   {'qualified': None, 'reply': 'Could you clarify a bit more?'},
+            }.get(bot_name, {'reply': "Sorry, I didn't get that. Could you clarify?"})
+        else:
+            fallback = {
+                'khaled': {'route': 'khaled', 'reply': 'حضرتك تقدر تسألني عن العقارات أو فرص العمل.'},
+                'yusuf':  {'handoff': False, 'reply': 'ممكن توضح أكتر يا فندم؟'},
+                'sara':   {'qualified': None, 'reply': 'ممكن توضح أكتر؟'},
+            }.get(bot_name, {'reply': 'مش فاهم، ممكن توضح؟'})
         return fallback
 
     return parsed
@@ -198,7 +224,24 @@ def call_bot(bot_name: str, user_message: str, conversation_history: list = None
 # Orchestrator: يدير المحادثة كاملة
 # ═══════════════════════════════════════════════════════════════
 
-def handle_incoming_message(supabase, whatsapp_number: str, message_text: str) -> dict:
+def _read_cv_from_media(media: dict) -> str:
+    """نزّل الوسائط من الواتساب واقرأ الـ CV عبر Gemini Vision. Returns text or ''."""
+    if not media or not media.get('media_id'):
+        return ''
+    try:
+        import ai_client
+        import whatsapp_client
+        data = whatsapp_client.download_media(media['media_id'])
+        if not data:
+            return ''
+        mime = media.get('mime_type') or 'image/jpeg'
+        text = ai_client.read_cv_image(data, mime) or ''
+        return '' if 'غير_صالح' in text else text
+    except Exception:
+        return ''
+
+
+def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, media: dict = None) -> dict:
     """
     نقطة الدخول الوحيدة — استقبال رسالة واتساب.
 
@@ -230,13 +273,23 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str) -
     # 4. Call current bot
     current_bot = conv.get('current_bot', 'khaled')
     customer_data = conv.get('customer_data') or {}
-    result = call_bot(current_bot, message_text, history, customer_data)
+
+    # CV image/PDF → extract text via Gemini Vision (HR flow)
+    effective_message = message_text
+    if media and current_bot == 'sara':
+        cv_text = _read_cv_from_media(media)
+        if cv_text:
+            effective_message = (message_text or '') + '\n\n[محتوى الـ CV المرفق]:\n' + cv_text[:3000]
+            customer_data['cv_extracted'] = cv_text[:1500]
+
+    result = call_bot(current_bot, effective_message, history, customer_data)
 
     reply_text = result.get('reply', '').strip()
 
     # 5. Handle bot decision
     notify = None
     handoff_to = None
+    out_media = None
     update_fields = {'last_message_at': datetime.utcnow().isoformat()}
 
     # ─── Khaled routes to another bot ───
@@ -268,6 +321,13 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str) -
                 'title': '🤖 ليد جديد من البوت يوسف',
                 'body': summary,
                 'whatsapp_number': whatsapp_number,
+            }
+        # برشور اختياري: يبعت ملف PDF لو الإعداد موجود والبوت طلبه أو عند الـ handoff
+        brochure_url = os.getenv('BROCHURE_URL', '').strip()
+        if brochure_url and (result.get('send_brochure') or result.get('handoff')):
+            out_media = {
+                'type': 'document', 'url': brochure_url,
+                'filename': 'AlSaeb-Brochure.pdf', 'caption': 'برشور أحدث عقاراتنا 🏡',
             }
 
     # ─── Sara evaluates job applicant ───
@@ -311,6 +371,7 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str) -
         'reply': reply_text,
         'handoff_to': handoff_to,
         'notify': notify,
+        'media': out_media,
     }
 
 

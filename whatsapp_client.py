@@ -151,6 +151,60 @@ def mark_as_read(wa_message_id: str) -> dict:
         return {'ok': False, 'error': str(e)}
 
 
+def download_media(media_id: str) -> bytes | None:
+    """تحميل وسائط من Meta عبر media_id (خطوتين: URL ثم تنزيل). Returns bytes or None."""
+    if not _configured() or not media_id:
+        return None
+    try:
+        meta = requests.get(
+            f"{API_URL}/{media_id}",
+            headers={'Authorization': f'Bearer {TOKEN}'},
+            timeout=_TIMEOUT,
+        )
+        if not meta.ok:
+            return None
+        media_url = (meta.json() or {}).get('url')
+        if not media_url:
+            return None
+        r = requests.get(
+            media_url,
+            headers={'Authorization': f'Bearer {TOKEN}'},
+            timeout=_TIMEOUT * 3,
+        )
+        return r.content if r.ok else None
+    except requests.RequestException:
+        return None
+
+
+def send_document(to_phone: str, document_url: str,
+                  filename: str | None = None, caption: str | None = None) -> dict:
+    """إرسال مستند/برشور (PDF مثلاً) للعميل عبر رابط."""
+    if not _configured():
+        return {'ok': False, 'skipped': True, 'reason': 'credentials_missing'}
+    if not document_url:
+        return {'ok': False, 'error': 'empty_url'}
+    doc = {'link': document_url}
+    if caption:
+        doc['caption'] = caption
+    if filename:
+        doc['filename'] = filename
+    try:
+        r = requests.post(
+            _endpoint('messages'),
+            json={
+                'messaging_product': 'whatsapp',
+                'to': _clean(to_phone),
+                'type': 'document',
+                'document': doc,
+            },
+            headers=_headers(),
+            timeout=_TIMEOUT,
+        )
+        return _parse_send(r)
+    except requests.RequestException as e:
+        return {'ok': False, 'error': str(e)}
+
+
 # ============================================================
 # RECEIVE (webhook payload parser)
 # ============================================================
