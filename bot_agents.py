@@ -224,6 +224,21 @@ def call_bot(bot_name: str, user_message: str, conversation_history: list = None
 # Orchestrator: يدير المحادثة كاملة
 # ═══════════════════════════════════════════════════════════════
 
+def _transcribe_media(media: dict) -> str:
+    """نزّل رسالة صوتية وفرّغها لنص عبر Gemini. Returns '' on failure."""
+    if not media or not media.get('media_id'):
+        return ''
+    try:
+        import ai_client
+        import whatsapp_client
+        data = whatsapp_client.download_media(media['media_id'])
+        if not data:
+            return ''
+        return ai_client.transcribe_audio(data, media.get('mime_type') or 'audio/ogg') or ''
+    except Exception:
+        return ''
+
+
 def _read_cv_from_media(media: dict) -> str:
     """نزّل الوسائط من الواتساب واقرأ الـ CV عبر Gemini Vision. Returns text or ''."""
     if not media or not media.get('media_id'):
@@ -276,11 +291,16 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
 
     # CV image/PDF → extract text via Gemini Vision (HR flow)
     effective_message = message_text
-    if media and current_bot == 'sara':
+    if media and current_bot == 'sara' and media.get('type') in ('image', 'document'):
         cv_text = _read_cv_from_media(media)
         if cv_text:
             effective_message = (message_text or '') + '\n\n[محتوى الـ CV المرفق]:\n' + cv_text[:3000]
             customer_data['cv_extracted'] = cv_text[:1500]
+    # Voice note → transcribe to text (any bot)
+    elif media and media.get('type') == 'audio':
+        voice_text = _transcribe_media(media)
+        if voice_text:
+            effective_message = (message_text or '') + ' ' + voice_text
 
     result = call_bot(current_bot, effective_message, history, customer_data)
 

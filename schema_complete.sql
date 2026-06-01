@@ -2312,5 +2312,53 @@ DO $$ BEGIN
 END $$;
 
 -- =====================================================================
+-- INVOICING + EMAIL LOG
+-- =====================================================================
+
+CREATE TABLE IF NOT EXISTS invoices (
+    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    invoice_no    TEXT UNIQUE,
+    lead_id       UUID REFERENCES leads(id) ON DELETE SET NULL,
+    client_name   TEXT NOT NULL,
+    client_email  TEXT,
+    items         JSONB DEFAULT '[]'::jsonb,   -- [{desc, qty, price}]
+    subtotal      NUMERIC(14,2) DEFAULT 0,
+    tax           NUMERIC(14,2) DEFAULT 0,
+    total         NUMERIC(14,2) DEFAULT 0,
+    currency      TEXT DEFAULT 'AED',
+    status        TEXT DEFAULT 'draft',         -- draft|sent|paid|cancelled
+    issued_by     UUID REFERENCES employees(id) ON DELETE SET NULL,
+    due_date      DATE,
+    created_at    TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_invoices_status ON invoices(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_invoices_lead   ON invoices(lead_id);
+
+CREATE TABLE IF NOT EXISTS email_log (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    lead_id     UUID REFERENCES leads(id) ON DELETE SET NULL,
+    to_email    TEXT NOT NULL,
+    subject     TEXT,
+    body        TEXT,
+    status      TEXT DEFAULT 'sent',           -- sent|failed|skipped
+    sent_by     UUID REFERENCES employees(id) ON DELETE SET NULL,
+    created_at  TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_email_log_lead ON email_log(lead_id, created_at DESC);
+
+ALTER TABLE invoices  ENABLE ROW LEVEL SECURITY;
+ALTER TABLE email_log ENABLE ROW LEVEL SECURITY;
+DO $$ BEGIN
+    CREATE POLICY invoices_staff ON invoices FOR ALL USING (
+        EXISTS (SELECT 1 FROM employees WHERE id = auth.uid() AND role IN ('admin','manager','sales_agent'))
+    );
+    EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+    CREATE POLICY email_log_read ON email_log FOR SELECT USING (true);
+    EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+-- =====================================================================
 -- DONE. All tables, RPCs, triggers, RLS, and seed data in one file.
 -- =====================================================================

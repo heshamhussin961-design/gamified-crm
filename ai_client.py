@@ -226,6 +226,33 @@ def read_cv_image(image_bytes: bytes, mime_type: str = 'image/jpeg') -> str:
     return ''
 
 
+def transcribe_audio(audio_bytes: bytes, mime_type: str = 'audio/ogg') -> str:
+    """تفريغ رسالة صوتية لنص عربي عبر Gemini. Returns '' on failure/no key."""
+    if not audio_bytes:
+        return ''
+    if GEMINI_KEY:
+        try:
+            import base64
+            import urllib.request
+            model = AI_MODEL or 'gemini-2.0-flash'
+            url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_KEY}'
+            b64 = base64.b64encode(audio_bytes).decode()
+            payload = json.dumps({
+                'contents': [{'parts': [
+                    {'text': 'فرّغ الرسالة الصوتية دي لنص عربي بالظبط، من غير أي إضافات.'},
+                    {'inline_data': {'mime_type': mime_type, 'data': b64}},
+                ]}],
+                'generationConfig': {'maxOutputTokens': 500, 'temperature': 0.1},
+            }).encode()
+            req = urllib.request.Request(url, data=payload, headers={'Content-Type': 'application/json'})
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = json.loads(resp.read())
+            return data['candidates'][0]['content']['parts'][0]['text'].strip()
+        except Exception:
+            pass
+    return ''
+
+
 def analyze_chat(name: str, phone: str, messages: list) -> dict:
     """تحليل محادثة واتساب خام → {summary, score, status}.
 
