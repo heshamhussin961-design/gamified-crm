@@ -316,7 +316,7 @@ tailwind.config = {
       <button data-nav="customfields" class="sidebar-link w-full"><span>🔧</span><span data-i18n="nav_customfields">حقول مخصصة</span></button>
       <button data-nav="rotation"     class="sidebar-link w-full"><span>🔄</span><span data-i18n="nav_rotation">التدوير التلقائي</span></button>
       <button data-nav="workflow"     class="sidebar-link w-full"><span>✅</span><span data-i18n="nav_workflow">الموافقات</span></button>
-      <button data-nav="kpi"          class="sidebar-link w-full"><span>📈</span><span data-i18n="nav_kpi">مؤشرات KPI</span></button>
+      <button data-nav="kpi"          class="sidebar-link w-full"><span>📈</span><span data-i18n="nav_kpi">مؤشرات الأداء</span></button>
       <button data-nav="distribute"   class="sidebar-link w-full"><span>🚀</span><span data-i18n="nav_distribute">توزيع الليدز</span></button>
 
       <div class="sidebar-section-label">الحلول</div>
@@ -568,7 +568,7 @@ tailwind.config = {
       <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom: var(--space-5);">
         <div>
           <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">الليدز</h1>
-          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">إدارة العملاء المحتملين عبر مراحل الـ pipeline</p>
+          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">إدارة العملاء المحتملين عبر مراحل المسار</p>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
           <button onclick="showAddLeadModal()" class="btn btn-primary btn-sm">
@@ -601,7 +601,7 @@ tailwind.config = {
           <!-- Filters -->
           <select id="leads-status" class="select" style="max-width: 180px;">
             <option value="">كل الحالات</option>
-            <option value="new">New</option>
+            <option value="new">جديد</option>
             <option value="contacted">تم التواصل</option>
             <option value="interested">مهتم</option>
             <option value="meeting_set">اجتماع محدد</option>
@@ -723,7 +723,7 @@ tailwind.config = {
 
           <!-- Score -->
           <div class="kpi-card">
-            <div class="kpi-label">🤖 AI Lead Score</div>
+            <div class="kpi-label">🤖 تقييم الليد بالذكاء</div>
             <div class="kpi-value" id="ld-score">—</div>
             <div id="ld-sentiment" style="font-size: var(--fs-xs); color: var(--color-text-muted);">في انتظار التحليل...</div>
           </div>
@@ -743,7 +743,7 @@ tailwind.config = {
             <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0; color: var(--color-text);">📝 إضافة ملاحظة</h3>
             <textarea id="ld-note-input" class="textarea" placeholder="اكتب ملاحظة عن المكالمة، الاجتماع، أو أي تفاعل..." style="min-height: 80px;"></textarea>
             <div class="flex items-center justify-between" style="margin-top: var(--space-3);">
-              <span style="font-size: var(--fs-xs); color: var(--color-text-dim);">الملاحظات تظهر في الـ timeline لكل الفريق</span>
+              <span style="font-size: var(--fs-xs); color: var(--color-text-dim);">الملاحظات تظهر في الجدول الزمني لكل الفريق</span>
               <button onclick="submitLeadNote()" class="btn btn-primary btn-sm">
                 <span>💾</span><span>حفظ</span>
               </button>
@@ -767,7 +767,7 @@ tailwind.config = {
           <div class="card-v2 card-body">
             <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0; color: var(--color-text);">🎯 تحديث الحالة</h3>
             <select id="ld-status-select" class="select">
-              <option value="new">New</option>
+              <option value="new">جديد</option>
               <option value="contacted">تم التواصل</option>
               <option value="interested">مهتم</option>
               <option value="meeting_set">اجتماع محدد</option>
@@ -1047,7 +1047,7 @@ tailwind.config = {
 
           <!-- Generic Webhook URL -->
           <div class="mb-4">
-            <label class="text-xs text-slate-500 mb-2 block">🌐 Generic Webhook URL</label>
+            <label class="text-xs text-slate-500 mb-2 block">🌐 رابط ويب هوك عام</label>
             <div class="flex gap-2">
               <input id="wh-url" type="text" readonly class="flex-1 bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-xs font-mono text-emerald-400 select-all" />
               <button onclick="copyWebhookUrl()" class="bg-crm-primary/10 text-crm-primary border border-crm-primary/20 px-3 py-2 rounded-lg text-xs hover:bg-crm-primary/20 cursor-pointer">نسخ</button>
@@ -1088,7 +1088,7 @@ tailwind.config = {
           <div class="flex items-center justify-between mb-5">
             <div>
               <label class="text-xs text-slate-300 block">🔄 توزيع تلقائي على الموظفين</label>
-              <div class="text-[10px] text-slate-600">الليدز الجديدة هتتوزع round-robin على الإيجنت النشطين</div>
+              <div class="text-[10px] text-slate-600">الليدز الجديدة هتتوزع بالتناوب على الإيجنت النشطين</div>
             </div>
             <button id="wh-auto-assign-btn" onclick="toggleAutoAssign()" class="px-4 py-1.5 rounded-full text-xs font-bold cursor-pointer border transition-colors"></button>
           </div>
@@ -1254,7 +1254,7 @@ tailwind.config = {
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
         <!-- Hot Lead Spawn -->
         <div class="card rounded-xl p-5">
-          <h3 class="font-bold text-amber-400 mb-3 font-heading">🔥 Hot Lead</h3>
+          <h3 class="font-bold text-amber-400 mb-3 font-heading">🔥 ليد ساخن</h3>
           <p class="text-xs text-slate-500 mb-3">ابعت Hot Lead ذهبي عشوائي - أول واحد يمسكه يكسب XP</p>
           <div class="space-y-2 mb-3">
             <label class="text-xs text-slate-500">XP Reward</label>
@@ -1268,16 +1268,16 @@ tailwind.config = {
 
         <!-- Power Hour -->
         <div class="card rounded-xl p-5">
-          <h3 class="font-bold text-orange-400 mb-3 font-heading">⚡ Power Hour</h3>
+          <h3 class="font-bold text-orange-400 mb-3 font-heading">⚡ ساعة القوة</h3>
           <p class="text-xs text-slate-500 mb-3">فعّل Power Hour لمضاعفة XP الفريق كله</p>
           <div class="space-y-2 mb-3">
             <label class="text-xs text-slate-500">النوع</label>
             <select id="ph-type-select" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
               <option value="happy_hour">🔥 Happy Hour (XP x2)</option>
-              <option value="lightning_round">⚡ Lightning Round (x1.5)</option>
-              <option value="sniper_mode">🎯 Sniper Mode (badges)</option>
+              <option value="lightning_round">⚡ جولة سريعة (×1.5)</option>
+              <option value="sniper_mode">🎯 وضع القنّاص (شارات)</option>
             </select>
-            <label class="text-xs text-slate-500">Duration (minutes)</label>
+            <label class="text-xs text-slate-500">المدة (بالدقائق)</label>
             <input id="ph-duration" type="number" value="60" min="15" max="180" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
           </div>
           <button onclick="activatePowerHour()" class="w-full bg-orange-500/20 border border-orange-500/30 text-orange-400 rounded-lg px-4 py-2 text-sm font-bold hover:bg-orange-500/30 transition">Activate Power Hour ⚡</button>
@@ -1286,10 +1286,10 @@ tailwind.config = {
 
         <!-- CEO Visit -->
         <div class="card rounded-xl p-5">
-          <h3 class="font-bold text-purple-400 mb-3 font-heading">🕴️ CEO Visit</h3>
+          <h3 class="font-bold text-purple-400 mb-3 font-heading">🕴️ زيارة المدير</h3>
           <p class="text-xs text-slate-500 mb-3">أطلق زيارة CEO - كل الفريق يكسب XP x3 لفترة محدودة</p>
           <div class="space-y-2 mb-3">
-            <label class="text-xs text-slate-500">Duration (minutes)</label>
+            <label class="text-xs text-slate-500">المدة (بالدقائق)</label>
             <input id="ceo-duration" type="number" value="30" min="5" max="120" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
           </div>
           <button onclick="startCeoVisit()" class="w-full bg-purple-500/20 border border-purple-500/30 text-purple-400 rounded-lg px-4 py-2 text-sm font-bold hover:bg-purple-500/30 transition">Start CEO Visit 🕴️</button>
@@ -1300,7 +1300,7 @@ tailwind.config = {
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
         <!-- Daily Highlights -->
         <div class="card rounded-xl p-5">
-          <h3 class="font-bold text-blue-400 mb-3 font-heading">🏆 Daily Highlights</h3>
+          <h3 class="font-bold text-blue-400 mb-3 font-heading">🏆 ملخص اليوم</h3>
           <p class="text-xs text-slate-500 mb-3">اعمل ملخص نهاية اليوم - أفضل ديلر، أكتر مكالمات، MVP</p>
           <button onclick="generateHighlights()" class="w-full bg-blue-500/20 border border-blue-500/30 text-blue-400 rounded-lg px-4 py-2 text-sm font-bold hover:bg-blue-500/30 transition mb-3">Generate Highlights 🏆</button>
           <div id="highlights-result" class="text-xs text-slate-500 space-y-1"></div>
@@ -1369,7 +1369,7 @@ tailwind.config = {
     <!-- Outbound Webhooks -->
     <section data-view="webhooks" class="view hidden">
       <div class="flex items-center justify-between mb-6">
-        <h2 class="text-2xl font-bold text-crm-primary font-heading">🔗 Outbound Webhooks</h2>
+        <h2 class="text-2xl font-bold text-crm-primary font-heading">🔗 ويب هوك صادر</h2>
         <button onclick="showWebhookForm()" class="bg-crm-primary/20 border border-crm-primary/30 text-crm-primary px-4 py-2 rounded-lg text-sm font-bold hover:bg-crm-primary/30 transition">+ إضافة</button>
       </div>
 
@@ -1396,7 +1396,7 @@ tailwind.config = {
             <p>1. ادخل <a href="https://developers.facebook.com" target="_blank" class="text-cyan-400 underline">developers.facebook.com</a> → التطبيق → WhatsApp → Configuration</p>
             <p>2. Callback URL: الرابط اللي فوق</p>
             <p>3. Verify Token: <code class="text-amber-400">alsaeb_crm_verify</code></p>
-            <p>4. اشترك في: <code class="text-amber-400">messages</code> field</p>
+            <p>4. اشترك في: <code class="text-amber-400">رسائل</code> field</p>
             <p>5. كل رقم جديد يبعت رسالة هيتسجل تلقائي كـ Lead</p>
             <p>6. في حالة وجود إعلان (Click-to-WhatsApp) → هيتربط بالحملة ويتحدد "ساخن" 🔥</p>
           </div>
@@ -1404,7 +1404,7 @@ tailwind.config = {
       </div>
       <!-- إضافة webhook -->
       <div id="webhook-form" class="card rounded-xl p-4 mb-6 hidden">
-        <h3 class="font-bold text-crm-primary mb-4 font-heading text-sm">🔗 Webhook جديد</h3>
+        <h3 class="font-bold text-crm-primary mb-4 font-heading text-sm">🔗 ويب هوك جديد</h3>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
           <div><label class="text-xs text-slate-500 mb-1 block">URL</label><input id="outbound-wh-url" type="url" placeholder="https://hooks.zapier.com/..." class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm"></div>
           <div><label class="text-xs text-slate-500 mb-1 block">Secret (اختياري)</label><input id="outbound-wh-secret" type="text" placeholder="signing secret" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm"></div>
@@ -1466,7 +1466,7 @@ tailwind.config = {
       <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom: var(--space-5);">
         <div>
           <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">العقارات</h1>
-          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">إدارة الـ inventory: بيع، إيجار، حجز، متابعة كل الـ deals</p>
+          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">إدارة المخزون: بيع، إيجار، حجز، متابعة كل الصفقات</p>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
           <button onclick="showListingModal()" class="btn btn-primary btn-sm">
@@ -1567,7 +1567,7 @@ tailwind.config = {
     <!-- ═══════ OFF-PLAN ═══════ -->
     <section data-view="offplan" class="view hidden">
       <div class="flex items-center justify-between mb-6">
-        <h2 class="text-2xl font-bold text-crm-primary font-heading">مشاريع Off-Plan</h2>
+        <h2 class="text-2xl font-bold text-crm-primary font-heading">مشاريع على الخريطة</h2>
         <button onclick="showOffplanModal()" class="bg-crm-primary/10 border border-crm-primary/30 text-crm-primary hover:bg-crm-primary/20 hover:shadow-glow px-4 py-2 rounded-lg text-sm font-semibold transition-all font-heading">+ مشروع جديد</button>
       </div>
       <div id="offplan-list" class="grid md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
@@ -1668,7 +1668,7 @@ tailwind.config = {
     <!-- ═══════ KPI INSIGHTS ═══════ -->
     <section data-view="kpi" class="view hidden">
       <div class="flex items-center justify-between mb-6">
-        <h2 class="text-2xl font-bold text-crm-primary font-heading">مؤشرات الأداء KPI</h2>
+        <h2 class="text-2xl font-bold text-crm-primary font-heading">مؤشرات الأداء</h2>
         <button onclick="runLeadScoring()" class="bg-crm-primary/10 border border-crm-primary/30 text-crm-primary hover:bg-crm-primary/20 hover:shadow-glow px-4 py-2 rounded-lg text-sm font-semibold transition-all font-heading">🤖 تقييم الليدز</button>
       </div>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6" id="kpi-cards"></div>
@@ -1778,7 +1778,7 @@ tailwind.config = {
       <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom: var(--space-5);">
         <div>
           <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">👔 لوحة الإدارة التنفيذية</h1>
-          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">نظرة عامة على الأداء، الإيرادات، صحة الـ pipeline، وأداء الفرق</p>
+          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">نظرة عامة على الأداء، الإيرادات، صحة المسار، وأداء الفرق</p>
         </div>
         <span class="badge badge-info">عرض تنفيذي</span>
       </div>
@@ -1789,7 +1789,7 @@ tailwind.config = {
           <div id="solm-top" class="space-y-2"></div>
         </div>
         <div class="card-v2" style="padding: var(--space-5);">
-          <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">🔻 صحة الـ Pipeline</h3>
+          <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">🔻 صحة المسار</h3>
           <div id="solm-pipeline" class="space-y-2"></div>
         </div>
       </div>
@@ -1822,7 +1822,7 @@ tailwind.config = {
       <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom: var(--space-5);">
         <div>
           <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">📣 لوحة التسويق</h1>
-          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">أداء الحملات، تكلفة الـ lead، معدلات التحويل، والـ ROAS لكل قناة</p>
+          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">أداء الحملات، تكلفة الليد، معدلات التحويل، والـ ROAS لكل قناة</p>
         </div>
         <div class="flex gap-2">
           <button onclick="navigate('projects')" class="btn btn-secondary btn-sm"><span>📁</span><span>الحملات</span></button>
@@ -1859,7 +1859,7 @@ tailwind.config = {
           <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">⚡ روابط سريعة</h3>
           <div class="space-y-2">
             <button onclick="navigate('audit')" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>🛡️</span><span>سجل أنشطة الأدمن</span></button>
-            <button onclick="navigate('webhooks')" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>🔗</span><span>إعدادات الـ Webhooks</span></button>
+            <button onclick="navigate('webhooks')" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>🔗</span><span>إعدادات الويب هوك</span></button>
             <button onclick="navigate('archive')" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>📦</span><span>أرشيف الوثائق</span></button>
             <button onclick="navigate('customfields')" class="btn btn-ghost w-full" style="justify-content: flex-start;"><span>🔧</span><span>الحقول المخصصة</span></button>
           </div>
@@ -1894,7 +1894,7 @@ tailwind.config = {
       <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom: var(--space-5);">
         <div>
           <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">💻 تقنية المعلومات</h1>
-          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">حالة النظام، الـ webhooks، الأخطاء، أنشطة الأمان</p>
+          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">حالة النظام، الويب هوك، الأخطاء، أنشطة الأمان</p>
         </div>
         <button onclick="loadSolIT()" class="btn btn-secondary btn-sm"><span>♻️</span><span>تحديث</span></button>
       </div>
@@ -1910,7 +1910,7 @@ tailwind.config = {
             <button onclick="navigate('webhooks')" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>🔗</span><span>سجل وصلات الربط</span></button>
             <button onclick="navigate('database')" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>🗄️</span><span>قاعدة البيانات</span></button>
             <button onclick="navigate('audit')" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>🛡️</span><span>سجل التدقيق</span></button>
-            <button onclick="navigate('feed')" class="btn btn-ghost w-full" style="justify-content: flex-start;"><span>📡</span><span>الـ Live Feed</span></button>
+            <button onclick="navigate('feed')" class="btn btn-ghost w-full" style="justify-content: flex-start;"><span>📡</span><span>البث المباشر</span></button>
           </div>
         </div>
       </div>
@@ -2106,7 +2106,7 @@ tailwind.config = {
 <!-- OFFPLAN MODAL -->
 <div id="offplan-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
   <div class="card rounded-xl p-6 w-full max-w-md border-slate-700/40">
-    <h3 class="font-bold mb-4 text-crm-primary font-heading">مشروع Off-Plan جديد</h3>
+    <h3 class="font-bold mb-4 text-crm-primary font-heading">مشروع على الخريطة جديد</h3>
     <form id="offplan-form" class="space-y-3">
       <input id="op-name" placeholder="اسم المشروع" required class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 placeholder-sky-600" />
       <input id="op-developer" placeholder="المطور" required class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 placeholder-sky-600" />
@@ -2228,7 +2228,7 @@ tailwind.config = {
             </select>
           </div>
           <div>
-            <label class="block text-xs mb-1 text-slate-400">المساحة (sqft)</label>
+            <label class="block text-xs mb-1 text-slate-400">المساحة (قدم²)</label>
             <input id="tx-prop-size" type="number" step="0.01" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" placeholder="1500"/>
           </div>
           <div>
@@ -2488,7 +2488,7 @@ tailwind.config = {
       <div>
         <label class="block text-xs mb-1 text-slate-400">تعيين لـ</label>
         <select id="al-assigned" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
-          <option value="">— تلقائي (round-robin) —</option>
+          <option value="">— تلقائي (بالتناوب) —</option>
         </select>
       </div>
       <div>
@@ -2532,9 +2532,9 @@ tailwind.config = {
       <input id="emp-email" type="email" placeholder="الإيميل" required class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 placeholder-slate-600" />
       <input id="emp-password" type="text" placeholder="كلمة السر (8 حروف على الأقل)" required minlength="8" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 placeholder-slate-600" />
       <select id="emp-role" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200">
-        <option value="sales_agent">موظف مبيعات (Agent)</option>
-        <option value="manager">مدير فريق (Manager)</option>
-        <option value="admin">أدمن (Admin)</option>
+        <option value="sales_agent">موظف مبيعات</option>
+        <option value="manager">مدير فريق</option>
+        <option value="admin">أدمن</option>
       </select>
       <input id="emp-title" placeholder="المسمى الوظيفي (اختياري)" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 placeholder-slate-600" />
       <div class="flex gap-2">
@@ -2563,9 +2563,9 @@ tailwind.config = {
       <div>
         <label class="text-xs text-slate-400 mb-1 block">الدور</label>
         <select id="edit-emp-role" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200">
-          <option value="sales_agent">موظف مبيعات (Agent)</option>
-          <option value="manager">مدير فريق (Manager)</option>
-          <option value="admin">أدمن (Admin)</option>
+          <option value="sales_agent">موظف مبيعات</option>
+          <option value="manager">مدير فريق</option>
+          <option value="admin">أدمن</option>
         </select>
       </div>
       <div>
@@ -4123,7 +4123,7 @@ function esc(s) {
 async function showAddLeadModal() {
   // Populate the assigned-to dropdown with active agents
   const sel = document.getElementById('al-assigned');
-  sel.innerHTML = '<option value="">— تلقائي (round-robin) —</option>';
+  sel.innerHTML = '<option value="">— تلقائي (بالتناوب) —</option>';
   try {
     const r = await api('/api/admin/employees');
     const agents = (r.employees || []).filter(e => !e.is_locked && (e.role === 'sales_agent' || e.role === 'manager'));
@@ -4408,7 +4408,7 @@ function renderListingsGrid(listings) {
   if (!listings.length) {
     grid.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: var(--space-12); color: var(--color-text-dim);">
       <div style="font-size: 48px; margin-bottom: var(--space-2);">🏠</div>
-      <div style="font-size: var(--fs-sm);">لا توجد عقارات بالـ filters الحالية</div>
+      <div style="font-size: var(--fs-sm);">لا توجد عقارات بالفلاتر الحالية</div>
     </div>`;
     return;
   }
@@ -4675,7 +4675,7 @@ async function loadOffplan() {
           ${p.handover_date ? `<div>📅 تسليم: ${p.handover_date}</div>` : ''}
           ${p.price_from ? `<div>💰 من ${Number(p.price_from).toLocaleString()} إلى ${Number(p.price_to||0).toLocaleString()} AED</div>` : ''}
         </div>
-      </div>`).join('') : '<div class="col-span-full text-center text-slate-2000/40 py-8">لا توجد مشاريع Off-Plan</div>';
+      </div>`).join('') : '<div class="col-span-full text-center text-slate-2000/40 py-8">لا توجد مشاريع على الخريطة</div>';
   } catch (err) { container.innerHTML = `<div class="col-span-full text-center text-crm-danger">${err.message}</div>`; }
 }
 
@@ -5556,10 +5556,10 @@ async function generateHighlights() {
     el.innerHTML = `
       <div class="p-2 bg-blue-500/10 border border-blue-500/20 rounded-lg">
         <div class="font-bold text-blue-400 mb-1">Today's Highlights</div>
-        <div>🏆 MVP: <span class="text-white">${mvp.name || '—'}</span></div>
-        <div>💰 Best Dealer: <span class="text-white">${dealer.name || '—'}</span> (${dealer.value || 0})</div>
-        <div>📞 Most Calls: <span class="text-white">${calls.name || '—'}</span> (${calls.count || 0})</div>
-        <div>📈 Most Improved: <span class="text-white">${improved.name || '—'}</span> (+${improved.xp_gained || 0} XP)</div>
+        <div>🏆 نجم اليوم: <span class="text-white">${mvp.name || '—'}</span></div>
+        <div>💰 أفضل بائع: <span class="text-white">${dealer.name || '—'}</span> (${dealer.value || 0})</div>
+        <div>📞 أكثر المكالمات: <span class="text-white">${calls.name || '—'}</span> (${calls.count || 0})</div>
+        <div>📈 الأكثر تحسّناً: <span class="text-white">${improved.name || '—'}</span> (+${improved.xp_gained || 0} XP)</div>
       </div>`;
     toast('🏆 Daily highlights generated!');
     loadGameEvents();
