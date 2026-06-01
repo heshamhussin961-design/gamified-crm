@@ -21,3 +21,30 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+  # WhatsApp-via-QR gateway (Baileys). Optional — only needed for QR linking.
+  wa-gateway:
+    build: ./gateway
+    image: alsaeb-wa-gateway:latest
+    container_name: alsaeb-wa-gateway
+    restart: unless-stopped
+    ports:
+      - "8088:8088"
+    environment:
+      PORT: "8088"
+      FLASK_URL: "http://app:5000"
+      WA_GATEWAY_SECRET: "${WA_GATEWAY_SECRET}"
+      WA_SESSIONS_DIR: "/app/sessions"
+      LOG_LEVEL: "warn"
+    volumes:
+      - wa-sessions:/app/sessions
+    depends_on:
+      - app
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  wa-sessions:
