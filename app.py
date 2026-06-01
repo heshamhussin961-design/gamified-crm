@@ -73,6 +73,7 @@ if SENTRY_DSN:
         logger.error('Sentry init failed: %s', e)
 
 import ai_client  # noqa: E402
+import sms_client  # noqa: E402
 import wa_gateway  # noqa: E402
 import whatsapp_client  # noqa: E402
 
@@ -7331,6 +7332,26 @@ def wa_gateway_history():
     # analyze (inline — heuristic fallback is instant; real AI batched by gateway)
     _wa_analyze_chats(acc_id, chats)
     return success_response({'stored': stored, 'total': len(chats)})
+
+
+# ==================== SMS NOTIFICATIONS ====================
+
+@app.route('/api/notifications/sms', methods=['POST'])
+@check_role(['admin', 'manager', 'sales_agent'])
+@rate_limit('sms_send', max_per_min=20)
+def send_sms_notification():
+    """إرسال SMS لرقم (للأرقام اللي مش على واتساب). يفشل بأمان لو مفيش إعدادات."""
+    data = request.json or {}
+    to = (data.get('to') or '').strip()
+    body = (data.get('body') or '').strip()
+    if not to or not body:
+        return error_response('to و body مطلوبين', 400)
+    res = sms_client.send_sms(to, body)
+    if res.get('skipped'):
+        return error_response('SMS غير مفعّل — ظبّط مفاتيح Twilio', 503)
+    if not res.get('ok'):
+        return error_response(f"فشل الإرسال: {res.get('error')}", 502)
+    return success_response(res, 'تم إرسال الرسالة')
 
 
 # ==================== HEALTH CHECK ====================
