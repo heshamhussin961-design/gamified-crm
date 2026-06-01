@@ -23,7 +23,10 @@ AlSaeb CRM (a.k.a. "Lead Hunter") is a full-featured Customer Relationship Manag
 **CRM Core:**
 - Lead management with full lifecycle tracking (New > Contacted > Interested > Meeting > Negotiation > Won/Lost)
 - WhatsApp Business API integration (send/receive messages directly from CRM)
-- AI-powered lead analysis and suggestions (Claude / OpenAI)
+- AI-powered lead analysis and suggestions (Gemini / Claude / OpenAI, with heuristic fallback)
+- **AI WhatsApp bots** — Khaled (router), Yusuf (sales), Sara (HR): auto language detect, CV-image reading (Gemini Vision), brochure sending, human handoff
+- **WhatsApp-QR multi-account** — link several WhatsApp numbers by QR (Baileys gateway), separated per team, with auto chat+number analysis on link
+- **OpenAPI / Swagger** docs at `/api/docs` (auto-generated)
 - Excel import/export with duplicate detection
 - Automated lead distribution (Round Robin)
 - Real-time notifications (sound, vibration, browser push)
@@ -45,6 +48,9 @@ AlSaeb CRM (a.k.a. "Lead Hunter") is a full-featured Customer Relationship Manag
 - High Fives (social interactions)
 - Daily Highlights cinematic
 - Stamina system with break room recovery
+- **Skills tree** — unlockable perks that boost XP (closer / hunter / social branches)
+- **Seasons** — limited-time events with their own leaderboard (XP auto-feeds the active season)
+- **Item trading** — agents trade owned store items for coins (atomic, race-safe)
 
 **4 Browser-Based UIs:**
 - **Admin Panel** (`/admin`) - Full management dashboard with KPIs, analytics, team management
@@ -261,3 +267,23 @@ This software is proprietary. See [LICENSE](LICENSE) for details.
 <p align="center">
   <strong>AlSaeb CRM</strong> - Turn your sales team into heroes
 </p>
+
+
+---
+
+## Documentation
+
+| File | Contents |
+|------|----------|
+| `HANDOVER.md` | Step-by-step production deployment + go-live checklist |
+| `CHANGELOG_V3.md` | All V3 features (import, OpenAPI, backup, skills/seasons/trading) |
+| `WHATSAPP_QR_PLAN.md` | Architecture of the QR multi-account WhatsApp integration |
+| `gateway/README.md` | Running the Node (Baileys) WhatsApp gateway |
+| `SYSTEM_DOCUMENTATION.md` | Full system reference (Arabic) |
+
+## Tests
+
+```bash
+pytest          # 207 tests, all green
+ruff check .    # clean
+```
