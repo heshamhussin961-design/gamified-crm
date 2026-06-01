@@ -606,7 +606,7 @@ tailwind.config = {
             <option value="interested">مهتم</option>
             <option value="meeting_set">اجتماع محدد</option>
             <option value="negotiation">تفاوض</option>
-            <option value="closed_won">Closed Won</option>
+            <option value="closed_won">فاز</option>
             <option value="closed_lost">خسارة</option>
           </select>
           <input id="leads-search" class="input" style="flex: 1; min-width: 200px;" placeholder="🔍 بحث بالاسم، الموبايل، الإيميل، AI Summary..." />
@@ -772,7 +772,7 @@ tailwind.config = {
               <option value="interested">مهتم</option>
               <option value="meeting_set">اجتماع محدد</option>
               <option value="negotiation">تفاوض</option>
-              <option value="closed_won">Closed Won 🏆</option>
+              <option value="closed_won">فاز 🏆</option>
               <option value="closed_lost">خسارة</option>
             </select>
             <input id="ld-status-reason" class="input" placeholder="السبب (اختياري)" style="margin-top: var(--space-2);" />
@@ -1273,7 +1273,7 @@ tailwind.config = {
           <div class="space-y-2 mb-3">
             <label class="text-xs text-slate-500">النوع</label>
             <select id="ph-type-select" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
-              <option value="happy_hour">🔥 Happy Hour (XP x2)</option>
+              <option value="happy_hour">🔥 ساعة سعيدة (XP ×2)</option>
               <option value="lightning_round">⚡ جولة سريعة (×1.5)</option>
               <option value="sniper_mode">🎯 وضع القنّاص (شارات)</option>
             </select>
@@ -6470,8 +6470,8 @@ async function loadSolIT() {
     const onl = await api('/api/admin/online-users').catch(() => ({ count: 0, active_count: 0 }));
     $('#solit-kpis').innerHTML = _kpiHtml([
       { label: 'الموظفين أونلاين', value: onl.active_count || 0, color: 'var(--color-success)', sub: `${onl.count || 0} إجمالي` },
-      { label: 'API Status', value: 'OK', color: 'var(--color-success)', sub: 'كل الـ endpoints شغالة' },
-      { label: 'Database', value: 'OK', color: 'var(--color-success)', sub: 'Supabase متصلة' },
+      { label: 'حالة الـ API', value: 'OK', color: 'var(--color-success)', sub: 'كل الـ endpoints شغالة' },
+      { label: 'قاعدة البيانات', value: 'OK', color: 'var(--color-success)', sub: 'Supabase متصلة' },
       { label: 'WhatsApp', value: 'متصل', color: 'var(--color-success)', sub: 'Webhook نشط' },
     ]);
     $('#solit-services').innerHTML = [
@@ -6480,7 +6480,7 @@ async function loadSolIT() {
       { name: '💬 WhatsApp Webhook', status: 'مستقبل', ok: true },
       { name: '🤖 Gemini AI', status: 'يعمل', ok: true },
       { name: '🔔 Web Push (VAPID)', status: 'مفعل', ok: true },
-      { name: '📡 Realtime Channels', status: 'مفتوحة', ok: true },
+      { name: '📡 القنوات اللحظية', status: 'مفتوحة', ok: true },
     ].map(s => `
       <div style="display:flex; align-items:center; justify-content:space-between; padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);">
         <span style="font-size: var(--fs-sm); color: var(--color-text);">${s.name}</span>
