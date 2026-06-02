@@ -122,14 +122,18 @@ def _extract_json(text: str) -> dict | None:
         return None
     # Try direct parse
     try:
-        return json.loads(text.strip())
+        obj = json.loads(text.strip())
+        if isinstance(obj, dict):
+            return obj
     except Exception:
         pass
     # Find first {...} block
     match = re.search(r'\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}', text, re.DOTALL)
     if match:
         try:
-            return json.loads(match.group(0))
+            obj = json.loads(match.group(0))
+            if isinstance(obj, dict):
+                return obj
         except Exception:
             pass
     return None
@@ -303,8 +307,10 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
             effective_message = (message_text or '') + ' ' + voice_text
 
     result = call_bot(current_bot, effective_message, history, customer_data)
+    if not isinstance(result, dict):
+        result = {'reply': ''}
 
-    reply_text = result.get('reply', '').strip()
+    reply_text = (result.get('reply') or '').strip()
 
     # 5. Handle bot decision
     notify = None
@@ -322,7 +328,7 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     # ─── Yusuf collects data + possibly hands off to human sales ───
     elif current_bot == 'yusuf':
         collected = result.get('collected') or {}
-        if collected:
+        if isinstance(collected, dict) and collected:
             customer_data.update(collected)
             update_fields['customer_data'] = customer_data
         if result.get('handoff'):
@@ -353,7 +359,7 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     # ─── Sara evaluates job applicant ───
     elif current_bot == 'sara':
         collected = result.get('collected') or {}
-        if collected:
+        if isinstance(collected, dict) and collected:
             customer_data.update(collected)
             update_fields['customer_data'] = customer_data
         qualified = result.get('qualified')
