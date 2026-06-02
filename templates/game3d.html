@@ -833,6 +833,29 @@ function renderHUD() {
   const stam = me.stamina ?? 100;
   document.getElementById('stam-fill').style.width = stam + '%';
   document.getElementById('stam-val').textContent = stam;
+
+  // Level-up celebration (fires when the level goes up)
+  const _lvl = me.level || 1;
+  if (State._lastLevel != null && _lvl > State._lastLevel) celebrateLevelUp(_lvl);
+  State._lastLevel = _lvl;
+}
+
+function celebrateLevelUp(level) {
+  try {
+    const o = document.createElement('div');
+    o.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;pointer-events:none;background:radial-gradient(circle,rgba(244,201,98,0.18),transparent 70%)';
+    const inner = document.createElement('div');
+    inner.style.cssText = 'text-align:center;font-family:Inter,sans-serif';
+    inner.innerHTML = '<div style="font-size:72px">\u{1F389}</div>'
+      + '<div style="font-size:34px;font-weight:900;color:#F4C962;text-shadow:0 0 20px rgba(244,201,98,.6)">ترقّيت!</div>'
+      + '<div style="font-size:20px;color:#fff;margin-top:6px">وصلت المستوى ' + level + '</div>';
+    o.appendChild(inner);
+    document.body.appendChild(o);
+    o.animate([{opacity:0},{opacity:1,offset:0.12},{opacity:1,offset:0.82},{opacity:0}], {duration:2600,easing:'ease'});
+    inner.animate([{transform:'scale(0.5)'},{transform:'scale(1.12)',offset:0.3},{transform:'scale(1)'}], {duration:600,easing:'ease'});
+    setTimeout(() => o.remove(), 2650);
+    if (typeof notify === 'function') notify('ترقّيت! مستوى ' + level, 'success');
+  } catch (e) { /* never break the HUD */ }
 }
 
 function notify(text, type = 'info') {
@@ -1926,6 +1949,10 @@ async function buildOfficeScene() {
   zones.push({ name: 'break_room', position: new THREE.Vector3(17, 0, 13), radius: 2.5, label: 'استراحة', action: openBreakRoom, ring: r3 });
   const r4 = buildZoneMarker(scene, 10, 0, 0x8b5cf6, '🎯 المهام');
   zones.push({ name: 'quests', position: new THREE.Vector3(10, 0, 0), radius: 2, label: 'المهام', action: () => openCRM('quests'), ring: r4 });
+  const r5 = buildZoneMarker(scene, -10, -13, 0x16a34a, '🌳 المهارات');
+  zones.push({ name: 'skills', position: new THREE.Vector3(-10, 0, -13), radius: 2.2, label: 'المهارات', action: () => openCRM('skills'), ring: r5 });
+  const r6 = buildZoneMarker(scene, 10, -13, 0xec4899, '📅 الموسم');
+  zones.push({ name: 'season', position: new THREE.Vector3(10, 0, -13), radius: 2.2, label: 'الموسم', action: () => openCRM('seasons'), ring: r6 });
 
   // Go home zone — at south door
   const rHome = buildZoneMarker(scene, 0, 15, 0xef4444, '🏠 الذهاب للبيت');
