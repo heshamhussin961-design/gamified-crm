@@ -580,6 +580,15 @@ document.addEventListener('DOMContentLoaded', () => {
   </div>
 </div>
 
+<!-- GAME-FIRST HERO -->
+<div style="max-width:720px;margin:0 auto 4px;padding:0 12px">
+  <div style="background:linear-gradient(135deg,rgba(212,168,71,.14),rgba(244,201,98,.06));border:1px solid rgba(212,168,71,.3);border-radius:16px;padding:14px 16px;text-align:center">
+    <div style="font-weight:800;font-size:16px;color:#F4C962;font-family:Inter,sans-serif">🎮 العب رحلتك للقمة</div>
+    <div style="font-size:12px;color:#cbd5e1;margin:6px 0 10px">افتح المحطات والمهارات في البرج. وقودك = شغلك: كل مكالمة وواتساب وصفقة بتكسبك XP وتقرّبك للقمة.</div>
+    <a href="/agent" style="display:inline-block;background:linear-gradient(135deg,#F4C962,#D4A847);color:#0a0a0a;font-weight:800;font-size:13px;padding:9px 20px;border-radius:12px;text-decoration:none">⚡ روح اكسب XP من المهام</a>
+  </div>
+</div>
+
 <!-- MAP / TOWER -->
 <div class="map-wrap">
   <div class="tower-line"></div>
@@ -594,6 +603,15 @@ document.addEventListener('DOMContentLoaded', () => {
     <div class="branches-title" data-i18n="map_branches_title">🎯 فروع المهارة</div>
     <div class="branches-subtitle" data-i18n="map_branches_subtitle">أكمل فرع وخد كافأة إضافية</div>
     <div id="branches-list"></div>
+  </div>
+</div>
+
+<!-- SKILLS TREE SECTION -->
+<div class="branches-section">
+  <div class="branches-card">
+    <div class="branches-title">🌳 شجرة المهارات</div>
+    <div class="branches-subtitle">افتح مهارات تزوّد مكاسبك من الشغل</div>
+    <div id="skilltree-list"></div>
   </div>
 </div>
 
@@ -1174,6 +1192,52 @@ function fireConfetti() {
 // ═══════════════════════════════════════════════════════════════
 //  DATA SYNC
 // ═══════════════════════════════════════════════════════════════
+const SKILL_BRANCH_LABEL = { closer: '💼 الإغلاق', hunter: '🎯 الصيد', social: '🙌 الاجتماعي', core: '✨ أساسي' };
+
+async function loadSkillsTree() {
+  if (!accessToken) return;
+  try {
+    const res = await fetch('/api/skills', {
+      headers: { 'Authorization': 'Bearer ' + accessToken, 'X-Requested-With': 'XMLHttpRequest' },
+    }).then(r => r.json());
+    const skills = (res?.data?.skills) || [];
+    const box = document.getElementById('skilltree-list');
+    if (!box) return;
+    const groups = {};
+    skills.forEach(s => { (groups[s.branch] = groups[s.branch] || []).push(s); });
+    box.innerHTML = Object.keys(groups).map(br => {
+      const nodes = groups[br].map(s => {
+        let cta;
+        if (s.unlocked) cta = '<span class="claimed-badge">مفتوحة ✓</span>';
+        else if (s.can_unlock) cta = `<button class="claim-btn" onclick="unlockMapSkill('${s.key}',this)">فتح · 🪙${s.coin_cost}</button>`;
+        else if (!s.prereq_ok) cta = '<span style="font-size:11px;color:#888">يتطلب مهارة سابقة 🔒</span>';
+        else cta = `<span style="font-size:11px;color:#888">🪙${s.coin_cost} · ${s.xp_required} XP</span>`;
+        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid rgba(212,168,71,.2);border-radius:10px;margin:6px 0">
+          <div style="display:flex;align-items:center;gap:8px"><span style="font-size:20px">${s.icon || '✨'}</span>
+          <div><div style="font-weight:700;font-size:13px">${s.name}</div><div style="font-size:11px;color:#999">${s.description || ''}</div></div></div>
+          <div>${cta}</div></div>`;
+      }).join('');
+      return `<div style="margin-bottom:10px"><div style="font-size:12px;font-weight:700;color:#D4A847;margin:6px 0">${SKILL_BRANCH_LABEL[br] || br}</div>${nodes}</div>`;
+    }).join('') || '<div style="color:#888;font-size:13px;text-align:center;padding:12px">لا توجد مهارات بعد</div>';
+  } catch (e) { console.error('skills load failed', e); }
+}
+
+async function unlockMapSkill(key, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch('/api/skills/unlock', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + accessToken, 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ skill_key: key }),
+    }).then(r => r.json());
+    if (res?.status === 'error' || res?.error) { showMiniToast(res.message || res.error || 'فشل الفتح', true); if (btn) btn.disabled = false; return; }
+    showMiniToast('✨ فتحت مهارة جديدة!');
+    fireConfetti();
+    await reloadMapState();
+    loadSkillsTree();
+  } catch (e) { showMiniToast('خطأ', true); if (btn) btn.disabled = false; }
+}
+
 async function reloadMapState() {
   if (!accessToken) return;
   try {
@@ -1214,6 +1278,7 @@ async function boot() {
     accessToken = session.access_token;
 
     await reloadMapState();
+    loadSkillsTree();
     setTimeout(jumpToCurrent, 600);
 
     if (localStorage.getItem('alsaeb_map_help_v2') === '1') {
