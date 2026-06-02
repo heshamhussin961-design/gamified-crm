@@ -564,6 +564,7 @@ window.addEventListener('unhandledrejection', (e) => console.error('[3d promise]
     <button class="m-btn" onclick="cycleCameraMode();closeMobileMenu()" data-l="كاميرا">🎥</button>
     <button class="m-btn" onclick="openSkillsModal();closeMobileMenu()" data-l="المهارات">🌳</button>
     <button class="m-btn" onclick="openSeasonsModal();closeMobileMenu()" data-l="المواسم">📅</button>
+    <button class="m-btn" onclick="openTradesModal();closeMobileMenu()" data-l="المقايضات">🔁</button>
   </div>
 </div>
 <style>
@@ -1841,8 +1842,16 @@ async function buildOfficeScene() {
     deskPositions.push({ x, z: 4,  rot: Math.PI });
     deskPositions.push({ x, z: 10, rot: Math.PI });
   }
-  // That's 20 desks total
-  for (const pos of deskPositions) {
+  // That's 20 desks max — scale DOWN to the team size (never overflow the room)
+  let deskCount = deskPositions.length;
+  try {
+    const _lb = await fetch('/api/leaderboard?period=all', {
+      headers: { 'Authorization': 'Bearer ' + (window.accessToken || accessToken || ''), 'X-Requested-With': 'XMLHttpRequest' },
+    }).then(r => r.json());
+    const _arr = (_lb && (_lb.data?.leaderboard || _lb.data?.entries || _lb.leaderboard || (Array.isArray(_lb.data) ? _lb.data : null))) || [];
+    if (_arr.length > 0) deskCount = Math.max(1, Math.min(deskPositions.length, _arr.length));
+  } catch (e) { /* fallback: keep all desks */ }
+  for (const pos of deskPositions.slice(0, deskCount)) {
     if (desk?.scene) {
       const d = desk.scene.clone(true);
       d.scale.setScalar(2.5);
@@ -3377,6 +3386,13 @@ function openSeasonsModal() {
   const iframe = document.getElementById('crm-iframe');
   if (iframe) iframe.src = '/agent#seasons';
   document.getElementById('crm-modal-title').textContent = '📅 المواسم';
+  openModal('crm-modal');
+}
+
+function openTradesModal() {
+  const iframe = document.getElementById('crm-iframe');
+  if (iframe) iframe.src = '/agent#trades';
+  document.getElementById('crm-modal-title').textContent = '🔁 المقايضات';
   openModal('crm-modal');
 }
 
