@@ -562,6 +562,8 @@ window.addEventListener('unhandledrejection', (e) => console.error('[3d promise]
     <button class="m-btn" onclick="openCustomPanel();closeMobileMenu()" data-l="تخصيص">🎨</button>
     <button class="m-btn" onclick="openPhotoMode();closeMobileMenu()" data-l="صورة">📸</button>
     <button class="m-btn" onclick="cycleCameraMode();closeMobileMenu()" data-l="كاميرا">🎥</button>
+    <button class="m-btn" onclick="openSkillsModal();closeMobileMenu()" data-l="المهارات">🌳</button>
+    <button class="m-btn" onclick="openSeasonsModal();closeMobileMenu()" data-l="المواسم">📅</button>
   </div>
 </div>
 <style>
@@ -3361,6 +3363,20 @@ async function openShopModal() {
   const iframe = document.getElementById('crm-iframe');
   iframe.src = '/agent#store';
   document.getElementById('crm-modal-title').textContent = '🛍️ المتجر';
+  openModal('crm-modal');
+}
+
+function openSkillsModal() {
+  const iframe = document.getElementById('crm-iframe');
+  if (iframe) iframe.src = '/agent#skills';
+  document.getElementById('crm-modal-title').textContent = '🌳 شجرة المهارات';
+  openModal('crm-modal');
+}
+
+function openSeasonsModal() {
+  const iframe = document.getElementById('crm-iframe');
+  if (iframe) iframe.src = '/agent#seasons';
+  document.getElementById('crm-modal-title').textContent = '📅 المواسم';
   openModal('crm-modal');
 }
 
