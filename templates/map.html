@@ -606,6 +606,16 @@ document.addEventListener('DOMContentLoaded', () => {
   </div>
 </div>
 
+<!-- SEASON SECTION -->
+<div class="branches-section" id="season-section" style="display:none">
+  <div class="branches-card">
+    <div class="branches-title">📅 الموسم النشِط</div>
+    <div class="branches-subtitle" id="season-name">—</div>
+    <div id="season-info" style="text-align:center;font-size:13px;color:#cbd5e1;margin-top:6px"></div>
+    <div id="season-board" style="margin-top:10px"></div>
+  </div>
+</div>
+
 <!-- SKILLS TREE SECTION -->
 <div class="branches-section">
   <div class="branches-card">
@@ -1194,6 +1204,31 @@ function fireConfetti() {
 // ═══════════════════════════════════════════════════════════════
 const SKILL_BRANCH_LABEL = { closer: '💼 الإغلاق', hunter: '🎯 الصيد', social: '🙌 الاجتماعي', core: '✨ أساسي' };
 
+async function loadSeason() {
+  if (!accessToken) return;
+  try {
+    const res = await fetch('/api/seasons/active', {
+      headers: { 'Authorization': 'Bearer ' + accessToken, 'X-Requested-With': 'XMLHttpRequest' },
+    }).then(r => r.json());
+    const d = res?.data || {};
+    const season = d.season || { active: false };
+    const sec = document.getElementById('season-section');
+    if (!season.active) { if (sec) sec.style.display = 'none'; return; }
+    if (sec) sec.style.display = '';
+    const nm = document.getElementById('season-name'); if (nm) nm.textContent = season.name || '';
+    const my = d.my_score;
+    const info = document.getElementById('season-info');
+    if (info) info.innerHTML = (my ? `نقاطك: ⚡ ${my.season_xp || 0} XP · 🪙 ${my.season_coins || 0}` : 'شارك بالشغل وابدأ تجمع نقاط الموسم!')
+      + (season.ends_at ? `<div style="font-size:11px;color:#888;margin-top:3px">ينتهي: ${String(season.ends_at).slice(0,10)}</div>` : '');
+    const board = (d.leaderboard || []).slice(0, 5).map((r, i) => {
+      const emp = r.employees || {};
+      return `<div style="display:flex;justify-content:space-between;padding:5px 8px;border-bottom:1px solid rgba(212,168,71,.12);font-size:12px">
+        <span><b style="color:#D4A847">${i + 1}</b> ${emp.name || '—'}</span><span style="color:#cbd5e1">⚡ ${r.season_xp || 0}</span></div>`;
+    }).join('');
+    const bx = document.getElementById('season-board'); if (bx) bx.innerHTML = board;
+  } catch (e) { console.error('season load failed', e); }
+}
+
 async function loadSkillsTree() {
   if (!accessToken) return;
   try {
@@ -1235,6 +1270,7 @@ async function unlockMapSkill(key, btn) {
     fireConfetti();
     await reloadMapState();
     loadSkillsTree();
+    loadSeason();
   } catch (e) { showMiniToast('خطأ', true); if (btn) btn.disabled = false; }
 }
 
