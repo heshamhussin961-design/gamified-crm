@@ -229,13 +229,19 @@ def call_bot(bot_name: str, user_message: str, conversation_history: list = None
 # ═══════════════════════════════════════════════════════════════
 
 def _transcribe_media(media: dict) -> str:
-    """نزّل رسالة صوتية وفرّغها لنص عبر Gemini. Returns '' on failure."""
-    if not media or not media.get('media_id'):
+    """نزّل رسالة صوتية وفرّغها لنص عبر Gemini أو OpenAI. Returns '' on failure."""
+    if not media:
         return ''
     try:
         import ai_client
-        import whatsapp_client
-        data = whatsapp_client.download_media(media['media_id'])
+        if media.get('media_url'):
+            import requests
+            r = requests.get(media['media_url'], timeout=20)
+            data = r.content if r.ok else None
+        else:
+            import whatsapp_client
+            data = whatsapp_client.download_media(media['media_id'])
+
         if not data:
             return ''
         return ai_client.transcribe_audio(data, media.get('mime_type') or 'audio/ogg') or ''
@@ -244,13 +250,19 @@ def _transcribe_media(media: dict) -> str:
 
 
 def _read_cv_from_media(media: dict) -> str:
-    """نزّل الوسائط من الواتساب واقرأ الـ CV عبر Gemini Vision. Returns text or ''."""
-    if not media or not media.get('media_id'):
+    """نزّل الوسائط من الواتساب واقرأ الـ CV عبر Gemini Vision أو OpenAI. Returns text or ''."""
+    if not media:
         return ''
     try:
         import ai_client
-        import whatsapp_client
-        data = whatsapp_client.download_media(media['media_id'])
+        if media.get('media_url'):
+            import requests
+            r = requests.get(media['media_url'], timeout=20)
+            data = r.content if r.ok else None
+        else:
+            import whatsapp_client
+            data = whatsapp_client.download_media(media['media_id'])
+
         if not data:
             return ''
         mime = media.get('mime_type') or 'image/jpeg'

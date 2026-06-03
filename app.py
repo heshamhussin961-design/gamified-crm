@@ -7293,8 +7293,12 @@ def wa_gateway_inbound():
             from bot_agents import handle_incoming_message
             media = None
             if data.get('media_id') and data.get('type') in ('image', 'document', 'audio'):
-                media = {'media_id': data.get('media_id'), 'type': data.get('type'),
-                         'mime_type': data.get('mime_type')}
+                media = {
+                    'media_id': data.get('media_id'),
+                    'type': data.get('type'),
+                    'mime_type': data.get('mime_type'),
+                    'media_url': data.get('media_url')
+                }
             bot_result = handle_incoming_message(supabase, from_phone, body, media)
             reply = bot_result.get('reply')
             if reply:

@@ -36,6 +36,7 @@ const sessions = {}; // accountId -> { sock, qr, status, phone, historySynced }
 
 const app = express();
 app.use(express.json({ limit: '8mb' }));
+app.use('/media', express.static(path.join(__dirname, 'temp_media')));
 
 // Health check is public; everything else requires the shared secret.
 app.get('/health', (req, res) => res.json({ ok: true, accounts: Object.keys(sessions).length }));
@@ -206,14 +207,42 @@ async function startSession(accountId) {
       if (!m.message || (m.key && m.key.fromMe)) continue;
       const jid = (m.key && m.key.remoteJid) || '';
       const isGroup = jid.endsWith('@g.us');
+      
+      let mediaUrl = null;
+      const mtype = messageType(m);
+      if (mtype !== 'text') {
+        try {
+          const { downloadMediaMessage } = require('@whiskeysockets/baileys');
+          const buffer = await downloadMediaMessage(m, 'buffer', {}, { logger });
+          if (buffer) {
+            let ext = 'bin';
+            if (mtype === 'audio') ext = 'ogg';
+            else if (mtype === 'image') ext = 'jpeg';
+            else if (mtype === 'document') ext = 'pdf';
+            else if (mtype === 'video') ext = 'mp4';
+            
+            const filename = `${m.key.id}.${ext}`;
+            const tempDir = path.join(__dirname, 'temp_media');
+            if (!fs.existsSync(tempDir)) {
+              fs.mkdirSync(tempDir, { recursive: true });
+            }
+            fs.writeFileSync(path.join(tempDir, filename), buffer);
+            mediaUrl = `http://localhost:${PORT}/media/${filename}`;
+          }
+        } catch (e) {
+          logger.warn(`Failed to download media for msg ${m.key.id}: ${e.message}`);
+        }
+      }
+
       await flask('/api/wa/gateway/inbound', {
         account_id: accountId,
         chat_jid: jid,
         from: jid.split('@')[0],
         name: m.pushName || '',
         body: extractText(m),
-        type: messageType(m),
+        type: mtype,
         media_id: mediaId(m),
+        media_url: mediaUrl,
         is_group: isGroup,
         wa_msg_id: m.key && m.key.id,
       });
