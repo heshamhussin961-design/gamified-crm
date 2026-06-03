@@ -7536,21 +7536,22 @@ td,th{{border:1px solid #ddd;padding:8px;text-align:right}}th{{background:#faf6e
 @app.route('/api/debug/ai-status')
 def debug_ai_status():
     import os
+
     import ai_client
-    
+
     gemini_key = os.getenv('GEMINI_API_KEY', '')
     openai_key = os.getenv('OPENAI_API_KEY', '')
     anthropic_key = os.getenv('ANTHROPIC_API_KEY', '')
     ai_model = os.getenv('AI_MODEL', '')
-    
+
     test_result = ""
     error_log = []
-    
+
     try:
         test_result = ai_client.generate_text("Say 'OK'", max_tokens=10)
     except Exception as e:
         error_log.append(f"generate_text exception: {str(e)}")
-        
+
     return jsonify({
         'gemini_key_present': bool(gemini_key),
         'gemini_key_len': len(gemini_key),
