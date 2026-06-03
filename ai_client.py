@@ -12,6 +12,8 @@ import re
 logger = logging.getLogger(__name__)
 
 GEMINI_KEY    = os.getenv('GEMINI_API_KEY', '')
+if os.getenv('DISABLE_GEMINI', '').lower() in ('true', '1', 'yes'):
+    GEMINI_KEY = ''
 ANTHROPIC_KEY = os.getenv('ANTHROPIC_API_KEY', '')
 OPENAI_KEY    = os.getenv('OPENAI_API_KEY', '')
 AI_MODEL      = os.getenv('AI_MODEL', '')  # override
