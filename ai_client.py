@@ -196,7 +196,7 @@ def analyze_lead(lead: dict, messages: list) -> dict:
 
 
 def read_cv_image(image_bytes: bytes, mime_type: str = 'image/jpeg') -> str:
-    """استخراج بيانات الـ CV من صورة أو PDF باستخدام Gemini Vision.
+    """استخراج بيانات الـ CV من صورة أو PDF باستخدام Gemini Vision أو OpenAI.
 
     Returns plain Arabic text summary (empty string on failure / no key).
     Supported mime types: image/jpeg, image/png, application/pdf.
@@ -208,6 +208,31 @@ def read_cv_image(image_bytes: bytes, mime_type: str = 'image/jpeg') -> str:
         'المجال أو الوظيفة، أهم المهارات، ووسيلة التواصل. '
         'لخّصهم في نص عربي مختصر وواضح. لو مش CV، رد بكلمة: غير_صالح.'
     )
+    
+    # If it is a PDF, extract text directly using pypdf
+    if 'pdf' in mime_type.lower():
+        try:
+            import io
+            import pypdf
+            pdf_file = io.BytesIO(image_bytes)
+            reader = pypdf.PdfReader(pdf_file)
+            extracted_text = ""
+            for page in reader.pages:
+                text = page.extract_text()
+                if text:
+                    extracted_text += text + "\n"
+            
+            extracted_text = extracted_text.strip()
+            if len(extracted_text) > 50:
+                analysis_prompt = (
+                    f"{prompt}\n\n"
+                    f"محتوى ملف الـ PDF:\n"
+                    f"{extracted_text[:4000]}"
+                )
+                return generate_text(analysis_prompt, max_tokens=600)
+        except Exception as e:
+            logger.error("PDF text extraction or analysis failed: %s", e, exc_info=True)
+
     if GEMINI_KEY:
         try:
             import base64
@@ -228,11 +253,43 @@ def read_cv_image(image_bytes: bytes, mime_type: str = 'image/jpeg') -> str:
             return data['candidates'][0]['content']['parts'][0]['text'].strip()
         except Exception:
             pass
+
+    if OPENAI_KEY:
+        try:
+            if 'pdf' not in mime_type.lower():
+                import base64
+                import openai
+                client = openai.OpenAI(api_key=OPENAI_KEY)
+                b64 = base64.b64encode(image_bytes).decode()
+                
+                resp = client.chat.completions.create(
+                    model='gpt-4o-mini',
+                    messages=[
+                        {
+                            'role': 'user',
+                            'content': [
+                                {'type': 'text', 'text': prompt},
+                                {
+                                    'type': 'image_url',
+                                    'image_url': {
+                                        'url': f"data:{mime_type};base64,{b64}"
+                                    }
+                                }
+                            ]
+                        }
+                    ],
+                    max_tokens=600,
+                    temperature=0.2
+                )
+                return (resp.choices[0].message.content or '').strip()
+        except Exception as e:
+            logger.error("OpenAI CV vision analysis failed: %s", e, exc_info=True)
+
     return ''
 
 
 def transcribe_audio(audio_bytes: bytes, mime_type: str = 'audio/ogg') -> str:
-    """تفريغ رسالة صوتية لنص عربي عبر Gemini. Returns '' on failure/no key."""
+    """تفريغ رسالة صوتية لنص عربي عبر Gemini أو OpenAI. Returns '' on failure/no key."""
     if not audio_bytes:
         return ''
     if GEMINI_KEY:
@@ -255,6 +312,36 @@ def transcribe_audio(audio_bytes: bytes, mime_type: str = 'audio/ogg') -> str:
             return data['candidates'][0]['content']['parts'][0]['text'].strip()
         except Exception:
             pass
+
+    if OPENAI_KEY:
+        try:
+            import openai
+            import io
+            client = openai.OpenAI(api_key=OPENAI_KEY)
+            
+            # Map mime type to file extension for OpenAI Whisper
+            ext = 'ogg'
+            if 'mp3' in mime_type.lower():
+                ext = 'mp3'
+            elif 'wav' in mime_type.lower():
+                ext = 'wav'
+            elif 'm4a' in mime_type.lower():
+                ext = 'm4a'
+            elif 'webm' in mime_type.lower():
+                ext = 'webm'
+            
+            audio_file = io.BytesIO(audio_bytes)
+            audio_file.name = f"audio.{ext}"
+            
+            resp = client.audio.transcriptions.create(
+                model="whisper-1",
+                file=audio_file,
+                language="ar"
+            )
+            return (resp.text or '').strip()
+        except Exception as e:
+            logger.error("OpenAI transcription failed: %s", e, exc_info=True)
+
     return ''
 
 

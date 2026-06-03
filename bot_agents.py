@@ -286,7 +286,7 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     effective_message = message_text or ''
     media_label = ''
     if media:
-        if current_bot == 'sara' and media.get('type') in ('image', 'document'):
+        if current_bot in ('khaled', 'sara') and media.get('type') in ('image', 'document'):
             cv_text = _read_cv_from_media(media)
             if cv_text:
                 effective_message = (message_text or '') + '\n\n[محتوى الـ CV المرفق]:\n' + cv_text[:3000]
