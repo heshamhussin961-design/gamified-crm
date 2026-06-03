@@ -6575,4 +6575,51 @@ function renderIntegrationPage(key) {
 
     <div class="grid lg:grid-cols-3 gap-5">
       <!-- Config (left, 2 cols) -->
-      <div class="card-v2" style="pad
+      <div class="card-v2" style="padding: var(--space-5); grid-column: span 2;">
+        <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-4) 0; color: var(--color-text);">⚙️ إعدادات الربط</h3>
+        <div class="space-y-3">
+          ${cfg.fields.map(f => `
+            <div>
+              <label class="field-label">${f.label}</label>
+              <input type="text" class="input" placeholder="${f.placeholder}" ${f.readonly ? 'readonly disabled' : ''} />
+            </div>`).join('')}
+        </div>
+        <div class="flex items-center gap-2 flex-wrap" style="margin-top: var(--space-5);">
+          <button onclick="toast('🚧 الـ Connect flow هيتفعّل لما يتعمل OAuth backend')" class="btn btn-primary btn-sm">
+            <span>🔌</span><span>${cfg.connected ? 'إعادة الاتصال' : 'ربط الحساب'}</span>
+          </button>
+          <button onclick="toast('🔍 الـ Test connection هيتفعّل بعد ضبط الـ credentials')" class="btn btn-secondary btn-sm">
+            <span>🧪</span><span>اختبار الاتصال</span>
+          </button>
+          ${cfg.connected ? `<button onclick="toast('⚠️ Disconnect غير مفعّل في هذه النسخة')" class="btn btn-danger-ghost btn-sm"><span>🔓</span><span>قطع الاتصال</span></button>` : ''}
+        </div>
+      </div>
+
+      <!-- Right column: docs + info -->
+      <div class="space-y-4">
+        <div class="card-v2" style="padding: var(--space-5);">
+          <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">📚 موارد</h3>
+          <a href="${cfg.docs}" target="_blank" rel="noopener" class="btn btn-secondary w-full" style="justify-content: flex-start;">
+            <span>📖</span><span>التوثيق الرسمي</span>
+          </a>
+          ${isWA ? `<button onclick="navigate('bot-chats')" class="btn btn-secondary w-full" style="justify-content: flex-start; margin-top: var(--space-2);"><span>🤖</span><span>محادثات البوتات</span></button>` : ''}
+        </div>
+        <div class="card-v2" style="padding: var(--space-5);">
+          <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0; color: var(--color-warning);">⚠️ ملاحظة</h3>
+          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin: 0; line-height: var(--lh-relaxed);">
+            ${isWA
+              ? 'الـ webhook الخاص بـ WhatsApp Business شغال فعلاً من خلال متغيرات البيئة. الإعدادات التفصيلية (templates، broadcast lists) هتيجي قريبا.'
+              : 'هذا الـ integration يحتاج تكامل backend (OAuth flow + token storage). الـ UI جاهز بس الـ connect logic لسه ما اتفعلش.'}
+          </p>
+        </div>
+      </div>
+    </div>`;
+}
+
+// ============================================================
+// GO
+// ============================================================
+bootstrap();
+</script>
+</body>
+</html>
