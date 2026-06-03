@@ -53,17 +53,59 @@ CREATE INDEX IF NOT EXISTS idx_wa_messages_chat ON wa_messages(chat_id, ts);
 ALTER TABLE wa_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE wa_chats    ENABLE ROW LEVEL SECURITY;
 ALTER TABLE wa_messages ENABLE ROW LEVEL SECURITY;
+
+-- ── Tenant isolation ─────────────────────────────────────────────────
+-- The Flask backend uses the service-role key (bypasses RLS) for all reads
+-- and writes. These policies only constrain the browser anon/authenticated
+-- keys. Rule: admins see every account; managers see only their own team's
+-- accounts/chats/messages. A plain sales_agent sees nothing here.
+
+-- Drop any older permissive policies if re-running over an earlier version.
+DROP POLICY IF EXISTS wa_accounts_admin ON wa_accounts;
+DROP POLICY IF EXISTS wa_chats_read     ON wa_chats;
+DROP POLICY IF EXISTS wa_messages_read  ON wa_messages;
+
+-- wa_accounts: admin (org-wide) or manager of the account's team.
 DO $$ BEGIN
-    CREATE POLICY wa_accounts_admin ON wa_accounts FOR ALL USING (
-        EXISTS (SELECT 1 FROM employees WHERE id = auth.uid() AND role IN ('admin','manager'))
+    CREATE POLICY wa_accounts_access ON wa_accounts FOR ALL USING (
+        EXISTS (
+            SELECT 1 FROM employees e
+            WHERE e.id = auth.uid()
+              AND e.role IN ('admin','manager')
+              AND (e.role = 'admin' OR e.team_id = wa_accounts.team_id)
+        )
     );
     EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
+
+-- wa_chats: same gate, joined back to the parent account's team.
 DO $$ BEGIN
-    CREATE POLICY wa_chats_read ON wa_chats FOR SELECT USING (true);
+    CREATE POLICY wa_chats_access ON wa_chats FOR SELECT USING (
+        EXISTS (
+            SELECT 1 FROM wa_accounts a
+            JOIN employees e ON e.id = auth.uid()
+            WHERE a.id = wa_chats.account_id
+              AND e.role IN ('admin','manager')
+              AND (e.role = 'admin' OR e.team_id = a.team_id)
+        )
+    );
     EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
+
+-- wa_messages: same gate via the parent account.
 DO $$ BEGIN
-    CREATE POLICY wa_messages_read ON wa_messages FOR SELECT USING (true);
+    CREATE POLICY wa_messages_access ON wa_messages FOR SELECT USING (
+        EXISTS (
+            SELECT 1 FROM wa_accounts a
+            JOIN employees e ON e.id = auth.uid()
+            WHERE a.id = wa_messages.account_id
+              AND e.role IN ('admin','manager')
+              AND (e.role = 'admin' OR e.team_id = a.team_id)
+        )
+    );
     EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
+
+-- Never expose the encrypted session credentials to browser keys. Only the
+-- service-role key (used by the gateway + Flask) may read this column.
+REVOKE SELECT (session) ON wa_accounts FROM anon, authenticated;
