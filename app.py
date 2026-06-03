@@ -7535,22 +7535,38 @@ td,th{{border:1px solid #ddd;padding:8px;text-align:right}}th{{background:#faf6e
 
 @app.route('/api/debug/ai-status')
 def debug_ai_status():
+    import json
     import os
-
-    import ai_client
+    import urllib.error
+    import urllib.request
 
     gemini_key = os.getenv('GEMINI_API_KEY', '')
     openai_key = os.getenv('OPENAI_API_KEY', '')
     anthropic_key = os.getenv('ANTHROPIC_API_KEY', '')
     ai_model = os.getenv('AI_MODEL', '')
 
-    test_result = ""
-    error_log = []
+    gemini_api_response = {}
 
-    try:
-        test_result = ai_client.generate_text("Say 'OK'", max_tokens=10)
-    except Exception as e:
-        error_log.append(f"generate_text exception: {str(e)}")
+    if gemini_key:
+        try:
+            model = 'gemini-2.0-flash'
+            url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}'
+            payload = json.dumps({
+                'contents': [{'parts': [{'text': "Say 'OK'"}]}],
+                'generationConfig': {'maxOutputTokens': 10, 'temperature': 0.3},
+            }).encode()
+            req = urllib.request.Request(url, data=payload, headers={'Content-Type': 'application/json'})
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                data = json.loads(resp.read())
+                gemini_api_response = {'status': 'success', 'data': data}
+        except urllib.error.HTTPError as he:
+            try:
+                body = he.read().decode('utf-8', errors='ignore')
+                gemini_api_response = {'status': 'http_error', 'code': he.code, 'body': body}
+            except Exception as ex:
+                gemini_api_response = {'status': 'http_error_read_failed', 'code': he.code, 'details': str(ex)}
+        except Exception as e:
+            gemini_api_response = {'status': 'generic_error', 'details': str(e)}
 
     return jsonify({
         'gemini_key_present': bool(gemini_key),
@@ -7558,10 +7574,8 @@ def debug_ai_status():
         'openai_key_present': bool(openai_key),
         'openai_key_len': len(openai_key),
         'anthropic_key_present': bool(anthropic_key),
-        'anthropic_key_len': len(anthropic_key),
         'ai_model': ai_model,
-        'test_result': test_result,
-        'errors': error_log
+        'gemini_api_response': gemini_api_response
     })
 
 
