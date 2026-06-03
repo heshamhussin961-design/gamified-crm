@@ -5,8 +5,11 @@ Returns structured lead advice: suggestion, lead_score, sentiment, recommended_a
 """
 
 import json
+import logging
 import os
 import re
+
+logger = logging.getLogger(__name__)
 
 GEMINI_KEY    = os.getenv('GEMINI_API_KEY', '')
 ANTHROPIC_KEY = os.getenv('ANTHROPIC_API_KEY', '')
@@ -65,7 +68,7 @@ def _parse_response(text: str) -> dict:
 
 def _call_gemini(lead: dict, messages: list) -> dict:
     import urllib.request
-    model = AI_MODEL or 'gemini-2.0-flash'
+    model = AI_MODEL if (AI_MODEL and 'gemini' in AI_MODEL.lower()) else 'gemini-2.0-flash'
     url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_KEY}'
     payload = json.dumps({
         'contents': [{'parts': [{'text': SYSTEM_PROMPT + '\n\n' + _build_user_prompt(lead, messages)}]}],
@@ -84,7 +87,7 @@ def _call_gemini(lead: dict, messages: list) -> dict:
 def _call_anthropic(lead: dict, messages: list) -> dict:
     import anthropic  # lazy import
     client = anthropic.Anthropic(api_key=ANTHROPIC_KEY)
-    model = AI_MODEL or 'claude-haiku-4-5-20251001'
+    model = AI_MODEL if (AI_MODEL and 'claude' in AI_MODEL.lower()) else 'claude-3-5-haiku-20241022'
 
     resp = client.messages.create(
         model=model,
@@ -109,7 +112,7 @@ def _call_anthropic(lead: dict, messages: list) -> dict:
 def _call_openai(lead: dict, messages: list) -> dict:
     import openai  # lazy import
     client = openai.OpenAI(api_key=OPENAI_KEY)
-    model = AI_MODEL or 'gpt-4o-mini'
+    model = AI_MODEL if (AI_MODEL and ('gpt' in AI_MODEL.lower() or 'o1' in AI_MODEL.lower() or 'o3' in AI_MODEL.lower())) else 'gpt-4o-mini'
 
     resp = client.chat.completions.create(
         model=model,
@@ -175,18 +178,18 @@ def analyze_lead(lead: dict, messages: list) -> dict:
     if GEMINI_KEY:
         try:
             return _call_gemini(lead, messages)
-        except Exception:
-            pass  # fallthrough to next provider
+        except Exception as e:
+            logger.error("Gemini lead analysis failed: %s", e, exc_info=True)
     if ANTHROPIC_KEY:
         try:
             return _call_anthropic(lead, messages)
-        except Exception:
-            pass
+        except Exception as e:
+            logger.error("Anthropic lead analysis failed: %s", e, exc_info=True)
     if OPENAI_KEY:
         try:
             return _call_openai(lead, messages)
-        except Exception:
-            pass
+        except Exception as e:
+            logger.error("OpenAI lead analysis failed: %s", e, exc_info=True)
     return _fallback(lead, messages)
 
 
@@ -285,7 +288,7 @@ def generate_text(prompt: str, max_tokens: int = 600) -> str:
     if GEMINI_KEY:
         try:
             import urllib.request
-            model = AI_MODEL or 'gemini-2.0-flash'
+            model = AI_MODEL if (AI_MODEL and 'gemini' in AI_MODEL.lower()) else 'gemini-2.0-flash'
             url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_KEY}'
             payload = json.dumps({
                 'contents': [{'parts': [{'text': prompt}]}],
@@ -295,30 +298,32 @@ def generate_text(prompt: str, max_tokens: int = 600) -> str:
             with urllib.request.urlopen(req, timeout=20) as resp:
                 data = json.loads(resp.read())
             return data['candidates'][0]['content']['parts'][0]['text'].strip()
-        except Exception:
-            pass
+        except Exception as e:
+            logger.error("Gemini text generation failed: %s", e, exc_info=True)
     if ANTHROPIC_KEY:
         try:
             import anthropic
             client = anthropic.Anthropic(api_key=ANTHROPIC_KEY)
+            model = AI_MODEL if (AI_MODEL and 'claude' in AI_MODEL.lower()) else 'claude-3-5-haiku-20241022'
             resp = client.messages.create(
-                model=AI_MODEL or 'claude-haiku-4-5-20251001',
+                model=model,
                 max_tokens=max_tokens,
                 messages=[{'role': 'user', 'content': prompt}],
             )
             return ''.join(b.text for b in resp.content if b.type == 'text').strip()
-        except Exception:
-            pass
+        except Exception as e:
+            logger.error("Anthropic text generation failed: %s", e, exc_info=True)
     if OPENAI_KEY:
         try:
             import openai
             client = openai.OpenAI(api_key=OPENAI_KEY)
+            model = AI_MODEL if (AI_MODEL and ('gpt' in AI_MODEL.lower() or 'o1' in AI_MODEL.lower() or 'o3' in AI_MODEL.lower())) else 'gpt-4o-mini'
             resp = client.chat.completions.create(
-                model=AI_MODEL or 'gpt-4o-mini',
+                model=model,
                 messages=[{'role': 'user', 'content': prompt}],
                 max_tokens=max_tokens,
             )
             return (resp.choices[0].message.content or '').strip()
-        except Exception:
-            pass
+        except Exception as e:
+            logger.error("OpenAI text generation failed: %s", e, exc_info=True)
     return ''  # caller handles empty string
