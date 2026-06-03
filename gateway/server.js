@@ -58,19 +58,39 @@ async function flask(pathname, payload) {
   }
 }
 
+function getRealMessage(message) {
+  if (!message) return {};
+  if (message.ephemeralMessage) {
+    return getRealMessage(message.ephemeralMessage.message);
+  }
+  if (message.viewOnceMessage) {
+    return getRealMessage(message.viewOnceMessage.message);
+  }
+  if (message.viewOnceMessageV2) {
+    return getRealMessage(message.viewOnceMessageV2.message);
+  }
+  if (message.documentWithCaptionMessage) {
+    return getRealMessage(message.documentWithCaptionMessage.message);
+  }
+  return message;
+}
+
 function extractText(m) {
-  const msg = (m && m.message) || {};
+  const msg = getRealMessage(m && m.message);
   return (
     msg.conversation ||
     (msg.extendedTextMessage && msg.extendedTextMessage.text) ||
     (msg.imageMessage && msg.imageMessage.caption) ||
     (msg.documentMessage && msg.documentMessage.caption) ||
+    (msg.videoMessage && msg.videoMessage.caption) ||
+    (msg.buttonsResponseMessage && msg.buttonsResponseMessage.selectedButtonId) ||
+    (msg.listResponseMessage && msg.listResponseMessage.title) ||
     ''
   );
 }
 
 function messageType(m) {
-  const msg = (m && m.message) || {};
+  const msg = getRealMessage(m && m.message);
   if (msg.imageMessage) return 'image';
   if (msg.documentMessage) return 'document';
   if (msg.audioMessage) return 'audio';
@@ -79,9 +99,9 @@ function messageType(m) {
 }
 
 function mediaId(m) {
-  const msg = (m && m.message) || {};
+  const msg = getRealMessage(m && m.message);
   const node = msg.imageMessage || msg.documentMessage || msg.audioMessage || msg.videoMessage;
-  return node ? (node.mediaKey ? m.key.id : m.key.id) : null;
+  return node ? m.key.id : null;
 }
 
 function contactName(contacts, jid) {

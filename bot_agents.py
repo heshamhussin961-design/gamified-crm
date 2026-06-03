@@ -269,7 +269,9 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
       - handoff_to (UUID|None): لو لازم يحول لموظف بشري
       - notify (dict|None): إشعار يبعت لموظف
     """
-    if not message_text or not whatsapp_number:
+    if not whatsapp_number:
+        return {'reply': '', 'handoff_to': None, 'notify': None}
+    if not message_text and not media:
         return {'reply': '', 'handoff_to': None, 'notify': None}
 
     # 1. Get or create conversation
@@ -277,35 +279,43 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     if not conv:
         return {'reply': 'حصلت مشكلة، حاول كمان شوية.', 'handoff_to': None, 'notify': None}
 
+    current_bot = conv.get('current_bot', 'khaled')
+    customer_data = conv.get('customer_data') or {}
+
+    # Extract/transcribe media if present
+    effective_message = message_text or ''
+    media_label = ''
+    if media:
+        if current_bot == 'sara' and media.get('type') in ('image', 'document'):
+            cv_text = _read_cv_from_media(media)
+            if cv_text:
+                effective_message = (message_text or '') + '\n\n[محتوى الـ CV المرفق]:\n' + cv_text[:3000]
+                customer_data['cv_extracted'] = cv_text[:1500]
+                media_label = '📄 [الملف المرفق]'
+        elif media.get('type') == 'audio':
+            voice_text = _transcribe_media(media)
+            if voice_text:
+                effective_message = (message_text or '') + ' ' + voice_text
+                media_label = '🎙️ [رسالة صوتية]'
+
+    if not effective_message.strip():
+        return {'reply': '', 'handoff_to': None, 'notify': None}
+
+    display_message = message_text or f"{media_label} {effective_message}".strip()
+
     # If already handed off, don't bother the bot — let human handle
     if conv['state'] == 'handed_off':
         # Optionally relay message to the human via their notification feed
-        _append_message(supabase, conv['id'], 'user', None, message_text)
+        _append_message(supabase, conv['id'], 'user', None, display_message)
         return {'reply': '', 'handoff_to': conv.get('handed_off_to'), 'notify': None}
 
     # 2. Save user message
-    _append_message(supabase, conv['id'], 'user', None, message_text)
+    _append_message(supabase, conv['id'], 'user', None, display_message)
 
     # 3. Build history for AI
     history = _get_history(supabase, conv['id'])
 
     # 4. Call current bot
-    current_bot = conv.get('current_bot', 'khaled')
-    customer_data = conv.get('customer_data') or {}
-
-    # CV image/PDF → extract text via Gemini Vision (HR flow)
-    effective_message = message_text
-    if media and current_bot == 'sara' and media.get('type') in ('image', 'document'):
-        cv_text = _read_cv_from_media(media)
-        if cv_text:
-            effective_message = (message_text or '') + '\n\n[محتوى الـ CV المرفق]:\n' + cv_text[:3000]
-            customer_data['cv_extracted'] = cv_text[:1500]
-    # Voice note → transcribe to text (any bot)
-    elif media and media.get('type') == 'audio':
-        voice_text = _transcribe_media(media)
-        if voice_text:
-            effective_message = (message_text or '') + ' ' + voice_text
-
     result = call_bot(current_bot, effective_message, history, customer_data)
     if not isinstance(result, dict):
         result = {'reply': ''}

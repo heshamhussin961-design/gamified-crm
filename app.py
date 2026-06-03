@@ -3961,7 +3961,7 @@ def whatsapp_inbound():
                         }
                     bot_result = handle_incoming_message(supabase, from_phone, text, bot_media)
                     if bot_result.get('reply'):
-                        whatsapp_client.send_message(from_phone, bot_result['reply'])
+                        whatsapp_client.send_text(from_phone, bot_result['reply'])
                     # send brochure/document if the bot requested it
                     out_media = bot_result.get('media')
                     if out_media and out_media.get('url'):
@@ -7298,7 +7298,7 @@ def wa_gateway_inbound():
             bot_result = handle_incoming_message(supabase, from_phone, body, media)
             reply = bot_result.get('reply')
             if reply:
-                wa_gateway.send_message(acc_id, from_phone, reply)
+                wa_gateway.send_message(acc_id, chat_jid, reply)
                 replied = True
                 with contextlib.suppress(Exception):
                     supabase.table('wa_messages').insert({
