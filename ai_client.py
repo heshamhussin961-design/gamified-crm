@@ -208,11 +208,12 @@ def read_cv_image(image_bytes: bytes, mime_type: str = 'image/jpeg') -> str:
         'المجال أو الوظيفة، أهم المهارات، ووسيلة التواصل. '
         'لخّصهم في نص عربي مختصر وواضح. لو مش CV، رد بكلمة: غير_صالح.'
     )
-    
+
     # If it is a PDF, extract text directly using pypdf
     if 'pdf' in mime_type.lower():
         try:
             import io
+
             import pypdf
             pdf_file = io.BytesIO(image_bytes)
             reader = pypdf.PdfReader(pdf_file)
@@ -221,7 +222,7 @@ def read_cv_image(image_bytes: bytes, mime_type: str = 'image/jpeg') -> str:
                 text = page.extract_text()
                 if text:
                     extracted_text += text + "\n"
-            
+
             extracted_text = extracted_text.strip()
             if len(extracted_text) > 50:
                 analysis_prompt = (
@@ -258,10 +259,11 @@ def read_cv_image(image_bytes: bytes, mime_type: str = 'image/jpeg') -> str:
         try:
             if 'pdf' not in mime_type.lower():
                 import base64
+
                 import openai
                 client = openai.OpenAI(api_key=OPENAI_KEY)
                 b64 = base64.b64encode(image_bytes).decode()
-                
+
                 resp = client.chat.completions.create(
                     model='gpt-4o-mini',
                     messages=[
@@ -315,10 +317,11 @@ def transcribe_audio(audio_bytes: bytes, mime_type: str = 'audio/ogg') -> str:
 
     if OPENAI_KEY:
         try:
-            import openai
             import io
+
+            import openai
             client = openai.OpenAI(api_key=OPENAI_KEY)
-            
+
             # Map mime type to file extension for OpenAI Whisper
             ext = 'ogg'
             if 'mp3' in mime_type.lower():
@@ -329,10 +332,10 @@ def transcribe_audio(audio_bytes: bytes, mime_type: str = 'audio/ogg') -> str:
                 ext = 'm4a'
             elif 'webm' in mime_type.lower():
                 ext = 'webm'
-            
+
             audio_file = io.BytesIO(audio_bytes)
             audio_file.name = f"audio.{ext}"
-            
+
             resp = client.audio.transcriptions.create(
                 model="whisper-1",
                 file=audio_file,
