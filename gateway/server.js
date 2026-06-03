@@ -308,4 +308,22 @@ app.post('/accounts/:id/logout', async (req, res) => {
   res.json({ ok: true });
 });
 
+// Auto-resume existing sessions on startup
+if (fs.existsSync(SESS_DIR)) {
+  try {
+    const files = fs.readdirSync(SESS_DIR);
+    for (const file of files) {
+      const fullPath = path.join(SESS_DIR, file);
+      if (fs.statSync(fullPath).isDirectory()) {
+        logger.info(`Auto-resuming session: ${file}`);
+        startSession(file).catch((e) => {
+          logger.error(`Failed to auto-resume session ${file}: ${e.message}`);
+        });
+      }
+    }
+  } catch (err) {
+    logger.error(`Error scanning sessions directory: ${err.message}`);
+  }
+}
+
 app.listen(PORT, () => logger.info(`WA gateway listening on :${PORT}`));
