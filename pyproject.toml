@@ -27,3 +27,7 @@ testpaths = ["tests"]
 python_files = ["test_*.py"]
 addopts = "-ra -q"
 filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.pyrefly]
+python_interpreter = [".venv/Scripts/python.exe"]
+

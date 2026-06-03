@@ -32,6 +32,7 @@ KHALED_SYSTEM = """\
 **دورك:** تحديد نوع الطلب وتحويله للبوت المناسب.
 
 **التحويل:**
+- لو الرسالة هي طلب القائمة الرئيسية أو البداية (مثل: القائمة، القائمة الرئيسية، menu): رد بـ JSON: {"route": "khaled", "reply": "أهلاً بحضرتك في شركة AL SAEB. أنا خالد، المدير العام.\\nللاستفسار عن العقارات (شراء/بيع/إيجار)، اكتب 'عقارات' عشان أحولك ليوسف.\\nللتقديم على وظيفة، اكتب 'توظيف' عشان أحولك لسارة."}
 - لو الرسالة عن العقارات (شقة، فيلا، إيجار، شراء، عقار، استثمار): رد بـ JSON: {"route": "yusuf", "reply": "أهلاً بحضرتك، هحولك ليوسف مندوب المبيعات هيساعدك"}
 - لو الرسالة عن وظيفة (CV، توظيف، شغل، فرصة عمل، آبلاي، application): رد بـ JSON: {"route": "sara", "reply": "أهلاً، هحولك لسارة من قسم الموارد البشرية"}
 - لو الرسالة سؤال عام عن الشركة (ميعاد العمل، العنوان، التليفون): رد مختصر بـ JSON: {"route": "khaled", "reply": "إجابتك هنا"}
@@ -64,7 +65,7 @@ YUSUF_SYSTEM = """\
 
 **قواعد صارمة:**
 1. ردك JSON فقط بدون أي تعليق خارجه
-2. **لو سأل عن أي حاجة غير العقارات** (مثلاً وظيفة، طقس، رياضة، أي موضوع ثاني): رد بـ JSON: {"handoff": false, "reply": "أنا متخصص في العقارات بس. لو محتاج حاجة تانية اكتبلي القايمة الرئيسية."}
+2. **لو سأل عن أي موضوع غير العقارات** (مثل وظيفة، طقس، إلخ): رد بـ JSON: {"route": "khaled", "reply": "أنا متخصص في العقارات بس، هحولك دلوقتي لمديرنا خالد عشان يوجهك للقسم المناسب."}
 3. اسأل سؤال واحد كل مرة (مش كل الأسئلة دفعة)
 4. لا تذكر أنك بوت
 5. عربي مصري خفيف، محترم، ودود
@@ -98,7 +99,7 @@ SARA_SYSTEM = """\
 
 **قواعد صارمة:**
 1. ردك JSON فقط
-2. **لو سأل عن أي حاجة غير التوظيف** (مثلاً عقار، سعر، طقس): رد بـ JSON: {"qualified": null, "reply": "أنا متخصصة في التوظيف فقط. لو محتاج حاجة تانية اكتبلي القايمة الرئيسية."}
+2. **لو سأل عن أي موضوع غير التوظيف** (مثل شراء شقة، أسعار العقارات، طقس، إلخ): رد بـ JSON: {"route": "khaled", "reply": "أنا متخصصة في التوظيف فقط، هحولك دلوقتي لمديرنا خالد عشان يساعدك في طلبك."}
 3. اسأل سؤال واحد كل مرة
 4. لا تذكر أنك بوت
 5. عربي محترم، رسمي شوية لأنها HR
@@ -293,6 +294,46 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
 
     current_bot = conv.get('current_bot', 'khaled')
     customer_data = conv.get('customer_data') or {}
+    state = conv.get('state', 'active')
+
+    # Normalize message text to check for reset keywords
+    normalized = re.sub(r'[^\w\s]', '', message_text or '').strip().lower()
+    reset_keywords = [
+        'القائمة الرئيسية', 'القائمه الرئيسيه', 'القايمة الرئيسية', 'القايمه الرئيسيه',
+        'القائمة', 'القائمه', 'القايمة', 'القايمه', 'الرئيسية', 'الرئيسيه',
+        'menu', 'main menu', 'reset', 'khaled', 'خالد', 'البداية', 'البدايه'
+    ]
+    is_reset = False
+    words = normalized.split()
+    for kw in reset_keywords:
+        kw_words = kw.split()
+        if not kw_words:
+            continue
+        if len(kw_words) == 1:
+            if kw_words[0] in words:
+                is_reset = True
+                break
+        else:
+            for i in range(len(words) - len(kw_words) + 1):
+                if words[i:i+len(kw_words)] == kw_words:
+                    is_reset = True
+                    break
+            if is_reset:
+                break
+
+    if is_reset:
+        current_bot = 'khaled'
+        customer_data = {}
+        state = 'active'
+        with contextlib.suppress(Exception):
+            supabase.table('bot_conversations').update({
+                'current_bot': 'khaled',
+                'customer_data': {},
+                'state': 'active'
+            }).eq('id', conv['id']).execute()
+        conv['current_bot'] = 'khaled'
+        conv['customer_data'] = {}
+        conv['state'] = 'active'
 
     # Extract/transcribe media if present
     effective_message = message_text or ''
@@ -340,15 +381,14 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     out_media = None
     update_fields = {'last_message_at': datetime.utcnow().isoformat()}
 
-    # ─── Khaled routes to another bot ───
-    if current_bot == 'khaled':
-        route = result.get('route', 'khaled')
-        if route in ('yusuf', 'sara') and route != current_bot:
-            update_fields['current_bot'] = route
-            # The routing reply is from Khaled; the new bot will take over on next message
+    # ─── Bot routing updates (allows any bot to route to another bot) ───
+    route = result.get('route')
+    if route in ('khaled', 'yusuf', 'sara') and route != current_bot:
+        update_fields['current_bot'] = route
+        update_fields['customer_data'] = {}
 
     # ─── Yusuf collects data + possibly hands off to human sales ───
-    elif current_bot == 'yusuf':
+    if current_bot == 'yusuf':
         collected = result.get('collected') or {}
         if isinstance(collected, dict) and collected:
             customer_data.update(collected)
@@ -406,7 +446,9 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
             }
         elif qualified is False:
             summary = result.get('summary', '') or 'غير مناسب'
-            update_fields['state'] = 'rejected'
+            update_fields['state'] = 'active'
+            update_fields['current_bot'] = 'khaled'
+            update_fields['customer_data'] = {}
             _create_job_application(supabase, whatsapp_number, customer_data, False, 30, summary, None)
 
     # 6. Save bot reply + update conversation
