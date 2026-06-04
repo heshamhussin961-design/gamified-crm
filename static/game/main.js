@@ -4,17 +4,17 @@
 //  multiplayer sync, audio sound synthesis, and CRM widgets.
 // ═══════════════════════════════════════════════════════════════
 import * as THREE from 'three';
-import { Quality } from './engine/quality.js';
-import { onLoadProgress } from './engine/assets.js';
-import { buildCity } from './world/city.js';
-import { buildHome } from './world/home.js';
-import { buildOffice } from './world/office.js';
-import { Input, WalkController, CarController, loadRiggedPlayer } from './player/controls.js';
-import { FollowCamera } from './player/camera.js';
-import { TimeCycle } from './engine/time.js';
-import { WeatherSystem } from './engine/weather.js';
-import { SoundSynth } from './engine/audio.js';
-import { MultiplayerManager } from './engine/multiplayer.js';
+import { Quality } from './engine/quality.js?v=2.2.0';
+import { onLoadProgress } from './engine/assets.js?v=2.2.0';
+import { buildCity } from './world/city.js?v=2.2.0';
+import { buildHome } from './world/home.js?v=2.2.0';
+import { buildOffice } from './world/office.js?v=2.2.0';
+import { Input, WalkController, CarController, loadRiggedPlayer } from './player/controls.js?v=2.2.0';
+import { FollowCamera } from './player/camera.js?v=2.2.0';
+import { TimeCycle } from './engine/time.js?v=2.2.0';
+import { WeatherSystem } from './engine/weather.js?v=2.2.0';
+import { SoundSynth } from './engine/audio.js?v=2.2.0';
+import { MultiplayerManager } from './engine/multiplayer.js?v=2.2.0';
 
 // ── Global State ──
 const State = {
@@ -36,7 +36,7 @@ const State = {
   gpsWaypoints: [],
   gpsCurrentIdx: 0,
   // Engine Helpers
-  timeCycle: new TimeCycle(360), // 6 minutes per day cycle
+  timeCycle: new TimeCycle(1200), // 20 minutes per full day cycle (slower, calmer)
   weather: new WeatherSystem(),
   audio: new SoundSynth(),
   multiplayer: null,
@@ -590,6 +590,82 @@ window.notify = (text, type = 'info') => {
   }, 4000);
 };
 
+// ── Minimap (top-down radar for the city scene) ──
+const Minimap = {
+  canvas: null, ctx: null, wrap: null, nodeMap: null,
+  init() {
+    this.canvas = document.getElementById('minimap');
+    this.wrap = document.getElementById('minimap-wrap');
+    if (this.canvas) this.ctx = this.canvas.getContext('2d');
+  },
+  draw(sceneName, scene, player) {
+    if (!this.ctx) return;
+    // Only the open city has a meaningful map; hide indoors.
+    if (sceneName !== 'city' || !scene || !scene.graph || !scene.bounds) {
+      if (this.wrap) this.wrap.style.display = 'none';
+      return;
+    }
+    if (this.wrap) this.wrap.style.display = 'block';
+    const ctx = this.ctx, W = this.canvas.width, H = this.canvas.height, pad = 10;
+    const bx = scene.bounds.x || 180, bz = scene.bounds.z || 180;
+    const sx = (W - pad * 2) / (bx * 2), sz = (H - pad * 2) / (bz * 2);
+    const toX = wx => pad + (wx + bx) * sx;
+    const toY = wz => pad + (wz + bz) * sz;
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(20,28,22,0.9)';
+    ctx.fillRect(0, 0, W, H);
+
+    // Roads
+    const g = scene.graph;
+    if (!this.nodeMap && g.nodes) {
+      this.nodeMap = {};
+      g.nodes.forEach(n => { this.nodeMap[n.r + ',' + n.c] = n; });
+    }
+    if (g.edges && this.nodeMap) {
+      ctx.strokeStyle = 'rgba(120,130,140,0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (const e of g.edges) {
+        const a = this.nodeMap[e.a.r + ',' + e.a.c], b = this.nodeMap[e.b.r + ',' + e.b.c];
+        if (!a || !b) continue;
+        ctx.moveTo(toX(a.x), toY(a.z));
+        ctx.lineTo(toX(b.x), toY(b.z));
+      }
+      ctx.stroke();
+    }
+
+    // Important landmarks / zones
+    const zoneColors = { enter_home: '#ef4444', enter_office: '#3b82f6', enter_shop: '#06b6d4', enter_car: '#fbbf24' };
+    for (const z of (scene.zones || [])) {
+      const c = zoneColors[z.name] || '#a78bfa';
+      ctx.fillStyle = c;
+      ctx.beginPath();
+      ctx.arc(toX(z.position.x), toY(z.position.z), 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Player arrow
+    if (player) {
+      const px = toX(player.position.x), py = toY(player.position.z);
+      const ang = -player.rotation.y;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(ang);
+      ctx.fillStyle = '#f4c962';
+      ctx.beginPath();
+      ctx.moveTo(0, -6); ctx.lineTo(4, 5); ctx.lineTo(-4, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    // Frame
+    ctx.strokeStyle = 'rgba(244,201,98,0.25)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
+  },
+};
+
 // ── Engine Boot ──
 async function boot() {
   setStatus('تحميل الهوية والمصادقة...');
@@ -629,6 +705,8 @@ async function boot() {
   State.scenes.city.playerStart = { x: cityData.spawn.x, y: 0.16, z: cityData.spawn.z, ry: -Math.PI / 2 };
   State.scenes.city.car = cityData.car;
   State.scenes.city.agents = cityData.agents;          // ambient life (peds + traffic + birds)
+  State.scenes.city.graph = cityData.graph;             // road network (for minimap)
+  State.scenes.city.bounds = cityData.bounds;           // world extents (for minimap)
   State.scenes.city.trafficLights = cityData.trafficLights || [];
   State.scenes.city.sun = cityData.sun;
   // setup dummy ambient/hemi for city
@@ -723,6 +801,10 @@ async function boot() {
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
   });
+
+  // Minimap radar
+  Minimap.init();
+  let mapT = 0;
 
   // FPS & HUD updater
   let fps = 0, fpsAcc = 0, fpsFrames = 0, hudT = 0;
@@ -827,6 +909,9 @@ async function boot() {
     }
 
     updateHud(dt);
+    // Minimap refresh (~10 fps is plenty for a radar)
+    mapT += dt;
+    if (mapT >= 0.1) { mapT = 0; Minimap.draw(State.currentSceneName, State.currentScene, player); }
     renderer.render(State.currentScene.threeScene, camera);
     requestAnimationFrame(frame);
   }
@@ -972,82 +1057,4 @@ function initInputListeners() {
   };
   document.getElementById('m-btn-map').onclick = () => {
     document.getElementById('quick-travel').style.display = 'flex';
-    menu.style.display = 'none';
-  };
-  document.getElementById('m-btn-custom').onclick = () => {
-    document.getElementById('custom-panel').style.display = 'block';
-    menu.style.display = 'none';
-  };
-  document.getElementById('m-btn-photo').onclick = () => {
-    document.getElementById('photo-mode').style.display = 'block';
-    State.paused = true;
-    menu.style.display = 'none';
-  };
-  document.getElementById('m-btn-camera').onclick = () => {
-    window.notify('🎥 تم تغيير وضع الكاميرا', 'info');
-    menu.style.display = 'none';
-  };
-  document.getElementById('m-btn-skills').onclick = () => {
-    window.openCRM('skills');
-    menu.style.display = 'none';
-  };
-  document.getElementById('m-btn-seasons').onclick = () => {
-    window.openCRM('seasons');
-    menu.style.display = 'none';
-  };
-  document.getElementById('m-btn-trades').onclick = () => {
-    window.openCRM('trades');
-    menu.style.display = 'none';
-  };
-}
-
-// ── Emotes: real procedural body animation on the player ──
-const EMOTE_LABELS = { wave: 'تحية 👋', dance: 'رقص 💃', clap: 'تصفيق 👏', point: 'إشارة 👉', sit: 'جلوس 🧘' };
-const EMOTE_DUR = { wave: 1.6, dance: 2.4, clap: 1.4, point: 1.4, sit: 2.6 };
-
-function playEmote(name) {
-  if (!State.player || State.mode === 'drive') return;
-  State.emote = { name, t: 0, dur: EMOTE_DUR[name] || 1.4, baseY: State.player.position.y };
-  window.notify('🎭 ' + (EMOTE_LABELS[name] || name), 'info');
-  State.audio.playBeep(480, 0.1, 0.05);
-  if (name === 'clap') setTimeout(() => State.audio.playBeep(620, 0.05, 0.04), 120);
-  // use the rigged wave clip too, if the model exposes one
-  if (name === 'wave' && State.player.userData.crossfadeTo) {
-    try { State.player.userData.crossfadeTo('wave'); } catch (e) {}
-  }
-}
-
-function updateEmote(dt) {
-  const e = State.emote;
-  if (!e || !State.player) return;
-  e.t += dt;
-  const p = State.player, k = e.t;
-  p.rotation.z = 0; p.rotation.x = 0;             // reset transient channels
-  if (e.name === 'wave') {
-    p.rotation.z = Math.sin(k * 11) * 0.26;
-    p.position.y = e.baseY + Math.abs(Math.sin(k * 5)) * 0.04;
-  } else if (e.name === 'dance') {
-    p.rotation.z = Math.sin(k * 9) * 0.30;
-    p.position.y = e.baseY + Math.abs(Math.sin(k * 8)) * 0.28;
-  } else if (e.name === 'clap') {
-    p.position.y = e.baseY + Math.abs(Math.sin(k * 13)) * 0.16;
-  } else if (e.name === 'point') {
-    p.rotation.x = -0.42 * Math.min(1, k * 4);
-  } else if (e.name === 'sit') {
-    const dip = Math.min(1, k * 3);
-    p.position.y = e.baseY - 0.35 * dip;
-    p.scale.y = 1 - 0.25 * dip;
-  }
-  if (e.t >= e.dur) {                              // restore baseline
-    p.rotation.z = 0; p.rotation.x = 0;
-    p.position.y = e.baseY; p.scale.y = 1;
-    State.emote = null;
-  }
-}
-
-const setStatus = (t) => { if (elStatus) elStatus.textContent = t; };
-
-boot().catch(err => {
-  console.error('World boot failed:', err);
-  setStatus('فشل التحميل: ' + err.message);
-});
+   

@@ -6,9 +6,9 @@
 // ═══════════════════════════════════════════════════════════════
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RoadGraph, DIR } from '../engine/roadgraph.js';
-import { loadGLB, loadMany, sizeOf, measure, buildInstanced } from '../engine/assets.js';
-import { buildAgents } from '../engine/agents.js';
+import { RoadGraph, DIR } from '../engine/roadgraph.js?v=2.2.0';
+import { loadGLB, loadMany, sizeOf, measure, buildInstanced } from '../engine/assets.js?v=2.2.0';
+import { buildAgents } from '../engine/agents.js?v=2.2.0';
 
 // Building pools per archetype (Kenney City + Suburban kits).
 const POOLS = {
@@ -122,6 +122,17 @@ export async function buildCity(scene, { quality, onStatus = () => {}, playerLev
   ground.receiveShadow = true;
   scene.add(ground);
 
+  // ── Far grass skirt: extends well past the fog/draw distance so the
+  //    player never sees the world's edge or the orange sky void. ──
+  const skirtSize = Math.max(groundW, groundD) + (quality.drawDistance || 160) * 6;
+  const skirt = new THREE.Mesh(
+    new THREE.PlaneGeometry(skirtSize, skirtSize),
+    new THREE.MeshStandardMaterial({ color: 0x53a863, roughness: 0.98 }),
+  );
+  skirt.rotation.x = -Math.PI / 2;
+  skirt.position.y = -0.05; // just under the detailed ground to avoid z-fighting
+  scene.add(skirt);
+
   // ── Sea on the south edge (waterfront feel) ──────────────
   const sea = new THREE.Mesh(
     new THREE.PlaneGeometry(groundW * 1.4, cell * 12),
@@ -195,7 +206,7 @@ export async function buildCity(scene, { quality, onStatus = () => {}, playerLev
     const di = districtAt(r, c);
     const archetype = di.archetype;
     const pool = POOLS[archetype] || POOLS.commercial;
-    if (archetype === 'residential' && graph.rand() < 0.22) return; // parks/gaps
+    if (archetype === 'residential' && graph.rand() < 0.08) return; // a few parks/gaps only — keep the city dense
     const path = pool[Math.floor(graph.rand() * pool.length)];
     const gltf = gltfs[path];
     if (!gltf) return;

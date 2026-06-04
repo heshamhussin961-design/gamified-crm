@@ -3,7 +3,7 @@ import * as THREE from 'three';
 export class WeatherSystem {
   constructor() {
     this.type = 'clear'; // 'clear' | 'rain'
-    this.nextChange = 120; // seconds before change
+    this.nextChange = 420; // seconds of clear weather before first change (~7 min)
     this.particles = null;
     this.geom = null;
     this.count = 1000;
@@ -45,7 +45,10 @@ export class WeatherSystem {
     this.nextChange -= dt;
     if (this.nextChange <= 0) {
       this.type = this.type === 'clear' ? 'rain' : 'clear';
-      this.nextChange = 100 + Math.random() * 120;
+      // Rain is a short event (1.5-3 min); clear skies last much longer (6-12 min)
+      this.nextChange = this.type === 'rain'
+        ? 90 + Math.random() * 90
+        : 360 + Math.random() * 360;
       if (this.particles) {
         this.particles.visible = (this.type === 'rain');
       }
@@ -64,11 +67,4 @@ export class WeatherSystem {
 
       // Wrap if falling below ground or drifting too far
       if (pos[i * 3 + 1] < 0 || Math.abs(pos[i * 3]) > 25) {
-        pos[i * 3 + 1] = 20 + Math.random() * 5;
-        pos[i * 3] = (Math.random() - 0.5) * 50;
-        pos[i * 3 + 2] = (Math.random() - 0.5) * 50;
-      }
-    }
-    this.geom.attributes.position.needsUpdate = true;
-  }
-}
+        pos[i * 3 + 1] = 20 + Math.random() 

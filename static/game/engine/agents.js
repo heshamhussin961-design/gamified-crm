@@ -5,10 +5,11 @@
 // ═══════════════════════════════════════════════════════════════
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadMany } from './assets.js';
+import { loadMany } from './assets.js?v=2.2.0';
 
 const CAR_PATHS = ['vehicles/car1.glb', 'vehicles/car2.glb', 'vehicles/car3.glb'];
-const NPC_COLORS = [0x4f6d8c, 0x8c5a4f, 0x4f8c63, 0x8c834f, 0x6b4f8c, 0xb05a7a, 0x3f7d8c, 0x9c6b3f];
+// Brighter, more varied clothing tones so pedestrians read as people, not dark shadows.
+const NPC_COLORS = [0x5b8def, 0xef6f6f, 0x4fcf8a, 0xf2c14e, 0xb07ce8, 0xff9abf, 0x42c7d6, 0xf0855a, 0xe8e0d0, 0x7c9cff];
 
 export async function buildAgents(scene, graph, { quality } = {}) {
   const q = quality || {};
@@ -67,7 +68,7 @@ export async function buildAgents(scene, graph, { quality } = {}) {
     const body = new THREE.CapsuleGeometry(0.22, 0.6, 4, 8); body.translate(0, 0.7, 0);
     const head = new THREE.SphereGeometry(0.17, 10, 10); head.translate(0, 1.22, 0);
     const geo = mergeGeometries([body, head], false);
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.0 });
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.0 });
     peds = new THREE.InstancedMesh(geo, mat, nped);
     peds.castShadow = true;
     peds.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -185,11 +186,4 @@ export async function buildAgents(scene, graph, { quality } = {}) {
           dummy.rotation.set(0, heading, Math.sin(b.flap) * 0.35); // bank with the beat
           dummy.scale.set(flapWing, 1, 1);
           dummy.updateMatrix();
-          birds.setMatrixAt(i, dummy.matrix);
-        }
-        birds.instanceMatrix.needsUpdate = true;
-      }
-      return honks;
-    },
-  };
-}
+          birds.setMatrixAt(i, dummy.ma
