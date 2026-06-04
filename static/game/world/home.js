@@ -29,13 +29,24 @@ export async function buildHome(scene, { colliders = [], zones = [], onStatus = 
   makeWall(0.15, 4, 8, 4);
   makeWall(0.15, 8, 0, -2); // Apartment divider wall
 
-  // Warm cozy ceiling lights
-  const lamp1 = new THREE.PointLight(0xffd09a, 0.9, 10, 2);
+  // Warm cozy ceiling lights (increased intensity for physical correctness)
+  const lamp1 = new THREE.PointLight(0xffd09a, 15, 12, 1.5);
   lamp1.position.set(-4, 2.5, -3);
   scene.add(lamp1);
-  const lamp2 = new THREE.PointLight(0xffd09a, 0.7, 10, 2);
+  const lamp2 = new THREE.PointLight(0xffd09a, 10, 12, 1.5);
   lamp2.position.set(2, 2.5, 3);
   scene.add(lamp2);
+
+  // Soft ambient & hemisphere light to fix darkness inside the apartment
+  const ambient = new THREE.AmbientLight(0xffffff, 0.85);
+  scene.add(ambient);
+  const hemi = new THREE.HemisphereLight(0xffeeb1, 0x2c1f10, 0.5);
+  scene.add(hemi);
+
+  // A soft directional light (overhead window/ceiling glow) to give nice shape definition
+  const dirLight = new THREE.DirectionalLight(0xffeed1, 0.75);
+  dirLight.position.set(-3, 6, 2);
+  scene.add(dirLight);
 
   // Furniture load
   const [bedG, nsG, lampG, bookcaseG, fridgeG, cabG, sofaG, tvG] = await Promise.all([

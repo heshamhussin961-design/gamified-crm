@@ -215,4 +215,11 @@ export async function buildAgents(scene, graph, { quality } = {}) {
           dummy.rotation.set(0, heading, Math.sin(b.flap) * 0.35); // bank with the beat
           dummy.scale.set(flapWing, 1, 1);
           dummy.updateMatrix();
-          birds.setMatrixAt(i, dummy.ma
+          birds.setMatrixAt(i, dummy.matrix);
+        }
+        birds.instanceMatrix.needsUpdate = true;
+      }
+      return honks;
+    }
+  };
+}

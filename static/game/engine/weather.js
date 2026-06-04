@@ -67,4 +67,11 @@ export class WeatherSystem {
 
       // Wrap if falling below ground or drifting too far
       if (pos[i * 3 + 1] < 0 || Math.abs(pos[i * 3]) > 25) {
-        pos[i * 3 + 1] = 20 + Math.random() 
+        pos[i * 3 + 1] = 20 + Math.random() * 5;
+        pos[i * 3] = (Math.random() - 0.5) * 50;
+        pos[i * 3 + 2] = (Math.random() - 0.5) * 50;
+      }
+    }
+    this.geom.attributes.position.needsUpdate = true;
+  }
+}
