@@ -2390,5 +2390,31 @@ DO $$ BEGIN
 END $$;
 
 -- =====================================================================
+-- SYSTEM ERROR LOGGING
+-- =====================================================================
+
+CREATE TABLE IF NOT EXISTS system_error_logs (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    created_at      TIMESTAMPTZ DEFAULT now() NOT NULL,
+    error_message   TEXT NOT NULL,
+    error_stack     TEXT,
+    endpoint        TEXT,
+    method          TEXT,
+    user_id         UUID REFERENCES employees(id) ON DELETE SET NULL,
+    ip_address      TEXT,
+    user_agent      TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_sys_errors_created ON system_error_logs(created_at DESC);
+
+ALTER TABLE system_error_logs ENABLE ROW LEVEL SECURITY;
+DO $$ BEGIN
+    CREATE POLICY sys_errors_admin ON system_error_logs FOR SELECT USING (
+        EXISTS (SELECT 1 FROM employees WHERE id = auth.uid() AND role = 'admin')
+    );
+    EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+-- =====================================================================
 -- DONE. All tables, RPCs, triggers, RLS, and seed data in one file.
 -- =====================================================================

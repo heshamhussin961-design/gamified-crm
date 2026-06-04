@@ -792,6 +792,46 @@ def error_response(message, status=400):
     }), status
 
 
+@app.errorhandler(Exception)
+def handle_global_exception(e):
+    """Global exception handler to capture all unhandled 500 errors.
+    Logs to Python logger and persists in Supabase system_error_logs table."""
+    import traceback
+    logger.exception("Unhandled exception occurred: %s", e)
+    
+    # Extract details
+    error_msg = str(e)
+    error_stack = traceback.format_exc()
+    endpoint = request.path
+    method = request.method
+    user_id = getattr(request, 'user_id', None)
+    ip_address = request.headers.get('X-Forwarded-For', request.remote_addr)
+    user_agent = request.headers.get('User-Agent', '')[:500]
+
+    # Save to database in a non-blocking thread
+    def _save_log():
+        try:
+            supabase.table('system_error_logs').insert({
+                'error_message': error_msg,
+                'error_stack': error_stack,
+                'endpoint': endpoint,
+                'method': method,
+                'user_id': user_id,
+                'ip_address': ip_address,
+                'user_agent': user_agent
+            }).execute()
+        except Exception as db_err:
+            logger.warning('Failed to save error log to Supabase: %s', db_err)
+
+    threading.Thread(target=_save_log, daemon=True).start()
+
+    # If it is a HTTP exception, preserve status code
+    from werkzeug.exceptions import HTTPException
+    status_code = e.code if isinstance(e, HTTPException) else 500
+    msg = error_msg if status_code != 500 else "Internal server error occurred."
+    return error_response(msg, status_code)
+
+
 def _render_template_vars(text, lead):
     """استبدال متغيرات القوالب ({{name}}, {{project}}, {{phone}}, {{agent}}).
 

@@ -11,9 +11,12 @@
 
 import contextlib
 import json
+import logging
 import os
 import re
 from datetime import datetime
+
+logger = logging.getLogger(__name__)
 
 try:
     from ai_client import generate_text
@@ -484,7 +487,7 @@ def _get_or_create_conversation(supabase, phone: str) -> dict | None:
         }).execute()
         return (new.data or [None])[0]
     except Exception as e:
-        print('Bot conv error:', e)
+        logger.error('Bot conv error: %s', e)
         return None
 
 
@@ -571,7 +574,7 @@ def _create_lead_from_bot(supabase, phone: str, data: dict, assigned_to: str | N
             row['property_type'] = data['property_type']
         supabase.table('leads').insert(row).execute()
     except Exception as e:
-        print('Create lead from bot error:', e)
+        logger.error('Create lead from bot error: %s', e)
 
 
 def _create_job_application(supabase, phone: str, data: dict, qualified: bool,
@@ -594,4 +597,4 @@ def _create_job_application(supabase, phone: str, data: dict, qualified: bool,
         row = {k: v for k, v in row.items() if v is not None}
         supabase.table('job_applications').insert(row).execute()
     except Exception as e:
-        print('Create job app error:', e)
+        logger.error('Create job app error: %s', e)

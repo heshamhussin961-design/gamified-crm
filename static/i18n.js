@@ -222,6 +222,72 @@ const I18N = {
     trade_sent: 'تم إرسال عرض المقايضة',
     trade_done: 'تمت المقايضة',
     no_trades: 'لا توجد عروض مقايضة',
+    // ─── Extra Auto-Translations ───
+    'الميزات': 'الميزات',
+    'الحلول': 'الحلول',
+    'التكاملات': 'التكاملات',
+    'الإدارة': 'الإدارة',
+    'المبيعات': 'المبيعات',
+    'التسويق': 'التسويق',
+    'الإدارة المساندة': 'الإدارة المساندة',
+    'الحسابات': 'الحسابات',
+    'تقنية المعلومات': 'تقنية المعلومات',
+    'محادثات البوتات': 'محادثات البوتات',
+    'طلبات التوظيف': 'طلبات التوظيف',
+    'توزيع الليدز': 'توزيع الليدز',
+    'مباشر': 'مباشر',
+    'تحديث': 'تحديث',
+    'توليد مهام اليوم': 'توليد مهام اليوم',
+    'الموظفين أونلاين': 'الموظفين أونلاين',
+    'ترند الصفقات': 'ترند الصفقات',
+    'آخر 7 أيام': 'آخر 7 أيام',
+    'قمع التحويل': 'قمع التحويل',
+    'أداء الحملات': 'أداء الحملات',
+    'توزيع الأنشطة': 'توزيع الأنشطة',
+    'أداء الفريق الأسبوعي': 'أداء الفريق الأسبوعي',
+    'أبطال الفريق': 'أبطال الفريق',
+    'آخر الأحداث': 'آخر الأحداث',
+    'أكشن سريع': 'أكشن سريع',
+    'تحديث لوحة الشرف (أسبوعي)': 'تحديث لوحة الشرف (أسبوعي)',
+    'تحديث لوحة الشرف (شهري)': 'تحديث لوحة الشرف (شهري)',
+    'إدارة الفريق': 'إدارة الفريق',
+    'توزيع الليدز على الفريق': 'توزيع الليدز على الفريق',
+    'الحملة (اختياري)': 'الحملة (اختياري)',
+    'عدد الليدز': 'عدد الليدز',
+    'هيوزع فقط الليدز اللي مخصصاش لأي حد لسه.': 'هيوزع فقط الليدز اللي مخصصاش لأي حد لسه.',
+    'ابدأ التوزيع': 'ابدأ التوزيع',
+    'إدارة العملاء المحتملين عبر مراحل المسار': 'إدارة العملاء المحتملين عبر مراحل المسار',
+    'تصدير Excel': 'تصدير Excel',
+    'جدول': 'جدول',
+    'مسح المحدد': 'مسح المحدد',
+    'كل الحالات': 'كل الحالات',
+    'الاسم': 'الاسم',
+    'الموبايل': 'الموبايل',
+    'الحملة': 'الحملة',
+    'الحالة': 'الحالة',
+    'التقييم': 'التقييم',
+    'المسند إليه': 'المسند إليه',
+    'السابق': 'السابق',
+    'التالي': 'التالي',
+    'الرجوع': 'الرجوع',
+    'جاري التحميل...': 'جاري التحميل...',
+    'اتصال': 'اتصال',
+    'مشاريع قيد الإنشاء': 'مشاريع قيد الإنشاء',
+    'على الخريطة': 'على الخريطة',
+    'حقول مخصصة': 'حقول مخصصة',
+    'التدوير التلقائي': 'التدوير التلقائي',
+    'الموافقات': 'الموافقات',
+    'لوحة الشرف': 'لوحة الشرف',
+    'التدفق الحي': 'التدفق الحي',
+    'تقرير AI': 'تقرير AI',
+    'الأرشيف': 'الأرشيف',
+    'وصلات الربط': 'وصلات الربط',
+    'سجل الأدمن': 'سجل الأدمن',
+    'محادثات البوت': 'محادثات البوت',
+    'مستندات': 'مستندات',
+    'مستند': 'مستند',
+    'تسجيل دخول الموظف': 'تسجيل دخول الموظف',
+    'لوحة تحكم الأدمن': 'لوحة تحكم الأدمن',
   },
   en: {
     // ─── Navigation ───
@@ -436,6 +502,72 @@ const I18N = {
     trade_sent: 'Trade offer sent',
     trade_done: 'Trade completed',
     no_trades: 'No trade offers',
+    // ─── Extra Auto-Translations ───
+    'الميزات': 'Features',
+    'الحلول': 'Solutions',
+    'التكاملات': 'Integrations',
+    'الإدارة': 'Management',
+    'المبيعات': 'Sales',
+    'التسويق': 'Marketing',
+    'الإدارة المساندة': 'Back Office',
+    'الحسابات': 'Accounts',
+    'تقنية المعلومات': 'IT',
+    'محادثات البوتات': 'Bot Chats',
+    'طلبات التوظيف': 'Job Applications',
+    'توزيع الليدز': 'Distribute Leads',
+    'مباشر': 'Live',
+    'تحديث': 'Refresh',
+    'توليد مهام اليوم': 'Generate Daily Quests',
+    'الموظفين أونلاين': 'Online Employees',
+    'ترند الصفقات': 'Deals Trend',
+    'آخر 7 أيام': 'Last 7 Days',
+    'قمع التحويل': 'Conversion Funnel',
+    'أداء الحملات': 'Campaigns Performance',
+    'توزيع الأنشطة': 'Activity Distribution',
+    'أداء الفريق الأسبوعي': 'Weekly Team Performance',
+    'أبطال الفريق': 'Team Heroes',
+    'آخر الأحداث': 'Recent Events',
+    'أكشن سريع': 'Quick Actions',
+    'تحديث لوحة الشرف (أسبوعي)': 'Refresh Leaderboard (Weekly)',
+    'تحديث لوحة الشرف (شهري)': 'Refresh Leaderboard (Monthly)',
+    'إدارة الفريق': 'Team Management',
+    'توزيع الليدز على الفريق': 'Distribute Leads to Team',
+    'الحملة (اختياري)': 'Campaign (Optional)',
+    'عدد الليدز': 'Leads Count',
+    'هيوزع فقط الليدز اللي مخصصاش لأي حد لسه.': 'Will only distribute unassigned leads.',
+    'ابدأ التوزيع': 'Start Distribution',
+    'إدارة العملاء المحتملين عبر مراحل المسار': 'Manage leads across pipeline stages',
+    'تصدير Excel': 'Export Excel',
+    'جدول': 'Table',
+    'مسح المحدد': 'Delete Selected',
+    'كل الحالات': 'All Statuses',
+    'الاسم': 'Name',
+    'الموبايل': 'Mobile',
+    'الحملة': 'Campaign',
+    'الحالة': 'Status',
+    'التقييم': 'Evaluation',
+    'المسند إليه': 'Assigned to',
+    'السابق': 'Previous',
+    'التالي': 'Next',
+    'الرجوع': 'Back',
+    'جاري التحميل...': 'Loading...',
+    'اتصال': 'Call',
+    'مشاريع قيد الإنشاء': 'Off-Plan Projects',
+    'على الخريطة': 'On Map',
+    'حقول مخصصة': 'Custom Fields',
+    'التدوير التلقائي': 'Auto Rotation',
+    'الموافقات': 'Approvals',
+    'لوحة الشرف': 'Leaderboard',
+    'التدفق الحي': 'Live Stream',
+    'تقرير AI': 'AI Report',
+    'الأرشيف': 'Archive',
+    'وصلات الربط': 'Webhooks',
+    'سجل الأدمن': 'Admin Log',
+    'محادثات البوت': 'Bot Chats',
+    'مستندات': 'Documents',
+    'مستند': 'Document',
+    'تسجيل دخول الموظف': 'Employee Login',
+    'لوحة تحكم الأدمن': 'Admin Dashboard',
   },
 };
 
@@ -465,26 +597,135 @@ function tStatus(status, lang) {
 function applyI18n(lang) {
   lang = lang || getLang();
   const dict = I18N[lang] || I18N.ar;
-  // Text content
+  const isEn = lang === 'en';
+
+  // Text content standard
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const key = el.getAttribute('data-i18n');
     if (dict[key]) el.textContent = dict[key];
   });
-  // Placeholder
+  // Placeholder standard
   document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
     const key = el.getAttribute('data-i18n-placeholder');
     if (dict[key]) el.setAttribute('placeholder', dict[key]);
   });
-  // Title attribute
+  // Title attribute standard
   document.querySelectorAll('[data-i18n-title]').forEach(el => {
     const key = el.getAttribute('data-i18n-title');
     if (dict[key]) el.setAttribute('title', dict[key]);
   });
-  // Aria-label
+  // Aria-label standard
   document.querySelectorAll('[data-i18n-aria]').forEach(el => {
     const key = el.getAttribute('data-i18n-aria');
     if (dict[key]) el.setAttribute('aria-label', dict[key]);
   });
+
+  // Dynamic Traversal to translate raw hardcoded strings in HTML (without data-i18n)
+  try {
+    const walker = document.createTreeWalker(
+      document.body || document.documentElement,
+      NodeFilter.SHOW_TEXT,
+      {
+        acceptNode: function(node) {
+          const parent = node.parentElement;
+          if (!parent) return NodeFilter.FILTER_REJECT;
+          const tag = parent.tagName.toLowerCase();
+          if (tag === 'script' || tag === 'style' || tag === 'textarea' || tag === 'pre' || tag === 'code') {
+            return NodeFilter.FILTER_REJECT;
+          }
+          if (parent.hasAttribute('data-i18n') || parent.closest('[data-i18n]')) {
+            return NodeFilter.FILTER_REJECT;
+          }
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      },
+      false
+    );
+
+    const textNodes = [];
+    let node;
+    while (node = walker.nextNode()) {
+      textNodes.push(node);
+    }
+
+    // Build lookup maps
+    const arToEn = {};
+    const enToAr = {};
+    for (const key in I18N.ar) {
+      const arVal = I18N.ar[key];
+      const enVal = I18N.en[key];
+      if (arVal && enVal) {
+        arToEn[arVal.trim()] = enVal.trim();
+        enToAr[enVal.trim()] = arVal.trim();
+      }
+    }
+
+    for (const textNode of textNodes) {
+      const originalText = textNode.nodeValue;
+      const trimmed = originalText.trim();
+      if (!trimmed) continue;
+
+      if (isEn) {
+        if (arToEn[trimmed]) {
+          if (textNode.parentElement && !textNode.parentElement.hasAttribute('data-original-text')) {
+            textNode.parentElement.setAttribute('data-original-text', originalText);
+          }
+          textNode.nodeValue = originalText.replace(trimmed, arToEn[trimmed]);
+        }
+      } else {
+        if (textNode.parentElement && textNode.parentElement.hasAttribute('data-original-text')) {
+          textNode.nodeValue = textNode.parentElement.getAttribute('data-original-text');
+        } else if (enToAr[trimmed]) {
+          textNode.nodeValue = originalText.replace(trimmed, enToAr[trimmed]);
+        }
+      }
+    }
+
+    // Auto-translate placeholders
+    document.querySelectorAll('input[placeholder], textarea[placeholder]').forEach(el => {
+      if (el.hasAttribute('data-i18n-placeholder')) return;
+      const originalPl = el.getAttribute('placeholder');
+      const trimmed = originalPl.trim();
+      if (isEn) {
+        if (arToEn[trimmed]) {
+          if (!el.hasAttribute('data-original-placeholder')) {
+            el.setAttribute('data-original-placeholder', originalPl);
+          }
+          el.setAttribute('placeholder', arToEn[trimmed]);
+        }
+      } else {
+        if (el.hasAttribute('data-original-placeholder')) {
+          el.setAttribute('placeholder', el.getAttribute('data-original-placeholder'));
+        } else if (enToAr[trimmed]) {
+          el.setAttribute('placeholder', enToAr[trimmed]);
+        }
+      }
+    });
+
+    // Auto-translate titles
+    document.querySelectorAll('[title]').forEach(el => {
+      if (el.hasAttribute('data-i18n-title')) return;
+      const originalTitle = el.getAttribute('title');
+      const trimmed = originalTitle.trim();
+      if (isEn) {
+        if (arToEn[trimmed]) {
+          if (!el.hasAttribute('data-original-title')) {
+            el.setAttribute('data-original-title', originalTitle);
+          }
+          el.setAttribute('title', arToEn[trimmed]);
+        }
+      } else {
+        if (el.hasAttribute('data-original-title')) {
+          el.setAttribute('title', el.getAttribute('data-original-title'));
+        } else if (enToAr[trimmed]) {
+          el.setAttribute('title', enToAr[trimmed]);
+        }
+      }
+    });
+  } catch (err) {
+    console.warn('i18n DOM translation failed', err);
+  }
+
   // Direction
   document.documentElement.setAttribute('lang', lang);
   document.documentElement.setAttribute('dir', lang === 'en' ? 'ltr' : 'rtl');

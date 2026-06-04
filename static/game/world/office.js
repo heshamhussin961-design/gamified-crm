@@ -62,26 +62,39 @@ export async function buildOffice(scene, { colliders = [], zones = [], onStatus 
     loadGLB('furniture/bookcaseClosed.glb').catch(() => null),
   ]);
 
-  // Desk grids setup
+  // Determine active desks based on team size
+  let deskCount = 20;
+  try {
+    const lb = await fetch('/api/leaderboard?limit=100', {
+      headers: { 'Authorization': 'Bearer ' + accessToken, 'X-Requested-With': 'XMLHttpRequest' }
+    }).then(r => r.json());
+    const arr = lb.leaderboard || lb.data || lb || [];
+    if (arr.length > 0) deskCount = Math.max(1, Math.min(48, arr.length));
+  } catch (e) {
+    // keep 20
+  }
+
+  // Desk grids setup dynamically based on deskCount
   const deskPositions = [];
-  const cols = [-14, -7, 0, 7, 14];
+  const desksPerCol = 4;
+  const numCols = Math.ceil(deskCount / desksPerCol);
+  const cols = [];
+  if (numCols <= 1) {
+    cols.push(0);
+  } else {
+    const minX = -16;
+    const maxX = 16;
+    const step = (maxX - minX) / (numCols - 1);
+    for (let i = 0; i < numCols; i++) {
+      cols.push(minX + i * step);
+    }
+  }
+
   for (const x of cols) {
     deskPositions.push({ x, z: -9, rot: 0 });
     deskPositions.push({ x, z: -4, rot: 0 });
     deskPositions.push({ x, z: 4, rot: Math.PI });
     deskPositions.push({ x, z: 9, rot: Math.PI });
-  }
-
-  // Determine active desks based on team size
-  let deskCount = deskPositions.length;
-  try {
-    const lb = await fetch('/api/leaderboard?limit=20', {
-      headers: { 'Authorization': 'Bearer ' + accessToken, 'X-Requested-With': 'XMLHttpRequest' }
-    }).then(r => r.json());
-    const arr = lb.leaderboard || lb.data || lb || [];
-    if (arr.length > 0) deskCount = Math.max(1, Math.min(deskPositions.length, arr.length));
-  } catch (e) {
-    // keep all
   }
 
   for (const pos of deskPositions.slice(0, deskCount)) {
