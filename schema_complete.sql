@@ -1564,6 +1564,21 @@ INSERT INTO store_items (name, description, item_type, coin_price, level_require
  ('Day Off Voucher',     'يوم إجازة مدفوع',          'real_reward', 2000, 15, '🎫', '{}')
 ON CONFLICT DO NOTHING;
 
+-- Garage vehicles (item_type 'vehicle'): effect carries the GLB model + paint
+-- colour the 3D world reads when the player selects/drives the car.
+-- Guarded by NOT EXISTS so re-running the schema never duplicates rows.
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS selected_vehicle TEXT;
+INSERT INTO store_items (name, description, item_type, coin_price, level_required, icon, effect)
+SELECT v.name, v.description, v.item_type, v.coin_price, v.level_required, v.icon, v.effect
+FROM (VALUES
+  ('عربية المبتدئ', 'سيارتك الأولى — مجانية',  'vehicle', 0,    1,  '🚗',  '{"model":"vehicles/car1.glb","color":"0xe63946","starter":true}'::jsonb),
+  ('سيدان أزرق',   'سيدان أنيق للتنقل اليومي', 'vehicle', 400,  2,  '🚙',  '{"model":"vehicles/car2.glb","color":"0x457b9d"}'::jsonb),
+  ('كوبيه رياضي',  'سرعة وأناقة على الطريق',   'vehicle', 900,  4,  '🏎️', '{"model":"vehicles/car3.glb","color":"0xf4a261"}'::jsonb),
+  ('وحش أسود',     'موديل فاخر باللون الأسود', 'vehicle', 1600, 7,  '🚘',  '{"model":"vehicles/car1.glb","color":"0x222831"}'::jsonb),
+  ('ذهبي VIP',     'للمتصدرين فقط 👑',         'vehicle', 3000, 12, '👑',  '{"model":"vehicles/car3.glb","color":"0xd4a847"}'::jsonb)
+) AS v(name, description, item_type, coin_price, level_required, icon, effect)
+WHERE NOT EXISTS (SELECT 1 FROM store_items s WHERE s.name = v.name);
+
 -- Badges
 INSERT INTO badges (name, description, icon, criteria, rarity) VALUES
   ('first_blood',  'First closed deal',              '🏆', '{"type":"deals_closed","count":1}',    'common'),

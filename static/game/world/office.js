@@ -142,6 +142,85 @@ export async function buildOffice(scene, { colliders = [], zones = [], onStatus 
     }
   }
 
+  // ── Decor: plants, water cooler, wall clock, whiteboard, coffee ──
+  // Potted plant (clay pot + layered foliage) — placed in the corners.
+  const makePlant = (x, z) => {
+    const g = new THREE.Group();
+    const pot = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.24, 0.5, 12),
+      new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.9 }));
+    pot.position.y = 0.25; pot.castShadow = true; g.add(pot);
+    const foliageMat = new THREE.MeshStandardMaterial({ color: 0x2f9e44, roughness: 0.8 });
+    for (const [ry, sc] of [[0.95, 0.55], [1.35, 0.42], [1.7, 0.28]]) {
+      const leaf = new THREE.Mesh(new THREE.ConeGeometry(sc, 0.7, 8), foliageMat);
+      leaf.position.y = ry; leaf.castShadow = true; g.add(leaf);
+    }
+    g.position.set(x, 0, z);
+    scene.add(g);
+    colliders.push(new THREE.Box3(
+      new THREE.Vector3(x - 0.4, 0, z - 0.4), new THREE.Vector3(x + 0.4, 2, z + 0.4)));
+  };
+  makePlant(-18.5, -13.5); makePlant(18.5, -13.5);
+  makePlant(-18.5, 13.5); makePlant(18.5, 13.5);
+
+  // Water cooler (tank + bottle) by the break corner.
+  {
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.1, 0.6),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 }));
+    base.position.y = 0.55; base.castShadow = true; g.add(base);
+    const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.7, 16),
+      new THREE.MeshStandardMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.55, roughness: 0.1 }));
+    bottle.position.y = 1.45; g.add(bottle);
+    g.position.set(13, 0, 13.6);
+    scene.add(g);
+    colliders.push(new THREE.Box3(new THREE.Vector3(12.6, 0, 13.2), new THREE.Vector3(13.4, 1.9, 14)));
+  }
+
+  // Coffee machine on a small counter near the break zone.
+  {
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.9, 0.8),
+      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7 }));
+    counter.position.set(17.5, 0.45, 13.6); counter.castShadow = true; scene.add(counter);
+    const machine = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.8, 0.6),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.3 }));
+    machine.position.set(17.5, 1.3, 13.6); machine.castShadow = true; scene.add(machine);
+    colliders.push(new THREE.Box3(new THREE.Vector3(16.4, 0, 13.2), new THREE.Vector3(18.6, 1.7, 14)));
+  }
+
+  // Wall clock on the back wall (rim + hour/minute hands).
+  {
+    const g = new THREE.Group();
+    const face = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.08, 28),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 }));
+    face.rotation.x = Math.PI / 2; g.add(face);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.06, 8, 28),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 }));
+    g.add(rim);
+    const hMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+    const hour = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.35, 0.02), hMat);
+    hour.position.set(0, 0.17, 0.06); g.add(hour);
+    const min = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.5, 0.02), hMat);
+    min.position.set(0.12, 0.2, 0.06); min.rotation.z = -0.6; g.add(min);
+    g.position.set(0, 2.9, -14.7);
+    scene.add(g);
+  }
+
+  // Whiteboard on the left wall (frame + surface + scribbles).
+  {
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2, 3.4),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.6 }));
+    frame.position.set(-19.85, 2, 4); scene.add(frame);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.7, 3.1),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 }));
+    board.position.set(-19.8, 2, 4); scene.add(board);
+    for (const [zz, col, yy] of [[3.1, 0x2563eb, 2.4], [4.0, 0x16a34a, 1.9], [4.7, 0xdc2626, 2.2]]) {
+      const line = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.08, 0.8),
+        new THREE.MeshBasicMaterial({ color: col }));
+      line.position.set(-19.76, yy, zz); scene.add(line);
+    }
+  }
+
   // ── Interact Zones ──
   const rCRM = buildZoneMarker(scene, -10, 0, 0, 0x3b82f6, '💼 افتح CRM');
   zones.push({ name: 'my_desk', position: new THREE.Vector3(-10, 0, 0), radius: 2, label: 'افتح CRM', action: () => window.openCRM('leads'), ring: rCRM });

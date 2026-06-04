@@ -639,6 +639,40 @@ window.addEventListener('unhandledrejection', (e) => console.error('[world promi
   </div>
 </div>
 
+<!-- Garage Modal -->
+<div class="modal-backdrop" id="garage-modal">
+  <div class="modal" style="max-width:720px">
+    <div class="modal-header">
+      <div class="modal-title">🔧 جراج العربيات</div>
+      <button class="modal-close" onclick="window.closeModal('garage-modal')">إغلاق ✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-content" id="garage-content">جاري التحميل...</div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .garage-coins { text-align:center; color:#fbbf24; font-weight:700; font-size:15px; margin-bottom:16px; }
+  .garage-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:14px; }
+  .garage-card {
+    background:rgba(15,23,42,0.55); border:1px solid rgba(148,163,184,0.12);
+    border-radius:14px; padding:16px 12px; text-align:center;
+    display:flex; flex-direction:column; align-items:center; gap:8px;
+    transition:transform .2s ease, border-color .2s ease;
+  }
+  .garage-card:hover { transform:translateY(-3px); border-color:rgba(212,168,71,0.35); }
+  .garage-icon { font-size:40px; line-height:1; }
+  .garage-swatch { width:46px; height:8px; border-radius:999px; box-shadow:0 0 10px rgba(0,0,0,.4); }
+  .garage-name { font-weight:700; color:#f1f5f9; font-size:14px; }
+  .garage-desc { color:#94a3b8; font-size:11px; min-height:28px; }
+  .garage-card button {
+    width:100%; padding:9px 10px; border-radius:10px; border:0; cursor:pointer;
+    font-family:inherit; font-weight:700; font-size:13px; margin-top:4px;
+  }
+  .garage-card button:disabled { cursor:default; }
+</style>
+
 <!-- Break Room Modal -->
 <div class="modal-backdrop" id="break-modal">
   <div class="modal" style="max-width:500px;height:auto">

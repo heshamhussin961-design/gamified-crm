@@ -2284,6 +2284,92 @@ def buy_item():
         return error_response(f'خطأ في الشراء: {str(e)}', 500)
 
 
+# ==================== GARAGE (VEHICLES) ====================
+
+@app.route('/api/garage', methods=['GET'])
+@require_auth
+def get_garage():
+    """عربيات الجراج مع حالة الملكية والاختيار (للعبة المدينة 3D)."""
+    try:
+        emp = supabase.table('employees').select('level, syb_coins, selected_vehicle').eq(
+            'id', request.user_id).single().execute()
+        coins = emp.data.get('syb_coins', 0)
+        level = emp.data.get('level', 1)
+        selected = emp.data.get('selected_vehicle')
+    except Exception:
+        coins, level, selected = 0, 1, None
+
+    try:
+        items = supabase.table('store_items').select('*').eq(
+            'item_type', 'vehicle').eq('is_available', True).order('coin_price').execute()
+        vehicles = items.data or []
+    except Exception:
+        vehicles = []
+
+    owned_ids = set()
+    try:
+        purchased = supabase.table('employee_purchases').select('item_id').eq(
+            'employee_id', request.user_id).execute()
+        owned_ids = {p['item_id'] for p in (purchased.data or [])}
+    except Exception:
+        pass
+
+    for v in vehicles:
+        eff = v.get('effect') or {}
+        free = v.get('coin_price', 0) == 0 or eff.get('starter')
+        v['owned'] = bool(free or v['id'] in owned_ids)
+        v['can_afford'] = coins >= v.get('coin_price', 0)
+        v['level_met'] = level >= v.get('level_required', 0)
+        v['can_buy'] = (not v['owned']) and v['can_afford'] and v['level_met']
+        v['selected'] = (selected == v['id'])
+        v['model'] = eff.get('model')
+        v['color'] = eff.get('color')
+
+    # If nothing chosen yet, mark the first owned vehicle as the active one.
+    if not any(v.get('selected') for v in vehicles):
+        for v in vehicles:
+            if v['owned']:
+                v['selected'] = True
+                break
+
+    return jsonify({'vehicles': vehicles, 'my_coins': coins, 'my_level': level})
+
+
+@app.route('/api/garage/select', methods=['POST'])
+@require_auth
+def select_vehicle():
+    """اختيار عربية مملوكة لتكون العربية الحالية."""
+    data = request.json or {}
+    item_id = data.get('item_id')
+    if not item_id:
+        return error_response('item_id مطلوب', 400)
+    try:
+        item = supabase.table('store_items').select('*').eq('id', item_id).eq(
+            'item_type', 'vehicle').single().execute()
+    except Exception:
+        return error_response('العربية غير موجودة', 404)
+
+    eff = (item.data or {}).get('effect') or {}
+    owned = bool(item.data.get('coin_price', 0) == 0 or eff.get('starter'))
+    if not owned:
+        try:
+            p = supabase.table('employee_purchases').select('id').eq(
+                'employee_id', request.user_id).eq('item_id', item_id).limit(1).execute()
+            owned = bool(p.data)
+        except Exception:
+            owned = False
+    if not owned:
+        return error_response('لازم تشتري العربية الأول', 403)
+
+    try:
+        supabase.table('employees').update({'selected_vehicle': item_id}).eq(
+            'id', request.user_id).execute()
+    except Exception as e:
+        return error_response(f'تعذّر حفظ الاختيار: {str(e)}', 500)
+
+    return jsonify({'ok': True, 'model': eff.get('model'), 'color': eff.get('color')})
+
+
 # ==================== EMPLOYEE PROFILE ====================
 
 @app.route('/api/me', methods=['GET'])
@@ -7984,7 +8070,6 @@ def list_invoices():
         return success_response({'invoices': rows.data or []})
     except Exception:
         return success_response({'invoices': []})
-
 
 @app.route('/api/invoices/<invoice_id>', methods=['GET'])
 @check_role(['admin', 'manager', 'sales_agent'])

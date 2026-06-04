@@ -5,7 +5,8 @@
 // ═══════════════════════════════════════════════════════════════
 import * as THREE from 'three';
 import { Quality } from './engine/quality.js?v=2.2.0';
-import { onLoadProgress } from './engine/assets.js?v=2.2.0';
+import { onLoadProgress, loadGLB } from './engine/assets.js?v=2.2.0';
+import { tintVehicle } from './engine/agents.js?v=2.2.0';
 import { buildCity } from './world/city.js?v=2.2.0';
 import { buildHome } from './world/home.js?v=2.2.0';
 import { buildOffice } from './world/office.js?v=2.2.0';
@@ -437,6 +438,111 @@ window.openBreakRoom = () => {
   }, 3000);
 };
 
+// ── Garage: choose / buy / live-swap the drivable city car ──
+async function rebuildCityCar(model, colorHex) {
+  const cityScene = State.scenes.city;
+  if (!cityScene) return;
+  const scene = cityScene.threeScene;
+  const old = cityScene.car;
+  let pos = null, rotY = -Math.PI / 2;
+  if (old) { pos = old.position.clone(); rotY = old.rotation.y; scene.remove(old); }
+
+  let car = null;
+  if (model) {
+    const gltf = await loadGLB(model).catch(() => null);
+    if (gltf) { car = gltf.scene.clone(true); car.scale.setScalar(2.2); }
+  }
+  if (!car) {
+    car = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2, 0.9, 4.2),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.8, roughness: 0.2 }));
+    body.position.y = 0.7; body.castShadow = true; car.add(body);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.75, 2.2),
+      new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.5 }));
+    cabin.position.set(0, 1.55, -0.3); cabin.castShadow = true; car.add(cabin);
+  }
+  if (colorHex != null) {
+    const hex = typeof colorHex === 'string' ? parseInt(colorHex) : colorHex;
+    if (!Number.isNaN(hex)) tintVehicle(car, hex);
+  }
+  if (pos) car.position.copy(pos);
+  car.position.y = 0.16;
+  car.rotation.y = rotY;
+  car.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  scene.add(car);
+  cityScene.car = car;
+  if (State.mode === 'drive') State.car = car;
+}
+
+async function applySelectedVehicle() {
+  try {
+    const r = await api('/api/garage');
+    const sel = (r.vehicles || []).find(v => v.selected) || (r.vehicles || []).find(v => v.owned);
+    if (sel && sel.model) await rebuildCityCar(sel.model, sel.color);
+  } catch (e) { /* keep the default car */ }
+}
+
+function renderGarage(r) {
+  const content = document.getElementById('garage-content');
+  if (!content) return;
+  const coins = r.my_coins || 0;
+  const cards = (r.vehicles || []).map(v => {
+    const swatch = v.color ? '#' + String(v.color).replace(/^0x/, '') : '#94a3b8';
+    let btn;
+    if (v.selected) {
+      btn = `<button disabled style="background:rgba(34,197,94,.18);color:#22c55e;border:1px solid rgba(34,197,94,.4)">✓ مُختارة</button>`;
+    } else if (v.owned) {
+      btn = `<button onclick="window.__selectVehicle('${v.id}')" style="background:linear-gradient(135deg,#9b5de5,#06b6d4);color:#fff">اختيار</button>`;
+    } else if (v.can_buy) {
+      btn = `<button onclick="window.__buyVehicle('${v.id}')" style="background:linear-gradient(135deg,#D4A847,#A88128);color:#0c0f1a">شراء · 🪙${v.coin_price}</button>`;
+    } else {
+      const reason = !v.level_met ? `🔒 مستوى ${v.level_required}` : `🪙${v.coin_price}`;
+      btn = `<button disabled style="background:rgba(100,116,139,.15);color:#64748b;border:1px solid rgba(100,116,139,.3)">${reason}</button>`;
+    }
+    return `<div class="garage-card">
+      <div class="garage-icon">${v.icon || '🚗'}</div>
+      <div class="garage-swatch" style="background:${swatch}"></div>
+      <div class="garage-name">${v.name || ''}</div>
+      <div class="garage-desc">${v.description || ''}</div>
+      ${btn}
+    </div>`;
+  }).join('');
+  content.innerHTML = `<div class="garage-coins">رصيدك: 🪙 <b>${coins.toLocaleString()}</b></div>
+    <div class="garage-grid">${cards}</div>`;
+}
+
+window.openGarage = async () => {
+  const modal = document.getElementById('garage-modal');
+  if (!modal) return;
+  modal.classList.add('show');
+  State.paused = true;
+  const content = document.getElementById('garage-content');
+  content.innerHTML = '<div style="text-align:center;color:#94a3b8;padding:30px">جاري التحميل...</div>';
+  try {
+    renderGarage(await api('/api/garage'));
+  } catch (e) {
+    content.innerHTML = '<div style="text-align:center;color:#ef4444;padding:30px">تعذّر تحميل الجراج</div>';
+  }
+};
+
+window.__buyVehicle = async (id) => {
+  try {
+    await api('/api/store/buy', { method: 'POST', body: JSON.stringify({ item_id: id }) });
+    window.notify('✅ تم شراء العربية!', 'success');
+    await refreshMe();
+    renderGarage(await api('/api/garage'));
+  } catch (e) { window.notify('❌ ' + (e.message || 'فشل الشراء'), 'error'); }
+};
+
+window.__selectVehicle = async (id) => {
+  try {
+    const res = await api('/api/garage/select', { method: 'POST', body: JSON.stringify({ item_id: id }) });
+    window.notify('🚗 تم اختيار العربية', 'success');
+    if (res && res.model) await rebuildCityCar(res.model, res.color);
+    renderGarage(await api('/api/garage'));
+  } catch (e) { window.notify('❌ ' + (e.message || 'فشل الاختيار'), 'error'); }
+};
+
 window.__goHome = async () => {
   await transitionTo('city', { title: 'المدينة', subtitle: '🚗 العودة للمنطقة السكنية' });
 };
@@ -750,6 +856,11 @@ async function boot() {
   State.scenes.city.zones.find(z => z.name === 'enter_car').action = () => {
     enterCar(State.scenes.city.car);
   };
+  const garageZone = State.scenes.city.zones.find(z => z.name === 'open_garage');
+  if (garageZone) garageZone.action = () => window.openGarage();
+
+  // Apply the player's previously-selected vehicle to the city car (once).
+  applySelectedVehicle();
 
   // Player Setup
   setStatus('تجهيز المندوب ثلاثي الأبعاد...');

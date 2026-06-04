@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-AlSaeb CRM (a.k.a. "Lead Hunter") — Flask + Supabase backend that turns sales-team CRM actions (WhatsApp, calls, meetings, deals) into an RPG with XP, levels, coins, quests, store, leaderboard, and competitions. Four browser UIs are served from `templates/` (admin SPA, agent PWA, 2D office game, cyberpunk city map); there is **no frontend build step** — everything is vanilla JS + Tailwind CDN + Supabase JS SDK + Phaser 3 CDN. Status and roadmap live in `PROJECT_PLAN.md` (mostly Arabic).
+AlSaeb CRM (a.k.a. "Lead Hunter") — Flask + Supabase backend that turns sales-team CRM actions (WhatsApp, calls, meetings, deals) into an RPG with XP, levels, coins, quests, store, leaderboard, and competitions. Four browser UIs are served from `templates/` (admin SPA, agent PWA, **3D open-world city game**, cyberpunk city map); there is **no frontend build step** — everything is vanilla JS + Tailwind CDN + Supabase JS SDK + **Three.js (ES-module open-world engine under `static/game/`)**. Status and roadmap live in `PROJECT_PLAN.md` (mostly Arabic).
 
 ## Commands
 
@@ -77,7 +77,11 @@ Auth is Supabase JWT via `Authorization: Bearer <token>`. The decorator attaches
 
 - `templates/admin.html` — admin SPA (Tailwind + Supabase JS SDK loaded from CDN). Professional dark theme.
 - `templates/agent.html` — sales-agent PWA (manifest in `static/manifest.json`, service worker in `static/sw.js`). Professional dark theme.
-- `templates/game.html` — 2D office game (Phaser 3 CDN). Grid-based movement, CRM modal, stamina, multiplayer, badges, Hot Leads, High Fives, Power Hours, Daily Highlights cinematic, mobile touch D-pad, **V2: Cosmetics Shop, Villain System, CEO Boss Visits, Interactive Break Room (coffee machine + mini-game), Squads/Alliances**.
+- `templates/world.html` — **3D open-world city game** (Three.js r0.160 via importmap; served at `/world`, `/game`, `/game3d`). The actual engine is a set of ES modules under `static/game/`, loaded by `static/game/main.js`:
+  - `engine/` — `quality.js` (device tiers → density/draw-distance knobs), `roadgraph.js` (procedural road grid), `assets.js` (GLB load/cache/instancing; `ASSET_ROOT = /static/game3d/assets`), `agents.js` (ambient pedestrians + traffic cars + birds; `tintVehicle`/`CAR_COLORS` for paint variety), `time.js` (day/night cycle), `weather.js` (rain), `multiplayer.js`, `audio.js`.
+  - `world/` — `city.js` (Dubai-themed open world: 10 journey districts Deira→Burj Khalifa, roads/sidewalks/traffic lights, instanced buildings, landmarks + CRM feature zones, parked + drivable cars), `office.js` (interior HQ: dynamic desks from leaderboard size, NPC chatbots, basketball/darts minigames, decor), `home.js`.
+  - `player/` — `controls.js` (`Input`, rigged Mixamo `WalkController`, `CarController` driving physics), `camera.js`.
+  - **No Phaser** — the old 2D `game.html` was replaced by this Three.js engine. Features carried over: stamina, multiplayer, badges, Hot Leads, High Fives, Power Hours, Daily Highlights, Break Room, CEO visits, Squads.
 - `templates/map.html` — cyberpunk city journey map. SVG neon city with 20 unique landmark buildings, 120+ procedural background buildings, neon signs, street lamps, stars, car avatar driven by XP progress.
 
 The browser uses Supabase RLS via the **anon key** (served from `/api/config`); the backend uses the **service key**. Never leak the service key to the client.

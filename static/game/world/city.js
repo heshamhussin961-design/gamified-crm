@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoadGraph, DIR } from '../engine/roadgraph.js?v=2.2.0';
 import { loadGLB, loadMany, sizeOf, measure, buildInstanced } from '../engine/assets.js?v=2.2.0';
-import { buildAgents } from '../engine/agents.js?v=2.2.0';
+import { buildAgents, tintVehicle, CAR_COLORS } from '../engine/agents.js?v=2.2.0';
 
 // Building pools per archetype (Kenney City + Suburban kits).
 const POOLS = {
@@ -112,6 +112,20 @@ export async function buildCity(scene, { quality, onStatus = () => {}, playerLev
   const bounds = graph.worldBounds();
   const groundW = (bounds.x + cell) * 2;
   const groundD = (bounds.z + cell) * 2;
+
+  // ── Invisible perimeter walls: stop the player from walking off the
+  //    edge of the world into the void. Placed just past the city edge. ──
+  {
+    const bx = bounds.x + cell * 1.2, bz = bounds.z + cell * 1.2;
+    const t = cell; // wall thickness
+    const wallH = 30;
+    // North / South (run along X)
+    colliders.push(new THREE.Box3(new THREE.Vector3(-bx - t, 0, -bz - t), new THREE.Vector3(bx + t, wallH, -bz)));
+    colliders.push(new THREE.Box3(new THREE.Vector3(-bx - t, 0, bz), new THREE.Vector3(bx + t, wallH, bz + t)));
+    // East / West (run along Z)
+    colliders.push(new THREE.Box3(new THREE.Vector3(bx, 0, -bz - t), new THREE.Vector3(bx + t, wallH, bz + t)));
+    colliders.push(new THREE.Box3(new THREE.Vector3(-bx - t, 0, -bz - t), new THREE.Vector3(-bx, wallH, bz + t)));
+  }
 
   // ── Ground (grass) ───────────────────────────────────────
   const ground = new THREE.Mesh(
@@ -335,22 +349,33 @@ export async function buildCity(scene, { quality, onStatus = () => {}, playerLev
   landmarkPaths.forEach((p, i) => { if (lmLoaded[i]) lmGltf[p] = lmLoaded[i]; });
 
   for (const d of districts) {
-    const gltf = lmGltf[d.landmark];
     const wx = d.world.x, wz = d.world.z;
     let topY = 8;
-    if (gltf) {
-      const box0 = measure(gltf, 'lm_' + d.key);
-      const size = new THREE.Vector3(); box0.getSize(size);
-      const scale = (d.lmH || 16) / (size.y || 1);
-      const obj = gltf.scene.clone(true);
-      obj.scale.setScalar(scale);
-      obj.position.set(wx, SIDEWALK_TOP - box0.min.y * scale, wz);
-      obj.rotation.y = Math.floor(graph.rand() * 4) * (Math.PI / 2);
-      obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-      scene.add(obj);
-      topY = (d.lmH || 16) + 4;
-      const fp = Math.max(size.x, size.z) * scale / 2 * 0.8;
-      colliders.push(new THREE.Box3(new THREE.Vector3(wx - fp, 0, wz - fp), new THREE.Vector3(wx + fp, d.lmH, wz + fp)));
+    const iconic = ICONIC[d.key];
+    if (iconic) {
+      // Hand-built signature landmark (Burj Khalifa, Palm, Marina, …).
+      const { group, height, foot } = iconic(d.lmH || 24);
+      group.position.set(wx, SIDEWALK_TOP, wz);
+      group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      scene.add(group);
+      topY = height + 4;
+      colliders.push(new THREE.Box3(new THREE.Vector3(wx - foot, 0, wz - foot), new THREE.Vector3(wx + foot, height, wz + foot)));
+    } else {
+      const gltf = lmGltf[d.landmark];
+      if (gltf) {
+        const box0 = measure(gltf, 'lm_' + d.key);
+        const size = new THREE.Vector3(); box0.getSize(size);
+        const scale = (d.lmH || 16) / (size.y || 1);
+        const obj = gltf.scene.clone(true);
+        obj.scale.setScalar(scale);
+        obj.position.set(wx, SIDEWALK_TOP - box0.min.y * scale, wz);
+        obj.rotation.y = Math.floor(graph.rand() * 4) * (Math.PI / 2);
+        obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        scene.add(obj);
+        topY = (d.lmH || 16) + 4;
+        const fp = Math.max(size.x, size.z) * scale / 2 * 0.8;
+        colliders.push(new THREE.Box3(new THREE.Vector3(wx - fp, 0, wz - fp), new THREE.Vector3(wx + fp, d.lmH, wz + fp)));
+      }
     }
 
     // floating district sign — shows the name, or a lock if above the player's level
@@ -387,6 +412,10 @@ export async function buildCity(scene, { quality, onStatus = () => {}, playerLev
   // ── Street market kiosks near commercial blocks ──────────
   onStatus('opening street stalls');
   buildKiosks(scene, graph, cell, districtAt, colliders);
+
+  // ── Parked cars along the kerbs (static, varied paint) ───
+  onStatus('parking cars');
+  await buildParkedCars(scene, graph, cell, colliders, quality);
 
   // ── Spawn: snap to a road intersection near the centre ───
   const snap = (v) => Math.max(0, Math.round(v / graph.roadEvery) * graph.roadEvery);
@@ -453,6 +482,7 @@ export async function buildCity(scene, { quality, onStatus = () => {}, playerLev
   zones.push({ name: 'enter_office', position: new THREE.Vector3(officeW.x, 0, officeW.z + 5.5), radius: 3.5, label: 'دخول الشركة', ring: buildZoneMarker(scene, officeW.x, 0.16, officeW.z + 5.5, 0x3b82f6, '🏢 دخول الشركة') });
   zones.push({ name: 'enter_shop',   position: new THREE.Vector3(shopW.x, 0, shopW.z + 4.5), radius: 3.5, label: 'افتح المتجر', ring: buildZoneMarker(scene, shopW.x, 0.16, shopW.z + 4.5, 0x06b6d4, '🛍️ افتح المتجر') });
   zones.push({ name: 'enter_car',    position: new THREE.Vector3(carSpawnX, 0, carSpawnZ), radius: 4.0, label: 'ركوب السيارة', ring: buildZoneMarker(scene, carSpawnX, 0.16, carSpawnZ, 0xfbbf24, '🚗 ركوب السيارة') });
+  zones.push({ name: 'open_garage',  position: new THREE.Vector3(carSpawnX + 3.5, 0, carSpawnZ + 3.5), radius: 3.0, label: 'الجراج 🔧', ring: buildZoneMarker(scene, carSpawnX + 3.5, 0.16, carSpawnZ + 3.5, 0x9b5de5, '🔧 جراج العربيات') });
 
   // ── GPS waypoints: from spawn toward Burj Khalifa ────────
   const burj = districts.find(d => d.key === 'burj_khalifa').world;
@@ -595,6 +625,166 @@ function buildKiosks(scene, graph, cell, districtAt, colliders, max = 14) {
     placed++;
   });
 }
+
+// ── Parked cars: static vehicles tucked against the kerb on straight ──
+// roads. Pure set-dressing (with colliders) — makes the city feel lived-in.
+const PARK_CAR_PATHS = ['vehicles/car1.glb', 'vehicles/car2.glb', 'vehicles/car3.glb'];
+async function buildParkedCars(scene, graph, cell, colliders, quality) {
+  const max = Math.round(18 * (quality.propDensity || 0.5)) + 6;
+  const gltfs = await loadMany(PARK_CAR_PATHS);
+  const avail = gltfs.filter(Boolean);
+  if (!avail.length) return;
+  let placed = 0;
+  graph.forEachRoadCell((r, c, x, z, mask) => {
+    if (placed >= max) return;
+    const straightV = mask === (DIR.N | DIR.S);
+    const straightH = mask === (DIR.E | DIR.W);
+    if (!straightV && !straightH) return;
+    if (graph.rand() > 0.22) return;
+    const off = cell * 0.30;                       // tuck against the kerb
+    const side = graph.rand() < 0.5 ? 1 : -1;
+    const px = straightV ? x + off * side : x;
+    const pz = straightH ? z + off * side : z;
+    const obj = avail[(graph.rand() * avail.length) | 0].scene.clone(true);
+    obj.scale.setScalar(2.0);
+    tintVehicle(obj, CAR_COLORS[(graph.rand() * CAR_COLORS.length) | 0]);
+    obj.position.set(px, 0.16, pz);
+    obj.rotation.y = straightV ? 0 : Math.PI / 2;
+    obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    scene.add(obj);
+    colliders.push(new THREE.Box3(
+      new THREE.Vector3(px - 1.4, 0, pz - 1.4), new THREE.Vector3(px + 1.4, 1.6, pz + 1.4)));
+    placed++;
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  ICONIC LANDMARKS — hand-built procedural replicas of real Dubai
+//  silhouettes, so key districts read instantly instead of using a
+//  generic GLB. Each returns { group, height, foot } centred at origin.
+// ═══════════════════════════════════════════════════════════════
+const MAT = {
+  glass: () => new THREE.MeshStandardMaterial({ color: 0xbcd6ea, metalness: 0.65, roughness: 0.14 }),
+  glassDark: () => new THREE.MeshStandardMaterial({ color: 0x7fa6c4, metalness: 0.7, roughness: 0.18 }),
+  white: () => new THREE.MeshStandardMaterial({ color: 0xf3f6fb, roughness: 0.5 }),
+  gold: () => new THREE.MeshStandardMaterial({ color: 0xd4a847, metalness: 0.8, roughness: 0.25 }),
+  trunk: () => new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.85 }),
+  frond: () => new THREE.MeshStandardMaterial({ color: 0x2f9e44, roughness: 0.7, side: THREE.DoubleSide }),
+};
+
+// برج خليفة — three-winged (Y-plan) tapering tower + central spire.
+function lmBurjKhalifa(H = 46) {
+  const g = new THREE.Group();
+  const glass = MAT.glass();
+  const tiers = 16, segH = H / tiers;
+  for (let w = 0; w < 3; w++) {
+    const ang = w * (Math.PI * 2 / 3);
+    for (let i = 0; i < tiers; i++) {
+      const t = i / tiers;
+      const len = THREE.MathUtils.lerp(5.2, 0.6, t);
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(2.4, segH * 1.02, len), glass);
+      seg.position.set(Math.cos(ang) * (len / 2), segH * i + segH / 2, Math.sin(ang) * (len / 2));
+      seg.rotation.y = ang;
+      g.add(seg);
+    }
+  }
+  // central core
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, H, 6), glass);
+  core.position.y = H / 2; g.add(core);
+  // spire
+  const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.45, H * 0.36, 8), MAT.gold());
+  spire.position.y = H + H * 0.17; g.add(spire);
+  return { group: g, height: H, foot: 6 };
+}
+
+// برج العرب — sail-shaped tower (curved mast + billowing sail face).
+function lmBurjAlArab(H = 24) {
+  const g = new THREE.Group();
+  const white = MAT.white();
+  // leaning mast (curved front edge approximated by stacked leaning boxes)
+  const segs = 12, segH = H / segs;
+  for (let i = 0; i < segs; i++) {
+    const t = i / segs;
+    const w = THREE.MathUtils.lerp(5.5, 1.2, t);
+    const seg = new THREE.Mesh(new THREE.BoxGeometry(w, segH * 1.04, 1.4), MAT.glassDark());
+    seg.position.set(0, segH * i + segH / 2, THREE.MathUtils.lerp(0, -2.2, t));
+    g.add(seg);
+  }
+  // sail membrane — a tall curved white face
+  const sailShape = new THREE.Shape();
+  sailShape.moveTo(0, 0); sailShape.quadraticCurveTo(6.5, H * 0.5, 0.4, H);
+  sailShape.lineTo(0, 0);
+  const sail = new THREE.Mesh(new THREE.ShapeGeometry(sailShape, 16), white);
+  sail.position.set(-2.8, 0, 0); sail.rotation.y = Math.PI / 2;
+  sail.material.side = THREE.DoubleSide;
+  g.add(sail);
+  const sail2 = sail.clone(); sail2.position.x = 2.8; g.add(sail2);
+  // helipad ring near the top
+  const heli = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.18, 8, 20), MAT.gold());
+  heli.rotation.x = Math.PI / 2; heli.position.y = H * 0.92; g.add(heli);
+  return { group: g, height: H, foot: 5 };
+}
+
+// نخلة جميرا — a giant palm tree landmark.
+function lmPalm(H = 16) {
+  const g = new THREE.Group();
+  const trunkH = H * 0.7;
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.1, trunkH, 10), MAT.trunk());
+  trunk.position.y = trunkH / 2; trunk.rotation.z = 0.05; g.add(trunk);
+  const frondMat = MAT.frond();
+  const fronds = 9;
+  for (let i = 0; i < fronds; i++) {
+    const ang = i * (Math.PI * 2 / fronds);
+    const frond = new THREE.Mesh(new THREE.ConeGeometry(0.7, H * 0.55, 4), frondMat);
+    frond.position.set(Math.cos(ang) * 1.6, trunkH + 0.4, Math.sin(ang) * 1.6);
+    frond.rotation.z = Math.PI / 2.4 * Math.cos(ang);
+    frond.rotation.x = Math.PI / 2.4 * Math.sin(ang);
+    g.add(frond);
+  }
+  // crown
+  const crown = new THREE.Mesh(new THREE.SphereGeometry(1.0, 10, 10), frondMat);
+  crown.position.y = trunkH + 0.3; g.add(crown);
+  return { group: g, height: H, foot: 3.5 };
+}
+
+// دبي مارينا — twin curved glass towers of differing heights.
+function lmMarinaTowers(H = 20) {
+  const g = new THREE.Group();
+  const mk = (x, h, r) => {
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.15, h, 18), MAT.glass());
+    t.position.set(x, h / 2, 0); g.add(t);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(r, r * 1.6, 18), MAT.glassDark());
+    cap.position.set(x, h + r * 0.8, 0); g.add(cap);
+  };
+  mk(-2.4, H, 1.7);
+  mk(2.4, H * 0.78, 1.4);
+  return { group: g, height: H, foot: 4.5 };
+}
+
+// وسط مدينة دبي — stepped (setback) glass skyscraper.
+function lmSteppedTower(H = 28) {
+  const g = new THREE.Group();
+  const glass = MAT.glass();
+  const steps = 5;
+  for (let i = 0; i < steps; i++) {
+    const t = i / steps;
+    const w = THREE.MathUtils.lerp(7, 2.4, t);
+    const h = H / steps;
+    const box = new THREE.Mesh(new THREE.BoxGeometry(w, h * 1.02, w), glass);
+    box.position.y = h * i + h / 2; box.rotation.y = t * 0.25; g.add(box);
+  }
+  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.2, H * 0.2, 6), MAT.gold());
+  antenna.position.y = H + H * 0.1; g.add(antenna);
+  return { group: g, height: H, foot: 4.5 };
+}
+
+const ICONIC = {
+  burj_khalifa: lmBurjKhalifa,
+  jbr: lmBurjAlArab,
+  palm_jumeirah: lmPalm,
+  dubai_marina: lmMarinaTowers,
+  downtown_dubai: lmSteppedTower,
+};
 
 // Map a feature's `open` directive to a click handler using the global
 // window.* CRM helpers defined in main.js (resolved lazily at call time).

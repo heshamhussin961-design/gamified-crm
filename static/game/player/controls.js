@@ -303,7 +303,7 @@ export class WalkController {
 
 // ── Car driving physics controller ──
 export class CarController {
-  constructor(car, colliders, { acceleration = 6.2, maxSpeed = 16.0, brake = 12.0, turnRate = 1.6 } = {}) {
+  constructor(car, colliders, { acceleration = 8.5, maxSpeed = 22.0, brake = 16.0, turnRate = 1.8 } = {}) {
     this.car = car;
     this.colliders = colliders;
     this.acceleration = acceleration;

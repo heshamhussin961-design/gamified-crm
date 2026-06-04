@@ -10,6 +10,34 @@ import { loadMany } from './assets.js?v=2.2.0';
 const CAR_PATHS = ['vehicles/car1.glb', 'vehicles/car2.glb', 'vehicles/car3.glb'];
 // Brighter, more varied clothing tones so pedestrians read as people, not dark shadows.
 const NPC_COLORS = [0x5b8def, 0xef6f6f, 0x4fcf8a, 0xf2c14e, 0xb07ce8, 0xff9abf, 0x42c7d6, 0xf0855a, 0xe8e0d0, 0x7c9cff];
+// Car paint palette — so cloned traffic doesn't look like one repeated model.
+export const CAR_COLORS = [
+  0xe63946, 0x457b9d, 0x2a9d8f, 0xf4a261, 0xe9c46a, 0x264653,
+  0xf1faee, 0x1d3557, 0xee6c4d, 0x3d5a80, 0x9b5de5, 0x222831,
+];
+
+// Repaint a cloned vehicle GLB body without touching glass/tyres/lights.
+// Clones each material (so instances stay independent) and only recolours the
+// "paint" — mid-luminance, fairly saturated surfaces — leaving very dark
+// (tyres/glass) and very bright (lights) parts alone.
+export function tintVehicle(obj, hex) {
+  const target = new THREE.Color(hex);
+  obj.traverse(o => {
+    if (!o.isMesh || !o.material) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    o.material = mats.map(m => {
+      const mm = m.clone();
+      const name = (m.name || '').toLowerCase();
+      const c = mm.color;
+      const lum = c ? (c.r * 0.299 + c.g * 0.587 + c.b * 0.114) : 0;
+      const isPaint = /body|paint|main|carpaint|colour|color/.test(name)
+        || (lum > 0.12 && lum < 0.92);
+      if (isPaint && c) mm.color.copy(target);
+      return mm;
+    });
+    o.material.length === 1 && (o.material = o.material[0]);
+  });
+}
 
 export async function buildAgents(scene, graph, { quality } = {}) {
   const q = quality || {};
@@ -93,6 +121,7 @@ export async function buildAgents(scene, graph, { quality } = {}) {
       for (let i = 0; i < ncar; i++) {
         const obj = avail[i % avail.length].scene.clone(true);
         obj.scale.setScalar(2.0);
+        tintVehicle(obj, CAR_COLORS[(Math.random() * CAR_COLORS.length) | 0]);
         obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
         scene.add(obj);
         cars.push({ obj, st: spawn(6, 11, cell * 0.22), honkCd: 4 + Math.random() * 12 });
