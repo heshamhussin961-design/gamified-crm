@@ -75,6 +75,7 @@ if SENTRY_DSN:
 import ai_client  # noqa: E402
 import calendar_client  # noqa: E402
 import email_client  # noqa: E402
+import ml_scoring  # noqa: E402
 import sms_client  # noqa: E402
 import wa_gateway  # noqa: E402
 import whatsapp_client  # noqa: E402
@@ -798,7 +799,7 @@ def handle_global_exception(e):
     Logs to Python logger and persists in Supabase system_error_logs table."""
     import traceback
     logger.exception("Unhandled exception occurred: %s", e)
-    
+
     # Extract details
     error_msg = str(e)
     error_stack = traceback.format_exc()
@@ -1070,6 +1071,9 @@ def update_lead_status(lead_id):
             'ref_type':    'lead_status',
         }).execute()
 
+        # Trigger ML scoring in background thread
+        threading.Thread(target=score_lead_ml, args=(lead_id,), daemon=True).start()
+
         return success_response(payload, 'Lead status updated successfully')
     except Exception as e:
         return error_response(f"Lead Update Error: {str(e)}", 500)
@@ -1104,6 +1108,9 @@ def create_lead():
             'utm_campaign': body.get('utm_campaign') or None,
         }
         result = supabase.table('leads').insert(row).execute()
+        if result.data:
+            # Trigger ML scoring in background thread
+            threading.Thread(target=score_lead_ml, args=(result.data[0]['id'],), daemon=True).start()
         return success_response(result.data[0] if result.data else {}, 'تم إنشاء الليد ✅', 201)
     except Exception as e:
         return error_response(f"Lead Create Error: {str(e)}", 500)
@@ -1131,6 +1138,10 @@ def admin_update_lead(lead_id):
         result = supabase.table('leads').update(updates).eq('id', lead_id).execute()
         if not result.data:
             return error_response('الليد غير موجود', 404)
+
+        # Trigger ML scoring in background thread
+        threading.Thread(target=score_lead_ml, args=(lead_id,), daemon=True).start()
+
         return success_response(result.data[0], 'تم تحديث بيانات الليد ✅')
     except Exception as e:
         return error_response(f"Lead Update Error: {str(e)}", 500)
@@ -1413,6 +1424,170 @@ def bulk_assign_leads():
         return error_response(f"Bulk Assignment Error: {str(e)}", 500)
 
 
+def score_lead_ml(lead_id):
+    """Calculates and updates lead score using trained Machine Learning Logistic Regression."""
+    try:
+        # Fetch lead
+        lead_res = supabase.table('leads').select('*').eq('id', lead_id).single().execute()
+        lead = lead_res.data
+        if not lead:
+            return None
+        if isinstance(lead, list):
+            if len(lead) == 0:
+                return None
+            lead = lead[0]
+
+        # Fetch messages for counts
+        msg_res = supabase.table('whatsapp_messages').select('direction').eq('lead_id', lead_id).execute()
+        msgs = msg_res.data or []
+        inbound = sum(1 for m in msgs if m.get('direction') == 'inbound')
+        outbound = sum(1 for m in msgs if m.get('direction') == 'outbound')
+
+        # Load model weights from store_items
+        weights_res = supabase.table('store_items').select('effect').eq('item_type', 'system_config').eq('name', 'ml_model_weights').execute()
+        if weights_res.data and weights_res.data[0].get('effect'):
+            model_data = weights_res.data[0]['effect']
+            classifier = ml_scoring.LogisticRegressionClassifier.from_json(model_data)
+        else:
+            # Fallback if no weights have been trained yet
+            classifier = ml_scoring.LogisticRegressionClassifier()
+
+        features = ml_scoring.extract_features(lead, inbound, outbound)
+        prob = classifier.predict_probability(features)
+        score = int(prob * 100)
+
+        # Update lead score in database
+        supabase.table('leads').update({
+            'lead_score': score,
+            'score_updated_at': datetime.utcnow().isoformat()
+        }).eq('id', lead_id).execute()
+
+        return score
+    except Exception as e:
+        logger.error("Failed to score lead %s using ML: %s", lead_id, e)
+        return None
+
+
+# ==================== ML LEAD SCORING ENDPOINTS ====================
+
+@app.route('/api/admin/ml/train', methods=['POST'])
+@check_role(['admin'])
+@audit_log('ml_model_train')
+def train_ml_model():
+    """تدريب موديل الـ ML على بيانات الليدز الفائزة والخاسرة"""
+    try:
+        # Fetch all closed won and closed lost leads
+        leads_res = supabase.table('leads').select('*').or_('status.eq.closed_won,status.eq.closed_lost').execute()
+        leads = leads_res.data or []
+
+        if len(leads) < 4:
+            return error_response('عدد الليدز المغلقة (فوز أو خسارة) غير كافي لتدريب الموديل (يحتاج 4 على الأقل)', 400)
+
+        lead_ids = [ld['id'] for ld in leads]
+
+        # Split lead_ids into chunks of 100 to avoid query length limits
+        msgs = []
+        for i in range(0, len(lead_ids), 100):
+            chunk = lead_ids[i:i+100]
+            msg_res = supabase.table('whatsapp_messages').select('lead_id,direction').in_('lead_id', chunk).execute()
+            if msg_res.data:
+                msgs.extend(msg_res.data)
+
+        # Count inbound/outbound per lead
+        msg_counts = {}
+        for m in msgs:
+            lid = m['lead_id']
+            dir_ = m['direction']
+            if lid not in msg_counts:
+                msg_counts[lid] = {'inbound': 0, 'outbound': 0}
+            if dir_ == 'inbound':
+                msg_counts[lid]['inbound'] += 1
+            elif dir_ == 'outbound':
+                msg_counts[lid]['outbound'] += 1
+
+        X = []
+        y = []
+        for lead in leads:
+            lid = lead['id']
+            counts = msg_counts.get(lid, {'inbound': 0, 'outbound': 0})
+            features = ml_scoring.extract_features(lead, counts['inbound'], counts['outbound'])
+            X.append(features)
+            target = 1 if lead['status'] == 'closed_won' else 0
+            y.append(target)
+
+        # Train model
+        classifier = ml_scoring.LogisticRegressionClassifier()
+        body = request.get_json(silent=True) or {}
+        epochs = int(body.get('epochs', 1000))
+        lr = float(body.get('lr', 0.05))
+
+        metrics = classifier.train(X, y, epochs=epochs, lr=lr)
+        if "error" in metrics:
+            return error_response(metrics["error"], 400)
+
+        model_data = classifier.to_json(metrics["means"], metrics["stds"])
+        model_data["accuracy"] = metrics["accuracy"]
+        model_data["precision"] = metrics["precision"]
+        model_data["recall"] = metrics["recall"]
+        model_data["f1_score"] = metrics["f1_score"]
+        model_data["samples"] = metrics["samples"]
+        model_data["trained_at"] = metrics["trained_at"]
+
+        # Check if store_items configuration row exists
+        existing = supabase.table('store_items').select('id').eq('item_type', 'system_config').eq('name', 'ml_model_weights').execute()
+        if existing.data:
+            item_id = existing.data[0]['id']
+            supabase.table('store_items').update({
+                'effect': model_data
+            }).eq('id', item_id).execute()
+        else:
+            supabase.table('store_items').insert({
+                'name': 'ml_model_weights',
+                'item_type': 'system_config',
+                'effect': model_data,
+                'coin_price': 0,
+                'is_available': False
+            }).execute()
+
+        return success_response(metrics, 'تم تدريب وتحديث موديل تقييم الليدز بنجاح ✅')
+    except Exception as e:
+        logger.exception("Failed to train ML model: %s", e)
+        return error_response(f"Training Error: {str(e)}", 500)
+
+
+@app.route('/api/admin/ml/status', methods=['GET'])
+@check_role(['admin'])
+def get_ml_model_status():
+    """جيب حالة وإحصائيات موديل الـ ML الحالي"""
+    try:
+        res = supabase.table('store_items').select('effect').eq('item_type', 'system_config').eq('name', 'ml_model_weights').execute()
+        if res.data and res.data[0].get('effect'):
+            model_data = res.data[0]['effect']
+            return success_response(model_data)
+        else:
+            return success_response({
+                'trained_at': None,
+                'accuracy': 0.0,
+                'samples': 0,
+                'feature_keys': ml_scoring.FEATURE_KEYS
+            }, 'الموديل لم يدرب بعد')
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+@app.route('/api/leads/<lead_id>/score-ml', methods=['POST'])
+@require_auth
+def score_lead_ml_endpoint(lead_id):
+    """إعادة حساب تقييم الليد الحالي بـ ML وتحديثه في قاعدة البيانات"""
+    try:
+        score = score_lead_ml(lead_id)
+        if score is None:
+            return error_response('تعذر حساب التقييم لليد المحدد', 404)
+        return success_response({'lead_id': lead_id, 'lead_score': score}, 'تم تحديث تقييم الليد بالـ ML')
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
 # ==================== ACTIONS ENDPOINTS ====================
 
 @app.route('/api/actions/whatsapp', methods=['POST'])
@@ -1508,6 +1683,9 @@ def send_whatsapp():
         'p_delta':       1,
     }).execute()
 
+    # Trigger ML scoring in background thread
+    threading.Thread(target=score_lead_ml, args=(lead_id,), daemon=True).start()
+
     return jsonify({
         'success': True,
         'xp': xp_result.data if xp_result.data else xp_config
@@ -1562,6 +1740,10 @@ def log_call():
             'p_counter':     'total_calls',
             'p_delta':       1,
         }).execute()
+
+        # Trigger ML scoring in background thread
+        if lead_id:
+            threading.Thread(target=score_lead_ml, args=(lead_id,), daemon=True).start()
     except Exception:
         pass
 

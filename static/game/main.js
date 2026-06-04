@@ -379,6 +379,14 @@ window.closeModal = (id) => {
   }
 };
 
+window.toggleMic = async () => {
+  if (State.multiplayer) {
+    await State.multiplayer.toggleMute();
+  } else {
+    window.notify('🔇 قنوات الاتصال بالشبكة غير جاهزة بعد', 'error');
+  }
+};
+
 window.openCRM = (view = '') => {
   const iframe = document.getElementById('crm-iframe');
   iframe.src = '/agent' + (view ? '#' + view : '');

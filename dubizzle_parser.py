@@ -1,19 +1,20 @@
 """
 dubizzle_parser.py
 ============================================================
-Lightweight, 100% free background script to parse incoming 
+Lightweight, 100% free background script to parse incoming
 Dubizzle lead emails via IMAP and push them to the CRM webhook.
 
 Run:
   python dubizzle_parser.py
 """
 
+import email
+import imaplib
 import os
 import re
 import time
-import imaplib
-import email
 from email.header import decode_header
+
 import requests
 from dotenv import load_dotenv
 
@@ -40,22 +41,22 @@ def parse_dubizzle_email(body_text):
     Adapt regex patterns to match the typical Dubizzle email format.
     """
     lead_data = {}
-    
+
     # Try parsing Name
     name_match = re.search(r"Name:\s*(.*)", body_text, re.IGNORECASE)
     if name_match:
         lead_data['name'] = name_match.group(1).strip()
-        
+
     # Try parsing Phone
     phone_match = re.search(r"Phone:\s*([\d\s+-]+)", body_text, re.IGNORECASE)
     if phone_match:
         lead_data['phone'] = clean_phone(phone_match.group(1))
-        
+
     # Try parsing Email
     email_match = re.search(r"Email:\s*([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})", body_text, re.IGNORECASE)
     if email_match:
         lead_data['email'] = email_match.group(1).strip()
-        
+
     # Fallback to general text scan if format varies
     if not lead_data.get('phone'):
         # Search for UAE phone numbers as fallback
@@ -75,7 +76,7 @@ def check_emails():
         mail = imaplib.IMAP4_SSL(IMAP_HOST, IMAP_PORT)
         mail.login(IMAP_USER, IMAP_PASS)
         mail.select("inbox")
-        
+
         # Search for unread emails from Dubizzle
         # Dubizzle emails usually come from 'no-reply@dubizzle.com' or contain 'dubizzle'
         status, messages = mail.search(None, '(UNSEEN FROM "dubizzle")')
@@ -92,18 +93,18 @@ def check_emails():
             res, msg_data = mail.fetch(e_id, "(RFC822)")
             if res != "OK":
                 continue
-                
+
             for response_part in msg_data:
                 if not isinstance(response_part, tuple):
                     continue
-                    
+
                 msg = email.message_from_bytes(response_part[1])
-                
+
                 # Get Subject
                 subject, encoding = decode_header(msg["Subject"])[0]
                 if isinstance(subject, bytes):
                     subject = subject.decode(encoding or "utf-8", errors="ignore")
-                
+
                 # Extract Email Body
                 body = ""
                 if msg.is_multipart():
@@ -119,7 +120,7 @@ def check_emails():
 
                 # Parse lead data
                 lead = parse_dubizzle_email(body)
-                
+
                 if lead.get('phone'):
                     # Push to CRM Webhook
                     payload = {
@@ -129,7 +130,7 @@ def check_emails():
                         "source": "dubizzle",
                         "notes": f"Automated import from email subject: {subject}"
                     }
-                    
+
                     try:
                         resp = requests.post(WEBHOOK_URL, json=payload, timeout=10)
                         if resp.status_code in (200, 201):

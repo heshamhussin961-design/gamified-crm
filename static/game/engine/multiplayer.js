@@ -8,6 +8,12 @@ export class MultiplayerManager {
     this.channel = null;
     this.otherPlayers = new Map(); // id -> { group, targetPos, targetRotY, scene, lastUpdate }
     this.lastBroadcast = 0;
+
+    // WebRTC Voice Chat V4
+    this.isMuted = true;
+    this.localStream = null;
+    this.peerConnections = new Map(); // id -> RTCPeerConnection
+    this.audioListener = null;
   }
 
   connect() {
@@ -21,6 +27,11 @@ export class MultiplayerManager {
       .on('broadcast', { event: 'pos' }, ({ payload }) => {
         if (!payload || payload.id === this.me.id) return;
         this.updateOtherPlayer(payload);
+        this.initiateVoiceConnectionIfNeeded(payload.id);
+      })
+      .on('broadcast', { event: 'voice_signal' }, ({ payload }) => {
+        if (!payload || payload.to !== this.me.id) return;
+        this.handleVoiceSignal(payload);
       })
       .on('broadcast', { event: 'highfive' }, ({ payload }) => {
         if (payload && payload.to === this.me.id && window.notify) {
@@ -123,6 +134,17 @@ export class MultiplayerManager {
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         entry.group.rotation.y += diff * 0.18;
+
+        // Emissive glow based on volume level V4
+        if (entry.analyser && entry.body && entry.body.material) {
+          const dataArray = new Uint8Array(entry.analyser.frequencyBinCount);
+          entry.analyser.getByteFrequencyData(dataArray);
+          let sum = 0;
+          for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+          const average = sum / dataArray.length;
+          const isSpeaking = average > 10; // threshold
+          entry.body.material.emissiveIntensity = isSpeaking ? 1.0 : 0.2;
+        }
       }
     }
   }
@@ -219,9 +241,264 @@ export class MultiplayerManager {
       this.channel.unsubscribe();
       this.channel = null;
     }
+
+    // Stop local mic stream V4
+    if (this.localStream) {
+      this.localStream.getTracks().forEach(t => t.stop());
+      this.localStream = null;
+    }
+
+    // Close peer connections V4
+    this.peerConnections.forEach(pc => pc.close());
+    this.peerConnections.clear();
+
     for (const entry of this.otherPlayers.values()) {
       if (entry.group.parent) entry.group.parent.remove(entry.group);
+      if (entry.audioEl) entry.audioEl.remove();
+      if (entry.spatialAudioNode) entry.spatialAudioNode.disconnect();
     }
     this.otherPlayers.clear();
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // WebRTC Spatial Voice Chat Helpers
+  // ═══════════════════════════════════════════════════════════
+
+  async toggleMute() {
+    this.isMuted = !this.isMuted;
+
+    // Update DOM mic button status
+    const micBtn = document.getElementById('hud-mic-btn');
+    const micIcon = document.getElementById('hud-mic-icon');
+    if (micBtn && micIcon) {
+      if (this.isMuted) {
+        micBtn.classList.remove('active');
+        micBtn.classList.add('muted');
+        micIcon.textContent = '🔇';
+        micBtn.setAttribute('title', window.t ? window.t('voice_unmute') : 'Unmute Mic');
+      } else {
+        micBtn.classList.add('active');
+        micBtn.classList.remove('muted');
+        micIcon.textContent = '🎤';
+        micBtn.setAttribute('title', window.t ? window.t('voice_mute') : 'Mute Mic');
+      }
+    }
+
+    if (this.isMuted) {
+      if (this.localStream) {
+        this.localStream.getAudioTracks().forEach(t => t.enabled = false);
+      }
+      console.log('[voice] mic muted');
+      if (window.notify) window.notify('🔇 تم كتم الميكروفون', 'info');
+    } else {
+      // Resume context if suspended
+      if (this.audioListener && this.audioListener.context && this.audioListener.context.state === 'suspended') {
+        this.audioListener.context.resume();
+      }
+
+      if (!this.localStream) {
+        try {
+          this.localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          console.log('[voice] mic captured successfully');
+        } catch (err) {
+          console.error('[voice] mic access denied:', err);
+          this.isMuted = true;
+          if (micBtn && micIcon) {
+            micBtn.classList.remove('active');
+            micBtn.classList.add('muted');
+            micIcon.textContent = '🔇';
+          }
+          if (window.toast) {
+            window.toast(window.t ? window.t('voice_permission_denied') : 'Microphone permission denied', 'error');
+          }
+          return;
+        }
+      }
+
+      this.localStream.getAudioTracks().forEach(t => t.enabled = true);
+      if (window.notify) window.notify('🎤 تم تفعيل الميكروفون', 'success');
+
+      // Add track to existing connections
+      const audioTrack = this.localStream.getAudioTracks()[0];
+      this.peerConnections.forEach((pc, peerId) => {
+        const senders = pc.getSenders();
+        const hasTrack = senders.some(s => s.track && s.track.kind === 'audio');
+        if (!hasTrack) {
+          pc.addTrack(audioTrack, this.localStream);
+          pc.createOffer()
+            .then(offer => pc.setLocalDescription(offer))
+            .then(() => {
+              this.sendVoiceSignal(peerId, {
+                type: 'offer',
+                offer: pc.localDescription
+              });
+            })
+            .catch(err => console.error('[voice] Error renegotiating offer:', err));
+        } else {
+          senders.forEach(s => {
+            if (s.track && s.track.kind === 'audio') s.track.enabled = true;
+          });
+        }
+      });
+
+      // Initiate to active players
+      this.otherPlayers.forEach((entry, peerId) => {
+        this.initiateVoiceConnectionIfNeeded(peerId);
+      });
+    }
+  }
+
+  initiateVoiceConnectionIfNeeded(peerId) {
+    if (this.isMuted) return;
+    if (this.peerConnections.has(peerId)) return;
+
+    // Lexicographically smaller ID initiates
+    if (this.me.id < peerId) {
+      console.log(`[voice] Initiating WebRTC to ${peerId}`);
+      this.getOrCreatePeerConnection(peerId, true);
+    }
+  }
+
+  getOrCreatePeerConnection(peerId, isInitiator = false) {
+    if (this.peerConnections.has(peerId)) {
+      return this.peerConnections.get(peerId);
+    }
+
+    const pc = new RTCPeerConnection({
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' }
+      ]
+    });
+
+    this.peerConnections.set(peerId, pc);
+
+    if (this.localStream) {
+      this.localStream.getAudioTracks().forEach(track => {
+        pc.addTrack(track, this.localStream);
+      });
+    }
+
+    pc.onicecandidate = (event) => {
+      if (event.candidate) {
+        this.sendVoiceSignal(peerId, {
+          type: 'candidate',
+          candidate: event.candidate
+        });
+      }
+    };
+
+    pc.ontrack = (event) => {
+      console.log(`[voice] Track received from ${peerId}`);
+      this.handleRemoteTrack(peerId, event);
+    };
+
+    if (isInitiator) {
+      pc.createOffer()
+        .then(offer => pc.setLocalDescription(offer))
+        .then(() => {
+          this.sendVoiceSignal(peerId, {
+            type: 'offer',
+            offer: pc.localDescription
+          });
+        })
+        .catch(err => console.error('[voice] Error creating offer:', err));
+    }
+
+    return pc;
+  }
+
+  sendVoiceSignal(to, payload) {
+    if (!this.channel) return;
+    this.channel.send({
+      type: 'broadcast',
+      event: 'voice_signal',
+      payload: {
+        from: this.me.id,
+        to: to,
+        ...payload
+      }
+    });
+  }
+
+  async handleVoiceSignal(payload) {
+    const { from, type, offer, answer, candidate } = payload;
+    const pc = this.getOrCreatePeerConnection(from, false);
+
+    try {
+      if (type === 'offer') {
+        await pc.setRemoteDescription(new RTCSessionDescription(offer));
+        const ans = await pc.createAnswer();
+        await pc.setLocalDescription(ans);
+        this.sendVoiceSignal(from, {
+          type: 'answer',
+          answer: pc.localDescription
+        });
+      } else if (type === 'answer') {
+        await pc.setRemoteDescription(new RTCSessionDescription(answer));
+      } else if (type === 'candidate') {
+        if (candidate) {
+          await pc.addIceCandidate(new RTCIceCandidate(candidate));
+        }
+      }
+    } catch (err) {
+      console.error('[voice] Error handling voice signal:', err);
+    }
+  }
+
+  handleRemoteTrack(peerId, event) {
+    const entry = this.otherPlayers.get(peerId);
+    if (!entry) {
+      console.warn(`[voice] Track from untracked player ${peerId}`);
+      return;
+    }
+
+    if (entry.audioEl) entry.audioEl.remove();
+    if (entry.spatialAudioNode) {
+      entry.group.remove(entry.spatialAudioNode);
+      entry.spatialAudioNode.disconnect();
+    }
+
+    const mediaStream = new MediaStream([event.track]);
+
+    // Create background element to keep track active
+    const audioEl = document.createElement('audio');
+    audioEl.autoplay = true;
+    audioEl.srcObject = mediaStream;
+    audioEl.style.display = 'none';
+    document.body.appendChild(audioEl);
+    entry.audioEl = audioEl;
+
+    try {
+      if (!this.audioListener) {
+        this.audioListener = new THREE.AudioListener();
+        if (this.sceneManager && this.sceneManager.camera) {
+          this.sceneManager.camera.add(this.audioListener);
+        }
+      }
+
+      const spatialAudio = new THREE.PositionalAudio(this.audioListener);
+      spatialAudio.setMediaStreamSource(mediaStream);
+      spatialAudio.setRefDistance(3.0);
+      spatialAudio.setMaxDistance(25.0);
+      spatialAudio.setRolloffFactor(1.5);
+
+      entry.group.add(spatialAudio);
+      entry.spatialAudioNode = spatialAudio;
+
+      // Audio Analyser node to detect voice levels for 3D body glow V4
+      const audioCtx = this.audioListener.context;
+      const source = audioCtx.createMediaStreamSource(mediaStream);
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      entry.analyser = analyser;
+
+      audioEl.muted = true; // Mute DOM element to play through spatial node only
+      console.log(`[voice] Positional audio set up for ${peerId}`);
+    } catch (err) {
+      console.warn('[voice] Spatial audio setup failed, falling back to stereo:', err);
+      audioEl.muted = false; // Regular stereo
+    }
   }
 }
