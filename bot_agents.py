@@ -357,7 +357,7 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     display_message = message_text or f"{media_label} {effective_message}".strip()
 
     # If already handed off, don't bother the bot — let human handle
-    if conv['state'] == 'handed_off':
+    if state == 'handed_off':
         # Optionally relay message to the human via their notification feed
         _append_message(supabase, conv['id'], 'user', None, display_message)
         return {'reply': '', 'handoff_to': conv.get('handed_off_to'), 'notify': None}
