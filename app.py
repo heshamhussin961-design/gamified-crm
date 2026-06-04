@@ -2286,7 +2286,7 @@ def admin_delete_multiple_job_applications():
         app_ids = body.get('ids', [])
         if not app_ids:
             return error_response('يجب تحديد معرفات للحذف', 400)
-        
+
         supabase.table('job_applications').delete().in_('id', app_ids).execute()
         return success_response(None, f'تم حذف {len(app_ids)} من طلبات التوظيف بنجاح')
     except Exception as e:
