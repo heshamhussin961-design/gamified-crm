@@ -435,7 +435,7 @@ def journey_map():
 @app.route('/game')
 def office_game_3d():
     """AlSaeb 3D Game — Three.js immersive CRM experience."""
-    return render_template('game3d.html')
+    return render_template('world.html')
 
 
 @app.route('/world')

@@ -297,12 +297,163 @@ export async function buildCity(scene, { quality, onStatus = () => {} } = {}) {
   const spawnW = graph.cellToWorld(sr, sc);
   const spawn = { x: spawnW.x, y: 0, z: spawnW.z };
 
+  // ── Home apartment building landmark ──
+  const homeW = graph.cellToWorld(sr - 1, sc - 1);
+  const houseGltf = await loadGLB('city/suburban/building-type-a.glb').catch(() => null);
+  if (houseGltf) {
+    const house = houseGltf.scene.clone(true);
+    house.scale.setScalar(2.8);
+    // Base sits on sidewalk
+    house.position.set(homeW.x, 0.16, homeW.z);
+    house.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    scene.add(house);
+    
+    // Bounding box collider
+    colliders.push(new THREE.Box3(
+      new THREE.Vector3(homeW.x - 3.5, 0, homeW.z - 3.5),
+      new THREE.Vector3(homeW.x + 3.5, 6, homeW.z + 3.5)
+    ));
+  }
+  scene.add(makeLabel('🏠 بيتك', homeW.x, 6, homeW.z, 3.2));
+
+  // ── Drivable Sports Car Spawn ──
+  const carGltf = await loadGLB('vehicles/car1.glb').catch(() => null);
+  let car = null;
+  const carSpawnX = spawnW.x + 4;
+  const carSpawnZ = spawnW.z + 4;
+  if (carGltf) {
+    car = carGltf.scene.clone(true);
+    car.scale.setScalar(2.2);
+    car.position.set(carSpawnX, 0.16, carSpawnZ);
+    car.rotation.y = -Math.PI / 2; // Face east toward corporate HQ
+    car.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    scene.add(car);
+  } else {
+    // Fallback: simple procedural red sports car
+    car = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(2, 0.9, 4.2),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.8, roughness: 0.2 })
+    );
+    body.position.y = 0.7; body.castShadow = true;
+    car.add(body);
+    const cabin = new THREE.Mesh(
+      new THREE.BoxGeometry(1.7, 0.75, 2.2),
+      new THREE.MeshStandardMaterial({ color: 0x222, metalness: 0.5 })
+    );
+    cabin.position.set(0, 1.55, -0.3); cabin.castShadow = true;
+    car.add(cabin);
+    car.position.set(carSpawnX, 0.16, carSpawnZ);
+    car.rotation.y = -Math.PI / 2;
+    scene.add(car);
+  }
+
+  // Aura beam over the car
+  const carBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.4, 0.05, 12, 16, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.35, side: THREE.DoubleSide }),
+  );
+  carBeam.position.set(carSpawnX, 6, carSpawnZ);
+  scene.add(carBeam);
+
+  // ── Shop Landmark ──
+  const shopW = graph.cellToWorld(sr + 1, sc - 1); // 1 block south of home
+  const shopGltf = await loadGLB('city/commercial/building-b.glb').catch(() => null);
+  if (shopGltf) {
+    const shop = shopGltf.scene.clone(true);
+    shop.scale.setScalar(2.6);
+    shop.position.set(shopW.x, 0.16, shopW.z);
+    shop.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    scene.add(shop);
+
+    // Bounding box collider for shop
+    colliders.push(new THREE.Box3(
+      new THREE.Vector3(shopW.x - 3.5, 0, shopW.z - 3.5),
+      new THREE.Vector3(shopW.x + 3.5, 6, shopW.z + 3.5)
+    ));
+  }
+  scene.add(makeLabel('🛍️ المتجر', shopW.x, 6, shopW.z, 3.2));
+
+  // ── Interact Zones ──
+  const zones = [];
+
+  // 1. Enter Home Zone
+  const homeRing = buildZoneMarker(scene, homeW.x, 0.16, homeW.z + 4.5, 0xef4444, '🏠 دخول البيت');
+  zones.push({
+    name: 'enter_home',
+    position: new THREE.Vector3(homeW.x, 0, homeW.z + 4.5),
+    radius: 3.5,
+    label: 'دخول البيت',
+    ring: homeRing,
+  });
+
+  // 2. Enter Office Zone (near HQ)
+  const officeRing = buildZoneMarker(scene, hqW.x, 0.16, hqW.z + 5.5, 0x3b82f6, '🏢 دخول الشركة');
+  zones.push({
+    name: 'enter_office',
+    position: new THREE.Vector3(hqW.x, 0, hqW.z + 5.5),
+    radius: 3.5,
+    label: 'دخول الشركة',
+    ring: officeRing,
+  });
+
+  // 3. Enter Shop Zone
+  const shopRing = buildZoneMarker(scene, shopW.x, 0.16, shopW.z + 4.5, 0x06b6d4, '🛍️ افتح المتجر');
+  zones.push({
+    name: 'enter_shop',
+    position: new THREE.Vector3(shopW.x, 0, shopW.z + 4.5),
+    radius: 3.5,
+    label: 'افتح المتجر',
+    ring: shopRing,
+  });
+
+  // 4. Enter Car Zone
+  const carRing = buildZoneMarker(scene, carSpawnX, 0.16, carSpawnZ, 0xfbbf24, '🚗 ركوب السيارة');
+  zones.push({
+    name: 'enter_car',
+    position: new THREE.Vector3(carSpawnX, 0, carSpawnZ),
+    radius: 4.0,
+    label: 'ركوب السيارة',
+    ring: carRing,
+  });
+
+  // ── Dynamic GPS Waypoints from home area to HQ ──
+  const wp1Cell = graph.cellToWorld(sr, hqCellC);
+  const wp2Cell = graph.cellToWorld(hqCellR, hqCellC);
+  const gpsWaypoints = [
+    { position: new THREE.Vector3(wp1Cell.x, 0, wp1Cell.z), instruction: 'اتجه نحو برج الشركة الرئيسي', arrow: '⬆️', turn: 'straight' },
+    { position: new THREE.Vector3(wp2Cell.x, 0, wp2Cell.z + 5.5), instruction: 'لقد وصلت برج الشركة 🏢', arrow: '🅿️', turn: 'arrive' }
+  ];
+
   onStatus('done');
   return {
     graph, colliders, bounds, sun,
-    spawn,
+    spawn, car, zones, gpsWaypoints,
     stats: { buildings: buildingCount, nodes: graph.nodes.length, edges: graph.edges.length },
   };
+}
+
+// ── helpers ──────────────────────────────────────────────────
+function buildZoneMarker(scene, x, y, z, color, label) {
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.8, 1.0, 32),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.02, z);
+  scene.add(ring);
+
+  const pillar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.4, 3, 12, 1, true),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.25, side: THREE.DoubleSide }),
+  );
+  pillar.position.set(x, y + 1.5, z);
+  scene.add(pillar);
+
+  const sprite = makeLabel(label, x, y + 3.2, z, 4);
+  scene.add(sprite);
+
+  return ring;
 }
 
 // ── helpers ──────────────────────────────────────────────────
