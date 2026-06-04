@@ -35,8 +35,9 @@ const PRESETS = {
     maxLights: 0,         // extra dynamic point lights beyond sun
     treeDensity: 0.3,
     propDensity: 0.3,
-    npcCount: 0,
-    trafficCount: 0,
+    npcCount: 8,          // keep the city alive even on phones (instanced, cheap)
+    trafficCount: 5,
+    birdCount: 12,
     instancedOnly: true,  // skip non-instanced decorative clones
   },
   mid: {
@@ -50,8 +51,9 @@ const PRESETS = {
     maxLights: 6,
     treeDensity: 0.6,
     propDensity: 0.6,
-    npcCount: 12,
-    trafficCount: 8,
+    npcCount: 18,
+    trafficCount: 12,
+    birdCount: 24,
     instancedOnly: false,
   },
   high: {
@@ -65,8 +67,9 @@ const PRESETS = {
     maxLights: 16,
     treeDensity: 1.0,
     propDensity: 1.0,
-    npcCount: 30,
-    trafficCount: 18,
+    npcCount: 40,
+    trafficCount: 26,
+    birdCount: 40,
     instancedOnly: false,
   },
 };

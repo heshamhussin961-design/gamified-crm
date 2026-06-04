@@ -1,19 +1,24 @@
 // ═══════════════════════════════════════════════════════════════
-//  CITY — turns a RoadGraph into a 3D world (roads, sidewalks,
-//  buildings, props), optimised with merged geometry + instancing.
+//  CITY — turns a RoadGraph into a 3D Dubai-themed open world:
+//  named districts (Deira → Burj Khalifa), landmarks, roads,
+//  sidewalks, buildings, props, ambient life (pedestrians + traffic).
+//  Optimised with merged geometry + instancing.
 // ═══════════════════════════════════════════════════════════════
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoadGraph, DIR } from '../engine/roadgraph.js';
 import { loadGLB, loadMany, sizeOf, measure, buildInstanced } from '../engine/assets.js';
+import { buildAgents } from '../engine/agents.js';
 
-// Building pools per district (Kenney City + Suburban kits).
+// Building pools per archetype (Kenney City + Suburban kits).
 const POOLS = {
+  supertall: [
+    'city/commercial/building-skyscraper-a.glb', 'city/commercial/building-skyscraper-c.glb',
+    'city/commercial/building-skyscraper-e.glb',
+  ],
   downtown: [
-    'city/commercial/building-skyscraper-a.glb',
-    'city/commercial/building-skyscraper-b.glb',
-    'city/commercial/building-skyscraper-c.glb',
-    'city/commercial/building-skyscraper-d.glb',
+    'city/commercial/building-skyscraper-a.glb', 'city/commercial/building-skyscraper-b.glb',
+    'city/commercial/building-skyscraper-c.glb', 'city/commercial/building-skyscraper-d.glb',
     'city/commercial/building-skyscraper-e.glb',
   ],
   commercial: [
@@ -30,16 +35,61 @@ const POOLS = {
   ],
   waterfront: [
     'city/commercial/building-b.glb', 'city/commercial/building-d.glb',
+    'city/commercial/building-f.glb', 'city/commercial/building-h.glb',
     'city/suburban/building-type-b.glb', 'city/suburban/building-type-d.glb',
   ],
 };
 const TREE_PATHS = ['city/suburban/tree-large.glb', 'city/suburban/tree-small.glb'];
 const LIGHT_PATH = 'city/roads/light-square.glb';
 
-export async function buildCity(scene, { quality, onStatus = () => {} } = {}) {
-  const graph = new RoadGraph({ cols: 27, rows: 27, cellSize: 12, roadEvery: 3, seed: 7 });
+const HEIGHT_TARGET = { supertall: 32, downtown: 24, commercial: 13, residential: 7.5, waterfront: 11 };
+
+// ── DUBAI DISTRICTS — journey order, placed across the grid ──
+// cr/cc are CELL-FRACTION centres (0..1). archetype drives the building
+// pool/height. level = journey level it represents. feature = optional CRM
+// building that opens a panel when you walk into it.
+const DISTRICTS = [
+  { key:'deira',          name:'ديرة',            icon:'🌅', cr:0.16, cc:0.30, archetype:'residential', level:1,  landmark:'city/suburban/building-type-c.glb',     lmH:9,
+    feature:{ name:'feature_market', label:'🛍️ سوق ديرة',       open:'openCRM:store' } },
+  { key:'bur_dubai',      name:'بر دبي',          icon:'🕌', cr:0.20, cc:0.62, archetype:'residential', level:2,  landmark:'city/suburban/building-type-g.glb',     lmH:9 },
+  { key:'karama',         name:'الكرامة',         icon:'🏘️', cr:0.40, cc:0.20, archetype:'commercial',  level:3,  landmark:'city/commercial/building-a.glb',        lmH:14,
+    feature:{ name:'feature_bank',   label:'🏦 بنك الكرامة',     open:'openCRM:wallet' } },
+  { key:'al_quoz',        name:'القوز',           icon:'🎯', cr:0.42, cc:0.80, archetype:'commercial',  level:4,  landmark:'city/commercial/building-g.glb',        lmH:14,
+    feature:{ name:'feature_quests', label:'🎯 مركز المهام',     open:'openCRM:quests' } },
+  { key:'business_bay',   name:'الخليج التجاري',  icon:'🏢', cr:0.56, cc:0.42, archetype:'downtown',    level:5,  landmark:'city/commercial/building-skyscraper-b.glb', lmH:26 },
+  { key:'dubai_marina',   name:'دبي مارينا',      icon:'🛥️', cr:0.80, cc:0.25, archetype:'waterfront',  level:6,  landmark:'city/commercial/building-d.glb',        lmH:20,
+    feature:{ name:'feature_cafe',   label:'☕ كافيه مارينا',     open:'openBreakRoom' } },
+  { key:'downtown_dubai', name:'وسط مدينة دبي',   icon:'✨', cr:0.50, cc:0.62, archetype:'downtown',    level:7,  landmark:'city/commercial/building-skyscraper-d.glb', lmH:28,
+    feature:{ name:'feature_arena',  label:'🏆 صالة المتصدرين',  open:'openLeaderboard' } },
+  { key:'jbr',            name:'شاطئ جميرا',      icon:'🏖️', cr:0.82, cc:0.56, archetype:'waterfront',  level:8,  landmark:'city/commercial/building-b.glb',        lmH:20,
+    feature:{ name:'feature_competitions', label:'⚔️ أرينا JBR', open:'openCRM:competitions' } },
+  { key:'palm_jumeirah',  name:'نخلة جميرا',      icon:'🌴', cr:0.80, cc:0.82, archetype:'waterfront',  level:9,  landmark:'city/suburban/building-type-a.glb',     lmH:14,
+    feature:{ name:'feature_skills', label:'🌳 نادي المهارات',   open:'openCRM:skills' } },
+  { key:'burj_khalifa',   name:'برج خليفة',       icon:'👑', cr:0.50, cc:0.50, archetype:'supertall',   level:10, landmark:'city/commercial/building-skyscraper-c.glb', lmH:46 },
+];
+
+export async function buildCity(scene, { quality, onStatus = () => {}, playerLevel = 1 } = {}) {
+  const graph = new RoadGraph({ cols: 33, rows: 33, cellSize: 12, roadEvery: 3, seed: 7 });
   const cell = graph.cell;
   const colliders = [];
+
+  // district centre in CELL coords + resolved WORLD coords
+  const districts = DISTRICTS.map(d => {
+    const rCell = Math.round(d.cr * (graph.rows - 1));
+    const cCell = Math.round(d.cc * (graph.cols - 1));
+    const w = graph.cellToWorld(rCell, cCell);
+    return { ...d, rCell, cCell, world: new THREE.Vector3(w.x, 0, w.z) };
+  });
+  // nearest-district lookup for any cell (Voronoi)
+  function districtAt(r, c) {
+    let best = districts[0], bd = Infinity;
+    for (const d of districts) {
+      const dr = r - d.rCell, dc = c - d.cCell;
+      const dd = dr * dr + dc * dc;
+      if (dd < bd) { bd = dd; best = d; }
+    }
+    return best;
+  }
 
   // ── Lighting ──────────────────────────────────────────────
   scene.background = new THREE.Color(0x9ec9e8);
@@ -51,8 +101,8 @@ export async function buildCity(scene, { quality, onStatus = () => {} } = {}) {
   if (quality.shadows) {
     sun.castShadow = true;
     sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize);
-    const S = 90;
-    sun.shadow.camera.near = 1; sun.shadow.camera.far = 320;
+    const S = 100;
+    sun.shadow.camera.near = 1; sun.shadow.camera.far = 360;
     sun.shadow.camera.left = -S; sun.shadow.camera.right = S;
     sun.shadow.camera.top = S; sun.shadow.camera.bottom = -S;
     sun.shadow.bias = -0.0004;
@@ -72,13 +122,19 @@ export async function buildCity(scene, { quality, onStatus = () => {} } = {}) {
   ground.receiveShadow = true;
   scene.add(ground);
 
+  // ── Sea on the south edge (waterfront feel) ──────────────
+  const sea = new THREE.Mesh(
+    new THREE.PlaneGeometry(groundW * 1.4, cell * 12),
+    new THREE.MeshStandardMaterial({ color: 0x2a83c4, roughness: 0.35, metalness: 0.2, transparent: true, opacity: 0.92 }),
+  );
+  sea.rotation.x = -Math.PI / 2;
+  sea.position.set(0, 0.06, bounds.z + cell * 6.5);
+  scene.add(sea);
+
   // ── Roads (merged asphalt) + lane lines + crosswalks ─────
   onStatus('building roads');
-  const roadGeos = [];
-  const laneGeos = [];
-  const crossGeos = [];
-  const ROAD_W = cell;                 // road fills the cell width
-  const tmp = new THREE.Object3D();
+  const roadGeos = [], laneGeos = [], crossGeos = [];
+  const ROAD_W = cell;
 
   const pushPlane = (arr, w, d, x, y, z, rotZ = 0) => {
     const g = new THREE.PlaneGeometry(w, d);
@@ -89,11 +145,9 @@ export async function buildCity(scene, { quality, onStatus = () => {} } = {}) {
   };
 
   graph.forEachRoadCell((r, c, x, z, mask) => {
-    // asphalt tile
     pushPlane(roadGeos, ROAD_W, ROAD_W, x, 0.02, z);
     const deg = countBits(mask);
     if (deg >= 3) {
-      // crosswalk stripes on each connected side
       for (const [k, ang] of [['N', 0], ['S', 0], ['E', Math.PI / 2], ['W', Math.PI / 2]]) {
         if (!(mask & DIR[k])) continue;
         const off = cell * 0.34;
@@ -114,7 +168,7 @@ export async function buildCity(scene, { quality, onStatus = () => {} } = {}) {
   addMerged(scene, laneGeos, new THREE.MeshStandardMaterial({ color: 0xf4d35e, roughness: 0.6 }));
   addMerged(scene, crossGeos, new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.7 }));
 
-  // ── Sidewalks (raised slab per block cell, flush to road) ─
+  // ── Sidewalks ────────────────────────────────────────────
   onStatus('laying sidewalks');
   const swGeos = [];
   graph.forEachBlockCell((r, c, x, z) => {
@@ -131,18 +185,17 @@ export async function buildCity(scene, { quality, onStatus = () => {} } = {}) {
   const loaded = await loadMany(allPaths);
   allPaths.forEach((p, i) => { if (loaded[i]) gltfs[p] = loaded[i]; });
 
-  // Target building HEIGHT per district (clearly taller than the ~1.8u player).
-  // Footprint is clamped afterwards so a building never spills into the road.
-  const HEIGHT_TARGET = { downtown: 24, commercial: 13, residential: 7.5, waterfront: 9 };
-  const MAX_FOOTPRINT = cell * 0.82;   // keep clear of the road
+  const MAX_FOOTPRINT = cell * 0.82;
   const SIDEWALK_TOP = 0.16;
+  const isLandmarkCell = new Set(districts.map(d => d.rCell + ',' + d.cCell));
 
   const byPath = {};
   graph.forEachBlockCell((r, c, x, z) => {
-    const district = graph.districtAt(r, c);
-    const pool = POOLS[district] || POOLS.commercial;
-    // leave some residential gaps as small parks for variety
-    if (district === 'residential' && graph.rand() < 0.22) return;
+    if (isLandmarkCell.has(r + ',' + c)) return; // reserved for the district landmark
+    const di = districtAt(r, c);
+    const archetype = di.archetype;
+    const pool = POOLS[archetype] || POOLS.commercial;
+    if (archetype === 'residential' && graph.rand() < 0.22) return; // parks/gaps
     const path = pool[Math.floor(graph.rand() * pool.length)];
     const gltf = gltfs[path];
     if (!gltf) return;
@@ -152,10 +205,8 @@ export async function buildCity(scene, { quality, onStatus = () => {} } = {}) {
     const footprint = Math.max(size.x, size.z) || 1;
     const h = size.y || 1;
 
-    // scale to hit the height target, but never let footprint exceed MAX_FOOTPRINT
-    let scale = (HEIGHT_TARGET[district] || 10) / h;
+    let scale = (HEIGHT_TARGET[archetype] || 10) / h;
     scale = Math.min(scale, MAX_FOOTPRINT / footprint);
-    // base sits on the sidewalk top (account for model's own min.y)
     const baseY = SIDEWALK_TOP - box0.min.y * scale;
 
     (byPath[path] ||= []).push({
@@ -164,7 +215,6 @@ export async function buildCity(scene, { quality, onStatus = () => {} } = {}) {
       scale,
     });
 
-    // collider — actual scaled footprint, inset 15% so the pavement stays walkable
     const half = (footprint * scale) / 2 * 0.85;
     colliders.push(new THREE.Box3(
       new THREE.Vector3(x - half, 0, z - half),
@@ -184,7 +234,7 @@ export async function buildCity(scene, { quality, onStatus = () => {} } = {}) {
     const trees = await loadMany(TREE_PATHS);
     const treeTfms = TREE_PATHS.map(() => []);
     graph.forEachBlockCell((r, c, x, z) => {
-      if (graph.districtAt(r, c) !== 'residential') return;
+      if (districtAt(r, c).archetype !== 'residential') return;
       if (graph.rand() > quality.treeDensity * 0.5) return;
       const ti = graph.rand() < 0.5 ? 0 : 1;
       if (!trees[ti]) return;
@@ -192,8 +242,7 @@ export async function buildCity(scene, { quality, onStatus = () => {} } = {}) {
       const scale = (cell * 0.22) / (Math.max(sz.x, sz.z) || 1);
       treeTfms[ti].push({
         position: new THREE.Vector3(x + (graph.rand() - 0.5) * cell * 0.5, 0.15, z + (graph.rand() - 0.5) * cell * 0.5),
-        rotationY: graph.rand() * Math.PI * 2,
-        scale,
+        rotationY: graph.rand() * Math.PI * 2, scale,
       });
     });
     treeTfms.forEach((tf, i) => { if (tf.length && trees[i]) { const g = buildInstanced(trees[i], tf); if (g) scene.add(g); } });
@@ -208,7 +257,6 @@ export async function buildCity(scene, { quality, onStatus = () => {} } = {}) {
       const scale = 5 / (lsz.y || 1);
       const tfms = [];
       graph.forEachRoadCell((r, c, x, z, mask) => {
-        // place lamps along straight segments, every other cell, on the curb side
         const straightV = mask === (DIR.N | DIR.S);
         const straightH = mask === (DIR.E | DIR.W);
         if (!straightV && !straightH) return;
@@ -222,14 +270,13 @@ export async function buildCity(scene, { quality, onStatus = () => {} } = {}) {
     }
   }
 
-  // ── Road edge lines (frame the streets) ──────────────────
+  // ── Road edge lines ──────────────────────────────────────
   onStatus('painting road edges');
   const edgeGeos = [];
   graph.forEachRoadCell((r, c, x, z, mask) => {
-    // draw a thin white line on each side that borders a block (not another road)
     const sides = [['N', 0, -1], ['S', 0, 1], ['E', 1, 0], ['W', -1, 0]];
     for (const [k, dx, dz] of sides) {
-      if (mask & DIR[k]) continue; // road continues this way → no edge line
+      if (mask & DIR[k]) continue;
       const e = cell * 0.5 - 0.15;
       const horizontal = (dx === 0);
       const g = new THREE.PlaneGeometry(horizontal ? cell * 0.9 : 0.16, horizontal ? 0.16 : cell * 0.9);
@@ -240,15 +287,14 @@ export async function buildCity(scene, { quality, onStatus = () => {} } = {}) {
   });
   addMerged(scene, edgeGeos, new THREE.MeshStandardMaterial({ color: 0xe8e8e8, roughness: 0.7 }));
 
-  // ── Parks in empty residential cells (green + extra trees) ─
+  // ── Parks in empty residential cells ─────────────────────
   if (quality.treeDensity > 0) {
     onStatus('growing parks');
     const parkTrees = await loadMany(TREE_PATHS);
     const parkGeos = [];
     const extraTreeTfms = TREE_PATHS.map(() => []);
     graph.forEachBlockCell((r, c, x, z) => {
-      if (graph.districtAt(r, c) !== 'residential') return;
-      // ~18% of residential cells become parks
+      if (districtAt(r, c).archetype !== 'residential') return;
       if (graph.rand() > 0.18) return;
       const g = new THREE.BoxGeometry(cell * 0.92, 0.04, cell * 0.92);
       g.translate(x, 0.18, z);
@@ -269,26 +315,67 @@ export async function buildCity(scene, { quality, onStatus = () => {} } = {}) {
     extraTreeTfms.forEach((tf, i) => { if (tf.length && parkTrees[i]) { const g = buildInstanced(parkTrees[i], tf); if (g) scene.add(g); } });
   }
 
-  // ── AL SAEB HQ landmark (centre of downtown) ─────────────
-  onStatus('raising AL SAEB HQ');
-  const hqGltf = await loadGLB('city/commercial/building-skyscraper-c.glb').catch(() => null);
-  // place it one block north of the centre intersection so it doesn't block spawn
-  const hqCellR = Math.max(1, Math.round(graph.rows / 2) - 1);
-  const hqCellC = Math.round(graph.cols / 2) + 1;
-  const hqW = graph.cellToWorld(hqCellR, hqCellC);
-  if (hqGltf) {
-    const box0 = measure(hqGltf, 'hq');
-    const size = new THREE.Vector3(); box0.getSize(size);
-    const scale = 40 / (size.y || 1);                 // tallest in the city
-    const hq = hqGltf.scene.clone(true);
-    hq.scale.setScalar(scale);
-    hq.position.set(hqW.x, 0.16 - box0.min.y * scale, hqW.z);
-    hq.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    scene.add(hq);
-    const fp = Math.max(size.x, size.z) * scale / 2 * 0.8;
-    colliders.push(new THREE.Box3(new THREE.Vector3(hqW.x - fp, 0, hqW.z - fp), new THREE.Vector3(hqW.x + fp, size.y * scale, hqW.z + fp)));
+  // ── DISTRICT LANDMARKS + signs + feature zones ───────────
+  onStatus('raising landmarks');
+  const zones = [];
+  const landmarkPaths = [...new Set(districts.map(d => d.landmark))];
+  const lmLoaded = await loadMany(landmarkPaths);
+  const lmGltf = {};
+  landmarkPaths.forEach((p, i) => { if (lmLoaded[i]) lmGltf[p] = lmLoaded[i]; });
+
+  for (const d of districts) {
+    const gltf = lmGltf[d.landmark];
+    const wx = d.world.x, wz = d.world.z;
+    let topY = 8;
+    if (gltf) {
+      const box0 = measure(gltf, 'lm_' + d.key);
+      const size = new THREE.Vector3(); box0.getSize(size);
+      const scale = (d.lmH || 16) / (size.y || 1);
+      const obj = gltf.scene.clone(true);
+      obj.scale.setScalar(scale);
+      obj.position.set(wx, SIDEWALK_TOP - box0.min.y * scale, wz);
+      obj.rotation.y = Math.floor(graph.rand() * 4) * (Math.PI / 2);
+      obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      scene.add(obj);
+      topY = (d.lmH || 16) + 4;
+      const fp = Math.max(size.x, size.z) * scale / 2 * 0.8;
+      colliders.push(new THREE.Box3(new THREE.Vector3(wx - fp, 0, wz - fp), new THREE.Vector3(wx + fp, d.lmH, wz + fp)));
+    }
+
+    // floating district sign — shows the name, or a lock if above the player's level
+    const locked = d.level > playerLevel;
+    const signText = locked ? `${d.icon} ${d.name} 🔒 Lv${d.level}` : `${d.icon} ${d.name}`;
+    scene.add(makeLabel(signText, wx, topY, wz, 24, locked));
+
+    // feature building zone (CRM panel) in front of the landmark
+    if (d.feature) {
+      const zx = wx, zz = wz + cell * 0.7;
+      const color = locked ? 0x64748b : 0xf4c962;
+      const ring = buildZoneMarker(scene, zx, SIDEWALK_TOP, zz, color, d.feature.label);
+      zones.push({
+        name: d.feature.name,
+        position: new THREE.Vector3(zx, 0, zz),
+        radius: 3.5,
+        label: locked ? `${d.feature.label} (Lv${d.level})` : d.feature.label,
+        ring,
+        locked,
+        open: d.feature.open,
+        action: makeFeatureAction(d.feature.open, locked, d.level),
+      });
+    }
   }
-  scene.add(makeLabel('🏢 AL SAEB HQ', hqW.x, 46, hqW.z, 22));
+
+  // ── Traffic lights at major intersections ────────────────
+  onStatus('wiring traffic lights');
+  const trafficLights = buildTrafficLights(scene, graph, cell);
+
+  // ── Neon billboards on the tall districts (street life) ──
+  onStatus('lighting neon signs');
+  buildNeonSigns(scene, districts, cell);
+
+  // ── Street market kiosks near commercial blocks ──────────
+  onStatus('opening street stalls');
+  buildKiosks(scene, graph, cell, districtAt, colliders);
 
   // ── Spawn: snap to a road intersection near the centre ───
   const snap = (v) => Math.max(0, Math.round(v / graph.roadEvery) * graph.roadEvery);
@@ -297,58 +384,38 @@ export async function buildCity(scene, { quality, onStatus = () => {} } = {}) {
   const spawnW = graph.cellToWorld(sr, sc);
   const spawn = { x: spawnW.x, y: 0, z: spawnW.z };
 
-  // ── Home apartment building landmark ──
+  // ── Home apartment landmark ──
   const homeW = graph.cellToWorld(sr - 1, sc - 1);
   const houseGltf = await loadGLB('city/suburban/building-type-a.glb').catch(() => null);
   if (houseGltf) {
     const house = houseGltf.scene.clone(true);
     house.scale.setScalar(2.8);
-    // Base sits on sidewalk
     house.position.set(homeW.x, 0.16, homeW.z);
     house.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     scene.add(house);
-    
-    // Bounding box collider
-    colliders.push(new THREE.Box3(
-      new THREE.Vector3(homeW.x - 3.5, 0, homeW.z - 3.5),
-      new THREE.Vector3(homeW.x + 3.5, 6, homeW.z + 3.5)
-    ));
+    colliders.push(new THREE.Box3(new THREE.Vector3(homeW.x - 3.5, 0, homeW.z - 3.5), new THREE.Vector3(homeW.x + 3.5, 6, homeW.z + 3.5)));
   }
   scene.add(makeLabel('🏠 بيتك', homeW.x, 6, homeW.z, 3.2));
 
-  // ── Drivable Sports Car Spawn ──
+  // ── Drivable sports car ──
   const carGltf = await loadGLB('vehicles/car1.glb').catch(() => null);
   let car = null;
-  const carSpawnX = spawnW.x + 4;
-  const carSpawnZ = spawnW.z + 4;
+  const carSpawnX = spawnW.x + 4, carSpawnZ = spawnW.z + 4;
   if (carGltf) {
     car = carGltf.scene.clone(true);
     car.scale.setScalar(2.2);
     car.position.set(carSpawnX, 0.16, carSpawnZ);
-    car.rotation.y = -Math.PI / 2; // Face east toward corporate HQ
+    car.rotation.y = -Math.PI / 2;
     car.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     scene.add(car);
   } else {
-    // Fallback: simple procedural red sports car
     car = new THREE.Group();
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(2, 0.9, 4.2),
-      new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.8, roughness: 0.2 })
-    );
-    body.position.y = 0.7; body.castShadow = true;
-    car.add(body);
-    const cabin = new THREE.Mesh(
-      new THREE.BoxGeometry(1.7, 0.75, 2.2),
-      new THREE.MeshStandardMaterial({ color: 0x222, metalness: 0.5 })
-    );
-    cabin.position.set(0, 1.55, -0.3); cabin.castShadow = true;
-    car.add(cabin);
-    car.position.set(carSpawnX, 0.16, carSpawnZ);
-    car.rotation.y = -Math.PI / 2;
-    scene.add(car);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2, 0.9, 4.2), new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.8, roughness: 0.2 }));
+    body.position.y = 0.7; body.castShadow = true; car.add(body);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.75, 2.2), new THREE.MeshStandardMaterial({ color: 0x222, metalness: 0.5 }));
+    cabin.position.set(0, 1.55, -0.3); cabin.castShadow = true; car.add(cabin);
+    car.position.set(carSpawnX, 0.16, carSpawnZ); car.rotation.y = -Math.PI / 2; scene.add(car);
   }
-
-  // Aura beam over the car
   const carBeam = new THREE.Mesh(
     new THREE.CylinderGeometry(0.4, 0.05, 12, 16, 1, true),
     new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.35, side: THREE.DoubleSide }),
@@ -356,8 +423,8 @@ export async function buildCity(scene, { quality, onStatus = () => {} } = {}) {
   carBeam.position.set(carSpawnX, 6, carSpawnZ);
   scene.add(carBeam);
 
-  // ── Shop Landmark ──
-  const shopW = graph.cellToWorld(sr + 1, sc - 1); // 1 block south of home
+  // ── Shop landmark ──
+  const shopW = graph.cellToWorld(sr + 1, sc - 1);
   const shopGltf = await loadGLB('city/commercial/building-b.glb').catch(() => null);
   if (shopGltf) {
     const shop = shopGltf.scene.clone(true);
@@ -365,71 +432,172 @@ export async function buildCity(scene, { quality, onStatus = () => {} } = {}) {
     shop.position.set(shopW.x, 0.16, shopW.z);
     shop.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     scene.add(shop);
-
-    // Bounding box collider for shop
-    colliders.push(new THREE.Box3(
-      new THREE.Vector3(shopW.x - 3.5, 0, shopW.z - 3.5),
-      new THREE.Vector3(shopW.x + 3.5, 6, shopW.z + 3.5)
-    ));
+    colliders.push(new THREE.Box3(new THREE.Vector3(shopW.x - 3.5, 0, shopW.z - 3.5), new THREE.Vector3(shopW.x + 3.5, 6, shopW.z + 3.5)));
   }
   scene.add(makeLabel('🛍️ المتجر', shopW.x, 6, shopW.z, 3.2));
 
-  // ── Interact Zones ──
-  const zones = [];
+  // ── Core interact zones (home / office / shop / car) ─────
+  const officeW = districts.find(d => d.key === 'business_bay').world;
+  zones.push({ name: 'enter_home',   position: new THREE.Vector3(homeW.x, 0, homeW.z + 4.5), radius: 3.5, label: 'دخول البيت',  ring: buildZoneMarker(scene, homeW.x, 0.16, homeW.z + 4.5, 0xef4444, '🏠 دخول البيت') });
+  zones.push({ name: 'enter_office', position: new THREE.Vector3(officeW.x, 0, officeW.z + 5.5), radius: 3.5, label: 'دخول الشركة', ring: buildZoneMarker(scene, officeW.x, 0.16, officeW.z + 5.5, 0x3b82f6, '🏢 دخول الشركة') });
+  zones.push({ name: 'enter_shop',   position: new THREE.Vector3(shopW.x, 0, shopW.z + 4.5), radius: 3.5, label: 'افتح المتجر', ring: buildZoneMarker(scene, shopW.x, 0.16, shopW.z + 4.5, 0x06b6d4, '🛍️ افتح المتجر') });
+  zones.push({ name: 'enter_car',    position: new THREE.Vector3(carSpawnX, 0, carSpawnZ), radius: 4.0, label: 'ركوب السيارة', ring: buildZoneMarker(scene, carSpawnX, 0.16, carSpawnZ, 0xfbbf24, '🚗 ركوب السيارة') });
 
-  // 1. Enter Home Zone
-  const homeRing = buildZoneMarker(scene, homeW.x, 0.16, homeW.z + 4.5, 0xef4444, '🏠 دخول البيت');
-  zones.push({
-    name: 'enter_home',
-    position: new THREE.Vector3(homeW.x, 0, homeW.z + 4.5),
-    radius: 3.5,
-    label: 'دخول البيت',
-    ring: homeRing,
-  });
-
-  // 2. Enter Office Zone (near HQ)
-  const officeRing = buildZoneMarker(scene, hqW.x, 0.16, hqW.z + 5.5, 0x3b82f6, '🏢 دخول الشركة');
-  zones.push({
-    name: 'enter_office',
-    position: new THREE.Vector3(hqW.x, 0, hqW.z + 5.5),
-    radius: 3.5,
-    label: 'دخول الشركة',
-    ring: officeRing,
-  });
-
-  // 3. Enter Shop Zone
-  const shopRing = buildZoneMarker(scene, shopW.x, 0.16, shopW.z + 4.5, 0x06b6d4, '🛍️ افتح المتجر');
-  zones.push({
-    name: 'enter_shop',
-    position: new THREE.Vector3(shopW.x, 0, shopW.z + 4.5),
-    radius: 3.5,
-    label: 'افتح المتجر',
-    ring: shopRing,
-  });
-
-  // 4. Enter Car Zone
-  const carRing = buildZoneMarker(scene, carSpawnX, 0.16, carSpawnZ, 0xfbbf24, '🚗 ركوب السيارة');
-  zones.push({
-    name: 'enter_car',
-    position: new THREE.Vector3(carSpawnX, 0, carSpawnZ),
-    radius: 4.0,
-    label: 'ركوب السيارة',
-    ring: carRing,
-  });
-
-  // ── Dynamic GPS Waypoints from home area to HQ ──
-  const wp1Cell = graph.cellToWorld(sr, hqCellC);
-  const wp2Cell = graph.cellToWorld(hqCellR, hqCellC);
+  // ── GPS waypoints: from spawn toward Burj Khalifa ────────
+  const burj = districts.find(d => d.key === 'burj_khalifa').world;
+  const wp1 = graph.cellToWorld(sr, Math.round(graph.cols / 2));
   const gpsWaypoints = [
-    { position: new THREE.Vector3(wp1Cell.x, 0, wp1Cell.z), instruction: 'اتجه نحو برج الشركة الرئيسي', arrow: '⬆️', turn: 'straight' },
-    { position: new THREE.Vector3(wp2Cell.x, 0, wp2Cell.z + 5.5), instruction: 'لقد وصلت برج الشركة 🏢', arrow: '🅿️', turn: 'arrive' }
+    { position: new THREE.Vector3(wp1.x, 0, wp1.z), instruction: 'اتجه نحو وسط المدينة', arrow: '⬆️', turn: 'straight' },
+    { position: new THREE.Vector3(burj.x, 0, burj.z + 5.5), instruction: 'وصلت برج خليفة 👑', arrow: '🅿️', turn: 'arrive' },
   ];
+
+  // ── Ambient life: pedestrians + traffic ──────────────────
+  onStatus('waking the city');
+  let agents = null;
+  try { agents = await buildAgents(scene, graph, { quality }); }
+  catch (e) { console.warn('[city] agents failed', e); }
 
   onStatus('done');
   return {
     graph, colliders, bounds, sun,
-    spawn, car, zones, gpsWaypoints,
+    spawn, car, zones, gpsWaypoints, agents, districts, trafficLights,
     stats: { buildings: buildingCount, nodes: graph.nodes.length, edges: graph.edges.length },
+  };
+}
+
+// ── Traffic lights: poles with 3 emissive lamps at intersections ──
+// Returns array of { set(phase) } — phase 0=red, 1=green, 2=yellow.
+function buildTrafficLights(scene, graph, cell, max = 26) {
+  const lights = [];
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.6, metalness: 0.4 });
+  const housingMat = new THREE.MeshStandardMaterial({ color: 0x1a1d23, roughness: 0.7 });
+
+  const candidates = [];
+  graph.forEachRoadCell((r, c, x, z, mask) => {
+    if (countBits(mask) >= 3) candidates.push({ x, z });
+  });
+  if (!candidates.length) return lights;
+  const stride = Math.max(1, Math.floor(candidates.length / max));
+
+  for (let i = 0; i < candidates.length && lights.length < max; i += stride) {
+    const { x, z } = candidates[i];
+    const px = x + cell * 0.4, pz = z + cell * 0.4; // tuck into the corner
+
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 4.4, 8), poleMat);
+    pole.position.set(px, 2.2, pz); pole.castShadow = true; scene.add(pole);
+
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.25, 0.4), housingMat);
+    housing.position.set(px, 4.55, pz); housing.castShadow = true; scene.add(housing);
+
+    const mkLamp = (color, y) => {
+      const m = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.05, roughness: 0.35 });
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 12), m);
+      lamp.position.set(px, y, pz + 0.22); scene.add(lamp);
+      return m;
+    };
+    const redM = mkLamp(0xff3b30, 4.95);
+    const yelM = mkLamp(0xffcc00, 4.55);
+    const grnM = mkLamp(0x34c759, 4.15);
+
+    lights.push({
+      set(phase) {
+        redM.emissiveIntensity = phase === 0 ? 2.0 : 0.05;
+        grnM.emissiveIntensity = phase === 1 ? 2.0 : 0.05;
+        yelM.emissiveIntensity = phase === 2 ? 2.0 : 0.05;
+      },
+    });
+  }
+  return lights;
+}
+
+// ── Neon billboards: self-lit glowing brand signs on tall districts ──
+function buildNeonSigns(scene, districts, cell) {
+  const SIGNS = ['AL SAEB', 'دبي', 'SALES CITY', 'النجوم', 'BURJ', 'MARINA'];
+  const NEON = [0x06b6d4, 0xf472b6, 0xf4c962, 0x22d3ee, 0xa855f7, 0xff5e7e];
+  const tall = districts.filter(d => d.archetype === 'downtown' || d.archetype === 'supertall');
+  let n = 0;
+  for (const d of tall) {
+    const txt = SIGNS[n % SIGNS.length];
+    const color = NEON[n % NEON.length];
+    const wx = d.world.x, wz = d.world.z;
+    const y = (d.lmH || 20) * 0.72;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 512; canvas.height = 160;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, 512, 160);
+    const hex = '#' + color.toString(16).padStart(6, '0');
+    ctx.font = 'bold 92px Cairo, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.shadowColor = hex; ctx.shadowBlur = 32;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(txt, 256, 84);
+    ctx.fillStyle = hex; ctx.globalAlpha = 0.6; ctx.fillText(txt, 256, 84);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, depthWrite: false });
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(7, 2.2), mat);
+    plane.position.set(wx, y, wz + cell * 0.45);
+    scene.add(plane);
+    // back side facing the other way for more visibility
+    const plane2 = plane.clone();
+    plane2.position.z = wz - cell * 0.45;
+    plane2.rotation.y = Math.PI;
+    scene.add(plane2);
+    n++;
+  }
+}
+
+// ── Street market kiosks: colourful canopied stalls for street life ──
+function buildKiosks(scene, graph, cell, districtAt, colliders, max = 14) {
+  const CANOPY = [0xef4444, 0x22c55e, 0x3b82f6, 0xf59e0b, 0xec4899, 0x06b6d4];
+  const standMat = new THREE.MeshStandardMaterial({ color: 0x8a6d4f, roughness: 0.9 });
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x5b4636, roughness: 0.9 });
+  let placed = 0;
+  graph.forEachBlockCell((r, c, x, z) => {
+    if (placed >= max) return;
+    const arch = districtAt(r, c).archetype;
+    if (arch !== 'commercial' && arch !== 'downtown') return;
+    if (graph.rand() > 0.10) return;
+    const ox = (graph.rand() - 0.5) * cell * 0.4;
+    const oz = (graph.rand() - 0.5) * cell * 0.4;
+    const bx = x + ox, bz = z + oz;
+    const g = new THREE.Group();
+
+    const stand = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 0.9), standMat);
+    stand.position.y = 0.55; stand.castShadow = true; g.add(stand);
+    for (const sx of [-0.7, 0.7]) for (const sz of [-0.35, 0.35]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.8, 6), postMat);
+      post.position.set(sx, 0.9, sz); g.add(post);
+    }
+    const canopyMat = new THREE.MeshStandardMaterial({
+      color: CANOPY[(placed) % CANOPY.length], roughness: 0.8, side: THREE.DoubleSide });
+    const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.4, 0.6, 4), canopyMat);
+    canopy.position.y = 2.1; canopy.rotation.y = Math.PI / 4; canopy.castShadow = true; g.add(canopy);
+
+    g.position.set(bx, 0.16, bz);
+    g.rotation.y = graph.rand() * Math.PI * 2;
+    scene.add(g);
+    colliders.push(new THREE.Box3(
+      new THREE.Vector3(bx - 1, 0, bz - 0.7), new THREE.Vector3(bx + 1, 1.2, bz + 0.7)));
+    placed++;
+  });
+}
+
+// Map a feature's `open` directive to a click handler using the global
+// window.* CRM helpers defined in main.js (resolved lazily at call time).
+function makeFeatureAction(open, locked, level) {
+  return () => {
+    if (locked) {
+      if (window.notify) window.notify(`🔒 يفتح عند المستوى ${level}`, 'info');
+      return;
+    }
+    if (!open) return;
+    if (open.startsWith('openCRM:')) { window.openCRM?.(open.split(':')[1] || ''); return; }
+    if (open === 'openLeaderboard') { window.openLeaderboard?.(); return; }
+    if (open === 'openBreakRoom') { window.openBreakRoom?.(); return; }
+    window.openCRM?.('');
   };
 }
 
@@ -442,21 +610,16 @@ function buildZoneMarker(scene, x, y, z, color, label) {
   ring.rotation.x = -Math.PI / 2;
   ring.position.set(x, y + 0.02, z);
   scene.add(ring);
-
   const pillar = new THREE.Mesh(
     new THREE.CylinderGeometry(0.05, 0.4, 3, 12, 1, true),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.25, side: THREE.DoubleSide }),
   );
   pillar.position.set(x, y + 1.5, z);
   scene.add(pillar);
-
-  const sprite = makeLabel(label, x, y + 3.2, z, 4);
-  scene.add(sprite);
-
+  scene.add(makeLabel(label, x, y + 3.2, z, 4));
   return ring;
 }
 
-// ── helpers ──────────────────────────────────────────────────
 function addMerged(scene, geos, material, { receive = false, cast = false } = {}) {
   if (!geos.length) return null;
   const merged = mergeGeometries(geos, false);
@@ -470,16 +633,16 @@ function addMerged(scene, geos, material, { receive = false, cast = false } = {}
 function countBits(m) { let d = 0; while (m) { d += m & 1; m >>= 1; } return d; }
 
 // Floating text label (canvas → sprite). worldY = height above ground.
-function makeLabel(text, x, worldY, z, worldWidth = 16) {
+function makeLabel(text, x, worldY, z, worldWidth = 16, dim = false) {
   const canvas = document.createElement('canvas');
   canvas.width = 512; canvas.height = 128;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = 'rgba(15,18,30,0.85)';
+  ctx.fillStyle = dim ? 'rgba(15,18,30,0.75)' : 'rgba(15,18,30,0.85)';
   roundRect(ctx, 8, 8, 496, 112, 24); ctx.fill();
-  ctx.strokeStyle = 'rgba(212,168,71,0.7)'; ctx.lineWidth = 4;
+  ctx.strokeStyle = dim ? 'rgba(100,116,139,0.7)' : 'rgba(212,168,71,0.7)'; ctx.lineWidth = 4;
   roundRect(ctx, 8, 8, 496, 112, 24); ctx.stroke();
-  ctx.font = 'bold 56px Cairo, sans-serif';
-  ctx.fillStyle = '#F4C962'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = 'bold 52px Cairo, sans-serif';
+  ctx.fillStyle = dim ? '#94a3b8' : '#F4C962'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(text, 256, 68);
   const tex = new THREE.CanvasTexture(canvas);
   tex.anisotropy = 4;

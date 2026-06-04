@@ -41,6 +41,7 @@ const State = {
   audio: new SoundSynth(),
   multiplayer: null,
   particles: [],
+  emote: null,
   customColor: parseInt(localStorage.getItem('alsaeb_color_3d') || '0x60a5fa'),
 };
 
@@ -442,25 +443,36 @@ window.__openNpcChatWith = (name, role) => {
   State.paused = true;
 };
 
-window.__sendNpcMessage = () => {
+window.__sendNpcMessage = async () => {
   const inp = document.getElementById('npc-input');
   const txt = inp.value.trim();
   if (!txt) return;
   inp.value = '';
   const msgs = document.getElementById('npc-messages');
-  msgs.innerHTML += `<div style="margin-bottom:8px;text-align:left"><b>أنت:</b> ${txt}</div>`;
+  const name = (State.nearNpc && State.nearNpc.name) || 'يوسف';
+  msgs.innerHTML += `<div style="margin-bottom:8px;text-align:left"><b>أنت:</b> ${escapeHtml(txt)}</div>`;
+  // typing indicator
+  const typingId = 'npc-typing-' + Date.now();
+  msgs.innerHTML += `<div id="${typingId}" style="margin-bottom:8px;color:#94a3b8"><b>${name}:</b> <i>بيكتب...</i></div>`;
   msgs.scrollTop = msgs.scrollHeight;
 
-  setTimeout(() => {
-    let reply = 'بالتوفيق في صفقات اليوم! تذكر دائماً متابعة ليدز الواتساب أولاً بأول.';
-    if (State.nearNpc.name === 'يوسف') reply = 'الصفقات الناجحة تحتاج سرعة استجابة. كلم العميل على الواتساب ووثق الاهتمام!';
-    if (State.nearNpc.name === 'سارة') reply = 'يسعدني تدريب المندوبين الجدد. هل قمت بفحص بيانات الـ CV المرفوعة اليوم؟';
-    if (State.nearNpc.name === 'خالد') reply = 'أنا هنا لتوجيه المحادثات تلقائياً. تأكد من أن حسابات الواتساب متصلة وتعمل صح.';
-    
-    msgs.innerHTML += `<div style="margin-bottom:8px"><b>${State.nearNpc.name}:</b> ${reply}</div>`;
-    msgs.scrollTop = msgs.scrollHeight;
-  }, 1000);
+  let reply = 'تمام، استمر كده يا بطل!';
+  try {
+    const r = await api('/api/game/npc-chat', { method: 'POST', body: JSON.stringify({ npc: name, message: txt }) });
+    if (r && r.reply) reply = r.reply;
+  } catch (e) { /* keep fallback */ }
+
+  const t = document.getElementById(typingId);
+  if (t) t.remove();
+  msgs.innerHTML += `<div style="margin-bottom:8px"><b>${name}:</b> ${escapeHtml(reply)}</div>`;
+  msgs.scrollTop = msgs.scrollHeight;
 };
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+}
 
 window.__closeNpcChat = () => {
   document.getElementById('npc-chat').style.display = 'none';
@@ -497,16 +509,18 @@ window.__playMinigame = (type) => {
       clearInterval(timer);
       scoreDiv.style.display = 'none';
       State.paused = false;
-
-      const earnedXp = score * 5;
-      window.notify(`🏆 انتهت اللعبة! حصلت على ${score} نقطة و +${earnedXp} XP!`, 'success');
       State.audio.playLevelUp();
-      
-      // Award server-side
-      fetch('/api/stamina/regen', {
-        method: 'POST',
-        headers: { Authorization: 'Bearer ' + State.accessToken, 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
-      }).then(() => refreshMe()).catch(() => {});
+
+      // Award real XP server-side (capped + persisted via award_xp_and_coins)
+      api('/api/game/minigame', { method: 'POST', body: JSON.stringify({ game: type, score }) })
+        .then((r) => {
+          const xp = (r && r.xp) || 0;
+          window.notify(`🏆 انتهت اللعبة! ${score} نقطة و +${xp} XP حقيقي!`, 'success');
+          refreshMe();
+        })
+        .catch(() => {
+          window.notify(`🏆 انتهت اللعبة! ${score} نقطة (تعذّر حفظ الـ XP)`, 'info');
+        });
     }
   }, 1000);
 };
@@ -521,8 +535,33 @@ window.__photoFilter = (filter) => {
   else canvas.style.filter = 'none';
 };
 window.__takePhoto = () => {
-  window.notify('📸 تم التقاط الصورة وحفظها في المعرض!', 'success');
-  State.audio.playBeep(880, 0.25, 0.08);
+  try {
+    const canvas = State.renderer.domElement;
+    // render the current frame fresh so the buffer holds the scene
+    State.renderer.render(State.currentScene.threeScene, State.camera);
+    const w = canvas.width, h = canvas.height;
+    const out = document.createElement('canvas');
+    out.width = w; out.height = h;
+    const ctx = out.getContext('2d');
+    const filter = canvas.style.filter || 'none';
+    if (filter && filter !== 'none') ctx.filter = filter;   // bake the photo filter
+    ctx.drawImage(canvas, 0, 0, w, h);
+    // gold watermark
+    ctx.filter = 'none';
+    ctx.fillStyle = 'rgba(244,201,98,0.92)';
+    ctx.font = 'bold ' + Math.round(h * 0.032) + 'px Cairo, sans-serif';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText('AL SAEB WORLD', 24, h - 24);
+    const a = document.createElement('a');
+    a.href = out.toDataURL('image/png');
+    a.download = 'alsaeb-world-' + Date.now() + '.png';
+    document.body.appendChild(a); a.click(); a.remove();
+    window.notify('📸 تم حفظ الصورة في التنزيلات!', 'success');
+    State.audio.playBeep(880, 0.25, 0.08);
+  } catch (e) {
+    console.error('photo capture failed', e);
+    window.notify('📸 تعذّر حفظ الصورة', 'info');
+  }
 };
 window.__closePhotoMode = () => {
   document.getElementById('photo-mode').style.display = 'none';
@@ -551,7 +590,7 @@ async function boot() {
 
   setStatus('بدء المحرك ثلاثي الأبعاد...');
   const canvas = document.getElementById('game-canvas');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: Quality.antialias, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: Quality.antialias, powerPreference: 'high-performance', preserveDrawingBuffer: true });
   renderer.setPixelRatio(Quality.pixelRatio);
   renderer.setSize(innerWidth, innerHeight);
   if (Quality.shadows) {
@@ -581,6 +620,8 @@ async function boot() {
   State.scenes.city.spawn = cityData.spawn;
   State.scenes.city.playerStart = { x: cityData.spawn.x, y: 0.16, z: cityData.spawn.z, ry: -Math.PI / 2 };
   State.scenes.city.car = cityData.car;
+  State.scenes.city.agents = cityData.agents;          // ambient life (peds + traffic + birds)
+  State.scenes.city.trafficLights = cityData.trafficLights || [];
   State.scenes.city.sun = cityData.sun;
   // setup dummy ambient/hemi for city
   State.scenes.city.ambient = new THREE.AmbientLight(0xffffff, 0.6);
@@ -653,6 +694,7 @@ async function boot() {
   setStatus('تشغيل المؤثرات الصوتية...');
   State.audio.init();
   State.audio.startAmbient();
+  State.audio.startCityAmbience();
 
   // Controllers Setup
   const input = new Input(canvas);
@@ -743,7 +785,29 @@ async function boot() {
       State.timeCycle.update(dt);
       State.weather.update(dt, player.position);
       updateParticles(dt);
-      
+      updateEmote(dt);
+
+      // ── Traffic-light phase (0 red, 1 green, 2 yellow) ──
+      const scn = State.currentScene;
+      let tlPhase = 1;
+      if (scn && scn.trafficLights && scn.trafficLights.length) {
+        State.tlT = (State.tlT || 0) + dt;
+        tlPhase = Math.floor(State.tlT / 4) % 3;
+        for (const tl of scn.trafficLights) tl.set(tlPhase);
+      }
+
+      // ── Ambient city life: move pedestrians, traffic & birds ──
+      if (scn && scn.agents && scn.agents.update) {
+        // cars hold at intersections while the light is red
+        const honks = scn.agents.update(dt, { stopCars: tlPhase === 0 });
+        if (honks && honks.length && State.audio) {
+          for (const h of honks) {
+            const d = Math.hypot(h.x - player.position.x, h.z - player.position.z);
+            if (d < 70) { State.audio.playHonk(Math.max(0.02, 0.09 * (1 - d / 70))); break; }
+          }
+        }
+      }
+
       // Check zone distances
       checkZoneProximity();
 
@@ -819,9 +883,12 @@ function initInputListeners() {
         State.audio.playBeep(500, 0.1, 0.05);
       }
     }
-    // Quick travel keys mappings
+    // Emote shortcuts 1–5
     if (e.code === 'Digit1') playEmote('wave');
     if (e.code === 'Digit2') playEmote('dance');
+    if (e.code === 'Digit3') playEmote('clap');
+    if (e.code === 'Digit4') playEmote('point');
+    if (e.code === 'Digit5') playEmote('sit');
   });
 
   document.addEventListener('keyup', (e) => {
@@ -926,9 +993,48 @@ function initInputListeners() {
   };
 }
 
+// ── Emotes: real procedural body animation on the player ──
+const EMOTE_LABELS = { wave: 'تحية 👋', dance: 'رقص 💃', clap: 'تصفيق 👏', point: 'إشارة 👉', sit: 'جلوس 🧘' };
+const EMOTE_DUR = { wave: 1.6, dance: 2.4, clap: 1.4, point: 1.4, sit: 2.6 };
+
 function playEmote(name) {
-  window.notify(`🎭 قمت بحركة: ${name}`, 'info');
+  if (!State.player || State.mode === 'drive') return;
+  State.emote = { name, t: 0, dur: EMOTE_DUR[name] || 1.4, baseY: State.player.position.y };
+  window.notify('🎭 ' + (EMOTE_LABELS[name] || name), 'info');
   State.audio.playBeep(480, 0.1, 0.05);
+  if (name === 'clap') setTimeout(() => State.audio.playBeep(620, 0.05, 0.04), 120);
+  // use the rigged wave clip too, if the model exposes one
+  if (name === 'wave' && State.player.userData.crossfadeTo) {
+    try { State.player.userData.crossfadeTo('wave'); } catch (e) {}
+  }
+}
+
+function updateEmote(dt) {
+  const e = State.emote;
+  if (!e || !State.player) return;
+  e.t += dt;
+  const p = State.player, k = e.t;
+  p.rotation.z = 0; p.rotation.x = 0;             // reset transient channels
+  if (e.name === 'wave') {
+    p.rotation.z = Math.sin(k * 11) * 0.26;
+    p.position.y = e.baseY + Math.abs(Math.sin(k * 5)) * 0.04;
+  } else if (e.name === 'dance') {
+    p.rotation.z = Math.sin(k * 9) * 0.30;
+    p.position.y = e.baseY + Math.abs(Math.sin(k * 8)) * 0.28;
+  } else if (e.name === 'clap') {
+    p.position.y = e.baseY + Math.abs(Math.sin(k * 13)) * 0.16;
+  } else if (e.name === 'point') {
+    p.rotation.x = -0.42 * Math.min(1, k * 4);
+  } else if (e.name === 'sit') {
+    const dip = Math.min(1, k * 3);
+    p.position.y = e.baseY - 0.35 * dip;
+    p.scale.y = 1 - 0.25 * dip;
+  }
+  if (e.t >= e.dur) {                              // restore baseline
+    p.rotation.z = 0; p.rotation.x = 0;
+    p.position.y = e.baseY; p.scale.y = 1;
+    State.emote = null;
+  }
 }
 
 const setStatus = (t) => { if (elStatus) elStatus.textContent = t; };

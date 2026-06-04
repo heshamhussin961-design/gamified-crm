@@ -1819,6 +1819,90 @@ def update_position():
         return success_response({'ok': True})
 
 
+# ==================== WORLD MINIGAMES & NPC CHAT ====================
+
+@app.route('/api/game/minigame', methods=['POST'])
+@rate_limit('world_minigame', max_per_min=20)
+def world_minigame_reward():
+    """مكافأة XP حقيقية للألعاب المصغّرة في العالم (سلة/دارتس).
+    score = نقاط اللعبة (تُقصّ لمنع الغش)، XP عبر award_xp_and_coins."""
+    data = request.get_json(silent=True) or {}
+    game = str(data.get('game', 'minigame'))[:32]
+    score = int(data.get('score', 0))
+    score = max(0, min(score, 60))                 # cap to stop client tampering
+    xp = min(40, score * 2)                          # 2 XP per point, max 40
+    coins = xp // 4
+    try:
+        mult = get_power_hour_multiplier()
+        xp = int(xp * mult)
+        coins = int(coins * mult)
+        if xp > 0:
+            supabase.rpc('award_xp_and_coins', {
+                'p_employee_id': request.user_id,
+                'p_xp': xp,
+                'p_coins': coins,
+                'p_reason': f'لعبة مصغّرة - {game}',
+                'p_ref_type': 'action',
+            }).execute()
+            supabase.table('actions_log').insert({
+                'employee_id': request.user_id,
+                'action': 'minigame',
+                'xp_earned': xp,
+                'coins_earned': coins,
+                'details': {'game': game, 'score': score},
+            }).execute()
+    except Exception:
+        pass
+    return success_response({'xp': xp, 'coins': coins, 'score': score}, f'+{xp} XP')
+
+
+# Sales-coach personas for the in-world NPC colleagues.
+_NPC_PERSONAS = {
+    'يوسف':  'أنت يوسف، مندوب مبيعات نجم في شركة الصاعب العقارية. أسلوبك حماسي وعملي وبتدّي نصايح بيع سريعة.',
+    'سارة':  'أنتِ سارة، مدرّبة المبيعات في شركة الصاعب. أسلوبك داعم وبتركّزي على تطوير مهارات المندوب الجديد.',
+    'خالد':  'أنت خالد، مسؤول أتمتة المحادثات والواتساب في شركة الصاعب. بتدّي نصايح تقنية عن متابعة الليدز.',
+}
+
+
+@app.route('/api/game/npc-chat', methods=['POST'])
+@rate_limit('npc_chat', max_per_min=20)
+def world_npc_chat():
+    """ردّ ذكاء اصطناعي حقيقي من زميل داخل العالم (بشخصية مبيعات).
+    يسقط تلقائياً لردّ ثابت لو مفيش مفتاح AI."""
+    data = request.get_json(silent=True) or {}
+    npc = str(data.get('npc', 'يوسف'))[:32]
+    message = str(data.get('message', ''))[:500].strip()
+    persona = _NPC_PERSONAS.get(npc, _NPC_PERSONAS['يوسف'])
+
+    if not message:
+        return success_response({'reply': 'قول لي إزاي أقدر أساعدك في المبيعات النهاردة؟'})
+
+    prompt = (
+        f"{persona}\n\n"
+        "إنت بتتكلم مع مندوب مبيعات جوّه لعبة CRM. ردّ بالعامية المصرية، "
+        "بإيجاز (جملة أو جملتين)، ومحفّز وعملي. ماتكتبش مقدمات.\n\n"
+        f"رسالة المندوب: {message}\n\nردّك:"
+    )
+    try:
+        reply = ai_client.generate_text(prompt, max_tokens=160)
+        reply = (reply or '').strip()
+    except Exception:
+        reply = ''
+
+    if not reply:
+        # fallback ثابت متنوّع
+        import random
+        fallback = [
+            'ركّز على متابعة ليدز الواتساب أولاً بأول، السرعة بتقفل صفقات.',
+            'كل مكالمة فرصة — حضّر سؤالك الأول كويس وهتلاقي الباقي بيمشي.',
+            'بلاش تستنى العميل يرجعلك، إنت ابدأ المتابعة وخلي المبادرة في إيدك.',
+            'سجّل كل تفاعل في الـ CRM، البيانات دي هي اللي بتكسبك الصفقة الجاية.',
+        ]
+        reply = random.choice(fallback)
+
+    return success_response({'reply': reply, 'npc': npc})
+
+
 # ==================== PRESENCE ====================
 
 @app.route('/api/presence/status', methods=['POST'])
