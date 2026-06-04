@@ -837,12 +837,24 @@ tailwind.config = {
     <section data-view="job-apps" class="view hidden">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-6">
         <h2 class="text-xl md:text-2xl font-bold text-crm-primary font-heading">💼 طلبات التوظيف (من بوت سارة)</h2>
-        <select id="job-apps-filter" onchange="loadJobApps()" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-xs md:text-sm">
-          <option value="">كل الطلبات</option>
-          <option value="qualified">مؤهلين</option>
-          <option value="rejected">مرفوضين</option>
-          <option value="hired">تم التعيين</option>
-        </select>
+        <div class="flex items-center gap-2 flex-wrap">
+          <!-- Selection Actions -->
+          <div id="job-apps-selection-actions" class="hidden flex items-center gap-2">
+            <button onclick="deleteSelectedJobApps()" class="bg-red-500/10 text-red-400 border border-red-500/20 px-3 py-2 rounded-lg text-xs font-semibold hover:bg-red-500/20 transition-all flex items-center gap-1 cursor-pointer">
+              <span>🗑️</span><span>مسح المحدد (<span id="selected-count">0</span>)</span>
+            </button>
+          </div>
+          <button onclick="toggleSelectAllJobApps()" class="bg-crm-surface border border-slate-700/40 px-3 py-2 rounded-lg text-xs text-slate-300 hover:border-slate-500 transition-all flex items-center gap-1 cursor-pointer">
+            <input type="checkbox" id="job-apps-select-all-cb" class="pointer-events-none accent-amber-500" style="margin-left: 4px;" />
+            <span>تحديد الكل</span>
+          </button>
+          <select id="job-apps-filter" onchange="loadJobApps()" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-xs md:text-sm">
+            <option value="">كل الطلبات</option>
+            <option value="qualified">مؤهلين</option>
+            <option value="rejected">مرفوضين</option>
+            <option value="hired">تم التعيين</option>
+          </select>
+        </div>
       </div>
       <div id="job-apps-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
     </section>
@@ -3797,7 +3809,99 @@ async function openBotChat(convId, phone, botName) {
 }
 
 // ─── Job Applications (HR Bot Sara) ───
+let selectedJobAppIds = new Set();
+
+function updateJobAppSelectionState() {
+  const checkboxes = document.querySelectorAll('.job-app-checkbox');
+  checkboxes.forEach(cb => {
+    const id = cb.getAttribute('data-id');
+    if (cb.checked) {
+      selectedJobAppIds.add(id);
+    } else {
+      selectedJobAppIds.delete(id);
+    }
+  });
+  updateJobAppSelectionUI();
+}
+
+function updateJobAppSelectionUI() {
+  const count = selectedJobAppIds.size;
+  const actionsDiv = document.getElementById('job-apps-selection-actions');
+  const countSpan = document.getElementById('selected-count');
+  const selectAllCb = document.getElementById('job-apps-select-all-cb');
+
+  if (count > 0) {
+    actionsDiv.classList.remove('hidden');
+    countSpan.textContent = count;
+  } else {
+    actionsDiv.classList.add('hidden');
+  }
+
+  const checkboxes = document.querySelectorAll('.job-app-checkbox');
+  if (checkboxes.length > 0) {
+    const allChecked = Array.from(checkboxes).every(cb => cb.checked);
+    const noneChecked = Array.from(checkboxes).every(cb => !cb.checked);
+    selectAllCb.checked = allChecked;
+    selectAllCb.indeterminate = !allChecked && !noneChecked;
+  } else {
+    selectAllCb.checked = false;
+    selectAllCb.indeterminate = false;
+  }
+}
+
+function toggleSelectAllJobApps() {
+  const selectAllCb = document.getElementById('job-apps-select-all-cb');
+  const targetState = !selectAllCb.checked;
+  selectAllCb.checked = targetState;
+
+  const checkboxes = document.querySelectorAll('.job-app-checkbox');
+  checkboxes.forEach(cb => {
+    cb.checked = targetState;
+    const id = cb.getAttribute('data-id');
+    if (targetState) {
+      selectedJobAppIds.add(id);
+    } else {
+      selectedJobAppIds.delete(id);
+    }
+  });
+  updateJobAppSelectionUI();
+}
+
+async function deleteJobApp(appId) {
+  if (!confirm('هل أنت متأكد من رغبتك في حذف طلب التوظيف هذا؟')) return;
+  try {
+    await api(`/api/admin/job-applications/${appId}`, { method: 'DELETE' });
+    toast('✅ تم الحذف بنجاح');
+    selectedJobAppIds.delete(appId);
+    loadJobApps();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+async function deleteSelectedJobApps() {
+  const count = selectedJobAppIds.size;
+  if (count === 0) return;
+  if (!confirm(`هل أنت متأكد من رغبتك في حذف ${count} من طلبات التوظيف المحددة؟`)) return;
+  try {
+    const ids = Array.from(selectedJobAppIds);
+    await api('/api/admin/job-applications/delete-multiple', {
+      method: 'POST',
+      body: { ids }
+    });
+    toast(`✅ تم حذف ${count} من طلبات التوظيف`);
+    selectedJobAppIds.clear();
+    loadJobApps();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
 async function loadJobApps() {
+  // Clear selection on reload
+  selectedJobAppIds.clear();
+  updateJobAppSelectionUI();
+
   const list = document.getElementById('job-apps-list');
   list.innerHTML = '<div class="text-center text-slate-500 py-8 col-span-full">⏳ جاري التحميل...</div>';
   try {
@@ -3825,9 +3929,12 @@ async function loadJobApps() {
       const date = a.created_at ? new Date(a.created_at).toLocaleDateString('ar-EG') : '';
       return `<div class="card rounded-xl p-4">
         <div class="flex items-start justify-between mb-2">
-          <div class="flex-1 min-w-0">
-            <div class="font-bold text-slate-100">${esc(a.applicant_name || 'متقدم')}</div>
-            <div class="text-[10px] text-slate-500" dir="ltr">${esc(a.whatsapp_number || '')}</div>
+          <div class="flex items-start gap-2 flex-1 min-w-0">
+            <input type="checkbox" data-id="${a.id}" class="job-app-checkbox mt-1 accent-amber-500 cursor-pointer" onchange="updateJobAppSelectionState()" />
+            <div class="min-w-0">
+              <div class="font-bold text-slate-100">${esc(a.applicant_name || 'متقدم')}</div>
+              <div class="text-[10px] text-slate-500" dir="ltr">${esc(a.whatsapp_number || '')}</div>
+            </div>
           </div>
           <span class="text-[10px] px-2 py-0.5 rounded-full border ${stCls}">${stLabel}</span>
         </div>
@@ -3846,6 +3953,9 @@ async function loadJobApps() {
             <option value="hired">🎯 تعيين</option>
             <option value="archived">📦 أرشفة</option>
           </select>
+          <button onclick="deleteJobApp('${a.id}')" class="bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500/20 px-2 py-1.5 rounded-lg text-xs transition-all flex items-center justify-center cursor-pointer" title="حذف">
+            <span>🗑️</span>
+          </button>
         </div>
         <div class="text-[10px] text-slate-600 mt-2">${date}</div>
       </div>`;

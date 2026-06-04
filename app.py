@@ -668,7 +668,7 @@ def audit_log(action_name, target_type=None):
             try:
                 target_id = kwargs.get('project_id') or kwargs.get('team_id') \
                     or kwargs.get('comp_id') or kwargs.get('lead_id') \
-                    or kwargs.get('user_id')
+                    or kwargs.get('user_id') or kwargs.get('app_id')
                 supabase.table('admin_audit_log').insert({
                     'admin_id':    getattr(request, 'user_id', None),
                     'action':      action_name,
@@ -2260,6 +2260,35 @@ def admin_change_job_status(app_id):
             'updated_at': datetime.utcnow().isoformat(),
         }).eq('id', app_id).execute()
         return success_response(None, 'تم التحديث')
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+@app.route('/api/admin/job-applications/<app_id>', methods=['DELETE'])
+@check_role(['admin', 'manager'])
+@audit_log('job_app_delete', 'job_application')
+def admin_delete_job_application(app_id):
+    """حذف طلب توظيف فردي."""
+    try:
+        supabase.table('job_applications').delete().eq('id', app_id).execute()
+        return success_response(None, 'تم حذف طلب التوظيف بنجاح')
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+@app.route('/api/admin/job-applications/delete-multiple', methods=['POST'])
+@check_role(['admin', 'manager'])
+@audit_log('job_apps_bulk_delete', 'job_application')
+def admin_delete_multiple_job_applications():
+    """حذف عدة طلبات توظيف."""
+    try:
+        body = request.get_json() or {}
+        app_ids = body.get('ids', [])
+        if not app_ids:
+            return error_response('يجب تحديد معرفات للحذف', 400)
+        
+        supabase.table('job_applications').delete().in_('id', app_ids).execute()
+        return success_response(None, f'تم حذف {len(app_ids)} من طلبات التوظيف بنجاح')
     except Exception as e:
         return error_response(str(e), 500)
 
