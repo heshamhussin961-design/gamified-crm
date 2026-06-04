@@ -778,12 +778,102 @@ function lmSteppedTower(H = 28) {
   return { group: g, height: H, foot: 4.5 };
 }
 
+// ديرة — بيت تراثي ببراجيل (wind towers) من دبي القديمة.
+function lmWindTower(H = 9) {
+  const g = new THREE.Group();
+  const sand = new THREE.MeshStandardMaterial({ color: 0xd9c3a0, roughness: 0.9 });
+  const capMat = new THREE.MeshStandardMaterial({ color: 0xb89b72, roughness: 0.9 });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(6, H * 0.7, 6), sand);
+  base.position.y = H * 0.35; g.add(base);
+  const towerH = H * 0.5;
+  for (const [x, z] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) {
+    const t = new THREE.Mesh(new THREE.BoxGeometry(1.4, towerH, 1.4), sand);
+    t.position.set(x, H * 0.7 + towerH / 2, z); g.add(t);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.22, 1.7), capMat);
+    cap.position.set(x, H * 0.7 + towerH, z); g.add(cap);
+  }
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.2, H * 0.4, 0.2),
+    new THREE.MeshStandardMaterial({ color: 0x5b4636 }));
+  door.position.set(0, H * 0.2, 3.05); g.add(door);
+  return { group: g, height: H * 1.2 + 1, foot: 3.2 };
+}
+
+// بر دبي — مسجد بقبة ومئذنة.
+function lmMosque(H = 9) {
+  const g = new THREE.Group();
+  const wall = new THREE.MeshStandardMaterial({ color: 0xf3ead7, roughness: 0.85 });
+  const hall = new THREE.Mesh(new THREE.BoxGeometry(6, H * 0.6, 6), wall);
+  hall.position.y = H * 0.3; g.add(hall);
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(2.4, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: 0xc8a24a, metalness: 0.5, roughness: 0.3 }));
+  dome.position.y = H * 0.6; g.add(dome);
+  const finial = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 8), MAT.gold());
+  finial.position.y = H * 0.6 + 2.7; g.add(finial);
+  const minH = H * 1.4;
+  const min = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.62, minH, 12), wall);
+  min.position.set(4, minH / 2, -4); g.add(min);
+  const minTop = new THREE.Mesh(new THREE.ConeGeometry(0.72, 1.4, 12), MAT.gold());
+  minTop.position.set(4, minH + 0.7, -4); g.add(minTop);
+  return { group: g, height: minH + 1.4, foot: 3.4 };
+}
+
+// الكرامة — عمارة سكنية ملوّنة بشرفات.
+function lmKaramaBlock(H = 14) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(7, H, 6),
+    new THREE.MeshStandardMaterial({ color: 0xe8d6b3, roughness: 0.85 }));
+  body.position.y = H / 2; g.add(body);
+  const stripe = [0x3b82f6, 0xef4444, 0x22c55e, 0xf59e0b];
+  const floors = 4;
+  for (let i = 0; i < floors; i++) {
+    const y = (i + 0.6) * (H / floors);
+    const balcony = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.4, 0.3),
+      new THREE.MeshStandardMaterial({ color: stripe[i % 4] }));
+    balcony.position.set(0, y, 3.05); g.add(balcony);
+  }
+  return { group: g, height: H, foot: 3.6 };
+}
+
+// القوز — مستودع فني بسقف منشاري وجدارية.
+function lmWarehouse(H = 14) {
+  const g = new THREE.Group();
+  const wall = new THREE.MeshStandardMaterial({ color: 0xb9c2cc, roughness: 0.8, metalness: 0.2 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(8, H * 0.6, 7), wall);
+  body.position.y = H * 0.3; g.add(body);
+  for (let i = -2; i <= 2; i++) {
+    const tooth = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.6, 7), wall);
+    tooth.position.set(i * 1.6, H * 0.6 + 0.7, 0); tooth.rotation.z = 0.5; g.add(tooth);
+  }
+  const mural = new THREE.Mesh(new THREE.BoxGeometry(8.1, 2, 0.1),
+    new THREE.MeshBasicMaterial({ color: 0xec4899 }));
+  mural.position.set(0, H * 0.3, 3.55); g.add(mural);
+  return { group: g, height: H, foot: 4.2 };
+}
+
+// الخليج التجاري — برج زجاجي ملتوي (twist tower).
+function lmTwistTower(H = 26) {
+  const g = new THREE.Group();
+  const glass = MAT.glass();
+  const floors = 22, fh = H / floors;
+  for (let i = 0; i < floors; i++) {
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(5, fh * 1.02, 5), glass);
+    slab.position.y = fh * i + fh / 2; slab.rotation.y = i * 0.09; g.add(slab);
+  }
+  return { group: g, height: H, foot: 3.8 };
+}
+
 const ICONIC = {
-  burj_khalifa: lmBurjKhalifa,
-  jbr: lmBurjAlArab,
-  palm_jumeirah: lmPalm,
+  deira: lmWindTower,
+  bur_dubai: lmMosque,
+  karama: lmKaramaBlock,
+  al_quoz: lmWarehouse,
+  business_bay: lmTwistTower,
   dubai_marina: lmMarinaTowers,
   downtown_dubai: lmSteppedTower,
+  jbr: lmBurjAlArab,
+  palm_jumeirah: lmPalm,
+  burj_khalifa: lmBurjKhalifa,
 };
 
 // Map a feature's `open` directive to a click handler using the global

@@ -54,7 +54,7 @@ export class MultiplayerManager {
       });
   }
 
-  broadcast(player, currentSceneName, mode, isMoving) {
+  broadcast(player, currentSceneName, mode, isMoving, vcolor) {
     if (!this.channel || !player || !this.me) return;
     const now = performance.now();
     if (now - this.lastBroadcast < 100) return; // 10Hz limit
@@ -73,6 +73,7 @@ export class MultiplayerManager {
         ry: player.rotation.y,
         mode: mode, // walk/drive
         moving: isMoving,
+        vcolor: vcolor != null ? vcolor : null, // paint of the player's car
       }
     });
   }
@@ -88,6 +89,18 @@ export class MultiplayerManager {
     entry.targetRotY = p.ry;
     entry.scene = p.scene;
     entry.lastUpdate = performance.now();
+
+    // Show the player as a car when driving, as an avatar when walking.
+    if (entry.carMesh) {
+      const driving = p.mode === 'drive';
+      entry.carMesh.visible = driving;
+      if (entry.body) entry.body.visible = !driving;
+      if (entry.head) entry.head.visible = !driving;
+      if (driving && p.vcolor != null && entry.carBody) {
+        const hex = typeof p.vcolor === 'string' ? parseInt(p.vcolor) : p.vcolor;
+        if (!Number.isNaN(hex)) entry.carBody.material.color.setHex(hex);
+      }
+    }
 
     // Check if player is in our current scene
     const currentScene = this.sceneManager.currentScene;
@@ -194,7 +207,20 @@ export class MultiplayerManager {
     sprite.position.y = 2.3;
     group.add(sprite);
 
-    return { group, body, sprite };
+    // Hidden car body shown only while this player is driving.
+    const carMesh = new THREE.Group();
+    const carBody = new THREE.Mesh(
+      new THREE.BoxGeometry(2, 0.9, 4.2),
+      new THREE.MeshStandardMaterial({ color, metalness: 0.6, roughness: 0.3 }));
+    carBody.position.y = 0.6; carMesh.add(carBody);
+    const carCab = new THREE.Mesh(
+      new THREE.BoxGeometry(1.6, 0.7, 2.0),
+      new THREE.MeshStandardMaterial({ color: 0x222831, metalness: 0.4 }));
+    carCab.position.set(0, 1.3, -0.3); carMesh.add(carCab);
+    carMesh.visible = false;
+    group.add(carMesh);
+
+    return { group, body, head, sprite, carMesh, carBody };
   }
 
   colorFromId(id) {

@@ -44,6 +44,9 @@ const State = {
   particles: [],
   emote: null,
   customColor: parseInt(localStorage.getItem('alsaeb_color_3d') || '0x60a5fa'),
+  // Selected vehicle (garage): model path + paint colour, shared to multiplayer.
+  currentVehicleModel: 'vehicles/car1.glb',
+  currentVehicleColor: 0xe63946,
 };
 
 const elStatus = document.getElementById('boot-status');
@@ -374,6 +377,7 @@ window.closeModal = (id) => {
   document.getElementById(id).classList.remove('show');
   State.paused = false;
   if (id === 'crm-modal') document.getElementById('crm-iframe').src = 'about:blank';
+  if (id === 'garage-modal' && typeof GaragePreview !== 'undefined') GaragePreview.hide();
   if (id === 'break-modal' && window.__breakInterval) {
     clearInterval(window.__breakInterval);
     window.__breakInterval = null;
@@ -463,8 +467,9 @@ async function rebuildCityCar(model, colorHex) {
   }
   if (colorHex != null) {
     const hex = typeof colorHex === 'string' ? parseInt(colorHex) : colorHex;
-    if (!Number.isNaN(hex)) tintVehicle(car, hex);
+    if (!Number.isNaN(hex)) { tintVehicle(car, hex); State.currentVehicleColor = hex; }
   }
+  if (model) State.currentVehicleModel = model;
   if (pos) car.position.copy(pos);
   car.position.y = 0.16;
   car.rotation.y = rotY;
@@ -478,14 +483,96 @@ async function applySelectedVehicle() {
   try {
     const r = await api('/api/garage');
     const sel = (r.vehicles || []).find(v => v.selected) || (r.vehicles || []).find(v => v.owned);
-    if (sel && sel.model) await rebuildCityCar(sel.model, sel.color);
+    if (sel && sel.model) {
+      const override = localStorage.getItem('alsaeb_vehicle_color');
+      const color = override != null ? parseInt(override) : sel.color;
+      await rebuildCityCar(sel.model, color);
+    }
   } catch (e) { /* keep the default car */ }
 }
+
+// Small self-contained 3D preview that spins the focused car inside the modal.
+const GaragePreview = {
+  renderer: null, scene: null, camera: null, car: null, raf: 0,
+  ensure() {
+    const canvas = document.getElementById('garage-preview-canvas');
+    if (!canvas) return false;
+    // The modal re-renders (after buy/select), replacing the canvas node — drop
+    // the stale renderer so we always draw into the live canvas.
+    if (this.renderer && this.canvas !== canvas) {
+      try { this.renderer.dispose(); } catch (e) { /* ignore */ }
+      this.renderer = null; this.scene = null; this.car = null;
+    }
+    if (!this.renderer) {
+      this.canvas = canvas;
+      this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.scene = new THREE.Scene();
+      this.camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 100);
+      this.camera.position.set(5.5, 3.2, 6.5);
+      this.camera.lookAt(0, 0.6, 0);
+      this.scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+      const d = new THREE.DirectionalLight(0xffffff, 1.15); d.position.set(4, 8, 5);
+      this.scene.add(d);
+    }
+    return true;
+  },
+  resize() {
+    if (!this.renderer) return;
+    const c = this.renderer.domElement;
+    const w = c.clientWidth || 320, h = c.clientHeight || 180;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+  },
+  async setCar(model, colorHex) {
+    if (!this.ensure()) return;
+    if (this.car) { this.scene.remove(this.car); this.car = null; }
+    let car = null;
+    if (model) { const g = await loadGLB(model).catch(() => null); if (g) { car = g.scene.clone(true); car.scale.setScalar(2.2); } }
+    if (!car) {
+      car = new THREE.Group();
+      const b = new THREE.Mesh(new THREE.BoxGeometry(2, 0.9, 4.2), new THREE.MeshStandardMaterial({ color: 0xef4444 }));
+      b.position.y = 0.6; car.add(b);
+    }
+    const hex = typeof colorHex === 'string' ? parseInt(colorHex) : colorHex;
+    if (hex != null && !Number.isNaN(hex)) tintVehicle(car, hex);
+    this.scene.add(car); this.car = car;
+  },
+  async show(model, colorHex) {
+    if (!this.ensure()) return;
+    this.resize();
+    await this.setCar(model, colorHex);
+    if (!this.raf) this.loop();
+  },
+  loop() {
+    this.raf = requestAnimationFrame(() => this.loop());
+    if (this.car) this.car.rotation.y += 0.012;
+    if (this.renderer && this.scene && this.camera) this.renderer.render(this.scene, this.camera);
+  },
+  hide() { if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; } },
+};
+
+const VEHICLE_PALETTE = [0xe63946, 0x457b9d, 0x2a9d8f, 0xf4a261, 0xe9c46a, 0x222831, 0xf1faee, 0x9b5de5, 0xd4a847];
+
+window.__previewVehicle = (model) => {
+  GaragePreview.setCar(model || State.currentVehicleModel, State.currentVehicleColor);
+};
+
+window.__setVehicleColor = async (hex) => {
+  localStorage.setItem('alsaeb_vehicle_color', String(hex));
+  State.currentVehicleColor = hex;
+  await rebuildCityCar(State.currentVehicleModel, hex);
+  GaragePreview.setCar(State.currentVehicleModel, hex);
+  window.notify('🎨 تم تغيير لون العربية', 'success');
+};
 
 function renderGarage(r) {
   const content = document.getElementById('garage-content');
   if (!content) return;
   const coins = r.my_coins || 0;
+  const swatches = VEHICLE_PALETTE.map(c =>
+    `<button class="garage-color" style="background:#${c.toString(16).padStart(6, '0')}" onclick="window.__setVehicleColor(${c})"></button>`
+  ).join('');
   const cards = (r.vehicles || []).map(v => {
     const swatch = v.color ? '#' + String(v.color).replace(/^0x/, '') : '#94a3b8';
     let btn;
@@ -500,15 +587,21 @@ function renderGarage(r) {
       btn = `<button disabled style="background:rgba(100,116,139,.15);color:#64748b;border:1px solid rgba(100,116,139,.3)">${reason}</button>`;
     }
     return `<div class="garage-card">
-      <div class="garage-icon">${v.icon || '🚗'}</div>
+      <div class="garage-icon" title="معاينة" onclick="window.__previewVehicle('${v.model || ''}')">${v.icon || '🚗'}</div>
       <div class="garage-swatch" style="background:${swatch}"></div>
       <div class="garage-name">${v.name || ''}</div>
       <div class="garage-desc">${v.description || ''}</div>
       ${btn}
     </div>`;
   }).join('');
-  content.innerHTML = `<div class="garage-coins">رصيدك: 🪙 <b>${coins.toLocaleString()}</b></div>
+  const sel = (r.vehicles || []).find(v => v.selected) || (r.vehicles || []).find(v => v.owned);
+  content.innerHTML = `
+    <canvas id="garage-preview-canvas" class="garage-preview"></canvas>
+    <div class="garage-colors-label">🎨 لون العربية</div>
+    <div class="garage-colors">${swatches}</div>
+    <div class="garage-coins">رصيدك: 🪙 <b>${coins.toLocaleString()}</b></div>
     <div class="garage-grid">${cards}</div>`;
+  GaragePreview.show((sel && sel.model) || State.currentVehicleModel, State.currentVehicleColor);
 }
 
 window.openGarage = async () => {
@@ -958,21 +1051,43 @@ async function boot() {
           State.carController = new CarController(State.car, State.currentScene.colliders);
         }
         State.carController.update(dt, input);
-        
+
+        // ── Collide with ambient traffic: bounce off moving cars ──
+        const traffic = State.currentScene.agents && State.currentScene.agents.cars;
+        if (traffic && traffic.length) {
+          for (const tc of traffic) {
+            if (!tc.obj) continue;
+            const dx = tc.obj.position.x - State.car.position.x;
+            const dz = tc.obj.position.z - State.car.position.z;
+            if (dx * dx + dz * dz < 9) { // ~3m
+              State.carController.speed *= -0.35;
+              State.car.position.x -= dx * 0.06;
+              State.car.position.z -= dz * 0.06;
+              State.audio.playHonk(0.06);
+              break;
+            }
+          }
+        }
+
         // Update car engine audio pitch based on velocity
         const speedRatio = Math.abs(State.carController.speed) / State.carController.maxSpeed;
         State.audio.updateEnginePitch(speedRatio);
-        
+
         // Update speedometer HUD
         const kmh = Math.abs(State.carController.speed) * 3.6 * 4; // exaggerated
         document.getElementById('speed-val').textContent = Math.round(kmh);
-        
-        // Update car camera
-        const back = new THREE.Vector3(-Math.sin(State.car.rotation.y) * 8.5, 4.2, -Math.cos(State.car.rotation.y) * 8.5);
+
+        // Update car camera — swings to the front of the car when reversing
+        // so the player sees where they're backing into.
+        const reversing = State.carController.speed < -0.5;
+        const dirMul = reversing ? -1 : 1;
+        const back = new THREE.Vector3(
+          -Math.sin(State.car.rotation.y) * 8.5 * dirMul, 4.2,
+          -Math.cos(State.car.rotation.y) * 8.5 * dirMul);
         const camTarget = State.car.position.clone().add(back);
-        camera.position.lerp(camTarget, 0.12);
+        camera.position.lerp(camTarget, reversing ? 0.08 : 0.12);
         camera.lookAt(State.car.position.x, State.car.position.y + 1.2, State.car.position.z);
-        
+
         isMoving = Math.abs(State.carController.speed) > 0.1;
         updateGPS();
       }
@@ -1014,7 +1129,7 @@ async function boot() {
 
       // Multiplayer updates
       if (State.multiplayer) {
-        State.multiplayer.broadcast(player, State.currentSceneName, State.mode, isMoving);
+        State.multiplayer.broadcast(player, State.currentSceneName, State.mode, isMoving, State.currentVehicleColor);
         State.multiplayer.update(dt);
       }
     }
@@ -1035,7 +1150,7 @@ function initInputListeners() {
   document.addEventListener('keydown', (e) => {
     if (State.paused) {
       if (e.code === 'Escape') {
-        ['crm-modal', 'lb-modal', 'break-modal'].forEach(id => {
+        ['crm-modal', 'lb-modal', 'break-modal', 'garage-modal'].forEach(id => {
           if (document.getElementById(id).classList.contains('show')) closeModal(id);
         });
       }
