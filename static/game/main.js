@@ -780,18 +780,44 @@ function initInputListeners() {
       if (State.mode === 'drive') exitCar();
       else if (State.activeZone) State.activeZone.action();
     }
-    if (e.code === 'KeyH' && State.mode === 'walk' && State.multiplayer) {
-      State.multiplayer.tryHighFive();
+    if (e.code === 'KeyH') {
+      if (State.mode === 'walk') {
+        if (State.multiplayer && State.multiplayer.connected) {
+          State.multiplayer.tryHighFive();
+        } else {
+          window.notify('🤝 قمت بتحية نفسك! (غير متصل بالشبكة)', 'info');
+          State.audio.playBeep(480, 0.1, 0.05);
+        }
+      }
+    }
+    if (e.code === 'KeyT') {
+      if (State.currentSceneName === 'office') {
+        window.__openNpcChatWith('يوسف', 'sales_agent');
+      } else {
+        window.notify('🚪 يجب أن تكون في المكتب لتتحدث مع الزملاء', 'info');
+      }
     }
     if (e.code === 'KeyM') {
-      document.getElementById('quick-travel').style.display = 'flex';
+      const el = document.getElementById('quick-travel');
+      if (el) {
+        el.style.display = 'flex';
+        State.audio.playBeep(350, 0.1, 0.05);
+      }
     }
     if (e.code === 'KeyC') {
-      document.getElementById('custom-panel').style.display = 'block';
+      const el = document.getElementById('custom-panel');
+      if (el) {
+        el.style.display = 'block';
+        State.audio.playBeep(400, 0.1, 0.05);
+      }
     }
     if (e.code === 'KeyP') {
-      document.getElementById('photo-mode').style.display = 'block';
-      State.paused = true;
+      const el = document.getElementById('photo-mode');
+      if (el) {
+        el.style.display = 'block';
+        State.paused = true;
+        State.audio.playBeep(500, 0.1, 0.05);
+      }
     }
     // Quick travel keys mappings
     if (e.code === 'Digit1') playEmote('wave');

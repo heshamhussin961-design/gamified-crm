@@ -204,7 +204,6 @@ def csrf_check():
         return jsonify({'status': 'error', 'message': 'CSRF check failed'}), 403
 
 
-# ==================== Security Headers ====================
 @app.after_request
 def add_security_headers(response):
     response.headers['X-Content-Type-Options'] = 'nosniff'
@@ -213,6 +212,13 @@ def add_security_headers(response):
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
     if request.is_secure:
         response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
+
+    # Disable cache for static files to force browsers to get the latest JS code
+    if request.path.startswith('/static/'):
+        response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+        response.headers['Pragma'] = 'no-cache'
+        response.headers['Expires'] = '0'
+
     # API version negotiation hint — flagged so clients can migrate to /api/v1/.
     path = request.environ.get('PATH_INFO', '')
     if path.startswith('/api/'):
