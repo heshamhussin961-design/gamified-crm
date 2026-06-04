@@ -598,6 +598,12 @@ tailwind.config = {
               <span>📊</span><span>Kanban</span>
             </button>
           </div>
+          <!-- Leads Bulk Actions -->
+          <div id="leads-selection-actions" class="hidden flex items-center gap-2">
+            <button onclick="deleteSelectedLeads()" class="btn btn-danger-ghost btn-sm" style="padding: 6px 12px; border-color: rgba(239, 68, 68, 0.3);">
+              <span>🗑️</span><span>مسح المحدد (<span id="leads-selected-count">0</span>)</span>
+            </button>
+          </div>
           <!-- Filters -->
           <select id="leads-status" class="select" style="max-width: 180px;">
             <option value="">كل الحالات</option>
@@ -618,6 +624,7 @@ tailwind.config = {
         <table class="table-v2" style="min-width: 700px;">
           <thead>
             <tr>
+              <th style="width: 40px;"><input type="checkbox" id="leads-select-all-cb" class="accent-amber-500 cursor-pointer" onclick="toggleSelectAllLeads()" /></th>
               <th>الاسم</th>
               <th>الموبايل</th>
               <th>الحملة</th>
@@ -807,12 +814,24 @@ tailwind.config = {
     <section data-view="bot-chats" class="view hidden">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-6">
         <h2 class="text-xl md:text-2xl font-bold text-crm-primary font-heading">🤖 محادثات البوتات الذكية</h2>
-        <select id="bot-chats-filter" onchange="loadBotChats()" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-xs md:text-sm">
-          <option value="">كل المحادثات</option>
-          <option value="active">نشطة الآن</option>
-          <option value="handed_off">حُولت لموظف</option>
-          <option value="rejected">مرفوضة</option>
-        </select>
+        <div class="flex items-center gap-2 flex-wrap">
+          <!-- Bot Chats Bulk Actions -->
+          <div id="bot-chats-selection-actions" class="hidden flex items-center gap-2">
+            <button onclick="deleteSelectedBotChats()" class="bg-red-500/10 text-red-400 border border-red-500/20 px-3 py-2 rounded-lg text-xs font-semibold hover:bg-red-500/20 transition-all flex items-center gap-1 cursor-pointer">
+              <span>🗑️</span><span>مسح المحدد (<span id="bot-chats-selected-count">0</span>)</span>
+            </button>
+          </div>
+          <button onclick="toggleSelectAllBotChats()" class="bg-crm-surface border border-slate-700/40 px-3 py-2 rounded-lg text-xs text-slate-300 hover:border-slate-500 transition-all flex items-center gap-1 cursor-pointer">
+            <input type="checkbox" id="bot-chats-select-all-cb" class="pointer-events-none accent-amber-500" style="margin-left: 4px;" />
+            <span>تحديد الكل</span>
+          </button>
+          <select id="bot-chats-filter" onchange="loadBotChats()" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-xs md:text-sm">
+            <option value="">كل المحادثات</option>
+            <option value="active">نشطة الآن</option>
+            <option value="handed_off">حُولت لموظف</option>
+            <option value="rejected">مرفوضة</option>
+          </select>
+        </div>
       </div>
 
       <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
@@ -921,12 +940,24 @@ tailwind.config = {
 
     <!-- Projects -->
     <section data-view="projects" class="view hidden">
-      <div class="flex items-center justify-between mb-6">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-6">
         <h2 class="text-2xl font-bold text-crm-primary font-heading">الحملات</h2>
-        <button onclick="showProjectModal()"
-                class="bg-crm-primary/10 border border-crm-primary/30 text-crm-primary hover:bg-crm-primary/20 hover:shadow-glow px-4 py-2 rounded-lg text-sm font-semibold transition-all font-heading">
-          + حملة جديدة
-        </button>
+        <div class="flex items-center gap-2 flex-wrap">
+          <!-- Projects Bulk Actions -->
+          <div id="projects-selection-actions" class="hidden flex items-center gap-2">
+            <button onclick="deleteSelectedProjects()" class="bg-red-500/10 text-red-400 border border-red-500/20 px-3 py-2 rounded-lg text-xs font-semibold hover:bg-red-500/20 transition-all flex items-center gap-1 cursor-pointer">
+              <span>🗑️</span><span>مسح المحدد (<span id="projects-selected-count">0</span>)</span>
+            </button>
+          </div>
+          <button onclick="toggleSelectAllProjects()" class="bg-crm-surface border border-slate-700/40 px-3 py-2 rounded-lg text-xs text-slate-300 hover:border-slate-500 transition-all flex items-center gap-1 cursor-pointer">
+            <input type="checkbox" id="projects-select-all-cb" class="pointer-events-none accent-amber-500" style="margin-left: 4px;" />
+            <span>تحديد الكل</span>
+          </button>
+          <button onclick="showProjectModal()"
+                  class="bg-crm-primary/10 border border-crm-primary/30 text-crm-primary hover:bg-crm-primary/20 hover:shadow-glow px-4 py-2 rounded-lg text-sm font-semibold transition-all font-heading cursor-pointer">
+            + حملة جديدة
+          </button>
+        </div>
       </div>
       <div id="projects-list" class="grid md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
     </section>
@@ -1128,7 +1159,13 @@ tailwind.config = {
       </div>
 
       <!-- Filters -->
-      <div class="flex flex-wrap gap-3 mb-4">
+      <div class="flex flex-wrap items-center gap-3 mb-4">
+        <!-- Ads Bulk Actions -->
+        <div id="ads-selection-actions" class="hidden flex items-center gap-2">
+          <button onclick="deleteSelectedAds()" class="bg-red-500/10 text-red-400 border border-red-500/20 px-3 py-2 rounded-lg text-xs font-semibold hover:bg-red-500/20 transition-all flex items-center gap-1 cursor-pointer">
+            <span>🗑️</span><span>مسح المحدد (<span id="ads-selected-count">0</span>)</span>
+          </button>
+        </div>
         <select id="ads-filter-platform" onchange="adsPage=1;loadAdCampaigns()" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
           <option value="">كل المنصات</option>
           <option value="facebook">Facebook</option>
@@ -1158,6 +1195,7 @@ tailwind.config = {
         <table class="w-full text-sm min-w-[700px]">
           <thead class="bg-crm-surface/80 text-slate-500">
             <tr>
+              <th class="p-3 text-right" style="width: 40px;"><input type="checkbox" id="ads-select-all-cb" class="accent-amber-500 cursor-pointer" onclick="toggleSelectAllAds()" /></th>
               <th class="p-3 text-right">الإعلان</th>
               <th class="p-3 text-right">المنصة</th>
               <th class="p-3 text-right">الحملة</th>
@@ -1970,13 +2008,14 @@ tailwind.config = {
 <!-- PROJECT MODAL -->
 <div id="project-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
   <div class="card rounded-xl p-6 w-full max-w-md border-slate-700/40">
-    <h3 class="font-bold mb-4 text-crm-primary font-heading">حملة جديدة</h3>
+    <h3 id="project-modal-title" class="font-bold mb-4 text-crm-primary font-heading">حملة جديدة</h3>
     <form id="project-form" class="space-y-3">
+      <input type="hidden" id="p-id" value="" />
       <input id="p-name" placeholder="اسم الحملة" required class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 placeholder-sky-600" />
       <input id="p-slug" placeholder="slug (a-z0-9_-)" required class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 placeholder-sky-600" />
       <div class="flex gap-2">
         <button type="button" onclick="hideProjectModal()" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-sky-300 hover:border-crm-primary/30 transition-all">إلغاء</button>
-        <button type="submit" class="flex-1 bg-crm-primary hover:bg-blue-600 text-white font-bold rounded-lg py-2 shadow-soft">حفظ</button>
+        <button type="submit" id="project-submit-btn" class="flex-1 bg-crm-primary hover:bg-blue-600 text-white font-bold rounded-lg py-2 shadow-soft">حفظ</button>
       </div>
     </form>
   </div>
@@ -2459,10 +2498,11 @@ tailwind.config = {
 <div id="add-lead-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
   <div class="card rounded-xl p-6 w-full max-w-2xl border-slate-700/40 max-h-[90vh] overflow-y-auto">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-crm-primary font-heading text-lg">➕ إضافة ليد جديد يدوياً</h3>
+      <h3 id="add-lead-title" class="font-bold text-crm-primary font-heading text-lg">➕ إضافة ليد جديد يدوياً</h3>
       <button type="button" onclick="document.getElementById('add-lead-modal').classList.add('hidden')" class="text-slate-500 hover:text-red-400 text-xl">✕</button>
     </div>
     <form id="add-lead-form" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <input type="hidden" id="al-id" value="" />
       <div>
         <label class="block text-xs mb-1 text-slate-400">الاسم الكامل *</label>
         <input id="al-name" required class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" placeholder="الاسم الكامل"/>
@@ -2529,7 +2569,7 @@ tailwind.config = {
       </div>
       <div class="md:col-span-2 flex gap-2 mt-2">
         <button type="button" onclick="document.getElementById('add-lead-modal').classList.add('hidden')" class="flex-1 bg-crm-surface border border-slate-700/40 hover:bg-slate-700/20 text-slate-300 font-bold rounded-lg py-2.5">إلغاء</button>
-        <button type="submit" class="flex-1 bg-gradient-to-r from-amber-500 to-yellow-500 text-black hover:from-amber-400 font-bold rounded-lg py-2.5 shadow-gold">✅ إنشاء الليد</button>
+        <button type="submit" id="add-lead-submit-btn" class="flex-1 bg-gradient-to-r from-amber-500 to-yellow-500 text-black hover:from-amber-400 font-bold rounded-lg py-2.5 shadow-gold">✅ إنشاء الليد</button>
       </div>
     </form>
   </div>
@@ -3269,10 +3309,102 @@ function scoreColorFor(score) {
   return 'var(--color-danger)';
 }
 
+let selectedLeadIds = new Set();
+
+function updateLeadSelectionState() {
+  const checkboxes = document.querySelectorAll('.lead-checkbox');
+  checkboxes.forEach(cb => {
+    const id = cb.getAttribute('data-id');
+    if (cb.checked) {
+      selectedLeadIds.add(id);
+    } else {
+      selectedLeadIds.delete(id);
+    }
+  });
+  updateLeadSelectionUI();
+}
+
+function updateLeadSelectionUI() {
+  const count = selectedLeadIds.size;
+  const actionsDiv = document.getElementById('leads-selection-actions');
+  const countSpan = document.getElementById('leads-selected-count');
+  const selectAllCb = document.getElementById('leads-select-all-cb');
+
+  if (count > 0) {
+    actionsDiv.classList.remove('hidden');
+    countSpan.textContent = count;
+  } else {
+    actionsDiv.classList.add('hidden');
+  }
+
+  const checkboxes = document.querySelectorAll('.lead-checkbox');
+  if (checkboxes.length > 0) {
+    const allChecked = Array.from(checkboxes).every(cb => cb.checked);
+    const noneChecked = Array.from(checkboxes).every(cb => !cb.checked);
+    if (selectAllCb) {
+      selectAllCb.checked = allChecked;
+      selectAllCb.indeterminate = !allChecked && !noneChecked;
+    }
+  } else {
+    if (selectAllCb) {
+      selectAllCb.checked = false;
+      selectAllCb.indeterminate = false;
+    }
+  }
+}
+
+function toggleSelectAllLeads() {
+  const selectAllCb = document.getElementById('leads-select-all-cb');
+  if (!selectAllCb) return;
+  const targetState = selectAllCb.checked;
+
+  const checkboxes = document.querySelectorAll('.lead-checkbox');
+  checkboxes.forEach(cb => {
+    cb.checked = targetState;
+    const id = cb.getAttribute('data-id');
+    if (targetState) {
+      selectedLeadIds.add(id);
+    } else {
+      selectedLeadIds.delete(id);
+    }
+  });
+  updateLeadSelectionUI();
+}
+
+async function deleteLead(leadId) {
+  if (!confirm('هل أنت متأكد من رغبتك في حذف هذا الليد وكل السجلات المرتبطة به؟')) return;
+  try {
+    await api(`/api/leads/${leadId}`, { method: 'DELETE' });
+    toast('✅ تم الحذف بنجاح');
+    selectedLeadIds.delete(leadId);
+    loadLeads();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+async function deleteSelectedLeads() {
+  const count = selectedLeadIds.size;
+  if (count === 0) return;
+  if (!confirm(`هل أنت متأكد من رغبتك في حذف ${count} من الليدز المحددة؟`)) return;
+  try {
+    const ids = Array.from(selectedLeadIds);
+    await api('/api/leads/delete-multiple', {
+      method: 'POST',
+      body: { ids }
+    });
+    toast(`✅ تم حذف ${count} من الليدز`);
+    selectedLeadIds.clear();
+    loadLeads();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
 function renderLeadsTable(leads) {
   const body = $('#leads-body');
   if (!leads.length) {
-    body.innerHTML = '<tr><td colspan="7" style="padding: var(--space-6); text-align: center; color: var(--color-text-dim);">لا توجد نتائج</td></tr>';
+    body.innerHTML = '<tr><td colspan="8" style="padding: var(--space-6); text-align: center; color: var(--color-text-dim);">لا توجد نتائج</td></tr>';
     return;
   }
   body.innerHTML = leads.map(l => {
@@ -3282,16 +3414,20 @@ function renderLeadsTable(leads) {
     const nameCell = l.email
       ? `<div style="font-weight: var(--fw-semibold);">${l.name || '—'}</div><div style="font-size: 11px; color: var(--color-text-dim);">${l.email}</div>`
       : `<div style="font-weight: var(--fw-medium);">${l.name || '—'}</div>`;
+    const isChecked = selectedLeadIds.has(l.id) ? 'checked' : '';
     return `
     <tr onclick="openLeadDetail('${l.id}')" style="cursor: pointer;">
+      <td onclick="event.stopPropagation()"><input type="checkbox" data-id="${l.id}" class="lead-checkbox accent-amber-500 cursor-pointer" ${isChecked} onchange="updateLeadSelectionState()" /></td>
       <td>${nameCell}</td>
       <td style="font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--color-text-muted);">${l.phone || '—'}</td>
       <td style="color: var(--color-text-muted); font-size: var(--fs-sm);">${l.projects?.name || '—'}</td>
       <td><span class="chip status-${l.status}">${STATUS_LABELS[l.status] || l.status}</span></td>
       <td style="text-align: center;"><span style="font-weight: var(--fw-bold); font-family: var(--font-heading); color: ${color};">${scoreLabel}</span></td>
       <td style="color: var(--color-text-muted); font-size: var(--fs-xs); font-family: var(--font-mono);">${l.assigned_to ? l.assigned_to.slice(0,8) : '—'}</td>
-      <td onclick="event.stopPropagation()">
+      <td onclick="event.stopPropagation()" style="white-space: nowrap;">
+        <button onclick="openEditLead('${l.id}')" class="btn btn-ghost btn-sm" title="تعديل">✏️</button>
         <button onclick="openReassign('${l.id}')" class="btn btn-ghost btn-sm" title="إعادة تعيين">🔄</button>
+        <button onclick="deleteLead('${l.id}')" class="btn btn-danger-ghost btn-sm" style="padding: var(--space-1) var(--space-2);" title="حذف">🗑️</button>
       </td>
     </tr>`;
   }).join('');
@@ -3345,6 +3481,9 @@ function renderLeadsKanban(leads) {
 }
 
 async function loadLeads() {
+  selectedLeadIds.clear();
+  updateLeadSelectionUI();
+
   const status = $('#leads-status').value;
   const search = $('#leads-search').value.trim();
   const qs = new URLSearchParams({ per_page: String(LEADS_PER_PAGE), page: String(leadsPage) });
@@ -3352,7 +3491,7 @@ async function loadLeads() {
   if (search) qs.set('search', search);
 
   const body = $('#leads-body');
-  body.innerHTML = '<tr><td colspan="7" style="padding: var(--space-6); text-align: center; color: var(--color-text-dim);">جاري التحميل…</td></tr>';
+  body.innerHTML = '<tr><td colspan="8" style="padding: var(--space-6); text-align: center; color: var(--color-text-dim);">جاري التحميل…</td></tr>';
   try {
     const data = await api('/api/leads?' + qs.toString());
     const leads = data.leads || [];
@@ -3615,44 +3754,185 @@ async function loadAudit() {
 // ============================================================
 // PROJECTS
 // ============================================================
+let selectedProjectIds = new Set();
+
+function updateProjectSelectionState() {
+  const checkboxes = document.querySelectorAll('.project-checkbox');
+  checkboxes.forEach(cb => {
+    const id = cb.getAttribute('data-id');
+    if (cb.checked) {
+      selectedProjectIds.add(id);
+    } else {
+      selectedProjectIds.delete(id);
+    }
+  });
+  updateProjectSelectionUI();
+}
+
+function updateProjectSelectionUI() {
+  const count = selectedProjectIds.size;
+  const actionsDiv = document.getElementById('projects-selection-actions');
+  const countSpan = document.getElementById('projects-selected-count');
+  const selectAllCb = document.getElementById('projects-select-all-cb');
+
+  if (count > 0) {
+    actionsDiv.classList.remove('hidden');
+    countSpan.textContent = count;
+  } else {
+    actionsDiv.classList.add('hidden');
+  }
+
+  const checkboxes = document.querySelectorAll('.project-checkbox');
+  if (checkboxes.length > 0) {
+    const allChecked = Array.from(checkboxes).every(cb => cb.checked);
+    const noneChecked = Array.from(checkboxes).every(cb => !cb.checked);
+    if (selectAllCb) {
+      selectAllCb.checked = allChecked;
+      selectAllCb.indeterminate = !allChecked && !noneChecked;
+    }
+  } else {
+    if (selectAllCb) {
+      selectAllCb.checked = false;
+      selectAllCb.indeterminate = false;
+    }
+  }
+}
+
+function toggleSelectAllProjects() {
+  const selectAllCb = document.getElementById('projects-select-all-cb');
+  if (!selectAllCb) return;
+  const targetState = selectAllCb.checked;
+
+  const checkboxes = document.querySelectorAll('.project-checkbox');
+  checkboxes.forEach(cb => {
+    cb.checked = targetState;
+    const id = cb.getAttribute('data-id');
+    if (targetState) {
+      selectedProjectIds.add(id);
+    } else {
+      selectedProjectIds.delete(id);
+    }
+  });
+  updateProjectSelectionUI();
+}
+
+async function deleteProject(projectId) {
+  if (!confirm('هل أنت متأكد من رغبتك في حذف هذه الحملة؟ سيتم إزالة ارتباطها بجميع الليدز والإعلانات.')) return;
+  try {
+    await api(`/api/projects/${projectId}`, { method: 'DELETE' });
+    toast('✅ تم الحذف بنجاح');
+    selectedProjectIds.delete(projectId);
+    loadProjects();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+async function deleteSelectedProjects() {
+  const count = selectedProjectIds.size;
+  if (count === 0) return;
+  if (!confirm(`هل أنت متأكد من رغبتك في حذف ${count} من الحملات المحددة؟`)) return;
+  try {
+    const ids = Array.from(selectedProjectIds);
+    await api('/api/projects/delete-multiple', {
+      method: 'POST',
+      body: { ids }
+    });
+    toast(`✅ تم حذف ${count} من الحملات`);
+    selectedProjectIds.clear();
+    loadProjects();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+async function openEditProject(projectId, name, slug) {
+  $('#project-modal-title').textContent = '✏️ تعديل الحملة';
+  $('#project-submit-btn').textContent = '💾 حفظ التعديلات';
+  $('#p-id').value = projectId;
+  $('#p-name').value = name;
+  $('#p-slug').value = slug;
+  showProjectModal();
+}
+
 async function loadProjects() {
+  selectedProjectIds.clear();
+  updateProjectSelectionUI();
   try {
     const data = await api('/api/projects');
     const list = data.projects || [];
-    $('#projects-list').innerHTML = list.length ? list.map(p => `
-      <div class="card rounded-xl p-4">
-        <div class="font-bold mb-1">${p.name}</div>
-        <div class="text-xs text-slate-500 font-mono mb-3">${p.slug}</div>
-        <button onclick="viewProjectStats('${p.id}')"
-                class="text-xs bg-crm-surface border border-slate-700/40 hover:border-crm-primary/30 px-3 py-1 rounded text-crm-primary transition-all">
-          📊 إحصائيات
-        </button>
-      </div>`).join('') : '<div class="text-slate-2000/40 col-span-full">لا توجد حملات بعد</div>';
+    $('#projects-list').innerHTML = list.length ? list.map(p => {
+      const isChecked = selectedProjectIds.has(p.id) ? 'checked' : '';
+      return `
+      <div class="card rounded-xl p-4 relative">
+        <div class="absolute top-4 left-4" onclick="event.stopPropagation()">
+          <input type="checkbox" data-id="${p.id}" class="project-checkbox accent-amber-500 cursor-pointer" ${isChecked} onchange="updateProjectSelectionState()" />
+        </div>
+        <div class="font-bold mb-1 pl-6">${esc(p.name)}</div>
+        <div class="text-xs text-slate-500 font-mono mb-3 pl-6">${esc(p.slug)}</div>
+        <div class="flex gap-2">
+          <button onclick="viewProjectStats('${p.id}')"
+                  class="text-xs bg-crm-surface border border-slate-700/40 hover:border-crm-primary/30 px-3 py-1.5 rounded text-crm-primary transition-all cursor-pointer">
+            📊 إحصائيات
+          </button>
+          <button onclick="openEditProject('${p.id}', '${p.name.replace(/'/g, "\\'")}', '${p.slug}')"
+                  class="text-xs bg-crm-surface border border-slate-700/40 hover:border-amber-500/30 px-3 py-1.5 rounded text-amber-400 transition-all cursor-pointer">
+            ✏️ تعديل
+          </button>
+          <button onclick="deleteProject('${p.id}')"
+                  class="text-xs bg-crm-surface border border-red-500/20 hover:border-red-500/50 px-2 py-1.5 rounded text-red-400 transition-all cursor-pointer">
+            🗑️
+          </button>
+        </div>
+      </div>`;
+    }).join('') : '<div class="text-slate-2000/40 col-span-full">لا توجد حملات بعد</div>';
   } catch (err) { toast(err.message, 'error'); }
 }
 
 async function viewProjectStats(id) {
   try {
     const data = await api(`/api/projects/${id}/stats`);
-    const body = Object.entries(data.by_status || {})
-      .map(([s, c]) => `<div class="flex justify-between"><span>${STATUS_LABELS[s] || s}</span><b>${c}</b></div>`).join('');
     toast(`إجمالي: ${data.total_leads} ليد`);
     alert(`الإجمالي: ${data.total_leads}\n\n` +
           Object.entries(data.by_status || {}).map(([s,c]) => `${STATUS_LABELS[s]||s}: ${c}`).join('\n'));
   } catch (err) { toast(err.message, 'error'); }
 }
 
-function showProjectModal() { $('#project-modal').classList.remove('hidden'); }
-function hideProjectModal() { $('#project-modal').classList.add('hidden'); }
+function showProjectModal() {
+  if (!$('#p-id').value) {
+    $('#project-modal-title').textContent = 'حملة جديدة';
+    $('#project-submit-btn').textContent = 'حفظ';
+    $('#p-name').value = '';
+    $('#p-slug').value = '';
+  }
+  $('#project-modal').classList.remove('hidden');
+}
+
+function hideProjectModal() {
+  $('#project-modal').classList.add('hidden');
+  $('#p-id').value = '';
+  $('#p-name').value = '';
+  $('#p-slug').value = '';
+}
 
 $('#project-form').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const editId = $('#p-id').value;
+  const payload = { name: $('#p-name').value.trim(), slug: $('#p-slug').value.trim().toLowerCase() };
   try {
-    await api('/api/projects', {
-      method: 'POST',
-      body: { name: $('#p-name').value.trim(), slug: $('#p-slug').value.trim().toLowerCase() },
-    });
-    toast('✅ اتضافت');
+    if (editId) {
+      await api(`/api/projects/${editId}`, {
+        method: 'PATCH',
+        body: payload
+      });
+      toast('✅ تم تحديث الحملة بنجاح');
+    } else {
+      await api('/api/projects', {
+        method: 'POST',
+        body: payload
+      });
+      toast('✅ تم إنشاء الحملة بنجاح');
+    }
     hideProjectModal();
     $('#project-form').reset();
     loadProjects();
@@ -3735,7 +4015,101 @@ async function deleteEmployee(id, name) {
 }
 
 // ─── AI Bot Conversations ───
+let selectedBotChatIds = new Set();
+
+function updateBotChatSelectionState() {
+  const checkboxes = document.querySelectorAll('.bot-chat-checkbox');
+  checkboxes.forEach(cb => {
+    const id = cb.getAttribute('data-id');
+    if (cb.checked) {
+      selectedBotChatIds.add(id);
+    } else {
+      selectedBotChatIds.delete(id);
+    }
+  });
+  updateBotChatSelectionUI();
+}
+
+function updateBotChatSelectionUI() {
+  const count = selectedBotChatIds.size;
+  const actionsDiv = document.getElementById('bot-chats-selection-actions');
+  const countSpan = document.getElementById('bot-chats-selected-count');
+  const selectAllCb = document.getElementById('bot-chats-select-all-cb');
+
+  if (count > 0) {
+    actionsDiv?.classList.remove('hidden');
+    if (countSpan) countSpan.textContent = count;
+  } else {
+    actionsDiv?.classList.add('hidden');
+  }
+
+  const checkboxes = document.querySelectorAll('.bot-chat-checkbox');
+  if (checkboxes.length > 0) {
+    const allChecked = Array.from(checkboxes).every(cb => cb.checked);
+    const noneChecked = Array.from(checkboxes).every(cb => !cb.checked);
+    if (selectAllCb) {
+      selectAllCb.checked = allChecked;
+      selectAllCb.indeterminate = !allChecked && !noneChecked;
+    }
+  } else {
+    if (selectAllCb) {
+      selectAllCb.checked = false;
+      selectAllCb.indeterminate = false;
+    }
+  }
+}
+
+function toggleSelectAllBotChats() {
+  const selectAllCb = document.getElementById('bot-chats-select-all-cb');
+  if (!selectAllCb) return;
+  const targetState = selectAllCb.checked;
+
+  const checkboxes = document.querySelectorAll('.bot-chat-checkbox');
+  checkboxes.forEach(cb => {
+    cb.checked = targetState;
+    const id = cb.getAttribute('data-id');
+    if (targetState) {
+      selectedBotChatIds.add(id);
+    } else {
+      selectedBotChatIds.delete(id);
+    }
+  });
+  updateBotChatSelectionUI();
+}
+
+async function deleteBotChat(id) {
+  if (!confirm('هل أنت متأكد من رغبتك في حذف هذه المحادثة وكل رسائلها المرتبطة؟')) return;
+  try {
+    await api(`/api/admin/bot/conversations/${id}`, { method: 'DELETE' });
+    toast('✅ تم حذف المحادثة بنجاح');
+    selectedBotChatIds.delete(id);
+    loadBotChats();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+async function deleteSelectedBotChats() {
+  const count = selectedBotChatIds.size;
+  if (count === 0) return;
+  if (!confirm(`هل أنت متأكد من رغبتك في حذف ${count} من محادثات البوت المحددة؟`)) return;
+  try {
+    const ids = Array.from(selectedBotChatIds);
+    await api('/api/admin/bot/conversations/delete-multiple', {
+      method: 'POST',
+      body: { ids }
+    });
+    toast(`✅ تم حذف ${count} من المحادثات`);
+    selectedBotChatIds.clear();
+    loadBotChats();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
 async function loadBotChats() {
+  selectedBotChatIds.clear();
+  updateBotChatSelectionUI();
   const list = document.getElementById('bot-chats-list');
   list.innerHTML = '<div class="text-center text-slate-500 py-8 col-span-full">⏳ جاري التحميل...</div>';
   try {
@@ -3760,14 +4134,19 @@ async function loadBotChats() {
       const data = c.customer_data || {};
       const last = c.last_message_at ? new Date(c.last_message_at).toLocaleString('ar-EG') : '';
       const dataPreview = Object.entries(data).slice(0, 3).map(([k,v]) => `<b>${esc(k)}:</b> ${esc(String(v).substring(0,30))}`).join(' · ');
-      return `<div class="card rounded-xl p-4 cursor-pointer hover:border-amber-500/40" onclick="openBotChat('${c.id}', '${esc(c.whatsapp_number)}', '${c.current_bot}')">
+      const isChecked = selectedBotChatIds.has(c.id) ? 'checked' : '';
+      return `<div class="card rounded-xl p-4 cursor-pointer hover:border-amber-500/40 relative" onclick="openBotChat('${c.id}', '${esc(c.whatsapp_number)}', '${c.current_bot}')">
         <div class="flex items-center gap-3 mb-2">
+          <div onclick="event.stopPropagation()" style="margin-left: 4px;">
+            <input type="checkbox" data-id="${c.id}" class="bot-chat-checkbox accent-amber-500 cursor-pointer" ${isChecked} onchange="updateBotChatSelectionState()" />
+          </div>
           <div style="width:36px;height:36px;border-radius:50%;background:${bot.color}22;border:1px solid ${bot.color}44;display:flex;align-items:center;justify-content:center;font-size:18px">${bot.icon}</div>
           <div class="flex-1 min-w-0">
             <div class="font-bold text-slate-100 truncate">${esc(c.customer_name || c.whatsapp_number)}</div>
             <div class="text-[10px] text-slate-500">${esc(c.whatsapp_number)} · مع ${bot.name}</div>
           </div>
           <span class="text-[10px] px-2 py-0.5 rounded-full" style="background:rgba(212,168,71,0.15);color:#D4A847">${stateLabel[c.state] || c.state}</span>
+          <button onclick="event.stopPropagation(); deleteBotChat('${c.id}')" class="text-red-400 hover:text-red-300 p-1 rounded transition-colors cursor-pointer" title="حذف">🗑️</button>
         </div>
         ${dataPreview ? `<div class="text-[11px] text-slate-400 mt-1">${dataPreview}</div>` : ''}
         ${c.handoff_summary ? `<div class="mt-2 text-[11px] text-green-400 bg-green-500/10 border border-green-500/20 rounded p-2"><b>📋 ملخص التحويل:</b> ${esc(c.handoff_summary)}</div>` : ''}
@@ -4231,7 +4610,11 @@ function esc(s) {
 
 // ─── Manual Lead Entry ───
 async function showAddLeadModal() {
-  // Populate the assigned-to dropdown with active agents
+  document.getElementById('add-lead-title').textContent = '➕ إضافة ليد جديد يدوياً';
+  document.getElementById('add-lead-submit-btn').textContent = '✅ إنشاء الليد';
+  document.getElementById('al-id').value = '';
+  document.getElementById('add-lead-form').reset();
+
   const sel = document.getElementById('al-assigned');
   sel.innerHTML = '<option value="">— تلقائي (بالتناوب) —</option>';
   try {
@@ -4247,12 +4630,55 @@ async function showAddLeadModal() {
   document.getElementById('add-lead-modal').classList.remove('hidden');
 }
 
+async function openEditLead(leadId) {
+  const form = document.getElementById('add-lead-form');
+  form.reset();
+  
+  document.getElementById('add-lead-title').textContent = '✏️ تعديل بيانات الليد';
+  document.getElementById('add-lead-submit-btn').textContent = '💾 حفظ التعديلات';
+  document.getElementById('al-id').value = leadId;
+
+  const sel = document.getElementById('al-assigned');
+  sel.innerHTML = '<option value="">— تلقائي (بالتناوب) —</option>';
+  try {
+    const r = await api('/api/admin/employees');
+    const agents = (r.employees || []).filter(e => !e.is_locked && (e.role === 'sales_agent' || e.role === 'manager'));
+    agents.forEach(a => {
+      const opt = document.createElement('option');
+      opt.value = a.id;
+      opt.textContent = `${a.full_name} (${a.email})`;
+      sel.appendChild(opt);
+    });
+  } catch (e) {}
+
+  try {
+    const res = await api('/api/leads/' + leadId);
+    const lead = res.lead || {};
+    
+    document.getElementById('al-name').value = lead.name || '';
+    document.getElementById('al-phone').value = lead.phone || '';
+    document.getElementById('al-email').value = lead.email || '';
+    document.getElementById('al-source').value = lead.source || 'manual';
+    document.getElementById('al-status').value = lead.status || 'new';
+    document.getElementById('al-assigned').value = lead.assigned_to || '';
+    document.getElementById('al-budget').value = lead.budget || '';
+    document.getElementById('al-location').value = lead.preferred_location || '';
+    document.getElementById('al-prop-type').value = lead.property_type || '';
+    document.getElementById('al-notes').value = lead.notes || '';
+    
+    document.getElementById('add-lead-modal').classList.remove('hidden');
+  } catch (err) {
+    toast('فشل تحميل بيانات الليد: ' + err.message, 'error');
+  }
+}
+
 document.getElementById('add-lead-form')?.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const btn = e.target.querySelector('button[type=submit]');
+  const editId = document.getElementById('al-id').value;
+  const btn = document.getElementById('add-lead-submit-btn');
   btn.disabled = true;
   const orig = btn.innerHTML;
-  btn.innerHTML = '⏳ جاري الإنشاء...';
+  btn.innerHTML = editId ? '⏳ جاري الحفظ...' : '⏳ جاري الإنشاء...';
   try {
     const body = {
       name: document.getElementById('al-name').value.trim(),
@@ -4271,13 +4697,20 @@ document.getElementById('add-lead-form')?.addEventListener('submit', async (e) =
       btn.disabled = false; btn.innerHTML = orig;
       return;
     }
-    await api('/api/leads', { method: 'POST', body });
-    toast('✅ تم إنشاء الليد بنجاح');
+    
+    if (editId) {
+      await api('/api/leads/' + editId, { method: 'PATCH', body });
+      toast('✅ تم تحديث الليد بنجاح');
+    } else {
+      await api('/api/leads', { method: 'POST', body });
+      toast('✅ تم إنشاء الليد بنجاح');
+    }
+    
     document.getElementById('add-lead-modal').classList.add('hidden');
     e.target.reset();
     if (typeof loadLeads === 'function') loadLeads();
   } catch (err) {
-    toast(err.message || 'فشل الإنشاء', 'error');
+    toast(err.message || 'فشل العملية', 'error');
   } finally {
     btn.disabled = false;
     btn.innerHTML = orig;
@@ -6004,7 +6437,90 @@ $('#ads-search')?.addEventListener('input', () => {
   adsDebounce = setTimeout(() => { adsPage = 1; loadAdCampaigns(); }, 300);
 });
 
+let selectedAdIds = new Set();
+
+function updateAdSelectionState() {
+  const checkboxes = document.querySelectorAll('.ad-checkbox');
+  checkboxes.forEach(cb => {
+    const id = cb.getAttribute('data-id');
+    if (cb.checked) {
+      selectedAdIds.add(id);
+    } else {
+      selectedAdIds.delete(id);
+    }
+  });
+  updateAdSelectionUI();
+}
+
+function updateAdSelectionUI() {
+  const count = selectedAdIds.size;
+  const actionsDiv = document.getElementById('ads-selection-actions');
+  const countSpan = document.getElementById('ads-selected-count');
+  const selectAllCb = document.getElementById('ads-select-all-cb');
+
+  if (count > 0) {
+    actionsDiv?.classList.remove('hidden');
+    if (countSpan) countSpan.textContent = count;
+  } else {
+    actionsDiv?.classList.add('hidden');
+  }
+
+  const checkboxes = document.querySelectorAll('.ad-checkbox');
+  if (checkboxes.length > 0) {
+    const allChecked = Array.from(checkboxes).every(cb => cb.checked);
+    const noneChecked = Array.from(checkboxes).every(cb => !cb.checked);
+    if (selectAllCb) {
+      selectAllCb.checked = allChecked;
+      selectAllCb.indeterminate = !allChecked && !noneChecked;
+    }
+  } else {
+    if (selectAllCb) {
+      selectAllCb.checked = false;
+      selectAllCb.indeterminate = false;
+    }
+  }
+}
+
+function toggleSelectAllAds() {
+  const selectAllCb = document.getElementById('ads-select-all-cb');
+  if (!selectAllCb) return;
+  const targetState = selectAllCb.checked;
+
+  const checkboxes = document.querySelectorAll('.ad-checkbox');
+  checkboxes.forEach(cb => {
+    cb.checked = targetState;
+    const id = cb.getAttribute('data-id');
+    if (targetState) {
+      selectedAdIds.add(id);
+    } else {
+      selectedAdIds.delete(id);
+    }
+  });
+  updateAdSelectionUI();
+}
+
+async function deleteSelectedAds() {
+  const count = selectedAdIds.size;
+  if (count === 0) return;
+  if (!confirm(`هل أنت متأكد من رغبتك في حذف ${count} من الإعلانات المحددة؟`)) return;
+  try {
+    const ids = Array.from(selectedAdIds);
+    await api('/api/admin/ads/delete-multiple', {
+      method: 'POST',
+      body: { ids }
+    });
+    toast(`✅ تم حذف ${count} من الإعلانات`);
+    selectedAdIds.clear();
+    loadAdCampaigns();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
 async function loadAdCampaigns() {
+  selectedAdIds.clear();
+  updateAdSelectionUI();
+
   const platform = $('#ads-filter-platform')?.value || '';
   const status = $('#ads-filter-status')?.value || '';
   const search = $('#ads-search')?.value?.trim() || '';
@@ -6014,7 +6530,7 @@ async function loadAdCampaigns() {
   if (search) qs.set('search', search);
 
   const body = $('#ads-body');
-  body.innerHTML = '<tr><td colspan="9" class="p-6 text-center text-slate-500">جاري التحميل...</td></tr>';
+  body.innerHTML = '<tr><td colspan="10" class="p-6 text-center text-slate-500">جاري التحميل...</td></tr>';
 
   try {
     // تحميل المشاريع للفورم
@@ -6037,7 +6553,7 @@ async function loadAdCampaigns() {
     document.getElementById('ads-info').textContent = camps.length ? `${from} - ${to}` : '';
 
     if (!camps.length) {
-      body.innerHTML = '<tr><td colspan="9" class="p-6 text-center text-slate-500">لا توجد إعلانات</td></tr>';
+      body.innerHTML = '<tr><td colspan="10" class="p-6 text-center text-slate-500">لا توجد إعلانات</td></tr>';
       if (adsPage > 1) adsPage--;
       return;
     }
@@ -6050,8 +6566,10 @@ async function loadAdCampaigns() {
       const budget = parseFloat(c.budget || 0).toLocaleString();
       const spent = parseFloat(c.spent || 0).toLocaleString();
       const cpl = c.cpl ? c.cpl.toLocaleString() : '—';
+      const isChecked = selectedAdIds.has(c.id) ? 'checked' : '';
       return `
       <tr class="border-t border-slate-700/30 hover:bg-crm-surface/40">
+        <td class="p-3" onclick="event.stopPropagation()"><input type="checkbox" data-id="${c.id}" class="ad-checkbox accent-amber-500 cursor-pointer" ${isChecked} onchange="updateAdSelectionState()" /></td>
         <td class="p-3">
           <div class="font-semibold text-slate-200">${c.name}</div>
           ${c.platform_campaign_id ? `<div class="text-[10px] text-slate-500 font-mono">${c.platform_campaign_id}</div>` : ''}
@@ -6074,7 +6592,7 @@ async function loadAdCampaigns() {
       </tr>`;
     }).join('');
   } catch (err) {
-    body.innerHTML = `<tr><td colspan="9" class="p-6 text-center text-red-400">${err.message}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="10" class="p-6 text-center text-red-400">${err.message}</td></tr>`;
   }
 }
 
@@ -6167,6 +6685,7 @@ async function deleteAdCampaign(id) {
   try {
     await api(`/api/admin/ads/${id}`, { method: 'DELETE' });
     toast('تم حذف الإعلان');
+    selectedAdIds.delete(id);
     loadAdCampaigns();
   } catch (e) { toast(e.message, 'error'); }
 }

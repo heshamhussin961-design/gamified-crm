@@ -668,7 +668,8 @@ def audit_log(action_name, target_type=None):
             try:
                 target_id = kwargs.get('project_id') or kwargs.get('team_id') \
                     or kwargs.get('comp_id') or kwargs.get('lead_id') \
-                    or kwargs.get('user_id') or kwargs.get('app_id')
+                    or kwargs.get('user_id') or kwargs.get('app_id') \
+                    or kwargs.get('ad_id') or kwargs.get('conv_id')
                 supabase.table('admin_audit_log').insert({
                     'admin_id':    getattr(request, 'user_id', None),
                     'action':      action_name,
@@ -1066,6 +1067,74 @@ def create_lead():
         return success_response(result.data[0] if result.data else {}, 'تم إنشاء الليد ✅', 201)
     except Exception as e:
         return error_response(f"Lead Create Error: {str(e)}", 500)
+
+
+@app.route('/api/leads/<lead_id>', methods=['PATCH'])
+@require_auth
+@audit_log('lead_update', target_type='lead')
+def admin_update_lead(lead_id):
+    """تحديث بيانات ليد (أدمن/مانيجر/إيجنت)."""
+    try:
+        body = request.get_json() or {}
+        allowed = [
+            'name', 'phone', 'email', 'source', 'status', 'assigned_to',
+            'budget', 'preferred_location', 'property_type', 'notes'
+        ]
+        updates = {k: body[k] for k in allowed if k in body}
+        if not updates:
+            return error_response('لا توجد بيانات للتحديث', 400)
+
+        if 'phone' in updates and updates['phone']:
+            import re
+            updates['phone_clean'] = re.sub(r'\D', '', updates['phone'])
+
+        result = supabase.table('leads').update(updates).eq('id', lead_id).execute()
+        if not result.data:
+            return error_response('الليد غير موجود', 404)
+        return success_response(result.data[0], 'تم تحديث بيانات الليد ✅')
+    except Exception as e:
+        return error_response(f"Lead Update Error: {str(e)}", 500)
+
+
+@app.route('/api/leads/<lead_id>', methods=['DELETE'])
+@check_role(['admin', 'manager'])
+@audit_log('lead_delete', target_type='lead')
+def admin_delete_lead(lead_id):
+    """حذف ليد فردي وسجلاته المرتبطة."""
+    try:
+        # Delete related data first
+        related = ['lead_status_history', 'whatsapp_messages', 'lead_notes', 'actions_log', 'activity_feed']
+        for tbl in related:
+            with contextlib.suppress(Exception):
+                supabase.table(tbl).delete().eq('lead_id', lead_id).execute()
+
+        supabase.table('leads').delete().eq('id', lead_id).execute()
+        return success_response(None, 'تم حذف الليد بنجاح')
+    except Exception as e:
+        return error_response(f"Lead Delete Error: {str(e)}", 500)
+
+
+@app.route('/api/leads/delete-multiple', methods=['POST'])
+@check_role(['admin', 'manager'])
+@audit_log('leads_bulk_delete', target_type='lead')
+def admin_delete_multiple_leads():
+    """حذف جماعي لليدز."""
+    try:
+        body = request.get_json() or {}
+        lead_ids = body.get('ids', [])
+        if not lead_ids:
+            return error_response('يجب تحديد معرّفات للحذف', 400)
+
+        # Delete related first
+        related = ['lead_status_history', 'whatsapp_messages', 'lead_notes', 'actions_log', 'activity_feed']
+        for tbl in related:
+            with contextlib.suppress(Exception):
+                supabase.table(tbl).delete().in_('lead_id', lead_ids).execute()
+
+        supabase.table('leads').delete().in_('id', lead_ids).execute()
+        return success_response(None, f'تم حذف {len(lead_ids)} من الليدز بنجاح')
+    except Exception as e:
+        return error_response(f"Leads Bulk Delete Error: {str(e)}", 500)
 
 
 @app.route('/api/leads/<lead_id>/link-ad', methods=['PATCH'])
@@ -2228,6 +2297,43 @@ def admin_bot_messages(conv_id):
         return error_response(str(e), 500)
 
 
+@app.route('/api/admin/bot/conversations/<conv_id>', methods=['DELETE'])
+@check_role(['admin', 'manager'])
+@audit_log('bot_conversation_delete')
+def admin_delete_bot_conversation(conv_id):
+    """حذف محادثة بوت ورسائلها المرتبطة."""
+    try:
+        # Delete related messages first
+        with contextlib.suppress(Exception):
+            supabase.table('bot_messages').delete().eq('conversation_id', conv_id).execute()
+
+        supabase.table('bot_conversations').delete().eq('id', conv_id).execute()
+        return success_response(None, 'تم حذف المحادثة بنجاح')
+    except Exception as e:
+        return error_response(f"Delete Bot Conversation Error: {str(e)}", 500)
+
+
+@app.route('/api/admin/bot/conversations/delete-multiple', methods=['POST'])
+@check_role(['admin', 'manager'])
+@audit_log('bot_conversations_bulk_delete')
+def admin_delete_multiple_bot_conversations():
+    """حذف جماعي لمحادثات البوت."""
+    try:
+        body = request.get_json() or {}
+        conv_ids = body.get('ids', [])
+        if not conv_ids:
+            return error_response('يجب تحديد معرّفات للحذف', 400)
+
+        # Delete related messages first
+        with contextlib.suppress(Exception):
+            supabase.table('bot_messages').delete().in_('conversation_id', conv_ids).execute()
+
+        supabase.table('bot_conversations').delete().in_('id', conv_ids).execute()
+        return success_response(None, f'تم حذف {len(conv_ids)} من المحادثات بنجاح')
+    except Exception as e:
+        return error_response(f"Bot Conversations Bulk Delete Error: {str(e)}", 500)
+
+
 @app.route('/api/admin/job-applications', methods=['GET'])
 @check_role(['admin', 'manager'])
 @cached_response(ttl=10)
@@ -3374,6 +3480,47 @@ def update_project(project_id):
         return success_response(result.data[0], 'Project updated')
     except Exception as e:
         return error_response(f"Update Project Error: {str(e)}", 500)
+
+
+@app.route('/api/projects/<project_id>', methods=['DELETE'])
+@check_role(['admin'])
+@audit_log('project_delete', target_type='project')
+def admin_delete_project(project_id):
+    """حذف حملة فردية."""
+    try:
+        # Nullify project_id in related leads and ad_campaigns
+        with contextlib.suppress(Exception):
+            supabase.table('leads').update({'project_id': None}).eq('project_id', project_id).execute()
+        with contextlib.suppress(Exception):
+            supabase.table('ad_campaigns').update({'project_id': None}).eq('project_id', project_id).execute()
+
+        supabase.table('projects').delete().eq('id', project_id).execute()
+        return success_response(None, 'تم حذف الحملة بنجاح')
+    except Exception as e:
+        return error_response(f"Delete Project Error: {str(e)}", 500)
+
+
+@app.route('/api/projects/delete-multiple', methods=['POST'])
+@check_role(['admin'])
+@audit_log('projects_bulk_delete', target_type='project')
+def admin_delete_multiple_projects():
+    """حذف جماعي للحملات."""
+    try:
+        body = request.get_json() or {}
+        project_ids = body.get('ids', [])
+        if not project_ids:
+            return error_response('يجب تحديد معرّفات للحذف', 400)
+
+        # Nullify project_id in related leads and ad_campaigns
+        with contextlib.suppress(Exception):
+            supabase.table('leads').update({'project_id': None}).in_('project_id', project_ids).execute()
+        with contextlib.suppress(Exception):
+            supabase.table('ad_campaigns').update({'project_id': None}).in_('project_id', project_ids).execute()
+
+        supabase.table('projects').delete().in_('id', project_ids).execute()
+        return success_response(None, f'تم حذف {len(project_ids)} من الحملات بنجاح')
+    except Exception as e:
+        return error_response(f"Projects Bulk Delete Error: {str(e)}", 500)
 
 
 @app.route('/api/projects/<project_id>/stats', methods=['GET'])
@@ -6681,6 +6828,29 @@ def delete_ad_campaign(ad_id):
         return success_response(None, 'تم حذف الإعلان')
     except Exception as e:
         return error_response(f"Ad Delete Error: {str(e)}", 500)
+
+
+@app.route('/api/admin/ads/delete-multiple', methods=['POST'])
+@check_role(['admin', 'manager'])
+@audit_log('ad_campaigns_bulk_delete')
+def delete_multiple_ad_campaigns():
+    """حذف جماعي للإعلانات."""
+    try:
+        body = request.get_json() or {}
+        ad_ids = body.get('ids', [])
+        if not ad_ids:
+            return error_response('يجب تحديد معرّفات للحذف', 400)
+
+        # فك ارتباط الليدز قبل الحذف
+        with contextlib.suppress(Exception):
+            supabase.table('leads').update(
+                {'ad_campaign_id': None}
+            ).in_('ad_campaign_id', ad_ids).execute()
+
+        supabase.table('ad_campaigns').delete().in_('id', ad_ids).execute()
+        return success_response(None, f'تم حذف {len(ad_ids)} من الإعلانات بنجاح')
+    except Exception as e:
+        return error_response(f"Ads Bulk Delete Error: {str(e)}", 500)
 
 
 @app.route('/api/admin/ads/dashboard', methods=['GET'])
