@@ -6,9 +6,9 @@
 -- =====================================================================
 
 -- ==================== ENUMS ====================
-DO $$ BEGIN CREATE TYPE user_role AS ENUM ('admin', 'sales_agent'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE TYPE user_role AS ENUM ('admin', 'manager', 'sales_agent'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN CREATE TYPE lead_status AS ENUM ('new', 'contacted', 'interested', 'meeting_set', 'negotiation', 'closed_won', 'closed_lost'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
-DO $$ BEGIN CREATE TYPE action_type AS ENUM ('call_made', 'whatsapp_sent', 'deal_closed', 'note_added'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE TYPE action_type AS ENUM ('call_made', 'whatsapp_sent', 'deal_closed', 'note_added', 'whatsapp_received', 'call_received', 'meeting_booked', 'lead_upgraded', 'ai_hint_used', 'lead_locked', 'lead_unlocked', 'status_changed', 'quest_completed', 'item_purchased', 'check_in', 'check_out'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 -- Extend enums (v2)
 DO $$
@@ -2431,5 +2431,56 @@ DO $$ BEGIN
 END $$;
 
 -- =====================================================================
+-- AUTH SYNC TRIGGER & SYNC INITIAL USERS
+-- =====================================================================
+
+-- Function to automatically create an employee record when a new user signs up in auth
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS trigger AS $$
+BEGIN
+  INSERT INTO public.employees (id, email, full_name, role, level, total_xp, current_xp, syb_coins, total_deals, total_leads, stamina, max_stamina, avatar_color)
+  VALUES (
+    new.id,
+    new.email,
+    COALESCE(new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1)),
+    COALESCE(
+      (new.raw_user_meta_data->>'role')::user_role,
+      CASE 
+        WHEN new.email = 'hussein@al-saeb-crm.online' OR new.email LIKE 'admin%' THEN 'admin'::user_role
+        ELSE 'sales_agent'::user_role
+      END
+    ),
+    1, 0, 0, 0, 0, 0, 100, 100, '#00e5ff'
+  )
+  ON CONFLICT (id) DO NOTHING;
+  RETURN new;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- Trigger to call the function on signup
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+
+-- Sync existing auth.users into public.employees
+INSERT INTO public.employees (id, email, full_name, role, level, total_xp, current_xp, syb_coins, total_deals, total_leads, stamina, max_stamina, avatar_color)
+SELECT 
+  id,
+  email,
+  COALESCE(raw_user_meta_data->>'full_name', split_part(email, '@', 1)),
+  COALESCE(
+    (raw_user_meta_data->>'role')::user_role,
+    CASE 
+      WHEN email = 'hussein@al-saeb-crm.online' OR email LIKE 'admin%' THEN 'admin'::user_role
+      ELSE 'sales_agent'::user_role
+    END
+  ),
+  1, 0, 0, 0, 0, 0, 100, 100, '#00e5ff'
+FROM auth.users
+ON CONFLICT (id) DO NOTHING;
+
+-- =====================================================================
 -- DONE. All tables, RPCs, triggers, RLS, and seed data in one file.
 -- =====================================================================
+
