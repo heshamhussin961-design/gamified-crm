@@ -5012,7 +5012,7 @@ def get_listings():
 
 
 @app.route('/api/listings', methods=['POST'])
-@check_role(['admin', 'manager', 'agent'])
+@check_role(['admin', 'manager', 'sales_agent'])
 def create_listing():
     try:
         body = request.get_json()
@@ -5042,7 +5042,7 @@ def create_listing():
 
 
 @app.route('/api/listings/<listing_id>', methods=['PATCH'])
-@check_role(['admin', 'manager', 'agent'])
+@check_role(['admin', 'manager', 'sales_agent'])
 def update_listing(listing_id):
     try:
         body = request.get_json()
@@ -5054,6 +5054,292 @@ def update_listing(listing_id):
         return success_response({'listing': data.data[0] if data.data else {}})
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
+
+
+def scrape_listing_from_url(url):
+    """
+    Scrapes listing data from a public URL (Property Finder, Bayut, etc.).
+    Extracts structured schema data or falls back to OG tags and regex.
+    """
+    import requests
+    import re
+    import json
+    from urllib.parse import urlparse
+
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.5',
+        'Referer': 'https://www.google.com/'
+    }
+
+    try:
+        resp = requests.get(url, headers=headers, timeout=15)
+        if resp.status_code != 200:
+            raise Exception(f"خطأ في الاتصال بالرابط: كود {resp.status_code}")
+        html = resp.text
+    except Exception as e:
+        raise Exception(f"لم نتمكن من جلب صفحة العقار: {str(e)}")
+
+    scraped = {
+        'title': '',
+        'description': '',
+        'property_type': 'apartment',
+        'listing_type': 'sale',
+        'price': None,
+        'currency': 'AED',
+        'area_sqft': None,
+        'bedrooms': None,
+        'bathrooms': None,
+        'location': '',
+        'building_name': '',
+        'lat': None,
+        'lng': None,
+        'images': [],
+        'permit_number': '',
+        'reference_number': ''
+    }
+
+    # Detect listing type from URL or content
+    url_lower = url.lower()
+    if 'rent' in url_lower or 'lease' in url_lower:
+        scraped['listing_type'] = 'rent'
+    elif 'buy' in url_lower or 'sale' in url_lower:
+        scraped['listing_type'] = 'sale'
+
+    # Detect property type from URL
+    for pt in ['apartment', 'villa', 'townhouse', 'penthouse', 'duplex', 'loft', 'land', 'office', 'retail']:
+        if pt in url_lower:
+            scraped['property_type'] = pt
+            break
+
+    # Parse application/ld+json script tags
+    ld_jsons = re.findall(r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', html, re.DOTALL)
+    for ld_text in ld_jsons:
+        try:
+            data = json.loads(ld_text.strip())
+            items = []
+            if isinstance(data, list):
+                items = data
+            elif isinstance(data, dict):
+                if '@graph' in data:
+                    items = data['@graph']
+                else:
+                    items = [data]
+
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                itype = item.get('@type', '')
+                if isinstance(itype, list):
+                    itype = itype[0] if itype else ''
+
+                is_listing = any(t in str(itype).lower() for t in ['residence', 'apartment', 'house', 'accommodation', 'product', 'place', 'listing'])
+                if is_listing or not scraped['title']:
+                    if item.get('name') and not scraped['title']:
+                        scraped['title'] = item.get('name')
+                    if item.get('description') and not scraped['description']:
+                        scraped['description'] = item.get('description')
+
+                    offers = item.get('offers')
+                    if offers:
+                        if isinstance(offers, list):
+                            offers = offers[0]
+                        if isinstance(offers, dict):
+                            price = offers.get('price')
+                            if price:
+                                try:
+                                    scraped['price'] = float(re.sub(r'[^\d.]', '', str(price)))
+                                except ValueError:
+                                    pass
+                            if offers.get('priceCurrency'):
+                                scraped['currency'] = offers.get('priceCurrency')
+
+                    floor_size = item.get('floorSize')
+                    if floor_size:
+                        if isinstance(floor_size, dict):
+                            val = floor_size.get('value')
+                            if val:
+                                try:
+                                    scraped['area_sqft'] = float(re.sub(r'[^\d.]', '', str(val)))
+                                except ValueError:
+                                    pass
+                        else:
+                            try:
+                                scraped['area_sqft'] = float(re.sub(r'[^\d.]', '', str(floor_size)))
+                            except ValueError:
+                                pass
+
+                    for bed_key in ['numberOfRooms', 'bedrooms', 'numBedrooms']:
+                        if item.get(bed_key):
+                            try:
+                                scraped['bedrooms'] = int(item.get(bed_key))
+                            except ValueError:
+                                pass
+                    for bath_key in ['numberOfBathroomsTotal', 'bathrooms', 'numBathrooms']:
+                        if item.get(bath_key):
+                            try:
+                                scraped['bathrooms'] = int(item.get(bath_key))
+                            except ValueError:
+                                pass
+
+                    address = item.get('address')
+                    if address:
+                        if isinstance(address, dict):
+                            parts = []
+                            for k in ['streetAddress', 'addressLocality', 'addressRegion', 'addressCountry']:
+                                if address.get(k):
+                                    parts.append(address.get(k))
+                            if parts:
+                                scraped['location'] = ', '.join(parts)
+                        elif isinstance(address, str):
+                            scraped['location'] = address
+
+                    geo = item.get('geo')
+                    if geo:
+                        if isinstance(geo, dict):
+                            lat = geo.get('latitude') or geo.get('lat')
+                            lng = geo.get('longitude') or geo.get('lng')
+                            if lat and lng:
+                                try:
+                                    scraped['lat'] = float(lat)
+                                    scraped['lng'] = float(lng)
+                                except ValueError:
+                                    pass
+
+                    images = item.get('image')
+                    if images:
+                        if isinstance(images, list):
+                            scraped['images'] = [img.get('contentUrl') if isinstance(img, dict) else img for img in images if img]
+                        elif isinstance(images, dict):
+                            scraped['images'] = [images.get('contentUrl') or images.get('url')]
+                        elif isinstance(images, str):
+                            scraped['images'] = [images]
+        except Exception:
+            pass
+
+    if scraped['description']:
+        scraped['description'] = re.sub(r'<[^>]*>', '', scraped['description']).strip()
+
+    # Fallbacks
+    if not scraped['title']:
+        title_m = re.search(r'<meta[^>]*property=["\']og:title["\'][^>]*content=["\'](.*?)["\']', html, re.IGNORECASE)
+        if title_m:
+            scraped['title'] = title_m.group(1).strip()
+        else:
+            title_m = re.search(r'<title>(.*?)</title>', html, re.IGNORECASE)
+            if title_m:
+                scraped['title'] = title_m.group(1).strip()
+
+    if not scraped['description']:
+        desc_m = re.search(r'<meta[^>]*property=["\']og:description["\'][^>]*content=["\'](.*?)["\']', html, re.IGNORECASE)
+        if desc_m:
+            scraped['description'] = desc_m.group(1).strip()
+
+    if not scraped['images']:
+        img_m = re.findall(r'<meta[^>]*property=["\']og:image["\'][^>]*content=["\'](.*?)["\']', html, re.IGNORECASE)
+        if img_m:
+            scraped['images'] = [img.strip() for img in img_m if img]
+
+    if not scraped['price']:
+        price_m = re.search(r'(?:AED|USD|EGP|Price)\s*[:]?\s*([\d,]+)', html, re.IGNORECASE)
+        if price_m:
+            try:
+                scraped['price'] = float(price_m.group(1).replace(',', ''))
+            except ValueError:
+                pass
+
+    if not scraped['bedrooms']:
+        bed_m = re.search(r'(\d+)\s*(?:bed|bedroom|bd|غرفة|غرف)', html, re.IGNORECASE)
+        if bed_m:
+            try:
+                scraped['bedrooms'] = int(bed_m.group(1))
+            except ValueError:
+                pass
+
+    if not scraped['bathrooms']:
+        bath_m = re.search(r'(\d+)\s*(?:bath|bathroom|ba|حمام|حمامات)', html, re.IGNORECASE)
+        if bath_m:
+            try:
+                scraped['bathrooms'] = int(bath_m.group(1))
+            except ValueError:
+                pass
+
+    if not scraped['area_sqft']:
+        area_m = re.search(r'(\d+[\d,]*)\s*(?:sqft|sq\.?\s*ft\.?|متر|م٢|متر مربع)', html, re.IGNORECASE)
+        if area_m:
+            try:
+                scraped['area_sqft'] = float(area_m.group(1).replace(',', ''))
+            except ValueError:
+                pass
+
+    permit_m = re.search(r'(?:permit number|permit|رقم التصريح|license)\s*(?::|is)?\s*([a-zA-Z0-9-]+)', html, re.IGNORECASE)
+    if permit_m:
+        scraped['permit_number'] = permit_m.group(1).strip()
+
+    ref_m = re.search(r'(?:reference number|reference|ref|المرجع|مرجع)\s*(?::|is)?\s*([a-zA-Z0-9-]+)', html, re.IGNORECASE)
+    if ref_m:
+        scraped['reference_number'] = ref_m.group(1).strip()
+
+    if not scraped['title']:
+        scraped['title'] = "Imported Listing"
+
+    # Clean up duplicate/empty images
+    if scraped['images']:
+        seen = set()
+        clean_imgs = []
+        for img in scraped['images']:
+            if img and img.startswith('http') and img not in seen:
+                seen.add(img)
+                clean_imgs.append(img)
+        scraped['images'] = clean_imgs
+    else:
+        scraped['images'] = []
+
+    return scraped
+
+
+@app.route('/api/listings/import-url', methods=['POST'])
+@check_role(['admin', 'manager', 'sales_agent'])
+def import_listing_from_url():
+    """Import property listing from a public URL."""
+    try:
+        body = request.get_json()
+        if not body or not body.get('url'):
+            return error_response('الرابط مطلوب للبدء بالاستيراد')
+        
+        url = body['url'].strip()
+        scraped = scrape_listing_from_url(url)
+        
+        row = {
+            'title': scraped['title'],
+            'description': scraped['description'],
+            'property_type': scraped['property_type'],
+            'listing_type': scraped['listing_type'],
+            'price': scraped['price'],
+            'currency': scraped['currency'],
+            'area_sqft': scraped['area_sqft'],
+            'bedrooms': scraped['bedrooms'],
+            'bathrooms': scraped['bathrooms'],
+            'location': scraped['location'] or scraped['building_name'] or 'Dubai',
+            'building_name': scraped['building_name'] or None,
+            'lat': scraped['lat'],
+            'lng': scraped['lng'],
+            'images': scraped['images'],
+            'permit_number': scraped['permit_number'] or None,
+            'reference_number': scraped['reference_number'] or None,
+            'agent_id': request.user_id,
+            'status': 'available'
+        }
+        
+        data = supabase.table('listings').insert(row).execute()
+        
+        if not data.data:
+            return error_response('فشل حفظ العقار في قاعدة البيانات')
+            
+        return success_response({'listing': data.data[0]}, 'تم استيراد العقار بنجاح وبدون إعلانات!', 201)
+    except Exception as e:
+        return error_response(f'حدث خطأ أثناء الاستيراد: {str(e)}', 500)
 
 
 # ==================== OWNERS ====================
@@ -5076,7 +5362,7 @@ def get_owners():
 
 
 @app.route('/api/owners', methods=['POST'])
-@check_role(['admin', 'manager', 'agent'])
+@check_role(['admin', 'manager', 'sales_agent'])
 def create_owner():
     try:
         body = request.get_json()
@@ -5374,7 +5660,7 @@ def get_transactions():
 
 
 @app.route('/api/transactions', methods=['POST'])
-@check_role(['admin', 'manager', 'agent'])
+@check_role(['admin', 'manager', 'sales_agent'])
 def create_transaction():
     try:
         body = request.get_json()
@@ -5430,7 +5716,7 @@ def create_transaction():
 
 
 @app.route('/api/transactions/<txn_id>', methods=['PATCH'])
-@check_role(['admin', 'manager', 'agent'])
+@check_role(['admin', 'manager', 'sales_agent'])
 @audit_log('transaction_update', 'transaction')
 def update_transaction(txn_id):
     """Update transaction details — property, party, broker, etc."""

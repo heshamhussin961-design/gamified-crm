@@ -1594,6 +1594,12 @@ tailwind.config = {
           <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">إدارة المخزون: بيع، إيجار، حجز، متابعة كل الصفقات</p>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
+          <div class="flex items-center gap-1" style="background: var(--color-bg-alt); padding: 4px; border-radius: var(--radius-md); border: 1px solid var(--color-border); display: flex;">
+            <input type="text" id="lst-import-url" class="input input-sm" style="min-width: 280px; font-size: var(--fs-xs); height: 32px;" placeholder="رابط العقار من Property Finder / Bayut..." />
+            <button onclick="importListingFromUrl()" class="btn btn-secondary btn-sm" id="btn-import-listing" style="height: 32px; padding: 0 var(--space-3); font-size: var(--fs-xs);">
+              <span>⚡</span><span>استيراد تلقائي</span>
+            </button>
+          </div>
           <button onclick="showListingModal()" class="btn btn-primary btn-sm">
             <span>➕</span><span>عقار جديد</span>
           </button>
@@ -5097,6 +5103,37 @@ document.getElementById('lst-search')?.addEventListener('input', () => {
 function showListingModal() { $('#listing-modal').classList.remove('hidden'); loadOwnerOptions('ls-owner'); }
 function hideListingModal() { $('#listing-modal').classList.add('hidden'); }
 function editListing(id) { toast('تعديل العقار — قريبا'); }
+
+async function importListingFromUrl() {
+  const input = document.getElementById('lst-import-url');
+  const btn = document.getElementById('btn-import-listing');
+  const url = input?.value?.trim();
+
+  if (!url) {
+    toast('يرجى إدخال رابط العقار أولاً', 'error');
+    return;
+  }
+
+  btn.disabled = true;
+  const originalHtml = btn.innerHTML;
+  btn.innerHTML = '<span>⏳</span><span>جاري الاستيراد...</span>';
+
+  try {
+    const data = await api('/api/listings/import-url', {
+      method: 'POST',
+      body: { url }
+    });
+    
+    toast('تم استيراد العقار بنجاح وبدون إعلانات!', 'ok');
+    input.value = '';
+    loadListings(); // reload listings table/grid
+  } catch (err) {
+    toast('فشل استيراد العقار: ' + err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = originalHtml;
+  }
+}
 
 async function loadOwnerOptions(selectId) {
   try {
