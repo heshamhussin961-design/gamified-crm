@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="/static/css/tokens.css" />
 <link rel="stylesheet" href="/static/css/components.css" />
 <script src="https://cdn.tailwindcss.com"></script>
+<script src="/static/i18n_extra.js"></script>
 <script src="/static/i18n.js"></script>
 <script>
 // Apply saved theme BEFORE first paint to avoid flash
@@ -2950,6 +2951,12 @@ window.addEventListener('popstate', (e) => {
   const name = (e.state && e.state.view) || hash.split('/')[0] || 'dashboard';
   navigate(name, true);
 });
+window.addEventListener('langchange', () => {
+  const hash = location.hash.replace('#', '') || 'dashboard';
+  const name = hash.split('/')[0];
+  navigate(name, true);
+  try { if (typeof loadOnlineUsers === 'function') loadOnlineUsers(); } catch (e) {}
+});
 window.addEventListener('DOMContentLoaded', () => {
   const initial = location.hash.replace('#', '');
   // Deep-link to lead-detail: #lead-detail/{id}
@@ -2967,9 +2974,13 @@ window.addEventListener('DOMContentLoaded', () => {
 // DASHBOARD
 // ============================================================
 const STATUS_LABELS = {
-  new: 'جديد', contacted: 'اتواصل', interested: 'مهتم',
-  meeting_set: 'ميتنج', negotiation: 'تفاوض',
-  closed_won: 'فاز 🏆', closed_lost: 'خسارة',
+  get new() { return getLang() === 'en' ? 'New' : 'جديد'; },
+  get contacted() { return getLang() === 'en' ? 'Contacted' : 'اتواصل'; },
+  get interested() { return getLang() === 'en' ? 'Interested' : 'مهتم'; },
+  get meeting_set() { return getLang() === 'en' ? 'Meeting Set' : 'ميتنج'; },
+  get negotiation() { return getLang() === 'en' ? 'Negotiation' : 'تفاوض'; },
+  get closed_won() { return getLang() === 'en' ? 'Closed Won 🏆' : 'فاز 🏆'; },
+  get closed_lost() { return getLang() === 'en' ? 'Closed Lost' : 'خسارة'; },
 };
 
 let dealsChart = null;
@@ -2981,10 +2992,13 @@ async function loadOnlineUsers() {
     const users = r.users || [];
     const total = r.count || 0;
     const active = r.active_count || 0;
-    document.getElementById('online-count').textContent = `${active} نشط / ${total} موجود`;
+    const isEn = getLang() === 'en';
+    document.getElementById('online-count').textContent = isEn
+      ? `${active} Active / ${total} Present`
+      : `${active} نشط / ${total} موجود`;
     const list = document.getElementById('online-users-list');
     if (!users.length) {
-      list.innerHTML = '<div style="font-size: var(--fs-xs); color: var(--color-text-dim); padding: var(--space-1) 0;">لا يوجد موظفين متصلين</div>';
+      list.innerHTML = `<div style="font-size: var(--fs-xs); color: var(--color-text-dim); padding: var(--space-1) 0;">${isEn ? 'No employees online' : 'لا يوجد موظفين متصلين'}</div>`;
       return;
     }
     list.innerHTML = users.map(u => {
@@ -2994,7 +3008,11 @@ async function loadOnlineUsers() {
         ? '<span style="display:inline-block; width:6px; height:6px; background:var(--color-success); border-radius:50%; box-shadow:0 0 6px rgba(34,197,94,0.7);"></span>'
         : '<span style="display:inline-block; width:6px; height:6px; background:var(--color-warning); border-radius:50%;"></span>';
       const lockBadge = u.is_locked ? '<span>🔒</span>' : '';
-      const ago = u.minutes_ago === 0 ? 'الآن' : (u.minutes_ago < 60 ? `${u.minutes_ago}د` : `${Math.floor(u.minutes_ago/60)}س`);
+      const ago = u.minutes_ago === 0
+        ? (isEn ? 'now' : 'الآن')
+        : (u.minutes_ago < 60
+            ? `${u.minutes_ago}${isEn ? 'm' : 'د'}`
+            : `${Math.floor(u.minutes_ago/60)}${isEn ? 'h' : 'س'}`);
       return `<div style="display:inline-flex; align-items:center; gap:var(--space-2); padding:4px var(--space-2); border-radius:var(--radius-full); background:var(--color-surface); border:1px solid var(--color-divider); font-size:var(--fs-xs);">
         ${dot}
         <div style="width:20px; height:20px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; font-size:10px; font-weight:var(--fw-bold); background:${color};">${initial}</div>
@@ -3073,8 +3091,8 @@ async function loadDashboard() {
         data: {
           labels: campaigns.map(c => c.name),
           datasets: [
-            { label: 'إجمالي', data: campaigns.map(c => c.total), backgroundColor: 'rgba(212,168,71,0.5)', borderColor: '#D4A847', borderWidth: 1 },
-            { label: 'صفقات', data: campaigns.map(c => c.won), backgroundColor: 'rgba(57,255,20,0.5)', borderColor: '#22c55e', borderWidth: 1 },
+            { label: getLang() === 'en' ? 'Total' : 'إجمالي', data: campaigns.map(c => c.total), backgroundColor: 'rgba(212,168,71,0.5)', borderColor: '#D4A847', borderWidth: 1 },
+            { label: getLang() === 'en' ? 'Deals' : 'صفقات', data: campaigns.map(c => c.won), backgroundColor: 'rgba(57,255,20,0.5)', borderColor: '#22c55e', borderWidth: 1 },
           ],
         },
         options: {
@@ -3145,7 +3163,10 @@ async function loadDashboard() {
 function renderActivityDoughnut(trends) {
   const counts = { whatsapp_sent: 0, call_made: 0, deal_closed: 0, meeting_booked: 0, note_added: 0 };
   trends.forEach(t => { if (t.action in counts) counts[t.action]++; });
-  const labels = ['رسائل واتساب', 'مكالمات', 'صفقات', 'اجتماعات', 'ملاحظات'];
+  const isEn = getLang() === 'en';
+  const labels = isEn
+    ? ['WhatsApp Messages', 'Calls', 'Deals', 'Meetings', 'Notes']
+    : ['رسائل واتساب', 'مكالمات', 'صفقات', 'اجتماعات', 'ملاحظات'];
   const values = Object.values(counts);
   const colors = ['#22c55e', '#D4A847', '#f59e0b', '#A88128', '#64748b'];
 
@@ -3173,12 +3194,15 @@ function renderActivityDoughnut(trends) {
 
 function renderTeamRadar(hunters) {
   const ctx = document.getElementById('team-radar');
+  const isEn = getLang() === 'en';
   if (!ctx || !hunters.length) {
-    if (ctx) ctx.parentElement.innerHTML = '<div class="flex items-center justify-center h-full text-slate-500 text-sm">لا توجد بيانات كافية</div>';
+    if (ctx) ctx.parentElement.innerHTML = `<div class="flex items-center justify-center h-full text-slate-500 text-sm">${isEn ? 'Not enough data' : 'لا توجد بيانات كافية'}</div>`;
     return;
   }
   const top = hunters.slice(0, 5);
-  const labels = ['XP', 'صفقات', 'رسائل', 'مكالمات', 'مستوى'];
+  const labels = isEn
+    ? ['XP', 'Deals', 'Messages', 'Calls', 'Level']
+    : ['XP', 'صفقات', 'رسائل', 'مكالمات', 'مستوى'];
   const maxXP = Math.max(1, ...top.map(h => h.total_xp || 0));
   const maxDeals = Math.max(1, ...top.map(h => h.total_deals || 0));
   const maxMsgs = Math.max(1, ...top.map(h => h.total_messages || 0));
@@ -3253,7 +3277,7 @@ function renderDealsChart(trends) {
     data: {
       labels,
       datasets: [{
-        label: 'صفقات',
+        label: getLang() === 'en' ? 'Deals' : 'صفقات',
         data: values,
         borderColor: '#D4A847',
         backgroundColor: 'rgba(212,168,71,0.08)',
@@ -5007,7 +5031,13 @@ function setListingsView(mode) {
   $('#listings-table-wrap').classList.toggle('hidden', mode !== 'table');
 }
 
-const LISTING_STATUS_LABELS = { available: 'متاح', reserved: 'محجوز', sold: 'مباع', rented: 'مؤجر', off_market: 'خارج السوق' };
+const LISTING_STATUS_LABELS = {
+  get available() { return getLang() === 'en' ? 'Available' : 'متاح'; },
+  get reserved() { return getLang() === 'en' ? 'Reserved' : 'محجوز'; },
+  get sold() { return getLang() === 'en' ? 'Sold' : 'مباع'; },
+  get rented() { return getLang() === 'en' ? 'Rented' : 'مؤجر'; },
+  get off_market() { return getLang() === 'en' ? 'Off Market' : 'خارج السوق'; }
+};
 const LISTING_STATUS_BADGE = { available: 'badge-success', reserved: 'badge-warning', sold: 'badge-danger', rented: 'badge-primary', off_market: 'badge-muted' };
 const PROPERTY_TYPE_ICON = { apartment: '🏢', villa: '🏡', townhouse: '🏘️', penthouse: '🏙️', studio: '🛋️', office: '🏬', commercial: '🏛️', warehouse: '🏭', land: '🟫' };
 
@@ -5379,7 +5409,12 @@ document.querySelectorAll('#txn-type-tabs .view-toggle').forEach(btn => {
   });
 });
 
-const TXN_STATUS_LABELS = { pending: 'قيد الانتظار', approved: 'موافق', completed: 'مكتمل', cancelled: 'ملغي' };
+const TXN_STATUS_LABELS = {
+  get pending() { return getLang() === 'en' ? 'Pending' : 'قيد الانتظار'; },
+  get approved() { return getLang() === 'en' ? 'Approved' : 'موافق'; },
+  get completed() { return getLang() === 'en' ? 'Completed' : 'مكتمل'; },
+  get cancelled() { return getLang() === 'en' ? 'Cancelled' : 'ملغي'; }
+};
 const TXN_STATUS_BADGE  = { pending: 'badge-warning', approved: 'badge-info', completed: 'badge-success', cancelled: 'badge-danger' };
 
 async function loadTransactions() {
@@ -6534,14 +6569,20 @@ let adsDebounce = null;
 const PLATFORM_LABELS = {
   facebook:'Facebook', google:'Google Ads', instagram:'Instagram',
   tiktok:'TikTok', snapchat:'Snapchat', twitter:'Twitter / X',
-  linkedin:'LinkedIn', youtube:'YouTube', sms:'SMS', email:'Email', other:'أخرى'
+  linkedin:'LinkedIn', youtube:'YouTube', sms:'SMS', email:'Email',
+  get other() { return getLang() === 'en' ? 'Other' : 'أخرى'; }
 };
 const PLATFORM_ICONS = {
   facebook:'📘', google:'🔍', instagram:'📷', tiktok:'🎵',
   snapchat:'👻', twitter:'🐦', linkedin:'💼', youtube:'▶️',
   sms:'📱', email:'📧', other:'📢'
 };
-const AD_STATUS_LABELS = { active:'نشط', paused:'متوقف', draft:'مسودة', ended:'منتهي' };
+const AD_STATUS_LABELS = {
+  get active() { return getLang() === 'en' ? 'Active' : 'نشط'; },
+  get paused() { return getLang() === 'en' ? 'Paused' : 'متوقف'; },
+  get draft() { return getLang() === 'en' ? 'Draft' : 'مسودة'; },
+  get ended() { return getLang() === 'en' ? 'Ended' : 'منتهي'; }
+};
 const AD_STATUS_COLORS = { active:'emerald', paused:'amber', draft:'slate', ended:'red' };
 
 $('#ads-search')?.addEventListener('input', () => {
