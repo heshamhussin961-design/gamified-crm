@@ -5061,10 +5061,10 @@ def scrape_listing_from_url(url):
     Scrapes listing data from a public URL (Property Finder, Bayut, etc.).
     Extracts structured schema data or falls back to OG tags and regex.
     """
-    import requests
-    import re
     import json
-    from urllib.parse import urlparse
+    import re
+
+    import requests
 
     headers = {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
@@ -5079,7 +5079,7 @@ def scrape_listing_from_url(url):
             raise Exception(f"خطأ في الاتصال بالرابط: كود {resp.status_code}")
         html = resp.text
     except Exception as e:
-        raise Exception(f"لم نتمكن من جلب صفحة العقار: {str(e)}")
+        raise Exception(f"لم نتمكن من جلب صفحة العقار: {str(e)}") from e
 
     scraped = {
         'title': '',
@@ -5122,10 +5122,7 @@ def scrape_listing_from_url(url):
             if isinstance(data, list):
                 items = data
             elif isinstance(data, dict):
-                if '@graph' in data:
-                    items = data['@graph']
-                else:
-                    items = [data]
+                items = data.get('@graph', [data])
 
             for item in items:
                 if not isinstance(item, dict):
@@ -5148,10 +5145,8 @@ def scrape_listing_from_url(url):
                         if isinstance(offers, dict):
                             price = offers.get('price')
                             if price:
-                                try:
+                                with contextlib.suppress(ValueError):
                                     scraped['price'] = float(re.sub(r'[^\d.]', '', str(price)))
-                                except ValueError:
-                                    pass
                             if offers.get('priceCurrency'):
                                 scraped['currency'] = offers.get('priceCurrency')
 
@@ -5160,28 +5155,20 @@ def scrape_listing_from_url(url):
                         if isinstance(floor_size, dict):
                             val = floor_size.get('value')
                             if val:
-                                try:
+                                with contextlib.suppress(ValueError):
                                     scraped['area_sqft'] = float(re.sub(r'[^\d.]', '', str(val)))
-                                except ValueError:
-                                    pass
                         else:
-                            try:
+                            with contextlib.suppress(ValueError):
                                 scraped['area_sqft'] = float(re.sub(r'[^\d.]', '', str(floor_size)))
-                            except ValueError:
-                                pass
 
                     for bed_key in ['numberOfRooms', 'bedrooms', 'numBedrooms']:
                         if item.get(bed_key):
-                            try:
+                            with contextlib.suppress(ValueError):
                                 scraped['bedrooms'] = int(item.get(bed_key))
-                            except ValueError:
-                                pass
                     for bath_key in ['numberOfBathroomsTotal', 'bathrooms', 'numBathrooms']:
                         if item.get(bath_key):
-                            try:
+                            with contextlib.suppress(ValueError):
                                 scraped['bathrooms'] = int(item.get(bath_key))
-                            except ValueError:
-                                pass
 
                     address = item.get('address')
                     if address:
@@ -5196,16 +5183,15 @@ def scrape_listing_from_url(url):
                             scraped['location'] = address
 
                     geo = item.get('geo')
-                    if geo:
-                        if isinstance(geo, dict):
-                            lat = geo.get('latitude') or geo.get('lat')
-                            lng = geo.get('longitude') or geo.get('lng')
-                            if lat and lng:
-                                try:
-                                    scraped['lat'] = float(lat)
-                                    scraped['lng'] = float(lng)
-                                except ValueError:
-                                    pass
+                    if geo and isinstance(geo, dict):
+                        lat = geo.get('latitude') or geo.get('lat')
+                        lng = geo.get('longitude') or geo.get('lng')
+                        if lat and lng:
+                            try:
+                                scraped['lat'] = float(lat)
+                                scraped['lng'] = float(lng)
+                            except ValueError:
+                                pass
 
                     images = item.get('image')
                     if images:
@@ -5244,34 +5230,26 @@ def scrape_listing_from_url(url):
     if not scraped['price']:
         price_m = re.search(r'(?:AED|USD|EGP|Price)\s*[:]?\s*([\d,]+)', html, re.IGNORECASE)
         if price_m:
-            try:
+            with contextlib.suppress(ValueError):
                 scraped['price'] = float(price_m.group(1).replace(',', ''))
-            except ValueError:
-                pass
 
     if not scraped['bedrooms']:
         bed_m = re.search(r'(\d+)\s*(?:bed|bedroom|bd|غرفة|غرف)', html, re.IGNORECASE)
         if bed_m:
-            try:
+            with contextlib.suppress(ValueError):
                 scraped['bedrooms'] = int(bed_m.group(1))
-            except ValueError:
-                pass
 
     if not scraped['bathrooms']:
         bath_m = re.search(r'(\d+)\s*(?:bath|bathroom|ba|حمام|حمامات)', html, re.IGNORECASE)
         if bath_m:
-            try:
+            with contextlib.suppress(ValueError):
                 scraped['bathrooms'] = int(bath_m.group(1))
-            except ValueError:
-                pass
 
     if not scraped['area_sqft']:
         area_m = re.search(r'(\d+[\d,]*)\s*(?:sqft|sq\.?\s*ft\.?|متر|م٢|متر مربع)', html, re.IGNORECASE)
         if area_m:
-            try:
+            with contextlib.suppress(ValueError):
                 scraped['area_sqft'] = float(area_m.group(1).replace(',', ''))
-            except ValueError:
-                pass
 
     permit_m = re.search(r'(?:permit number|permit|رقم التصريح|license)\s*(?::|is)?\s*([a-zA-Z0-9-]+)', html, re.IGNORECASE)
     if permit_m:
@@ -5307,10 +5285,10 @@ def import_listing_from_url():
         body = request.get_json()
         if not body or not body.get('url'):
             return error_response('الرابط مطلوب للبدء بالاستيراد')
-        
+
         url = body['url'].strip()
         scraped = scrape_listing_from_url(url)
-        
+
         row = {
             'title': scraped['title'],
             'description': scraped['description'],
@@ -5331,12 +5309,12 @@ def import_listing_from_url():
             'agent_id': request.user_id,
             'status': 'available'
         }
-        
+
         data = supabase.table('listings').insert(row).execute()
-        
+
         if not data.data:
             return error_response('فشل حفظ العقار في قاعدة البيانات')
-            
+
         return success_response({'listing': data.data[0]}, 'تم استيراد العقار بنجاح وبدون إعلانات!', 201)
     except Exception as e:
         return error_response(f'حدث خطأ أثناء الاستيراد: {str(e)}', 500)
