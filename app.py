@@ -5320,6 +5320,140 @@ def import_listing_from_url():
         return error_response(f'حدث خطأ أثناء الاستيراد: {str(e)}', 500)
 
 
+def generate_pf_xml(listings):
+    import json
+
+    # XML Header
+    xml_str = '<?xml version="1.0" encoding="UTF-8"?>\n'
+    xml_str += '<list>\n'
+
+    def get_offering_type(l_type, p_type):
+        is_comm = str(p_type).lower() in ['office', 'retail', 'warehouse', 'commercial', 'land']
+        if str(l_type).lower() == 'rent':
+            return 'CR' if is_comm else 'RR'
+        return 'CS' if is_comm else 'RS'
+
+    def get_pf_property_type(p_type):
+        mapping = {
+            'apartment': 'AP',
+            'villa': 'VH',
+            'townhouse': 'TH',
+            'penthouse': 'PH',
+            'duplex': 'DP',
+            'loft': 'LO',
+            'office': 'OF',
+            'retail': 'RE',
+            'land': 'LA',
+            'warehouse': 'WH'
+        }
+        return mapping.get(str(p_type).lower(), 'AP')
+
+    def cdata(text):
+        if not text:
+            return ""
+        clean_text = str(text).replace("<![CDATA[", "").replace("]]>", "")
+        return f"<![CDATA[{clean_text}]]>"
+
+    for lst in listings:
+        ref_num = lst.get('reference_number') or f"ALS-{lst.get('id')[:8].upper()}"
+        xml_str += '  <property>\n'
+        xml_str += f'    <reference_number>{ref_num}</reference_number>\n'
+        xml_str += f'    <permit_number>{lst.get("permit_number") or ""}</permit_number>\n'
+        xml_str += f'    <offering_type>{get_offering_type(lst.get("listing_type"), lst.get("property_type"))}</offering_type>\n'
+        xml_str += f'    <property_type>{get_pf_property_type(lst.get("property_type"))}</property_type>\n'
+        xml_str += f'    <title>{cdata(lst.get("title"))}</title>\n'
+        xml_str += f'    <description>{cdata(lst.get("description"))}</description>\n'
+        xml_str += f'    <price>{lst.get("price") or ""}</price>\n'
+        xml_str += f'    <currency>{lst.get("currency") or "AED"}</currency>\n'
+        xml_str += f'    <size>{lst.get("area_sqft") or ""}</size>\n'
+        xml_str += f'    <bedroom>{lst.get("bedrooms") or "0"}</bedroom>\n'
+        xml_str += f'    <bathroom>{lst.get("bathrooms") or "0"}</bathroom>\n'
+
+        city = lst.get('city') or 'Dubai'
+        district = lst.get('district') or lst.get('location') or 'Dubai'
+        xml_str += f'    <city>{cdata(city)}</city>\n'
+        xml_str += f'    <community>{cdata(district)}</community>\n'
+        if lst.get('building_name'):
+            xml_str += f'    <property_name>{cdata(lst.get("building_name"))}</property_name>\n'
+
+        if lst.get('lat') is not None and lst.get('lng') is not None:
+            xml_str += f'    <latitude>{lst.get("lat")}</latitude>\n'
+            xml_str += f'    <longitude>{lst.get("lng")}</longitude>\n'
+
+        furn_val = str(lst.get('furnished')).lower()
+        furn_code = "0"
+        if 'unfurnished' in furn_val:
+            furn_code = "0"
+        elif 'partly' in furn_val:
+            furn_code = "2"
+        elif 'furnished' in furn_val:
+            furn_code = "1"
+        xml_str += f'    <furnished>{furn_code}</furnished>\n'
+
+        xml_str += f'    <parking>{lst.get("parking_spots") or "0"}</parking>\n'
+
+        agent = lst.get('agents') or {}
+        agent_name = agent.get('full_name') or 'Al Saeb Real Estate'
+        agent_email = agent.get('email') or 'info@al-saeb.ae'
+        agent_phone = agent.get('phone') or '+97140000000'
+        xml_str += '    <agent>\n'
+        xml_str += f'      <name>{cdata(agent_name)}</name>\n'
+        xml_str += f'      <email>{agent_email}</email>\n'
+        xml_str += f'      <phone>{agent_phone}</phone>\n'
+        xml_str += '    </agent>\n'
+
+        xml_str += '    <images>\n'
+        images = lst.get('images') or []
+        if isinstance(images, str):
+            try:
+                images = json.loads(images)
+            except Exception:
+                images = []
+        for img in images:
+            if img:
+                xml_str += f'      <image>{cdata(img)}</image>\n'
+        xml_str += '    </images>\n'
+
+        xml_str += '  </property>\n'
+
+    xml_str += '</list>'
+    return xml_str
+
+
+@app.route('/api/feeds/propertyfinder', methods=['GET'])
+def feed_propertyfinder():
+    """Property Finder XML Feed."""
+    try:
+        data = supabase.table('listings')\
+            .select('*, agents:employees!listings_agent_id_fkey(full_name, email)')\
+            .eq('status', 'available')\
+            .execute()
+
+        listings = data.data or []
+        xml_content = generate_pf_xml(listings)
+
+        return Response(xml_content, mimetype='application/xml')
+    except Exception as e:
+        return Response(f"<error>{str(e)}</error>", status=500, mimetype='application/xml')
+
+
+@app.route('/api/feeds/bayut', methods=['GET'])
+def feed_bayut():
+    """Bayut XML Feed."""
+    try:
+        data = supabase.table('listings')\
+            .select('*, agents:employees!listings_agent_id_fkey(full_name, email)')\
+            .eq('status', 'available')\
+            .execute()
+
+        listings = data.data or []
+        xml_content = generate_pf_xml(listings)
+
+        return Response(xml_content, mimetype='application/xml')
+    except Exception as e:
+        return Response(f"<error>{str(e)}</error>", status=500, mimetype='application/xml')
+
+
 # ==================== OWNERS ====================
 
 @app.route('/api/owners', methods=['GET'])

@@ -7352,13 +7352,21 @@ const INTEGRATIONS = {
   propertyfinder: {
     icon: '🏘️', name: 'Property Finder', color: '#EE2E24',
     desc: 'مزامنة الإعلانات وسحب الـ leads من منصة Property Finder تلقائياً.',
-    fields: [{ key: 'pf_api_key', label: 'API Key', placeholder: 'أدخل الـ API Key' }, { key: 'pf_account', label: 'Account ID', placeholder: 'pf-xxxxxx' }],
+    fields: [
+      { key: 'pf_xml_url', label: 'رابط الـ XML Feed الخاص بك (لإرسال العقارات)', value: 'PF_XML_URL_PLACEHOLDER', readonly: true },
+      { key: 'pf_api_key', label: 'API Key', placeholder: 'أدخل الـ API Key' },
+      { key: 'pf_account', label: 'Account ID', placeholder: 'pf-xxxxxx' }
+    ],
     docs: 'https://www.propertyfinder.ae/en/pages/api', connected: false,
   },
   bayut: {
     icon: '🏢', name: 'Bayut', color: '#3F1D5A',
     desc: 'سحب الاستفسارات من إعلانات Bayut مباشرة للـ pipeline.',
-    fields: [{ key: 'by_api_key', label: 'Bayut API Key', placeholder: 'bk_xxxxx' }, { key: 'by_listing_id', label: 'Listing ID', placeholder: 'اختياري' }],
+    fields: [
+      { key: 'by_xml_url', label: 'رابط الـ XML Feed الخاص بك (لإرسال العقارات)', value: 'BY_XML_URL_PLACEHOLDER', readonly: true },
+      { key: 'by_api_key', label: 'Bayut API Key', placeholder: 'bk_xxxxx' },
+      { key: 'by_listing_id', label: 'Listing ID', placeholder: 'اختياري' }
+    ],
     docs: 'https://www.bayut.com/', connected: false,
   },
   dubizzle: {
@@ -7431,11 +7439,19 @@ function renderIntegrationPage(key) {
       <div class="card-v2" style="padding: var(--space-5); grid-column: span 2;">
         <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-4) 0; color: var(--color-text);">⚙️ إعدادات الربط</h3>
         <div class="space-y-3">
-          ${cfg.fields.map(f => `
+          ${cfg.fields.map(f => {
+            const val = f.value === 'PF_XML_URL_PLACEHOLDER' 
+              ? window.location.origin + '/api/feeds/propertyfinder'
+              : (f.value === 'BY_XML_URL_PLACEHOLDER' ? window.location.origin + '/api/feeds/bayut' : (f.value || ''));
+            return `
             <div>
               <label class="field-label">${f.label}</label>
-              <input type="text" class="input" placeholder="${f.placeholder}" ${f.readonly ? 'readonly disabled' : ''} />
-            </div>`).join('')}
+              <div class="flex gap-2">
+                <input type="text" class="input flex-1" value="${val}" placeholder="${f.placeholder || ''}" ${f.readonly ? 'readonly style="background: var(--color-bg-alt); cursor: text;"' : ''} />
+                ${f.readonly ? `<button onclick="navigator.clipboard.writeText('${val}'); toast('تم نسخ رابط الـ XML Feed بنجاح!')" class="btn btn-secondary btn-sm" style="flex-shrink:0;">نسخ</button>` : ''}
+              </div>
+            </div>`;
+          }).join('')}
         </div>
         <div class="flex items-center gap-2 flex-wrap" style="margin-top: var(--space-5);">
           <button onclick="toast('🚧 الـ Connect flow هيتفعّل لما يتعمل OAuth backend')" class="btn btn-primary btn-sm">
