@@ -331,6 +331,9 @@
 }
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- i18n (Arabic / English) -->
+<script src="/static/i18n_extra.js"></script>
+<script src="/static/i18n.js"></script>
 <style id="pixxi-polish">
   :root { --ease-smooth: cubic-bezier(.22,.61,.36,1); }
   .view:not(.hidden) { animation: pxFade .38s var(--ease-smooth); }
@@ -384,6 +387,9 @@ window.addEventListener('unhandledrejection', (e) => console.error('[world promi
     <button class="hud-back-btn" onclick="location.href='/agent'">← CRM</button>
     <button id="hud-mic-btn" onclick="window.toggleMic()" class="hud-back-btn muted" style="margin-inline-start: 8px; font-size: 14px; min-width: 44px; display: flex; align-items: center; justify-content: center; gap: 4px;" title="تفعيل الصوت (WebRTC)" data-i18n-title="voice_unmute">
       <span id="hud-mic-icon">🔇</span>
+    </button>
+    <button id="lang-toggle-btn" onclick="window.toggleLang && window.toggleLang()" class="hud-back-btn" style="margin-inline-start: 8px; font-size: 13px; font-weight: 700; min-width: 38px; pointer-events: auto;" title="Language / اللغة">
+      <span id="lang-toggle-label">EN</span>
     </button>
   </div>
   <div class="hud-scene-badge" id="scene-badge">🏠 البيت</div>

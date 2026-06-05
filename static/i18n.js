@@ -652,10 +652,12 @@ function tStatus(status, lang) {
 }
 
 // Apply translations to all elements with data-i18n* attributes
+let _i18nApplying = false;
 function applyI18n(lang) {
   lang = lang || getLang();
   const dict = I18N[lang] || I18N.ar;
   const isEn = lang === 'en';
+  _i18nApplying = true;          // pause the MutationObserver while we edit the DOM
 
   // Text content standard
   document.querySelectorAll('[data-i18n]').forEach(el => {
@@ -715,6 +717,17 @@ function applyI18n(lang) {
       if (arVal && enVal) {
         arToEn[arVal.trim()] = enVal.trim();
         enToAr[enVal.trim()] = arVal.trim();
+      }
+    }
+    // Merge the bulk extra dictionary (static/i18n_extra.js) so every
+    // hardcoded UI string switches too — not just the data-i18n keys.
+    if (window.I18N_EXTRA) {
+      for (const arVal in window.I18N_EXTRA) {
+        const enVal = window.I18N_EXTRA[arVal];
+        if (arVal && enVal) {
+          arToEn[arVal.trim()] = String(enVal).trim();
+          enToAr[String(enVal).trim()] = arVal.trim();
+        }
       }
     }
 
@@ -787,6 +800,29 @@ function applyI18n(lang) {
   // Direction
   document.documentElement.setAttribute('lang', lang);
   document.documentElement.setAttribute('dir', lang === 'en' ? 'ltr' : 'rtl');
+
+  // Release the observer on the next tick (after these mutations flush)
+  setTimeout(() => { _i18nApplying = false; }, 0);
+}
+
+// Re-translate dynamically rendered content (tables, modals, toasts, etc.)
+// so switching to English fully translates pages built by JS after load.
+let _i18nObserver = null;
+let _i18nDebounce = null;
+function startI18nObserver() {
+  if (_i18nObserver || !('MutationObserver' in window)) return;
+  _i18nObserver = new MutationObserver(muts => {
+    if (_i18nApplying) return;            // ignore our own edits
+    // Only react when real content (not just our text swaps) was added
+    let relevant = false;
+    for (const m of muts) {
+      if (m.type === 'childList' && m.addedNodes.length) { relevant = true; break; }
+    }
+    if (!relevant) return;
+    clearTimeout(_i18nDebounce);
+    _i18nDebounce = setTimeout(() => applyI18n(), 120);
+  });
+  _i18nObserver.observe(document.body, { childList: true, subtree: true });
 }
 
 function setLang(lang) {
@@ -813,11 +849,39 @@ function toggleLang() {
 
 document.addEventListener('DOMContentLoaded', () => {
   applyI18n();
+  startI18nObserver();
   const btn = document.getElementById('lang-toggle-label');
   if (btn) btn.textContent = getLang() === 'ar' ? 'EN' : 'ع';
 });
 
+// Build a merged Arabic→English lookup (I18N + I18N_EXTRA), cached.
+let _arToEnCache = null;
+function _buildArToEn() {
+  if (_arToEnCache) return _arToEnCache;
+  const m = {};
+  for (const key in I18N.ar) {
+    if (I18N.ar[key] && I18N.en[key]) m[I18N.ar[key].trim()] = I18N.en[key].trim();
+  }
+  if (window.I18N_EXTRA) {
+    for (const ar in window.I18N_EXTRA) {
+      if (ar && window.I18N_EXTRA[ar]) m[ar.trim()] = String(window.I18N_EXTRA[ar]).trim();
+    }
+  }
+  _arToEnCache = m;
+  return m;
+}
+
+// gameT — for canvas/3D labels (Three.js sprites) that can't be translated
+// by the DOM walker. Call it where a label string is created; it returns the
+// English version when the active language is English, else the original.
+function gameT(s) {
+  if (!s || getLang() !== 'en') return s;
+  const map = _buildArToEn();
+  return map[String(s).trim()] || s;
+}
+
 // Expose globals
+window.gameT = gameT;
 window.t = t;
 window.tStatus = tStatus;
 window.applyI18n = applyI18n;

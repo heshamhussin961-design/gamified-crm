@@ -894,6 +894,7 @@ function makeFeatureAction(open, locked, level) {
 
 // ── helpers ──────────────────────────────────────────────────
 function buildZoneMarker(scene, x, y, z, color, label) {
+  if (window.gameT) label = window.gameT(label);
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.8, 1.0, 32),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
@@ -925,6 +926,7 @@ function countBits(m) { let d = 0; while (m) { d += m & 1; m >>= 1; } return d; 
 
 // Floating text label (canvas → sprite). worldY = height above ground.
 function makeLabel(text, x, worldY, z, worldWidth = 16, dim = false) {
+  if (window.gameT) text = window.gameT(text);
   const canvas = document.createElement('canvas');
   canvas.width = 512; canvas.height = 128;
   const ctx = canvas.getContext('2d');

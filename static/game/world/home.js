@@ -102,6 +102,7 @@ export async function buildHome(scene, { colliders = [], zones = [], onStatus = 
 }
 
 function buildZoneMarker(scene, x, y, z, color, label) {
+  if (window.gameT) label = window.gameT(label);
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.8, 1.0, 32),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
