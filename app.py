@@ -83,6 +83,7 @@ if SENTRY_DSN:
 import ai_client  # noqa: E402
 import calendar_client  # noqa: E402
 import email_client  # noqa: E402
+import firebase_client  # noqa: E402
 import ml_scoring  # noqa: E402
 import sms_client  # noqa: E402
 import wa_gateway  # noqa: E402
@@ -3146,30 +3147,44 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
     """ابعت Push Notification لموظف محدد (كل أجهزته)."""
     vapid_private = os.getenv('VAPID_PRIVATE_KEY', '')
     vapid_email = os.getenv('VAPID_EMAIL', 'mailto:admin@al-saeb-crm.online')
-    if not vapid_private:
-        return
+
     def _send():
         try:
-            from pywebpush import WebPushException, webpush
-            subs = supabase.table('push_subscriptions').select('subscription').eq(
+            subs = supabase.table('push_subscriptions').select('*').eq(
                 'employee_id', employee_id).execute()
             for row in (subs.data or []):
-                sub_info = row['subscription']
-                if isinstance(sub_info, str):
-                    sub_info = json.loads(sub_info)
-                try:
-                    webpush(
-                        subscription_info=sub_info,
-                        data=json.dumps({'title': title, 'body': body, 'url': url}),
-                        vapid_private_key=vapid_private,
-                        vapid_claims={'sub': vapid_email},
-                        timeout=10,
-                    )
-                except WebPushException:
-                    # Subscription expired — clean up
-                    with contextlib.suppress(Exception):
-                        supabase.table('push_subscriptions').delete().eq(
-                            'subscription', json.dumps(sub_info)).execute()
+                platform = row.get('platform') or 'web'
+                if platform in ('android', 'ios'):
+                    device_token = row.get('device_token')
+                    if device_token:
+                        firebase_client.send_fcm_push(
+                            device_token=device_token,
+                            title=title,
+                            body=body,
+                            data={'url': url}
+                        )
+                else:  # web push
+                    if not vapid_private:
+                        continue
+                    sub_info = row.get('subscription')
+                    if not sub_info:
+                        continue
+                    if isinstance(sub_info, str):
+                        sub_info = json.loads(sub_info)
+                    try:
+                        from pywebpush import WebPushException, webpush
+                        webpush(
+                            subscription_info=sub_info,
+                            data=json.dumps({'title': title, 'body': body, 'url': url}),
+                            vapid_private_key=vapid_private,
+                            vapid_claims={'sub': vapid_email},
+                            timeout=10,
+                        )
+                    except WebPushException:
+                        # Subscription expired — clean up
+                        with contextlib.suppress(Exception):
+                            supabase.table('push_subscriptions').delete().eq(
+                                'id', row['id']).execute()
         except Exception:
             pass
     threading.Thread(target=_send, daemon=True).start()
@@ -3181,19 +3196,38 @@ def push_subscribe():
     """سجّل اشتراك Push Notification لجهاز الموظف."""
     try:
         body = request.get_json() or {}
-        subscription = body.get('subscription')
-        if not subscription:
-            return error_response('subscription مطلوب', 400)
-        sub_str = json.dumps(subscription) if isinstance(subscription, dict) else subscription
-        # Upsert — لو الاشتراك موجود قبل كده، متضيفوش تاني
-        existing = supabase.table('push_subscriptions').select('id').eq(
-            'employee_id', request.user_id).eq('subscription', sub_str).execute()
-        if not existing.data:
-            supabase.table('push_subscriptions').insert({
-                'employee_id': request.user_id,
-                'subscription': sub_str,
-            }).execute()
-        return success_response(None, 'تم تسجيل الإشعارات')
+        platform = body.get('platform', 'web')
+        if platform not in ('web', 'android', 'ios'):
+            return error_response('منصة غير مدعومة', 400)
+
+        if platform in ('android', 'ios'):
+            device_token = body.get('device_token')
+            if not device_token:
+                return error_response('device_token مطلوب للهواتف', 400)
+            # Upsert — لو التوكن موجود قبل كده للموظف، متضيفوش تاني
+            existing = supabase.table('push_subscriptions').select('id').eq(
+                'employee_id', request.user_id).eq('device_token', device_token).execute()
+            if not existing.data:
+                supabase.table('push_subscriptions').insert({
+                    'employee_id': request.user_id,
+                    'platform': platform,
+                    'device_token': device_token,
+                    'subscription': None
+                }).execute()
+        else:  # Web Push
+            subscription = body.get('subscription')
+            if not subscription:
+                return error_response('subscription مطلوب للويب', 400)
+            sub_str = json.dumps(subscription) if isinstance(subscription, dict) else subscription
+            existing = supabase.table('push_subscriptions').select('id').eq(
+                'employee_id', request.user_id).eq('subscription', sub_str).execute()
+            if not existing.data:
+                supabase.table('push_subscriptions').insert({
+                    'employee_id': request.user_id,
+                    'platform': 'web',
+                    'subscription': sub_str,
+                }).execute()
+        return success_response(None, 'تم تسجيل الإشعارات بنجاح')
     except Exception as e:
         return error_response(str(e), 500)
 
@@ -3201,13 +3235,44 @@ def push_subscribe():
 @app.route('/api/push/unsubscribe', methods=['POST'])
 @require_auth
 def push_unsubscribe():
-    """إلغاء اشتراك Push."""
+    """إلغاء اشتراك Push لجهاز محدد أو كل الأجهزة."""
     try:
-        supabase.table('push_subscriptions').delete().eq(
-            'employee_id', request.user_id).execute()
-        return success_response(None, 'تم إلغاء الإشعارات')
+        body = request.get_json(silent=True) or {}
+        device_token = body.get('device_token')
+        subscription = body.get('subscription')
+
+        query = supabase.table('push_subscriptions').delete().eq('employee_id', request.user_id)
+        if device_token:
+            query = query.eq('device_token', device_token)
+        elif subscription:
+            sub_str = json.dumps(subscription) if isinstance(subscription, dict) else subscription
+            query = query.eq('subscription', sub_str)
+
+        query.execute()
+        return success_response(None, 'تم إلغاء الإشعارات بنجاح')
     except Exception as e:
         return error_response(str(e), 500)
+
+
+@app.route('/api/debug-sentry', methods=['GET'])
+@require_auth
+def trigger_error():
+    """مخصص لاختبار ربط Sentry وتتبع الأخطاء الفوري."""
+    try:
+        emp = supabase.table('employees').select('role, full_name').eq('id', request.user_id).single().execute().data
+        if not emp or emp.get('role') != 'admin':
+            return error_response('غير مصرح لك بتشغيل هذا الفحص', 403)
+
+        if _sentry_enabled:
+            import sentry_sdk
+            sentry_sdk.set_user({"id": request.user_id, "username": emp.get('full_name')})
+            sentry_sdk.set_tag("debug_sentry", "true")
+    except Exception as e:
+        return error_response(str(e), 500)
+
+    # Trigger zero division error to verify Sentry receives it
+    division_by_zero = 1 / 0
+    return jsonify({"result": division_by_zero})
 
 
 # ==================== TEMPLATES ====================

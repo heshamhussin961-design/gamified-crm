@@ -443,14 +443,26 @@ CREATE TABLE IF NOT EXISTS admin_audit_log (
 CREATE INDEX IF NOT EXISTS idx_audit_admin  ON admin_audit_log(admin_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_action ON admin_audit_log(action, created_at DESC);
 
--- Push Notification Subscriptions (Web Push / VAPID)
+-- Push Notification Subscriptions (Web Push / VAPID / Mobile FCM)
 CREATE TABLE IF NOT EXISTS push_subscriptions (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     employee_id   UUID NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
-    subscription  JSONB NOT NULL,
+    subscription  JSONB, -- Nullable for native tokens
+    platform      TEXT DEFAULT 'web',
+    device_token  TEXT,
     created_at    TIMESTAMPTZ DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_push_sub_emp ON push_subscriptions(employee_id);
+
+-- Migration for existing push_subscriptions table
+DO $$
+BEGIN
+    ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS platform TEXT DEFAULT 'web';
+    ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS device_token TEXT;
+    ALTER TABLE push_subscriptions ALTER COLUMN subscription DROP NOT NULL;
+EXCEPTION
+    WHEN OTHERS THEN NULL;
+END $$;
 
 -- =====================================================================
 -- ORGANIZATIONS & MULTI-TENANCY (v4)
