@@ -36,7 +36,9 @@ const PRESETS = {
     treeDensity: 0.5,
     propDensity: 0.5,
     npcCount: 14,         // keep the city alive even on phones (instanced, cheap)
-    trafficCount: 10,
+    realPedCount: 2,      // rigged human models (heavier — kept low on phones)
+    trafficCount: 18,
+    parkedCount: 10,      // static cars dropped along the curbs (cheap)
     birdCount: 12,
     instancedOnly: true,  // skip non-instanced decorative clones
   },
@@ -52,7 +54,9 @@ const PRESETS = {
     treeDensity: 0.85,
     propDensity: 0.85,
     npcCount: 30,
-    trafficCount: 22,
+    realPedCount: 6,
+    trafficCount: 34,
+    parkedCount: 24,
     birdCount: 24,
     instancedOnly: false,
   },
@@ -68,7 +72,9 @@ const PRESETS = {
     treeDensity: 1.0,
     propDensity: 1.0,
     npcCount: 55,
-    trafficCount: 36,
+    realPedCount: 10,
+    trafficCount: 50,
+    parkedCount: 40,
     birdCount: 40,
     instancedOnly: false,
   },

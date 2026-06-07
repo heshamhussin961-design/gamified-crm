@@ -105,7 +105,7 @@ export class Input {
 }
 
 // ── Remap Mixamo skeletal tracks ──
-function remapClipToSkeleton(clip, skeletonBoneNames) {
+export function remapClipToSkeleton(clip, skeletonBoneNames) {
   const newTracks = [];
   for (const track of clip.tracks) {
     const dot = track.name.lastIndexOf('.');

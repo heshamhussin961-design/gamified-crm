@@ -1,5 +1,5 @@
 // Session persistence backup — mirrors the Supabase session (localStorage) into a
-// 30-day cookie and restores it on load, so users stay logged in even if the browser
+// 400-day cookie and restores it on load, so users stay logged in even if the browser
 // clears localStorage when closed. Page-agnostic: include this BEFORE any createClient.
 (function () {
   var KEY = 'alsaeb-auth';
@@ -24,8 +24,9 @@
             } : null
           };
           var value = JSON.stringify(compact);
+          // 400 days = the maximum cookie lifetime modern browsers honour (Chrome caps here).
           document.cookie = COOKIE + '=' + encodeURIComponent(value) +
-            '; path=/; max-age=' + (60 * 60 * 24 * 30) + '; SameSite=Lax' +
+            '; path=/; max-age=' + (60 * 60 * 24 * 400) + '; SameSite=Lax' +
             (location.protocol === 'https:' ? '; Secure' : '');
         }
       }

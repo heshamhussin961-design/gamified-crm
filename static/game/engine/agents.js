@@ -4,10 +4,25 @@
 //  decoration: cheap, quality-scaled, no physics/collisions.
 // ═══════════════════════════════════════════════════════════════
 import * as THREE from 'three';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadMany } from './assets.js?v=2.2.0';
+import { loadMany, loadGLB, sizeOf } from './assets.js?v=2.2.0';
+import { remapClipToSkeleton } from '../player/controls.js?v=2.2.0';
 
-const CAR_PATHS = ['vehicles/car1.glb', 'vehicles/car2.glb', 'vehicles/car3.glb'];
+// Rigged human models used for the "real-looking" ambient pedestrians.
+const PED_MODELS = ['characters/player-M.glb', 'characters/player-F.glb'];
+
+// Vehicle pool. `len` = desired world length so models from different packs
+// (compact cars vs. larger trucks) are auto-scaled to a believable size
+// instead of all sharing one hard-coded scale.
+const VEHICLES = [
+  { path: 'vehicles/car1.glb',     len: 4.2 },
+  { path: 'vehicles/car2.glb',     len: 4.2 },
+  { path: 'vehicles/car3.glb',     len: 4.2 },
+  { path: 'retro/truck-grey.glb',  len: 5.6 },
+  { path: 'retro/truck-green.glb', len: 5.6 },
+];
+const CAR_PATHS = VEHICLES.map(v => v.path);
 // Brighter, more varied clothing tones so pedestrians read as people, not dark shadows.
 const NPC_COLORS = [0x5b8def, 0xef6f6f, 0x4fcf8a, 0xf2c14e, 0xb07ce8, 0xff9abf, 0x42c7d6, 0xf0855a, 0xe8e0d0, 0x7c9cff];
 // Car paint palette — so cloned traffic doesn't look like one repeated model.
@@ -111,20 +126,90 @@ export async function buildAgents(scene, graph, { quality } = {}) {
     scene.add(peds);
   }
 
-  // ── Traffic cars (cloned GLBs) ────────────────────────────
+  // ── Realistic pedestrians (rigged human GLBs + walk anim) ──
+  // A small, quality-scaled pool of fully modelled people so the
+  // streets read as alive up close, while the cheap capsules above
+  // keep overall crowd density without the cost.
+  const nreal = q.realPedCount || 0;
+  const realPeds = [];
+  if (nreal > 0 && usable.length) {
+    try {
+      const [m, f, walkGltf] = await Promise.all([
+        loadGLB(PED_MODELS[0]).catch(() => null),
+        loadGLB(PED_MODELS[1]).catch(() => null),
+        loadGLB('animations/Walking.glb').catch(() => null),
+      ]);
+      const bases = [m, f].filter(Boolean);
+      const walkClip = walkGltf?.animations?.[0] || null;
+      if (bases.length && walkClip) {
+        for (let i = 0; i < nreal; i++) {
+          const base = bases[i % bases.length];
+          const obj = SkeletonUtils.clone(base.scene);
+          obj.scale.setScalar(0.72);
+          obj.traverse(o => {
+            if (o.isMesh || o.isSkinnedMesh) { o.castShadow = true; o.receiveShadow = true; }
+          });
+          // index this clone's bone names and remap the Mixamo walk clip onto it
+          const boneNames = new Set();
+          obj.traverse(o => { if (o.isBone || o.type === 'Bone') boneNames.add(o.name); boneNames.add(o.name); });
+          const mixer = new THREE.AnimationMixer(obj);
+          const remapped = remapClipToSkeleton(walkClip, boneNames) || walkClip;
+          const action = mixer.clipAction(remapped);
+          action.setLoop(THREE.LoopRepeat);
+          action.timeScale = 0.85 + Math.random() * 0.4; // vary stride so they don't march in sync
+          action.play();
+          scene.add(obj);
+          realPeds.push({ obj, mixer, st: spawn(1.1, 1.7, cell * 0.42) });
+        }
+      }
+    } catch (e) { console.warn('[agents] realistic pedestrians failed', e); }
+  }
+
+  // ── Vehicles: moving traffic + parked cars (cloned GLBs) ──
   const ncar = q.trafficCount || 0;
+  const nparked = q.parkedCount || 0;
   const cars = [];
-  if (ncar > 0 && usable.length) {
+  if ((ncar > 0 || nparked > 0) && usable.length) {
     const gltfs = await loadMany(CAR_PATHS);
-    const avail = gltfs.filter(Boolean);
+    // keep the model paired with its spec so we can auto-scale per pack
+    const avail = [];
+    gltfs.forEach((g, i) => { if (g) avail.push({ gltf: g, spec: VEHICLES[i] }); });
+
+    // clone + auto-scale a random vehicle to its intended world length, then repaint
+    const makeVehicle = () => {
+      const pick = avail[(Math.random() * avail.length) | 0];
+      const obj = pick.gltf.scene.clone(true);
+      const size = sizeOf(pick.gltf, pick.spec.path);          // cached bbox
+      const raw = Math.max(size.x, size.z) || 1;
+      obj.scale.setScalar((pick.spec.len || 4.2) / raw);
+      tintVehicle(obj, CAR_COLORS[(Math.random() * CAR_COLORS.length) | 0]);
+      obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      return obj;
+    };
+
     if (avail.length) {
+      // moving traffic
       for (let i = 0; i < ncar; i++) {
-        const obj = avail[i % avail.length].scene.clone(true);
-        obj.scale.setScalar(2.0);
-        tintVehicle(obj, CAR_COLORS[(Math.random() * CAR_COLORS.length) | 0]);
-        obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        const obj = makeVehicle();
         scene.add(obj);
         cars.push({ obj, st: spawn(6, 11, cell * 0.22), honkCd: 4 + Math.random() * 12 });
+      }
+      // parked cars: dropped at random road nodes, nudged onto the curb,
+      // aligned to a connected road direction. Static decor (no st => skipped in update).
+      for (let i = 0; i < nparked; i++) {
+        const n = usable[(Math.random() * usable.length) | 0];
+        const nb = adj[n][(Math.random() * adj[n].length) | 0];
+        const P = nodeW[n], Q = nodeW[nb];
+        let dx = Q.x - P.x, dz = Q.z - P.z;
+        const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+        const side = Math.random() < 0.5 ? 1 : -1;
+        const off = cell * 0.34 * side;
+        const along = (Math.random() * 0.5 + 0.2) * Math.min(L, cell);
+        const obj = makeVehicle();
+        obj.position.set(P.x + dx * along + dz * off, 0.16, P.z + dz * along - dx * off);
+        obj.rotation.y = Math.atan2(dx, dz);
+        scene.add(obj);
+        cars.push({ obj, st: null });   // st null = parked, never moves
       }
     }
   }
@@ -161,6 +246,7 @@ export async function buildAgents(scene, graph, { quality } = {}) {
 
   return {
     pedestrians: peds,
+    realPeds,
     cars,
     birds,
     // wired up by main.js; returns occasional 'honk' events so audio can react
@@ -180,6 +266,14 @@ export async function buildAgents(scene, graph, { quality } = {}) {
           peds.setMatrixAt(i, dummy.matrix);
         }
         peds.instanceMatrix.needsUpdate = true;
+      }
+      // realistic walkers: advance along the graph + tick their skeletons
+      for (const rp of realPeds) {
+        if (!rp.st) continue;
+        const r = step(rp.st, dt);
+        rp.obj.position.set(r.x, 0, r.z);
+        rp.obj.rotation.y = r.heading;
+        rp.mixer.update(dt);
       }
       for (const c of cars) {
         if (!c.st) continue;

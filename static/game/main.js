@@ -865,6 +865,60 @@ const Minimap = {
   },
 };
 
+// ── Gender picker: shown on entry, resolves to 'male' | 'female' ──
+function pickGender() {
+  return new Promise(resolve => {
+    const last = (() => { try { return localStorage.getItem('lh_gender'); } catch { return null; } })();
+
+    const overlay = document.createElement('div');
+    overlay.id = 'gender-picker';
+    overlay.style.cssText = `
+      position:fixed; inset:0; z-index:99999; display:flex; flex-direction:column;
+      align-items:center; justify-content:center; gap:28px;
+      background:radial-gradient(circle at 50% 35%, #1c2230 0%, #0b0e14 80%);
+      font-family:system-ui,Segoe UI,Tahoma,sans-serif; color:#f4f0e4;`;
+
+    const title = document.createElement('div');
+    title.textContent = 'اختر شخصيتك';
+    title.style.cssText = 'font-size:30px; font-weight:800; letter-spacing:1px; color:#f4c962;';
+    overlay.appendChild(title);
+
+    const sub = document.createElement('div');
+    sub.textContent = 'هتلعب بمين النهاردة؟';
+    sub.style.cssText = 'font-size:15px; opacity:.7; margin-top:-14px;';
+    overlay.appendChild(sub);
+
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex; gap:24px; margin-top:10px;';
+    overlay.appendChild(row);
+
+    const makeCard = (value, label, emoji) => {
+      const card = document.createElement('button');
+      const isLast = value === last;
+      card.style.cssText = `
+        width:170px; height:200px; border-radius:18px; cursor:pointer;
+        display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
+        background:${isLast ? 'rgba(244,201,98,0.12)' : 'rgba(255,255,255,0.04)'};
+        border:2px solid ${isLast ? '#f4c962' : 'rgba(255,255,255,0.12)'};
+        color:#f4f0e4; transition:transform .12s, border-color .12s, background .12s;`;
+      card.innerHTML = `<div style="font-size:74px; line-height:1">${emoji}</div>
+                        <div style="font-size:20px; font-weight:700">${label}</div>`;
+      card.onmouseenter = () => { card.style.transform = 'translateY(-6px)'; card.style.borderColor = '#f4c962'; };
+      card.onmouseleave = () => { if (!isLast) card.style.borderColor = 'rgba(255,255,255,0.12)'; card.style.transform = 'none'; };
+      card.onclick = () => {
+        try { localStorage.setItem('lh_gender', value); } catch {}
+        overlay.remove();
+        resolve(value);
+      };
+      return card;
+    };
+
+    row.appendChild(makeCard('male', 'ولد', '👨'));
+    row.appendChild(makeCard('female', 'بنت', '👩'));
+    document.body.appendChild(overlay);
+  });
+}
+
 // ── Engine Boot ──
 async function boot() {
   setStatus('تحميل الهوية والمصادقة...');
@@ -969,8 +1023,10 @@ async function boot() {
 
   State.player = player;
 
-  // Load rigged model asynchronously so gameplay boots immediately
-  loadRiggedPlayer(player, State.me.gender || 'male').then(() => {
+  // Ask the player which character to use, then load that rigged model.
+  const chosenGender = await pickGender();
+  State.me.gender = chosenGender;
+  loadRiggedPlayer(player, chosenGender).then(() => {
     console.log('[controls] Rigged Mixamo character loaded!');
     // Apply character custom colors
     player.traverse(o => {
