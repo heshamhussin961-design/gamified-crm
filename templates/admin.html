@@ -12,8 +12,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css" />
 <!-- Phase 1: Pixxi-inspired design tokens (Gold/Black brand) -->
-<link rel="stylesheet" href="/static/css/tokens.css?v=clean2" />
-<link rel="stylesheet" href="/static/css/components.css?v=clean2" />
+<link rel="stylesheet" href="/static/css/tokens.css?v=clean3" />
+<link rel="stylesheet" href="/static/css/components.css?v=clean3" />
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="/static/i18n_extra.js"></script>
 <script src="/static/i18n.js"></script>
@@ -41,6 +41,40 @@ document.addEventListener('DOMContentLoaded', () => {
   const label = document.getElementById('theme-label');
   if (icon) icon.className = 'ti ' + (t === 'dark' ? 'ti-moon' : 'ti-sun');
   if (label) label.textContent = t === 'dark' ? 'الوضع الداكن' : 'الوضع الفاتح';
+});
+</script>
+<script>
+// Collapsible sidebar sections (persisted)
+function toggleNavGroup(g) {
+  const grp = document.getElementById('grp-' + g);
+  const btn = document.querySelector('.sidebar-section[data-group="' + g + '"]');
+  if (!grp || !btn) return;
+  grp.classList.toggle('collapsed');
+  btn.classList.toggle('collapsed');
+  const st = JSON.parse(localStorage.getItem('alsaeb_navgroups') || '{}');
+  st[g] = grp.classList.contains('collapsed');
+  localStorage.setItem('alsaeb_navgroups', JSON.stringify(st));
+}
+document.addEventListener('DOMContentLoaded', () => {
+  const groups = ['features', 'solutions', 'integrations', 'system'];
+  let st = JSON.parse(localStorage.getItem('alsaeb_navgroups') || 'null');
+  if (!st) st = { features: false, solutions: true, integrations: true, system: true };
+  groups.forEach(g => {
+    const grp = document.getElementById('grp-' + g);
+    const btn = document.querySelector('.sidebar-section[data-group="' + g + '"]');
+    if (!grp || !btn) return;
+    if (st[g]) { grp.classList.add('collapsed'); btn.classList.add('collapsed'); }
+  });
+  const active = document.querySelector('.sidebar-link.active');
+  if (active) {
+    const grp = active.closest('.nav-group');
+    if (grp && grp.classList.contains('collapsed')) {
+      grp.classList.remove('collapsed');
+      const g = grp.id.replace('grp-', '');
+      const btn = document.querySelector('.sidebar-section[data-group="' + g + '"]');
+      if (btn) btn.classList.remove('collapsed');
+    }
+  }
 });
 </script>
 <script>
@@ -323,7 +357,8 @@ tailwind.config = {
     <nav class="flex-1 overflow-y-auto py-2 scrollbar-thin">
       <button data-nav="dashboard" class="sidebar-link w-full"><i class="ti ti-layout-dashboard"></i><span data-i18n="nav_dashboard">لوحة التحكم</span></button>
 
-      <div class="sidebar-section-label">الميزات</div>
+      <button class="sidebar-section" data-group="features" onclick="toggleNavGroup('features')"><span>الميزات</span><i class="ti ti-chevron-down nav-caret"></i></button>
+      <div class="nav-group" id="grp-features">
       <button data-nav="leads"        class="sidebar-link w-full"><i class="ti ti-target"></i><span data-i18n="nav_leads">الليدز</span></button>
       <button data-nav="listings"     class="sidebar-link w-full"><i class="ti ti-home"></i><span data-i18n="nav_listings">العقارات</span></button>
       <button data-nav="owners"       class="sidebar-link w-full"><i class="ti ti-user"></i><span data-i18n="nav_owners">الملاك</span></button>
@@ -338,7 +373,9 @@ tailwind.config = {
       <button data-nav="kpi"          class="sidebar-link w-full"><i class="ti ti-chart-line"></i><span data-i18n="nav_kpi">مؤشرات الأداء</span></button>
       <button data-nav="distribute"   class="sidebar-link w-full"><i class="ti ti-rocket"></i><span data-i18n="nav_distribute">توزيع الليدز</span></button>
 
-      <div class="sidebar-section-label">الحلول</div>
+      </div>
+      <button class="sidebar-section" data-group="solutions" onclick="toggleNavGroup('solutions')"><span>الحلول</span><i class="ti ti-chevron-down nav-caret"></i></button>
+      <div class="nav-group" id="grp-solutions">
       <button data-nav="sol-management" class="sidebar-link w-full"><i class="ti ti-briefcase"></i><span>الإدارة</span></button>
       <button data-nav="sol-sales"      class="sidebar-link w-full"><i class="ti ti-businessplan"></i><span>المبيعات</span></button>
       <button data-nav="sol-marketing"  class="sidebar-link w-full"><i class="ti ti-ad"></i><span>التسويق</span></button>
@@ -346,7 +383,9 @@ tailwind.config = {
       <button data-nav="sol-accounts"   class="sidebar-link w-full"><i class="ti ti-receipt"></i><span>الحسابات</span></button>
       <button data-nav="sol-it"         class="sidebar-link w-full"><i class="ti ti-device-laptop"></i><span>تقنية المعلومات</span></button>
 
-      <div class="sidebar-section-label">التكاملات</div>
+      </div>
+      <button class="sidebar-section" data-group="integrations" onclick="toggleNavGroup('integrations')"><span>التكاملات</span><i class="ti ti-chevron-down nav-caret"></i></button>
+      <div class="nav-group" id="grp-integrations">
       <button data-nav="int-propertyfinder" class="sidebar-link w-full"><i class="ti ti-buildings"></i><span>Property Finder</span></button>
       <button data-nav="int-bayut"          class="sidebar-link w-full"><i class="ti ti-building"></i><span>Bayut</span></button>
       <button data-nav="int-dubizzle"       class="sidebar-link w-full"><i class="ti ti-tag"></i><span>Dubizzle</span></button>
@@ -356,7 +395,9 @@ tailwind.config = {
       <button data-nav="int-zapier"         class="sidebar-link w-full"><i class="ti ti-bolt"></i><span>Zapier</span></button>
       <button data-nav="int-whatsapp"       class="sidebar-link w-full"><i class="ti ti-brand-whatsapp"></i><span>WhatsApp Business</span></button>
 
-      <div class="sidebar-section-label">النظام</div>
+      </div>
+      <button class="sidebar-section" data-group="system" onclick="toggleNavGroup('system')"><span>النظام</span><i class="ti ti-chevron-down nav-caret"></i></button>
+      <div class="nav-group" id="grp-system">
       <button data-nav="team"        class="sidebar-link w-full"><i class="ti ti-users"></i><span data-i18n="nav_team">الفريق</span></button>
       <button data-nav="attendance"  class="sidebar-link w-full"><i class="ti ti-clipboard-check"></i><span data-i18n="nav_attendance">الحضور والانصراف</span></button>
       <button data-nav="att-monthly" class="sidebar-link w-full"><i class="ti ti-calendar-stats"></i><span data-i18n="nav_monthly_attendance">تقرير شهري</span></button>
@@ -371,6 +412,7 @@ tailwind.config = {
       <button data-nav="job-apps"    class="sidebar-link w-full"><i class="ti ti-mail-opened"></i><span>طلبات التوظيف</span></button>
       <button data-nav="database"    class="sidebar-link w-full"><i class="ti ti-database"></i><span data-i18n="nav_database">قاعدة البيانات</span></button>
       <button data-nav="audit"       class="sidebar-link w-full"><i class="ti ti-shield-check"></i><span data-i18n="nav_audit">سجل الأدمن</span></button>
+      </div>
     </nav>
 
     <!-- Sidebar footer: only logout (lang/theme/profile moved to top bar) -->
@@ -7408,117 +7450,117 @@ async function loadSolIT() {
 // ============================================================
 
 const INTEGRATIONS = {
-  propertyfinder: {
-    icon: '🏘️', name: 'Property Finder', color: '#EE2E24',
-    desc: 'مزامنة الإعلانات وسحب الـ leads من منصة Property Finder تلقائياً.',
-    fields: [
-      { key: 'pf_xml_url', label: 'رابط الـ XML Feed الخاص بك (لإرسال العقارات)', value: 'PF_XML_URL_PLACEHOLDER', readonly: true },
-      { key: 'pf_api_key', label: 'API Key', placeholder: 'أدخل الـ API Key' },
-      { key: 'pf_account', label: 'Account ID', placeholder: 'pf-xxxxxx' }
-    ],
-    docs: 'https://www.propertyfinder.ae/en/pages/api', connected: false,
-  },
-  bayut: {
-    icon: '🏢', name: 'Bayut', color: '#3F1D5A',
-    desc: 'سحب الاستفسارات من إعلانات Bayut مباشرة للـ pipeline.',
-    fields: [
-      { key: 'by_xml_url', label: 'رابط الـ XML Feed الخاص بك (لإرسال العقارات)', value: 'BY_XML_URL_PLACEHOLDER', readonly: true },
-      { key: 'by_api_key', label: 'Bayut API Key', placeholder: 'bk_xxxxx' },
-      { key: 'by_listing_id', label: 'Listing ID', placeholder: 'اختياري' }
-    ],
-    docs: 'https://www.bayut.com/', connected: false,
-  },
-  dubizzle: {
-    icon: '🏷️', name: 'Dubizzle', color: '#622D8C',
-    desc: 'إدارة الإعلانات والاستفسارات من Dubizzle من مكان واحد.',
-    fields: [{ key: 'dz_account_email', label: 'إيميل الحساب', placeholder: 'your@dubizzle.com' }, { key: 'dz_token', label: 'API Token', placeholder: 'token...' }],
-    docs: 'https://www.dubizzle.com/', connected: false,
-  },
-  meta: {
-    icon: '📘', name: 'Meta Ads (Facebook + Instagram)', color: '#1877F2',
-    desc: 'ربط Lead Ads على Facebook و Instagram عشان الـ leads تيجي تلقائياً.',
-    fields: [{ key: 'meta_page_id', label: 'Page ID', placeholder: '1234567890' }, { key: 'meta_token', label: 'Access Token', placeholder: 'EAAxxxxx' }],
-    docs: 'https://developers.facebook.com/docs/marketing-api/guides/lead-ads', connected: false,
-  },
-  google: {
-    icon: '🔍', name: 'Google Ads', color: '#4285F4',
-    desc: 'ربط حملات Google Ads ومتابعة أداء الكلمات المفتاحية.',
-    fields: [{ key: 'gads_customer_id', label: 'Customer ID', placeholder: '123-456-7890' }, { key: 'gads_token', label: 'OAuth Token', placeholder: 'ya29...' }],
-    docs: 'https://developers.google.com/google-ads/api/docs/start', connected: false,
-  },
-  calendar: {
-    icon: '📅', name: 'Google Calendar', color: '#34A853',
-    desc: 'مزامنة المعاينات والاجتماعات مع Google Calendar.',
-    fields: [{ key: 'gcal_account', label: 'حساب Google', placeholder: 'admin@yourdomain.com' }],
-    docs: 'https://developers.google.com/calendar', connected: false,
-  },
-  zapier: {
-    icon: '⚡', name: 'Zapier', color: '#FF4F00',
-    desc: 'ربط AL SAEB بآلاف التطبيقات عبر Zapier triggers و actions.',
-    fields: [{ key: 'zap_webhook_url', label: 'Webhook URL', placeholder: 'https://hooks.zapier.com/...' }],
-    docs: 'https://zapier.com/apps', connected: false,
-  },
-  whatsapp: {
-    icon: '💬', name: 'WhatsApp Business', color: '#25D366',
-    desc: 'إرسال الرسائل، استلام الردود، وإدارة محادثات الـ leads عبر WhatsApp Business API.',
-    fields: [{ key: 'wa_phone_id', label: 'Phone Number ID', placeholder: 'موجود في .env', readonly: true }, { key: 'wa_token', label: 'Access Token', placeholder: 'موجود في .env', readonly: true }],
-    docs: 'https://developers.facebook.com/docs/whatsapp', connected: true,
-  },
-};
-
-function renderIntegrationPage(key) {
-  const cfg = INTEGRATIONS[key];
-  if (!cfg) return;
-  const mount = document.getElementById(`int-${key}-mount`);
-  if (!mount) return;
-  const isWA = key === 'whatsapp';
-  mount.innerHTML = `
-    <!-- Header -->
-    <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom: var(--space-5);">
-      <div class="flex items-start gap-4">
-        <div style="width: 64px; height: 64px; border-radius: var(--radius-xl); background: ${cfg.color}1a; color: ${cfg.color}; display:flex; align-items:center; justify-content:center; font-size: 36px; border: 1px solid ${cfg.color}33;">${cfg.icon}</div>
-        <div>
-          <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">${cfg.name}</h1>
-          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1); max-width: 560px;">${cfg.desc}</p>
-        </div>
-      </div>
-      <span class="badge ${cfg.connected ? 'badge-success' : 'badge-muted'}" style="padding: 6px 12px; font-size: var(--fs-sm);">${cfg.connected ? '● متصل' : '○ غير متصل'}</span>
-    </div>
-
-    <!-- KPIs -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" style="margin-bottom: var(--space-5);">
-      <div class="kpi-card"><div class="kpi-label">الحالة</div><div class="kpi-value" style="color: ${cfg.connected ? 'var(--color-success)' : 'var(--color-text-dim)'}; font-size: var(--fs-2xl);">${cfg.connected ? 'متصل' : 'غير متصل'}</div></div>
-      <div class="kpi-card"><div class="kpi-label">Leads مستلمة</div><div class="kpi-value">—</div><div style="font-size: var(--fs-xs); color: var(--color-text-muted);">من هذه القناة</div></div>
-      <div class="kpi-card"><div class="kpi-label">آخر مزامنة</div><div class="kpi-value" style="font-size: var(--fs-lg);">—</div><div style="font-size: var(--fs-xs); color: var(--color-text-muted);">لم تتم بعد</div></div>
-      <div class="kpi-card"><div class="kpi-label">المعدل اليومي</div><div class="kpi-value">—</div><div style="font-size: var(--fs-xs); color: var(--color-text-muted);">ليد/يوم</div></div>
-    </div>
-
-    <div class="grid lg:grid-cols-3 gap-5">
-      <!-- Config (left, 2 cols) -->
-      <div class="card-v2" style="padding: var(--space-5); grid-column: span 2;">
-        <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-4) 0; color: var(--color-text);">⚙️ إعدادات الربط</h3>
-        <div class="space-y-3">
-          ${cfg.fields.map(f => {
-            const val = f.value === 'PF_XML_URL_PLACEHOLDER' 
-              ? window.location.origin + '/api/feeds/propertyfinder'
-              : (f.value === 'BY_XML_URL_PLACEHOLDER' ? window.location.origin + '/api/feeds/bayut' : (f.value || ''));
-            return `
-            <div>
-              <label class="field-label">${f.label}</label>
-              <div class="flex gap-2">
-                <input type="text" class="input flex-1" value="${val}" placeholder="${f.placeholder || ''}" ${f.readonly ? 'readonly style="background: var(--color-bg-alt); cursor: text;"' : ''} />
-                ${f.readonly ? `<button onclick="navigator.clipboard.writeText('${val}'); toast('تم نسخ رابط الـ XML Feed بنجاح!')" class="btn btn-secondary btn-sm" style="flex-shrink:0;">نسخ</button>` : ''}
-              </div>
-            </div>`;
-          }).join('')}
-        </div>
-        <div class="flex items-center gap-2 flex-wrap" style="margin-top: var(--space-5);">
-          <button onclick="toast('🚧 الـ Connect flow هيتفعّل لما يتعمل OAuth backend')" class="btn btn-primary btn-sm">
-            <span>🔌</span><span>${cfg.connected ? 'إعادة الاتصال' : 'ربط الحساب'}</span>
-          </button>
-          <button onclick="toast('🔍 الـ Test connection هيتفعّل بعد ضبط الـ credentials')" class="btn btn-secondary btn-sm">
-            <span>🧪</span><span>اختبار الاتصال</span>
-          </button>
+  propertyfinder: {
+    icon: '🏘️', name: 'Property Finder', color: '#EE2E24',
+    desc: 'مزامنة الإعلانات وسحب الـ leads من منصة Property Finder تلقائياً.',
+    fields: [
+      { key: 'pf_xml_url', label: 'رابط الـ XML Feed الخاص بك (لإرسال العقارات)', value: 'PF_XML_URL_PLACEHOLDER', readonly: true },
+      { key: 'pf_api_key', label: 'API Key', placeholder: 'أدخل الـ API Key' },
+      { key: 'pf_account', label: 'Account ID', placeholder: 'pf-xxxxxx' }
+    ],
+    docs: 'https://www.propertyfinder.ae/en/pages/api', connected: false,
+  },
+  bayut: {
+    icon: '🏢', name: 'Bayut', color: '#3F1D5A',
+    desc: 'سحب الاستفسارات من إعلانات Bayut مباشرة للـ pipeline.',
+    fields: [
+      { key: 'by_xml_url', label: 'رابط الـ XML Feed الخاص بك (لإرسال العقارات)', value: 'BY_XML_URL_PLACEHOLDER', readonly: true },
+      { key: 'by_api_key', label: 'Bayut API Key', placeholder: 'bk_xxxxx' },
+      { key: 'by_listing_id', label: 'Listing ID', placeholder: 'اختياري' }
+    ],
+    docs: 'https://www.bayut.com/', connected: false,
+  },
+  dubizzle: {
+    icon: '🏷️', name: 'Dubizzle', color: '#622D8C',
+    desc: 'إدارة الإعلانات والاستفسارات من Dubizzle من مكان واحد.',
+    fields: [{ key: 'dz_account_email', label: 'إيميل الحساب', placeholder: 'your@dubizzle.com' }, { key: 'dz_token', label: 'API Token', placeholder: 'token...' }],
+    docs: 'https://www.dubizzle.com/', connected: false,
+  },
+  meta: {
+    icon: '📘', name: 'Meta Ads (Facebook + Instagram)', color: '#1877F2',
+    desc: 'ربط Lead Ads على Facebook و Instagram عشان الـ leads تيجي تلقائياً.',
+    fields: [{ key: 'meta_page_id', label: 'Page ID', placeholder: '1234567890' }, { key: 'meta_token', label: 'Access Token', placeholder: 'EAAxxxxx' }],
+    docs: 'https://developers.facebook.com/docs/marketing-api/guides/lead-ads', connected: false,
+  },
+  google: {
+    icon: '🔍', name: 'Google Ads', color: '#4285F4',
+    desc: 'ربط حملات Google Ads ومتابعة أداء الكلمات المفتاحية.',
+    fields: [{ key: 'gads_customer_id', label: 'Customer ID', placeholder: '123-456-7890' }, { key: 'gads_token', label: 'OAuth Token', placeholder: 'ya29...' }],
+    docs: 'https://developers.google.com/google-ads/api/docs/start', connected: false,
+  },
+  calendar: {
+    icon: '📅', name: 'Google Calendar', color: '#34A853',
+    desc: 'مزامنة المعاينات والاجتماعات مع Google Calendar.',
+    fields: [{ key: 'gcal_account', label: 'حساب Google', placeholder: 'admin@yourdomain.com' }],
+    docs: 'https://developers.google.com/calendar', connected: false,
+  },
+  zapier: {
+    icon: '⚡', name: 'Zapier', color: '#FF4F00',
+    desc: 'ربط AL SAEB بآلاف التطبيقات عبر Zapier triggers و actions.',
+    fields: [{ key: 'zap_webhook_url', label: 'Webhook URL', placeholder: 'https://hooks.zapier.com/...' }],
+    docs: 'https://zapier.com/apps', connected: false,
+  },
+  whatsapp: {
+    icon: '💬', name: 'WhatsApp Business', color: '#25D366',
+    desc: 'إرسال الرسائل، استلام الردود، وإدارة محادثات الـ leads عبر WhatsApp Business API.',
+    fields: [{ key: 'wa_phone_id', label: 'Phone Number ID', placeholder: 'موجود في .env', readonly: true }, { key: 'wa_token', label: 'Access Token', placeholder: 'موجود في .env', readonly: true }],
+    docs: 'https://developers.facebook.com/docs/whatsapp', connected: true,
+  },
+};
+
+function renderIntegrationPage(key) {
+  const cfg = INTEGRATIONS[key];
+  if (!cfg) return;
+  const mount = document.getElementById(`int-${key}-mount`);
+  if (!mount) return;
+  const isWA = key === 'whatsapp';
+  mount.innerHTML = `
+    <!-- Header -->
+    <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom: var(--space-5);">
+      <div class="flex items-start gap-4">
+        <div style="width: 64px; height: 64px; border-radius: var(--radius-xl); background: ${cfg.color}1a; color: ${cfg.color}; display:flex; align-items:center; justify-content:center; font-size: 36px; border: 1px solid ${cfg.color}33;">${cfg.icon}</div>
+        <div>
+          <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">${cfg.name}</h1>
+          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1); max-width: 560px;">${cfg.desc}</p>
+        </div>
+      </div>
+      <span class="badge ${cfg.connected ? 'badge-success' : 'badge-muted'}" style="padding: 6px 12px; font-size: var(--fs-sm);">${cfg.connected ? '● متصل' : '○ غير متصل'}</span>
+    </div>
+
+    <!-- KPIs -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" style="margin-bottom: var(--space-5);">
+      <div class="kpi-card"><div class="kpi-label">الحالة</div><div class="kpi-value" style="color: ${cfg.connected ? 'var(--color-success)' : 'var(--color-text-dim)'}; font-size: var(--fs-2xl);">${cfg.connected ? 'متصل' : 'غير متصل'}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Leads مستلمة</div><div class="kpi-value">—</div><div style="font-size: var(--fs-xs); color: var(--color-text-muted);">من هذه القناة</div></div>
+      <div class="kpi-card"><div class="kpi-label">آخر مزامنة</div><div class="kpi-value" style="font-size: var(--fs-lg);">—</div><div style="font-size: var(--fs-xs); color: var(--color-text-muted);">لم تتم بعد</div></div>
+      <div class="kpi-card"><div class="kpi-label">المعدل اليومي</div><div class="kpi-value">—</div><div style="font-size: var(--fs-xs); color: var(--color-text-muted);">ليد/يوم</div></div>
+    </div>
+
+    <div class="grid lg:grid-cols-3 gap-5">
+      <!-- Config (left, 2 cols) -->
+      <div class="card-v2" style="padding: var(--space-5); grid-column: span 2;">
+        <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-4) 0; color: var(--color-text);">⚙️ إعدادات الربط</h3>
+        <div class="space-y-3">
+          ${cfg.fields.map(f => {
+            const val = f.value === 'PF_XML_URL_PLACEHOLDER' 
+              ? window.location.origin + '/api/feeds/propertyfinder'
+              : (f.value === 'BY_XML_URL_PLACEHOLDER' ? window.location.origin + '/api/feeds/bayut' : (f.value || ''));
+            return `
+            <div>
+              <label class="field-label">${f.label}</label>
+              <div class="flex gap-2">
+                <input type="text" class="input flex-1" value="${val}" placeholder="${f.placeholder || ''}" ${f.readonly ? 'readonly style="background: var(--color-bg-alt); cursor: text;"' : ''} />
+                ${f.readonly ? `<button onclick="navigator.clipboard.writeText('${val}'); toast('تم نسخ رابط الـ XML Feed بنجاح!')" class="btn btn-secondary btn-sm" style="flex-shrink:0;">نسخ</button>` : ''}
+              </div>
+            </div>`;
+          }).join('')}
+        </div>
+        <div class="flex items-center gap-2 flex-wrap" style="margin-top: var(--space-5);">
+          <button onclick="toast('🚧 الـ Connect flow هيتفعّل لما يتعمل OAuth backend')" class="btn btn-primary btn-sm">
+            <span>🔌</span><span>${cfg.connected ? 'إعادة الاتصال' : 'ربط الحساب'}</span>
+          </button>
+          <button onclick="toast('🔍 الـ Test connection هيتفعّل بعد ضبط الـ credentials')" class="btn btn-secondary btn-sm">
+            <span>🧪</span><span>اختبار الاتصال</span>
+          </button>
           ${cfg.connected ? `<button onclick="toast('⚠️ Disconnect غير مفعّل في هذه النسخة')" class="btn btn-danger-ghost btn-sm"><span>🔓</span><span>قطع الاتصال</span></button>` : ''}
         </div>
       </div>
