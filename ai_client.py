@@ -53,6 +53,13 @@ def _build_user_prompt(lead: dict, messages: list) -> str:
         for m in (messages or [])[:15]
     ) or '(لا توجد محادثات بعد)'
 
+    sig = _extract_signals(lead, messages)
+    engagement = (
+        f"- عدد رسائل العميل: {sig['inbound_count']} / رسائل الموظف: {sig['outbound_count']}\n"
+        f"- آخر رسالة من العميل من: {sig['hours_since_inbound_txt']}\n"
+        f"- إشارات نية الشراء في كلامه: {sig['intent_hits_txt']}"
+    )
+
     return f"""بيانات الليد:
 - الاسم: {lead.get('name') or 'غير معروف'}
 - الموبايل: {lead.get('phone')}
@@ -60,6 +67,9 @@ def _build_user_prompt(lead: dict, messages: list) -> str:
 - الجودة: {lead.get('quality')}
 - عدد مرات التواصل: {lead.get('contact_count') or 0}
 - الحملة: {(lead.get('projects') or {}).get('name') or 'غير محدد'}
+
+مؤشرات التفاعل:
+{engagement}
 
 آخر المحادثات:
 {msgs_text}
@@ -151,12 +161,71 @@ def _call_openai(lead: dict, messages: list) -> dict:
     return parsed
 
 
+# Buying-intent keywords (Arabic + common franco/English) used to boost the score.
+_INTENT_KEYWORDS = (
+    'سعر', 'بكام', 'كام', 'تقسيط', 'مقدم', 'كاش', 'عايز اشتري', 'عاوز اشتري',
+    'حجز', 'معاينة', 'ميعاد', 'متاح', 'موجود', 'تفاصيل', 'عرض', 'خصم',
+    'price', 'installment', 'booking', 'available', 'visit', 'meeting', 'buy',
+)
+
+
+def _extract_signals(lead: dict, messages: list) -> dict:
+    """Derive engagement features from a lead + its message history.
+
+    Shared by the heuristic scorer, the LLM prompt, and the ML feature builder
+    so all three see the same view of the lead.
+    """
+    import datetime
+    msgs = messages or []
+    inbound = [m for m in msgs if m.get('direction') == 'inbound']
+    outbound = [m for m in msgs if m.get('direction') != 'inbound']
+
+    # hours since the most recent inbound (client) message, if timestamped
+    hours_since_inbound = None
+    for m in reversed(inbound):
+        ts = m.get('created_at') or m.get('timestamp')
+        if not ts:
+            continue
+        try:
+            if isinstance(ts, (int, float)):
+                dt = datetime.datetime.fromtimestamp(ts, datetime.timezone.utc)
+            else:
+                dt = datetime.datetime.fromisoformat(str(ts).replace('Z', '+00:00'))
+            now = datetime.datetime.now(datetime.timezone.utc)
+            hours_since_inbound = max(0.0, (now - dt).total_seconds() / 3600.0)
+        except Exception:
+            pass
+        break
+
+    # buying-intent keyword hits across client messages
+    blob = ' '.join((m.get('message_text') or m.get('body') or '') for m in inbound).lower()
+    intent_hits = sum(1 for kw in _INTENT_KEYWORDS if kw in blob)
+
+    if hours_since_inbound is None:
+        hours_txt = 'غير معروف'
+    elif hours_since_inbound < 24:
+        hours_txt = f'{hours_since_inbound:.0f} ساعة (حديث)'
+    else:
+        hours_txt = f'{hours_since_inbound / 24:.0f} يوم'
+
+    return {
+        'inbound_count': len(inbound),
+        'outbound_count': len(outbound),
+        'has_inbound': bool(inbound),
+        'hours_since_inbound': hours_since_inbound,
+        'hours_since_inbound_txt': hours_txt,
+        'intent_hits': intent_hits,
+        'intent_hits_txt': (f'{intent_hits} إشارة' if intent_hits else 'لا يوجد'),
+    }
+
+
 def _fallback(lead: dict, messages: list = None) -> dict:
     """Smart heuristic fallback — no API keys needed."""
     status = lead.get('status', 'new')
     contacts = lead.get('contact_count') or 0
     msgs = messages or []
-    has_inbound = any(m.get('direction') == 'inbound' for m in msgs)
+    sig = _extract_signals(lead, msgs)
+    has_inbound = sig['has_inbound']
 
     suggestions = {
         'new': ('ابعت رسالة تعارف ودية واعرض مساعدتك. ابدأ بالاسم وذكر الحملة.', 'whatsapp'),
@@ -170,13 +239,27 @@ def _fallback(lead: dict, messages: list = None) -> dict:
 
     suggestion, action = suggestions.get(status, ('تابع معاه بعد يومين بدون ضغط.', 'follow_up'))
 
-    # Smart scoring
+    # Smart scoring — status base + engagement signals
     score = 30
     score += {'new': 0, 'contacted': 10, 'interested': 25, 'meeting_set': 40, 'negotiation': 55, 'closed_won': 95, 'closed_lost': 5}.get(status, 0)
     if has_inbound:
-        score += 15
+        score += 12
+    # active two-way conversation is a strong signal
+    if sig['inbound_count'] >= 3:
+        score += 8
     if contacts >= 3:
-        score += 10
+        score += 6
+    # buying-intent keywords in the client's own words
+    score += min(15, sig['intent_hits'] * 5)
+    # recency: a fresh reply is hot; a cold lead decays
+    h = sig['hours_since_inbound']
+    if h is not None:
+        if h < 24:
+            score += 10
+        elif h > 24 * 14:
+            score -= 12
+        elif h > 24 * 5:
+            score -= 6
     score = max(0, min(100, score))
 
     sentiment = 'positive' if has_inbound or status in ('interested', 'meeting_set', 'negotiation') else 'neutral'
