@@ -519,4 +519,8 @@ html[dir="rtl"] .select {
     rgba(148,163,184,0.06) 0%,
     rgba(148,163,184,0.14) 50%,
     rgba(148,163,184,0.06) 100%);
-  background-size: 2
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s linear infinite;
+  border-radius: var(--radius-sm);
+}
+@keyframes skeleton-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }

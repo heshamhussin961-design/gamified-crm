@@ -148,4 +148,17 @@
 
 /* dottly-clean refinements that only apply in light mode */
 [data-theme="light"] .kpi-card:hover { border-color: var(--color-border-strong); box-shadow: var(--shadow-md); }
-[data-theme="light"] .sidebar-link.active { border-color: transparent; font-wei
+[data-theme="light"] .sidebar-link.active { border-color: transparent; font-weight: var(--fw-semibold); }
+[data-theme="light"] .app-topbar { background: rgba(255,255,255,0.85); }
+[data-theme="light"] .card-v2, [data-theme="light"] .kpi-card { border-radius: var(--radius-xl); }
+
+/* ═══════════════════════════════════════════════════════════════
+   Reduced motion
+   ═══════════════════════════════════════════════════════════════ */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-fast: 0ms;
+    --t-base: 0ms;
+    --t-slow: 0ms;
+  }
+}
