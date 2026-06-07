@@ -349,6 +349,8 @@ html[dir="rtl"] .select {
   border-color: var(--color-primary-ring);
 }
 .sidebar-link svg { width: 18px; height: 18px; flex-shrink: 0; }
+.sidebar-link i.ti { font-size: 19px; width: 20px; text-align: center; flex-shrink: 0; opacity: 0.8; transition: opacity var(--t-fast); }
+.sidebar-link.active i.ti, .sidebar-link:hover i.ti { opacity: 1; }
 
 /* ═══════════════════════════════════════════════════════════════
    VIEW TOGGLE (Table / Kanban / Grid switcher)

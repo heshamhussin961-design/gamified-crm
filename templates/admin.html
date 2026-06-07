@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css" />
 <!-- Phase 1: Pixxi-inspired design tokens (Gold/Black brand) -->
 <link rel="stylesheet" href="/static/css/tokens.css" />
 <link rel="stylesheet" href="/static/css/components.css" />
@@ -19,7 +20,7 @@
 <script>
 // Apply saved theme BEFORE first paint to avoid flash
 (function() {
-  const saved = localStorage.getItem('alsaeb_theme') || 'dark';
+  const saved = localStorage.getItem('alsaeb_theme') || 'light';
   document.documentElement.setAttribute('data-theme', saved);
 })();
 function toggleTheme() {
@@ -29,16 +30,16 @@ function toggleTheme() {
   localStorage.setItem('alsaeb_theme', next);
   const icon = document.getElementById('theme-icon');
   const label = document.getElementById('theme-label');
-  if (icon) icon.textContent = next === 'dark' ? '🌙' : '☀️';
+  if (icon) icon.className = 'ti ' + (next === 'dark' ? 'ti-moon' : 'ti-sun');
   if (label) label.textContent = next === 'dark' ? 'الوضع الداكن' : 'الوضع الفاتح';
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', next === 'dark' ? '#0a0a0a' : '#ffffff');
 }
 document.addEventListener('DOMContentLoaded', () => {
-  const t = document.documentElement.getAttribute('data-theme') || 'dark';
+  const t = document.documentElement.getAttribute('data-theme') || 'light';
   const icon = document.getElementById('theme-icon');
   const label = document.getElementById('theme-label');
-  if (icon) icon.textContent = t === 'dark' ? '🌙' : '☀️';
+  if (icon) icon.className = 'ti ' + (t === 'dark' ? 'ti-moon' : 'ti-sun');
   if (label) label.textContent = t === 'dark' ? 'الوضع الداكن' : 'الوضع الفاتح';
 });
 </script>
@@ -117,16 +118,16 @@ tailwind.config = {
      LIGHT MODE
      ═══════════════════════════════════════════════════════════ */
   [data-theme="light"] {
-    --bg-deep: #f5f5f5;
+    --bg-deep: #f8f9fb;
     --bg-card: #ffffff;
-    --bg-surface: #fafafa;
-    --border: rgba(212,168,71,0.18);
-    --border-hover: rgba(212,168,71,0.35);
-    --text: #1a1a1a;
-    --text-muted: #4a4a4a;
-    --text-dim: #6a6a6a;
+    --bg-surface: #ffffff;
+    --border: rgba(17,24,39,0.08);
+    --border-hover: rgba(17,24,39,0.14);
+    --text: #111827;
+    --text-muted: #6b7280;
+    --text-dim: #9ca3af;
   }
-  [data-theme="light"] body { background: #f5f5f5; color: #1a1a1a; }
+  [data-theme="light"] body { background: #f8f9fb; color: #111827; }
   [data-theme="light"] .bg-crm-bg { background-color: #f5f5f5 !important; }
   [data-theme="light"] .bg-crm-card,
   [data-theme="light"] .bg-crm-surface { background-color: #ffffff !important; }
@@ -153,18 +154,35 @@ tailwind.config = {
   [data-theme="light"] textarea::placeholder { color: #999 !important; }
   [data-theme="light"] .card {
     background: #ffffff;
-    border-color: rgba(212,168,71,0.15);
-    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    border-color: rgba(17,24,39,0.08);
+    border-radius: 16px;
+    box-shadow: 0 1px 2px rgba(16,24,40,0.05), 0 1px 3px rgba(16,24,40,0.04);
   }
-  [data-theme="light"] thead { border-bottom-color: #e0e0e0 !important; }
-  [data-theme="light"] tbody tr { border-color: #f0f0f0 !important; }
-  [data-theme="light"] tbody tr:hover { background: rgba(212,168,71,0.04) !important; }
+  [data-theme="light"] .card:hover { border-color: rgba(17,24,39,0.14); box-shadow: 0 2px 8px rgba(16,24,40,0.07); }
+  [data-theme="light"] thead { border-bottom-color: #eef0f3 !important; }
+  [data-theme="light"] tbody tr { border-color: #f2f3f5 !important; }
+  [data-theme="light"] tbody tr:hover { background: #f8f9fb !important; }
   [data-theme="light"] ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.15) !important; }
   [data-theme="light"] .nav-item:hover:not(.active) { background: rgba(212,168,71,0.06); }
   /* Leaflet light popups */
   [data-theme="light"] .dark-popup .leaflet-popup-content-wrapper { background: #ffffff; border-color: rgba(212,168,71,0.2); }
   [data-theme="light"] .dark-popup .leaflet-popup-tip { background: #ffffff; }
   [data-theme="light"] .leaflet-control-attribution { background: rgba(255,255,255,0.9) !important; color: #666 !important; }
+
+  /* ── dottly-clean polish (light) ── */
+  [data-theme="light"] thead th { text-transform: none; color: #6b7280 !important; font-weight: 600; font-size: 12px; letter-spacing: 0; padding-top: 12px; padding-bottom: 12px; }
+  [data-theme="light"] tbody td { padding-top: 12px; padding-bottom: 12px; }
+  [data-theme="light"] .btn-primary { box-shadow: 0 1px 2px rgba(168,129,40,0.25); }
+  [data-theme="light"] .btn-primary:hover:not(:disabled) { box-shadow: 0 2px 6px rgba(168,129,40,0.30); }
+  /* Cleaner status chips: flat soft fill, no harsh ring */
+  [data-theme="light"] .chip, [data-theme="light"] [class*="status-"] { border: none !important; font-weight: 600; border-radius: 7px; }
+  [data-theme="light"] .status-new         { background: rgba(212,168,71,0.14) !important; color: #8a6d1f !important; }
+  [data-theme="light"] .status-contacted   { background: rgba(6,182,212,0.12) !important; color: #0e7490 !important; }
+  [data-theme="light"] .status-interested  { background: rgba(245,158,11,0.13) !important; color: #92600c !important; }
+  [data-theme="light"] .status-meeting_set { background: rgba(212,168,71,0.14) !important; color: #8a6d1f !important; }
+  [data-theme="light"] .status-negotiation { background: rgba(249,115,22,0.12) !important; color: #9a3d12 !important; }
+  [data-theme="light"] .status-closed_won  { background: rgba(34,197,94,0.13) !important; color: #15803d !important; }
+  [data-theme="light"] .status-closed_lost { background: rgba(239,68,68,0.12) !important; color: #b91c1c !important; }
 
   h1, h2, h3 { font-family: 'Inter', 'IBM Plex Sans Arabic', sans-serif; font-weight: 700; }
 
@@ -303,62 +321,62 @@ tailwind.config = {
 
     <!-- Nav -->
     <nav class="flex-1 overflow-y-auto py-2 scrollbar-thin">
-      <button data-nav="dashboard" class="sidebar-link w-full"><span>📊</span><span data-i18n="nav_dashboard">لوحة التحكم</span></button>
+      <button data-nav="dashboard" class="sidebar-link w-full"><i class="ti ti-layout-dashboard"></i><span data-i18n="nav_dashboard">لوحة التحكم</span></button>
 
       <div class="sidebar-section-label">الميزات</div>
-      <button data-nav="leads"        class="sidebar-link w-full"><span>🎯</span><span data-i18n="nav_leads">الليدز</span></button>
-      <button data-nav="listings"     class="sidebar-link w-full"><span>🏠</span><span data-i18n="nav_listings">العقارات</span></button>
-      <button data-nav="owners"       class="sidebar-link w-full"><span>👤</span><span data-i18n="nav_owners">الملاك</span></button>
-      <button data-nav="offplan"      class="sidebar-link w-full"><span>🏗️</span><span data-i18n="nav_offplan">على الخريطة</span></button>
-      <button data-nav="transactions" class="sidebar-link w-full"><span>💰</span><span data-i18n="nav_transactions">العمليات</span></button>
-      <button data-nav="projects"     class="sidebar-link w-full"><span>📁</span><span data-i18n="nav_projects">الحملات</span></button>
-      <button data-nav="ads"          class="sidebar-link w-full"><span>📢</span><span data-i18n="nav_ads">الإعلانات</span></button>
-      <button data-nav="map"          class="sidebar-link w-full"><span>🗺️</span><span data-i18n="nav_map">الخريطة</span></button>
-      <button data-nav="customfields" class="sidebar-link w-full"><span>🔧</span><span data-i18n="nav_customfields">حقول مخصصة</span></button>
-      <button data-nav="rotation"     class="sidebar-link w-full"><span>🔄</span><span data-i18n="nav_rotation">التدوير التلقائي</span></button>
-      <button data-nav="workflow"     class="sidebar-link w-full"><span>✅</span><span data-i18n="nav_workflow">الموافقات</span></button>
-      <button data-nav="kpi"          class="sidebar-link w-full"><span>📈</span><span data-i18n="nav_kpi">مؤشرات الأداء</span></button>
-      <button data-nav="distribute"   class="sidebar-link w-full"><span>🚀</span><span data-i18n="nav_distribute">توزيع الليدز</span></button>
+      <button data-nav="leads"        class="sidebar-link w-full"><i class="ti ti-target"></i><span data-i18n="nav_leads">الليدز</span></button>
+      <button data-nav="listings"     class="sidebar-link w-full"><i class="ti ti-home"></i><span data-i18n="nav_listings">العقارات</span></button>
+      <button data-nav="owners"       class="sidebar-link w-full"><i class="ti ti-user"></i><span data-i18n="nav_owners">الملاك</span></button>
+      <button data-nav="offplan"      class="sidebar-link w-full"><i class="ti ti-building-skyscraper"></i><span data-i18n="nav_offplan">على الخريطة</span></button>
+      <button data-nav="transactions" class="sidebar-link w-full"><i class="ti ti-cash"></i><span data-i18n="nav_transactions">العمليات</span></button>
+      <button data-nav="projects"     class="sidebar-link w-full"><i class="ti ti-folder"></i><span data-i18n="nav_projects">الحملات</span></button>
+      <button data-nav="ads"          class="sidebar-link w-full"><i class="ti ti-speakerphone"></i><span data-i18n="nav_ads">الإعلانات</span></button>
+      <button data-nav="map"          class="sidebar-link w-full"><i class="ti ti-map-2"></i><span data-i18n="nav_map">الخريطة</span></button>
+      <button data-nav="customfields" class="sidebar-link w-full"><i class="ti ti-adjustments"></i><span data-i18n="nav_customfields">حقول مخصصة</span></button>
+      <button data-nav="rotation"     class="sidebar-link w-full"><i class="ti ti-rotate"></i><span data-i18n="nav_rotation">التدوير التلقائي</span></button>
+      <button data-nav="workflow"     class="sidebar-link w-full"><i class="ti ti-checklist"></i><span data-i18n="nav_workflow">الموافقات</span></button>
+      <button data-nav="kpi"          class="sidebar-link w-full"><i class="ti ti-chart-line"></i><span data-i18n="nav_kpi">مؤشرات الأداء</span></button>
+      <button data-nav="distribute"   class="sidebar-link w-full"><i class="ti ti-rocket"></i><span data-i18n="nav_distribute">توزيع الليدز</span></button>
 
       <div class="sidebar-section-label">الحلول</div>
-      <button data-nav="sol-management" class="sidebar-link w-full"><span>👔</span><span>الإدارة</span></button>
-      <button data-nav="sol-sales"      class="sidebar-link w-full"><span>💼</span><span>المبيعات</span></button>
-      <button data-nav="sol-marketing"  class="sidebar-link w-full"><span>📣</span><span>التسويق</span></button>
-      <button data-nav="sol-admin"      class="sidebar-link w-full"><span>🛠️</span><span>الإدارة المساندة</span></button>
-      <button data-nav="sol-accounts"   class="sidebar-link w-full"><span>🧾</span><span>الحسابات</span></button>
-      <button data-nav="sol-it"         class="sidebar-link w-full"><span>💻</span><span>تقنية المعلومات</span></button>
+      <button data-nav="sol-management" class="sidebar-link w-full"><i class="ti ti-briefcase"></i><span>الإدارة</span></button>
+      <button data-nav="sol-sales"      class="sidebar-link w-full"><i class="ti ti-businessplan"></i><span>المبيعات</span></button>
+      <button data-nav="sol-marketing"  class="sidebar-link w-full"><i class="ti ti-ad"></i><span>التسويق</span></button>
+      <button data-nav="sol-admin"      class="sidebar-link w-full"><i class="ti ti-tools"></i><span>الإدارة المساندة</span></button>
+      <button data-nav="sol-accounts"   class="sidebar-link w-full"><i class="ti ti-receipt"></i><span>الحسابات</span></button>
+      <button data-nav="sol-it"         class="sidebar-link w-full"><i class="ti ti-device-laptop"></i><span>تقنية المعلومات</span></button>
 
       <div class="sidebar-section-label">التكاملات</div>
-      <button data-nav="int-propertyfinder" class="sidebar-link w-full"><span>🏘️</span><span>Property Finder</span></button>
-      <button data-nav="int-bayut"          class="sidebar-link w-full"><span>🏢</span><span>Bayut</span></button>
-      <button data-nav="int-dubizzle"       class="sidebar-link w-full"><span>🏷️</span><span>Dubizzle</span></button>
-      <button data-nav="int-meta"           class="sidebar-link w-full"><span>📘</span><span>Meta Ads</span></button>
-      <button data-nav="int-google"         class="sidebar-link w-full"><span>🔍</span><span>Google Ads</span></button>
-      <button data-nav="int-calendar"       class="sidebar-link w-full"><span>📅</span><span>Google Calendar</span></button>
-      <button data-nav="int-zapier"         class="sidebar-link w-full"><span>⚡</span><span>Zapier</span></button>
-      <button data-nav="int-whatsapp"       class="sidebar-link w-full"><span>💬</span><span>WhatsApp Business</span></button>
+      <button data-nav="int-propertyfinder" class="sidebar-link w-full"><i class="ti ti-buildings"></i><span>Property Finder</span></button>
+      <button data-nav="int-bayut"          class="sidebar-link w-full"><i class="ti ti-building"></i><span>Bayut</span></button>
+      <button data-nav="int-dubizzle"       class="sidebar-link w-full"><i class="ti ti-tag"></i><span>Dubizzle</span></button>
+      <button data-nav="int-meta"           class="sidebar-link w-full"><i class="ti ti-brand-meta"></i><span>Meta Ads</span></button>
+      <button data-nav="int-google"         class="sidebar-link w-full"><i class="ti ti-brand-google"></i><span>Google Ads</span></button>
+      <button data-nav="int-calendar"       class="sidebar-link w-full"><i class="ti ti-calendar"></i><span>Google Calendar</span></button>
+      <button data-nav="int-zapier"         class="sidebar-link w-full"><i class="ti ti-bolt"></i><span>Zapier</span></button>
+      <button data-nav="int-whatsapp"       class="sidebar-link w-full"><i class="ti ti-brand-whatsapp"></i><span>WhatsApp Business</span></button>
 
       <div class="sidebar-section-label">النظام</div>
-      <button data-nav="team"        class="sidebar-link w-full"><span>👥</span><span data-i18n="nav_team">الفريق</span></button>
-      <button data-nav="attendance"  class="sidebar-link w-full"><span>📋</span><span data-i18n="nav_attendance">الحضور والانصراف</span></button>
-      <button data-nav="att-monthly" class="sidebar-link w-full"><span>📅</span><span data-i18n="nav_monthly_attendance">تقرير شهري</span></button>
-      <button data-nav="leaderboard" class="sidebar-link w-full"><span>🏆</span><span data-i18n="nav_leaderboard">لوحة الشرف</span></button>
-      <button data-nav="game-events" class="sidebar-link w-full"><span>🎮</span><span data-i18n="nav_game_events">أحداث اللعبة</span></button>
-      <button data-nav="whatsapp" class="sidebar-link w-full"><span>📲</span><span>واتساب</span></button>
-      <button data-nav="feed"        class="sidebar-link w-full"><span>📡</span><span data-i18n="nav_feed">التدفق الحي</span></button>
-      <button data-nav="ai-report"   class="sidebar-link w-full"><span>🤖</span><span>تقرير AI</span></button>
-      <button data-nav="archive"     class="sidebar-link w-full"><span>📦</span><span data-i18n="nav_archive">الأرشيف</span></button>
-      <button data-nav="webhooks"    class="sidebar-link w-full"><span>🔗</span><span data-i18n="nav_webhooks">وصلات الربط</span></button>
-      <button data-nav="bot-chats"   class="sidebar-link w-full"><span>🗨️</span><span>محادثات البوتات</span></button>
-      <button data-nav="job-apps"    class="sidebar-link w-full"><span>📨</span><span>طلبات التوظيف</span></button>
-      <button data-nav="database"    class="sidebar-link w-full"><span>🗄️</span><span data-i18n="nav_database">قاعدة البيانات</span></button>
-      <button data-nav="audit"       class="sidebar-link w-full"><span>🛡️</span><span data-i18n="nav_audit">سجل الأدمن</span></button>
+      <button data-nav="team"        class="sidebar-link w-full"><i class="ti ti-users"></i><span data-i18n="nav_team">الفريق</span></button>
+      <button data-nav="attendance"  class="sidebar-link w-full"><i class="ti ti-clipboard-check"></i><span data-i18n="nav_attendance">الحضور والانصراف</span></button>
+      <button data-nav="att-monthly" class="sidebar-link w-full"><i class="ti ti-calendar-stats"></i><span data-i18n="nav_monthly_attendance">تقرير شهري</span></button>
+      <button data-nav="leaderboard" class="sidebar-link w-full"><i class="ti ti-trophy"></i><span data-i18n="nav_leaderboard">لوحة الشرف</span></button>
+      <button data-nav="game-events" class="sidebar-link w-full"><i class="ti ti-device-gamepad-2"></i><span data-i18n="nav_game_events">أحداث اللعبة</span></button>
+      <button data-nav="whatsapp" class="sidebar-link w-full"><i class="ti ti-brand-whatsapp"></i><span>واتساب</span></button>
+      <button data-nav="feed"        class="sidebar-link w-full"><i class="ti ti-rss"></i><span data-i18n="nav_feed">التدفق الحي</span></button>
+      <button data-nav="ai-report"   class="sidebar-link w-full"><i class="ti ti-robot"></i><span>تقرير AI</span></button>
+      <button data-nav="archive"     class="sidebar-link w-full"><i class="ti ti-archive"></i><span data-i18n="nav_archive">الأرشيف</span></button>
+      <button data-nav="webhooks"    class="sidebar-link w-full"><i class="ti ti-link"></i><span data-i18n="nav_webhooks">وصلات الربط</span></button>
+      <button data-nav="bot-chats"   class="sidebar-link w-full"><i class="ti ti-messages"></i><span>محادثات البوتات</span></button>
+      <button data-nav="job-apps"    class="sidebar-link w-full"><i class="ti ti-mail-opened"></i><span>طلبات التوظيف</span></button>
+      <button data-nav="database"    class="sidebar-link w-full"><i class="ti ti-database"></i><span data-i18n="nav_database">قاعدة البيانات</span></button>
+      <button data-nav="audit"       class="sidebar-link w-full"><i class="ti ti-shield-check"></i><span data-i18n="nav_audit">سجل الأدمن</span></button>
     </nav>
 
     <!-- Sidebar footer: only logout (lang/theme/profile moved to top bar) -->
     <div class="px-3 py-3 flex-shrink-0" style="border-top: 1px solid var(--color-divider);">
       <button id="logout-btn" class="sidebar-link w-full" style="color: var(--color-text-dim);">
-        <span>🚪</span> <span data-i18n="logout">خروج</span>
+        <i class="ti ti-logout"></i> <span data-i18n="logout">خروج</span>
       </button>
     </div>
   </aside>
@@ -374,38 +392,38 @@ tailwind.config = {
       <button class="md:hidden btn btn-icon btn-ghost btn-sm"
               onclick="document.getElementById('sidebar').classList.toggle('hidden');document.getElementById('sidebar-overlay').classList.toggle('hidden')"
               aria-label="القائمة">
-        <span style="font-size: 18px;">☰</span>
+        <i class="ti ti-menu-2" style="font-size: 19px;"></i>
       </button>
 
       <!-- Global search -->
       <div class="flex-1" style="position: relative; max-width: 420px;">
         <input id="global-search" class="input" placeholder="ابحث عن lead، عقار، موظف..." style="padding-inline-start: 38px;"/>
-        <span style="position: absolute; inset-inline-start: 12px; top: 50%; transform: translateY(-50%); color: var(--color-text-muted); pointer-events: none; font-size: 14px;">🔍</span>
+        <i class="ti ti-search" style="position: absolute; inset-inline-start: 12px; top: 50%; transform: translateY(-50%); color: var(--color-text-muted); pointer-events: none; font-size: 15px;"></i>
       </div>
 
       <!-- Right cluster -->
       <div class="flex items-center gap-2" style="margin-inline-start: auto;">
         <!-- Notifications -->
         <button id="topbar-notifications" class="btn btn-icon btn-ghost btn-sm" title="الإشعارات" style="position: relative;">
-          <span style="font-size: 16px;">🔔</span>
+          <i class="ti ti-bell" style="font-size: 17px;"></i>
           <span id="notif-badge" class="hidden" style="position: absolute; top: 6px; inset-inline-end: 6px; width: 8px; height: 8px; background: var(--color-danger); border-radius: 50%; box-shadow: 0 0 0 2px var(--color-surface);"></span>
         </button>
 
         <!-- Language toggle -->
         <button id="lang-toggle-btn" onclick="toggleLang()" class="btn btn-ghost btn-sm" title="Language" style="min-width: 44px;">
-          <span style="font-size: 14px;">🌐</span>
+          <i class="ti ti-language" style="font-size: 16px;"></i>
           <span id="lang-toggle-label" style="font-weight: var(--fw-semibold);">EN</span>
         </button>
 
         <!-- Theme toggle -->
         <button id="theme-toggle-btn" onclick="toggleTheme()" class="btn btn-icon btn-ghost btn-sm" title="تبديل المظهر">
-          <span id="theme-icon" style="font-size: 16px;">🌙</span>
+          <i id="theme-icon" class="ti ti-sun" style="font-size: 17px;"></i>
           <span id="theme-label" class="hidden"></span>
         </button>
 
         <!-- XP/Level badge (gamification, kept minimal in CRM) -->
         <div id="topbar-xp" class="hidden md:flex" title="مستواك في اللعبة" style="align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--radius-full); background: linear-gradient(90deg, var(--color-primary-soft), transparent); border: 1px solid var(--color-primary-ring); cursor: pointer;" onclick="navigate('leaderboard')">
-          <span style="font-size: 14px;">🏆</span>
+          <i class="ti ti-trophy" style="font-size: 14px;"></i>
           <span id="topbar-level" style="font-size: 11px; font-weight: var(--fw-bold); color: var(--color-primary); font-family: var(--font-heading);">Lv —</span>
           <span style="font-size: 10px; color: var(--color-text-muted);">·</span>
           <span id="topbar-xp-value" style="font-size: 11px; color: var(--color-text-muted); font-family: var(--font-mono);">— XP</span>
@@ -7526,10 +7544,4 @@ function renderIntegrationPage(key) {
     </div>`;
 }
 
-// ============================================================
-// GO
-// ============================================================
-bootstrap();
-</script>
-</body>
-</html>
+// ================
