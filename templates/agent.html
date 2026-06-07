@@ -12,15 +12,16 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <title>AL SAEB CRM — المندوب</title>
 <!-- Phase 1: Pixxi-inspired design tokens (Gold/Black brand) -->
-<link rel="stylesheet" href="/static/css/tokens.css" />
-<link rel="stylesheet" href="/static/css/components.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css" />
+<link rel="stylesheet" href="/static/css/tokens.css?v=clean3" />
+<link rel="stylesheet" href="/static/css/components.css?v=clean3" />
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="/static/i18n_extra.js"></script>
 <script src="/static/i18n.js"></script>
 <script>
 // Apply saved theme BEFORE first paint to avoid flash
 (function() {
-  const saved = localStorage.getItem('alsaeb_theme') || 'dark';
+  const saved = localStorage.getItem('alsaeb_theme') || 'light';
   document.documentElement.setAttribute('data-theme', saved);
 })();
 function toggleTheme() {
@@ -103,16 +104,14 @@ tailwind.config = {
      LIGHT MODE — applies when html has data-theme="light"
      ═══════════════════════════════════════════════════════════ */
   [data-theme="light"] {
-    --crm-bg: #f5f5f5;
-    --crm-card: rgba(255,255,255,0.95);
-    --crm-border: rgba(212,168,71,0.25);
+    --crm-bg: #f8f9fb;
+    --crm-card: #ffffff;
+    --crm-border: rgba(17,24,39,0.08);
   }
   [data-theme="light"] body {
-    background: #f5f5f5;
-    background-image:
-      radial-gradient(ellipse at 20% 80%, rgba(212,168,71,0.08) 0%, transparent 55%),
-      radial-gradient(ellipse at 80% 20%, rgba(212,168,71,0.05) 0%, transparent 55%);
-    color: #1a1a1a;
+    background: #f8f9fb;
+    background-image: none;
+    color: #111827;
   }
   [data-theme="light"] .bg-crm-bg { background-color: #f5f5f5 !important; }
   [data-theme="light"] .bg-crm-card,
@@ -133,7 +132,7 @@ tailwind.config = {
   [data-theme="light"] .border-slate-800,
   [data-theme="light"] .border-slate-700\/50,
   [data-theme="light"] .border-slate-800\/50 { border-color: #e0e0e0 !important; }
-  [data-theme="light"] .border-crm-border { border-color: rgba(212,168,71,0.2) !important; }
+  [data-theme="light"] .border-crm-border { border-color: rgba(17,24,39,0.10) !important; }
   /* Inputs */
   [data-theme="light"] input,
   [data-theme="light"] select,
@@ -153,14 +152,14 @@ tailwind.config = {
   /* Scrollbar */
   [data-theme="light"] ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.15); }
   /* Drawer */
-  [data-theme="light"] #nav-drawer { background: #ffffff !important; border-left-color: rgba(212,168,71,0.2) !important; }
+  [data-theme="light"] #nav-drawer { background: #ffffff !important; border-left-color: rgba(17,24,39,0.10) !important; }
   [data-theme="light"] #nav-drawer .drawer-item { color: #4a4a4a; }
-  [data-theme="light"] #nav-drawer .drawer-item:hover { background: rgba(212,168,71,0.06); color: #1a1a1a; }
+  [data-theme="light"] #nav-drawer .drawer-item:hover { background: rgba(17,24,39,0.04); color: #1a1a1a; }
   /* Header sticky */
-  [data-theme="light"] header { background: rgba(255,255,255,0.92) !important; border-bottom-color: rgba(212,168,71,0.18) !important; }
+  [data-theme="light"] header { background: rgba(255,255,255,0.92) !important; border-bottom-color: rgba(17,24,39,0.08) !important; }
   /* Notification panel */
-  [data-theme="light"] #notif-panel { background: #ffffff !important; border-color: rgba(212,168,71,0.2) !important; }
-  [data-theme="light"] #notif-banner-host .notif-banner { background: #ffffff !important; color: #1a1a1a !important; border-color: rgba(212,168,71,0.2) !important; }
+  [data-theme="light"] #notif-panel { background: #ffffff !important; border-color: rgba(17,24,39,0.10) !important; }
+  [data-theme="light"] #notif-banner-host .notif-banner { background: #ffffff !important; color: #1a1a1a !important; border-color: rgba(17,24,39,0.10) !important; }
   /* Status chips keep their gold tint but text becomes darker for readability */
   [data-theme="light"] .status-new,
   [data-theme="light"] .status-contacted,
@@ -656,25 +655,52 @@ const $ = (q) => document.querySelector(q);
 const $$ = (q) => document.querySelectorAll(q);
 var supabase, accessToken, me = null, currentLead = null, proMode = false;
 
+// ── Session persistence backup (survives localStorage being cleared on browser close) ──
+const SESSION_KEY = 'alsaeb-auth';
+const SESSION_COOKIE = 'alsaeb_sess';
+function backupSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (raw) {
+      document.cookie = SESSION_COOKIE + '=' + encodeURIComponent(raw) +
+        '; path=/; max-age=' + (60 * 60 * 24 * 30) + '; SameSite=Lax' +
+        (location.protocol === 'https:' ? '; Secure' : '');
+    }
+  } catch (e) {}
+}
+function clearSessionBackup() {
+  document.cookie = SESSION_COOKIE + '=; path=/; max-age=0; SameSite=Lax';
+}
+function restoreSession() {
+  try {
+    if (localStorage.getItem(SESSION_KEY)) return;
+    const m = document.cookie.match(/(?:^|; )alsaeb_sess=([^;]+)/);
+    if (m) localStorage.setItem(SESSION_KEY, decodeURIComponent(m[1]));
+  } catch (e) {}
+}
+
 async function boot() {
   try {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/static/sw.js').catch(() => {});
     }
     const cfg = await fetch('/api/config').then(r => r.json());
+    restoreSession();
     supabase = window.supabase.createClient(cfg.supabase_url, cfg.supabase_anon_key, {
-      auth: { persistSession: true, autoRefreshToken: true, storageKey: 'alsaeb-auth', storage: window.localStorage }
+      auth: { persistSession: true, autoRefreshToken: true, storageKey: SESSION_KEY, storage: window.localStorage }
     });
-    // Auto-refresh token when it expires
+    // Auto-refresh token when it expires + keep cookie backup in sync
     supabase.auth.onAuthStateChange((event, session) => {
       if (session) {
         accessToken = session.access_token;
+        backupSession();
       } else if (event === 'SIGNED_OUT' || event === 'TOKEN_REFRESHED' && !session) {
+        clearSessionBackup();
         location.reload();
       }
     });
     const { data: { session } } = await supabase.auth.getSession();
-    if (session) { accessToken = session.access_token; await onLogin(); }
+    if (session) { accessToken = session.access_token; backupSession(); await onLogin(); }
     else { $('#login-view').classList.remove('hidden'); }
   } catch (err) {
     console.error('Boot error:', err);
@@ -697,6 +723,7 @@ $('#login-form').addEventListener('submit', async (e) => {
 });
 
 $('#logout-btn').addEventListener('click', async () => {
+  clearSessionBackup();
   await supabase.auth.signOut();
   location.reload();
 });
