@@ -34,12 +34,6 @@ def harvest_numbers(supabase, limit: int = 20000) -> dict:
     seen = set()
     scanned = 0
 
-    # مصادر الأرقام المعروفة
-    sources = [
-        ('whatsapp_messages', 'lead_id'),       # كل من راسل البيزنس
-        ('bot_conversations', 'whatsapp_number'),
-    ]
-
     # الأرقام الموجودة بالفعل كـ leads
     existing = set()
     with contextlib.suppress(Exception):

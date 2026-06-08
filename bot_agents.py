@@ -701,4 +701,295 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
             update_fields['state'] = 'active'
             update_fields['current_bot'] = 'khaled'
             update_fields['customer_data'] = {}
-            _create_job_application(supabase, whatsapp_number, customer_
+            _create_job_application(supabase, whatsapp_number, customer_data, False, 30, summary, None)
+
+    # 6. Save bot reply + update conversation
+    if reply_text:
+        _append_message(supabase, conv['id'], 'bot', current_bot, reply_text)
+    with contextlib.suppress(Exception):
+        supabase.table('bot_conversations').update(update_fields).eq('id', conv['id']).execute()
+
+    return {
+        'reply': reply_text,
+        'handoff_to': handoff_to,
+        'notify': notify,
+        'media': out_media,
+    }
+
+
+# ═══════════════════════════════════════════════════════════════
+# المتابعة التلقائية (Re-engagement) + إعادة تفعيل بعد handoff
+# ═══════════════════════════════════════════════════════════════
+
+# رسائل الاسترجاع حسب البوت والمحاولة (محاولتين بحد أقصى)
+_FOLLOWUP_MESSAGES = {
+    'yusuf': [
+        'أهلاً يا فندم 👋 لسه بدوّر لحضرتك على أنسب العروض. حابب نكمّل ولا تحب أبعتلك المتاح دلوقتي؟',
+        'مساء الخير 🌟 وصلني وحدات جديدة ممكن تناسبك. تحب أرشّحلك حاجة قبل ما تتحجز؟',
+    ],
+    'sara': [
+        'أهلاً 👋 لسه مهتمين بطلب حضرتك للوظيفة. تحب تكمّل باقي التفاصيل؟',
+    ],
+    'khaled': [
+        'أهلاً بيك في AL SAEB 🌟 أقدر أخدمك في إيه — عقارات ولا فرصة عمل؟',
+    ],
+}
+
+
+def run_followups(supabase, idle_hours: int = 24, max_followups: int = 2) -> list:
+    """
+    يلاقي المحادثات النشطة الساكتة من أكتر من idle_hours ويرجّع رسائل استرجاع.
+
+    Returns: list of {'phone': str, 'message': str} عشان الـ caller يبعتها بالواتساب.
+    العداد متخزّن في customer_data['_fu'] عشان نوقف بعد max_followups من غير migration.
+    """
+    out = []
+    try:
+        from datetime import timedelta
+        cutoff = (datetime.utcnow() - timedelta(hours=idle_hours)).isoformat()
+        rows = supabase.table('bot_conversations').select(
+            'id, whatsapp_number, current_bot, customer_data, last_message_at, state'
+        ).eq('state', 'active').lt('last_message_at', cutoff).limit(100).execute().data or []
+
+        for conv in rows:
+            bot = conv.get('current_bot', 'khaled')
+            cd = conv.get('customer_data') or {}
+            sent = int(cd.get('_fu', 0))
+            templates = _FOLLOWUP_MESSAGES.get(bot, _FOLLOWUP_MESSAGES['khaled'])
+            if sent >= min(max_followups, len(templates)):
+                continue
+            message = templates[sent]
+            phone = conv.get('whatsapp_number')
+            if not phone:
+                continue
+            cd['_fu'] = sent + 1
+            with contextlib.suppress(Exception):
+                supabase.table('bot_conversations').update({
+                    'customer_data': cd,
+                    'last_message_at': datetime.utcnow().isoformat(),
+                }).eq('id', conv['id']).execute()
+                _append_message(supabase, conv['id'], 'bot', bot, message)
+            out.append({'phone': phone, 'message': message})
+    except Exception as e:
+        logger.error('run_followups error: %s', e)
+    return out
+
+
+def reactivate_stale_handoffs(supabase, stale_hours: int = 6) -> list:
+    """
+    لو الموظف ماتفاعلش مع عميل اتحوّل له من أكتر من stale_hours والعميل مستني،
+    رجّع المحادثة للبوت (state='active') عشان مايسيبش العميل معلّق.
+
+    Returns: list of {'phone', 'employee_id'} عشان الـ caller يبعت تنبيه للموظف.
+    """
+    out = []
+    try:
+        from datetime import timedelta
+        cutoff = (datetime.utcnow() - timedelta(hours=stale_hours)).isoformat()
+        rows = supabase.table('bot_conversations').select(
+            'id, whatsapp_number, handed_off_to, last_message_at'
+        ).eq('state', 'handed_off').lt('last_message_at', cutoff).limit(100).execute().data or []
+        for conv in rows:
+            with contextlib.suppress(Exception):
+                supabase.table('bot_conversations').update({
+                    'state': 'active', 'current_bot': 'yusuf',
+                }).eq('id', conv['id']).execute()
+            out.append({'phone': conv.get('whatsapp_number'),
+                        'employee_id': conv.get('handed_off_to')})
+    except Exception as e:
+        logger.error('reactivate_stale_handoffs error: %s', e)
+    return out
+
+
+# ═══════════════════════════════════════════════════════════════
+# تحليلات البوت
+# ═══════════════════════════════════════════════════════════════
+
+def bot_analytics(supabase) -> dict:
+    """
+    إحصائيات أداء البوت: إجمالي المحادثات، التوزيع حسب الحالة،
+    نسبة التحويل لإنسان (handoff)، وتوزيع البوت الحالي.
+    """
+    stats = {
+        'total_conversations': 0,
+        'by_state': {},
+        'by_bot': {},
+        'handoff_rate': 0.0,
+        'qualified_jobs': 0,
+        'leads_from_bot': 0,
+    }
+    try:
+        convs = supabase.table('bot_conversations').select(
+            'state, current_bot'
+        ).limit(10000).execute().data or []
+        stats['total_conversations'] = len(convs)
+        for c in convs:
+            st = c.get('state') or 'active'
+            bt = c.get('current_bot') or 'khaled'
+            stats['by_state'][st] = stats['by_state'].get(st, 0) + 1
+            stats['by_bot'][bt] = stats['by_bot'].get(bt, 0) + 1
+        handed = stats['by_state'].get('handed_off', 0)
+        if stats['total_conversations']:
+            stats['handoff_rate'] = round(100.0 * handed / stats['total_conversations'], 1)
+    except Exception as e:
+        logger.error('bot_analytics convs error: %s', e)
+
+    with contextlib.suppress(Exception):
+        jobs = supabase.table('job_applications').select('is_qualified').limit(10000).execute().data or []
+        stats['qualified_jobs'] = sum(1 for j in jobs if j.get('is_qualified'))
+    with contextlib.suppress(Exception):
+        leads = supabase.table('leads').select('id').eq('source', 'whatsapp_bot').limit(10000).execute().data or []
+        stats['leads_from_bot'] = len(leads)
+    return stats
+
+
+# ═══════════════════════════════════════════════════════════════
+# Helpers (DB)
+# ═══════════════════════════════════════════════════════════════
+
+def _get_or_create_conversation(supabase, phone: str) -> dict | None:
+    try:
+        r = supabase.table('bot_conversations').select('*').eq(
+            'whatsapp_number', phone
+        ).order('created_at', desc=True).limit(1).execute()
+        if r.data:
+            return r.data[0]
+        # Create new
+        new = supabase.table('bot_conversations').insert({
+            'whatsapp_number': phone,
+            'current_bot': 'khaled',
+            'state': 'active',
+        }).execute()
+        return (new.data or [None])[0]
+    except Exception as e:
+        logger.error('Bot conv error: %s', e)
+        return None
+
+
+def _append_message(supabase, conv_id: str, role: str, bot_name: str | None, content: str):
+    with contextlib.suppress(Exception):
+        supabase.table('bot_messages').insert({
+            'conversation_id': conv_id,
+            'role': role,
+            'bot_name': bot_name,
+            'content': content[:2000],
+        }).execute()
+
+
+def _get_history(supabase, conv_id: str, limit: int = 20) -> list:
+    try:
+        r = supabase.table('bot_messages').select('role, content').eq(
+            'conversation_id', conv_id
+        ).order('created_at', desc=False).limit(limit).execute()
+        return r.data or []
+    except Exception:
+        return []
+
+
+def _build_summary(data: dict) -> str:
+    parts = []
+    label_map = {
+        'name': 'الاسم', 'budget': 'الميزانية', 'location': 'المنطقة',
+        'property_type': 'نوع العقار', 'purpose': 'الغرض', 'timeline': 'التايم لاين',
+        'experience_years': 'سنوات الخبرة', 'expected_salary': 'الراتب المتوقع',
+        'availability': 'التوافر', 'skills': 'المهارات', 'position': 'الوظيفة',
+    }
+    for k, v in data.items():
+        label = label_map.get(k, k)
+        parts.append(f'{label}: {v}')
+    return ' | '.join(parts) if parts else 'لا توجد معلومات'
+
+
+def _pick_available_sales_agent(supabase) -> str | None:
+    try:
+        # Pick sales agent with fewest active leads (simple round-robin alternative)
+        r = supabase.table('employees').select('id').eq(
+            'role', 'sales_agent'
+        ).eq('is_active', True).eq('is_locked', False).limit(10).execute()
+        if r.data:
+            import random
+            return random.choice(r.data)['id']
+    except Exception:
+        pass
+    return None
+
+
+def _find_omar(supabase) -> str | None:
+    """Find Omar (or any admin) to receive HR handoffs."""
+    try:
+        # Try to find by name 'omar' first
+        r = supabase.table('employees').select('id').ilike('full_name', '%omar%').limit(1).execute()
+        if r.data:
+            return r.data[0]['id']
+        # Fallback: any admin
+        r = supabase.table('employees').select('id').eq('role', 'admin').limit(1).execute()
+        if r.data:
+            return r.data[0]['id']
+    except Exception:
+        pass
+    return None
+
+
+def _create_lead_from_bot(supabase, phone: str, data: dict, assigned_to: str | None, summary: str):
+    """Upsert a lead from a bot handoff.
+
+    الـ webhook بينشئ ليد تلقائي للرقم الجديد، فبدل ما نعمل ليد تاني (تكرار)،
+    نحدّث الليد الموجود لو لقيناه بنفس phone_clean، وإلا ننشئ واحد جديد.
+    """
+    try:
+        phone_clean = (phone or '').lstrip('+').replace(' ', '').replace('-', '')
+        ad = (data or {}).get('_ad') or {}
+        ad_line = ''
+        if ad.get('headline') or ad.get('body'):
+            ad_line = f"\n📣 إعلان: {ad.get('headline') or ad.get('body')}"
+            if ad.get('source_url'):
+                ad_line += f" ({ad['source_url']})"
+        updates = {
+            'status': 'interested',
+            'assigned_to': assigned_to,
+            'notes': f'🤖 محادثة من بوت يوسف:\n{summary}{ad_line}',
+        }
+        if data.get('name'):
+            updates['name'] = data['name']
+        if data.get('budget'):
+            updates['budget'] = data['budget']
+        if data.get('location'):
+            updates['preferred_location'] = data['location']
+        if data.get('property_type'):
+            updates['property_type'] = data['property_type']
+
+        existing = supabase.table('leads').select('id').eq(
+            'phone_clean', phone_clean
+        ).eq('is_active', True).limit(1).execute()
+
+        if existing.data:
+            supabase.table('leads').update(updates).eq('id', existing.data[0]['id']).execute()
+        else:
+            row = {'name': data.get('name') or 'عميل من البوت',
+                   'phone': phone, 'source': 'whatsapp_bot', **updates}
+            supabase.table('leads').insert(row).execute()
+    except Exception as e:
+        logger.error('Create lead from bot error: %s', e)
+
+
+def _create_job_application(supabase, phone: str, data: dict, qualified: bool,
+                             score: int, summary: str, forwarded_to: str | None):
+    try:
+        row = {
+            'whatsapp_number': phone,
+            'applicant_name': data.get('name') or 'متقدم',
+            'experience_years': int(data.get('experience_years', 0)) if str(data.get('experience_years', '')).isdigit() else 0,
+            'expected_salary': float(data.get('expected_salary', 0)) if str(data.get('expected_salary', '')).replace('.', '').isdigit() else None,
+            'availability': data.get('availability'),
+            'skills': data.get('skills'),
+            'ai_evaluation': summary,
+            'ai_score': score,
+            'is_qualified': qualified,
+            'status': 'qualified' if qualified else 'rejected',
+            'forwarded_to': forwarded_to,
+        }
+        # Strip Nones
+        row = {k: v for k, v in row.items() if v is not None}
+        supabase.table('job_applications').insert(row).execute()
+    except Exception as e:
+        logger.error('Create job app error: %s', e)

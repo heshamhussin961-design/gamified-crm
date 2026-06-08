@@ -16,6 +16,7 @@ select = [
 ignore = [
     "E501",  # long lines (Arabic comments push it)
     "E402",  # late imports (load_dotenv must run first)
+    "UP017", # datetime.timezone.utc kept for <3.11 compatibility
 ]
 
 [tool.ruff.lint.per-file-ignores]

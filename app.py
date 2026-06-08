@@ -8666,4 +8666,169 @@ def _invoice_compute(items):
 @audit_log('invoice_create', 'invoice')
 def create_invoice():
     """إنشاء فاتورة."""
-    data = reques
+    data = request.json or {}
+    client_name = (data.get('client_name') or '').strip()
+    if not client_name:
+        return error_response('client_name مطلوب', 400)
+    items = data.get('items') or []
+    subtotal = _invoice_compute(items)
+    tax_rate = float(data.get('tax_rate', 0) or 0)
+    tax = round(subtotal * tax_rate / 100.0, 2)
+    total = round(subtotal + tax, 2)
+    invoice_no = data.get('invoice_no') or ('INV-' + datetime.utcnow().strftime('%Y%m%d-%H%M%S'))
+    try:
+        row = supabase.table('invoices').insert({
+            'invoice_no': invoice_no, 'lead_id': data.get('lead_id'),
+            'client_name': client_name, 'client_email': data.get('client_email'),
+            'items': items, 'subtotal': subtotal, 'tax': tax, 'total': total,
+            'currency': data.get('currency', 'AED'), 'status': 'draft',
+            'issued_by': request.user_id, 'due_date': data.get('due_date'),
+        }).execute()
+        return success_response((row.data or [{}])[0], 'تم إنشاء الفاتورة')
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+@app.route('/api/invoices', methods=['GET'])
+@check_role(['admin', 'manager', 'sales_agent'])
+def list_invoices():
+    try:
+        q = supabase.table('invoices').select('*').order('created_at', desc=True).limit(200)
+        status = request.args.get('status')
+        if status:
+            q = q.eq('status', status)
+        rows = q.execute()
+        return success_response({'invoices': rows.data or []})
+    except Exception:
+        return success_response({'invoices': []})
+
+@app.route('/api/invoices/<invoice_id>', methods=['GET'])
+@check_role(['admin', 'manager', 'sales_agent'])
+def get_invoice(invoice_id):
+    try:
+        row = supabase.table('invoices').select('*').eq('id', invoice_id).single().execute()
+        if not row.data:
+            return error_response('الفاتورة غير موجودة', 404)
+        return success_response(row.data)
+    except Exception:
+        return error_response('الفاتورة غير موجودة', 404)
+
+
+@app.route('/api/invoices/<invoice_id>/status', methods=['PATCH'])
+@check_role(['admin', 'manager'])
+@audit_log('invoice_status', 'invoice')
+def update_invoice_status(invoice_id):
+    data = request.json or {}
+    status = data.get('status')
+    if status not in ('draft', 'sent', 'paid', 'cancelled'):
+        return error_response('status غير صالح', 400)
+    try:
+        supabase.table('invoices').update({'status': status}).eq('id', invoice_id).execute()
+        return success_response({'status': status}, 'تم التحديث')
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+@app.route('/api/invoices/<invoice_id>/html', methods=['GET'])
+@check_role(['admin', 'manager', 'sales_agent'])
+def invoice_html(invoice_id):
+    """عرض الفاتورة كـ HTML (قابل للطباعة / حفظ PDF من المتصفح)."""
+    try:
+        inv = supabase.table('invoices').select('*').eq('id', invoice_id).single().execute().data
+    except Exception:
+        inv = None
+    if not inv:
+        return error_response('الفاتورة غير موجودة', 404)
+    rows = ''.join(
+        f"<tr><td>{i.get('desc','')}</td><td>{i.get('qty',1)}</td>"
+        f"<td>{i.get('price',0)}</td><td>{float(i.get('qty',1))*float(i.get('price',0)):.2f}</td></tr>"
+        for i in (inv.get('items') or [])
+    )
+    cur = inv.get('currency', 'AED')
+    html = f"""<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
+<title>فاتورة {inv.get('invoice_no','')}</title>
+<style>body{{font-family:'IBM Plex Sans Arabic',Arial;padding:32px;color:#1a1a1a}}
+h1{{color:#D4A847}}table{{width:100%;border-collapse:collapse;margin:16px 0}}
+td,th{{border:1px solid #ddd;padding:8px;text-align:right}}th{{background:#faf6ec}}
+.tot{{text-align:left;font-size:18px;font-weight:bold}}</style></head><body>
+<h1>AL SAEB — فاتورة</h1>
+<p>رقم: <b>{inv.get('invoice_no','')}</b> · التاريخ: {(inv.get('created_at') or '')[:10]}</p>
+<p>العميل: <b>{inv.get('client_name','')}</b> {('· ' + inv['client_email']) if inv.get('client_email') else ''}</p>
+<table><thead><tr><th>البند</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead>
+<tbody>{rows}</tbody></table>
+<p class="tot">المجموع: {inv.get('subtotal',0)} {cur} · الضريبة: {inv.get('tax',0)} {cur}</p>
+<p class="tot">الإجمالي: {inv.get('total',0)} {cur}</p>
+</body></html>"""
+    return Response(html, mimetype='text/html')
+
+
+# ==================== HEALTH CHECK ====================
+
+@app.route('/api/health', methods=['GET'])
+def health_check():
+    return jsonify({
+        'status': 'ok',
+        'service': 'AlSaeb CRM',
+        'version': '2.0.0',
+        'timestamp': datetime.utcnow().isoformat()
+    })
+
+
+# ==================== KEEP-ALIVE & DATA RETENTION (stay on free tier) ====================
+
+@app.route('/api/keepalive', methods=['GET'])
+def keepalive():
+    """نبضة بتلمس الداتابيز عشان مشروع Supabase المجاني مايقفش بعد أسبوع خمول.
+    اربطها بنبضة مجانية خارجية (cron-job.org / GitHub Actions) كل ٣-٤ أيام."""
+    db_ok = False
+    try:
+        supabase.table('employees').select('id').limit(1).execute()
+        db_ok = True
+    except Exception:
+        db_ok = False
+    return jsonify({
+        'status': 'ok' if db_ok else 'degraded',
+        'db': db_ok,
+        'timestamp': datetime.utcnow().isoformat(),
+    })
+
+
+@app.route('/api/admin/cleanup', methods=['POST'])
+def admin_cleanup():
+    """تنظيف دوري للجداول التقيلة (رسائل + لوجز قديمة) عشان الداتا تفضل صغيرة
+    تحت حد الـ500 ميجا المجاني. محمي بـ CRON_SECRET (X-Cron-Secret) أو دور admin.
+    Body اختياري: message_days (افتراضي 180), log_days (افتراضي 90)."""
+    secret = os.getenv('CRON_SECRET', '')
+    if not secret:
+        return error_response('CRON_SECRET غير مضبوط — لازم تظبطه قبل تشغيل التنظيف', 400)
+    if request.headers.get('X-Cron-Secret', '') != secret:
+        return error_response('forbidden', 403)
+    from datetime import timedelta
+    body = request.get_json(silent=True) or {}
+    msg_days = int(body.get('message_days') or 180)
+    log_days = int(body.get('log_days') or 90)
+    msg_cutoff = (datetime.utcnow() - timedelta(days=msg_days)).isoformat()
+    log_cutoff = (datetime.utcnow() - timedelta(days=log_days)).isoformat()
+
+    targets = [
+        ('whatsapp_messages', msg_cutoff),
+        ('bot_messages', msg_cutoff),
+        ('admin_audit_log', log_cutoff),
+    ]
+    cleaned = {}
+    for table, cutoff in targets:
+        try:
+            supabase.table(table).delete().lt('created_at', cutoff).execute()
+            cleaned[table] = f'deleted < {cutoff[:10]}'
+        except Exception as e:
+            cleaned[table] = f'skipped: {e}'
+    return success_response({
+        'cleaned': cleaned, 'message_days': msg_days, 'log_days': log_days,
+    }, message='تم التنظيف')
+
+
+# ==================== RUN ====================
+
+if __name__ == '__main__':
+    app.run(debug=True, port=5000)
+# end of app.py

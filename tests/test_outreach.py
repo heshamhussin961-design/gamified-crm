@@ -4,10 +4,6 @@ import outreach
 
 
 def test_harvest_inserts_missing_numbers(fake_supabase):
-    # leads default returned for both the 'existing' select AND inserts;
-    # set existing leads to empty so harvested numbers get inserted.
-    calls_table = {'n': 0}
-
     # bot_conversations has two numbers, leads has none -> both harvested
     fake_supabase.set_table_default('leads', [])
     fake_supabase.set_table_default('bot_conversations',

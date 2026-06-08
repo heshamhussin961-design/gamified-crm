@@ -58,4 +58,10 @@ def test_import_numbers_endpoint_dedupes(client, admin_supabase):
                           data=data, content_type='multipart/form-data')
     assert res.status_code == 200
     body = res.get_json()
-    as
+    assert body['data']['parsed'] == 2
+    assert body['data']['already_in_crm'] == 0
+    # insert was called with both fresh numbers (FakeSupabase can't echo inserted rows)
+    inserts = [c for c in admin_supabase.calls()
+               if c.get('op') == 'insert' and isinstance(c.get('data'), list)]
+    inserted_phones = {r['phone_clean'] for c in inserts for r in c['data'] if 'phone_clean' in r}
+    assert inserted_phones == {'971501234567', '971502222222'}

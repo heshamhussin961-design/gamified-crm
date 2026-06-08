@@ -30,3 +30,12 @@ desktop.ini
 .pytest_cache/
 .ruff_cache/
 .claude/
+
+# Logs
+*.log
+
+# Node (if any)
+node_modules/
+
+# Docker
+docker-compose.override.yml

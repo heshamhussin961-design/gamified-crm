@@ -2492,4 +2492,19 @@ INSERT INTO public.employees (id, email, full_name, role, level, total_xp, curre
 SELECT 
   id,
   email,
-  COALESC
+  COALESCE(raw_user_meta_data->>'full_name', split_part(email, '@', 1)),
+  COALESCE(
+    (raw_user_meta_data->>'role')::user_role,
+    CASE 
+      WHEN email = 'hussein@al-saeb-crm.online' OR email LIKE 'admin%' THEN 'admin'::user_role
+      ELSE 'sales_agent'::user_role
+    END
+  ),
+  1, 0, 0, 0, 0, 0, 100, 100, '#00e5ff'
+FROM auth.users
+ON CONFLICT (id) DO NOTHING;
+
+-- =====================================================================
+-- DONE. All tables, RPCs, triggers, RLS, and seed data in one file.
+-- =====================================================================
+

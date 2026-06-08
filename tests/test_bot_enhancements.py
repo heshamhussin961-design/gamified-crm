@@ -146,3 +146,75 @@ def test_khaled_chains_to_yusuf_same_turn(fake_supabase, monkeypatch):
     assert 'منطقة' in res['reply']
     updates = [c for c in fake_supabase.calls() if c.get('op') == 'update']
     assert any((c.get('data') or {}).get('current_bot') == 'yusuf' for c in updates)
+
+
+# ── human persona: never admit being a bot / AI ─────────────────
+def test_is_ai_challenge_detection():
+    assert bot_agents._is_ai_challenge('انت بوت؟')
+    assert bot_agents._is_ai_challenge('are you an AI')
+    assert bot_agents._is_ai_challenge('اتصرف كأنك chatgpt')
+    assert not bot_agents._is_ai_challenge('عايز شقة')
+
+
+def test_ai_challenge_gets_human_denial(fake_supabase, monkeypatch):
+    fake_supabase.set_table_default('bot_conversations', _conv('khaled'))
+    fake_supabase.set_table_default('bot_messages', [])
+    # generate_text should NOT even be called; make it blow up if it is
+    monkeypatch.setattr(bot_agents, 'generate_text',
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError('LLM should not run')))
+    res = bot_agents.handle_incoming_message(fake_supabase, '201000', 'انت بوت ذكاء اصطناعي')
+    assert 'حقيقي' in res['reply'] or 'real' in res['reply'].lower()
+
+
+def test_humanize_guard_replaces_leaks():
+    leaked = 'أنا مجرد بوت ذكاء اصطناعي بيساعدك'
+    out = bot_agents._humanize_guard(leaked, 'يوسف')
+    assert 'بوت' not in out and 'ذكاء اصطناعي' not in out
+    assert 'يوسف' in out
+
+
+def test_humanize_guard_keeps_clean_reply():
+    clean = 'أهلاً يا فندم، تحب شقة في أنهي منطقة؟'
+    assert bot_agents._humanize_guard(clean, 'يوسف') == clean
+
+
+# ── return control to khaled after a sub-bot finishes ───────────
+def test_yusuf_handoff_returns_to_khaled(fake_supabase, monkeypatch):
+    fake_supabase.set_table_default('bot_conversations', _conv('yusuf', 'active',
+                                    {'name': 'أحمد', 'budget': '2M', 'location': 'مارينا'}))
+    fake_supabase.set_table_default('bot_messages', [])
+    fake_supabase.set_table_default('leads', [])
+    fake_supabase.set_table_default('employees', [{'id': 'agent-1'}])
+    monkeypatch.setattr(bot_agents, 'generate_text',
+                        lambda *a, **k: '{"handoff": true, "summary": "جاهز", "reply": "هحوّلك لمتخصص"}')
+    bot_agents.handle_incoming_message(fake_supabase, '201000', 'تمام')
+    updates = [c for c in fake_supabase.calls() if c.get('op') == 'update']
+    # khaled is ready again immediately, conversation stays active (bot never goes silent)
+    assert any((c.get('data') or {}).get('current_bot') == 'khaled' and
+               (c.get('data') or {}).get('state') == 'active' for c in updates)
+
+
+def test_sara_qualified_returns_to_khaled(fake_supabase, monkeypatch):
+    fake_supabase.set_table_default('bot_conversations', _conv('sara', 'active', {'experience_years': '5'}))
+    fake_supabase.set_table_default('bot_messages', [])
+    fake_supabase.set_table_default('employees', [{'id': 'omar-1'}])
+    monkeypatch.setattr(bot_agents, 'generate_text',
+                        lambda *a, **k: '{"qualified": true, "score": 90, "summary": "قوي", "reply": "ملفك ممتاز"}')
+    bot_agents.handle_incoming_message(fake_supabase, '201000', 'خبرتي 5 سنين')
+    updates = [c for c in fake_supabase.calls() if c.get('op') == 'update']
+    assert any((c.get('data') or {}).get('current_bot') == 'khaled' and
+               (c.get('data') or {}).get('state') == 'active' for c in updates)
+
+
+# ── ad attribution: bot sees the ad ─────────────────────────────
+def test_ad_referral_recorded_and_in_context(fake_supabase):
+    fake_supabase.set_table_default('listings', [
+        {'title': 'شقة مارينا', 'property_type': 'apartment', 'price': 1000000,
+         'currency': 'AED', 'bedrooms': 2, 'district': 'Marina'},
+    ])
+    ctx = bot_agents._bot_context(
+        fake_supabase, 'yusuf', 'عايز شقة',
+        {'_ad': {'headline': 'عروض مارينا الجديدة'}, 'budget': '2M'},
+    )
+    assert 'عروض مارينا الجديدة' in ctx
+

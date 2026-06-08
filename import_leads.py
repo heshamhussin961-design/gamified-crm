@@ -415,4 +415,70 @@ def main():
     parser.add_argument('--utm-source', help='UTM source tag')
     parser.add_argument('--utm-medium', help='UTM medium tag')
     parser.add_argument('--utm-campaign', help='UTM campaign tag')
-    arg
+    args = parser.parse_args()
+
+    print("🎮 AlSaeb CRM - Lead Importer")
+    print("=" * 50)
+
+    # قراءة الملف
+    print(f"\n📂 قراءة الملف: {args.file}")
+    leads, skipped, duplicates = read_excel(args.file)
+
+    # استخراج المشاريع الفريدة
+    projects = set()
+    for lead in leads:
+        if lead['project']:
+            projects.add(lead['project'])
+
+    # إحصائيات
+    with_name = sum(1 for lead in leads if lead['name'])
+    with_project = sum(1 for lead in leads if lead['project'])
+    uae = sum(1 for lead in leads if lead['country_code'] == '+971')
+    india = sum(1 for lead in leads if lead['country_code'] == '+91')
+    saudi = sum(1 for lead in leads if lead['country_code'] == '+966')
+
+    print("\n📊 النتائج:")
+    print(f"  ✅ ليدز صالحة: {len(leads)}")
+    print(f"  ⏭️  متخطاة (بدون رقم): {skipped}")
+    print(f"  🔄 مكررة: {duplicates}")
+    print(f"  👤 بأسماء: {with_name}")
+    print(f"  🏗️  بمشاريع: {with_project}")
+    print(f"  🇦🇪 UAE: {uae}")
+    print(f"  🇮🇳 India: {india}")
+    print(f"  🇸🇦 Saudi: {saudi}")
+    print(f"  🏗️  مشاريع فريدة: {len(projects)}")
+
+    for proj in sorted(projects):
+        count = sum(1 for lead in leads if lead['project'] == proj)
+        print(f"     - {proj}: {count} leads")
+
+    # التصدير
+    if args.output_sql:
+        sql = generate_sql(leads, projects)
+        output_path = Path(args.file).stem + '_import.sql'
+        with open(output_path, 'w', encoding='utf-8') as f:
+            f.write(sql)
+        print(f"\n💾 SQL محفوظ في: {output_path}")
+
+    elif args.output_json:
+        output_path = Path(args.file).stem + '_leads.json'
+        with open(output_path, 'w', encoding='utf-8') as f:
+            json.dump(leads, f, ensure_ascii=False, indent=2)
+        print(f"\n💾 JSON محفوظ في: {output_path}")
+
+    elif args.supabase_url and args.supabase_key:
+        ad_tags = {
+            'ad_campaign_id': args.ad_campaign_id,
+            'utm_source': args.utm_source,
+            'utm_medium': args.utm_medium,
+            'utm_campaign': args.utm_campaign,
+        }
+        inserted = upload_to_supabase(leads, projects, args.supabase_url, args.supabase_key, ad_tags)
+        print(f"\n🚀 تم إدخال {inserted} ليد في Supabase!")
+
+    else:
+        print("\n⚠️  حدد طريقة التصدير: --output-sql أو --output-json أو --supabase-url + --supabase-key")
+
+
+if __name__ == '__main__':
+    main()

@@ -32,4 +32,44 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirem
+          pip install -r requirements.txt
+
+      - name: Ruff (lint)
+        run: ruff check .
+
+      - name: Pytest
+        env:
+          # Stub values — tests use FakeSupabase so nothing hits the real DB.
+          SUPABASE_URL: http://fake
+          SUPABASE_SERVICE_KEY: fake
+          SUPABASE_ANON_KEY: fake-anon
+          LOG_LEVEL: WARNING
+          RATE_LIMIT_BACKEND: memory
+        run: pytest -q --tb=short
+
+  # 🫀🧹 يشتغل بالجدول بس (مش بيأثر على الـ CI)
+  keepalive-and-cleanup:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Keep Supabase awake
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+        run: |
+          if [ -z "$APP_URL" ]; then echo "⚠️ ضيف APP_URL في GitHub Secrets"; exit 0; fi
+          echo "🫀 pinging keep-alive..."
+          curl -fsS "$APP_URL/api/keepalive" || echo "ping failed (non-fatal)"
+
+      - name: Monthly data cleanup
+        if: github.event.schedule == '0 4 1 * *'
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "⚠️ محتاج APP_URL و CRON_SECRET في GitHub Secrets"; exit 0; fi
+          echo "🧹 running monthly cleanup..."
+          curl -fsS -X POST "$APP_URL/api/admin/cleanup" \
+            -H "X-Cron-Secret: $CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            -d '{"message_days":180,"log_days":90}' || echo "cleanup failed (non-fatal)"
