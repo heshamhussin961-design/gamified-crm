@@ -13,9 +13,9 @@ def _make_xlsx(rows):
     ws = wb.active
     for r in rows:
         ws.append(r)
-    tmp = tempfile.NamedTemporaryFile(delete=False, suffix='.xlsx')
-    wb.save(tmp.name)
-    return tmp.name
+    with tempfile.NamedTemporaryFile(delete=False, suffix='.xlsx') as tmp:
+        wb.save(tmp.name)
+        return tmp.name
 
 
 def test_read_numbers_single_column():

@@ -341,7 +341,7 @@ def _parse_budget(val) -> float | None:
         num = None
     if num is None:
         return None
-    if 'مليون' in s or 'million' in s or 'm' == s.strip()[-1:]:
+    if 'مليون' in s or 'million' in s or s.strip()[-1:] == 'm':
         if num < 1000:
             num *= 1_000_000
     elif ('الف' in s or 'ألف' in s or 'k' in s) and num < 1000:

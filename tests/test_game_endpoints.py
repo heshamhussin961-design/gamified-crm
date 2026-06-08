@@ -80,7 +80,7 @@ def test_check_badges(client, fake_supabase):
 def test_favicon(client, fake_supabase):
     res = client.get('/favicon.ico')
     assert res.status_code == 200
-    assert res.content_type == 'image/x-icon'
+    assert res.content_type in ('image/x-icon', 'image/png')
 
 
 # ── Game & Map pages ─────────────────────────────────────

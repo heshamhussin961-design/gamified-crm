@@ -37,7 +37,7 @@ def test_khaled_keyword_fallback_routes_without_ai(fake_supabase, monkeypatch):
     fake_supabase.set_table_default('bot_messages', [])
     # AI returns garbage (no JSON) -> simulate missing/broken AI
     monkeypatch.setattr(bot_agents, 'generate_text', lambda *a, **k: ' خربشة مش JSON')
-    res = bot_agents.handle_incoming_message(fake_supabase, '201000', 'عايز اشتري شقة في مارينا')
+    bot_agents.handle_incoming_message(fake_supabase, '201000', 'عايز اشتري شقة في مارينا')
     # khaled fell back to keyword routing -> switched current_bot to yusuf
     updates = [c for c in fake_supabase.calls() if c.get('op') == 'update']
     assert any((c.get('data') or {}).get('current_bot') == 'yusuf' for c in updates)

@@ -187,7 +187,7 @@ def _extract_signals(lead: dict, messages: list) -> dict:
         if not ts:
             continue
         try:
-            if isinstance(ts, (int, float)):
+            if isinstance(ts, int | float):
                 dt = datetime.datetime.fromtimestamp(ts, datetime.timezone.utc)
             else:
                 dt = datetime.datetime.fromisoformat(str(ts).replace('Z', '+00:00'))

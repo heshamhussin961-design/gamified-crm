@@ -4826,10 +4826,8 @@ def bot_outreach_run():
     Body/Query: template (اسم القالب المعتمد), language (افتراضي ar), daily_cap.
     """
     secret = os.getenv('CRON_SECRET', '')
-    if secret and request.headers.get('X-Cron-Secret', '') != secret:
-        # اسمح للأدمن برضه
-        if not getattr(request, 'user_id', None):
-            return error_response('forbidden', 403)
+    if secret and request.headers.get('X-Cron-Secret', '') != secret and not getattr(request, 'user_id', None):
+        return error_response('forbidden', 403)
     try:
         import outreach
         body = request.get_json(silent=True) or {}
