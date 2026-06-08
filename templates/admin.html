@@ -6117,7 +6117,9 @@ function renderWaAccount(a) {
     <div id="wa-qr-${a.id}" class="mb-2"></div>
     <div class="flex gap-2 flex-wrap">
       <button onclick="loadWaChats('${a.id}','${safe}')" class="btn btn-secondary btn-sm">المحادثات</button>
-      <button onclick="waLogout('${a.id}')" class="btn btn-ghost btn-sm">فصل</button>
+      ${a.status === 'connected'
+        ? `<button onclick="waLogout('${a.id}')" class="btn btn-ghost btn-sm">فصل</button>`
+        : `<button onclick="waReconnect('${a.id}')" class="btn btn-primary btn-sm">🔌 وصول</button>`}
       <button onclick="waDelete('${a.id}')" class="btn btn-ghost btn-sm" style="color:#f87171">حذف</button>
     </div></div>`;
 }
@@ -6150,6 +6152,15 @@ function pollAccountQr(id) {
 async function waLogout(id) {
   try { await api('/api/wa/accounts/' + id + '/logout', { method: 'POST' }); toast('تم الفصل'); loadWhatsapp(); }
   catch (e) { toast(e.message, 'error'); }
+}
+
+async function waReconnect(id) {
+  try {
+    await api('/api/wa/accounts/' + id + '/reconnect', { method: 'POST' });
+    toast('جاري إعادة الاتصال — امسح الـ QR');
+    await loadWhatsapp();
+    pollAccountQr(id);   // يبدأ يعرض الـ QR الجديد للمسح
+  } catch (e) { toast(e.message, 'error'); }
 }
 
 async function waDelete(id) {

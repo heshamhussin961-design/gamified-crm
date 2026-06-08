@@ -8403,6 +8403,17 @@ def wa_account_logout(account_id):
     return success_response({}, 'تم فصل الحساب')
 
 
+@app.route('/api/wa/accounts/<account_id>/reconnect', methods=['POST'])
+@check_role(['admin'])
+@audit_log('wa_account_reconnect', 'wa_account')
+def wa_account_reconnect(account_id):
+    """إعادة الاتصال بحساب مفصول — يبدأ جلسة جديدة فيطلّع QR للمسح."""
+    wa_gateway.start_session(account_id)  # graceful لو الـ gateway مش متاح
+    with contextlib.suppress(Exception):
+        supabase.table('wa_accounts').update({'status': 'connecting'}).eq('id', account_id).execute()
+    return success_response({}, 'جاري إعادة الاتصال — امسح الـ QR')
+
+
 @app.route('/api/wa/accounts/<account_id>', methods=['DELETE'])
 @check_role(['admin'])
 @audit_log('wa_account_delete', 'wa_account')
