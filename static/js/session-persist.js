@@ -43,13 +43,24 @@
       var m = document.cookie.match(/(?:^|; )alsaeb_sess=([^;]+)/);
       if (m) {
         localStorage.setItem(KEY, decodeURIComponent(m[1]));
+        console.log('Session successfully restored from cookie backup.');
       }
     } catch (e) {}
+  }
+
+  function hasBackup() {
+    try {
+      var m = document.cookie.match(/(?:^|; )alsaeb_sess=([^;]+)/);
+      return !!m;
+    } catch (e) {
+      return false;
+    }
   }
 
   window.backupSession = backup;
   window.clearSessionBackup = clearBackup;
   window.restoreSession = restore;
+  window.hasSessionBackup = hasBackup;
 
   // Restore immediately so any Supabase client created afterwards sees the session.
   restore();
@@ -59,3 +70,4 @@
   document.addEventListener('visibilitychange', function () { if (document.hidden) backup(); });
   window.addEventListener('beforeunload', backup);
 })();
+
