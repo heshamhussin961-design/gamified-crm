@@ -5,6 +5,11 @@ on:
     branches: [main, master]
   pull_request:
     branches: [main, master]
+  schedule:
+    # 🫀 Keep-alive: كل 3 أيام يمنع توقف مشروع Supabase المجاني
+    - cron: "0 6 */3 * *"
+    # 🧹 Cleanup: أول كل شهر ينظّف الرسائل واللوجز القديمة
+    - cron: "0 4 1 * *"
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -12,6 +17,8 @@ concurrency:
 
 jobs:
   lint-and-test:
+    # اختبارات الـ CI تشتغل على الـ push/PR بس — مش على الجدول
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,17 +32,4 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-
-      - name: Ruff (lint)
-        run: ruff check .
-
-      - name: Pytest
-        env:
-          # Stub values — tests use FakeSupabase so nothing hits the real DB.
-          SUPABASE_URL: http://fake
-          SUPABASE_SERVICE_KEY: fake
-          SUPABASE_ANON_KEY: fake-anon
-          LOG_LEVEL: WARNING
-          RATE_LIMIT_BACKEND: memory
-        run: pytest -q --tb=short
+          pip install -r requirem

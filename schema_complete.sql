@@ -130,6 +130,18 @@ CREATE TABLE IF NOT EXISTS bot_messages (
 );
 CREATE INDEX IF NOT EXISTS idx_botmsg_conv ON bot_messages(conversation_id, created_at);
 
+-- Bulk outreach tracking (resumable mass-template campaigns)
+CREATE TABLE IF NOT EXISTS bot_outreach (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    phone       TEXT NOT NULL,
+    template    TEXT NOT NULL,
+    status      TEXT DEFAULT 'sent' CHECK (status IN ('sent','failed')),
+    sent_at     TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_outreach_tpl   ON bot_outreach(template);
+CREATE INDEX IF NOT EXISTS idx_outreach_phone ON bot_outreach(phone);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_outreach_phone_tpl ON bot_outreach(phone, template);
+
 CREATE TABLE IF NOT EXISTS job_applications (
     id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     whatsapp_number   TEXT,
@@ -2480,19 +2492,4 @@ INSERT INTO public.employees (id, email, full_name, role, level, total_xp, curre
 SELECT 
   id,
   email,
-  COALESCE(raw_user_meta_data->>'full_name', split_part(email, '@', 1)),
-  COALESCE(
-    (raw_user_meta_data->>'role')::user_role,
-    CASE 
-      WHEN email = 'hussein@al-saeb-crm.online' OR email LIKE 'admin%' THEN 'admin'::user_role
-      ELSE 'sales_agent'::user_role
-    END
-  ),
-  1, 0, 0, 0, 0, 0, 100, 100, '#00e5ff'
-FROM auth.users
-ON CONFLICT (id) DO NOTHING;
-
--- =====================================================================
--- DONE. All tables, RPCs, triggers, RLS, and seed data in one file.
--- =====================================================================
-
+  COALESC

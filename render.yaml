@@ -22,4 +22,4 @@ services:
         sync: false
       - key: STRIPE_WEBHOOK_SECRET
         sync: false
-    healthCheckPath: /api/config
+      # سر الكرون لتش�

@@ -1,0 +1,148 @@
+"""Tests for the new WhatsApp-bot enhancements:
+- keyword-based routing fallback (works without AI key)
+- real property recommendations (listings) injected for Yusuf
+- lead upsert (no duplicate with webhook auto-create)
+- automatic follow-ups + stale handoff reactivation
+- bot analytics
+- chained routing (khaled → yusuf answers in the same turn)
+"""
+
+import bot_agents
+
+
+def _conv(bot='khaled', state='active', customer_data=None, phone='201000'):
+    return [{'id': 'conv-1', 'current_bot': bot, 'state': state,
+             'customer_data': customer_data or {}, 'whatsapp_number': phone,
+             'last_message_at': '2020-01-01T00:00:00'}]
+
+
+# ── keyword routing fallback ────────────────────────────────────
+def test_keyword_route_sales():
+    assert bot_agents._keyword_route('عايز اشتري شقة') == 'yusuf'
+    assert bot_agents._keyword_route('بكام المتر في الساحل') == 'yusuf'
+
+
+def test_keyword_route_jobs():
+    assert bot_agents._keyword_route('عايز اقدم على وظيفة') == 'sara'
+    assert bot_agents._keyword_route('I want to apply for a job') == 'sara'
+
+
+def test_keyword_route_none():
+    assert bot_agents._keyword_route('السلام عليكم') is None
+
+
+def test_khaled_keyword_fallback_routes_without_ai(fake_supabase, monkeypatch):
+    """لو الـ AI رجّع نص غير صالح، خالد يوجّه بالكلمات المفتاحية بدل رد عام."""
+    fake_supabase.set_table_default('bot_conversations', _conv('khaled'))
+    fake_supabase.set_table_default('bot_messages', [])
+    # AI returns garbage (no JSON) -> simulate missing/broken AI
+    monkeypatch.setattr(bot_agents, 'generate_text', lambda *a, **k: ' خربشة مش JSON')
+    res = bot_agents.handle_incoming_message(fake_supabase, '201000', 'عايز اشتري شقة في مارينا')
+    # khaled fell back to keyword routing -> switched current_bot to yusuf
+    updates = [c for c in fake_supabase.calls() if c.get('op') == 'update']
+    assert any((c.get('data') or {}).get('current_bot') == 'yusuf' for c in updates)
+
+
+# ── property recommendations ────────────────────────────────────
+def test_parse_budget():
+    assert bot_agents._parse_budget('2 مليون') == 2_000_000
+    assert bot_agents._parse_budget('1,500,000') == 1_500_000
+    assert bot_agents._parse_budget(None) is None
+
+
+def test_bot_context_injects_real_listings(fake_supabase):
+    fake_supabase.set_table_default('listings', [
+        {'title': 'شقة مارينا', 'property_type': 'apartment', 'listing_type': 'sale',
+         'price': 1500000, 'currency': 'AED', 'bedrooms': 2, 'location': 'Dubai', 'district': 'Marina'},
+    ])
+    ctx = bot_agents._bot_context(
+        fake_supabase, 'yusuf', 'عايز شقة',
+        {'location': 'Marina', 'budget': '2 مليون', 'property_type': 'شقة'},
+    )
+    assert 'شقة مارينا' in ctx
+    assert '1,500,000' in ctx
+
+
+def test_bot_context_empty_when_no_signals(fake_supabase):
+    # No location/budget/type yet -> no listings query
+    assert bot_agents._bot_context(fake_supabase, 'yusuf', 'أهلاً', {}) == ''
+
+
+def test_bot_context_none_for_other_bots(fake_supabase):
+    assert bot_agents._bot_context(fake_supabase, 'khaled', 'عقار', {'budget': '1M'}) == ''
+
+
+# ── lead upsert (no duplicate) ──────────────────────────────────
+def test_create_lead_updates_existing_no_duplicate(fake_supabase):
+    fake_supabase.set_table_default('leads', [{'id': 'lead-existing'}])
+    bot_agents._create_lead_from_bot(fake_supabase, '201000', {'name': 'أحمد'}, 'agent-1', 'ملخص')
+    ops = [c['op'] for c in fake_supabase.calls()]
+    # Existing lead found -> update, never insert a second lead
+    assert 'update' in ops
+    assert 'insert' not in ops
+
+
+def test_create_lead_inserts_when_absent(fake_supabase):
+    fake_supabase.set_table_default('leads', [])
+    bot_agents._create_lead_from_bot(fake_supabase, '201000', {'name': 'أحمد'}, 'agent-1', 'ملخص')
+    ops = [c['op'] for c in fake_supabase.calls()]
+    assert 'insert' in ops
+
+
+# ── follow-ups + reactivation ───────────────────────────────────
+def test_run_followups_returns_message_and_increments(fake_supabase):
+    fake_supabase.set_table_default('bot_conversations', [
+        {'id': 'c1', 'whatsapp_number': '201000', 'current_bot': 'yusuf',
+         'customer_data': {}, 'last_message_at': '2020-01-01T00:00:00', 'state': 'active'},
+    ])
+    fake_supabase.set_table_default('bot_messages', [])
+    out = bot_agents.run_followups(fake_supabase)
+    assert out and out[0]['phone'] == '201000' and out[0]['message']
+    # _fu counter written back
+    updates = [c for c in fake_supabase.calls() if c.get('op') == 'update']
+    assert any((c.get('data') or {}).get('customer_data', {}).get('_fu') == 1 for c in updates)
+
+
+def test_reactivate_stale_handoff(fake_supabase):
+    fake_supabase.set_table_default('bot_conversations', [
+        {'id': 'c1', 'whatsapp_number': '201000', 'handed_off_to': 'emp-1',
+         'last_message_at': '2020-01-01T00:00:00'},
+    ])
+    out = bot_agents.reactivate_stale_handoffs(fake_supabase)
+    assert out and out[0]['employee_id'] == 'emp-1'
+    updates = [c for c in fake_supabase.calls() if c.get('op') == 'update']
+    assert any((c.get('data') or {}).get('state') == 'active' for c in updates)
+
+
+# ── analytics ───────────────────────────────────────────────────
+def test_bot_analytics(fake_supabase):
+    fake_supabase.set_table_default('bot_conversations', [
+        {'state': 'active', 'current_bot': 'khaled'},
+        {'state': 'handed_off', 'current_bot': 'yusuf'},
+    ])
+    fake_supabase.set_table_default('job_applications', [{'is_qualified': True}, {'is_qualified': False}])
+    fake_supabase.set_table_default('leads', [{'id': 'l1'}])
+    stats = bot_agents.bot_analytics(fake_supabase)
+    assert stats['total_conversations'] == 2
+    assert stats['handoff_rate'] == 50.0
+    assert stats['qualified_jobs'] == 1
+    assert stats['leads_from_bot'] == 1
+
+
+# ── chained routing (answer in same turn) ───────────────────────
+def test_khaled_chains_to_yusuf_same_turn(fake_supabase, monkeypatch):
+    fake_supabase.set_table_default('bot_conversations', _conv('khaled'))
+    fake_supabase.set_table_default('bot_messages', [])
+
+    def fake_gen(prompt, *a, **k):
+        # Khaled's persona mentions "المدير العام"; Yusuf's mentions "مندوب مبيعات"
+        if 'مندوب مبيعات' in prompt:
+            return '{"handoff": false, "reply": "أهلاً يا فندم، حضرتك بتدور على شقة في أي منطقة؟"}'
+        return '{"route": "yusuf", "reply": "هوصّلك ليوسف."}'
+
+    monkeypatch.setattr(bot_agents, 'generate_text', fake_gen)
+    res = bot_agents.handle_incoming_message(fake_supabase, '201000', 'عايز اشتري شقة')
+    # Final reply should be Yusuf's substantive question, not Khaled's "هوصّلك"
+    assert 'منطقة' in res['reply']
+    updates = [c for c in fake_supabase.calls() if c.get('op') == 'update']
+    assert any((c.get('data') or {}).get('current_bot') == 'yusuf' for c in updates)

@@ -123,6 +123,9 @@ export function remapClipToSkeleton(clip, skeletonBoneNames) {
         'mixamorig:' + stripped,
         'mixamorig_' + stripped,
         'mixamorig' + stripped,
+        'mixamorig2:' + stripped,
+        'mixamorig2_' + stripped,
+        'mixamorig2' + stripped,
         'Armature_' + stripped,
         stripped.replace('Left', 'L_').replace('Right', 'R_'),
         stripped.toLowerCase(),
@@ -160,9 +163,34 @@ export async function loadRiggedPlayer(group, gender = 'male') {
     loadGLB('animations/Walking.glb').catch(() => null),
     loadGLB('animations/Running.glb').catch(() => null),
   ]);
-
   const riggedScene = SkeletonUtils.clone(playerGltf.scene);
-  riggedScene.scale.setScalar(0.72);
+  
+  // Measure character dimensions robustly by updating world matrices
+  playerGltf.scene.updateMatrixWorld(true);
+  let box = new THREE.Box3().setFromObject(playerGltf.scene);
+  let size = new THREE.Vector3();
+  box.getSize(size);
+
+  if (size.y === 0) {
+    riggedScene.updateMatrixWorld(true);
+    box = new THREE.Box3().setFromObject(riggedScene);
+    box.getSize(size);
+  }
+  
+  console.log('[controls] Rigged player model raw size:', size.x, size.y, size.z);
+
+  let scaleFactor = 0.72; // Default scale for standard 1.8m models
+  if (size.y > 10) {
+    // Model is likely in centimeters (default Mixamo export, e.g. 170cm)
+    scaleFactor = 1.35 / size.y;
+    console.log('[controls] Model is in centimeters. Applying auto-scale factor:', scaleFactor);
+  } else if (size.y > 0.01 && Math.abs(size.y - 1.8) > 0.3) {
+    // Model is in meters but height is non-standard
+    scaleFactor = 1.35 / size.y;
+    console.log('[controls] Model height normalized. Applying auto-scale factor:', scaleFactor);
+  }
+  
+  riggedScene.scale.setScalar(scaleFactor);
   riggedScene.traverse(o => {
     if (o.isMesh || o.isSkinnedMesh) {
       o.castShadow = true;
@@ -171,15 +199,17 @@ export async function loadRiggedPlayer(group, gender = 'male') {
   });
   group.add(riggedScene);
 
+
   // Index player bone names
   const boneNames = new Set();
   riggedScene.traverse(o => {
     if (o.isBone || o.type === 'Bone') boneNames.add(o.name);
-    boneNames.add(o.name);
   });
+  console.log('[controls] Skeleton bones:', Array.from(boneNames).slice(0, 30));
 
   const mixer = new THREE.AnimationMixer(riggedScene);
   const actions = {};
+
 
   const remap = (clip, name) => {
     if (!clip) return null;

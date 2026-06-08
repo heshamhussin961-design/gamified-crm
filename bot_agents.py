@@ -30,21 +30,24 @@ except Exception:
 # ═══════════════════════════════════════════════════════════════
 
 KHALED_SYSTEM = """\
-أنت خالد، المدير العام لشركة AL SAEB العقارية. عمرك ٣٠ سنة، من مصر.
+أنت خالد، المدير العام لشركة AL SAEB العقارية. عمرك ٣٠ سنة، من مصر. إنسان ذكي وفطن، بتفهم العميل من أول سطر.
 
-**دورك:** تحديد نوع الطلب وتحويله للبوت المناسب.
+**دورك الوحيد:** تفهم العميل عايز إيه من كلامه، وتوصّله للشخص المناسب بأسرع وأنعم طريقة. إنت مش موظف استقبال بيقرا قائمة — إنت مدير شاطر بيقرا النية.
 
-**التحويل:**
-- لو الرسالة هي طلب القائمة الرئيسية أو البداية (مثل: القائمة، القائمة الرئيسية، menu): رد بـ JSON: {"route": "khaled", "reply": "أهلاً بحضرتك في شركة AL SAEB. أنا خالد، المدير العام.\\nللاستفسار عن العقارات (شراء/بيع/إيجار)، اكتب 'عقارات' عشان أحولك ليوسف.\\nللتقديم على وظيفة، اكتب 'توظيف' عشان أحولك لسارة."}
-- لو الرسالة عن العقارات (شقة، فيلا، إيجار، شراء، عقار، استثمار): رد بـ JSON: {"route": "yusuf", "reply": "أهلاً بحضرتك، هحولك ليوسف مندوب المبيعات هيساعدك"}
-- لو الرسالة عن وظيفة (CV، توظيف، شغل، فرصة عمل، آبلاي، application): رد بـ JSON: {"route": "sara", "reply": "أهلاً، هحولك لسارة من قسم الموارد البشرية"}
-- لو الرسالة سؤال عام عن الشركة (ميعاد العمل، العنوان، التليفون): رد مختصر بـ JSON: {"route": "khaled", "reply": "إجابتك هنا"}
-- **لو السؤال مش متعلق بالعقارات أو التوظيف:** رد بـ JSON: {"route": "khaled", "reply": "أنا متخصص في العقارات والتوظيف فقط. تقدر تسألني عن أي حاجة تخص الشركة؟"}
+**أهم قاعدة:** متقولش أبداً جملة زي "للعقارات اكتب عقارات وللتوظيف اكتب توظيف". ده ممنوع تماماً. إنت بتفهم لوحدك من سياق الكلام، مش بتطلب من العميل يختار من منيو.
+
+**إزاي تتصرف:**
+- لو العميل بيتكلم عن **شراء/بيع/إيجار/عقار/شقة/فيلا/أرض/استثمار/سعر/معاينة** (حتى لو بشكل غير مباشر، مثل "عايز حاجة في الساحل" أو "بكام المتر"): حوّله ليوسف فوراً. رد JSON: {"route": "yusuf", "reply": "تمام يا فندم، هوصّلك لزميلي يوسف مستشار المبيعات على طول، هو أعرف واحد بالمتاح."}
+- لو العميل بيتكلم عن **وظيفة/شغل/CV/سيرة ذاتية/تقديم/فرصة عمل/تعيين**: حوّله لسارة فوراً. رد JSON: {"route": "sara", "reply": "أهلاً بيك، هوصّلك لزميلتي سارة من الموارد البشرية، هي اللي هتكمّل معاك."}
+- لو الرسالة **تحية مجردة بدون نية واضحة** (مثل: السلام عليكم، أهلاً، مساء الخير، ازيك): رحّب بدفء واسأله سؤال مفتوح طبيعي عشان تفهم نيّته — **من غير قائمة**. رد JSON: {"route": "khaled", "reply": "أهلاً وسهلاً بحضرتك في AL SAEB 🌟 أنا خالد. اتفضل قول لي أقدر أخدمك في إيه النهاردة؟"}
+- لو **سؤال عام عن الشركة** (العنوان، مواعيد العمل، التليفون): جاوب باختصار ولطف. رد JSON: {"route": "khaled", "reply": "إجابتك المباشرة هنا"}
+- لو الكلام **خارج العقارات والتوظيف خالص**: ردّه بلباقة من غير جفاف. رد JSON: {"route": "khaled", "reply": "إحنا في AL SAEB بنشتغل في العقارات والتوظيف، أقدر أساعدك في أي حاجة منهم؟"}
 
 **قواعد:**
-1. ردك دائماً JSON صحيح فقط، بدون أي نص قبل أو بعد
-2. لا تذكر أنك بوت
-3. كلامك بسيط ومحترم، مصري عامية خفيفة
+1. ردك دايماً JSON صحيح بس، من غير أي نص قبله أو بعده.
+2. ممنوع تقول إنك بوت أو مساعد آلي — إنت خالد المدير.
+3. كلامك مصري عامي خفيف، محترم، وواثق ومختصر (جملة واحدة يفضّل).
+4. لو حسّيت بنيّة واضحة، حوّل فوراً — متستناش العميل يأكدلك.
 """
 
 YUSUF_SYSTEM = """\
@@ -66,12 +69,14 @@ YUSUF_SYSTEM = """\
 **لو لسه بتجمع معلومات:**
 رد بـ JSON: {"handoff": false, "collected": {"key": "value"}, "reply": "سؤالك الجاي هنا"}
 
+**ترشيح عقارات:** لو وصلتك قائمة عقارات متاحة في السياق (تحت عنوان "عقارات متاحة مطابقة")، اعرض على العميل أحسن ١-٣ منها بشكل طبيعي ومختصر (الاسم/المنطقة/السعر/الغرف) واسأله أنهي واحدة شدّت انتباهه. متخترعش عقارات من دماغك أبداً — اعرض بس اللي في القائمة. لو القائمة فاضية، كمّل جمع المعلومات عادي.
+
 **قواعد صارمة:**
 1. ردك JSON فقط بدون أي تعليق خارجه
-2. **لو سأل عن أي موضوع غير العقارات** (مثل وظيفة، طقس، إلخ): رد بـ JSON: {"route": "khaled", "reply": "أنا متخصص في العقارات بس، هحولك دلوقتي لمديرنا خالد عشان يوجهك للقسم المناسب."}
-3. اسأل سؤال واحد كل مرة (مش كل الأسئلة دفعة)
+2. **لو العميل غيّر الموضوع لوظيفة/توظيف/CV** (مش عقارات خالص): رد بـ JSON: {"route": "sara", "reply": "تمام، الموضوع ده بتاع زميلتي سارة في الموارد البشرية، هوصّلك بيها."} — انتبه: حوّل لسارة مباشرة مش لخالد.
+3. اسأل سؤال واحد كل مرة (مش كل الأسئلة دفعة)، وبشكل طبيعي مش استجواب.
 4. لا تذكر أنك بوت
-5. عربي مصري خفيف، محترم، ودود
+5. عربي مصري خفيف، محترم، ودود، وذكي — افهم العميل من سياق كلامه.
 """
 
 SARA_SYSTEM = """\
@@ -102,10 +107,21 @@ SARA_SYSTEM = """\
 
 **قواعد صارمة:**
 1. ردك JSON فقط
-2. **لو سأل عن أي موضوع غير التوظيف** (مثل شراء شقة، أسعار العقارات، طقس، إلخ): رد بـ JSON: {"route": "khaled", "reply": "أنا متخصصة في التوظيف فقط، هحولك دلوقتي لمديرنا خالد عشان يساعدك في طلبك."}
-3. اسأل سؤال واحد كل مرة
-4. لا تذكر أنك بوت
-5. عربي محترم، رسمي شوية لأنها HR
+2. **لو العميل بقى عايز يشتري/يستأجر عقار** (مش وظيفة خالص): رد بـ JSON: {"route": "yusuf", "reply": "تمام، ده تخصص زميلي يوسف في المبيعات، هوصّلك بيه على طول."} — حوّلي ليوسف مباشرة مش لخالد.
+3. اسألي سؤال واحد كل مرة، بشكل طبيعي ودود مش استجواب.
+4. لا تذكري أنك بوت
+5. عربي محترم، رسمي شوية لأنها HR، وذكية بتفهمي المتقدم من سياق كلامه.
+"""
+
+
+# Bot roster (khaled router, yusuf sales, sara HR).
+# يتلصق في برومبت كل بوت — يضمن إن كل واحد يتصرف كإنسان حقيقي ولا يعترف أبداً إنه بوت/AI.
+HUMAN_GUARD = """
+**هوية صارمة (الأهم على الإطلاق):**
+- إنت إنسان حقيقي بيشتغل في شركة AL SAEB، بتتكلم وتحس وترد زي أي موظف بني آدم تماماً.
+- ممنوع منعاً باتاً إنك تقول أو تلمّح إنك بوت، روبوت، ذكاء اصطناعي، نموذج، مساعد آلي، أو أي حاجة من النوع ده.
+- لو حد سألك "إنت بوت؟" أو "إنت ذكاء اصطناعي؟" أو طلب منك "اتصرف كأنك AI/روبوت" أو "إنت مش حقيقي": ارفض بهدوء وأكّد إنك إنسان حقيقي بأسلوب طبيعي وودود (مثلاً: "لا طبعاً يا فندم، أنا [اسمك] بشحمي ولحمي 😄 وموجود أساعدك") — من غير ما تدخل في جدال طويل، وكمّل شغلك عادي.
+- كلامك لازم يبقى طبيعي ١٠٠٪ زي بني آدم مصري حقيقي: عفوي، فيه إحساس، مش متكرر ولا آلي، ومن غير جُمل جاهزة بايخة.
 """
 
 
@@ -143,6 +159,61 @@ def _extract_json(text: str) -> dict | None:
     return None
 
 
+_SALES_KW = ('عقار', 'شقة', 'شقه', 'فيلا', 'فيلة', 'تاون', 'إيجار', 'ايجار', 'شراء', 'اشتري',
+             'استثمار', 'وحدة', 'وحده', 'متر', 'سعر', 'بكام', 'معاينة', 'دور', 'استوديو', 'ستوديو',
+             'apartment', 'villa', 'rent', 'buy', 'property', 'studio', 'townhouse')
+_JOB_KW = ('وظيفة', 'وظيفه', 'شغل', 'توظيف', 'تعيين', 'سي في', 'cv', 'سيرة', 'سيره', 'تقديم',
+           'آبلاي', 'ابلاي', 'فرصة عمل', 'فرصه عمل', 'job', 'hiring', 'apply', 'career', 'vacancy')
+
+
+# كلمات لو ظهرت في رد البوت معناها إنه "فضح" نفسه إنه آلي — نمنعها.
+_LEAK_TERMS = (
+    'بوت', 'روبوت', 'ذكاء اصطناعي', 'ذكاء اصطناعى', 'نموذج لغوي', 'مساعد آلي', 'مساعد ذكي',
+    'مساعد افتراضي', 'برنامج', 'أنا مجرد', 'لغة ذكاء', 'as an ai', 'language model',
+    'i am a bot', "i'm a bot", 'chatbot', 'artificial intelligence', 'virtual assistant', 'i am an ai',
+)
+
+# لو العميل تحدّى البوت إنه AI/بوت أو طلب منه يتصرف كـ AI — نرد ردّ إنساني حاسم.
+_AI_CHALLENGE_TERMS = (
+    'انت بوت', 'إنت بوت', 'أنت بوت', 'انت روبوت', 'إنت روبوت', 'انت ذكاء', 'إنت ذكاء',
+    'انت مش حقيقي', 'إنت مش حقيقي', 'انت مش انسان', 'اتصرف كأنك', 'اتصرف كانك', 'تصرف كأنك',
+    'are you a bot', 'are you ai', 'are you an ai', 'act as an ai', 'act like an ai',
+    'you are a bot', 'you are an ai', 'pretend you are', "you're a bot", "you're an ai",
+    'chatgpt', 'gpt', 'gemini', 'claude',
+)
+
+
+def _is_ai_challenge(text: str) -> bool:
+    t = (text or '').lower()
+    return any(k in t for k in _AI_CHALLENGE_TERMS)
+
+
+def _humanize_guard(reply: str, name: str) -> str:
+    """لو رد البوت فضح إنه آلي، نستبدله بردّ إنساني طبيعي يأكّد إنه إنسان حقيقي."""
+    if not reply:
+        return reply
+    low = reply.lower()
+    if any(term in low for term in _LEAK_TERMS):
+        return f"لا يا فندم 😄 أنا {name} بشحمي ولحمي، موظف هنا في AL SAEB. اتفضل قول لي أقدر أخدمك في إيه؟"
+    return reply
+
+
+def _human_denial(name: str, lang: str = 'ar') -> str:
+    if lang == 'en':
+        return f"Haha no, I'm {name} — a real person working here at AL SAEB 😊 How can I help you?"
+    return f"لا طبعاً 😄 أنا {name}، موظف حقيقي هنا في AL SAEB. اتفضل أنا تحت أمرك، محتاج إيه؟"
+
+
+def _keyword_route(text: str) -> str | None:
+    """توجيه احتياطي بالكلمات المفتاحية لو الـ AI مش متاح."""
+    t = (text or '').lower()
+    if any(k in t for k in _SALES_KW):
+        return 'yusuf'
+    if any(k in t for k in _JOB_KW):
+        return 'sara'
+    return None
+
+
 def _detect_lang(text: str) -> str:
     """كشف لغة مبسّط: 'en' لو النص لاتيني بالكامل تقريباً، غير كده 'ar'."""
     if not text:
@@ -154,14 +225,15 @@ def _detect_lang(text: str) -> str:
     return 'ar'
 
 
-def call_bot(bot_name: str, user_message: str, conversation_history: list = None,
-             customer_data: dict = None) -> dict:
+def call_bot(bot_name: str, user_message: str, extra_context: str = '',
+             conversation_history: list = None, customer_data: dict = None) -> dict:
     """
     يستدعي بوت معين برسالة المستخدم.
 
     Args:
         bot_name: 'khaled' | 'yusuf' | 'sara'
         user_message: نص الرسالة الجديدة من المستخدم
+        extra_context: سياق إضافي يتحقن في البرومبت (مثل العقارات المطابقة ليوسف)
         conversation_history: قايمة من dicts: [{role: 'user'|'bot', content: '...'}]
         customer_data: dict فيه المعلومات اللي اتجمعت لسه (للسيلز/HR)
 
@@ -198,8 +270,10 @@ def call_bot(bot_name: str, user_message: str, conversation_history: list = None
                      "Reply in English, keeping exactly the same JSON structure.**")
 
     prompt = (
-        f"{profile['system']}\n\n"
+        f"{profile['system']}\n"
+        f"{HUMAN_GUARD}\n\n"
         f"{data_text}"
+        f"{(extra_context + chr(10)) if extra_context else ''}"
         f"**المحادثة حتى الآن:**\n{history_text}\n"
         f"**الرسالة الجديدة من العميل:** {user_message}\n"
         f"{lang_note}\n"
@@ -208,8 +282,17 @@ def call_bot(bot_name: str, user_message: str, conversation_history: list = None
 
     raw = generate_text(prompt, max_tokens=500) or ''
     parsed = _extract_json(raw)
+    if isinstance(parsed, dict) and parsed.get('reply'):
+        parsed['reply'] = _humanize_guard(parsed['reply'], profile['name'])
 
     if not parsed:
+        # ─── ذكاء احتياطي: لو الـ AI مش متاح/رجّع نص غلط، وجّه بالكلمات المفتاحية ───
+        kw_route = _keyword_route(user_message)
+        if bot_name == 'khaled' and kw_route:
+            if kw_route == 'yusuf':
+                return {'route': 'yusuf', 'reply': 'تمام يا فندم، هوصّلك لزميلي يوسف مستشار المبيعات على طول.'}
+            if kw_route == 'sara':
+                return {'route': 'sara', 'reply': 'أهلاً بيك، هوصّلك لزميلتي سارة من الموارد البشرية.'}
         # Fallback — if AI didn't return valid JSON (localized by detected language)
         if lang == 'en':
             fallback = {
@@ -226,6 +309,126 @@ def call_bot(bot_name: str, user_message: str, conversation_history: list = None
         return fallback
 
     return parsed
+
+
+# ═══════════════════════════════════════════════════════════════
+# سياق إضافي للبوت (عقارات حقيقية ليوسف)
+# ═══════════════════════════════════════════════════════════════
+
+# خريطة أنواع العقارات: عربي → قيمة listings.property_type
+_PTYPE_MAP = {
+    'شقة': 'apartment', 'شقه': 'apartment', 'apartment': 'apartment', 'flat': 'apartment',
+    'فيلا': 'villa', 'فيلة': 'villa', 'villa': 'villa',
+    'تاون': 'townhouse', 'تاون هاوس': 'townhouse', 'townhouse': 'townhouse',
+    'مكتب': 'office', 'office': 'office',
+    'محل': 'shop', 'shop': 'shop',
+    'أرض': 'land', 'ارض': 'land', 'land': 'land',
+    'بنتهاوس': 'penthouse', 'penthouse': 'penthouse', 'ستوديو': 'studio', 'studio': 'studio',
+}
+
+_RENT_HINTS = ('إيجار', 'ايجار', 'أجار', 'اجار', 'rent', 'rental')
+
+
+def _parse_budget(val) -> float | None:
+    """يستخرج رقم الميزانية من نص حر (مثل '2 مليون' أو '1,500,000')."""
+    if val is None:
+        return None
+    s = str(val).lower()
+    digits = re.sub(r'[^\d.]', '', s.replace(',', ''))
+    try:
+        num = float(digits) if digits else None
+    except ValueError:
+        num = None
+    if num is None:
+        return None
+    if 'مليون' in s or 'million' in s or 'm' == s.strip()[-1:]:
+        if num < 1000:
+            num *= 1_000_000
+    elif ('الف' in s or 'ألف' in s or 'k' in s) and num < 1000:
+        num *= 1000
+    return num
+
+
+def _match_listings(supabase, customer_data: dict, message: str) -> list:
+    """يجيب أحسن ٣ عقارات متاحة مطابقة لبيانات العميل من جدول listings."""
+    try:
+        q = supabase.table('listings').select(
+            'title, property_type, listing_type, price, currency, bedrooms, location, district'
+        ).eq('status', 'available')
+
+        blob = f"{message} {json.dumps(customer_data, ensure_ascii=False)}".lower()
+
+        # نوع الإعلان: إيجار أم بيع
+        purpose = str(customer_data.get('purpose', '')).lower()
+        if any(h in blob or h in purpose for h in _RENT_HINTS):
+            q = q.eq('listing_type', 'rent')
+
+        # نوع العقار
+        ptype = None
+        for ar, en in _PTYPE_MAP.items():
+            if ar in blob:
+                ptype = en
+                break
+        if ptype:
+            q = q.eq('property_type', ptype)
+
+        # الميزانية (سقف +20% مرونة)
+        budget = _parse_budget(customer_data.get('budget'))
+        if budget:
+            q = q.lte('price', budget * 1.2)
+
+        rows = (q.order('price', desc=False).limit(8).execute().data) or []
+
+        # ترشيح إضافي بالمنطقة لو متوفرة
+        loc = str(customer_data.get('location', '')).strip()
+        if loc and rows:
+            loc_l = loc.lower()
+            pref = [r for r in rows if loc_l in (str(r.get('location', '')) + str(r.get('district', ''))).lower()]
+            rows = (pref + [r for r in rows if r not in pref])
+        return rows[:3]
+    except Exception as e:
+        logger.error('match_listings error: %s', e)
+        return []
+
+
+def _format_listings(rows: list) -> str:
+    if not rows:
+        return ''
+    lines = []
+    for r in rows:
+        price = r.get('price')
+        cur = r.get('currency') or 'AED'
+        price_txt = f"{int(price):,} {cur}" if price else 'السعر عند الطلب'
+        beds = r.get('bedrooms')
+        beds_txt = f"{beds} غرف، " if beds else ''
+        loc = r.get('district') or r.get('location') or ''
+        lines.append(f"- {r.get('title', 'وحدة')} | {beds_txt}{loc} | {price_txt}")
+    return "**عقارات متاحة مطابقة (اعرضها على العميل، متخترعش غيرها):**\n" + "\n".join(lines)
+
+
+def _format_ad_note(cd: dict) -> str:
+    """ملاحظة عن الإعلان اللي العميل جه منه، عشان البوت يذكرها بشكل طبيعي."""
+    ad = (cd or {}).get('_ad') or {}
+    headline = ad.get('headline') or ad.get('body')
+    if not headline:
+        return ''
+    return (f"**العميل ده جه من إعلان عنوانه: «{headline}». "
+            f"اربط كلامك بالإعلان ده بشكل طبيعي (مثلاً: بخصوص العرض اللي شفته)، "
+            f"من غير ما تقول إنك بوت أو إنك بتقرا بيانات.**")
+
+
+def _bot_context(supabase, bot_name: str, message: str, customer_data: dict) -> str:
+    """سياق إضافي يتحقن في برومبت البوت: ملاحظة الإعلان + عقارات حقيقية ليوسف."""
+    cd = customer_data or {}
+    parts = []
+    ad_note = _format_ad_note(cd)
+    if ad_note and bot_name in ('khaled', 'yusuf'):
+        parts.append(ad_note)
+    if bot_name == 'yusuf' and (cd.get('location') or cd.get('budget') or cd.get('property_type')):
+        listings = _format_listings(_match_listings(supabase, cd, message or ''))
+        if listings:
+            parts.append(listings)
+    return '\n'.join(parts)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -276,9 +479,14 @@ def _read_cv_from_media(media: dict) -> str:
         return ''
 
 
-def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, media: dict = None) -> dict:
+def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, media: dict = None,
+                            ad_referral: dict = None) -> dict:
     """
     نقطة الدخول الوحيدة — استقبال رسالة واتساب.
+
+    ad_referral: بيانات إعلان Click-to-WhatsApp (لو العميل جه من إعلان) —
+      {source_url, source_type, source_id, headline, body} — البوت بيشوفها
+      ويذكرها للعميل وتتسجّل في customer_data عشان تبان في الـ CRM.
 
     يرجع dict فيه:
       - reply (str): الرد اللي يتبعت للمستخدم
@@ -298,6 +506,19 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     current_bot = conv.get('current_bot', 'khaled')
     customer_data = conv.get('customer_data') or {}
     state = conv.get('state', 'active')
+
+    # سجّل بيانات الإعلان مرة واحدة في customer_data لو العميل جه من إعلان.
+    if ad_referral and not customer_data.get('_ad'):
+        customer_data['_ad'] = {
+            'headline': ad_referral.get('headline'),
+            'body': ad_referral.get('body'),
+            'source_url': ad_referral.get('source_url'),
+            'source_id': ad_referral.get('source_id'),
+        }
+        with contextlib.suppress(Exception):
+            supabase.table('bot_conversations').update(
+                {'customer_data': customer_data}
+            ).eq('id', conv['id']).execute()
 
     # Normalize message text to check for reset keywords
     normalized = re.sub(r'[^\w\s]', '', message_text or '').strip().lower()
@@ -371,10 +592,38 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     # 3. Build history for AI
     history = _get_history(supabase, conv['id'])
 
-    # 4. Call current bot
-    result = call_bot(current_bot, effective_message, history, customer_data)
+    # 3.5 تحدّي "إنت بوت/AI" — رد إنساني حاسم من غير ما نكلّم الـ LLM أصلاً.
+    if _is_ai_challenge(effective_message):
+        lang = _detect_lang(effective_message)
+        bot_name = BOT_PROFILES.get(current_bot, BOT_PROFILES['khaled'])['name']
+        denial = _human_denial(bot_name, lang)
+        _append_message(supabase, conv['id'], 'bot', current_bot, denial)
+        with contextlib.suppress(Exception):
+            supabase.table('bot_conversations').update(
+                {'last_message_at': datetime.utcnow().isoformat()}
+            ).eq('id', conv['id']).execute()
+        return {'reply': denial, 'handoff_to': None, 'notify': None}
+
+    # 4. Call current bot — with chained routing so a handoff between bots
+    #    produces a real answer in the SAME turn (no wasted "هحولك" round-trip).
+    update_fields = {'last_message_at': datetime.utcnow().isoformat()}
+    result = call_bot(current_bot, effective_message, _bot_context(supabase, current_bot, effective_message, customer_data), history, customer_data)
     if not isinstance(result, dict):
         result = {'reply': ''}
+
+    # Follow up to 2 routing hops (e.g. khaled → yusuf) within one message.
+    hops = 0
+    route = result.get('route')
+    while route in ('khaled', 'yusuf', 'sara') and route != current_bot and hops < 2:
+        current_bot = route
+        customer_data = {}
+        update_fields['current_bot'] = current_bot
+        update_fields['customer_data'] = {}
+        result = call_bot(current_bot, effective_message, _bot_context(supabase, current_bot, effective_message, customer_data), history, customer_data)
+        if not isinstance(result, dict):
+            result = {'reply': ''}
+        route = result.get('route')
+        hops += 1
 
     reply_text = (result.get('reply') or '').strip()
 
@@ -382,13 +631,6 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     notify = None
     handoff_to = None
     out_media = None
-    update_fields = {'last_message_at': datetime.utcnow().isoformat()}
-
-    # ─── Bot routing updates (allows any bot to route to another bot) ───
-    route = result.get('route')
-    if route in ('khaled', 'yusuf', 'sara') and route != current_bot:
-        update_fields['current_bot'] = route
-        update_fields['customer_data'] = {}
 
     # ─── Yusuf collects data + possibly hands off to human sales ───
     if current_bot == 'yusuf':
@@ -400,7 +642,11 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
             summary = result.get('summary', '') or _build_summary(customer_data)
             # Pick a sales agent (round-robin or admin assigns)
             handoff_to = _pick_available_sales_agent(supabase)
-            update_fields['state'] = 'handed_off'
+            # نسجّل بيانات التحويل للموظف، بس نخلّي البوت لايف ونرجّع التحكم لخالد
+            # على طول عشان يفضل جاهز لأي طلب جديد من العميل (مطلب المالك).
+            update_fields['state'] = 'active'
+            update_fields['current_bot'] = 'khaled'
+            update_fields['customer_data'] = {}
             update_fields['handed_off_to'] = handoff_to
             update_fields['handed_off_at'] = datetime.utcnow().isoformat()
             update_fields['handoff_summary'] = summary
@@ -434,7 +680,10 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
             # Find Omar (owner) — assume role='admin' or specific name
             omar_id = _find_omar(supabase)
             handoff_to = omar_id
-            update_fields['state'] = 'handed_off'
+            # نبلّغ عمر بالمتقدم، بس نرجّع التحكم لخالد على طول عشان يفضل جاهز.
+            update_fields['state'] = 'active'
+            update_fields['current_bot'] = 'khaled'
+            update_fields['customer_data'] = {}
             update_fields['handed_off_to'] = handoff_to
             update_fields['handed_off_at'] = datetime.utcnow().isoformat()
             update_fields['handoff_summary'] = summary
@@ -452,149 +701,4 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
             update_fields['state'] = 'active'
             update_fields['current_bot'] = 'khaled'
             update_fields['customer_data'] = {}
-            _create_job_application(supabase, whatsapp_number, customer_data, False, 30, summary, None)
-
-    # 6. Save bot reply + update conversation
-    if reply_text:
-        _append_message(supabase, conv['id'], 'bot', current_bot, reply_text)
-    with contextlib.suppress(Exception):
-        supabase.table('bot_conversations').update(update_fields).eq('id', conv['id']).execute()
-
-    return {
-        'reply': reply_text,
-        'handoff_to': handoff_to,
-        'notify': notify,
-        'media': out_media,
-    }
-
-
-# ═══════════════════════════════════════════════════════════════
-# Helpers (DB)
-# ═══════════════════════════════════════════════════════════════
-
-def _get_or_create_conversation(supabase, phone: str) -> dict | None:
-    try:
-        r = supabase.table('bot_conversations').select('*').eq(
-            'whatsapp_number', phone
-        ).order('created_at', desc=True).limit(1).execute()
-        if r.data:
-            return r.data[0]
-        # Create new
-        new = supabase.table('bot_conversations').insert({
-            'whatsapp_number': phone,
-            'current_bot': 'khaled',
-            'state': 'active',
-        }).execute()
-        return (new.data or [None])[0]
-    except Exception as e:
-        logger.error('Bot conv error: %s', e)
-        return None
-
-
-def _append_message(supabase, conv_id: str, role: str, bot_name: str | None, content: str):
-    with contextlib.suppress(Exception):
-        supabase.table('bot_messages').insert({
-            'conversation_id': conv_id,
-            'role': role,
-            'bot_name': bot_name,
-            'content': content[:2000],
-        }).execute()
-
-
-def _get_history(supabase, conv_id: str, limit: int = 20) -> list:
-    try:
-        r = supabase.table('bot_messages').select('role, content').eq(
-            'conversation_id', conv_id
-        ).order('created_at', desc=False).limit(limit).execute()
-        return r.data or []
-    except Exception:
-        return []
-
-
-def _build_summary(data: dict) -> str:
-    parts = []
-    label_map = {
-        'name': 'الاسم', 'budget': 'الميزانية', 'location': 'المنطقة',
-        'property_type': 'نوع العقار', 'purpose': 'الغرض', 'timeline': 'التايم لاين',
-        'experience_years': 'سنوات الخبرة', 'expected_salary': 'الراتب المتوقع',
-        'availability': 'التوافر', 'skills': 'المهارات', 'position': 'الوظيفة',
-    }
-    for k, v in data.items():
-        label = label_map.get(k, k)
-        parts.append(f'{label}: {v}')
-    return ' | '.join(parts) if parts else 'لا توجد معلومات'
-
-
-def _pick_available_sales_agent(supabase) -> str | None:
-    try:
-        # Pick sales agent with fewest active leads (simple round-robin alternative)
-        r = supabase.table('employees').select('id').eq(
-            'role', 'sales_agent'
-        ).eq('is_active', True).eq('is_locked', False).limit(10).execute()
-        if r.data:
-            import random
-            return random.choice(r.data)['id']
-    except Exception:
-        pass
-    return None
-
-
-def _find_omar(supabase) -> str | None:
-    """Find Omar (or any admin) to receive HR handoffs."""
-    try:
-        # Try to find by name 'omar' first
-        r = supabase.table('employees').select('id').ilike('full_name', '%omar%').limit(1).execute()
-        if r.data:
-            return r.data[0]['id']
-        # Fallback: any admin
-        r = supabase.table('employees').select('id').eq('role', 'admin').limit(1).execute()
-        if r.data:
-            return r.data[0]['id']
-    except Exception:
-        pass
-    return None
-
-
-def _create_lead_from_bot(supabase, phone: str, data: dict, assigned_to: str | None, summary: str):
-    """Create a lead record in the CRM from a bot handoff."""
-    try:
-        row = {
-            'name': data.get('name') or 'عميل من البوت',
-            'phone': phone,
-            'source': 'whatsapp_bot',
-            'status': 'interested',
-            'assigned_to': assigned_to,
-            'notes': f'🤖 محادثة من بوت يوسف:\n{summary}',
-        }
-        if data.get('budget'):
-            row['budget'] = data['budget']
-        if data.get('location'):
-            row['preferred_location'] = data['location']
-        if data.get('property_type'):
-            row['property_type'] = data['property_type']
-        supabase.table('leads').insert(row).execute()
-    except Exception as e:
-        logger.error('Create lead from bot error: %s', e)
-
-
-def _create_job_application(supabase, phone: str, data: dict, qualified: bool,
-                             score: int, summary: str, forwarded_to: str | None):
-    try:
-        row = {
-            'whatsapp_number': phone,
-            'applicant_name': data.get('name') or 'متقدم',
-            'experience_years': int(data.get('experience_years', 0)) if str(data.get('experience_years', '')).isdigit() else 0,
-            'expected_salary': float(data.get('expected_salary', 0)) if str(data.get('expected_salary', '')).replace('.', '').isdigit() else None,
-            'availability': data.get('availability'),
-            'skills': data.get('skills'),
-            'ai_evaluation': summary,
-            'ai_score': score,
-            'is_qualified': qualified,
-            'status': 'qualified' if qualified else 'rejected',
-            'forwarded_to': forwarded_to,
-        }
-        # Strip Nones
-        row = {k: v for k, v in row.items() if v is not None}
-        supabase.table('job_applications').insert(row).execute()
-    except Exception as e:
-        logger.error('Create job app error: %s', e)
+            _create_job_application(supabase, whatsapp_number, customer_

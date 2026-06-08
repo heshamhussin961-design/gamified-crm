@@ -23,16 +23,10 @@ venv/
 Thumbs.db
 desktop.ini
 
+# FUSE / sync leftovers (junk created by mounted/synced filesystems)
+.fuse_hidden*
+
 # Cache
 .pytest_cache/
 .ruff_cache/
 .claude/
-
-# Logs
-*.log
-
-# Node (if any)
-node_modules/
-
-# Docker
-docker-compose.override.yml

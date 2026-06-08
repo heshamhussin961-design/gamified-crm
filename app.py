@@ -200,7 +200,9 @@ def fire_webhooks(event: str, payload: dict) -> None:
 # Browsers block cross-origin custom headers without CORS preflight approval
 CSRF_SAFE_METHODS = {'GET', 'HEAD', 'OPTIONS'}
 CSRF_EXEMPT_PATHS = {'/api/webhooks/whatsapp', '/webhook/facebook', '/webhook/lead/',
-                     '/api/billing/webhooks/stripe', '/api/health', '/api/wa/gateway/'}
+                     '/api/billing/webhooks/stripe', '/api/health', '/api/wa/gateway/',
+                     '/api/keepalive', '/api/admin/cleanup',
+                     '/api/bot/followups/run', '/api/bot/outreach/run'}
 
 @app.before_request
 def csrf_check():
@@ -3529,6 +3531,78 @@ def import_leads():
                 os.remove(tmp_path)
 
 
+@app.route('/api/admin/import/numbers', methods=['POST'])
+@check_role(['admin'])
+@audit_log('import_numbers', 'leads')
+def import_numbers_excel():
+    """رفع أرقام واتساب من ملف Excel (Admin) — للتواصل الجماعي.
+
+    قارئ مرن: يكتشف عمود الأرقام تلقائياً (مايهموش الترتيب)، ويعمل dedupe
+    مع الأرقام الموجودة بالفعل في الـ CRM فمايضيفش رقم مرتين. مناسب لملف
+    فيه عمود أرقام بس أو أرقام + أسماء.
+    """
+    import tempfile
+
+    import import_leads as importer
+
+    if 'file' not in request.files:
+        return error_response('No file provided', 400)
+    file = request.files['file']
+    if not file.filename:
+        return error_response('Empty filename', 400)
+    fname = file.filename.lower()
+    if not (fname.endswith('.xlsx') or fname.endswith('.xlsm')):
+        return error_response('Only .xlsx/.xlsm files are supported', 400)
+
+    suffix = '.xlsx' if fname.endswith('.xlsx') else '.xlsm'
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+            file.save(tmp.name)
+            tmp_path = tmp.name
+
+        leads, skipped, dupes_in_file = importer.read_excel_numbers(tmp_path)
+        if not leads:
+            return error_response(
+                f'مفيش أرقام صالحة (skipped={skipped}, duplicates={dupes_in_file})', 422
+            )
+
+        # dedupe مع الأرقام الموجودة بالفعل في الـ CRM
+        incoming = [ld['phone_clean'] for ld in leads]
+        existing = set()
+        for i in range(0, len(incoming), 300):
+            chunk = incoming[i:i + 300]
+            with contextlib.suppress(Exception):
+                rows = supabase.table('leads').select('phone_clean').in_(
+                    'phone_clean', chunk
+                ).execute().data or []
+                existing.update(r.get('phone_clean') for r in rows if r.get('phone_clean'))
+
+        fresh = [ld for ld in leads if ld['phone_clean'] not in existing]
+        already = len(leads) - len(fresh)
+
+        inserted = 0
+        if fresh:
+            result = importer.insert_with_client(supabase, fresh, set(), quiet=True)
+            inserted = result['inserted']
+
+        return success_response({
+            'filename': file.filename,
+            'parsed': len(leads),
+            'inserted': inserted,
+            'already_in_crm': already,
+            'skipped_no_phone': skipped,
+            'duplicates_in_file': dupes_in_file,
+        }, message=f'تم رفع {inserted} رقم جديد للـ CRM')
+    except Exception as e:
+        logger.error('Numbers import failed: %s', e)
+        return error_response(f'Import failed: {e}', 500)
+    finally:
+        if tmp_path:
+            with contextlib.suppress(OSError):
+                os.remove(tmp_path)
+
+
 # ==================== ADMIN: DASHBOARD (Advanced) ====================
 
 @app.route('/api/admin/dashboard/stats', methods=['GET'])
@@ -4610,7 +4684,7 @@ def whatsapp_inbound():
                             'type': m.get('type'),
                             'mime_type': m.get('mime_type'),
                         }
-                    bot_result = handle_incoming_message(supabase, from_phone, text, bot_media)
+                    bot_result = handle_incoming_message(supabase, from_phone, text, bot_media, m.get('referral'))
                     if bot_result.get('reply'):
                         whatsapp_client.send_text(from_phone, bot_result['reply'])
                     # send brochure/document if the bot requested it
@@ -4690,6 +4764,88 @@ def whatsapp_verify():
     if mode == 'subscribe' and token == verify_token and verify_token:
         return challenge or '', 200
     return 'forbidden', 403
+
+
+# ==================== BOT FOLLOW-UPS & ANALYTICS ====================
+
+@app.route('/api/bot/followups/run', methods=['POST'])
+def bot_run_followups():
+    """يشغّل المتابعة التلقائية لمحادثات البوت الساكتة + إعادة تفعيل الـ handoffs المعلّقة.
+    محمي بـ CRON_SECRET (header: X-Cron-Secret) عشان يتنده من جدول/كرون.
+    """
+    secret = os.getenv('CRON_SECRET', '')
+    if secret and request.headers.get('X-Cron-Secret', '') != secret:
+        return error_response('forbidden', 403)
+    try:
+        from bot_agents import reactivate_stale_handoffs, run_followups
+        idle = int(request.args.get('idle_hours', 24))
+        sent = 0
+        for item in run_followups(supabase, idle_hours=idle):
+            if item.get('phone') and item.get('message'):
+                whatsapp_client.send_text(item['phone'], item['message'])
+                sent += 1
+        reactivated = 0
+        for item in reactivate_stale_handoffs(supabase):
+            reactivated += 1
+            if item.get('employee_id'):
+                send_push_to_employee(
+                    item['employee_id'], '⏰ عميل مستني رد',
+                    'فيه عميل اتحوّل لك من فترة ومردتش — رجّعناه للبوت مؤقتاً.', '/agent',
+                )
+        return success_response({'followups_sent': sent, 'reactivated': reactivated})
+    except Exception as e:
+        return error_response(f'followups error: {str(e)}', 500)
+
+
+@app.route('/api/bot/analytics', methods=['GET'])
+@check_role(['admin'])
+def bot_get_analytics():
+    """إحصائيات أداء البوت (للأدمن)."""
+    try:
+        from bot_agents import bot_analytics
+        return success_response(bot_analytics(supabase))
+    except Exception as e:
+        return error_response(f'analytics error: {str(e)}', 500)
+
+
+@app.route('/api/bot/outreach/harvest', methods=['POST'])
+@check_role(['admin'])
+def bot_outreach_harvest():
+    """يحصد كل الأرقام المعروفة ويضمن إنها موجودة كـ leads (للأدمن)."""
+    try:
+        import outreach
+        return success_response(outreach.harvest_numbers(supabase))
+    except Exception as e:
+        return error_response(f'harvest error: {str(e)}', 500)
+
+
+@app.route('/api/bot/outreach/run', methods=['POST'])
+def bot_outreach_run():
+    """يبعت قالب التواصل الجماعي على باتش (resumable). شغّلها يومياً لحد ما تخلّص.
+    محمي بـ CRON_SECRET (X-Cron-Secret) أو دور admin.
+    Body/Query: template (اسم القالب المعتمد), language (افتراضي ar), daily_cap.
+    """
+    secret = os.getenv('CRON_SECRET', '')
+    if secret and request.headers.get('X-Cron-Secret', '') != secret:
+        # اسمح للأدمن برضه
+        if not getattr(request, 'user_id', None):
+            return error_response('forbidden', 403)
+    try:
+        import outreach
+        body = request.get_json(silent=True) or {}
+        template = body.get('template') or request.args.get('template') or os.getenv('OUTREACH_TEMPLATE', '')
+        language = body.get('language') or 'ar'
+        daily_cap = int(body.get('daily_cap') or request.args.get('daily_cap') or 1000)
+        if not template:
+            return error_response('template مطلوب — لازم قالب معتمد من Meta', 400)
+
+        def _send(phone, tpl, lang, variables):
+            return whatsapp_client.send_template(phone, tpl, lang, variables)
+
+        result = outreach.run_bulk_outreach(supabase, _send, template, language, daily_cap)
+        return success_response(result)
+    except Exception as e:
+        return error_response(f'outreach error: {str(e)}', 500)
 
 
 # =====================================================================
@@ -8510,116 +8666,4 @@ def _invoice_compute(items):
 @audit_log('invoice_create', 'invoice')
 def create_invoice():
     """إنشاء فاتورة."""
-    data = request.json or {}
-    client_name = (data.get('client_name') or '').strip()
-    if not client_name:
-        return error_response('client_name مطلوب', 400)
-    items = data.get('items') or []
-    subtotal = _invoice_compute(items)
-    tax_rate = float(data.get('tax_rate', 0) or 0)
-    tax = round(subtotal * tax_rate / 100.0, 2)
-    total = round(subtotal + tax, 2)
-    invoice_no = data.get('invoice_no') or ('INV-' + datetime.utcnow().strftime('%Y%m%d-%H%M%S'))
-    try:
-        row = supabase.table('invoices').insert({
-            'invoice_no': invoice_no, 'lead_id': data.get('lead_id'),
-            'client_name': client_name, 'client_email': data.get('client_email'),
-            'items': items, 'subtotal': subtotal, 'tax': tax, 'total': total,
-            'currency': data.get('currency', 'AED'), 'status': 'draft',
-            'issued_by': request.user_id, 'due_date': data.get('due_date'),
-        }).execute()
-        return success_response((row.data or [{}])[0], 'تم إنشاء الفاتورة')
-    except Exception as e:
-        return error_response(str(e), 500)
-
-
-@app.route('/api/invoices', methods=['GET'])
-@check_role(['admin', 'manager', 'sales_agent'])
-def list_invoices():
-    try:
-        q = supabase.table('invoices').select('*').order('created_at', desc=True).limit(200)
-        status = request.args.get('status')
-        if status:
-            q = q.eq('status', status)
-        rows = q.execute()
-        return success_response({'invoices': rows.data or []})
-    except Exception:
-        return success_response({'invoices': []})
-
-@app.route('/api/invoices/<invoice_id>', methods=['GET'])
-@check_role(['admin', 'manager', 'sales_agent'])
-def get_invoice(invoice_id):
-    try:
-        row = supabase.table('invoices').select('*').eq('id', invoice_id).single().execute()
-        if not row.data:
-            return error_response('الفاتورة غير موجودة', 404)
-        return success_response(row.data)
-    except Exception:
-        return error_response('الفاتورة غير موجودة', 404)
-
-
-@app.route('/api/invoices/<invoice_id>/status', methods=['PATCH'])
-@check_role(['admin', 'manager'])
-@audit_log('invoice_status', 'invoice')
-def update_invoice_status(invoice_id):
-    data = request.json or {}
-    status = data.get('status')
-    if status not in ('draft', 'sent', 'paid', 'cancelled'):
-        return error_response('status غير صالح', 400)
-    try:
-        supabase.table('invoices').update({'status': status}).eq('id', invoice_id).execute()
-        return success_response({'status': status}, 'تم التحديث')
-    except Exception as e:
-        return error_response(str(e), 500)
-
-
-@app.route('/api/invoices/<invoice_id>/html', methods=['GET'])
-@check_role(['admin', 'manager', 'sales_agent'])
-def invoice_html(invoice_id):
-    """عرض الفاتورة كـ HTML (قابل للطباعة / حفظ PDF من المتصفح)."""
-    try:
-        inv = supabase.table('invoices').select('*').eq('id', invoice_id).single().execute().data
-    except Exception:
-        inv = None
-    if not inv:
-        return error_response('الفاتورة غير موجودة', 404)
-    rows = ''.join(
-        f"<tr><td>{i.get('desc','')}</td><td>{i.get('qty',1)}</td>"
-        f"<td>{i.get('price',0)}</td><td>{float(i.get('qty',1))*float(i.get('price',0)):.2f}</td></tr>"
-        for i in (inv.get('items') or [])
-    )
-    cur = inv.get('currency', 'AED')
-    html = f"""<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
-<title>فاتورة {inv.get('invoice_no','')}</title>
-<style>body{{font-family:'IBM Plex Sans Arabic',Arial;padding:32px;color:#1a1a1a}}
-h1{{color:#D4A847}}table{{width:100%;border-collapse:collapse;margin:16px 0}}
-td,th{{border:1px solid #ddd;padding:8px;text-align:right}}th{{background:#faf6ec}}
-.tot{{text-align:left;font-size:18px;font-weight:bold}}</style></head><body>
-<h1>AL SAEB — فاتورة</h1>
-<p>رقم: <b>{inv.get('invoice_no','')}</b> · التاريخ: {(inv.get('created_at') or '')[:10]}</p>
-<p>العميل: <b>{inv.get('client_name','')}</b> {('· ' + inv['client_email']) if inv.get('client_email') else ''}</p>
-<table><thead><tr><th>البند</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead>
-<tbody>{rows}</tbody></table>
-<p class="tot">المجموع: {inv.get('subtotal',0)} {cur} · الضريبة: {inv.get('tax',0)} {cur}</p>
-<p class="tot">الإجمالي: {inv.get('total',0)} {cur}</p>
-</body></html>"""
-    return Response(html, mimetype='text/html')
-
-
-# ==================== HEALTH CHECK ====================
-
-@app.route('/api/health', methods=['GET'])
-def health_check():
-    return jsonify({
-        'status': 'ok',
-        'service': 'AlSaeb CRM',
-        'version': '2.0.0',
-        'timestamp': datetime.utcnow().isoformat()
-    })
-
-
-# ==================== RUN ====================
-
-if __name__ == '__main__':
-    app.run(debug=True, port=5000)
-# end of app.py
+    data = reques
