@@ -2989,6 +2989,10 @@ def create_employee():
             'email': email,
             'password': password,
             'email_confirm': True,
+            'user_metadata': {
+                'full_name': full_name,
+                'role': role
+            }
         })
         user_id = auth_res.user.id
 
@@ -3010,7 +3014,7 @@ def create_employee():
             'max_stamina': 100,
             'status': 'working',
         }
-        result = supabase.table('employees').insert(emp_data).execute()
+        result = supabase.table('employees').upsert(emp_data).execute()
         return success_response(result.data[0] if result.data else emp_data, 'تم إنشاء الموظف بنجاح', 201)
     except Exception as e:
         err_msg = str(e)

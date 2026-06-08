@@ -2456,10 +2456,10 @@ BEGIN
     new.email,
     COALESCE(new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1)),
     COALESCE(
-      (new.raw_user_meta_data->>'role')::user_role,
+      (new.raw_user_meta_data->>'role')::public.user_role,
       CASE 
-        WHEN new.email = 'hussein@al-saeb-crm.online' OR new.email LIKE 'admin%' THEN 'admin'::user_role
-        ELSE 'sales_agent'::user_role
+        WHEN new.email = 'hussein@al-saeb-crm.online' OR new.email LIKE 'admin%' THEN 'admin'::public.user_role
+        ELSE 'sales_agent'::public.user_role
       END
     ),
     1, 0, 0, 0, 0, 0, 100, 100, '#00e5ff'
@@ -2467,7 +2467,7 @@ BEGIN
   ON CONFLICT (id) DO NOTHING;
   RETURN new;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
 -- Trigger to call the function on signup
 DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
