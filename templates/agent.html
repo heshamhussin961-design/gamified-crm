@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
-<title>AL SAEB CRM — المندوب</title>
+<title>AL SAEB CRM — موظف</title>
 <!-- Phase 1: Pixxi-inspired design tokens (Gold/Black brand) -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css" />
 <link rel="stylesheet" href="/static/css/tokens.css?v=clean3" />
@@ -1704,14 +1704,34 @@ async function closeDealPrompt() {
   } catch (err) { toast(err.message, 'error'); }
 }
 
-async function changeStatus() {
-  const next = prompt('الحالة الجديدة: new/contacted/interested/meeting_set/negotiation/closed_won/closed_lost', currentLead.status);
-  if (!next || next === currentLead.status) return;
-  try {
-    await api(`/api/leads/${currentLead.id}/status`, { method: 'PATCH', body: { status: next } });
-    toast('✅ اتحدث');
-    openLead(currentLead.id);
-  } catch (err) { toast(err.message, 'error'); }
+function changeStatus() {
+  const statuses = ['new', 'contacted', 'interested', 'meeting_set', 'negotiation', 'closed_won', 'closed_lost'];
+  const overlay = document.createElement('div');
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;backdrop-filter:blur(2px);';
+  const sheet = document.createElement('div');
+  sheet.style.cssText = 'background:var(--color-surface,#161616);border:1px solid rgba(212,168,71,.25);border-radius:18px 18px 0 0;width:100%;max-width:480px;padding:16px;max-height:80vh;overflow-y:auto;animation:slideUp .2s ease;';
+  sheet.innerHTML = '<div style="text-align:center;font-weight:700;color:#D4A847;margin-bottom:14px;font-size:15px;">🔄 تغيير حالة الليد</div>' +
+    statuses.map(st => {
+      const active = st === currentLead.status;
+      const label = (window.tStatus ? tStatus(st) : (STATUS_LABELS[st] || st));
+      return `<button data-st="${st}" class="chip status-${st}" style="display:flex;align-items:center;justify-content:space-between;width:100%;padding:13px 16px;margin-bottom:8px;border-radius:12px;font-size:14px;cursor:pointer;${active ? 'outline:2px solid #D4A847;outline-offset:-2px;' : ''}"><span>${label}</span>${active ? '<span>✓</span>' : ''}</button>`;
+    }).join('') +
+    '<button id="status-cancel" style="width:100%;padding:13px;margin-top:4px;border-radius:12px;background:transparent;border:1px solid rgba(255,255,255,.15);color:#94a3b8;cursor:pointer;font-size:14px;">إلغاء</button>';
+  overlay.appendChild(sheet);
+  document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+  sheet.querySelector('#status-cancel').onclick = close;
+  sheet.querySelectorAll('[data-st]').forEach(b => b.onclick = async () => {
+    const next = b.dataset.st;
+    close();
+    if (next === currentLead.status) return;
+    try {
+      await api(`/api/leads/${currentLead.id}/status`, { method: 'PATCH', body: { status: next } });
+      toast('✅ اتحدّثت الحالة');
+      openLead(currentLead.id);
+    } catch (err) { toast(err.message, 'error'); }
+  });
 }
 
 async function addNotePrompt() {
