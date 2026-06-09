@@ -41,43 +41,62 @@ export const CAR_COLORS = [
 export function prepVehicle(obj, targetLen) {
   obj.updateWorldMatrix(true, true);
 
-  // 4 candidate rotations: [deltaX, deltaZ]
+  // تجربة الـ 5 اتجاهات الأساسية بما فيها المقلوب تماماً 180 درجة
   const CANDIDATES = [
-    [0,            0          ],   // as-is (already flat / Y-up)
-    [-Math.PI / 2, 0          ],   // Z-up → tip flat around X
-    [ Math.PI / 2, 0          ],   // upside-down → flip the other way
-    [0,            Math.PI / 2],   // on its side → roll upright around Z
+    [0, 0, 0], // كما هي
+    [-Math.PI / 2, 0, 0], // Z-up -> تدوير حول X
+    [Math.PI / 2, 0, 0], // تدوير العكس حول X
+    [0, 0, Math.PI / 2], // على جنبها -> تدوير حول Z
+    [Math.PI, 0, 0], // مقلوبة تماماً على سقفها -> تدوير 180 درجة
   ];
 
   const origX = obj.rotation.x;
+  const origY = obj.rotation.y;
   const origZ = obj.rotation.z;
-  let bestScore = Infinity, bestX = origX, bestZ = origZ;
 
-  for (const [dx, dz] of CANDIDATES) {
-    obj.rotation.x = origX + dx;
-    obj.rotation.z = origZ + dz;
+  let bestScore = Infinity;
+  let bestX = origX, bestY = origY, bestZ = origZ;
+
+  for (const [dx, dy, dz] of CANDIDATES) {
+    obj.rotation.set(origX + dx, origY + dy, origZ + dz);
     obj.updateWorldMatrix(true, true);
-    const s = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
-    // Score = Y / max(X,Z). Smaller means flatter (car lies on ground).
+
+    const box = new THREE.Box3().setFromObject(obj);
+    const s = box.getSize(new THREE.Vector3());
+
+    // حساب نسبة المفلطحة (الارتفاع مقارنة بالطول والعرض)
     const score = s.y / (Math.max(s.x, s.z) || 1);
-    if (score < bestScore) { bestScore = score; bestX = obj.rotation.x; bestZ = obj.rotation.z; }
+
+    if (score < bestScore) {
+      bestScore = score;
+      bestX = obj.rotation.x;
+      bestY = obj.rotation.y;
+      bestZ = obj.rotation.z;
+    }
   }
 
-  obj.rotation.x = bestX;
-  obj.rotation.z = bestZ;
+  // تطبيق الدوران الأفضل اللي بيخلي العربية مسطحة على الأرض
+  obj.rotation.set(bestX, bestY, bestZ);
   obj.updateWorldMatrix(true, true);
+
   let box = new THREE.Box3().setFromObject(obj);
   let size = box.getSize(new THREE.Vector3());
-  // scale to target length using the (now horizontal) longest axis
+
+  // ضبط الحجم بناءً على المحور الأطول
   if (targetLen) {
     const raw = Math.max(size.x, size.z) || 1;
     obj.scale.multiplyScalar(targetLen / raw);
     obj.updateWorldMatrix(true, true);
-    box.setFromObject(obj); size = box.getSize(new THREE.Vector3());
+    box.setFromObject(obj);
+    size = box.getSize(new THREE.Vector3());
   }
-  // centre on X/Z and rest the base on y=0
+
+  // السنترة وتعديل الارتفاع الـ Y عشان تلمس الأرض بالظبط بدون ما تغطس أو تطير
   const ctr = box.getCenter(new THREE.Vector3());
-  obj.position.x -= ctr.x; obj.position.z -= ctr.z; obj.position.y -= box.min.y;
+  obj.position.x -= ctr.x;
+  obj.position.z -= ctr.z;
+  obj.position.y = -box.min.y; // تعديل حاسم لرفع العربية فوق الأرض بناءً على قاعدتها
+
   const g = new THREE.Group();
   g.add(obj);
   return g;
