@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { loadGLB } from '../engine/assets.js?v=2.2.0';
+import { loadGLB } from '../engine/assets.js?v=2.3.0';
 
 export async function buildHome(scene, { colliders = [], zones = [], onStatus = () => {} } = {}) {
   onStatus('تأثيث البيت...');
@@ -84,6 +84,50 @@ export async function buildHome(scene, { colliders = [], zones = [], onStatus = 
   placeItem(cabG, 2.5, new THREE.Vector3(4.5, 0, -5.5), 0);
   placeItem(sofaG, 2.5, new THREE.Vector3(0, 0, 3.8), Math.PI);
   placeItem(tvG, 2.5, new THREE.Vector3(0, 0, 5.7), 0);
+
+  // ═══════════ تشطيب الشقة: سقف + ديكور ═══════════
+  // السقف: بيتعمل بـ BackSide عشان يبان من جوّه (تحت) بس،
+  // فالكاميرا الفوقانية تفضل تشوف الأوضة من غير ما يحجبها السقف.
+  const ceilMat = new THREE.MeshStandardMaterial({ color: 0xefe7d8, roughness: 1, side: THREE.BackSide });
+  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(16, 12), ceilMat);
+  ceiling.rotation.x = -Math.PI / 2;
+  ceiling.position.y = wallH;
+  ceiling.castShadow = false; ceiling.receiveShadow = true;
+  scene.add(ceiling);
+
+  // وحدات إضاءة في السقف (تبان من تحت) فوق نقاط النور الموجودة
+  const fixtureMat = new THREE.MeshStandardMaterial({ color: 0xfff4d6, emissive: 0xffd9a0, emissiveIntensity: 0.9, roughness: 0.5 });
+  [[-4, -3], [2, 3]].forEach(([fx, fz]) => {
+    const fixture = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.08, 24), fixtureMat);
+    fixture.position.set(fx, wallH - 0.06, fz);
+    scene.add(fixture);
+  });
+
+  // سجادة تحت الكنبة
+  const rug = new THREE.Mesh(
+    new THREE.BoxGeometry(4.6, 0.04, 3.2),
+    new THREE.MeshStandardMaterial({ color: 0x8a4b3a, roughness: 0.95 })
+  );
+  rug.position.set(0, 0.02, 3.6); rug.receiveShadow = true;
+  scene.add(rug);
+
+  // نباتات الزينة (أصيص + ورق)
+  const addPlant = (x, z) => {
+    const pot = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.26, 0.18, 0.45, 16),
+      new THREE.MeshStandardMaterial({ color: 0xb5651d, roughness: 0.85 })
+    );
+    pot.position.set(x, 0.22, z); pot.castShadow = true;
+    const leaves = new THREE.Mesh(
+      new THREE.SphereGeometry(0.5, 16, 16),
+      new THREE.MeshStandardMaterial({ color: 0x2e8b57, roughness: 0.9 })
+    );
+    leaves.position.set(x, 0.65, z); leaves.castShadow = true;
+    scene.add(pot);
+    scene.add(leaves);
+  };
+  addPlant(-7.2, 5.2);
+  addPlant(7.2, 5.2);
 
   // Doorway exit to work
   const doorRing = buildZoneMarker(scene, 8, 0, 0, 0xf59e0b, '🚪 الذهاب للعمل');
