@@ -43,6 +43,22 @@ def test_khaled_keyword_fallback_routes_without_ai(fake_supabase, monkeypatch):
     assert any((c.get('data') or {}).get('current_bot') == 'yusuf' for c in updates)
 
 
+def test_khaled_forces_sara_when_model_omits_route(fake_supabase, monkeypatch):
+    """البَج الحقيقي: الموديل بيكتب 'هوصّلك لسارة' في الـ reply لكن بينسى حقل route.
+    لازم الـ override الحتمي يحوّل لسارة بالكلمة المفتاحية بدل ما خالد يكرّر نفسه."""
+    fake_supabase.set_table_default('bot_conversations', _conv('khaled'))
+    fake_supabase.set_table_default('bot_messages', [])
+    # valid JSON, has a reply, but NO "route" field (exactly the production bug)
+    monkeypatch.setattr(
+        bot_agents, 'generate_text',
+        lambda *a, **k: '{"reply": "تمام، الموضوع ده بتاع زميلتي سارة، هوصّلك بيها."}',
+    )
+    bot_agents.handle_incoming_message(
+        fake_supabase, '201000', 'انا جاي بدور على وظيفة وعايز ابعت السي في')
+    updates = [c for c in fake_supabase.calls() if c.get('op') == 'update']
+    assert any((c.get('data') or {}).get('current_bot') == 'sara' for c in updates)
+
+
 # ── property recommendations ────────────────────────────────────
 def test_parse_budget():
     assert bot_agents._parse_budget('2 مليون') == 2_000_000
