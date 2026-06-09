@@ -4,18 +4,18 @@
 //  multiplayer sync, audio sound synthesis, and CRM widgets.
 // ═══════════════════════════════════════════════════════════════
 import * as THREE from 'three';
-import { Quality } from './engine/quality.js?v=2.5.0';
-import { onLoadProgress, loadGLB } from './engine/assets.js?v=2.5.0';
-import { tintVehicle } from './engine/agents.js?v=2.5.0';
-import { buildCity } from './world/city.js?v=2.5.0';
-import { buildHome } from './world/home.js?v=2.5.0';
-import { buildOffice } from './world/office.js?v=2.5.0';
-import { Input, WalkController, CarController, loadRiggedPlayer } from './player/controls.js?v=2.5.0';
-import { FollowCamera } from './player/camera.js?v=2.5.0';
-import { TimeCycle } from './engine/time.js?v=2.5.0';
-import { WeatherSystem } from './engine/weather.js?v=2.5.0';
-import { SoundSynth } from './engine/audio.js?v=2.5.0';
-import { MultiplayerManager } from './engine/multiplayer.js?v=2.5.0';
+import { Quality } from './engine/quality.js?v=2.6.0';
+import { onLoadProgress, loadGLB } from './engine/assets.js?v=2.6.0';
+import { tintVehicle } from './engine/agents.js?v=2.6.0';
+import { buildCity } from './world/city.js?v=2.6.0';
+import { buildHome } from './world/home.js?v=2.6.0';
+import { buildOffice } from './world/office.js?v=2.6.0';
+import { Input, WalkController, CarController, loadRiggedPlayer } from './player/controls.js?v=2.6.0';
+import { FollowCamera } from './player/camera.js?v=2.6.0';
+import { TimeCycle } from './engine/time.js?v=2.6.0';
+import { WeatherSystem } from './engine/weather.js?v=2.6.0';
+import { SoundSynth } from './engine/audio.js?v=2.6.0';
+import { MultiplayerManager } from './engine/multiplayer.js?v=2.6.0';
 
 // ── Global State ──
 const State = {
@@ -1174,13 +1174,8 @@ async function boot() {
       // ── Ambient city life: move pedestrians, traffic & birds ──
       if (scn && scn.agents && scn.agents.update) {
         // cars hold at intersections while the light is red
-        const honks = scn.agents.update(dt, { stopCars: tlPhase === 0 });
-        if (honks && honks.length && State.audio) {
-          for (const h of honks) {
-            const d = Math.hypot(h.x - player.position.x, h.z - player.position.z);
-            if (d < 70) { State.audio.playHonk(Math.max(0.02, 0.09 * (1 - d / 70))); break; }
-          }
-        }
+        // العربيات تتحرك عادي، بس وقّفنا الزمامير التلقائية لأنها كانت مزعجة.
+        scn.agents.update(dt, { stopCars: tlPhase === 0 });
       }
 
       // Check zone distances
