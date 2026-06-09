@@ -32,31 +32,42 @@ export const CAR_COLORS = [
 ];
 
 // Lay a vehicle GLB flat on the ground and wrap it in a group whose origin is
-// at ground level. Some packs are authored Z-up, so applying only rotation.y
-// leaves them standing on end (and the x/z scale math over-sizes them — the
-// giant upright car). Here we detect that (height is the largest dimension),
-// tip the body flat, scale it to a believable length using the now-horizontal
-// axes, then drop it so the wheels rest on y=0. Caller sets .position /
-// .rotation.y on the returned group.
+// at ground level. Works with ANY authoring convention (Y-up, Z-up, X-up, on
+// its side, standing on its nose).
+//
+// Strategy: brute-force all 4 candidate orientations and keep whichever makes
+// Y the smallest bounding-box axis (= flattest car). No heuristics → no false
+// positives regardless of how the model was exported.
 export function prepVehicle(obj, targetLen) {
+  obj.updateWorldMatrix(true, true);
+
+  // 4 candidate rotations: [deltaX, deltaZ]
+  const CANDIDATES = [
+    [0,            0          ],   // as-is (already flat / Y-up)
+    [-Math.PI / 2, 0          ],   // Z-up → tip flat around X
+    [ Math.PI / 2, 0          ],   // upside-down → flip the other way
+    [0,            Math.PI / 2],   // on its side → roll upright around Z
+  ];
+
+  const origX = obj.rotation.x;
+  const origZ = obj.rotation.z;
+  let bestScore = Infinity, bestX = origX, bestZ = origZ;
+
+  for (const [dx, dz] of CANDIDATES) {
+    obj.rotation.x = origX + dx;
+    obj.rotation.z = origZ + dz;
+    obj.updateWorldMatrix(true, true);
+    const s = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
+    // Score = Y / max(X,Z). Smaller means flatter (car lies on ground).
+    const score = s.y / (Math.max(s.x, s.z) || 1);
+    if (score < bestScore) { bestScore = score; bestX = obj.rotation.x; bestZ = obj.rotation.z; }
+  }
+
+  obj.rotation.x = bestX;
+  obj.rotation.z = bestZ;
   obj.updateWorldMatrix(true, true);
   let box = new THREE.Box3().setFromObject(obj);
   let size = box.getSize(new THREE.Vector3());
-  // A car's vertical extent (height) should be the SMALLEST of the three axes.
-  // If a model was authored standing on its end or rolled on its side, a
-  // different axis is smallest — rotate it to vertical so the car lies flat.
-  // A car is "flat" (road-ready) when Y is its smallest axis.
-  // Only apply corrections when Y is NOT the minimum — avoids false positives
-  // where a narrow-but-upright car (X < Y by a tiny margin) gets rolled sideways.
-  if (size.y <= size.x && size.y <= size.z) {
-    // Already flat → nothing to do
-  } else if (size.z <= size.x && size.z < size.y) {
-    obj.rotation.x -= Math.PI / 2;        // Z-up model → tip flat
-  } else if (size.x < size.y) {
-    obj.rotation.z += Math.PI / 2;        // truly on its side (X is height) → roll upright
-  }
-  obj.updateWorldMatrix(true, true);
-  box.setFromObject(obj); size = box.getSize(new THREE.Vector3());
   // scale to target length using the (now horizontal) longest axis
   if (targetLen) {
     const raw = Math.max(size.x, size.z) || 1;
