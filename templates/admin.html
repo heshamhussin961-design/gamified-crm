@@ -56,9 +56,9 @@ function toggleNavGroup(g) {
   localStorage.setItem('alsaeb_navgroups', JSON.stringify(st));
 }
 document.addEventListener('DOMContentLoaded', () => {
-  const groups = ['features', 'solutions', 'integrations', 'system'];
+  const groups = ['sales', 'realestate', 'marketing', 'wa', 'team', 'solutions', 'integrations', 'system'];
   let st = JSON.parse(localStorage.getItem('alsaeb_navgroups') || 'null');
-  if (!st) st = { features: false, solutions: true, integrations: true, system: true };
+  if (!st) st = { sales: false, realestate: false, marketing: true, wa: true, team: true, solutions: true, integrations: true, system: true };
   groups.forEach(g => {
     const grp = document.getElementById('grp-' + g);
     const btn = document.querySelector('.sidebar-section[data-group="' + g + '"]');
@@ -375,61 +375,70 @@ tailwind.config = {
     <nav class="flex-1 overflow-y-auto py-2 scrollbar-thin">
       <button data-nav="dashboard" class="sidebar-link w-full"><i class="ti ti-layout-dashboard"></i><span data-i18n="nav_dashboard">لوحة التحكم</span></button>
 
-      <button class="sidebar-section" data-group="features" onclick="toggleNavGroup('features')"><span>الميزات</span><i class="ti ti-chevron-down nav-caret"></i></button>
-      <div class="nav-group" id="grp-features">
-      <button data-nav="leads"        class="sidebar-link w-full"><i class="ti ti-target"></i><span data-i18n="nav_leads">الليدز</span></button>
-      <button data-nav="listings"     class="sidebar-link w-full"><i class="ti ti-home"></i><span data-i18n="nav_listings">العقارات</span></button>
-      <button data-nav="owners"       class="sidebar-link w-full"><i class="ti ti-user"></i><span data-i18n="nav_owners">الملاك</span></button>
-      <button data-nav="offplan"      class="sidebar-link w-full"><i class="ti ti-building-skyscraper"></i><span data-i18n="nav_offplan">على الخريطة</span></button>
+      <button class="sidebar-section" data-group="sales" onclick="toggleNavGroup('sales')"><span>💼 المبيعات</span><i class="ti ti-chevron-down nav-caret"></i></button>
+      <div class="nav-group" id="grp-sales">
+      <button data-nav="leads" class="sidebar-link w-full"><i class="ti ti-target"></i><span data-i18n="nav_leads">الليدز</span></button>
+      <button data-nav="distribute" class="sidebar-link w-full"><i class="ti ti-rocket"></i><span data-i18n="nav_distribute">توزيع الليدز</span></button>
+      <button data-nav="rotation" class="sidebar-link w-full"><i class="ti ti-rotate"></i><span data-i18n="nav_rotation">التدوير التلقائي</span></button>
+      <button data-nav="workflow" class="sidebar-link w-full"><i class="ti ti-checklist"></i><span data-i18n="nav_workflow">الموافقات</span></button>
+      <button data-nav="archive" class="sidebar-link w-full"><i class="ti ti-archive"></i><span data-i18n="nav_archive">الأرشيف</span></button>
+      </div>
+      <button class="sidebar-section" data-group="realestate" onclick="toggleNavGroup('realestate')"><span>🏢 العقارات</span><i class="ti ti-chevron-down nav-caret"></i></button>
+      <div class="nav-group" id="grp-realestate">
+      <button data-nav="listings" class="sidebar-link w-full"><i class="ti ti-home"></i><span data-i18n="nav_listings">العقارات</span></button>
+      <button data-nav="owners" class="sidebar-link w-full"><i class="ti ti-user"></i><span data-i18n="nav_owners">الملاك</span></button>
+      <button data-nav="offplan" class="sidebar-link w-full"><i class="ti ti-building-skyscraper"></i><span data-i18n="nav_offplan">المشاريع (Off-plan)</span></button>
       <button data-nav="transactions" class="sidebar-link w-full"><i class="ti ti-cash"></i><span data-i18n="nav_transactions">العمليات</span></button>
-      <button data-nav="projects"     class="sidebar-link w-full"><i class="ti ti-folder"></i><span data-i18n="nav_projects">الحملات</span></button>
-      <button data-nav="ads"          class="sidebar-link w-full"><i class="ti ti-speakerphone"></i><span data-i18n="nav_ads">الإعلانات</span></button>
-      <button data-nav="map"          class="sidebar-link w-full"><i class="ti ti-map-2"></i><span data-i18n="nav_map">الخريطة</span></button>
+      <button data-nav="map" class="sidebar-link w-full"><i class="ti ti-map-2"></i><span data-i18n="nav_map">خريطة المدينة</span></button>
+      </div>
+      <button class="sidebar-section" data-group="marketing" onclick="toggleNavGroup('marketing')"><span>📣 التسويق</span><i class="ti ti-chevron-down nav-caret"></i></button>
+      <div class="nav-group" id="grp-marketing">
+      <button data-nav="ads" class="sidebar-link w-full"><i class="ti ti-speakerphone"></i><span data-i18n="nav_ads">الإعلانات</span></button>
+      <button data-nav="projects" class="sidebar-link w-full"><i class="ti ti-folder"></i><span data-i18n="nav_projects">الحملات</span></button>
       <button data-nav="customfields" class="sidebar-link w-full"><i class="ti ti-adjustments"></i><span data-i18n="nav_customfields">حقول مخصصة</span></button>
-      <button data-nav="rotation"     class="sidebar-link w-full"><i class="ti ti-rotate"></i><span data-i18n="nav_rotation">التدوير التلقائي</span></button>
-      <button data-nav="workflow"     class="sidebar-link w-full"><i class="ti ti-checklist"></i><span data-i18n="nav_workflow">الموافقات</span></button>
-      <button data-nav="kpi"          class="sidebar-link w-full"><i class="ti ti-chart-line"></i><span data-i18n="nav_kpi">مؤشرات الأداء</span></button>
-      <button data-nav="distribute"   class="sidebar-link w-full"><i class="ti ti-rocket"></i><span data-i18n="nav_distribute">توزيع الليدز</span></button>
-
       </div>
-      <button class="sidebar-section" data-group="solutions" onclick="toggleNavGroup('solutions')"><span>الحلول</span><i class="ti ti-chevron-down nav-caret"></i></button>
-      <div class="nav-group" id="grp-solutions">
-      <button data-nav="sol-management" class="sidebar-link w-full"><i class="ti ti-briefcase"></i><span>الإدارة</span></button>
-      <button data-nav="sol-sales"      class="sidebar-link w-full"><i class="ti ti-businessplan"></i><span>المبيعات</span></button>
-      <button data-nav="sol-marketing"  class="sidebar-link w-full"><i class="ti ti-ad"></i><span>التسويق</span></button>
-      <button data-nav="sol-admin"      class="sidebar-link w-full"><i class="ti ti-tools"></i><span>الإدارة المساندة</span></button>
-      <button data-nav="sol-accounts"   class="sidebar-link w-full"><i class="ti ti-receipt"></i><span>الحسابات</span></button>
-      <button data-nav="sol-it"         class="sidebar-link w-full"><i class="ti ti-device-laptop"></i><span>تقنية المعلومات</span></button>
-
+      <button class="sidebar-section" data-group="wa" onclick="toggleNavGroup('wa')"><span>💬 واتساب والبوت</span><i class="ti ti-chevron-down nav-caret"></i></button>
+      <div class="nav-group" id="grp-wa">
+      <button data-nav="whatsapp" class="sidebar-link w-full"><i class="ti ti-brand-whatsapp"></i><span>واتساب (QR)</span></button>
+      <button data-nav="int-whatsapp" class="sidebar-link w-full"><i class="ti ti-brand-whatsapp"></i><span>واتساب Business</span></button>
+      <button data-nav="bot-chats" class="sidebar-link w-full"><i class="ti ti-messages"></i><span>محادثات البوتات</span></button>
+      <button data-nav="job-apps" class="sidebar-link w-full"><i class="ti ti-mail-opened"></i><span>طلبات التوظيف</span></button>
       </div>
-      <button class="sidebar-section" data-group="integrations" onclick="toggleNavGroup('integrations')"><span>التكاملات</span><i class="ti ti-chevron-down nav-caret"></i></button>
-      <div class="nav-group" id="grp-integrations">
-      <button data-nav="int-propertyfinder" class="sidebar-link w-full"><i class="ti ti-buildings"></i><span>Property Finder</span></button>
-      <button data-nav="int-bayut"          class="sidebar-link w-full"><i class="ti ti-building"></i><span>Bayut</span></button>
-      <button data-nav="int-dubizzle"       class="sidebar-link w-full"><i class="ti ti-tag"></i><span>Dubizzle</span></button>
-      <button data-nav="int-meta"           class="sidebar-link w-full"><i class="ti ti-brand-meta"></i><span>Meta Ads</span></button>
-      <button data-nav="int-google"         class="sidebar-link w-full"><i class="ti ti-brand-google"></i><span>Google Ads</span></button>
-      <button data-nav="int-calendar"       class="sidebar-link w-full"><i class="ti ti-calendar"></i><span>Google Calendar</span></button>
-      <button data-nav="int-zapier"         class="sidebar-link w-full"><i class="ti ti-bolt"></i><span>Zapier</span></button>
-      <button data-nav="int-whatsapp"       class="sidebar-link w-full"><i class="ti ti-brand-whatsapp"></i><span>WhatsApp Business</span></button>
-
-      </div>
-      <button class="sidebar-section" data-group="system" onclick="toggleNavGroup('system')"><span>النظام</span><i class="ti ti-chevron-down nav-caret"></i></button>
-      <div class="nav-group" id="grp-system">
-      <button data-nav="team"        class="sidebar-link w-full"><i class="ti ti-users"></i><span data-i18n="nav_team">الفريق</span></button>
-      <button data-nav="attendance"  class="sidebar-link w-full"><i class="ti ti-clipboard-check"></i><span data-i18n="nav_attendance">الحضور والانصراف</span></button>
+      <button class="sidebar-section" data-group="team" onclick="toggleNavGroup('team')"><span>👥 الفريق</span><i class="ti ti-chevron-down nav-caret"></i></button>
+      <div class="nav-group" id="grp-team">
+      <button data-nav="team" class="sidebar-link w-full"><i class="ti ti-users"></i><span data-i18n="nav_team">الفريق</span></button>
+      <button data-nav="attendance" class="sidebar-link w-full"><i class="ti ti-clipboard-check"></i><span data-i18n="nav_attendance">الحضور والانصراف</span></button>
       <button data-nav="att-monthly" class="sidebar-link w-full"><i class="ti ti-calendar-stats"></i><span data-i18n="nav_monthly_attendance">تقرير شهري</span></button>
       <button data-nav="leaderboard" class="sidebar-link w-full"><i class="ti ti-trophy"></i><span data-i18n="nav_leaderboard">لوحة الشرف</span></button>
       <button data-nav="game-events" class="sidebar-link w-full"><i class="ti ti-device-gamepad-2"></i><span data-i18n="nav_game_events">أحداث اللعبة</span></button>
-      <button data-nav="whatsapp" class="sidebar-link w-full"><i class="ti ti-brand-whatsapp"></i><span>واتساب</span></button>
-      <button data-nav="feed"        class="sidebar-link w-full"><i class="ti ti-rss"></i><span data-i18n="nav_feed">التدفق الحي</span></button>
-      <button data-nav="ai-report"   class="sidebar-link w-full"><i class="ti ti-robot"></i><span>تقرير AI</span></button>
-      <button data-nav="archive"     class="sidebar-link w-full"><i class="ti ti-archive"></i><span data-i18n="nav_archive">الأرشيف</span></button>
-      <button data-nav="webhooks"    class="sidebar-link w-full"><i class="ti ti-link"></i><span data-i18n="nav_webhooks">وصلات الربط</span></button>
-      <button data-nav="bot-chats"   class="sidebar-link w-full"><i class="ti ti-messages"></i><span>محادثات البوتات</span></button>
-      <button data-nav="job-apps"    class="sidebar-link w-full"><i class="ti ti-mail-opened"></i><span>طلبات التوظيف</span></button>
-      <button data-nav="database"    class="sidebar-link w-full"><i class="ti ti-database"></i><span data-i18n="nav_database">قاعدة البيانات</span></button>
-      <button data-nav="audit"       class="sidebar-link w-full"><i class="ti ti-shield-check"></i><span data-i18n="nav_audit">سجل الأدمن</span></button>
+      <button data-nav="feed" class="sidebar-link w-full"><i class="ti ti-rss"></i><span data-i18n="nav_feed">التدفق الحي</span></button>
+      </div>
+      <button class="sidebar-section" data-group="solutions" onclick="toggleNavGroup('solutions')"><span>🗂️ الأقسام</span><i class="ti ti-chevron-down nav-caret"></i></button>
+      <div class="nav-group" id="grp-solutions">
+      <button data-nav="sol-management" class="sidebar-link w-full"><i class="ti ti-briefcase"></i><span>الإدارة</span></button>
+      <button data-nav="sol-sales" class="sidebar-link w-full"><i class="ti ti-businessplan"></i><span>المبيعات</span></button>
+      <button data-nav="sol-marketing" class="sidebar-link w-full"><i class="ti ti-ad"></i><span>التسويق</span></button>
+      <button data-nav="sol-admin" class="sidebar-link w-full"><i class="ti ti-tools"></i><span>الإدارة المساندة</span></button>
+      <button data-nav="sol-accounts" class="sidebar-link w-full"><i class="ti ti-receipt"></i><span>الحسابات</span></button>
+      <button data-nav="sol-it" class="sidebar-link w-full"><i class="ti ti-device-laptop"></i><span>تقنية المعلومات</span></button>
+      </div>
+      <button class="sidebar-section" data-group="integrations" onclick="toggleNavGroup('integrations')"><span>🔌 التكاملات</span><i class="ti ti-chevron-down nav-caret"></i></button>
+      <div class="nav-group" id="grp-integrations">
+      <button data-nav="int-propertyfinder" class="sidebar-link w-full"><i class="ti ti-buildings"></i><span>Property Finder</span></button>
+      <button data-nav="int-bayut" class="sidebar-link w-full"><i class="ti ti-building"></i><span>Bayut</span></button>
+      <button data-nav="int-dubizzle" class="sidebar-link w-full"><i class="ti ti-tag"></i><span>Dubizzle</span></button>
+      <button data-nav="int-meta" class="sidebar-link w-full"><i class="ti ti-brand-meta"></i><span>Meta Ads</span></button>
+      <button data-nav="int-google" class="sidebar-link w-full"><i class="ti ti-brand-google"></i><span>Google Ads</span></button>
+      <button data-nav="int-calendar" class="sidebar-link w-full"><i class="ti ti-calendar"></i><span>Google Calendar</span></button>
+      <button data-nav="int-zapier" class="sidebar-link w-full"><i class="ti ti-bolt"></i><span>Zapier</span></button>
+      <button data-nav="webhooks" class="sidebar-link w-full"><i class="ti ti-link"></i><span data-i18n="nav_webhooks">وصلات الربط</span></button>
+      </div>
+      <button class="sidebar-section" data-group="system" onclick="toggleNavGroup('system')"><span>⚙️ النظام</span><i class="ti ti-chevron-down nav-caret"></i></button>
+      <div class="nav-group" id="grp-system">
+      <button data-nav="kpi" class="sidebar-link w-full"><i class="ti ti-chart-line"></i><span data-i18n="nav_kpi">مؤشرات الأداء</span></button>
+      <button data-nav="ai-report" class="sidebar-link w-full"><i class="ti ti-robot"></i><span>تقرير AI</span></button>
+      <button data-nav="database" class="sidebar-link w-full"><i class="ti ti-database"></i><span data-i18n="nav_database">قاعدة البيانات</span></button>
+      <button data-nav="audit" class="sidebar-link w-full"><i class="ti ti-shield-check"></i><span data-i18n="nav_audit">سجل الأدمن</span></button>
       </div>
     </nav>
 
