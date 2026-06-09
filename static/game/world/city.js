@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoadGraph, DIR } from '../engine/roadgraph.js?v=3.1.0';
 import { loadGLB, loadMany, sizeOf, measure, buildInstanced } from '../engine/assets.js?v=3.1.0';
-import { buildAgents, tintVehicle, CAR_COLORS } from '../engine/agents.js?v=3.1.0';
+import { buildAgents, tintVehicle, CAR_COLORS, prepVehicle } from '../engine/agents.js?v=3.1.0';
 
 // Building pools per archetype (Kenney City + Suburban kits).
 const POOLS = {
@@ -443,22 +443,11 @@ export async function buildCity(scene, { quality, onStatus = () => {}, playerLev
   const carSpawnX = spawnW.x + 4, carSpawnZ = spawnW.z + 4;
   if (carGltf) {
     const m = carGltf.scene.clone(true);
-    // حجم واقعي (~4.5م) بدل تكبير ثابت عشان متبقاش ضخمة والكاميرا تدخل جواها
-    m.updateWorldMatrix(true, true);
-    let bb = new THREE.Box3().setFromObject(m);
-    const sz = bb.getSize(new THREE.Vector3());
-    const maxDim = Math.max(sz.x, sz.z) || 1;
-    m.scale.setScalar(4.5 / maxDim);
-    // وسّط الموديل على مركزه وخلّي قاعدته على الأرض عشان يظهر مكان العربية بالظبط
-    m.updateWorldMatrix(true, true);
-    bb = new THREE.Box3().setFromObject(m);
-    const ctr = bb.getCenter(new THREE.Vector3());
-    m.position.x -= ctr.x; m.position.z -= ctr.z; m.position.y -= bb.min.y;
-    car = new THREE.Group();
-    car.add(m);
+    m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    // حجم واقعي (~4.5م) + توجيه مسطّح على الأرض (يصحّح الموديلات الواقفة) + تأريض القاعدة
+    car = prepVehicle(m, 4.5);
     car.position.set(carSpawnX, 0.16, carSpawnZ);
     car.rotation.y = -Math.PI / 2;
-    car.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     scene.add(car);
   } else {
     car = new THREE.Group();
@@ -657,12 +646,13 @@ async function buildParkedCars(scene, graph, cell, colliders, quality) {
     const side = graph.rand() < 0.5 ? 1 : -1;
     const px = straightV ? x + off * side : x;
     const pz = straightH ? z + off * side : z;
-    const obj = avail[(graph.rand() * avail.length) | 0].scene.clone(true);
-    obj.scale.setScalar(2.0);
-    tintVehicle(obj, CAR_COLORS[(graph.rand() * CAR_COLORS.length) | 0]);
+    const raw = avail[(graph.rand() * avail.length) | 0].scene.clone(true);
+    tintVehicle(raw, CAR_COLORS[(graph.rand() * CAR_COLORS.length) | 0]);
+    raw.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    // orient flat, scale to length, ground the base; returns a wrapper group
+    const obj = prepVehicle(raw, 4.4);
     obj.position.set(px, 0.16, pz);
     obj.rotation.y = straightV ? 0 : Math.PI / 2;
-    obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     scene.add(obj);
     colliders.push(new THREE.Box3(
       new THREE.Vector3(px - 1.4, 0, pz - 1.4), new THREE.Vector3(px + 1.4, 1.6, pz + 1.4)));

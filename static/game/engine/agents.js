@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadMany, loadGLB, sizeOf } from './assets.js?v=3.1.0';
+import { loadMany, loadGLB } from './assets.js?v=3.1.0';
 import { remapClipToSkeleton } from '../player/controls.js?v=3.1.0';
 
 // Rigged human models used for the "real-looking" ambient pedestrians.
@@ -30,6 +30,37 @@ export const CAR_COLORS = [
   0xe63946, 0x457b9d, 0x2a9d8f, 0xf4a261, 0xe9c46a, 0x264653,
   0xf1faee, 0x1d3557, 0xee6c4d, 0x3d5a80, 0x9b5de5, 0x222831,
 ];
+
+// Lay a vehicle GLB flat on the ground and wrap it in a group whose origin is
+// at ground level. Some packs are authored Z-up, so applying only rotation.y
+// leaves them standing on end (and the x/z scale math over-sizes them — the
+// giant upright car). Here we detect that (height is the largest dimension),
+// tip the body flat, scale it to a believable length using the now-horizontal
+// axes, then drop it so the wheels rest on y=0. Caller sets .position /
+// .rotation.y on the returned group.
+export function prepVehicle(obj, targetLen) {
+  let box = new THREE.Box3().setFromObject(obj);
+  let size = box.getSize(new THREE.Vector3());
+  // authored Z-up → length runs along Y → stands upright. Tip it flat.
+  if (size.y > Math.max(size.x, size.z) * 1.15) {
+    obj.rotation.x -= Math.PI / 2;
+    obj.updateWorldMatrix(true, true);
+    box.setFromObject(obj); size = box.getSize(new THREE.Vector3());
+  }
+  // scale to target length using the (now horizontal) longest axis
+  if (targetLen) {
+    const raw = Math.max(size.x, size.z) || 1;
+    obj.scale.multiplyScalar(targetLen / raw);
+    obj.updateWorldMatrix(true, true);
+    box.setFromObject(obj); size = box.getSize(new THREE.Vector3());
+  }
+  // centre on X/Z and rest the base on y=0
+  const ctr = box.getCenter(new THREE.Vector3());
+  obj.position.x -= ctr.x; obj.position.z -= ctr.z; obj.position.y -= box.min.y;
+  const g = new THREE.Group();
+  g.add(obj);
+  return g;
+}
 
 // Repaint a cloned vehicle GLB body without touching glass/tyres/lights.
 // Clones each material (so instances stay independent) and only recolours the
@@ -183,12 +214,10 @@ export async function buildAgents(scene, graph, { quality } = {}) {
     const makeVehicle = () => {
       const pick = avail[(Math.random() * avail.length) | 0];
       const obj = pick.gltf.scene.clone(true);
-      const size = sizeOf(pick.gltf, pick.spec.path);          // cached bbox
-      const raw = Math.max(size.x, size.z) || 1;
-      obj.scale.setScalar((pick.spec.len || 4.2) / raw);
       tintVehicle(obj, CAR_COLORS[(Math.random() * CAR_COLORS.length) | 0]);
       obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-      return obj;
+      // orient flat, scale to length, ground the base; returns a wrapper group
+      return prepVehicle(obj, pick.spec.len || 4.2);
     };
 
     if (avail.length) {
