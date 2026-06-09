@@ -4,18 +4,18 @@
 //  multiplayer sync, audio sound synthesis, and CRM widgets.
 // ═══════════════════════════════════════════════════════════════
 import * as THREE from 'three';
-import { Quality } from './engine/quality.js?v=2.9.0';
-import { onLoadProgress, loadGLB } from './engine/assets.js?v=2.9.0';
-import { tintVehicle } from './engine/agents.js?v=2.9.0';
-import { buildCity } from './world/city.js?v=2.9.0';
-import { buildHome } from './world/home.js?v=2.9.0';
-import { buildOffice } from './world/office.js?v=2.9.0';
-import { Input, WalkController, CarController, loadRiggedPlayer } from './player/controls.js?v=2.9.0';
-import { FollowCamera } from './player/camera.js?v=2.9.0';
-import { TimeCycle } from './engine/time.js?v=2.9.0';
-import { WeatherSystem } from './engine/weather.js?v=2.9.0';
-import { SoundSynth } from './engine/audio.js?v=2.9.0';
-import { MultiplayerManager } from './engine/multiplayer.js?v=2.9.0';
+import { Quality } from './engine/quality.js?v=3.0.0';
+import { onLoadProgress, loadGLB } from './engine/assets.js?v=3.0.0';
+import { tintVehicle } from './engine/agents.js?v=3.0.0';
+import { buildCity } from './world/city.js?v=3.0.0';
+import { buildHome } from './world/home.js?v=3.0.0';
+import { buildOffice } from './world/office.js?v=3.0.0';
+import { Input, WalkController, CarController, loadRiggedPlayer } from './player/controls.js?v=3.0.0';
+import { FollowCamera } from './player/camera.js?v=3.0.0';
+import { TimeCycle } from './engine/time.js?v=3.0.0';
+import { WeatherSystem } from './engine/weather.js?v=3.0.0';
+import { SoundSynth } from './engine/audio.js?v=3.0.0';
+import { MultiplayerManager } from './engine/multiplayer.js?v=3.0.0';
 
 // ── Global State ──
 const State = {
@@ -469,10 +469,15 @@ async function rebuildCityCar(model, colorHex) {
     const gltf = await loadGLB(model).catch(() => null);
     if (gltf) {
       const m = gltf.scene.clone(true);
-      m.scale.setScalar(2.2);
+      // حجم واقعي (~4.5م) بدل تكبير ثابت عشان متبقاش ضخمة والكاميرا تدخل جواها
+      m.updateWorldMatrix(true, true);
+      let bb = new THREE.Box3().setFromObject(m);
+      const sz = bb.getSize(new THREE.Vector3());
+      const maxDim = Math.max(sz.x, sz.z) || 1;
+      m.scale.setScalar(4.5 / maxDim);
       // وسّط الموديل على مركزه وخلّي قاعدته على الأرض عشان يظهر مكان العربية بالظبط
       m.updateWorldMatrix(true, true);
-      const bb = new THREE.Box3().setFromObject(m);
+      bb = new THREE.Box3().setFromObject(m);
       const ctr = bb.getCenter(new THREE.Vector3());
       m.position.x -= ctr.x; m.position.z -= ctr.z; m.position.y -= bb.min.y;
       car = new THREE.Group();
