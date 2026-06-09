@@ -560,6 +560,36 @@ tailwind.config = {
       <iframe id="map-frame" class="w-full border-0 rounded-xl" style="height:calc(100vh - 130px)" loading="lazy"></iframe>
     </div>
 
+    <!-- AGENT: العقارات -->
+    <div data-view="ag-listings" class="view hidden">
+      <h2 class="font-bold mb-3 text-crm-primary font-heading text-lg">🏠 العقارات المتاحة</h2>
+      <div id="ag-listings-list" class="space-y-2"></div>
+    </div>
+
+    <!-- AGENT: المشاريع Off-plan -->
+    <div data-view="ag-offplan" class="view hidden">
+      <h2 class="font-bold mb-3 text-crm-primary font-heading text-lg">🏗️ المشاريع (Off-plan)</h2>
+      <div id="ag-offplan-list" class="space-y-2"></div>
+    </div>
+
+    <!-- AGENT: تحويلاتي (شات البوت) -->
+    <div data-view="ag-chats" class="view hidden">
+      <h2 class="font-bold mb-3 text-crm-primary font-heading text-lg">💬 العملاء المحوّلين لك</h2>
+      <div id="ag-chats-list" class="space-y-2"></div>
+    </div>
+
+    <!-- AGENT: العمليات -->
+    <div data-view="ag-transactions" class="view hidden">
+      <h2 class="font-bold mb-3 text-crm-primary font-heading text-lg">💰 العمليات</h2>
+      <div id="ag-transactions-list" class="space-y-2"></div>
+    </div>
+
+    <!-- AGENT: الملّاك -->
+    <div data-view="ag-owners" class="view hidden">
+      <h2 class="font-bold mb-3 text-crm-primary font-heading text-lg">👤 الملّاك</h2>
+      <div id="ag-owners-list" class="space-y-2"></div>
+    </div>
+
     <!-- SETTINGS -->
     <div data-view="settings" class="view hidden">
       <h2 class="font-bold mb-4 text-crm-primary font-heading text-lg" data-i18n="settings">الإعدادات</h2>
@@ -624,6 +654,13 @@ tailwind.config = {
     <button data-nav="skills"      class="drawer-item nav-btn"><span class="text-lg">🌳</span> <span data-i18n="skills">المهارات</span></button>
     <button data-nav="seasons"     class="drawer-item nav-btn"><span class="text-lg">📅</span> <span data-i18n="seasons">المواسم</span></button>
     <button data-nav="trades"      class="drawer-item nav-btn"><span class="text-lg">🔁</span> <span data-i18n="trades">المقايضات</span></button>
+    <div style="border-top:1px solid rgba(212,168,71,.1);margin:8px 0"></div>
+    <div style="padding:4px 20px;font-size:10px;color:#7a7a7a;letter-spacing:.05em">أدوات المبيعات</div>
+    <button data-nav="ag-listings"  class="drawer-item nav-btn"><span class="text-lg">🏠</span> <span>العقارات</span></button>
+    <button data-nav="ag-offplan"   class="drawer-item nav-btn"><span class="text-lg">🏗️</span> <span>المشاريع</span></button>
+    <button data-nav="ag-chats"     class="drawer-item nav-btn"><span class="text-lg">💬</span> <span>تحويلاتي</span></button>
+    <button data-nav="ag-transactions" class="drawer-item nav-btn"><span class="text-lg">💰</span> <span>العمليات</span></button>
+    <button data-nav="ag-owners"    class="drawer-item nav-btn"><span class="text-lg">👤</span> <span>الملّاك</span></button>
     <div style="border-top:1px solid rgba(212,168,71,.1);margin:8px 0"></div>
     <button data-nav="settings"    class="drawer-item nav-btn"><span class="text-lg">⚙️</span> <span data-i18n="settings">إعدادات</span></button>
   </nav>
@@ -1074,6 +1111,83 @@ const STATUS_LABELS = {
   closed_won: 'فاز 🏆', closed_lost: 'خسارة',
 };
 
+const _agMoney = (v, c) => v != null ? Number(v).toLocaleString() + ' ' + (c || 'AED') : '—';
+function _agBox(id) { return document.getElementById(id); }
+function _agLoading(el) { el.innerHTML = '<div class="text-slate-500 text-sm text-center py-6">جاري التحميل...</div>'; }
+function _agEmpty(el, m) { el.innerHTML = `<div class="text-slate-500 text-sm text-center py-6">${m}</div>`; }
+function _agErr(el, e) { el.innerHTML = `<div class="text-red-400 text-sm text-center py-6">${e.message || e}</div>`; }
+
+async function loadAgListings() {
+  const el = _agBox('ag-listings-list'); _agLoading(el);
+  try {
+    const d = await api('/api/listings'); const rows = d.listings || [];
+    if (!rows.length) return _agEmpty(el, 'مفيش عقارات متاحة دلوقتي.');
+    el.innerHTML = rows.map(l => `<div class="card rounded-xl p-3">
+      <div class="font-semibold text-slate-200 text-sm">${l.title || l.name || '—'}</div>
+      <div class="text-xs text-slate-400 mt-1">${[l.property_type, l.location, l.district].filter(Boolean).join(' · ')}</div>
+      <div class="text-xs text-crm-primary mt-1">${_agMoney(l.price, l.currency)}${l.bedrooms ? ' · ' + l.bedrooms + ' غرف' : ''}</div>
+    </div>`).join('');
+  } catch (e) { _agErr(el, e); }
+}
+
+async function loadAgOffplan() {
+  const el = _agBox('ag-offplan-list'); _agLoading(el);
+  try {
+    const d = await api('/api/offplan'); const rows = d.projects || [];
+    if (!rows.length) return _agEmpty(el, 'مفيش مشاريع.');
+    el.innerHTML = rows.map(pr => `<div class="card rounded-xl p-3">
+      <div class="font-semibold text-slate-200 text-sm">${pr.name || pr.title || '—'}</div>
+      <div class="text-xs text-slate-400 mt-1">${[pr.developer, pr.location, pr.status].filter(Boolean).join(' · ')}</div>
+      ${pr.handover_date ? `<div class="text-xs text-crm-primary mt-1">التسليم: ${pr.handover_date}</div>` : ''}
+    </div>`).join('');
+  } catch (e) { _agErr(el, e); }
+}
+
+async function loadAgChats() {
+  const el = _agBox('ag-chats-list'); _agLoading(el);
+  const st = { pending: '⏳ مستني', acknowledged: '✅ مستلم', closed: '🏁 مقفول' };
+  try {
+    const d = await api('/api/my/handoffs'); const rows = d.handoffs || [];
+    if (!rows.length) return _agEmpty(el, 'مفيش عملاء محوّلين لك حالياً.');
+    el.innerHTML = rows.map(h => `<div class="card rounded-xl p-3">
+      <div class="flex items-center justify-between gap-2">
+        <div class="font-semibold text-slate-200 text-sm">${h.customer_name || h.customer_phone || 'عميل'}</div>
+        <span class="text-[10px] text-slate-400">${st[h.status] || h.status || ''}</span>
+      </div>
+      <div class="text-xs text-slate-400 mt-1">${h.customer_phone || ''}</div>
+      ${h.summary ? `<div class="text-xs text-slate-300 mt-1">${h.summary}</div>` : ''}
+      ${h.customer_phone ? `<a href="https://wa.me/${String(h.customer_phone).replace(/\D/g, '')}" target="_blank" class="btn btn-success btn-sm" style="margin-top:8px">💬 افتح واتساب</a>` : ''}
+    </div>`).join('');
+  } catch (e) { _agErr(el, e); }
+}
+
+async function loadAgTransactions() {
+  const el = _agBox('ag-transactions-list'); _agLoading(el);
+  try {
+    const d = await api('/api/transactions'); const rows = d.transactions || [];
+    if (!rows.length) return _agEmpty(el, 'مفيش عمليات.');
+    el.innerHTML = rows.map(t => `<div class="card rounded-xl p-3">
+      <div class="flex items-center justify-between gap-2">
+        <div class="font-semibold text-slate-200 text-sm">${t.transaction_type || t.type || 'عملية'}</div>
+        <span class="text-xs text-crm-primary">${_agMoney(t.amount, t.currency)}</span>
+      </div>
+      <div class="text-xs text-slate-400 mt-1">${[t.status, t.created_at ? new Date(t.created_at).toLocaleDateString('ar-EG') : ''].filter(Boolean).join(' · ')}</div>
+    </div>`).join('');
+  } catch (e) { _agErr(el, e); }
+}
+
+async function loadAgOwners() {
+  const el = _agBox('ag-owners-list'); _agLoading(el);
+  try {
+    const d = await api('/api/owners'); const rows = d.owners || [];
+    if (!rows.length) return _agEmpty(el, 'مفيش ملّاك.');
+    el.innerHTML = rows.map(o => `<div class="card rounded-xl p-3">
+      <div class="font-semibold text-slate-200 text-sm">${o.name || '—'}</div>
+      <div class="text-xs text-slate-400 mt-1">${[o.phone, o.email].filter(Boolean).join(' · ')}</div>
+    </div>`).join('');
+  } catch (e) { _agErr(el, e); }
+}
+
 function show(name, fromPopState) {
   $$('.view').forEach(v => v.classList.toggle('hidden', v.dataset.view !== name));
   $$('.nav-btn').forEach(b => {
@@ -1085,7 +1199,7 @@ function show(name, fromPopState) {
     const f = $('#map-frame');
     if (!f.src || !f.src.includes('/map')) f.src = '/map';
   }
-  const loader = { home: loadHome, leads: () => loadLeads(), leaderboard: loadLeaderboard, store: loadStore, skills: loadSkills, seasons: loadSeasons, trades: loadTrades, settings: loadSettings }[name];
+  const loader = { home: loadHome, leads: () => loadLeads(), leaderboard: loadLeaderboard, store: loadStore, skills: loadSkills, seasons: loadSeasons, trades: loadTrades, settings: loadSettings, 'ag-listings': loadAgListings, 'ag-offplan': loadAgOffplan, 'ag-chats': loadAgChats, 'ag-transactions': loadAgTransactions, 'ag-owners': loadAgOwners }[name];
   if (loader) loader();
   // Push to browser history so back-button works
   if (!fromPopState) {

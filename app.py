@@ -4910,6 +4910,19 @@ def escalations_run():
         return error_response(f'escalations error: {str(e)}', 500)
 
 
+@app.route('/api/my/handoffs', methods=['GET'])
+@require_auth
+def my_handoffs():
+    """تحويلات/محادثات البوت الخاصة بالموظف الحالي فقط (للأيجنت)."""
+    try:
+        r = supabase.table('lead_handoffs').select(
+            'id, customer_name, customer_phone, status, summary, recommended_action, created_at'
+        ).eq('employee_id', request.user_id).order('created_at', desc=True).limit(100).execute()
+        return success_response({'handoffs': r.data or []})
+    except Exception:
+        return success_response({'handoffs': []})
+
+
 @app.route('/api/handoffs', methods=['GET'])
 @check_role(['admin', 'manager'])
 def list_handoffs():
