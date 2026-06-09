@@ -15,7 +15,7 @@ export class FollowCamera {
     this.distance = 8;
     this.minPitch = 0.05;
     this.maxPitch = 1.2;
-    this.height = 1.6;
+    this.height = 2.0; // مستوى نظر أعلى يناسب الشخصية الأكبر (~2.3م)
     this.minDistance = 1.8;
     this.sens = 0.0045;
     this._look = new THREE.Vector3();
@@ -82,8 +82,4 @@ export class FollowCamera {
     // ease toward target (snappier when colliding, to avoid clipping)
     const lerp = 1 - Math.pow(0.0015, dt);
     this.camera.position.lerp(camTarget, lerp);
-    this.camera.lookAt(this._look);
-  }
-
-  get moveYaw() { return this.yaw; }
-}
+  

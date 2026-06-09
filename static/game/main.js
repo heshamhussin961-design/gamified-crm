@@ -4,18 +4,18 @@
 //  multiplayer sync, audio sound synthesis, and CRM widgets.
 // ═══════════════════════════════════════════════════════════════
 import * as THREE from 'three';
-import { Quality } from './engine/quality.js?v=3.1.0';
-import { onLoadProgress, loadGLB } from './engine/assets.js?v=3.1.0';
-import { tintVehicle } from './engine/agents.js?v=3.1.0';
-import { buildCity } from './world/city.js?v=3.1.0';
-import { buildHome } from './world/home.js?v=3.1.0';
-import { buildOffice } from './world/office.js?v=3.1.0';
-import { Input, WalkController, CarController, loadRiggedPlayer } from './player/controls.js?v=3.1.0';
-import { FollowCamera } from './player/camera.js?v=3.1.0';
-import { TimeCycle } from './engine/time.js?v=3.1.0';
-import { WeatherSystem } from './engine/weather.js?v=3.1.0';
-import { SoundSynth } from './engine/audio.js?v=3.1.0';
-import { MultiplayerManager } from './engine/multiplayer.js?v=3.1.0';
+import { Quality } from './engine/quality.js?v=3.2.0';
+import { onLoadProgress, loadGLB } from './engine/assets.js?v=3.2.0';
+import { tintVehicle } from './engine/agents.js?v=3.2.0';
+import { buildCity } from './world/city.js?v=3.2.0';
+import { buildHome } from './world/home.js?v=3.2.0';
+import { buildOffice } from './world/office.js?v=3.2.0';
+import { Input, WalkController, CarController, loadRiggedPlayer } from './player/controls.js?v=3.2.0';
+import { FollowCamera } from './player/camera.js?v=3.2.0';
+import { TimeCycle } from './engine/time.js?v=3.2.0';
+import { WeatherSystem } from './engine/weather.js?v=3.2.0';
+import { SoundSynth } from './engine/audio.js?v=3.2.0';
+import { MultiplayerManager } from './engine/multiplayer.js?v=3.2.0';
 
 // ── Global State ──
 const State = {
@@ -240,6 +240,11 @@ async function transitionTo(name, opts = {}) {
   State.walkController.setColliders(nextScene.colliders);
   State.followCamera.setColliders(nextScene.colliders);
   if (State.carController) State.carController.setColliders(nextScene.colliders);
+
+  // زوم الكاميرا يتظبط تلقائي حسب المكان (الشقة أقرب، المكتب والمدينة أوسع)
+  if (State.followCamera && nextScene.cameraDistance) {
+    State.followCamera.distance = nextScene.cameraDistance;
+  }
 
   State.currentScene = nextScene;
   State.currentSceneName = name;
@@ -871,12 +876,36 @@ const Minimap = {
 
     // Important landmarks / zones
     const zoneColors = { enter_home: '#ef4444', enter_office: '#3b82f6', enter_shop: '#06b6d4', enter_car: '#fbbf24' };
+    let office = null;
     for (const z of (scene.zones || [])) {
+      if (z.name === 'enter_office') { office = z; continue; }   // نرسمه آخر حاجة وبارز
       const c = zoneColors[z.name] || '#a78bfa';
       ctx.fillStyle = c;
       ctx.beginPath();
-      ctx.arc(toX(z.position.x), toY(z.position.z), 3.2, 0, Math.PI * 2);
+      ctx.arc(toX(z.position.x), toY(z.position.z), 3.6, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // ── اتجاهات للمكتب: خط متقطّع من اللاعب للمكتب + ماركر بارز ──
+    if (office && player) {
+      const ox = toX(office.position.x), oy = toY(office.position.z);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(59,130,246,0.9)';
+      ctx.lineWidth = 2.2; ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.moveTo(toX(player.position.x), toY(player.position.z));
+      ctx.lineTo(ox, oy);
+      ctx.stroke();
+      ctx.restore();
+      // ماركر المكتب: حلقة نابضة + نقطة
+      const pulse = 5.5 + Math.sin(performance.now() * 0.005) * 2.2;
+      ctx.strokeStyle = 'rgba(59,130,246,0.7)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(ox, oy, pulse, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#3b82f6';
+      ctx.beginPath(); ctx.arc(ox, oy, 4.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#dbeafe'; ctx.font = 'bold 11px system-ui';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+      ctx.fillText('🏢 المكتب', ox, oy - 7);
     }
 
     // Player arrow
@@ -986,6 +1015,8 @@ async function boot() {
   setStatus('بناء البيئات والشوارع...');
   const homeData = await buildHome(State.scenes.home.threeScene, State.scenes.home);
   State.scenes.home.playerStart = homeData.playerStart;
+  State.scenes.home.onFrame = homeData.onFrame;
+  State.scenes.home.cameraDistance = homeData.cameraDistance;
 
   const cityData = await buildCity(State.scenes.city.threeScene, { quality: Quality, onStatus: setStatus });
   State.scenes.city.colliders = cityData.colliders;
@@ -1014,6 +1045,9 @@ async function boot() {
   State.scenes.office.playerStart = officeData.playerStart;
   State.scenes.office.npcs = officeData.npcs;
   State.scenes.office.fanMesh = officeData.fanMesh;
+  State.scenes.office.onFrame = officeData.onFrame;
+  State.scenes.office.cameraDistance = officeData.cameraDistance;
+  State.scenes.city.cameraDistance = 9;
   State.scenes.office.sun = new THREE.DirectionalLight(0xfff8e7, 0.85);
   State.scenes.office.threeScene.add(State.scenes.office.sun);
   State.scenes.office.ambient = new THREE.AmbientLight(0xffffff, 0.45);
@@ -1212,6 +1246,9 @@ async function boot() {
         // العربيات تتحرك عادي، بس وقّفنا الزمامير التلقائية لأنها كانت مزعجة.
         scn.agents.update(dt, { stopCars: tlPhase === 0 });
       }
+
+      // ── منطق المشهد الحالي (أبواب تتفتح، حركة NPC في المكتب...) ──
+      if (scn && scn.onFrame) scn.onFrame(dt, player.position);
 
       // Check zone distances
       checkZoneProximity();

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { loadGLB } from '../engine/assets.js?v=3.1.0';
+import { loadGLB } from '../engine/assets.js?v=3.2.0';
 
 export async function buildHome(scene, { colliders = [], zones = [], onStatus = () => {} } = {}) {
   onStatus('تأثيث البيت...');
@@ -129,7 +129,14 @@ export async function buildHome(scene, { colliders = [], zones = [], onStatus = 
   addPlant(-7.2, 5.2);
   addPlant(7.2, 5.2);
 
-  // Doorway exit to work
+  // ═══════════ باب الشقة ═══════════
+  // الفتحة الأصلية 4م واسعة؛ نضيّقها بقطعتين حيطة ونسيب فتحة 2م في النص
+  // (من z=-1 لـ z=1) للباب اللي بيتفتح لوحده لما اللاعب يقرّب.
+  makeWall(0.15, 1, 8, -1.5);   // filler z -2..-1
+  makeWall(0.15, 1, 8, 1.5);    // filler z  1..2
+  const aptDoor = buildDoor(scene, 8, -1, 'z', 2, 1);
+
+  // Doorway exit to work — ماركر المنطقة جوّه الباب بالظبط
   const doorRing = buildZoneMarker(scene, 8, 0, 0, 0xf59e0b, '🚪 الذهاب للعمل');
   zones.push({
     name: 'go_to_work',
@@ -142,43 +149,20 @@ export async function buildHome(scene, { colliders = [], zones = [], onStatus = 
   onStatus('done');
   return {
     playerStart: { x: -4, y: 0, z: -3, ry: Math.PI / 2 },
+    cameraDistance: 6,        // كاميرا أقرب جوّه الشقة الصغيرة
+    // يتفتح الباب أوتوماتيك لما اللاعب يقرّب من الفتحة
+    onFrame: (dt, p) => {
+      const near = (p.x - 8) ** 2 + p.z ** 2 < 16;   // ~4م
+      const goal = near ? aptDoor.openMax : 0;
+      aptDoor.open += (goal - aptDoor.open) * Math.min(1, dt * 6);
+      aptDoor.hinge.rotation.y = aptDoor.open;
+    },
   };
 }
 
-function buildZoneMarker(scene, x, y, z, color, label) {
-  if (window.gameT) label = window.gameT(label);
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.8, 1.0, 32),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
-  );
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.02, z);
-  scene.add(ring);
-
-  const pillar = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.05, 0.4, 3, 12, 1, true),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.25, side: THREE.DoubleSide }),
-  );
-  pillar.position.set(x, y + 1.5, z);
-  scene.add(pillar);
-
-  // canvas sprite label
-  const canvas = document.createElement('canvas');
-  canvas.width = 256; canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = 'rgba(15,18,30,0.85)';
-  if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(0, 0, 256, 64, 12); ctx.fill(); }
-  else ctx.fillRect(0, 0, 256, 64);
-  ctx.fillStyle = '#D4A847';
-  ctx.font = 'bold 22px Cairo, sans-serif';
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(label, 128, 32);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-  sprite.position.set(x, y + 3.2, z);
-  sprite.scale.set(2.2, 0.55, 1);
-  scene.add(sprite);
-
-  return ring;
-}
+// ── باب خشبي على مفصلة (يستخدمه البيت والمكتب) ──
+// cx,cz = موضع المفصلة · along = 'x'|'z' محور امتداد الباب · len = عرض الفتحة
+// swing = اتجاه الفتح (±1). بيرجّع { hinge, open, openMax }.
+export function buildDoor(scene, cx, cz, along, len, swing = 1) {
+  const H = 2.6;
+  const woodMat = new THREE.MeshStanda

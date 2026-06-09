@@ -4,7 +4,7 @@
 // ═══════════════════════════════════════════════════════════════
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { loadGLB } from '../engine/assets.js?v=3.1.0';
+import { loadGLB } from '../engine/assets.js?v=3.2.0';
 
 // ── Input: keyboard + touch ──
 export class Input {
@@ -191,17 +191,15 @@ export async function loadRiggedPlayer(group, gender = 'male') {
   
   console.log('[controls] Rigged player model raw size:', size.x, size.y, size.z);
 
-  let scaleFactor = 0.95; // Default scale for standard 1.8m models
-  if (size.y > 10) {
-    // Model is likely in centimeters (default Mixamo export, e.g. 170cm)
-    scaleFactor = 1.7 / size.y;
-    console.log('[controls] Model is in centimeters. Applying auto-scale factor:', scaleFactor);
-  } else if (size.y > 0.01 && Math.abs(size.y - 1.8) > 0.3) {
-    // Model is in meters but height is non-standard
-    scaleFactor = 1.7 / size.y;
-    console.log('[controls] Model height normalized. Applying auto-scale factor:', scaleFactor);
+  // طول اللاعب المستهدف ~2.3م عشان يبقى متماشي مع مقاس المدينة والعربيات والمكتب
+  const PLAYER_HEIGHT = 2.3;
+  let scaleFactor = PLAYER_HEIGHT / 1.8; // fallback لو معرفناش نقيس
+  if (size.y > 0.01) {
+    // ينفع للموديلات بالسم (Mixamo ~170) وبالمتر — كله بيترجع لنفس الطول
+    scaleFactor = PLAYER_HEIGHT / size.y;
+    console.log('[controls] Normalizing player to', PLAYER_HEIGHT, 'm. scale =', scaleFactor);
   }
-  
+
   riggedScene.scale.setScalar(scaleFactor);
   riggedScene.traverse(o => {
     if (o.isMesh || o.isSkinnedMesh) {
@@ -289,7 +287,7 @@ export class WalkController {
     this.colliders = colliders;
     this.speed = speed;
     this.runMul = runMul;
-    this.radius = 0.45;
+    this.radius = 0.55; // أعرض شوية عشان الشخصية بقت أكبر (~2.3م)
   }
 
   setColliders(arr) {
@@ -409,7 +407,4 @@ export class CarController {
       this.car.position.x = newX;
       this.car.position.z = newZ;
     } else {
-      this.speed *= -0.3; // Bounce off obstacles
-    }
-  }
-}
+   

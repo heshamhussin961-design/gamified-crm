@@ -6,9 +6,9 @@
 // ═══════════════════════════════════════════════════════════════
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RoadGraph, DIR } from '../engine/roadgraph.js?v=3.1.0';
-import { loadGLB, loadMany, sizeOf, measure, buildInstanced } from '../engine/assets.js?v=3.1.0';
-import { buildAgents, tintVehicle, CAR_COLORS, prepVehicle } from '../engine/agents.js?v=3.1.0';
+import { RoadGraph, DIR } from '../engine/roadgraph.js?v=3.2.0';
+import { loadGLB, loadMany, sizeOf, measure, buildInstanced } from '../engine/assets.js?v=3.2.0';
+import { buildAgents, tintVehicle, CAR_COLORS, prepVehicle } from '../engine/agents.js?v=3.2.0';
 
 // Building pools per archetype (Kenney City + Suburban kits).
 const POOLS = {
@@ -956,3 +956,4 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
 }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  

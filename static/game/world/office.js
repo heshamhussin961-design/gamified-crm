@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { loadGLB } from '../engine/assets.js?v=3.1.0';
+import { loadGLB } from '../engine/assets.js?v=3.2.0';
+import { buildDoor } from './home.js?v=3.2.0';
 
 export async function buildOffice(scene, { colliders = [], zones = [], onStatus = () => {}, accessToken = '' } = {}) {
   onStatus('تجهيز المكتب الرئيسي...');
@@ -32,9 +33,24 @@ export async function buildOffice(scene, { colliders = [], zones = [], onStatus 
   makeWall(40, 0.2, 0, -15); // Back
   makeWall(0.2, 30, -20, 0); // Left
   makeWall(0.2, 30, 20, 0);  // Right
-  // South wall split with exit door gap in the middle
-  makeWall(18, 0.2, -11, 15);
-  makeWall(18, 0.2, 11, 15);
+  // South wall split with exit door gap in the middle (نضيّقها لفتحة 2م للباب)
+  makeWall(19, 0.2, -10.5, 15);  // x -20..-1
+  makeWall(19, 0.2, 10.5, 15);   // x  1..20
+  const exitDoor = buildDoor(scene, -1, 15, 'x', 2, -1);  // باب الخروج للمدينة
+
+  // ── سقف المكتب (BackSide عشان الكاميرا الفوقانية تفضل تشوف جوّه) ──
+  const ceilMat = new THREE.MeshStandardMaterial({ color: 0xdfe6ee, roughness: 1, side: THREE.BackSide });
+  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(40, 30), ceilMat);
+  ceiling.rotation.x = -Math.PI / 2; ceiling.position.y = wallH;
+  ceiling.receiveShadow = true; scene.add(ceiling);
+  // وحدات إضاءة فلورسنت غاطسة في السقف
+  const panelMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xdfe9ff, emissiveIntensity: 0.8, roughness: 0.6 });
+  for (let gx = -14; gx <= 14; gx += 7) {
+    for (let gz = -10; gz <= 10; gz += 10) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.06, 1.0), panelMat);
+      p.position.set(gx, wallH - 0.05, gz); scene.add(p);
+    }
+  }
 
   // Fluorescent lights
   scene.add(new THREE.AmbientLight(0xffffff, 0.55));
@@ -97,35 +113,45 @@ export async function buildOffice(scene, { colliders = [], zones = [], onStatus 
     deskPositions.push({ x, z: 9, rot: Math.PI });
   }
 
+  // نقيس سطح المكتب مرة واحدة عشان نركّب الشاشة والكيبورد عليه بالظبط (مش طايرين)
+  const DESK_SCALE = 2.4;
+  let deskTop = 1.15;
+  if (desk) {
+    const d0 = desk.scene.clone(true); d0.scale.setScalar(DESK_SCALE);
+    d0.updateWorldMatrix(true, true);
+    deskTop = new THREE.Box3().setFromObject(d0).max.y || deskTop;
+  }
+
   for (const pos of deskPositions.slice(0, deskCount)) {
+    const facing = pos.rot === 0 ? -1 : 1;     // اتجاه الشاشة بعيد عن الكرسي
     if (desk) {
       const d = desk.scene.clone(true);
-      d.scale.setScalar(2.4);
+      d.scale.setScalar(DESK_SCALE);
       d.position.set(pos.x, 0, pos.z);
       d.rotation.y = pos.rot;
       d.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       scene.add(d);
       colliders.push(new THREE.Box3().setFromObject(d));
     }
-    if (monitor) {
-      const m = monitor.scene.clone(true);
-      m.scale.setScalar(2.4);
-      m.position.set(pos.x, 1.7, pos.z + (pos.rot === 0 ? -0.25 : 0.25));
-      m.rotation.y = pos.rot;
-      scene.add(m);
-    }
     if (keyboard) {
       const k = keyboard.scene.clone(true);
-      k.scale.setScalar(2.4);
-      k.position.set(pos.x, 1.7, pos.z);
+      k.scale.setScalar(DESK_SCALE);
+      k.position.set(pos.x, deskTop, pos.z + facing * 0.35);   // على سطح المكتب
       k.rotation.y = pos.rot;
       scene.add(k);
     }
+    if (monitor) {
+      const m = monitor.scene.clone(true);
+      m.scale.setScalar(DESK_SCALE);
+      m.position.set(pos.x, deskTop, pos.z + facing * 0.9);    // ورا الكيبورد على السطح
+      m.rotation.y = pos.rot;
+      scene.add(m);
+    }
     if (chair) {
       const c = chair.scene.clone(true);
-      c.scale.setScalar(2.4);
-      c.position.set(pos.x, 0, pos.z + (pos.rot === 0 ? 1.1 : -1.1));
-      c.rotation.y = pos.rot;
+      c.scale.setScalar(DESK_SCALE);
+      c.position.set(pos.x, 0, pos.z - facing * 1.1);          // الكرسي ناحية اللاعب
+      c.rotation.y = pos.rot + Math.PI;
       scene.add(c);
       colliders.push(new THREE.Box3().setFromObject(c));
     }
@@ -275,6 +301,7 @@ export async function buildOffice(scene, { colliders = [], zones = [], onStatus 
     labelSprite.position.y = 2.3; labelSprite.scale.set(1.8, 0.45, 1); g.add(labelSprite);
 
     g.position.set(x, 0, z);
+    g.scale.setScalar(1.2); // أطول شوية عشان يبقى متماشي مع اللاعب (~2.3م)
     scene.add(g);
 
     // Interactive zone for conversations
@@ -288,7 +315,8 @@ export async function buildOffice(scene, { colliders = [], zones = [], onStatus 
       action: () => window.__openNpcChatWith(name, role)
     });
 
-    npcs.push({ mesh: g, name, role });
+    // baseY/baseRot عشان حركة الوقوف الطبيعية (تمايل + يبص للاعب لما يقرّب)
+    npcs.push({ mesh: g, name, role, baseY: 0, baseRot: 0, phase: Math.random() * Math.PI * 2 });
   };
 
   // Place corporate bot personalities at desks
@@ -352,10 +380,31 @@ export async function buildOffice(scene, { colliders = [], zones = [], onStatus 
   makeDarts(18, -10);
 
   onStatus('done');
+  let tHero = 0;
   return {
     npcs,
     fanMesh,
-    playerStart: { x: 0, y: 0, z: 13, ry: Math.PI }
+    playerStart: { x: 0, y: 0, z: 13, ry: Math.PI },
+    cameraDistance: 10,
+    onFrame: (dt, p) => {
+      tHero += dt;
+      // باب الخروج يتفتح لما اللاعب يقرّب من منطقة (0,15)
+      const nearDoor = (p.x) ** 2 + (p.z - 15) ** 2 < 16;
+      exitDoor.open += ((nearDoor ? exitDoor.openMax : 0) - exitDoor.open) * Math.min(1, dt * 6);
+      exitDoor.hinge.rotation.y = exitDoor.open;
+      // الـ NPCs: تمايل خفيف + يبصّوا للاعب لما يقرّب منهم
+      for (const n of npcs) {
+        const m = n.mesh;
+        m.position.y = Math.sin(tHero * 1.6 + n.phase) * 0.04;     // تنفّس بسيط
+        const dx = p.x - m.position.x, dz = p.z - m.position.z;
+        const d2 = dx * dx + dz * dz;
+        const goal = d2 < 36 ? Math.atan2(dx, dz) : n.baseRot;     // يلتفت لو قريّب (<6م)
+        let diff = goal - m.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        m.rotation.y += diff * Math.min(1, dt * 4);
+      }
+    },
   };
 }
 
@@ -384,13 +433,4 @@ function buildZoneMarker(scene, x, y, z, color, label) {
   if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(0, 0, 256, 64, 12); ctx.fill(); }
   else ctx.fillRect(0, 0, 256, 64);
   ctx.fillStyle = '#D4A847'; ctx.font = 'bold 22px Cairo, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(label, 128, 32);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-  sprite.position.set(x, y + 3.2, z);
-  sprite.scale.set(2.2, 0.55, 1);
-  scene.add(sprite);
-
-  return ring;
-}
+  ctx.fillText(labe
