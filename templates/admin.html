@@ -286,27 +286,22 @@ tailwind.config = {
   ::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.15); border-radius: 3px; }
   ::-webkit-scrollbar-thumb:hover { background: rgba(148,163,184,0.25); }
 
-/* Lead-detail accordion */
-.ld-acc-head {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  color: var(--color-text);
-  font-size: var(--fs-md);
-  font-weight: var(--fw-semibold);
-  font-family: var(--font-heading);
-  text-align: start;
-  transition: background .15s;
+/* Lead-detail tabs */
+.ld-tabs {
+  display: flex; flex-wrap: wrap; gap: 4px;
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-divider);
+  background: var(--color-surface);
 }
-.ld-acc-head:hover { background: var(--color-surface); }
-.ld-acc-chev { color: var(--color-text-muted); font-size: var(--fs-sm); }
-.ld-acc-body { border-top: 1px solid var(--color-divider); }
+.ld-tab {
+  padding: var(--space-2) var(--space-3);
+  background: transparent; border: none; border-radius: var(--radius-md);
+  cursor: pointer; color: var(--color-text-muted);
+  font-size: var(--fs-sm); font-weight: var(--fw-semibold);
+  font-family: var(--font-heading); white-space: nowrap; transition: all .15s;
+}
+.ld-tab:hover { color: var(--color-text); background: var(--color-bg); }
+.ld-tab.active { color: var(--color-primary, #D4A847); background: var(--color-bg); box-shadow: inset 0 -2px 0 var(--color-primary, #D4A847); }
 </style>
 <style id="pixxi-polish">
   :root { --ease-smooth: cubic-bezier(.22,.61,.36,1); }
@@ -766,111 +761,94 @@ tailwind.config = {
         </div>
       </div>
 
-      <!-- Single consolidated card: accordion of all sections -->
-      <div id="ld-grid" style="max-width: 760px; margin: 0 auto;">
+      <!-- Single consolidated card: tabbed sections -->
+      <div id="ld-grid" style="max-width: 860px; margin: 0 auto;">
+        <div class="card-v2" style="overflow: hidden;">
 
-        <!-- 👤 بيانات العميل -->
-        <div class="card-v2" style="overflow: hidden; margin-bottom: var(--space-3);">
-          <button type="button" class="ld-acc-head" onclick="toggleAcc(this)">
-            <span>👤 بيانات العميل</span><span class="ld-acc-chev">▾</span>
-          </button>
-          <div class="ld-acc-body" style="display: block; padding: var(--space-4);">
-            <div style="text-align: center; margin-bottom: var(--space-4);">
-              <div class="avatar avatar-xl" id="ld-avatar" style="margin: 0 auto var(--space-3); width: 72px; height: 72px; font-size: var(--fs-3xl);">?</div>
-              <h2 id="ld-fullname" style="font-size: var(--fs-xl); font-weight: var(--fw-bold); margin: 0; color: var(--color-text);">—</h2>
-              <span id="ld-status-chip" class="chip status-new" style="margin-top: var(--space-2); display: inline-block;">—</span>
+          <!-- Tab bar -->
+          <div class="ld-tabs">
+            <button type="button" class="ld-tab active" onclick="showLdTab(this,'ld-tab-info')">👤 بيانات العميل</button>
+            <button type="button" class="ld-tab" onclick="showLdTab(this,'ld-tab-score')">🤖 تقييم AI</button>
+            <button type="button" class="ld-tab" onclick="showLdTab(this,'ld-tab-ai')">🧠 رؤية AI</button>
+            <button type="button" class="ld-tab" onclick="showLdTab(this,'ld-tab-note')">📝 ملاحظة</button>
+            <button type="button" class="ld-tab" onclick="showLdTab(this,'ld-tab-timeline')">📜 الجدول الزمني <span id="ld-timeline-count" class="badge badge-muted">0</span></button>
+            <button type="button" class="ld-tab" onclick="showLdTab(this,'ld-tab-status')">🎯 الحالة</button>
+            <button type="button" class="ld-tab" onclick="showLdTab(this,'ld-tab-actions')">⚡ أكشن سريع</button>
+          </div>
+
+          <!-- Tab panels -->
+          <div style="padding: var(--space-5);">
+
+            <!-- 👤 بيانات العميل -->
+            <div id="ld-tab-info" class="ld-panel">
+              <div style="text-align: center; margin-bottom: var(--space-4);">
+                <div class="avatar avatar-xl" id="ld-avatar" style="margin: 0 auto var(--space-3); width: 72px; height: 72px; font-size: var(--fs-3xl);">?</div>
+                <h2 id="ld-fullname" style="font-size: var(--fs-xl); font-weight: var(--fw-bold); margin: 0; color: var(--color-text);">—</h2>
+                <span id="ld-status-chip" class="chip status-new" style="margin-top: var(--space-2); display: inline-block;">—</span>
+              </div>
+              <div class="grid gap-3" style="grid-template-columns: 1fr 1fr;">
+                <div><div class="field-label">📞 موبايل</div><div id="ld-phone" style="font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--color-text);">—</div></div>
+                <div><div class="field-label">📧 إيميل</div><div id="ld-email" style="font-size: var(--fs-sm); color: var(--color-text); word-break: break-all;">—</div></div>
+                <div><div class="field-label">📁 الحملة</div><div id="ld-campaign" style="font-size: var(--fs-sm); color: var(--color-text);">—</div></div>
+                <div><div class="field-label">👤 المسند إليه</div><div id="ld-assigned" style="font-size: var(--fs-sm); color: var(--color-text); font-family: var(--font-mono);">—</div></div>
+                <div><div class="field-label">📅 تاريخ الإضافة</div><div id="ld-created" style="font-size: var(--fs-sm); color: var(--color-text);">—</div></div>
+                <div><div class="field-label">🎯 المصدر</div><div id="ld-source" style="font-size: var(--fs-sm); color: var(--color-text);">—</div></div>
+              </div>
             </div>
-            <div class="grid gap-3" style="grid-template-columns: 1fr 1fr;">
-              <div><div class="field-label">📞 موبايل</div><div id="ld-phone" style="font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--color-text);">—</div></div>
-              <div><div class="field-label">📧 إيميل</div><div id="ld-email" style="font-size: var(--fs-sm); color: var(--color-text); word-break: break-all;">—</div></div>
-              <div><div class="field-label">📁 الحملة</div><div id="ld-campaign" style="font-size: var(--fs-sm); color: var(--color-text);">—</div></div>
-              <div><div class="field-label">👤 المسند إليه</div><div id="ld-assigned" style="font-size: var(--fs-sm); color: var(--color-text); font-family: var(--font-mono);">—</div></div>
-              <div><div class="field-label">📅 تاريخ الإضافة</div><div id="ld-created" style="font-size: var(--fs-sm); color: var(--color-text);">—</div></div>
-              <div><div class="field-label">🎯 المصدر</div><div id="ld-source" style="font-size: var(--fs-sm); color: var(--color-text);">—</div></div>
+
+            <!-- 🤖 تقييم AI -->
+            <div id="ld-tab-score" class="ld-panel" style="display: none; text-align: center;">
+              <div class="kpi-value" id="ld-score" style="font-size: var(--fs-3xl);">—</div>
+              <div id="ld-sentiment" style="font-size: var(--fs-xs); color: var(--color-text-muted);">في انتظار التحليل...</div>
             </div>
-          </div>
-        </div>
 
-        <!-- 🤖 تقييم الليد بالذكاء -->
-        <div class="card-v2" style="overflow: hidden; margin-bottom: var(--space-3);">
-          <button type="button" class="ld-acc-head" onclick="toggleAcc(this)">
-            <span>🤖 تقييم الليد بالذكاء</span><span class="ld-acc-chev">▸</span>
-          </button>
-          <div class="ld-acc-body" style="display: none; padding: var(--space-4); text-align: center;">
-            <div class="kpi-value" id="ld-score" style="font-size: var(--fs-3xl);">—</div>
-            <div id="ld-sentiment" style="font-size: var(--fs-xs); color: var(--color-text-muted);">في انتظار التحليل...</div>
-          </div>
-        </div>
-
-        <!-- 🧠 رؤية AI -->
-        <div class="card-v2" style="overflow: hidden; margin-bottom: var(--space-3);">
-          <button type="button" class="ld-acc-head" onclick="toggleAcc(this)">
-            <span>🧠 رؤية AI</span><span class="ld-acc-chev">▸</span>
-          </button>
-          <div class="ld-acc-body" style="display: none; padding: var(--space-4);">
-            <p id="ld-ai-suggestion" style="font-size: var(--fs-sm); color: var(--color-text-muted); line-height: var(--lh-relaxed); margin: 0;">جاري التحليل...</p>
-          </div>
-        </div>
-
-        <!-- 📝 إضافة ملاحظة -->
-        <div class="card-v2" style="overflow: hidden; margin-bottom: var(--space-3);">
-          <button type="button" class="ld-acc-head" onclick="toggleAcc(this)">
-            <span>📝 إضافة ملاحظة</span><span class="ld-acc-chev">▸</span>
-          </button>
-          <div class="ld-acc-body" style="display: none; padding: var(--space-4);">
-            <textarea id="ld-note-input" class="textarea" placeholder="اكتب ملاحظة عن المكالمة، الاجتماع، أو أي تفاعل..." style="min-height: 80px;"></textarea>
-            <div class="flex items-center justify-between" style="margin-top: var(--space-3);">
-              <span style="font-size: var(--fs-xs); color: var(--color-text-dim);">الملاحظات تظهر في الجدول الزمني لكل الفريق</span>
-              <button onclick="submitLeadNote()" class="btn btn-primary btn-sm"><span>💾</span><span>حفظ</span></button>
+            <!-- 🧠 رؤية AI -->
+            <div id="ld-tab-ai" class="ld-panel" style="display: none;">
+              <p id="ld-ai-suggestion" style="font-size: var(--fs-sm); color: var(--color-text-muted); line-height: var(--lh-relaxed); margin: 0;">جاري التحليل...</p>
             </div>
-          </div>
-        </div>
 
-        <!-- 📜 الجدول الزمني -->
-        <div class="card-v2" style="overflow: hidden; margin-bottom: var(--space-3);">
-          <button type="button" class="ld-acc-head" onclick="toggleAcc(this)">
-            <span>📜 الجدول الزمني <span id="ld-timeline-count" class="badge badge-muted">0</span></span><span class="ld-acc-chev">▸</span>
-          </button>
-          <div class="ld-acc-body" style="display: none; padding: var(--space-4);">
-            <div id="ld-timeline" class="space-y-3"></div>
-          </div>
-        </div>
-
-        <!-- 🎯 تحديث الحالة -->
-        <div class="card-v2" style="overflow: hidden; margin-bottom: var(--space-3);">
-          <button type="button" class="ld-acc-head" onclick="toggleAcc(this)">
-            <span>🎯 تحديث الحالة</span><span class="ld-acc-chev">▸</span>
-          </button>
-          <div class="ld-acc-body" style="display: none; padding: var(--space-4);">
-            <select id="ld-status-select" class="select">
-              <option value="new">جديد</option>
-              <option value="contacted">تم التواصل</option>
-              <option value="interested">مهتم</option>
-              <option value="meeting_set">اجتماع محدد</option>
-              <option value="negotiation">تفاوض</option>
-              <option value="closed_won">فاز 🏆</option>
-              <option value="closed_lost">خسارة</option>
-            </select>
-            <input id="ld-status-reason" class="input" placeholder="السبب (اختياري)" style="margin-top: var(--space-2);" />
-            <button onclick="changeLeadStatus()" class="btn btn-primary w-full" style="margin-top: var(--space-3);"><span>✓</span><span>حفظ التغيير</span></button>
-          </div>
-        </div>
-
-        <!-- ⚡ أكشن سريع -->
-        <div class="card-v2" style="overflow: hidden; margin-bottom: var(--space-3);">
-          <button type="button" class="ld-acc-head" onclick="toggleAcc(this)">
-            <span>⚡ أكشن سريع</span><span class="ld-acc-chev">▸</span>
-          </button>
-          <div class="ld-acc-body" style="display: none; padding: var(--space-4);">
-            <div class="space-y-2">
-              <button onclick="openReassign(ldCurrentId)" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>🔄</span><span>إعادة تعيين</span></button>
-              <button onclick="archiveLeadDetail()" class="btn btn-danger-ghost w-full" style="justify-content: flex-start;"><span>📦</span><span>أرشفة الليد</span></button>
+            <!-- 📝 إضافة ملاحظة -->
+            <div id="ld-tab-note" class="ld-panel" style="display: none;">
+              <textarea id="ld-note-input" class="textarea" placeholder="اكتب ملاحظة عن المكالمة، الاجتماع، أو أي تفاعل..." style="min-height: 80px;"></textarea>
+              <div class="flex items-center justify-between" style="margin-top: var(--space-3);">
+                <span style="font-size: var(--fs-xs); color: var(--color-text-dim);">الملاحظات تظهر في الجدول الزمني لكل الفريق</span>
+                <button onclick="submitLeadNote()" class="btn btn-primary btn-sm"><span>💾</span><span>حفظ</span></button>
+              </div>
             </div>
+
+            <!-- 📜 الجدول الزمني -->
+            <div id="ld-tab-timeline" class="ld-panel" style="display: none;">
+              <div id="ld-timeline" class="space-y-3"></div>
+            </div>
+
+            <!-- 🎯 تحديث الحالة -->
+            <div id="ld-tab-status" class="ld-panel" style="display: none;">
+              <select id="ld-status-select" class="select">
+                <option value="new">جديد</option>
+                <option value="contacted">تم التواصل</option>
+                <option value="interested">مهتم</option>
+                <option value="meeting_set">اجتماع محدد</option>
+                <option value="negotiation">تفاوض</option>
+                <option value="closed_won">فاز 🏆</option>
+                <option value="closed_lost">خسارة</option>
+              </select>
+              <input id="ld-status-reason" class="input" placeholder="السبب (اختياري)" style="margin-top: var(--space-2);" />
+              <button onclick="changeLeadStatus()" class="btn btn-primary w-full" style="margin-top: var(--space-3);"><span>✓</span><span>حفظ التغيير</span></button>
+            </div>
+
+            <!-- ⚡ أكشن سريع -->
+            <div id="ld-tab-actions" class="ld-panel" style="display: none;">
+              <div class="space-y-2">
+                <button onclick="openReassign(ldCurrentId)" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>🔄</span><span>إعادة تعيين</span></button>
+                <button onclick="archiveLeadDetail()" class="btn btn-danger-ghost w-full" style="justify-content: flex-start;"><span>📦</span><span>أرشفة الليد</span></button>
+              </div>
+            </div>
+
           </div>
         </div>
 
-        <!-- 🔒 الليد مقفول -->
-        <div class="card-v2 card-body" id="ld-lock-card" style="display: none; margin-bottom: var(--space-3);">
+        <!-- 🔒 الليد مقفول (يظهر فقط عند القفل) -->
+        <div class="card-v2 card-body" id="ld-lock-card" style="display: none; margin-top: var(--space-3);">
           <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0; color: var(--color-warning);">🔒 الليد مقفول</h3>
           <p id="ld-lock-info" style="font-size: var(--fs-sm); color: var(--color-text-muted); margin: 0;">—</p>
         </div>
@@ -3728,12 +3706,11 @@ function renderLeadsPager(total, hasMore) {
   wrap.innerHTML = html;
 }
 
-function toggleAcc(btn) {
-  const body = btn.nextElementSibling;
-  const chev = btn.querySelector('.ld-acc-chev');
-  const isOpen = body.style.display !== 'none';
-  body.style.display = isOpen ? 'none' : 'block';
-  if (chev) chev.textContent = isOpen ? '▸' : '▾';
+function showLdTab(btn, panelId) {
+  const card = btn.closest('.card-v2');
+  if (!card) return;
+  card.querySelectorAll('.ld-panel').forEach(p => { p.style.display = (p.id === panelId) ? 'block' : 'none'; });
+  card.querySelectorAll('.ld-tab').forEach(t => t.classList.toggle('active', t === btn));
 }
 
 // ============================================================
