@@ -106,6 +106,12 @@ export class Input {
 
 // ── Remap Mixamo skeletal tracks ──
 export function remapClipToSkeleton(clip, skeletonBoneNames) {
+  // خريطة تطبيع: نشيل بادئة mixamorig + أي رقم (mixamorig / mixamorig7 / mixamorig8 ...)
+  // عشان نطابق العظام مهما كان الرقم مختلف بين الموديل والأنيميشن.
+  const norm = (n) => n.replace(/^mixamorig[0-9]*[:_]?/i, '').toLowerCase();
+  const normMap = new Map();
+  skeletonBoneNames.forEach(b => { if (!normMap.has(norm(b))) normMap.set(norm(b), b); });
+
   const newTracks = [];
   for (const track of clip.tracks) {
     const dot = track.name.lastIndexOf('.');
@@ -116,6 +122,9 @@ export function remapClipToSkeleton(clip, skeletonBoneNames) {
     let matched = null;
     if (skeletonBoneNames.has(boneName)) {
       matched = boneName;
+    } else if (normMap.has(norm(boneName))) {
+      // تطابق بالاسم الأساسي (Hips, Spine, LeftArm ...) مهما اختلف رقم mixamorig
+      matched = normMap.get(norm(boneName));
     } else {
       const stripped = boneName.replace(/^mixamorig[0-9]?:?/i, '');
       const candidates = [
