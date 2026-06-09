@@ -1044,16 +1044,8 @@ DECLARE v_old lead_status; v_valid BOOLEAN := false;
 BEGIN
     SELECT status INTO v_old FROM leads WHERE id = p_lead_id FOR UPDATE;
     IF NOT FOUND THEN RETURN jsonb_build_object('error', 'lead_not_found'); END IF;
-    v_valid := CASE
-        WHEN v_old = p_new_status THEN false
-        WHEN p_new_status = 'closed_lost' THEN true
-        WHEN v_old = 'new'          AND p_new_status IN ('contacted','closed_lost') THEN true
-        WHEN v_old = 'contacted'    AND p_new_status IN ('interested','closed_lost') THEN true
-        WHEN v_old = 'interested'   AND p_new_status IN ('meeting_set','negotiation','closed_lost') THEN true
-        WHEN v_old = 'meeting_set'  AND p_new_status IN ('negotiation','closed_won','closed_lost') THEN true
-        WHEN v_old = 'negotiation'  AND p_new_status IN ('closed_won','closed_lost') THEN true
-        ELSE false
-    END;
+    -- تغيير حر: أي حالة لأي حالة مسموح، الشرط الوحيد إنها تكون مختلفة عن الحالية.
+    v_valid := (v_old IS DISTINCT FROM p_new_status);
     IF NOT v_valid THEN
         RETURN jsonb_build_object('error', 'invalid_transition', 'from', v_old, 'to', p_new_status);
     END IF;

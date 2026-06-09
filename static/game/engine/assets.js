@@ -5,6 +5,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const ASSET_ROOT = '/static/game3d/assets';
+// نسخة الأصول (cache-busting). غيّر الرقم ده كل ما تنزّل/تستبدل ملفات GLB
+// عشان المتصفح يجبر يحمّل النسخة الجديدة بدل القديمة المخزّنة في الكاش.
+const ASSET_VER = '3';
 
 const manager = new THREE.LoadingManager();
 const loader = new GLTFLoader(manager);
@@ -17,7 +20,10 @@ manager.onProgress = (url, loaded, total) => { if (_onProgress) _onProgress(load
 export function onLoadProgress(cb) { _onProgress = cb; }
 
 export function assetUrl(rel) {
-  return rel.startsWith('http') || rel.startsWith('/') ? rel : `${ASSET_ROOT}/${rel}`;
+  if (rel.startsWith('http')) return rel;
+  const base = rel.startsWith('/') ? rel : `${ASSET_ROOT}/${rel}`;
+  // أضف رقم النسخة لكسر الكاش (إلا لو الرابط فيه query بالفعل)
+  return base.includes('?') ? base : `${base}?v=${ASSET_VER}`;
 }
 
 export async function loadGLB(rel) {
