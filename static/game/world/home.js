@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { loadGLB } from '../engine/assets.js?v=3.2.0';
+import { loadGLB } from '../engine/assets.js?v=3.2.1';
 
 export async function buildHome(scene, { colliders = [], zones = [], onStatus = () => {} } = {}) {
   onStatus('تأثيث البيت...');

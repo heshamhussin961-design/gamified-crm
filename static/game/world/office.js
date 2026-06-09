@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { loadGLB } from '../engine/assets.js?v=3.2.0';
-import { buildDoor } from './home.js?v=3.2.0';
+import { loadGLB } from '../engine/assets.js?v=3.2.1';
 
 export async function buildOffice(scene, { colliders = [], zones = [], onStatus = () => {}, accessToken = '' } = {}) {
   onStatus('تجهيز المكتب الرئيسي...');
@@ -362,75 +361,4 @@ export async function buildOffice(scene, { colliders = [], zones = [], onStatus 
     // Bullseye red dot
     const bull = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.12, 16), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
     bull.rotation.x = Math.PI / 2;
-    bull.position.set(0, 2.0, 0.02); group.add(bull);
-    group.position.set(x, 0, z);
-    scene.add(group);
-
-    // Interact zone for Darts
-    const ring = buildZoneMarker(scene, x, 0, z + 2.0, 0x10b981, '🎯 العب دارتس');
-    zones.push({
-      name: 'darts',
-      position: new THREE.Vector3(x, 0, z + 2.0),
-      radius: 1.8,
-      label: 'العب دارتس',
-      ring,
-      action: () => window.__playMinigame('darts')
-    });
-  };
-  makeDarts(18, -10);
-
-  onStatus('done');
-  let tHero = 0;
-  return {
-    npcs,
-    fanMesh,
-    playerStart: { x: 0, y: 0, z: 13, ry: Math.PI },
-    cameraDistance: 10,
-    onFrame: (dt, p) => {
-      tHero += dt;
-      // باب الخروج يتفتح لما اللاعب يقرّب من منطقة (0,15)
-      const nearDoor = (p.x) ** 2 + (p.z - 15) ** 2 < 16;
-      exitDoor.open += ((nearDoor ? exitDoor.openMax : 0) - exitDoor.open) * Math.min(1, dt * 6);
-      exitDoor.hinge.rotation.y = exitDoor.open;
-      // الـ NPCs: تمايل خفيف + يبصّوا للاعب لما يقرّب منهم
-      for (const n of npcs) {
-        const m = n.mesh;
-        m.position.y = Math.sin(tHero * 1.6 + n.phase) * 0.04;     // تنفّس بسيط
-        const dx = p.x - m.position.x, dz = p.z - m.position.z;
-        const d2 = dx * dx + dz * dz;
-        const goal = d2 < 36 ? Math.atan2(dx, dz) : n.baseRot;     // يلتفت لو قريّب (<6م)
-        let diff = goal - m.rotation.y;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        m.rotation.y += diff * Math.min(1, dt * 4);
-      }
-    },
-  };
-}
-
-function buildZoneMarker(scene, x, y, z, color, label) {
-  if (window.gameT) label = window.gameT(label);
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.8, 1.0, 32),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
-  );
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.02, z);
-  scene.add(ring);
-
-  const pillar = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.05, 0.4, 3, 12, 1, true),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.25, side: THREE.DoubleSide }),
-  );
-  pillar.position.set(x, y + 1.5, z);
-  scene.add(pillar);
-
-  // Canvas label
-  const canvas = document.createElement('canvas');
-  canvas.width = 256; canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = 'rgba(15,18,30,0.85)';
-  if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(0, 0, 256, 64, 12); ctx.fill(); }
-  else ctx.fillRect(0, 0, 256, 64);
-  ctx.fillStyle = '#D4A847'; ctx.font = 'bold 22px Cairo, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(labe
+    bull.
