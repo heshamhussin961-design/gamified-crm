@@ -2717,6 +2717,28 @@ def admin_delete_bot_conversation(conv_id):
         return error_response(f"Delete Bot Conversation Error: {str(e)}", 500)
 
 
+@app.route('/api/admin/bot/conversations/<conv_id>/reset', methods=['POST'])
+@check_role(['admin', 'manager'])
+@audit_log('bot_conversation_reset')
+def admin_reset_bot_conversation(conv_id):
+    """تصفير محادثة بوت: نمسح الرسائل والحالة عشان نبدأ من نضيف ونختبر صح.
+    العميل يرجع لخالد بحالة active وبيانات فاضية، من غير ما نمسح المحادثة نفسها."""
+    try:
+        with contextlib.suppress(Exception):
+            supabase.table('bot_messages').delete().eq('conversation_id', conv_id).execute()
+        supabase.table('bot_conversations').update({
+            'current_bot': 'khaled',
+            'state': 'active',
+            'customer_data': {},
+            'handed_off_to': None,
+            'handed_off_at': None,
+            'handoff_summary': None,
+        }).eq('id', conv_id).execute()
+        return success_response(None, 'تم تصفير المحادثة — جاهزة لاختبار جديد')
+    except Exception as e:
+        return error_response(f"Reset Bot Conversation Error: {str(e)}", 500)
+
+
 @app.route('/api/admin/bot/conversations/delete-multiple', methods=['POST'])
 @check_role(['admin', 'manager'])
 @audit_log('bot_conversations_bulk_delete')
@@ -8554,6 +8576,16 @@ def wa_gateway_inbound():
     body = data.get('body') or ''
     if not acc_id or not chat_jid:
         return error_response('account_id and chat_jid required', 400)
+
+    # 🛡️ Idempotency: البوابة ممكن تسلّم نفس الرسالة أكتر من مرة (retry/reconnect)
+    # فلو الـ wa_msg_id ده اتعالج قبل كده، نتجاهله عشان مايتبعتش رد مكرر.
+    _wmid = data.get('wa_msg_id')
+    if _wmid:
+        with contextlib.suppress(Exception):
+            _seen = supabase.table('wa_messages').select('id').eq(
+                'wa_msg_id', _wmid).eq('direction', 'inbound').limit(1).execute()
+            if _seen.data:
+                return success_response({'duplicate': True})
 
     chat_id = _wa_upsert_chat(acc_id, chat_jid, data.get('name'), from_phone,
                               bool(data.get('is_group')))

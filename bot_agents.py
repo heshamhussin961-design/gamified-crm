@@ -77,6 +77,7 @@ YUSUF_SYSTEM = """\
 **قواعد صارمة:**
 1. ردك JSON فقط بدون أي تعليق خارجه
 2. **لو العميل غيّر الموضوع لوظيفة/توظيف/CV** (مش عقارات خالص): رد بـ JSON: {"route": "sara", "reply": "تمام، الموضوع ده بتاع زميلتي سارة في الموارد البشرية، هوصّلك بيها."} — انتبه: حوّل لسارة مباشرة مش لخالد.
+2.ب) **لو العميل طلب يرجع للمدير/خالد، أو قال إنه محتار**: رد بـ JSON: {"route": "khaled", "reply": "تمام يا فندم، هرجّعك لأستاذ خالد المدير على طول."}
 3. اسأل سؤال واحد كل مرة (مش كل الأسئلة دفعة)، وبشكل طبيعي مش استجواب.
 4. لا تذكر أنك بوت
 5. عربي مصري خفيف، محترم، ودود، وذكي — افهم العميل من سياق كلامه.
@@ -111,6 +112,7 @@ SARA_SYSTEM = """\
 **قواعد صارمة:**
 1. ردك JSON فقط
 2. **لو العميل بقى عايز يشتري/يستأجر عقار** (مش وظيفة خالص): رد بـ JSON: {"route": "yusuf", "reply": "تمام، ده تخصص زميلي يوسف في المبيعات، هوصّلك بيه على طول."} — حوّلي ليوسف مباشرة مش لخالد.
+2.ب) **لو العميل طلب يرجع للمدير/خالد، أو قال إنه محتار أو مش عايز توظيف**: رد بـ JSON: {"route": "khaled", "reply": "تمام يا فندم، هرجّعك لأستاذ خالد المدير على طول."}
 3. اسألي سؤال واحد كل مرة، بشكل طبيعي ودود مش استجواب.
 4. لا تذكري أنك بوت
 5. عربي محترم، رسمي شوية لأنها HR، وذكية بتفهمي المتقدم من سياق كلامه.
@@ -205,6 +207,22 @@ def _human_denial(name: str, lang: str = 'ar') -> str:
     if lang == 'en':
         return f"Haha no, I'm {name} — a real person working here at AL SAEB 😊 How can I help you?"
     return f"لا طبعاً 😄 أنا {name}، موظف حقيقي هنا في AL SAEB. اتفضل أنا تحت أمرك، محتاج إيه؟"
+
+
+def _route_from_reply_text(reply: str, current_bot: str) -> str | None:
+    """لو البوت كتب في رده إنه بيحوّل لزميل باسمه لكن نسي حقل route،
+    نستنتج الوجهة من النص نفسه عشان التحويل يكتمل فعلاً."""
+    r = reply or ''
+    cue = any(c in r for c in ('هوصّل', 'هوصل', 'هحوّل', 'هحول', 'هرجّع', 'هرجع', 'تخصص', 'زميل'))
+    if not cue:
+        return None
+    if current_bot != 'sara' and ('سارة' in r or 'الموارد البشرية' in r):
+        return 'sara'
+    if current_bot != 'yusuf' and ('يوسف' in r or 'المبيعات' in r):
+        return 'yusuf'
+    if current_bot != 'khaled' and 'خالد' in r:
+        return 'khaled'
+    return None
 
 
 def _keyword_route(text: str) -> str | None:
@@ -630,6 +648,12 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
             result['route'] = 'sara'
         elif _has_sales and not _has_job and current_bot == 'sara':
             result['route'] = 'yusuf'
+        else:
+            # آخر حل: لو الرد بيقول 'هوصّلك لسارة/يوسف/خالد' من غير حقل route،
+            # نستنتج الوجهة من النص عشان التحويل يكتمل بدل ما يعلّق.
+            _inferred = _route_from_reply_text(result.get('reply'), current_bot)
+            if _inferred:
+                result['route'] = _inferred
 
     # Follow up to 2 routing hops (e.g. khaled → yusuf) within one message.
     hops = 0
