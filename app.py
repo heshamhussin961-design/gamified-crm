@@ -202,7 +202,8 @@ CSRF_SAFE_METHODS = {'GET', 'HEAD', 'OPTIONS'}
 CSRF_EXEMPT_PATHS = {'/api/webhooks/whatsapp', '/webhook/facebook', '/webhook/lead/',
                      '/api/billing/webhooks/stripe', '/api/health', '/api/wa/gateway/',
                      '/api/keepalive', '/api/admin/cleanup',
-                     '/api/bot/followups/run', '/api/bot/outreach/run'}
+                     '/api/bot/followups/run', '/api/bot/outreach/run',
+                     '/api/escalations/run'}
 
 @app.before_request
 def csrf_check():
@@ -4808,6 +4809,46 @@ def bot_get_analytics():
         return error_response(f'analytics error: {str(e)}', 500)
 
 
+@app.route('/api/escalations/run', methods=['POST'])
+def escalations_run():
+    """يبعت/يفكّر الموظفين بالعملاء المحوّلين (كل 30 دقيقة، ودفعة الصبح بعد الهدوء).
+    محمي بـ CRON_SECRET. send عبر الـ QR gateway."""
+    secret = os.getenv('CRON_SECRET', '')
+    if secret and request.headers.get('X-Cron-Secret', '') != secret:
+        return error_response('forbidden', 403)
+    try:
+        import escalation
+        return success_response(escalation.run_escalations(supabase, wa_gateway.send_message))
+    except Exception as e:
+        return error_response(f'escalations error: {str(e)}', 500)
+
+
+@app.route('/api/handoffs', methods=['GET'])
+@check_role(['admin', 'manager'])
+def list_handoffs():
+    """سجل تحويل العملاء للموظفين + حالتها (للمدير)."""
+    try:
+        q = supabase.table('lead_handoffs').select('*').order('created_at', desc=True).limit(200)
+        status = request.args.get('status')
+        if status:
+            q = q.eq('status', status)
+        rows = q.execute()
+        return success_response({'handoffs': rows.data or []})
+    except Exception:
+        return success_response({'handoffs': []})
+
+
+@app.route('/api/handoffs/stats', methods=['GET'])
+@check_role(['admin', 'manager'])
+def handoffs_stats():
+    """لكل موظف: مين معاه، كام عميل، كام اتصال/رسالة/متابعة (للمدير)."""
+    try:
+        import escalation
+        return success_response({'employees': escalation.employee_stats(supabase)})
+    except Exception as e:
+        return error_response(f'stats error: {str(e)}', 500)
+
+
 @app.route('/api/bot/outreach/harvest', methods=['POST'])
 @check_role(['admin'])
 def bot_outreach_harvest():
@@ -8523,6 +8564,18 @@ def wa_gateway_inbound():
             'media_url': data.get('media_url'), 'wa_msg_id': data.get('wa_msg_id'),
         }).execute()
 
+    # ── استلام الموظف: "خلاص بقى معايا" → نوقف التذكير ونبعتله العميل اللي بعده ──
+    if not data.get('is_group') and from_phone:
+        with contextlib.suppress(Exception):
+            import escalation
+            ack = escalation.acknowledge(supabase, from_phone, body)
+            if ack.get('acked', 0) > 0:
+                wa_gateway.send_message(acc_id, chat_jid,
+                                        'تمام يا فندم، وقفنا التذكير ✅ شكراً على المتابعة.')
+                # ابعت العميل اللي بعده فوراً لو فيه
+                escalation.send_next_pending(supabase, ack.get('employee_id'), wa_gateway.send_message)
+                return success_response({'chat_id': chat_id, 'employee_ack': True})
+
     # route to the bots (skip groups)
     replied = False
     if not data.get('is_group') and from_phone:
@@ -8546,10 +8599,44 @@ def wa_gateway_inbound():
                         'account_id': acc_id, 'chat_id': chat_id, 'direction': 'outbound',
                         'body': reply, 'type': 'text',
                     }).execute()
+            # ── لو حصل تحويل لموظف، نسجّله ونبعت للموظف على الواتساب ──
+            notify = bot_result.get('notify') or {}
+            if notify.get('type') in ('sales_handoff', 'hr_handoff'):
+                _create_escalation_from_bot(acc_id, from_phone, chat_jid, bot_result)
         except Exception as e:
             logger.error('wa inbound bot routing failed: %s', e)
 
     return success_response({'chat_id': chat_id, 'replied': replied})
+
+
+def _create_escalation_from_bot(account_id, customer_phone, chat_jid, bot_result):
+    """ينشئ تحويل ويبعت أول إشعار للموظف على الواتساب (مع نصيحة الذكاء)."""
+    try:
+        import escalation
+        notify = bot_result.get('notify') or {}
+        employee_id = notify.get('employee_id') or bot_result.get('handoff_to')
+        summary = notify.get('body') or ''
+        customer_name, lead_id, score, ai_action = None, None, 50, 'follow_up'
+        with contextlib.suppress(Exception):
+            lead = supabase.table('leads').select('id, name, status').eq(
+                'phone_clean', customer_phone).eq('is_active', True).limit(1).execute()
+            if lead.data:
+                lead_id = lead.data[0]['id']
+                customer_name = lead.data[0].get('name')
+                res = ai_client.analyze_lead(
+                    {'phone': customer_phone, 'name': customer_name,
+                     'status': lead.data[0].get('status', 'interested')}, [])
+                score = res.get('lead_score', 50)
+                ai_action = res.get('recommended_action')
+        rec = escalation.recommend_action(score, ai_action)
+        h = escalation.create_handoff(
+            supabase, lead_id=lead_id, employee_id=employee_id,
+            customer_phone=customer_phone, customer_name=customer_name, summary=summary,
+            recommended_action=rec, ai_score=score, account_id=account_id, chat_jid=chat_jid)
+        if h:
+            escalation.send_first_notification(supabase, h, wa_gateway.send_message)
+    except Exception as e:
+        logger.error('escalation creation failed: %s', e)
 
 
 @app.route('/api/wa/gateway/history', methods=['POST'])

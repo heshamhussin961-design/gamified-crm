@@ -142,6 +142,31 @@ CREATE INDEX IF NOT EXISTS idx_outreach_tpl   ON bot_outreach(template);
 CREATE INDEX IF NOT EXISTS idx_outreach_phone ON bot_outreach(phone);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_outreach_phone_tpl ON bot_outreach(phone, template);
 
+-- رقم واتساب الموظف (عشان البوت يبعتله إشعارات العملاء المحوّلين)
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS whatsapp TEXT;
+
+-- سجل تحويل العملاء للموظفين + التذكير لحد ما الموظف يستلم (visibility للمدير)
+CREATE TABLE IF NOT EXISTS lead_handoffs (
+    id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    lead_id            UUID REFERENCES leads(id) ON DELETE SET NULL,
+    employee_id        UUID REFERENCES employees(id) ON DELETE SET NULL,
+    customer_phone     TEXT NOT NULL,
+    customer_name      TEXT,
+    summary            TEXT,                       -- مواصفات العميل المجمّعة
+    recommended_action TEXT,                       -- call | whatsapp
+    ai_score           INT,
+    account_id         UUID,                       -- حساب الـ QR اللي يتبعت منه
+    chat_jid           TEXT,                       -- محادثة العميل الأصلية
+    status             TEXT DEFAULT 'pending' CHECK (status IN ('pending','acknowledged','expired','cancelled')),
+    reminders_sent     INT DEFAULT 0,
+    last_reminder_at   TIMESTAMPTZ,
+    acknowledged_at    TIMESTAMPTZ,
+    created_at         TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_handoff_status   ON lead_handoffs(status);
+CREATE INDEX IF NOT EXISTS idx_handoff_employee ON lead_handoffs(employee_id);
+CREATE INDEX IF NOT EXISTS idx_handoff_created  ON lead_handoffs(created_at DESC);
+
 CREATE TABLE IF NOT EXISTS job_applications (
     id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     whatsapp_number   TEXT,

@@ -1,0 +1,108 @@
+"""Tests for the employee handoff escalation engine."""
+
+from datetime import datetime, timezone
+
+import escalation
+
+
+def _dt(hour):
+    return datetime(2026, 6, 9, hour, 0, tzinfo=timezone.utc)
+
+
+def test_is_quiet_hours():
+    assert escalation.is_quiet_hours(_dt(23))   # 11pm -> quiet
+    assert escalation.is_quiet_hours(_dt(2))    # 2am -> quiet
+    assert not escalation.is_quiet_hours(_dt(10))  # 10am -> active
+    assert not escalation.is_quiet_hours(_dt(8))   # 8am boundary -> active
+
+
+def test_recommend_action():
+    assert escalation.recommend_action(80, None) == 'call'
+    assert escalation.recommend_action(30, None) == 'whatsapp'
+    assert escalation.recommend_action(10, 'call') == 'call'
+    assert escalation.recommend_action(90, 'drop') == 'whatsapp'
+
+
+def test_build_message_has_advice_and_name():
+    msg = escalation.build_employee_message({
+        'customer_name': 'أحمد', 'customer_phone': '201000',
+        'summary': 'شقة JBR 2 مليون', 'ai_score': 80, 'recommended_action': 'call',
+        'reminders_sent': 0,
+    })
+    assert 'أحمد' in msg and 'اتصل' in msg and 'JBR' in msg
+    # reminder variant
+    msg2 = escalation.build_employee_message({'reminders_sent': 2, 'ai_score': 30,
+                                              'recommended_action': 'whatsapp'})
+    assert 'تذكير' in msg2 and 'واتساب' in msg2
+
+
+def test_create_handoff(fake_supabase):
+    escalation.create_handoff(
+        fake_supabase, lead_id='L1', employee_id='E1', customer_phone='201000',
+        customer_name='أحمد', summary='شقة', recommended_action='call',
+        ai_score=80, account_id='ACC1', chat_jid='201000@s.whatsapp.net')
+    inserts = [c for c in fake_supabase.calls() if c.get('op') == 'insert']
+    assert inserts and inserts[0]['data']['employee_id'] == 'E1'
+
+
+def test_acknowledge_matches_employee_and_closes(fake_supabase):
+    fake_supabase.set_table_default('employees', [{'id': 'E1'}])
+    fake_supabase.set_table_default('lead_handoffs', [{'id': 'H1'}])
+    res = escalation.acknowledge(fake_supabase, '201111', 'خلاص بقى معايا')
+    assert res['acked'] == 1 and res['employee_id'] == 'E1'
+    updates = [c for c in fake_supabase.calls() if c.get('op') == 'update']
+    assert any((c.get('data') or {}).get('status') == 'acknowledged' for c in updates)
+
+
+def test_acknowledge_ignores_non_employee(fake_supabase):
+    fake_supabase.set_table_default('employees', [])  # not an employee number
+    res = escalation.acknowledge(fake_supabase, '209999', 'خلاص بقى معايا')
+    assert res['acked'] == 0
+
+
+def test_acknowledge_ignores_non_ack_text(fake_supabase):
+    fake_supabase.set_table_default('employees', [{'id': 'E1'}])
+    res = escalation.acknowledge(fake_supabase, '201111', 'ممكن تفاصيل اكتر')
+    assert res['acked'] == 0
+
+
+def test_send_next_pending(fake_supabase):
+    fake_supabase.set_table_default('lead_handoffs', [
+        {'id': 'H2', 'employee_id': 'E1', 'account_id': 'ACC1',
+         'customer_name': 'سارة', 'customer_phone': '202', 'reminders_sent': 0}])
+    fake_supabase.set_table_default('employees', [{'whatsapp': '201111'}])
+    sent = []
+    ok = escalation.send_next_pending(fake_supabase, 'E1',
+                                      lambda acc, to, txt: sent.append((acc, to)),
+                                      now=_dt(10))
+    assert ok and sent and sent[0][1] == '201111'
+
+
+def test_run_escalations_quiet_hours_skips(fake_supabase):
+    res = escalation.run_escalations(fake_supabase, lambda *a: None, now=_dt(23))
+    assert res.get('skipped') == 'quiet_hours'
+
+
+def test_run_escalations_sends_due(fake_supabase):
+    fake_supabase.set_table_default('lead_handoffs', [
+        {'id': 'H1', 'employee_id': 'E1', 'account_id': 'ACC1', 'customer_name': 'x',
+         'customer_phone': '202', 'reminders_sent': 0, 'last_reminder_at': None}])
+    fake_supabase.set_table_default('employees', [{'whatsapp': '201111'}])
+    sent = []
+    res = escalation.run_escalations(fake_supabase, lambda acc, to, txt: sent.append(to), now=_dt(10))
+    assert res['sent'] == 1 and sent == ['201111']
+
+
+def test_employee_stats(fake_supabase):
+    fake_supabase.set_table_default('employees', [
+        {'id': 'E1', 'full_name': 'محمد', 'whatsapp': '201', 'total_calls': 5, 'total_messages': 12}])
+    fake_supabase.set_table_default('lead_handoffs', [
+        {'employee_id': 'E1', 'status': 'pending', 'customer_name': 'a', 'customer_phone': '1'},
+        {'employee_id': 'E1', 'status': 'acknowledged', 'customer_name': 'b', 'customer_phone': '2'}])
+    fake_supabase.set_table_default('actions_log', [
+        {'employee_id': 'E1', 'action': 'follow_up'},
+        {'employee_id': 'E1', 'action': 'call_made'}])
+    stats = escalation.employee_stats(fake_supabase)
+    assert stats and stats[0]['customers_total'] == 2
+    assert stats[0]['customers_waiting'] == 1
+    assert stats[0]['calls'] == 5 and stats[0]['whatsapp_messages'] == 12
