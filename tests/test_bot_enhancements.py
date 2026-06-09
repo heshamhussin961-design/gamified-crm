@@ -91,10 +91,35 @@ def test_handoff_completes_when_model_omits_route(fake_supabase, monkeypatch):
 
     monkeypatch.setattr(bot_agents, 'generate_text', fake_gen)
     res = bot_agents.handle_incoming_message(fake_supabase, '201000', 'محتاج كلمك في حاجة')
-    # الرد النهائي لازم يكون سؤال سارة الفعلي مش جملة "هوصّلك بيها"
-    assert 'خبرتك' in res['reply']
+    # الرد النهائي لازم يكون سؤال سارة الحتمي (عن الخبرة) مش جملة "هوصّلك بيها"
+    assert 'خبرة' in res['reply']
     updates = [c for c in fake_supabase.calls() if c.get('op') == 'update']
     assert any((c.get('data') or {}).get('current_bot') == 'sara' for c in updates)
+
+
+def test_parse_years():
+    assert bot_agents._parse_years('سنتين') == 2
+    assert bot_agents._parse_years('٣ سنين') == 3
+    assert bot_agents._parse_years('5 سنوات') == 5
+    assert bot_agents._parse_years('سنة') == 1
+    assert bot_agents._parse_years('') == 0
+
+
+def test_sara_does_not_repeat_questions(fake_supabase, monkeypatch):
+    """سارة لازم تجمع الخانات بالترتيب من غير ما تكرر نفس السؤال."""
+    # سارة شغّالة بالفعل، لسه مجمعتش حاجة
+    fake_supabase.set_table_default('bot_conversations', _conv('sara', 'active', {'_await': 'experience_years'}))
+    fake_supabase.set_table_default('bot_messages', [])
+    fake_supabase.set_table_default('employees', [{'id': 'omar-1'}])
+    # الموديل بيرجّع نفس السؤال (الحالة الفاشلة) — بس المنطق الحتمي بيتجاوزه
+    monkeypatch.setattr(bot_agents, 'generate_text',
+                        lambda *a, **k: '{"qualified": null, "reply": "كام سنة خبرة؟"}')
+    # العميل بيرد على سؤال الخبرة -> لازم سارة تخزّنها وتسأل عن الراتب (مش الخبرة تاني)
+    res = bot_agents.handle_incoming_message(fake_supabase, '201000', 'سنتين')
+    assert 'راتب' in res['reply']
+    updates = [c for c in fake_supabase.calls() if c.get('op') == 'update']
+    saved = [c for c in updates if (c.get('data') or {}).get('customer_data')]
+    assert saved and saved[-1]['data']['customer_data'].get('experience_years') == 'سنتين'
 
 
 # ── property recommendations ────────────────────────────────────
@@ -249,12 +274,13 @@ def test_yusuf_handoff_returns_to_khaled(fake_supabase, monkeypatch):
 
 
 def test_sara_qualified_returns_to_khaled(fake_supabase, monkeypatch):
-    fake_supabase.set_table_default('bot_conversations', _conv('sara', 'active', {'experience_years': '5'}))
+    # كل خانات سارة متجمعة ما عدا التوافر -> رد العميل يكمّلها، وخبرة 5 سنين تأهّله -> رجوع لخالد
+    fake_supabase.set_table_default('bot_conversations', _conv('sara', 'active',
+        {'experience_years': '5', 'expected_salary': '8000', '_await': 'availability'}))
     fake_supabase.set_table_default('bot_messages', [])
     fake_supabase.set_table_default('employees', [{'id': 'omar-1'}])
-    monkeypatch.setattr(bot_agents, 'generate_text',
-                        lambda *a, **k: '{"qualified": true, "score": 90, "summary": "قوي", "reply": "ملفك ممتاز"}')
-    bot_agents.handle_incoming_message(fake_supabase, '201000', 'خبرتي 5 سنين')
+    monkeypatch.setattr(bot_agents, 'generate_text', lambda *a, **k: '{}')
+    bot_agents.handle_incoming_message(fake_supabase, '201000', 'أقدر أبدأ حالاً')
     updates = [c for c in fake_supabase.calls() if c.get('op') == 'update']
     assert any((c.get('data') or {}).get('current_bot') == 'khaled' and
                (c.get('data') or {}).get('state') == 'active' for c in updates)

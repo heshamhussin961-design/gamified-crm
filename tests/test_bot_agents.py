@@ -91,12 +91,14 @@ def test_handle_yusuf_handoff_creates_lead(fake_supabase, monkeypatch):
 
 
 def test_handle_sara_qualified(fake_supabase, monkeypatch):
-    fake_supabase.set_table_default('bot_conversations', _conv('sara'))
+    # كل الخانات اتجمعت ما عدا التوافر -> رد العميل يكمّلها، وخبرة 3 سنين تأهّله -> hr_handoff
+    _c = _conv('sara', 'active')
+    _c[0]['customer_data'] = {'experience_years': '3', 'expected_salary': '9000', '_await': 'availability'}
+    fake_supabase.set_table_default('bot_conversations', _c)
     fake_supabase.set_table_default('bot_messages', [])
     fake_supabase.set_table_default('employees', [{'id': 'omar-1'}])
-    monkeypatch.setattr(bot_agents, 'generate_text',
-                        lambda *a, **k: '{"qualified":true,"score":88,"summary":"متقدم قوي","reply":"ممتاز"}')
-    res = bot_agents.handle_incoming_message(fake_supabase, '201000', 'خبرتي 3 سنين')
+    monkeypatch.setattr(bot_agents, 'generate_text', lambda *a, **k: '{}')
+    res = bot_agents.handle_incoming_message(fake_supabase, '201000', 'أقدر أبدأ حالاً')
     assert res['notify'] and res['notify']['type'] == 'hr_handoff'
 
 

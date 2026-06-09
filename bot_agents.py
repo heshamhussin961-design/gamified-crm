@@ -502,6 +502,36 @@ def _read_cv_from_media(media: dict) -> str:
         return ''
 
 
+# ─── جمع بيانات التوظيف (سارة) بشكل حتمي مش معتمد على ذاكرة الموديل ───
+_SARA_SLOTS = [
+    ('experience_years', 'كام سنة خبرة عندك في مجال العقارات أو المبيعات؟'),
+    ('expected_salary', 'تمام. والراتب المتوقع كام بالدرهم؟'),
+    ('availability', 'حلو. وتقدري تبدأي معانا إمتى؟'),
+]
+_AR_DIGITS = str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789')
+
+
+def _sara_next(customer_data: dict):
+    """يرجّع أول خانة ناقصة + سؤالها، أو (None, None) لو كله اتجمع."""
+    for field, q in _SARA_SLOTS:
+        if not customer_data.get(field):
+            return field, q
+    return None, None
+
+
+def _parse_years(text: str) -> int:
+    """يستخرج عدد سنوات الخبرة من نص حر (سنتين=2، سنة=1، أرقام عربي/إنجليزي)."""
+    t = (text or '').translate(_AR_DIGITS)
+    m = re.search(r'\d+', t)
+    if m:
+        return int(m.group())
+    if 'سنتين' in t or 'سنتان' in t or 'عامين' in t:
+        return 2
+    if 'سنة' in t or 'سنه' in t or 'عام' in t or 'سنين' in t:
+        return 1
+    return 0
+
+
 def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, media: dict = None,
                             ad_referral: dict = None) -> dict:
     """
@@ -713,13 +743,24 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
                 'filename': 'AlSaeb-Brochure.pdf', 'caption': 'برشور أحدث عقاراتنا 🏡',
             }
 
-    # ─── Sara evaluates job applicant ───
+    # ─── Sara: جمع بيانات التوظيف بشكل حتمي (يمنع تكرار نفس السؤال) ───
     elif current_bot == 'sara':
-        collected = result.get('collected') or {}
-        if isinstance(collected, dict) and collected:
-            customer_data.update(collected)
+        _just_routed = hops > 0
+        # خزّن إجابة العميل في الخانة اللي سارة سألت عنها آخر مرة
+        if (not _just_routed) and customer_data.get('_await') and (message_text or '').strip():
+            customer_data[customer_data['_await']] = message_text.strip()
+            customer_data.pop('_await', None)
+        _nxt_field, _nxt_q = _sara_next(customer_data)
+        if _nxt_field:
+            # لسه فيه خانة ناقصة -> اسألي عنها (سؤال واحد، من غير تكرار)
+            customer_data['_await'] = _nxt_field
             update_fields['customer_data'] = customer_data
-        qualified = result.get('qualified')
+            reply_text = ('أهلاً بيكي وشكراً لاهتمامك بالعمل معانا 🌟 ' if _just_routed else '') + _nxt_q
+            qualified = None
+        else:
+            # كل الخانات اتجمعت -> قيّمي بناءً على سنوات الخبرة
+            customer_data.pop('_await', None)
+            qualified = _parse_years(customer_data.get('experience_years', '')) >= 2
         if qualified is True:
             summary = result.get('summary', '') or _build_summary(customer_data)
             score = result.get('score', 75)
@@ -735,6 +776,7 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
             update_fields['handoff_summary'] = summary
             # Save job application
             _create_job_application(supabase, whatsapp_number, customer_data, True, score, summary, omar_id)
+            reply_text = 'تمام، ملفك وصلني كامل ✅ هحوّله لأستاذ عمر صاحب الشركة وهيتواصل معاكي قريب 💼'
             notify = {
                 'type': 'hr_handoff',
                 'employee_id': omar_id,
@@ -748,6 +790,8 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
             update_fields['current_bot'] = 'khaled'
             update_fields['customer_data'] = {}
             _create_job_application(supabase, whatsapp_number, customer_data, False, 30, summary, None)
+            reply_text = ('شكراً جزيلاً لاهتمامك ووقتك 🙏 هنحتفظ ببياناتك ولو ظهرت فرصة مناسبة '
+                          'هنتواصل معاكي على طول ❤️')
 
     # 6. Save bot reply + update conversation
     if reply_text:

@@ -56,14 +56,14 @@ def test_sara_routes_to_khaled_on_out_of_scope(fake_supabase, monkeypatch):
 
 
 def test_sara_rejection_auto_resets_to_khaled(fake_supabase, monkeypatch):
-    fake_supabase.set_table_default('bot_conversations', _conv('sara', 'active', {'experience_years': '0'}))
+    # خبرة أقل من سنتين -> بعد اكتمال الخانات، سارة ترفض بلطف وترجّع لخالد (حتمي)
+    fake_supabase.set_table_default('bot_conversations', _conv('sara', 'active',
+        {'experience_years': '0', 'expected_salary': '5000', '_await': 'availability'}))
     fake_supabase.set_table_default('bot_messages', [])
 
-    # Mock Sara evaluating candidate as unqualified
-    monkeypatch.setattr(bot_agents, 'generate_text',
-                        lambda *a, **k: '{"qualified":false,"score":20,"summary":"غير مناسب","reply":"شكراً لاهتمامك"}')
+    monkeypatch.setattr(bot_agents, 'generate_text', lambda *a, **k: '{}')
 
-    res = bot_agents.handle_incoming_message(fake_supabase, '201000', 'ليس لدي خبرة')
+    res = bot_agents.handle_incoming_message(fake_supabase, '201000', 'متاح حالاً')
 
     assert 'شكراً' in res['reply']
     updates = [c for c in fake_supabase.calls() if c.get('op') == 'update']
