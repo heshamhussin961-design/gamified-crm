@@ -4,18 +4,18 @@
 //  multiplayer sync, audio sound synthesis, and CRM widgets.
 // ═══════════════════════════════════════════════════════════════
 import * as THREE from 'three';
-import { Quality } from './engine/quality.js?v=3.0.0';
-import { onLoadProgress, loadGLB } from './engine/assets.js?v=3.0.0';
-import { tintVehicle } from './engine/agents.js?v=3.0.0';
-import { buildCity } from './world/city.js?v=3.0.0';
-import { buildHome } from './world/home.js?v=3.0.0';
-import { buildOffice } from './world/office.js?v=3.0.0';
-import { Input, WalkController, CarController, loadRiggedPlayer } from './player/controls.js?v=3.0.0';
-import { FollowCamera } from './player/camera.js?v=3.0.0';
-import { TimeCycle } from './engine/time.js?v=3.0.0';
-import { WeatherSystem } from './engine/weather.js?v=3.0.0';
-import { SoundSynth } from './engine/audio.js?v=3.0.0';
-import { MultiplayerManager } from './engine/multiplayer.js?v=3.0.0';
+import { Quality } from './engine/quality.js?v=3.1.0';
+import { onLoadProgress, loadGLB } from './engine/assets.js?v=3.1.0';
+import { tintVehicle } from './engine/agents.js?v=3.1.0';
+import { buildCity } from './world/city.js?v=3.1.0';
+import { buildHome } from './world/home.js?v=3.1.0';
+import { buildOffice } from './world/office.js?v=3.1.0';
+import { Input, WalkController, CarController, loadRiggedPlayer } from './player/controls.js?v=3.1.0';
+import { FollowCamera } from './player/camera.js?v=3.1.0';
+import { TimeCycle } from './engine/time.js?v=3.1.0';
+import { WeatherSystem } from './engine/weather.js?v=3.1.0';
+import { SoundSynth } from './engine/audio.js?v=3.1.0';
+import { MultiplayerManager } from './engine/multiplayer.js?v=3.1.0';
 
 // ── Global State ──
 const State = {

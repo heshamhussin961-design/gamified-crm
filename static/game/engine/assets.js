@@ -7,7 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const ASSET_ROOT = '/static/game3d/assets';
 // نسخة الأصول (cache-busting). غيّر الرقم ده كل ما تنزّل/تستبدل ملفات GLB
 // عشان المتصفح يجبر يحمّل النسخة الجديدة بدل القديمة المخزّنة في الكاش.
-const ASSET_VER = '6';
+const ASSET_VER = '7';
 
 const manager = new THREE.LoadingManager();
 const loader = new GLTFLoader(manager);

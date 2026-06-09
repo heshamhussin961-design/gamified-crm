@@ -6,9 +6,9 @@
 // ═══════════════════════════════════════════════════════════════
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RoadGraph, DIR } from '../engine/roadgraph.js?v=3.0.0';
-import { loadGLB, loadMany, sizeOf, measure, buildInstanced } from '../engine/assets.js?v=3.0.0';
-import { buildAgents, tintVehicle, CAR_COLORS } from '../engine/agents.js?v=3.0.0';
+import { RoadGraph, DIR } from '../engine/roadgraph.js?v=3.1.0';
+import { loadGLB, loadMany, sizeOf, measure, buildInstanced } from '../engine/assets.js?v=3.1.0';
+import { buildAgents, tintVehicle, CAR_COLORS } from '../engine/agents.js?v=3.1.0';
 
 // Building pools per archetype (Kenney City + Suburban kits).
 const POOLS = {
@@ -640,7 +640,7 @@ function buildKiosks(scene, graph, cell, districtAt, colliders, max = 14) {
 
 // ── Parked cars: static vehicles tucked against the kerb on straight ──
 // roads. Pure set-dressing (with colliders) — makes the city feel lived-in.
-const PARK_CAR_PATHS = ['vehicles/car1.glb', 'vehicles/car2.glb', 'vehicles/car3.glb'];
+const PARK_CAR_PATHS = ['vehicles/car1.glb', 'vehicles/car2.glb', 'vehicles/car3.glb', 'vehicles/car4.glb', 'vehicles/car5.glb'];
 async function buildParkedCars(scene, graph, cell, colliders, quality) {
   const max = Math.round(18 * (quality.propDensity || 0.5)) + 6;
   const gltfs = await loadMany(PARK_CAR_PATHS);

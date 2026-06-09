@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadMany, loadGLB, sizeOf } from './assets.js?v=3.0.0';
-import { remapClipToSkeleton } from '../player/controls.js?v=3.0.0';
+import { loadMany, loadGLB, sizeOf } from './assets.js?v=3.1.0';
+import { remapClipToSkeleton } from '../player/controls.js?v=3.1.0';
 
 // Rigged human models used for the "real-looking" ambient pedestrians.
 const PED_MODELS = ['characters/player-M.glb', 'characters/player-F.glb'];
@@ -16,11 +16,11 @@ const PED_MODELS = ['characters/player-M.glb', 'characters/player-F.glb'];
 // (compact cars vs. larger trucks) are auto-scaled to a believable size
 // instead of all sharing one hard-coded scale.
 const VEHICLES = [
-  { path: 'vehicles/car1.glb',     len: 4.2 },
-  { path: 'vehicles/car2.glb',     len: 4.2 },
-  { path: 'vehicles/car3.glb',     len: 4.2 },
-  { path: 'retro/truck-grey.glb',  len: 5.6 },
-  { path: 'retro/truck-green.glb', len: 5.6 },
+  { path: 'vehicles/car1.glb', len: 4.2 },
+  { path: 'vehicles/car2.glb', len: 4.2 },
+  { path: 'vehicles/car3.glb', len: 4.2 },
+  { path: 'vehicles/car4.glb', len: 4.4 },
+  { path: 'vehicles/car5.glb', len: 4.8 },
 ];
 const CAR_PATHS = VEHICLES.map(v => v.path);
 // Brighter, more varied clothing tones so pedestrians read as people, not dark shadows.
