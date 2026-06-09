@@ -6212,7 +6212,7 @@ async function createWaAccount() {
   } catch (e) { toast(e.message, 'error'); }
 }
 
-function pollAccountQr(id) {
+async function pollAccountQr(id) {
   if (_waQrTimers[id]) return;
   const tick = async () => {
     try {
@@ -7335,7 +7335,7 @@ function loadSolutionsPage() {
   window._solDefaultTab = null;
 }
 
-function loadSolManagement() {
+async function loadSolManagement() {
   try {
     const data = await api('/api/admin/dashboard/stats');
     const pipeline = (data.pipeline || []).reduce((acc, r) => { acc[r.status] = r.count; return acc; }, {});
