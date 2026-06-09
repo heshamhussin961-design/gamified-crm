@@ -6,9 +6,9 @@
 // ═══════════════════════════════════════════════════════════════
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RoadGraph, DIR } from '../engine/roadgraph.js?v=2.8.0';
-import { loadGLB, loadMany, sizeOf, measure, buildInstanced } from '../engine/assets.js?v=2.8.0';
-import { buildAgents, tintVehicle, CAR_COLORS } from '../engine/agents.js?v=2.8.0';
+import { RoadGraph, DIR } from '../engine/roadgraph.js?v=2.9.0';
+import { loadGLB, loadMany, sizeOf, measure, buildInstanced } from '../engine/assets.js?v=2.9.0';
+import { buildAgents, tintVehicle, CAR_COLORS } from '../engine/agents.js?v=2.9.0';
 
 // Building pools per archetype (Kenney City + Suburban kits).
 const POOLS = {
@@ -442,8 +442,15 @@ export async function buildCity(scene, { quality, onStatus = () => {}, playerLev
   let car = null;
   const carSpawnX = spawnW.x + 4, carSpawnZ = spawnW.z + 4;
   if (carGltf) {
-    car = carGltf.scene.clone(true);
-    car.scale.setScalar(2.2);
+    const m = carGltf.scene.clone(true);
+    m.scale.setScalar(2.2);
+    // وسّط الموديل على مركزه وخلّي قاعدته على الأرض عشان يظهر مكان العربية بالظبط
+    m.updateWorldMatrix(true, true);
+    const bb = new THREE.Box3().setFromObject(m);
+    const ctr = bb.getCenter(new THREE.Vector3());
+    m.position.x -= ctr.x; m.position.z -= ctr.z; m.position.y -= bb.min.y;
+    car = new THREE.Group();
+    car.add(m);
     car.position.set(carSpawnX, 0.16, carSpawnZ);
     car.rotation.y = -Math.PI / 2;
     car.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });

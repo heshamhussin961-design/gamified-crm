@@ -4,18 +4,18 @@
 //  multiplayer sync, audio sound synthesis, and CRM widgets.
 // ═══════════════════════════════════════════════════════════════
 import * as THREE from 'three';
-import { Quality } from './engine/quality.js?v=2.8.0';
-import { onLoadProgress, loadGLB } from './engine/assets.js?v=2.8.0';
-import { tintVehicle } from './engine/agents.js?v=2.8.0';
-import { buildCity } from './world/city.js?v=2.8.0';
-import { buildHome } from './world/home.js?v=2.8.0';
-import { buildOffice } from './world/office.js?v=2.8.0';
-import { Input, WalkController, CarController, loadRiggedPlayer } from './player/controls.js?v=2.8.0';
-import { FollowCamera } from './player/camera.js?v=2.8.0';
-import { TimeCycle } from './engine/time.js?v=2.8.0';
-import { WeatherSystem } from './engine/weather.js?v=2.8.0';
-import { SoundSynth } from './engine/audio.js?v=2.8.0';
-import { MultiplayerManager } from './engine/multiplayer.js?v=2.8.0';
+import { Quality } from './engine/quality.js?v=2.9.0';
+import { onLoadProgress, loadGLB } from './engine/assets.js?v=2.9.0';
+import { tintVehicle } from './engine/agents.js?v=2.9.0';
+import { buildCity } from './world/city.js?v=2.9.0';
+import { buildHome } from './world/home.js?v=2.9.0';
+import { buildOffice } from './world/office.js?v=2.9.0';
+import { Input, WalkController, CarController, loadRiggedPlayer } from './player/controls.js?v=2.9.0';
+import { FollowCamera } from './player/camera.js?v=2.9.0';
+import { TimeCycle } from './engine/time.js?v=2.9.0';
+import { WeatherSystem } from './engine/weather.js?v=2.9.0';
+import { SoundSynth } from './engine/audio.js?v=2.9.0';
+import { MultiplayerManager } from './engine/multiplayer.js?v=2.9.0';
 
 // ── Global State ──
 const State = {
@@ -493,10 +493,17 @@ async function rebuildCityCar(model, colorHex) {
     if (!Number.isNaN(hex)) { tintVehicle(car, hex); State.currentVehicleColor = hex; }
   }
   if (model) State.currentVehicleModel = model;
-  if (pos) car.position.copy(pos);
+  if (pos) {
+    car.position.copy(pos);
+  } else {
+    // أول مرة: اركن العربية عند منطقة "ركوب السيارة" عشان تلاقيها قدامك مش عند نقطة الأصل
+    const cz = cityScene.zones && cityScene.zones.find(z => z.name === 'enter_car');
+    if (cz && cz.position) car.position.set(cz.position.x, 0, cz.position.z);
+  }
   car.position.y = 0.16;
   car.rotation.y = rotY;
-  car.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  car.visible = true;
+  car.traverse(o => { o.visible = true; if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   scene.add(car);
   cityScene.car = car;
   if (State.mode === 'drive') State.car = car;
