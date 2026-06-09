@@ -386,4 +386,30 @@ export class CarController {
     }
 
     // Position updates
-    const dirX = Math.sin(this.car
+    const dirX = Math.sin(this.car.rotation.y);
+    const dirZ = Math.cos(this.car.rotation.y);
+    const dx = dirX * this.speed * dt;
+    const dz = dirZ * this.speed * dt;
+
+    const newX = this.car.position.x + dx;
+    const newZ = this.car.position.z + dz;
+
+    // Boundary check for car box
+    const carBox = new THREE.Box3(
+      new THREE.Vector3(newX - 1.2, 0.1, newZ - 1.5),
+      new THREE.Vector3(newX + 1.2, 1.8, newZ + 1.5)
+    );
+
+    let blocked = false;
+    for (const c of this.colliders) {
+      if (carBox.intersectsBox(c)) { blocked = true; break; }
+    }
+
+    if (!blocked) {
+      this.car.position.x = newX;
+      this.car.position.z = newZ;
+    } else {
+      this.speed *= -0.3; // Bounce off obstacles
+    }
+  }
+}
