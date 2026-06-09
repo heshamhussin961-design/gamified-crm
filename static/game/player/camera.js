@@ -23,11 +23,31 @@ export class FollowCamera {
     this._dir = new THREE.Vector3();
     this._ray = new THREE.Ray();
     this._hit = new THREE.Vector3();
+
+    // ── تحكم الكاميرا بالأرقام: 6/7 لف · 8/9 زووم · 0 تدوير أوتوماتيك ──
+    this.maxDistance = 16;
+    this.autoRotate = false;
+    this.autoSpeed = 0.5;     // سرعة الدوران الأوتوماتيكي (راديان/ث)
+    this.keyRotSpeed = 1.7;   // سرعة اللف بالأزرار
+    this.keyZoomSpeed = 7;    // سرعة الزووم بالأزرار
+    this._keys = new Set();
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Digit0' || e.key === '0') { this.autoRotate = !this.autoRotate; return; }
+      if (['Digit6', 'Digit7', 'Digit8', 'Digit9'].includes(e.code)) this._keys.add(e.code);
+    });
+    window.addEventListener('keyup', (e) => this._keys.delete(e.code));
   }
 
   setColliders(arr) { this.colliders = arr || []; }
 
   update(dt, lookDelta) {
+    // تحكم بالأرقام (يشتغل مع الماوس في نفس الوقت)
+    if (this._keys.has('Digit6')) this.yaw += this.keyRotSpeed * dt;
+    if (this._keys.has('Digit7')) this.yaw -= this.keyRotSpeed * dt;
+    if (this._keys.has('Digit8')) this.distance = Math.max(this.minDistance, this.distance - this.keyZoomSpeed * dt);
+    if (this._keys.has('Digit9')) this.distance = Math.min(this.maxDistance, this.distance + this.keyZoomSpeed * dt);
+    if (this.autoRotate) this.yaw += this.autoSpeed * dt;
+
     this.yaw -= lookDelta.dx * this.sens;
     this.pitch += lookDelta.dy * this.sens;
     this.pitch = Math.max(this.minPitch, Math.min(this.maxPitch, this.pitch));
