@@ -43,11 +43,10 @@ export function prepVehicle(obj, targetLen) {
   let box = new THREE.Box3().setFromObject(obj);
   let size = box.getSize(new THREE.Vector3());
   // A car's vertical extent (height) should be the SMALLEST of the three axes.
-  // If the model was authored standing on its end or rolled on its side, a
-  // different axis ends up smallest — rotate that axis to vertical so it lies
-  // flat on the road. (Correctly-authored Y-up models stay untouched.)
+  // If a model was authored standing on its end or rolled on its side, a
+  // different axis is smallest — rotate it to vertical so the car lies flat.
   if (size.z < size.y && size.z <= size.x) {
-    obj.rotation.x -= Math.PI / 2;        // length/height runs along Z → tip flat
+    obj.rotation.x -= Math.PI / 2;        // length/height along Z → tip flat
   } else if (size.x < size.y && size.x < size.z) {
     obj.rotation.z += Math.PI / 2;        // rolled on its side → roll upright
   }
@@ -182,7 +181,7 @@ export async function buildAgents(scene, graph, { quality } = {}) {
       ]);
       const bases = [m, f].filter(Boolean);
       const walkClip = walkGltf?.animations?.[0] || null;
-      // طبّع طول المشاة على ~2.3م زي اللاعب عشان كله يبقى متماشي (ينفع للسم والمتر)
+      // طبّع طول المشاة على ~2.3م زي اللاعب عشان كله يبقى متماشي
       const PED_HEIGHT = 2.3;
       const baseScale = bases.map(b => {
         const h = new THREE.Box3().setFromObject(b.scene).getSize(new THREE.Vector3()).y || 1.8;
@@ -190,10 +189,9 @@ export async function buildAgents(scene, graph, { quality } = {}) {
       });
       if (bases.length && walkClip) {
         for (let i = 0; i < nreal; i++) {
-          const bi = i % bases.length;
-          const base = bases[bi];
+          const base = bases[i % bases.length];
           const obj = SkeletonUtils.clone(base.scene);
-          obj.scale.setScalar(baseScale[bi]);
+          obj.scale.setScalar(baseScale[i % bases.length]);
           obj.traverse(o => {
             if (o.isMesh || o.isSkinnedMesh) { o.castShadow = true; o.receiveShadow = true; }
           });
@@ -308,4 +306,58 @@ export async function buildAgents(scene, graph, { quality } = {}) {
           dummy.position.set(r.x, 0.16 + Math.abs(stride), r.z);
           dummy.rotation.set(Math.sin(now * 1.6 + i) * 0.07, r.heading, 0); // forward sway
           dummy.scale.set(1, 1 + stride * 0.4, 1);                 // tiny squash/stretch
-          dummy.up
+          dummy.updateMatrix();
+          peds.setMatrixAt(i, dummy.matrix);
+        }
+        peds.instanceMatrix.needsUpdate = true;
+      }
+      // realistic walkers: advance along the graph + tick their skeletons
+      for (const rp of realPeds) {
+        if (!rp.st) continue;
+        const r = step(rp.st, dt);
+        rp.obj.position.set(r.x, 0, r.z);
+        rp.obj.rotation.y = r.heading;
+        rp.mixer.update(dt);
+      }
+      for (const c of cars) {
+        if (!c.st) continue;
+        const a = c.st;
+        // distance left on the current segment until the next node
+        const P = nodeW[a.from], Q = nodeW[a.to];
+        const segLen = P.distanceTo(Q) || 1;
+        const remaining = (1 - a.t) * segLen;
+        const yielding = stopCars && isIntersection[a.to] && remaining < 4.2;
+        if (yielding) {
+          // wait at the stop line; an impatient honk now and then
+          c.honkCd -= dt;
+          if (c.honkCd <= 0) { honks.push({ x: c.obj.position.x, z: c.obj.position.z }); c.honkCd = 10 + Math.random() * 18; }
+          continue;
+        }
+        const r = step(a, dt);
+        c.obj.position.set(r.x, 0.16, r.z);
+        c.obj.rotation.y = r.heading;
+        c.honkCd -= dt;
+        if (c.honkCd <= 0) { honks.push({ x: r.x, z: r.z }); c.honkCd = 8 + Math.random() * 22; }
+      }
+      if (birds) {
+        for (let i = 0; i < nbird; i++) {
+          const b = birdState[i];
+          b.angle += b.angVel * dt;
+          b.flap += b.flapSpeed * dt;
+          const x = b.cx + Math.cos(b.angle) * b.radius;
+          const z = b.cz + Math.sin(b.angle) * b.radius;
+          const y = b.height + Math.sin(b.flap * 0.25) * 2.2;     // slow soaring drift
+          const heading = b.angle + (b.angVel > 0 ? Math.PI / 2 : -Math.PI / 2);
+          const flapWing = 1 + Math.sin(b.flap) * 0.5;            // wing-beat (scale span)
+          dummy.position.set(x, y, z);
+          dummy.rotation.set(0, heading, Math.sin(b.flap) * 0.35); // bank with the beat
+          dummy.scale.set(flapWing, 1, 1);
+          dummy.updateMatrix();
+          birds.setMatrixAt(i, dummy.matrix);
+        }
+        birds.instanceMatrix.needsUpdate = true;
+      }
+      return honks;
+    }
+  };
+}

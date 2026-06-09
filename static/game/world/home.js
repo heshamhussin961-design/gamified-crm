@@ -165,4 +165,72 @@ export async function buildHome(scene, { colliders = [], zones = [], onStatus = 
 // swing = اتجاه الفتح (±1). بيرجّع { hinge, open, openMax }.
 export function buildDoor(scene, cx, cz, along, len, swing = 1) {
   const H = 2.6;
-  const woodMat = new THREE.MeshStanda
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x7a4a25, roughness: 0.7, metalness: 0.05 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x4a3520, roughness: 0.8 });
+  const hinge = new THREE.Group();
+  hinge.position.set(cx, 0, cz);
+
+  const panel = new THREE.Mesh(
+    new THREE.BoxGeometry(along === 'x' ? len * 0.96 : 0.08, H, along === 'x' ? 0.08 : len * 0.96),
+    woodMat);
+  if (along === 'x') panel.position.set(len / 2, H / 2, 0);
+  else panel.position.set(0, H / 2, len / 2);
+  panel.castShadow = true; panel.receiveShadow = true;
+  hinge.add(panel);
+
+  const handle = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12),
+    new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.9, roughness: 0.2 }));
+  if (along === 'x') handle.position.set(len - 0.25, 1.05, 0.12);
+  else handle.position.set(0.12, 1.05, len - 0.25);
+  hinge.add(handle);
+  scene.add(hinge);
+
+  const ends = along === 'x' ? [[cx, cz], [cx + len, cz]] : [[cx, cz], [cx, cz + len]];
+  ends.forEach(([px, pz]) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, H + 0.2, 0.22), frameMat);
+    post.position.set(px, (H + 0.2) / 2, pz); post.castShadow = true; scene.add(post);
+  });
+  const lintel = new THREE.Mesh(
+    new THREE.BoxGeometry(along === 'x' ? len + 0.3 : 0.3, 0.25, along === 'x' ? 0.3 : len + 0.3), frameMat);
+  lintel.position.set(along === 'x' ? cx + len / 2 : cx, H + 0.1, along === 'x' ? cz : cz + len / 2);
+  scene.add(lintel);
+
+  return { hinge, open: 0, openMax: (Math.PI / 2.3) * swing };
+}
+
+function buildZoneMarker(scene, x, y, z, color, label) {
+  if (window.gameT) label = window.gameT(label);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.8, 1.0, 32),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.02, z);
+  scene.add(ring);
+
+  const pillar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.4, 3, 12, 1, true),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.25, side: THREE.DoubleSide }),
+  );
+  pillar.position.set(x, y + 1.5, z);
+  scene.add(pillar);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = 'rgba(15,18,30,0.85)';
+  if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(0, 0, 256, 64, 12); ctx.fill(); }
+  else ctx.fillRect(0, 0, 256, 64);
+  ctx.fillStyle = '#D4A847';
+  ctx.font = 'bold 22px Cairo, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(label, 128, 32);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sprite.position.set(x, y + 3.2, z);
+  sprite.scale.set(2.2, 0.55, 1);
+  scene.add(sprite);
+
+  return ring;
+}

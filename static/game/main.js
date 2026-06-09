@@ -1439,4 +1439,52 @@ function initInputListeners() {
 }
 
 // ── Emotes: real procedural body animation on the player ──
-const EMOTE_LABELS = { wave: 'تحية 👋', dance: 'رقص 💃', clap: 'تصفيق �
+const EMOTE_LABELS = { wave: 'تحية 👋', dance: 'رقص 💃', clap: 'تصفيق 👏', point: 'إشارة 👉', sit: 'جلوس 🧘' };
+const EMOTE_DUR = { wave: 1.6, dance: 2.4, clap: 1.4, point: 1.4, sit: 2.6 };
+
+function playEmote(name) {
+  if (!State.player || State.mode === 'drive') return;
+  State.emote = { name, t: 0, dur: EMOTE_DUR[name] || 1.4, baseY: State.player.position.y };
+  window.notify('🎭 ' + (EMOTE_LABELS[name] || name), 'info');
+  State.audio.playBeep(480, 0.1, 0.05);
+  if (name === 'clap') setTimeout(() => State.audio.playBeep(620, 0.05, 0.04), 120);
+  // use the rigged wave clip too, if the model exposes one
+  if (name === 'wave' && State.player.userData.crossfadeTo) {
+    try { State.player.userData.crossfadeTo('wave'); } catch (e) {}
+  }
+}
+
+function updateEmote(dt) {
+  const e = State.emote;
+  if (!e || !State.player) return;
+  e.t += dt;
+  const p = State.player, k = e.t;
+  p.rotation.z = 0; p.rotation.x = 0;             // reset transient channels
+  if (e.name === 'wave') {
+    p.rotation.z = Math.sin(k * 11) * 0.26;
+    p.position.y = e.baseY + Math.abs(Math.sin(k * 5)) * 0.04;
+  } else if (e.name === 'dance') {
+    p.rotation.z = Math.sin(k * 9) * 0.30;
+    p.position.y = e.baseY + Math.abs(Math.sin(k * 8)) * 0.28;
+  } else if (e.name === 'clap') {
+    p.position.y = e.baseY + Math.abs(Math.sin(k * 13)) * 0.16;
+  } else if (e.name === 'point') {
+    p.rotation.x = -0.42 * Math.min(1, k * 4);
+  } else if (e.name === 'sit') {
+    const dip = Math.min(1, k * 3);
+    p.position.y = e.baseY - 0.35 * dip;
+    p.scale.y = 1 - 0.25 * dip;
+  }
+  if (e.t >= e.dur) {                              // restore baseline
+    p.rotation.z = 0; p.rotation.x = 0;
+    p.position.y = e.baseY; p.scale.y = 1;
+    State.emote = null;
+  }
+}
+
+const setStatus = (t) => { if (elStatus) elStatus.textContent = t; };
+
+boot().catch(err => {
+  console.error('World boot failed:', err);
+  setStatus('فشل التحميل: ' + err.message);
+});

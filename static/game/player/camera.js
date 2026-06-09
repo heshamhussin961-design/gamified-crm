@@ -82,4 +82,8 @@ export class FollowCamera {
     // ease toward target (snappier when colliding, to avoid clipping)
     const lerp = 1 - Math.pow(0.0015, dt);
     this.camera.position.lerp(camTarget, lerp);
-  
+    this.camera.lookAt(this._look);
+  }
+
+  get moveYaw() { return this.yaw; }
+}

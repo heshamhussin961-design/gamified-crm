@@ -195,8 +195,7 @@ export async function loadRiggedPlayer(group, gender = 'male') {
   const PLAYER_HEIGHT = 2.3;
   let scaleFactor = PLAYER_HEIGHT / 1.8; // fallback لو معرفناش نقيس
   if (size.y > 0.01) {
-    // ينفع للموديلات بالسم (Mixamo ~170) وبالمتر — كله بيترجع لنفس الطول
-    scaleFactor = PLAYER_HEIGHT / size.y;
+    scaleFactor = PLAYER_HEIGHT / size.y; // ينفع للسم والمتر
     console.log('[controls] Normalizing player to', PLAYER_HEIGHT, 'm. scale =', scaleFactor);
   }
 
@@ -407,4 +406,7 @@ export class CarController {
       this.car.position.x = newX;
       this.car.position.z = newZ;
     } else {
-   
+      this.speed *= -0.3; // Bounce off obstacles
+    }
+  }
+}

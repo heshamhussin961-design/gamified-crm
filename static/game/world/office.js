@@ -32,7 +32,7 @@ export async function buildOffice(scene, { colliders = [], zones = [], onStatus 
   makeWall(40, 0.2, 0, -15); // Back
   makeWall(0.2, 30, -20, 0); // Left
   makeWall(0.2, 30, 20, 0);  // Right
-  // South wall split with exit door gap in the middle (نضيّقها لفتحة 2م للباب)
+  // South wall split — نضيّق الفتحة لـ2م للباب
   makeWall(19, 0.2, -10.5, 15);  // x -20..-1
   makeWall(19, 0.2, 10.5, 15);   // x  1..20
   const exitDoor = buildDoor(scene, -1, 15, 'x', 2, -1);  // باب الخروج للمدينة
@@ -42,12 +42,11 @@ export async function buildOffice(scene, { colliders = [], zones = [], onStatus 
   const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(40, 30), ceilMat);
   ceiling.rotation.x = -Math.PI / 2; ceiling.position.y = wallH;
   ceiling.receiveShadow = true; scene.add(ceiling);
-  // وحدات إضاءة فلورسنت غاطسة في السقف
   const panelMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xdfe9ff, emissiveIntensity: 0.8, roughness: 0.6 });
   for (let gx = -14; gx <= 14; gx += 7) {
     for (let gz = -10; gz <= 10; gz += 10) {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.06, 1.0), panelMat);
-      p.position.set(gx, wallH - 0.05, gz); scene.add(p);
+      const pnl = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.06, 1.0), panelMat);
+      pnl.position.set(gx, wallH - 0.05, gz); scene.add(pnl);
     }
   }
 
@@ -112,7 +111,7 @@ export async function buildOffice(scene, { colliders = [], zones = [], onStatus 
     deskPositions.push({ x, z: 9, rot: Math.PI });
   }
 
-  // نقيس سطح المكتب مرة واحدة عشان نركّب الشاشة والكيبورد عليه بالظبط (مش طايرين)
+  // نقيس سطح المكتب مرة واحدة عشان نركّب الشاشة والكيبورد عليه (مش طايرين)
   const DESK_SCALE = 2.4;
   let deskTop = 1.15;
   if (desk) {
@@ -122,7 +121,7 @@ export async function buildOffice(scene, { colliders = [], zones = [], onStatus 
   }
 
   for (const pos of deskPositions.slice(0, deskCount)) {
-    const facing = pos.rot === 0 ? -1 : 1;     // اتجاه الشاشة بعيد عن الكرسي
+    const facing = pos.rot === 0 ? -1 : 1;
     if (desk) {
       const d = desk.scene.clone(true);
       d.scale.setScalar(DESK_SCALE);
@@ -135,21 +134,21 @@ export async function buildOffice(scene, { colliders = [], zones = [], onStatus 
     if (keyboard) {
       const k = keyboard.scene.clone(true);
       k.scale.setScalar(DESK_SCALE);
-      k.position.set(pos.x, deskTop, pos.z + facing * 0.35);   // على سطح المكتب
+      k.position.set(pos.x, deskTop, pos.z + facing * 0.35);
       k.rotation.y = pos.rot;
       scene.add(k);
     }
     if (monitor) {
       const m = monitor.scene.clone(true);
       m.scale.setScalar(DESK_SCALE);
-      m.position.set(pos.x, deskTop, pos.z + facing * 0.9);    // ورا الكيبورد على السطح
+      m.position.set(pos.x, deskTop, pos.z + facing * 0.9);
       m.rotation.y = pos.rot;
       scene.add(m);
     }
     if (chair) {
       const c = chair.scene.clone(true);
       c.scale.setScalar(DESK_SCALE);
-      c.position.set(pos.x, 0, pos.z - facing * 1.1);          // الكرسي ناحية اللاعب
+      c.position.set(pos.x, 0, pos.z - facing * 1.1);
       c.rotation.y = pos.rot + Math.PI;
       scene.add(c);
       colliders.push(new THREE.Box3().setFromObject(c));
@@ -300,7 +299,6 @@ export async function buildOffice(scene, { colliders = [], zones = [], onStatus 
     labelSprite.position.y = 2.3; labelSprite.scale.set(1.8, 0.45, 1); g.add(labelSprite);
 
     g.position.set(x, 0, z);
-    g.scale.setScalar(1.2); // أطول شوية عشان يبقى متماشي مع اللاعب (~2.3م)
     scene.add(g);
 
     // Interactive zone for conversations
@@ -314,8 +312,8 @@ export async function buildOffice(scene, { colliders = [], zones = [], onStatus 
       action: () => window.__openNpcChatWith(name, role)
     });
 
-    // baseY/baseRot عشان حركة الوقوف الطبيعية (تمايل + يبص للاعب لما يقرّب)
-    npcs.push({ mesh: g, name, role, baseY: 0, baseRot: 0, phase: Math.random() * Math.PI * 2 });
+    g.scale.setScalar(1.2); // أطول شوية يتماشى مع اللاعب (~2.3م)
+    npcs.push({ mesh: g, name, role, baseRot: 0, phase: Math.random() * Math.PI * 2 });
   };
 
   // Place corporate bot personalities at desks
@@ -361,4 +359,113 @@ export async function buildOffice(scene, { colliders = [], zones = [], onStatus 
     // Bullseye red dot
     const bull = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.12, 16), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
     bull.rotation.x = Math.PI / 2;
-    bull.
+    bull.position.set(0, 2.0, 0.02); group.add(bull);
+    group.position.set(x, 0, z);
+    scene.add(group);
+
+    // Interact zone for Darts
+    const ring = buildZoneMarker(scene, x, 0, z + 2.0, 0x10b981, '🎯 العب دارتس');
+    zones.push({
+      name: 'darts',
+      position: new THREE.Vector3(x, 0, z + 2.0),
+      radius: 1.8,
+      label: 'العب دارتس',
+      ring,
+      action: () => window.__playMinigame('darts')
+    });
+  };
+  makeDarts(18, -10);
+
+  onStatus('done');
+  let tHero = 0;
+  return {
+    npcs,
+    fanMesh,
+    playerStart: { x: 0, y: 0, z: 13, ry: Math.PI },
+    cameraDistance: 10,
+    onFrame: (dt, p) => {
+      tHero += dt;
+      const nearDoor = (p.x) ** 2 + (p.z - 15) ** 2 < 16;
+      exitDoor.open += ((nearDoor ? exitDoor.openMax : 0) - exitDoor.open) * Math.min(1, dt * 6);
+      exitDoor.hinge.rotation.y = exitDoor.open;
+      for (const n of npcs) {
+        const m = n.mesh;
+        m.position.y = Math.sin(tHero * 1.6 + n.phase) * 0.04;
+        const dx = p.x - m.position.x, dz = p.z - m.position.z;
+        const goal = (dx * dx + dz * dz) < 36 ? Math.atan2(dx, dz) : n.baseRot;
+        let diff = goal - m.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        m.rotation.y += diff * Math.min(1, dt * 4);
+      }
+    },
+  };
+}
+
+// ── باب خشبي على مفصلة (نسخة محلية للمكتب) ──
+function buildDoor(scene, cx, cz, along, len, swing = 1) {
+  const H = 2.6;
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x7a4a25, roughness: 0.7, metalness: 0.05 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x4a3520, roughness: 0.8 });
+  const hinge = new THREE.Group();
+  hinge.position.set(cx, 0, cz);
+  const panel = new THREE.Mesh(
+    new THREE.BoxGeometry(along === 'x' ? len * 0.96 : 0.08, H, along === 'x' ? 0.08 : len * 0.96),
+    woodMat);
+  if (along === 'x') panel.position.set(len / 2, H / 2, 0);
+  else panel.position.set(0, H / 2, len / 2);
+  panel.castShadow = true; panel.receiveShadow = true;
+  hinge.add(panel);
+  const handle = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12),
+    new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.9, roughness: 0.2 }));
+  if (along === 'x') handle.position.set(len - 0.25, 1.05, 0.12);
+  else handle.position.set(0.12, 1.05, len - 0.25);
+  hinge.add(handle);
+  scene.add(hinge);
+  const ends = along === 'x' ? [[cx, cz], [cx + len, cz]] : [[cx, cz], [cx, cz + len]];
+  ends.forEach(([px, pz]) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, H + 0.2, 0.22), frameMat);
+    post.position.set(px, (H + 0.2) / 2, pz); post.castShadow = true; scene.add(post);
+  });
+  const lintel = new THREE.Mesh(
+    new THREE.BoxGeometry(along === 'x' ? len + 0.3 : 0.3, 0.25, along === 'x' ? 0.3 : len + 0.3), frameMat);
+  lintel.position.set(along === 'x' ? cx + len / 2 : cx, H + 0.1, along === 'x' ? cz : cz + len / 2);
+  scene.add(lintel);
+  return { hinge, open: 0, openMax: (Math.PI / 2.3) * swing };
+}
+
+function buildZoneMarker(scene, x, y, z, color, label) {
+  if (window.gameT) label = window.gameT(label);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.8, 1.0, 32),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.02, z);
+  scene.add(ring);
+
+  const pillar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.4, 3, 12, 1, true),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.25, side: THREE.DoubleSide }),
+  );
+  pillar.position.set(x, y + 1.5, z);
+  scene.add(pillar);
+
+  // Canvas label
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = 'rgba(15,18,30,0.85)';
+  if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(0, 0, 256, 64, 12); ctx.fill(); }
+  else ctx.fillRect(0, 0, 256, 64);
+  ctx.fillStyle = '#D4A847'; ctx.font = 'bold 22px Cairo, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(label, 128, 32);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sprite.position.set(x, y + 3.2, z);
+  sprite.scale.set(2.2, 0.55, 1);
+  scene.add(sprite);
+
+  return ring;
+}
