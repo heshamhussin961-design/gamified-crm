@@ -56,9 +56,9 @@ function toggleNavGroup(g) {
   localStorage.setItem('alsaeb_navgroups', JSON.stringify(st));
 }
 document.addEventListener('DOMContentLoaded', () => {
-  const groups = ['sales', 'realestate', 'marketing', 'wa', 'team', 'solutions', 'integrations', 'system'];
+  const groups = ['sales', 'realestate', 'wa', 'team'];
   let st = JSON.parse(localStorage.getItem('alsaeb_navgroups') || 'null');
-  if (!st) st = { sales: false, realestate: false, marketing: true, wa: true, team: true, solutions: true, integrations: true, system: true };
+  if (!st) st = { sales: false, realestate: false, wa: false, team: false };
   groups.forEach(g => {
     const grp = document.getElementById('grp-' + g);
     const btn = document.querySelector('.sidebar-section[data-group="' + g + '"]');
@@ -379,53 +379,24 @@ tailwind.config = {
       <div class="nav-group" id="grp-sales">
       <button data-nav="leads" class="sidebar-link w-full"><i class="ti ti-target"></i><span data-i18n="nav_leads">الليدز</span></button>
       <button data-nav="distribute" class="sidebar-link w-full"><i class="ti ti-rocket"></i><span data-i18n="nav_distribute">توزيع الليدز</span></button>
-      <button data-nav="rotation" class="sidebar-link w-full"><i class="ti ti-rotate"></i><span data-i18n="nav_rotation">التدوير التلقائي</span></button>
-      <button data-nav="workflow" class="sidebar-link w-full"><i class="ti ti-checklist"></i><span data-i18n="nav_workflow">الموافقات</span></button>
+      <button data-nav="ads" class="sidebar-link w-full"><i class="ti ti-speakerphone"></i><span data-i18n="nav_ads">الإعلانات</span></button>
       <button data-nav="archive" class="sidebar-link w-full"><i class="ti ti-archive"></i><span data-i18n="nav_archive">الأرشيف</span></button>
       </div>
       <button class="sidebar-section" data-group="realestate" onclick="toggleNavGroup('realestate')"><span>🏢 العقارات</span><i class="ti ti-chevron-down nav-caret"></i></button>
       <div class="nav-group" id="grp-realestate">
       <button data-nav="listings" class="sidebar-link w-full"><i class="ti ti-home"></i><span data-i18n="nav_listings">العقارات</span></button>
-      <button data-nav="owners" class="sidebar-link w-full"><i class="ti ti-user"></i><span data-i18n="nav_owners">الملاك</span></button>
-      <button data-nav="offplan" class="sidebar-link w-full"><i class="ti ti-building-skyscraper"></i><span data-i18n="nav_offplan">المشاريع (Off-plan)</span></button>
       <button data-nav="transactions" class="sidebar-link w-full"><i class="ti ti-cash"></i><span data-i18n="nav_transactions">العمليات</span></button>
-      <button data-nav="map" class="sidebar-link w-full"><i class="ti ti-map-2"></i><span data-i18n="nav_map">خريطة المدينة</span></button>
-      </div>
-      <button class="sidebar-section" data-group="marketing" onclick="toggleNavGroup('marketing')"><span>📣 التسويق</span><i class="ti ti-chevron-down nav-caret"></i></button>
-      <div class="nav-group" id="grp-marketing">
-      <button data-nav="ads" class="sidebar-link w-full"><i class="ti ti-speakerphone"></i><span data-i18n="nav_ads">الإعلانات</span></button>
-      <button data-nav="projects" class="sidebar-link w-full"><i class="ti ti-folder"></i><span data-i18n="nav_projects">الحملات</span></button>
-      <button data-nav="customfields" class="sidebar-link w-full"><i class="ti ti-adjustments"></i><span data-i18n="nav_customfields">حقول مخصصة</span></button>
       </div>
       <button class="sidebar-section" data-group="wa" onclick="toggleNavGroup('wa')"><span>💬 واتساب والبوت</span><i class="ti ti-chevron-down nav-caret"></i></button>
       <div class="nav-group" id="grp-wa">
-      <button data-nav="whatsapp" class="sidebar-link w-full"><i class="ti ti-brand-whatsapp"></i><span>واتساب (QR)</span></button>
-      <button data-nav="integrations" onclick="window._intDefaultTab='whatsapp'" class="sidebar-link w-full"><i class="ti ti-brand-whatsapp"></i><span>واتساب Business</span></button>
+      <button data-nav="whatsapp" class="sidebar-link w-full"><i class="ti ti-brand-whatsapp"></i><span>واتساب</span></button>
       <button data-nav="bot-chats" class="sidebar-link w-full"><i class="ti ti-messages"></i><span>محادثات البوتات</span></button>
       <button data-nav="job-apps" class="sidebar-link w-full"><i class="ti ti-mail-opened"></i><span>طلبات التوظيف</span></button>
       </div>
-      <button class="sidebar-section" data-group="team" onclick="toggleNavGroup('team')"><span>👥 الفريق</span><i class="ti ti-chevron-down nav-caret"></i></button>
+      <button class="sidebar-section" data-group="team" onclick="toggleNavGroup('team')"><span>👥 الفريق والإدارة</span><i class="ti ti-chevron-down nav-caret"></i></button>
       <div class="nav-group" id="grp-team">
       <button data-nav="team" class="sidebar-link w-full"><i class="ti ti-users"></i><span data-i18n="nav_team">الفريق</span></button>
-      <button data-nav="attendance" class="sidebar-link w-full"><i class="ti ti-clipboard-check"></i><span data-i18n="nav_attendance">الحضور والانصراف</span></button>
-      <button data-nav="leaderboard" class="sidebar-link w-full"><i class="ti ti-trophy"></i><span data-i18n="nav_leaderboard">لوحة الشرف</span></button>
-      <button data-nav="game-events" class="sidebar-link w-full"><i class="ti ti-device-gamepad-2"></i><span data-i18n="nav_game_events">أحداث اللعبة</span></button>
-      <button data-nav="feed" class="sidebar-link w-full"><i class="ti ti-rss"></i><span data-i18n="nav_feed">التدفق الحي</span></button>
-      </div>
-      <button class="sidebar-section" data-group="solutions" onclick="toggleNavGroup('solutions')"><span>🗂️ الأقسام</span><i class="ti ti-chevron-down nav-caret"></i></button>
-      <div class="nav-group" id="grp-solutions">
-      <button data-nav="solutions" class="sidebar-link w-full"><i class="ti ti-briefcase"></i><span>لوحات الأقسام</span></button>
-      </div>
-      <button class="sidebar-section" data-group="integrations" onclick="toggleNavGroup('integrations')"><span>🔌 التكاملات</span><i class="ti ti-chevron-down nav-caret"></i></button>
-      <div class="nav-group" id="grp-integrations">
-      <button data-nav="integrations" onclick="window._intDefaultTab='propertyfinder'" class="sidebar-link w-full"><i class="ti ti-plug"></i><span>المنصّات (PF · Bayut · Meta · Google ...)</span></button>
-      <button data-nav="webhooks" class="sidebar-link w-full"><i class="ti ti-link"></i><span data-i18n="nav_webhooks">وصلات الربط</span></button>
-      </div>
-      <button class="sidebar-section" data-group="system" onclick="toggleNavGroup('system')"><span>⚙️ النظام</span><i class="ti ti-chevron-down nav-caret"></i></button>
-      <div class="nav-group" id="grp-system">
-      <button data-nav="kpi" class="sidebar-link w-full"><i class="ti ti-chart-line"></i><span data-i18n="nav_kpi">مؤشرات الأداء</span></button>
-      <button data-nav="ai-report" class="sidebar-link w-full"><i class="ti ti-robot"></i><span>تقرير AI</span></button>
-      <button data-nav="database" class="sidebar-link w-full"><i class="ti ti-database"></i><span data-i18n="nav_database">قاعدة البيانات</span></button>
+      <button data-nav="attendance" class="sidebar-link w-full"><i class="ti ti-clipboard-check"></i><span data-i18n="nav_attendance">الحضور</span></button>
       <button data-nav="audit" class="sidebar-link w-full"><i class="ti ti-shield-check"></i><span data-i18n="nav_audit">سجل الأدمن</span></button>
       </div>
     </nav>
