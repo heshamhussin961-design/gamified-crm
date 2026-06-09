@@ -4,7 +4,7 @@
 // ═══════════════════════════════════════════════════════════════
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { loadGLB } from '../engine/assets.js?v=2.3.0';
+import { loadGLB } from '../engine/assets.js?v=2.4.0';
 
 // ── Input: keyboard + touch ──
 export class Input {
@@ -188,14 +188,14 @@ export async function loadRiggedPlayer(group, gender = 'male') {
   
   console.log('[controls] Rigged player model raw size:', size.x, size.y, size.z);
 
-  let scaleFactor = 0.72; // Default scale for standard 1.8m models
+  let scaleFactor = 0.95; // Default scale for standard 1.8m models
   if (size.y > 10) {
     // Model is likely in centimeters (default Mixamo export, e.g. 170cm)
-    scaleFactor = 1.35 / size.y;
+    scaleFactor = 1.7 / size.y;
     console.log('[controls] Model is in centimeters. Applying auto-scale factor:', scaleFactor);
   } else if (size.y > 0.01 && Math.abs(size.y - 1.8) > 0.3) {
     // Model is in meters but height is non-standard
-    scaleFactor = 1.35 / size.y;
+    scaleFactor = 1.7 / size.y;
     console.log('[controls] Model height normalized. Applying auto-scale factor:', scaleFactor);
   }
   

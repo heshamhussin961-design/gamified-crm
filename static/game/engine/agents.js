@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadMany, loadGLB, sizeOf } from './assets.js?v=2.3.0';
-import { remapClipToSkeleton } from '../player/controls.js?v=2.3.0';
+import { loadMany, loadGLB, sizeOf } from './assets.js?v=2.4.0';
+import { remapClipToSkeleton } from '../player/controls.js?v=2.4.0';
 
 // Rigged human models used for the "real-looking" ambient pedestrians.
 const PED_MODELS = ['characters/player-M.glb', 'characters/player-F.glb'];
@@ -108,22 +108,26 @@ export async function buildAgents(scene, graph, { quality } = {}) {
   let peds = null;
   const pedState = [];
   if (nped > 0 && usable.length) {
-    const body = new THREE.CapsuleGeometry(0.22, 0.6, 4, 8); body.translate(0, 0.7, 0);
-    const head = new THREE.SphereGeometry(0.17, 10, 10); head.translate(0, 1.22, 0);
-    const geo = mergeGeometries([body, head], false);
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.0 });
-    peds = new THREE.InstancedMesh(geo, mat, nped);
-    peds.castShadow = true;
-    peds.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    const col = new THREE.Color();
-    for (let i = 0; i < nped; i++) {
-      pedState.push(spawn(1.1, 1.9, cell * 0.42));
-      col.setHex(NPC_COLORS[i % NPC_COLORS.length]);
-      peds.setColorAt(i, col);
-    }
-    if (peds.instanceColor) peds.instanceColor.needsUpdate = true;
-    peds.frustumCulled = true;
-    scene.add(peds);
+    try {
+      const body = new THREE.CapsuleGeometry(0.22, 0.6, 4, 8); body.translate(0, 0.7, 0);
+      const head = new THREE.SphereGeometry(0.17, 10, 10); head.translate(0, 1.22, 0);
+      const geo = mergeGeometries([body, head], false);
+      if (geo) {
+        const mat = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.0 });
+        peds = new THREE.InstancedMesh(geo, mat, nped);
+        peds.castShadow = true;
+        peds.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        const col = new THREE.Color();
+        for (let i = 0; i < nped; i++) {
+          pedState.push(spawn(1.1, 1.9, cell * 0.42));
+          col.setHex(NPC_COLORS[i % NPC_COLORS.length]);
+          peds.setColorAt(i, col);
+        }
+        if (peds.instanceColor) peds.instanceColor.needsUpdate = true;
+        peds.frustumCulled = true;
+        scene.add(peds);
+      }
+    } catch (e) { console.warn('[agents] cheap peds failed (cars still load)', e); peds = null; }
   }
 
   // ── Realistic pedestrians (rigged human GLBs + walk anim) ──
