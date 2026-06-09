@@ -400,7 +400,7 @@ tailwind.config = {
       <button class="sidebar-section" data-group="wa" onclick="toggleNavGroup('wa')"><span>💬 واتساب والبوت</span><i class="ti ti-chevron-down nav-caret"></i></button>
       <div class="nav-group" id="grp-wa">
       <button data-nav="whatsapp" class="sidebar-link w-full"><i class="ti ti-brand-whatsapp"></i><span>واتساب (QR)</span></button>
-      <button data-nav="int-whatsapp" class="sidebar-link w-full"><i class="ti ti-brand-whatsapp"></i><span>واتساب Business</span></button>
+      <button data-nav="integrations" onclick="window._intDefaultTab='whatsapp'" class="sidebar-link w-full"><i class="ti ti-brand-whatsapp"></i><span>واتساب Business</span></button>
       <button data-nav="bot-chats" class="sidebar-link w-full"><i class="ti ti-messages"></i><span>محادثات البوتات</span></button>
       <button data-nav="job-apps" class="sidebar-link w-full"><i class="ti ti-mail-opened"></i><span>طلبات التوظيف</span></button>
       </div>
@@ -408,29 +408,17 @@ tailwind.config = {
       <div class="nav-group" id="grp-team">
       <button data-nav="team" class="sidebar-link w-full"><i class="ti ti-users"></i><span data-i18n="nav_team">الفريق</span></button>
       <button data-nav="attendance" class="sidebar-link w-full"><i class="ti ti-clipboard-check"></i><span data-i18n="nav_attendance">الحضور والانصراف</span></button>
-      <button data-nav="att-monthly" class="sidebar-link w-full"><i class="ti ti-calendar-stats"></i><span data-i18n="nav_monthly_attendance">تقرير شهري</span></button>
       <button data-nav="leaderboard" class="sidebar-link w-full"><i class="ti ti-trophy"></i><span data-i18n="nav_leaderboard">لوحة الشرف</span></button>
       <button data-nav="game-events" class="sidebar-link w-full"><i class="ti ti-device-gamepad-2"></i><span data-i18n="nav_game_events">أحداث اللعبة</span></button>
       <button data-nav="feed" class="sidebar-link w-full"><i class="ti ti-rss"></i><span data-i18n="nav_feed">التدفق الحي</span></button>
       </div>
       <button class="sidebar-section" data-group="solutions" onclick="toggleNavGroup('solutions')"><span>🗂️ الأقسام</span><i class="ti ti-chevron-down nav-caret"></i></button>
       <div class="nav-group" id="grp-solutions">
-      <button data-nav="sol-management" class="sidebar-link w-full"><i class="ti ti-briefcase"></i><span>الإدارة</span></button>
-      <button data-nav="sol-sales" class="sidebar-link w-full"><i class="ti ti-businessplan"></i><span>المبيعات</span></button>
-      <button data-nav="sol-marketing" class="sidebar-link w-full"><i class="ti ti-ad"></i><span>التسويق</span></button>
-      <button data-nav="sol-admin" class="sidebar-link w-full"><i class="ti ti-tools"></i><span>الإدارة المساندة</span></button>
-      <button data-nav="sol-accounts" class="sidebar-link w-full"><i class="ti ti-receipt"></i><span>الحسابات</span></button>
-      <button data-nav="sol-it" class="sidebar-link w-full"><i class="ti ti-device-laptop"></i><span>تقنية المعلومات</span></button>
+      <button data-nav="solutions" class="sidebar-link w-full"><i class="ti ti-briefcase"></i><span>لوحات الأقسام</span></button>
       </div>
       <button class="sidebar-section" data-group="integrations" onclick="toggleNavGroup('integrations')"><span>🔌 التكاملات</span><i class="ti ti-chevron-down nav-caret"></i></button>
       <div class="nav-group" id="grp-integrations">
-      <button data-nav="int-propertyfinder" class="sidebar-link w-full"><i class="ti ti-buildings"></i><span>Property Finder</span></button>
-      <button data-nav="int-bayut" class="sidebar-link w-full"><i class="ti ti-building"></i><span>Bayut</span></button>
-      <button data-nav="int-dubizzle" class="sidebar-link w-full"><i class="ti ti-tag"></i><span>Dubizzle</span></button>
-      <button data-nav="int-meta" class="sidebar-link w-full"><i class="ti ti-brand-meta"></i><span>Meta Ads</span></button>
-      <button data-nav="int-google" class="sidebar-link w-full"><i class="ti ti-brand-google"></i><span>Google Ads</span></button>
-      <button data-nav="int-calendar" class="sidebar-link w-full"><i class="ti ti-calendar"></i><span>Google Calendar</span></button>
-      <button data-nav="int-zapier" class="sidebar-link w-full"><i class="ti ti-bolt"></i><span>Zapier</span></button>
+      <button data-nav="integrations" onclick="window._intDefaultTab='propertyfinder'" class="sidebar-link w-full"><i class="ti ti-plug"></i><span>المنصّات (PF · Bayut · Meta · Google ...)</span></button>
       <button data-nav="webhooks" class="sidebar-link w-full"><i class="ti ti-link"></i><span data-i18n="nav_webhooks">وصلات الربط</span></button>
       </div>
       <button class="sidebar-section" data-group="system" onclick="toggleNavGroup('system')"><span>⚙️ النظام</span><i class="ti ti-chevron-down nav-caret"></i></button>
@@ -1298,6 +1286,10 @@ tailwind.config = {
 
     <!-- Attendance -->
     <section data-view="attendance" class="view hidden">
+      <div class="ld-tabs" style="border:1px solid var(--color-divider); border-radius: var(--radius-lg); margin-bottom: var(--space-4);">
+        <button type="button" class="ld-tab active">📋 يومي</button>
+        <button type="button" class="ld-tab" onclick="navigate('att-monthly')">📅 شهري</button>
+      </div>
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-6">
         <h2 class="text-2xl font-bold text-crm-primary font-heading">الحضور والانصراف 📋</h2>
         <div class="flex flex-wrap items-center gap-3">
@@ -1445,6 +1437,10 @@ tailwind.config = {
 
     <!-- Monthly Attendance Report -->
     <section data-view="att-monthly" class="view hidden">
+      <div class="ld-tabs" style="border:1px solid var(--color-divider); border-radius: var(--radius-lg); margin-bottom: var(--space-4);">
+        <button type="button" class="ld-tab" onclick="navigate('attendance')">📋 يومي</button>
+        <button type="button" class="ld-tab active">📅 شهري</button>
+      </div>
       <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
         <h2 class="text-2xl font-bold text-crm-primary font-heading">📅 تقرير الحضور الشهري</h2>
         <div class="flex items-center gap-2">
@@ -1968,8 +1964,20 @@ tailwind.config = {
          All driven by /api/admin/dashboard/stats + light JS loaders
          ═══════════════════════════════════════════════════════ -->
 
+    <!-- SOLUTIONS — merged into one tabbed view -->
+    <section data-view="solutions" class="view hidden">
+      <div class="card-v2" style="overflow: hidden; margin-bottom: var(--space-4);">
+        <div class="ld-tabs">
+            <button type="button" class="ld-tab active" data-soltab="management" onclick="selectSolTab('management')">الإدارة</button>
+            <button type="button" class="ld-tab" data-soltab="sales" onclick="selectSolTab('sales')">المبيعات</button>
+            <button type="button" class="ld-tab" data-soltab="marketing" onclick="selectSolTab('marketing')">التسويق</button>
+            <button type="button" class="ld-tab" data-soltab="admin" onclick="selectSolTab('admin')">الإدارة المساندة</button>
+            <button type="button" class="ld-tab" data-soltab="accounts" onclick="selectSolTab('accounts')">الحسابات</button>
+            <button type="button" class="ld-tab" data-soltab="it" onclick="selectSolTab('it')">تقنية المعلومات</button>
+            </div>
+      </div>
     <!-- 1) MANAGEMENT — Executive overview -->
-    <section data-view="sol-management" class="view hidden">
+    <div class="sol-panel" data-sol="management" style="display:none;">
       <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom: var(--space-5);">
         <div>
           <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">👔 لوحة الإدارة التنفيذية</h1>
@@ -1988,10 +1996,10 @@ tailwind.config = {
           <div id="solm-pipeline" class="space-y-2"></div>
         </div>
       </div>
-    </section>
+    </div>
 
     <!-- 2) SALES — Personal performance -->
-    <section data-view="sol-sales" class="view hidden">
+    <div class="sol-panel" data-sol="sales" style="display:none;">
       <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom: var(--space-5);">
         <div>
           <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">💼 لوحة المبيعات</h1>
@@ -2010,10 +2018,10 @@ tailwind.config = {
           <div id="sols-meetings" class="space-y-2"></div>
         </div>
       </div>
-    </section>
+    </div>
 
     <!-- 3) MARKETING — Campaigns + ROAS -->
-    <section data-view="sol-marketing" class="view hidden">
+    <div class="sol-panel" data-sol="marketing" style="display:none;">
       <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom: var(--space-5);">
         <div>
           <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">📣 لوحة التسويق</h1>
@@ -2033,10 +2041,10 @@ tailwind.config = {
         <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">📌 الحملات النشطة</h3>
         <div id="solmk-list" class="space-y-2"></div>
       </div>
-    </section>
+    </div>
 
     <!-- 4) ADMIN — Users + Permissions -->
-    <section data-view="sol-admin" class="view hidden">
+    <div class="sol-panel" data-sol="admin" style="display:none;">
       <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom: var(--space-5);">
         <div>
           <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">🛠️ الإدارة المساندة</h1>
@@ -2060,10 +2068,10 @@ tailwind.config = {
           </div>
         </div>
       </div>
-    </section>
+    </div>
 
     <!-- 5) ACCOUNTS — Financial KPIs -->
-    <section data-view="sol-accounts" class="view hidden">
+    <div class="sol-panel" data-sol="accounts" style="display:none;">
       <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom: var(--space-5);">
         <div>
           <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">🧾 لوحة الحسابات</h1>
@@ -2082,10 +2090,10 @@ tailwind.config = {
           <div id="solacc-pending" class="space-y-2"></div>
         </div>
       </div>
-    </section>
+    </div>
 
     <!-- 6) IT — System health -->
-    <section data-view="sol-it" class="view hidden">
+    <div class="sol-panel" data-sol="it" style="display:none;">
       <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom: var(--space-5);">
         <div>
           <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">💻 تقنية المعلومات</h1>
@@ -2109,6 +2117,8 @@ tailwind.config = {
           </div>
         </div>
       </div>
+    </div>
+
     </section>
 
     <!-- ═══════════════════════════════════════════════════════
@@ -2121,29 +2131,28 @@ tailwind.config = {
          Each uses the standard integration page template via
          renderIntegrationPage() — see JS below.
          ═══════════════════════════════════════════════════════ -->
-    <section data-view="int-propertyfinder" class="view hidden">
-      <div id="int-propertyfinder-mount"></div>
-    </section>
-    <section data-view="int-bayut" class="view hidden">
-      <div id="int-bayut-mount"></div>
-    </section>
-    <section data-view="int-dubizzle" class="view hidden">
-      <div id="int-dubizzle-mount"></div>
-    </section>
-    <section data-view="int-meta" class="view hidden">
-      <div id="int-meta-mount"></div>
-    </section>
-    <section data-view="int-google" class="view hidden">
-      <div id="int-google-mount"></div>
-    </section>
-    <section data-view="int-calendar" class="view hidden">
-      <div id="int-calendar-mount"></div>
-    </section>
-    <section data-view="int-zapier" class="view hidden">
-      <div id="int-zapier-mount"></div>
-    </section>
-    <section data-view="int-whatsapp" class="view hidden">
-      <div id="int-whatsapp-mount"></div>
+    <!-- INTEGRATIONS — merged into one tabbed view -->
+    <section data-view="integrations" class="view hidden">
+      <div class="card-v2" style="overflow: hidden; margin-bottom: var(--space-4);">
+        <div class="ld-tabs">
+            <button type="button" class="ld-tab active" data-inttab="propertyfinder" onclick="selectIntTab('propertyfinder')">Property Finder</button>
+            <button type="button" class="ld-tab" data-inttab="bayut" onclick="selectIntTab('bayut')">Bayut</button>
+            <button type="button" class="ld-tab" data-inttab="dubizzle" onclick="selectIntTab('dubizzle')">Dubizzle</button>
+            <button type="button" class="ld-tab" data-inttab="meta" onclick="selectIntTab('meta')">Meta Ads</button>
+            <button type="button" class="ld-tab" data-inttab="google" onclick="selectIntTab('google')">Google Ads</button>
+            <button type="button" class="ld-tab" data-inttab="calendar" onclick="selectIntTab('calendar')">Google Calendar</button>
+            <button type="button" class="ld-tab" data-inttab="zapier" onclick="selectIntTab('zapier')">Zapier</button>
+            <button type="button" class="ld-tab" data-inttab="whatsapp" onclick="selectIntTab('whatsapp')">واتساب Business</button>
+            </div>
+      </div>
+          <div id="int-propertyfinder-mount" class="int-panel" style="display:block;"></div>
+          <div id="int-bayut-mount" class="int-panel" style="display:none;"></div>
+          <div id="int-dubizzle-mount" class="int-panel" style="display:none;"></div>
+          <div id="int-meta-mount" class="int-panel" style="display:none;"></div>
+          <div id="int-google-mount" class="int-panel" style="display:none;"></div>
+          <div id="int-calendar-mount" class="int-panel" style="display:none;"></div>
+          <div id="int-zapier-mount" class="int-panel" style="display:none;"></div>
+          <div id="int-whatsapp-mount" class="int-panel" style="display:none;"></div>
     </section>
 
   </main>
@@ -2985,22 +2994,10 @@ function navigate(name, fromPopState) {
     archive: loadArchive,
     'bot-chats': loadBotChats,
     'job-apps': loadJobApps,
-    // SOLUTIONS — role-based dashboards (Phase 4)
-    'sol-management': loadSolManagement,
-    'sol-sales': loadSolSales,
-    'sol-marketing': loadSolMarketing,
-    'sol-admin': loadSolAdmin,
-    'sol-accounts': loadSolAccounts,
-    'sol-it': loadSolIT,
-    // INTEGRATIONS — management pages (Phase 5)
-    'int-propertyfinder': () => renderIntegrationPage('propertyfinder'),
-    'int-bayut': () => renderIntegrationPage('bayut'),
-    'int-dubizzle': () => renderIntegrationPage('dubizzle'),
-    'int-meta': () => renderIntegrationPage('meta'),
-    'int-google': () => renderIntegrationPage('google'),
-    'int-calendar': () => renderIntegrationPage('calendar'),
-    'int-zapier': () => renderIntegrationPage('zapier'),
-    'int-whatsapp': () => renderIntegrationPage('whatsapp'),
+    // SOLUTIONS — merged tabbed page
+    solutions: loadSolutionsPage,
+    // INTEGRATIONS — merged tabbed page
+    integrations: loadIntegrationsPage,
   }[name];
   if (loader) loader();
   // Push to browser history so back-button works
@@ -7321,7 +7318,24 @@ function _emptyMsg(msg) {
   return `<div style="text-align:center; padding: var(--space-6); color: var(--color-text-dim); font-size: var(--fs-sm);">${msg || 'لا توجد بيانات'}</div>`;
 }
 
-async function loadSolManagement() {
+const SOL_LOADERS = {
+  management: 'loadSolManagement', sales: 'loadSolSales', marketing: 'loadSolMarketing',
+  admin: 'loadSolAdmin', accounts: 'loadSolAccounts', it: 'loadSolIT',
+};
+function selectSolTab(key) {
+  document.querySelectorAll('.sol-panel').forEach(p => {
+    p.style.display = (p.dataset.sol === key) ? 'block' : 'none';
+  });
+  document.querySelectorAll('[data-soltab]').forEach(t => t.classList.toggle('active', t.dataset.soltab === key));
+  const fn = window[SOL_LOADERS[key]];
+  if (typeof fn === 'function') fn();
+}
+function loadSolutionsPage() {
+  selectSolTab(window._solDefaultTab || 'management');
+  window._solDefaultTab = null;
+}
+
+function loadSolManagement() {
   try {
     const data = await api('/api/admin/dashboard/stats');
     const pipeline = (data.pipeline || []).reduce((acc, r) => { acc[r.status] = r.count; return acc; }, {});
@@ -7609,6 +7623,20 @@ const INTEGRATIONS = {
     docs: 'https://developers.facebook.com/docs/whatsapp', connected: true,
   },
 };
+
+function selectIntTab(key) {
+  document.querySelectorAll('.int-panel').forEach(p => {
+    p.style.display = (p.id === `int-${key}-mount`) ? 'block' : 'none';
+  });
+  document.querySelectorAll('[data-inttab]').forEach(t => t.classList.toggle('active', t.dataset.inttab === key));
+  renderIntegrationPage(key);
+}
+
+function loadIntegrationsPage() {
+  const key = window._intDefaultTab || 'propertyfinder';
+  window._intDefaultTab = null;
+  selectIntTab(key);
+}
 
 function renderIntegrationPage(key) {
   const cfg = INTEGRATIONS[key];
