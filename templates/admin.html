@@ -782,7 +782,7 @@ tailwind.config = {
                 <div><div class="field-label">📞 موبايل</div><div id="ld-phone" style="font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--color-text);">—</div></div>
                 <div><div class="field-label">📧 إيميل</div><div id="ld-email" style="font-size: var(--fs-sm); color: var(--color-text); word-break: break-all;">—</div></div>
                 <div><div class="field-label">📁 الحملة</div><div id="ld-campaign" style="font-size: var(--fs-sm); color: var(--color-text);">—</div></div>
-                <div><div class="field-label">👤 المسند إليه</div><div id="ld-assigned" style="font-size: var(--fs-sm); color: var(--color-text); font-family: var(--font-mono);">—</div></div>
+                <div><div class="field-label">👤 الموظف</div><div id="ld-assigned" style="font-size: var(--fs-sm); color: var(--color-text); font-family: var(--font-mono);">—</div></div>
                 <div><div class="field-label">📅 تاريخ الإضافة</div><div id="ld-created" style="font-size: var(--fs-sm); color: var(--color-text);">—</div></div>
                 <div><div class="field-label">🎯 المصدر</div><div id="ld-source" style="font-size: var(--fs-sm); color: var(--color-text);">—</div></div>
               </div>
@@ -836,6 +836,12 @@ tailwind.config = {
                 <span style="font-size: var(--fs-xs); color: var(--color-text-dim);">تظهر في الجدول الزمني للفريق</span>
                 <button onclick="submitLeadNote()" class="btn btn-primary btn-sm"><span>💾</span><span>حفظ</span></button>
               </div>
+            </div>
+
+            <!-- 👥 الموظفين اللي تواصلوا مع العميل -->
+            <div style="border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-4); background: var(--color-surface); grid-column: 1 / -1;">
+              <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0; color: var(--color-text);">👥 الموظفين اللي اتحوّل لهم العميل / كلّموه</h3>
+              <div id="ld-handlers"></div>
             </div>
 
             <!-- 📜 الجدول الزمني -->
@@ -3716,6 +3722,37 @@ function showLdTab(btn, panelId) {
   card.querySelectorAll('.ld-tab').forEach(t => t.classList.toggle('active', t === btn));
 }
 
+function renderLeadHandlers(handlers) {
+  const wrap = document.getElementById('ld-handlers');
+  if (!wrap) return;
+  if (!handlers.length) {
+    wrap.innerHTML = '<div style="color: var(--color-text-dim); font-size: var(--fs-sm);">لسه محدش اتحوّل له العميل.</div>';
+    return;
+  }
+  const statusLabel = {
+    pending: '⏳ مستني', acknowledged: '✅ مستلم', closed: '🏁 مقفول',
+    assigned: '📌 مسند', escalated_management: '🚨 تصعيد إدارة',
+  };
+  const viaColor = { 'تحويل': '#60a5fa', 'مسند': '#D4A847', 'تواصل': '#34d399' };
+  wrap.innerHTML = '<div class="space-y-2">' + handlers.map(h => {
+    const when = h.at ? new Date(h.at).toLocaleString('ar-EG') : '';
+    const col = viaColor[h.via] || 'var(--color-text-muted)';
+    return `<div style="display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); padding:var(--space-3); border-radius:var(--radius-md); background:var(--color-bg); border:1px solid var(--color-divider);">
+      <div style="display:flex; align-items:center; gap:var(--space-3); min-width:0;">
+        <div class="avatar" style="width:34px;height:34px;font-size:var(--fs-sm);">${(h.name||'?').charAt(0)}</div>
+        <div style="min-width:0;">
+          <div style="font-weight:var(--fw-semibold); color:var(--color-text); font-size:var(--fs-sm);">${h.name || '—'}</div>
+          <div style="font-size:var(--fs-xs); color:var(--color-text-muted);">${h.role || ''}${when ? ' · ' + when : ''}</div>
+        </div>
+      </div>
+      <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+        ${h.status ? `<span class="badge badge-muted" style="font-size:var(--fs-xs);">${statusLabel[h.status] || h.status}</span>` : ''}
+        <span style="font-size:var(--fs-xs); color:${col}; border:1px solid ${col}55; border-radius:999px; padding:2px 8px;">${h.via}</span>
+      </div>
+    </div>`;
+  }).join('') + '</div>';
+}
+
 // ============================================================
 // LEAD DETAIL (accordion profile view)
 // ============================================================
@@ -3767,7 +3804,8 @@ async function loadLeadDetail(id) {
     $('#ld-phone').textContent = lead.phone || '—';
     $('#ld-email').textContent = lead.email || '—';
     $('#ld-campaign').textContent = lead.projects?.name || '—';
-    $('#ld-assigned').textContent = lead.assigned_to ? lead.assigned_to.slice(0, 8) + '…' : 'غير مسند';
+    $('#ld-assigned').textContent = data.assigned_name || (lead.assigned_to ? lead.assigned_to.slice(0, 8) + '…' : 'غير مسند');
+    renderLeadHandlers(data.handlers || []);
     $('#ld-created').textContent = lead.created_at ? new Date(lead.created_at).toLocaleString('ar-EG') : '—';
     $('#ld-source').textContent = lead.source || '—';
 

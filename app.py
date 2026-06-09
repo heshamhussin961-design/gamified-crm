@@ -1028,10 +1028,74 @@ def get_lead(lead_id):
     except Exception:
         pass
 
+    # ── الموظفين اللي العميل اتحوّل لهم أو كلّموه ──
+    ld = lead.data or {}
+    phone_key = ld.get('phone_clean') or ld.get('phone')
+    handoffs_data = []
+    with contextlib.suppress(Exception):
+        if phone_key:
+            ho = supabase.table('lead_handoffs').select(
+                'employee_id, status, created_at'
+            ).eq('customer_phone', phone_key).order('created_at', desc=True).execute()
+            handoffs_data = ho.data or []
+
+    emp_ids = set()
+    for h in handoffs_data:
+        if h.get('employee_id'):
+            emp_ids.add(h['employee_id'])
+    for a in actions_data:
+        if a.get('employee_id'):
+            emp_ids.add(a['employee_id'])
+    if ld.get('assigned_to'):
+        emp_ids.add(ld['assigned_to'])
+
+    emp_map = {}
+    with contextlib.suppress(Exception):
+        if emp_ids:
+            er = supabase.table('employees').select('id, full_name, role, whatsapp').in_(
+                'id', list(emp_ids)).execute()
+            for e in (er.data or []):
+                emp_map[e['id']] = e
+
+    handlers, seen = [], set()
+    for h in handoffs_data:
+        eid = h.get('employee_id')
+        if not eid or eid in seen:
+            continue
+        seen.add(eid)
+        e = emp_map.get(eid, {})
+        handlers.append({
+            'id': eid, 'name': e.get('full_name') or '—', 'role': e.get('role'),
+            'whatsapp': e.get('whatsapp'), 'status': h.get('status'),
+            'at': h.get('created_at'), 'via': 'تحويل',
+        })
+    aid = ld.get('assigned_to')
+    if aid and aid not in seen:
+        seen.add(aid)
+        e = emp_map.get(aid, {})
+        handlers.append({
+            'id': aid, 'name': e.get('full_name') or '—', 'role': e.get('role'),
+            'whatsapp': e.get('whatsapp'), 'status': 'assigned', 'at': None, 'via': 'مسند',
+        })
+    for a in actions_data:
+        eid = a.get('employee_id')
+        if eid and eid not in seen:
+            seen.add(eid)
+            e = emp_map.get(eid, {})
+            handlers.append({
+                'id': eid, 'name': e.get('full_name') or '—', 'role': e.get('role'),
+                'whatsapp': e.get('whatsapp'), 'status': None,
+                'at': a.get('created_at'), 'via': 'تواصل',
+            })
+
+    assigned_name = emp_map.get(aid, {}).get('full_name') if aid else None
+
     return jsonify({
         'lead': lead.data,
         'actions': actions_data,
-        'messages': messages_data
+        'messages': messages_data,
+        'handlers': handlers,
+        'assigned_name': assigned_name,
     })
 
 
