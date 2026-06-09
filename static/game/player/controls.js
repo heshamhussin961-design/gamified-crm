@@ -4,7 +4,7 @@
 // ═══════════════════════════════════════════════════════════════
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { loadGLB } from '../engine/assets.js?v=2.4.0';
+import { loadGLB } from '../engine/assets.js?v=2.5.0';
 
 // ── Input: keyboard + touch ──
 export class Input {
@@ -146,6 +146,9 @@ export function remapClipToSkeleton(clip, skeletonBoneNames) {
 
     if (!matched) continue;
     if (propName === '.scale' || propName === '.position') continue;
+    // امنع دوران عظمة الجذر (Hips) — مع بعض الموديلات بيقلب الجسم ويخليه نايم.
+    // باقي العظام بتتحرك عادي والـ controller هو اللي بيلف الشخصية.
+    if (norm(boneName) === 'hips' && propName === '.quaternion') continue;
 
     const newTrack = track.clone();
     newTrack.name = matched + propName;

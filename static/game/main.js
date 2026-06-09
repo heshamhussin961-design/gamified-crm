@@ -4,18 +4,18 @@
 //  multiplayer sync, audio sound synthesis, and CRM widgets.
 // ═══════════════════════════════════════════════════════════════
 import * as THREE from 'three';
-import { Quality } from './engine/quality.js?v=2.4.0';
-import { onLoadProgress, loadGLB } from './engine/assets.js?v=2.4.0';
-import { tintVehicle } from './engine/agents.js?v=2.4.0';
-import { buildCity } from './world/city.js?v=2.4.0';
-import { buildHome } from './world/home.js?v=2.4.0';
-import { buildOffice } from './world/office.js?v=2.4.0';
-import { Input, WalkController, CarController, loadRiggedPlayer } from './player/controls.js?v=2.4.0';
-import { FollowCamera } from './player/camera.js?v=2.4.0';
-import { TimeCycle } from './engine/time.js?v=2.4.0';
-import { WeatherSystem } from './engine/weather.js?v=2.4.0';
-import { SoundSynth } from './engine/audio.js?v=2.4.0';
-import { MultiplayerManager } from './engine/multiplayer.js?v=2.4.0';
+import { Quality } from './engine/quality.js?v=2.5.0';
+import { onLoadProgress, loadGLB } from './engine/assets.js?v=2.5.0';
+import { tintVehicle } from './engine/agents.js?v=2.5.0';
+import { buildCity } from './world/city.js?v=2.5.0';
+import { buildHome } from './world/home.js?v=2.5.0';
+import { buildOffice } from './world/office.js?v=2.5.0';
+import { Input, WalkController, CarController, loadRiggedPlayer } from './player/controls.js?v=2.5.0';
+import { FollowCamera } from './player/camera.js?v=2.5.0';
+import { TimeCycle } from './engine/time.js?v=2.5.0';
+import { WeatherSystem } from './engine/weather.js?v=2.5.0';
+import { SoundSynth } from './engine/audio.js?v=2.5.0';
+import { MultiplayerManager } from './engine/multiplayer.js?v=2.5.0';
 
 // ── Global State ──
 const State = {
@@ -1027,6 +1027,7 @@ async function boot() {
 
   // Ask the player which character to use, then load that rigged model.
   const chosenGender = await pickGender();
+  if (!State.me) State.me = {};
   State.me.gender = chosenGender;
   loadRiggedPlayer(player, chosenGender).then(() => {
     console.log('[controls] Rigged Mixamo character loaded!');
