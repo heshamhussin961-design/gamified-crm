@@ -106,3 +106,25 @@ def test_employee_stats(fake_supabase):
     assert stats and stats[0]['customers_total'] == 2
     assert stats[0]['customers_waiting'] == 1
     assert stats[0]['calls'] == 5 and stats[0]['whatsapp_messages'] == 12
+
+
+def test_reminder_interval_is_15():
+    import escalation
+    assert escalation.REMINDER_MINUTES == 15
+
+
+def test_notify_management_sends_to_managers(fake_supabase):
+    import escalation
+    fake_supabase.set_table_default('employees', [
+        {'id': 'm1', 'full_name': 'مدير', 'whatsapp': '201111', 'role': 'manager'},
+        {'id': 'a1', 'full_name': 'عمر', 'whatsapp': '202222', 'role': 'admin'},
+    ])
+    sent = []
+    def fake_send(acc, to, text):
+        sent.append((to, text))
+    out = escalation.notify_management(
+        fake_supabase, fake_send, account_id='ACC1',
+        customer_phone='209999', customer_name='أحمد', complaint_text='خدمة سيئة')
+    assert out['notified'] == 2
+    assert {t[0] for t in sent} == {'201111', '202222'}
+    assert all('تصعيد' in t[1] for t in sent)

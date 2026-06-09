@@ -10,8 +10,8 @@ on:
     - cron: "0 6 */3 * *"
     # 🧹 Cleanup: أول كل شهر ينظّف الرسائل واللوجز القديمة
     - cron: "0 4 1 * *"
-    # 🔔 Escalations: كل 30 دقيقة يفكّر الموظفين بالعملاء المحوّلين
-    - cron: "*/30 * * * *"
+    # 🔔 Escalations: كل 15 دقيقة يفكّر الموظفين بالعملاء المحوّلين
+    - cron: "*/15 * * * *"
     # 💬 Followups: كل ساعة يتابع العملاء الساكتين 24 ساعة
     - cron: "0 * * * *"
     # 📣 Outreach: مرة باليوم يكمّل حملات التواصل الجماعي (باتش)
@@ -80,8 +80,8 @@ jobs:
             -H "Content-Type: application/json" \
             -d '{"message_days":180,"log_days":90}' || echo "cleanup failed (non-fatal)"
 
-      - name: Run handoff escalations (every 30 min)
-        if: github.event.schedule == '*/30 * * * *'
+      - name: Run handoff escalations (every 15 min)
+        if: github.event.schedule == '*/15 * * * *'
         env:
           APP_URL: ${{ secrets.APP_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}

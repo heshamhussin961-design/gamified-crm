@@ -227,6 +227,22 @@ def _route_from_reply_text(reply: str, current_bot: str) -> str | None:
     return None
 
 
+_COMPLAINT_KW = (
+    'شكوى', 'اشتكي', 'بشتكي', 'هشتكي', 'زعلان', 'غاضب', 'متضايق', 'مستاء', 'قرفان',
+    'نصب', 'نصابين', 'احتيال', 'محتال', 'مظلوم', 'مش راضي', 'مش راضى', 'غير راضي',
+    'هرفع قضية', 'أرفع قضية', 'ارفع قضية', 'محامي', 'محامى', 'هبلغ عنكم', 'هبلّغ',
+    'فلوسي', 'استرجاع فلوس', 'استرداد', 'مشكلة كبيرة', 'مشكلة جامدة', 'مشكله كبيره',
+    'خدمة سيئة', 'خدمه سيئه', 'تجربة سيئة', 'وعدتوني', 'كلام فاضي',
+    'refund', 'complaint', 'lawyer', 'sue', 'scam', 'fraud', 'terrible', 'worst', 'angry',
+)
+
+
+def _is_complaint(text: str) -> bool:
+    """يكتشف لو العميل بيشتكي/زعلان/عنده مشكلة خطيرة تستاهل تصعيد للإدارة."""
+    t = (text or '').lower()
+    return any(k in t for k in _COMPLAINT_KW)
+
+
 def _keyword_route(text: str) -> str | None:
     """توجيه احتياطي بالكلمات المفتاحية لو الـ AI مش متاح."""
     t = (text or '').lower()
@@ -656,6 +672,25 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
                 {'last_message_at': datetime.utcnow().isoformat()}
             ).eq('id', conv['id']).execute()
         return {'reply': denial, 'handoff_to': None, 'notify': None}
+
+    # 3.6 تصعيد المشاكل/الشكاوى الخطيرة للإدارة (أولوية قصوى قبل أي توجيه عادي).
+    if _is_complaint(effective_message):
+        reply = ('أنا آسف جداً على اللي حصل، ومتأكد إننا هنحل الموضوع 🙏 '
+                 'كلّمت الإدارة والمسؤولين حالاً، وحد منهم هيتواصل مع حضرتك في أقرب وقت.')
+        _append_message(supabase, conv['id'], 'bot', current_bot, reply)
+        with contextlib.suppress(Exception):
+            supabase.table('bot_conversations').update(
+                {'last_message_at': datetime.utcnow().isoformat()}
+            ).eq('id', conv['id']).execute()
+        return {
+            'reply': reply,
+            'handoff_to': None,
+            'notify': {
+                'type': 'manager_escalation',
+                'whatsapp_number': whatsapp_number,
+                'complaint': effective_message,
+            },
+        }
 
     # 4. Call current bot — with chained routing so a handoff between bots
     #    produces a real answer in the SAME turn (no wasted "هحولك" round-trip).

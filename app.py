@@ -958,7 +958,7 @@ def get_leads():
         is_admin = emp.data and emp.data.get('role') in ('admin', 'manager')
 
         query = supabase.table('leads').select(
-            '*, projects(name, slug)'
+            '*, projects(name, slug)', count='exact'
         ).eq('is_active', True)
 
         if not is_admin:
@@ -989,6 +989,7 @@ def get_leads():
         result = query.execute()
         return success_response({
             'leads': result.data,
+            'total': getattr(result, 'count', None),
             'page': page,
             'per_page': per_page,
             'is_admin_view': is_admin,
@@ -8635,6 +8636,18 @@ def wa_gateway_inbound():
             notify = bot_result.get('notify') or {}
             if notify.get('type') in ('sales_handoff', 'hr_handoff'):
                 _create_escalation_from_bot(acc_id, from_phone, chat_jid, bot_result)
+            elif notify.get('type') == 'manager_escalation':
+                with contextlib.suppress(Exception):
+                    import escalation
+                    _cust_name = None
+                    _lr = supabase.table('leads').select('name').eq(
+                        'phone_clean', from_phone).eq('is_active', True).limit(1).execute()
+                    if _lr.data:
+                        _cust_name = _lr.data[0].get('name')
+                    escalation.notify_management(
+                        supabase, wa_gateway.send_message, account_id=acc_id,
+                        customer_phone=from_phone, customer_name=_cust_name,
+                        complaint_text=notify.get('complaint', ''))
         except Exception as e:
             logger.error('wa inbound bot routing failed: %s', e)
 

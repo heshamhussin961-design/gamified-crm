@@ -122,6 +122,24 @@ def test_sara_does_not_repeat_questions(fake_supabase, monkeypatch):
     assert saved and saved[-1]['data']['customer_data'].get('experience_years') == 'سنتين'
 
 
+def test_is_complaint_detection():
+    assert bot_agents._is_complaint('عندي شكوى كبيرة وزعلان جداً')
+    assert bot_agents._is_complaint('انتوا نصابين هرفع قضية')
+    assert bot_agents._is_complaint('this is a scam, I want a refund')
+    assert not bot_agents._is_complaint('عايز اشتري شقة في مارينا')
+
+
+def test_complaint_escalates_to_management(fake_supabase, monkeypatch):
+    """رسالة شكوى خطيرة -> رد تطميني + notify type=manager_escalation (مش توجيه عادي)."""
+    fake_supabase.set_table_default('bot_conversations', _conv('khaled'))
+    fake_supabase.set_table_default('bot_messages', [])
+    # generate_text should not even be needed; complaint short-circuits before model
+    monkeypatch.setattr(bot_agents, 'generate_text', lambda *a, **k: '{"reply":"x"}')
+    res = bot_agents.handle_incoming_message(fake_supabase, '201000', 'انتوا نصابين هرفع عليكم قضية')
+    assert res['notify'] and res['notify']['type'] == 'manager_escalation'
+    assert 'الإدارة' in res['reply'] or 'المسؤول' in res['reply']
+
+
 # ── property recommendations ────────────────────────────────────
 def test_parse_budget():
     assert bot_agents._parse_budget('2 مليون') == 2_000_000

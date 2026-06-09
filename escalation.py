@@ -4,7 +4,7 @@
 لما البوت يحوّل عميل لموظف:
   1. نسجّل تحويل في lead_handoffs (سجل المدير يشوف فيه كل حاجة).
   2. نبعت للموظف على الواتساب: في عميل + مواصفاته + نصيحة الذكاء (اتصال ولا رسالة).
-  3. نفضّل نفكّر الموظف كل 30 دقيقة لحد ما يرد "خلاص بقى معايا".
+  3. نفضّل نفكّر الموظف كل 15 دقيقة لحد ما يرد "خلاص بقى معايا".
   4. بالليل (10م–8ص) نأجّل، وأول الصبح نبعت كل المعلّق دفعة واحدة.
 
 كل دوال الإرسال بتتنفّذ عبر send_fn اللي بيجي من الـ caller (wa_gateway).
@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 # إعدادات (قابلة للتعديل عبر env في app.py لو حبّينا)
 QUIET_START = 22          # 10 مساءً
 QUIET_END = 8             # 8 صباحاً
-REMINDER_MINUTES = 30     # تذكير كل 30 دقيقة
+REMINDER_MINUTES = 15     # تذكير كل 15 دقيقة (ربع ساعة)
 MAX_REMINDERS = 12        # سقف أمان للتذكيرات
 
 _ACK_PATTERNS = (
@@ -139,7 +139,7 @@ def _send_one(supabase, h: dict, send_fn, now=None) -> bool:
 
 def run_escalations(supabase, send_fn, now=None) -> dict:
     """
-    يتنده كل ~30 دقيقة. يبعت/يفكّر الموظفين بالتحويلات المعلّقة.
+    يتنده كل ~15 دقيقة. يبعت/يفكّر الموظفين بالتحويلات المعلّقة.
     بالليل بيسكت؛ أول الصبح بيبعت كل المعلّق (دفعة الصبح).
     """
     now = _now(now)
@@ -293,3 +293,51 @@ def employee_stats(supabase) -> list:
             'followups': f.get('followups', 0),
         })
     return out
+
+
+# ═══════════════════════════════════════════════════════════════
+# تصعيد المشاكل/الشكاوى الخطيرة للإدارة
+# ═══════════════════════════════════════════════════════════════
+
+MANAGEMENT_ROLES = ('admin', 'manager')
+
+
+def _management_contacts(supabase) -> list:
+    """يرجّع المديرين/الأدمن اللي عندهم رقم واتساب لاستقبال التصعيد."""
+    out = []
+    with contextlib.suppress(Exception):
+        r = supabase.table('employees').select('id, full_name, whatsapp, role').in_(
+            'role', list(MANAGEMENT_ROLES)).execute()
+        for e in (r.data or []):
+            wa = (e.get('whatsapp') or '').lstrip('+').replace(' ', '')
+            if wa:
+                out.append({'id': e['id'], 'name': e.get('full_name') or 'مدير', 'whatsapp': wa})
+    return out
+
+
+def notify_management(supabase, send_fn, *, account_id, customer_phone,
+                      customer_name=None, complaint_text='') -> dict:
+    """يصعّد مشكلة/شكوى خطيرة لكل المديرين وصاحب الشركة على الواتساب فوراً.
+    send_fn(account_id, to, text)."""
+    contacts = _management_contacts(supabase)
+    name = customer_name or 'عميل'
+    msg = (
+        '🚨 *تصعيد عاجل للإدارة* 🚨\n'
+        f'العميل {name} ({customer_phone}) عنده مشكلة/شكوى محتاجة تدخّل فوري.\n'
+        f'💬 كلامه: {(complaint_text or "")[:300]}\n'
+        'برجاء التواصل معاه في أقرب وقت.'
+    )
+    sent = 0
+    for c in contacts:
+        with contextlib.suppress(Exception):
+            send_fn(account_id, c['whatsapp'], msg)
+            sent += 1
+    with contextlib.suppress(Exception):
+        supabase.table('lead_handoffs').insert({
+            'customer_phone': customer_phone,
+            'customer_name': name,
+            'summary': 'تصعيد إدارة: ' + (complaint_text or '')[:200],
+            'status': 'escalated_management',
+            'account_id': account_id,
+        }).execute()
+    return {'notified': sent, 'contacts': len(contacts)}
