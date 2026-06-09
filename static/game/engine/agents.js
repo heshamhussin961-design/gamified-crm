@@ -45,10 +45,15 @@ export function prepVehicle(obj, targetLen) {
   // A car's vertical extent (height) should be the SMALLEST of the three axes.
   // If a model was authored standing on its end or rolled on its side, a
   // different axis is smallest — rotate it to vertical so the car lies flat.
-  if (size.z < size.y && size.z <= size.x) {
-    obj.rotation.x -= Math.PI / 2;        // length/height along Z → tip flat
-  } else if (size.x < size.y && size.x < size.z) {
-    obj.rotation.z += Math.PI / 2;        // rolled on its side → roll upright
+  // A car is "flat" (road-ready) when Y is its smallest axis.
+  // Only apply corrections when Y is NOT the minimum — avoids false positives
+  // where a narrow-but-upright car (X < Y by a tiny margin) gets rolled sideways.
+  if (size.y <= size.x && size.y <= size.z) {
+    // Already flat → nothing to do
+  } else if (size.z <= size.x && size.z < size.y) {
+    obj.rotation.x -= Math.PI / 2;        // Z-up model → tip flat
+  } else if (size.x < size.y) {
+    obj.rotation.z += Math.PI / 2;        // truly on its side (X is height) → roll upright
   }
   obj.updateWorldMatrix(true, true);
   box.setFromObject(obj); size = box.getSize(new THREE.Vector3());
