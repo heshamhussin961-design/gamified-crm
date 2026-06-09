@@ -27,6 +27,13 @@ def test_keyword_route_jobs():
     assert bot_agents._keyword_route('I want to apply for a job') == 'sara'
 
 
+def test_keyword_route_jobs_implicit():
+    """صيغ ضمنية للتوظيف لازم توصل لسارة (مثل 'اشتغل' اللي مش بتطابق 'شغل')."""
+    assert bot_agents._keyword_route('انا عايزه اشتغل عندك') == 'sara'
+    assert bot_agents._keyword_route('عايز اشتغل عندكم') == 'sara'
+    assert bot_agents._keyword_route('عايز انضم لفريقكم') == 'sara'
+
+
 def test_keyword_route_none():
     assert bot_agents._keyword_route('السلام عليكم') is None
 
