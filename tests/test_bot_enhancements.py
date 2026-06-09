@@ -122,6 +122,25 @@ def test_sara_does_not_repeat_questions(fake_supabase, monkeypatch):
     assert saved and saved[-1]['data']['customer_data'].get('experience_years') == 'سنتين'
 
 
+def test_extract_name():
+    assert bot_agents._extract_name('اسمي أحمد محمد') == 'أحمد محمد'
+    assert bot_agents._extract_name('my name is John') == 'John'
+    assert bot_agents._extract_name('انا عايز شقة') is None  # نية مش اسم
+    assert bot_agents._extract_name('عايز اشتغل عندكم') is None
+
+
+def test_name_capture_updates_lead(fake_supabase, monkeypatch):
+    """لو العميل قال اسمه، يتحدّث اسم الليد لو كان عام (عميل واتساب)."""
+    fake_supabase.set_table_default('bot_conversations', _conv('khaled'))
+    fake_supabase.set_table_default('bot_messages', [])
+    fake_supabase.set_table_default('leads', [{'id': 'L1', 'name': 'عميل واتساب'}])
+    monkeypatch.setattr(bot_agents, 'generate_text',
+                        lambda *a, **k: '{"route": "khaled", "reply": "أهلاً أستاذ كريم"}')
+    bot_agents.handle_incoming_message(fake_supabase, '201000', 'اسمي كريم')
+    updates = [c for c in fake_supabase.calls() if c.get('op') == 'update']
+    assert any((c.get('data') or {}).get('name') == 'كريم' for c in updates)
+
+
 def test_is_complaint_detection():
     assert bot_agents._is_complaint('عندي شكوى كبيرة وزعلان جداً')
     assert bot_agents._is_complaint('انتوا نصابين هرفع قضية')

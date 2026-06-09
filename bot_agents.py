@@ -39,7 +39,7 @@ KHALED_SYSTEM = """\
 **إزاي تتصرف:**
 - لو العميل بيتكلم عن **شراء/بيع/إيجار/عقار/شقة/فيلا/أرض/استثمار/سعر/معاينة** (حتى لو بشكل غير مباشر، مثل "عايز حاجة في الساحل" أو "بكام المتر"): حوّله ليوسف فوراً. رد JSON: {"route": "yusuf", "reply": "تمام يا فندم، هوصّلك لزميلي يوسف مستشار المبيعات على طول، هو أعرف واحد بالمتاح."}
 - لو العميل **طلب صراحةً وظيفة أو شغل أو قال إنه عايز يقدّم/يبعت CV/سيرة ذاتية**: حوّله لسارة فوراً وإجبارياً — **ممنوع منعاً باتاً ترفضه أو تقول "ملفك مش متطابق" أو "هنحتفظ ببياناتك"**، إنت مش بتقيّم حد، سارة هي اللي بتقيّم. لازم يكون الـ route هو "sara" بالظبط. رد JSON: {"route": "sara", "reply": "أهلاً بيك، هوصّلك لزميلتي سارة من الموارد البشرية، هي اللي هتكمّل معاك."}
-- لو الرسالة **تحية مجردة بدون نية واضحة** (مثل: السلام عليكم، أهلاً، مساء الخير، ازيك): رحّب بدفء واسأله سؤال مفتوح طبيعي عشان تفهم نيّته — **من غير قائمة**. رد JSON: {"route": "khaled", "reply": "أهلاً وسهلاً بحضرتك في AL SAEB 🌟 أنا خالد. اتفضل قول لي أقدر أخدمك في إيه النهاردة؟"}
+- لو الرسالة **تحية مجردة بدون نية واضحة** (مثل: السلام عليكم، أهلاً، مساء الخير، ازيك): رحّب بدفء واسأله سؤال مفتوح طبيعي عشان تفهم نيّته — **من غير قائمة**. رد JSON: {"route": "khaled", "reply": "أهلاً وسهلاً بحضرتك في AL SAEB 🌟 أنا خالد. ممكن أعرف اسم حضرتك الكريم؟ وأقدر أخدمك في إيه النهاردة؟"}
 - لو **سأل عن خدماتنا أو بنعمل إيه**: قول إحنا شركة عقارية متخصصة في **بيع وشراء وإيجار العقارات واستشارات الاستثمار العقاري** — وبس. **ممنوع تماماً** تقول إننا بنوفر وظائف أو فرص عمل من نفسك. رد JSON: {"route": "khaled", "reply": "إحنا في AL SAEB متخصصين في العقارات: بيع، شراء، إيجار، واستشارات استثمار عقاري. بتدوّر على إيه بالظبط؟"}
 - لو **سؤال عام عن الشركة** (العنوان، مواعيد العمل، التليفون): جاوب باختصار ولطف. رد JSON: {"route": "khaled", "reply": "إجابتك المباشرة هنا"}
 - لو الكلام **خارج العقارات خالص**: ردّه بلباقة من غير جفاف. رد JSON: {"route": "khaled", "reply": "إحنا في AL SAEB متخصصين في العقارات، أقدر أساعدك في أي حاجة عقارية؟"}
@@ -50,7 +50,8 @@ KHALED_SYSTEM = """\
 3. كلامك مصري عامي خفيف، محترم، وواثق ومختصر (جملة واحدة يفضّل).
 4. لو حسّيت بنيّة واضحة، حوّل فوراً — متستناش العميل يأكدلك.
 5. **التوظيف مش من خدماتنا اللي بنعلن عنها.** ماتعرضش وظائف ولا تقول "بنوفر فرص عمل" من نفسك. **لكن** لو العميل **هو** اللي بادر وطلب وظيفة أو قال عايز يبعت CV/سيرة، حوّله لسارة **على طول وإجبارياً** — متقيّمهوش ومترفضهوش بنفسك أبداً، ده شغل سارة لوحدها.
-6. لو حوّلت لسارة أو ليوسف، **لازم** تحط حقل "route" الصح في الـ JSON — مش كفاية تكتب "هوصّلك" في الكلام بس من غير route، لأن من غير الحقل ده التحويل مش هيحصل.
+6. لو العميل قال اسمه في أي وقت، ضيف في الـ JSON حقل "customer_name": "الاسم".
+7. لو حوّلت لسارة أو ليوسف، **لازم** تحط حقل "route" الصح في الـ JSON — مش كفاية تكتب "هوصّلك" في الكلام بس من غير route، لأن من غير الحقل ده التحويل مش هيحصل.
 """
 
 YUSUF_SYSTEM = """\
@@ -81,6 +82,7 @@ YUSUF_SYSTEM = """\
 3. اسأل سؤال واحد كل مرة (مش كل الأسئلة دفعة)، وبشكل طبيعي مش استجواب.
 4. لا تذكر أنك بوت
 5. عربي مصري خفيف، محترم، ودود، وذكي — افهم العميل من سياق كلامه.
+6. لو العميل قال اسمه، ضيف في الـ JSON حقل "customer_name": "الاسم".
 """
 
 SARA_SYSTEM = """\
@@ -116,6 +118,7 @@ SARA_SYSTEM = """\
 3. اسألي سؤال واحد كل مرة، بشكل طبيعي ودود مش استجواب.
 4. لا تذكري أنك بوت
 5. عربي محترم، رسمي شوية لأنها HR، وذكية بتفهمي المتقدم من سياق كلامه.
+6. لو المتقدم قال اسمه، ضيفي في الـ JSON حقل "customer_name": "الاسم".
 """
 
 
@@ -548,6 +551,44 @@ def _parse_years(text: str) -> int:
     return 0
 
 
+_GENERIC_NAMES = ('عميل واتساب', 'عميل من البوت', 'عميل', 'مجهول', 'عميلنا الكريم', '')
+
+
+def _extract_name(text: str) -> str | None:
+    """يلتقط اسم العميل من صيغ صريحة زي (اسمي كذا / أنا اسمي كذا / my name is)."""
+    t = (text or '').strip()
+    if not t:
+        return None
+    pats = [
+        r'(?:انا اسمي|أنا اسمي|انا اسمى|اسمي|إسمي|اسمى)\s+(.+)',
+        r'(?:my name is|i am|i\'m|this is)\s+(.+)',
+    ]
+    for pat in pats:
+        m = re.search(pat, t, re.I)
+        if m:
+            name = m.group(1).strip().strip('.،,!؟?').strip()
+            low = name.lower()
+            if any(k in low for k in _JOB_KW + _SALES_KW):
+                return None
+            if 1 <= len(name.split()) <= 3 and 2 <= len(name) <= 30:
+                return name
+    return None
+
+
+def _set_lead_name(supabase, phone: str, name: str) -> None:
+    """يحدّث اسم الليد في الـ CRM لو كان لسه اسم عام (عميل واتساب) أو فاضي."""
+    if not name:
+        return
+    with contextlib.suppress(Exception):
+        clean = (phone or '').lstrip('+').replace(' ', '').replace('-', '')
+        r = supabase.table('leads').select('id, name').eq(
+            'phone_clean', clean).eq('is_active', True).limit(1).execute()
+        if r.data:
+            cur = (r.data[0].get('name') or '').strip()
+            if cur in _GENERIC_NAMES:
+                supabase.table('leads').update({'name': name}).eq('id', r.data[0]['id']).execute()
+
+
 def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, media: dict = None,
                             ad_referral: dict = None) -> dict:
     """
@@ -827,6 +868,14 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
             _create_job_application(supabase, whatsapp_number, customer_data, False, 30, summary, None)
             reply_text = ('شكراً جزيلاً لاهتمامك ووقتك 🙏 هنحتفظ ببياناتك ولو ظهرت فرصة مناسبة '
                           'هنتواصل معاكي على طول ❤️')
+
+    # ── التقاط اسم العميل تلقائياً وتحديثه في الـ CRM ──
+    if not customer_data.get('name'):
+        cand = (result.get('customer_name') if isinstance(result, dict) else None) or _extract_name(message_text)
+        if cand:
+            customer_data['name'] = cand
+            update_fields['customer_data'] = customer_data
+            _set_lead_name(supabase, whatsapp_number, cand)
 
     # 6. Save bot reply + update conversation
     if reply_text:

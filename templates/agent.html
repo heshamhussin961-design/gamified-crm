@@ -489,6 +489,7 @@ tailwind.config = {
 
     <!-- LEADS LIST -->
     <div data-view="leads" class="view hidden">
+      <input id="agent-leads-search" class="input w-full" placeholder="🔍 ابحث بالاسم أو الرقم..." style="margin-bottom: var(--space-2);" oninput="onAgentLeadsSearch()" />
       <div class="flex gap-2 mb-3 overflow-x-auto pb-1">
         <button data-filter=""           class="filter-btn chip bg-crm-primary/20 text-crm-primary border border-crm-primary/30">الكل</button>
         <button data-filter="new"        class="filter-btn chip status-new">جديد</button>
@@ -1463,6 +1464,8 @@ async function loadHome() {
 
 // ============ LEADS ============
 let leadFilter = '';
+let agentLeadsSearch = '';
+let agentLeadsSearchTimer = null;
 let agentLeadsPage = 1;
 const AGENT_LEADS_PER_PAGE = 20;
 
@@ -1474,21 +1477,60 @@ $$('.filter-btn').forEach(btn => btn.addEventListener('click', () => {
   loadLeads();
 }));
 
+function onAgentLeadsSearch() {
+  clearTimeout(agentLeadsSearchTimer);
+  agentLeadsSearchTimer = setTimeout(() => {
+    agentLeadsSearch = (document.getElementById('agent-leads-search').value || '').trim();
+    agentLeadsPage = 1;
+    loadLeads();
+  }, 300);
+}
+
+function _leadPriority(l) {
+  const hot = l.lead_score != null && l.lead_score >= 65;
+  return (l.status === 'new' ? 2 : 0) + (hot ? 1 : 0);
+}
+
 async function loadLeads(append = false) {
   const qs = new URLSearchParams({ per_page: String(AGENT_LEADS_PER_PAGE), page: String(agentLeadsPage) });
   if (leadFilter) qs.set('status', leadFilter);
+  if (agentLeadsSearch) qs.set('search', agentLeadsSearch);
   try {
-    const leads = (await api('/api/leads?' + qs.toString())).leads || [];
-    const html = leads.map(l => `
-      <div class="card-v2" onclick="openLead('${l.id}')"
-           style="padding: var(--space-3); display: flex; align-items: center; gap: var(--space-3); cursor: pointer;">
-        <div class="avatar">${(l.name || '?').charAt(0).toUpperCase()}</div>
-        <div style="flex: 1; min-width: 0;">
-          <div style="font-weight: var(--fw-semibold); color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${l.name || 'مجهول'}</div>
-          <div style="font-size: var(--fs-xs); color: var(--color-text-muted); font-family: var(--font-mono);">${l.phone || '—'}</div>
+    let leads = (await api('/api/leads?' + qs.toString())).leads || [];
+    // تمييز الأولويات: الجديد والساخن فوق، وبعدين الأحدث
+    leads.sort((a, b) => (_leadPriority(b) - _leadPriority(a)) || (new Date(b.created_at || 0) - new Date(a.created_at || 0)));
+    const statusLabel = (st) => window.tStatus ? tStatus(st) : (STATUS_LABELS[st] || st);
+    const html = leads.map(l => {
+      const score = l.lead_score;
+      const hot = score != null && score >= 65;
+      const wa = String(l.phone || '').replace(/\D/g, '');
+      const meta = [];
+      if (l.source) meta.push(l.source);
+      if (l.last_contact_at) meta.push('آخر تواصل ' + new Date(l.last_contact_at).toLocaleDateString('ar-EG'));
+      return `
+      <div class="card-v2" style="padding: var(--space-3); border-right: 3px solid ${hot ? 'var(--color-danger)' : 'transparent'};">
+        <div style="display: flex; align-items: center; gap: var(--space-3); cursor: pointer;" onclick="openLead('${l.id}')">
+          <div class="avatar">${(l.name || '?').charAt(0).toUpperCase()}</div>
+          <div style="flex: 1; min-width: 0;">
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <span style="font-weight: var(--fw-semibold); color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${l.name || 'مجهول'}</span>
+              ${hot ? '<span style="font-size: 12px;">🔥</span>' : ''}
+              ${l.status === 'new' ? '<span class="chip" style="background: rgba(96,165,250,.15); color: #60a5fa; font-size: 9px; padding: 1px 6px;">جديد</span>' : ''}
+            </div>
+            <div style="font-size: var(--fs-xs); color: var(--color-text-muted); font-family: var(--font-mono);">${l.phone || '—'}</div>
+            ${meta.length ? `<div style="font-size: 10px; color: var(--color-text-dim); margin-top: 2px;">${meta.join(' · ')}</div>` : ''}
+          </div>
+          <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
+            ${score != null ? `<span style="font-size: 11px; font-weight: bold; color: ${hot ? 'var(--color-danger)' : 'var(--color-text-muted)'};">${score}</span>` : ''}
+            <span class="chip status-${l.status}" style="font-size: 9px;">${statusLabel(l.status)}</span>
+          </div>
         </div>
-        <span class="chip status-${l.status}">${window.tStatus ? tStatus(l.status) : (STATUS_LABELS[l.status] || l.status)}</span>
-      </div>`).join('');
+        <div style="display: flex; gap: 6px; margin-top: 8px;">
+          ${wa ? `<a href="https://wa.me/${wa}" target="_blank" onclick="event.stopPropagation()" class="btn btn-success btn-sm" style="flex: 1; justify-content: center;">💬 واتساب</a>` : ''}
+          ${l.phone ? `<a href="tel:${l.phone}" onclick="event.stopPropagation()" class="btn btn-secondary btn-sm" style="flex: 1; justify-content: center;">📞 اتصال</a>` : ''}
+        </div>
+      </div>`;
+    }).join('');
 
     if (append) {
       $('#leads-list').insertAdjacentHTML('beforeend', html);
