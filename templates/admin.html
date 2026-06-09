@@ -2925,7 +2925,11 @@ async function api(path, opts = {}) {
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.message || body.error || `HTTP ${res.status}`);
+  if (!res.ok) {
+    let _m = body.message || body.error || `HTTP ${res.status}`;
+    if (typeof _m !== 'string') _m = (_m && _m.message) ? _m.message : JSON.stringify(_m);
+    throw new Error(_m);
+  }
   return body.data ?? body;
 }
 
@@ -2936,7 +2940,7 @@ function toast(msg, type = 'ok') {
   el.style.cssText = type === 'error'
     ? 'background: rgba(255,45,120,0.9); border: 1px solid rgba(255,45,120,0.5); box-shadow: 0 0 15px rgba(255,45,120,0.3); color: white;'
     : 'background: rgba(57,255,20,0.85); color: #050510; font-weight: 600; box-shadow: 0 0 15px rgba(57,255,20,0.3);';
-  el.textContent = msg;
+  el.textContent = (typeof msg === 'string') ? msg : (msg && msg.message ? msg.message : JSON.stringify(msg));
   host.appendChild(el);
   setTimeout(() => el.remove(), 3500);
 }

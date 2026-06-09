@@ -840,7 +840,11 @@ async function api(path, opts = {}) {
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.message || body.error || `HTTP ${res.status}`);
+  if (!res.ok) {
+    let _m = body.message || body.error || `HTTP ${res.status}`;
+    if (typeof _m !== 'string') _m = (_m && _m.message) ? _m.message : JSON.stringify(_m);
+    throw new Error(_m);
+  }
   return body.data ?? body;
 }
 
@@ -889,7 +893,7 @@ function toast(msg, type = 'ok') {
   };
   el.className = 'slide px-4 py-2 rounded-lg text-sm font-medium';
   el.style.cssText = styles[type] || styles.ok;
-  el.textContent = msg;
+  el.textContent = (typeof msg === 'string') ? msg : (msg && msg.message ? msg.message : JSON.stringify(msg));
   $('#toast-host').appendChild(el);
   setTimeout(() => el.remove(), 3000);
 }
