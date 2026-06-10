@@ -320,7 +320,7 @@ tailwind.config = {
 </style>
 </head>
 <body class="bg-crm-bg min-h-screen">
-<a href="/" title="القائمة الرئيسية" style="position:fixed;bottom:16px;left:16px;z-index:99999;display:flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;background:rgba(212,168,71,.15);border:1px solid rgba(212,168,71,.4);color:#D4A847;font-family:'IBM Plex Sans Arabic',sans-serif;font-size:13px;font-weight:700;text-decoration:none;backdrop-filter:blur(10px);box-shadow:0 2px 12px rgba(0,0,0,.4)">🏠 الرئيسية</a>
+<a href="/" title="القائمة الرئيسية" style="position:fixed;top:16px;left:16px;z-index:99999;display:flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;background:rgba(212,168,71,.15);border:1px solid rgba(212,168,71,.4);color:#D4A847;font-family:'IBM Plex Sans Arabic',sans-serif;font-size:13px;font-weight:700;text-decoration:none;backdrop-filter:blur(10px);box-shadow:0 2px 12px rgba(0,0,0,.4)">🏠 الرئيسية</a>
 
 <!-- ========== LOGIN ========== -->
 <section id="login-view" class="hidden min-h-screen flex items-center justify-center p-4">
@@ -723,8 +723,8 @@ tailwind.config = {
       </div>
 
       <!-- Pagination -->
-      <div id="leads-pagination" class="flex items-center justify-between flex-wrap gap-3" style="margin-top: var(--space-4); position: sticky; bottom: 0; background: var(--color-bg); padding: var(--space-3) 0; z-index: 5;">
-        <div id="leads-info" style="font-size: var(--fs-sm); color: var(--color-text-muted);"></div>
+      <div id="leads-pagination" class="flex items-center justify-center flex-wrap gap-3" style="margin-top: var(--space-4); position: sticky; bottom: 0; background: var(--color-bg); padding: var(--space-3) 0; z-index: 5;">
+        <div id="leads-info" style="font-size: var(--fs-sm); color: var(--color-text-muted); position: absolute; right: 0;"></div>
         <div class="flex items-center gap-2 flex-wrap">
           <button id="leads-prev" onclick="if(leadsPage>1){leadsPage--;loadLeads();}" class="btn btn-secondary btn-sm">
             <span>›</span><span>السابق</span>
