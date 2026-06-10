@@ -3125,14 +3125,20 @@ def update_employee(user_id):
         body = request.get_json() or {}
         allowed = ['role', 'professional_mode', 'title', 'full_name', 'team', 'team_id', 'email']
         updates = {k: body[k] for k in allowed if k in body}
-        # تحديث كلمة السر في Supabase Auth
-        if body.get('password') and len(body['password']) >= 8:
-            with contextlib.suppress(Exception):
+        # تحديث كلمة السر في Supabase Auth — لو فشلت نرجّع خطأ واضح مش نجاح كاذب
+        if body.get('password'):
+            if len(body['password']) < 8:
+                return error_response('كلمة السر لازم تكون 8 أحرف على الأقل', 400)
+            try:
                 supabase.auth.admin.update_user_by_id(user_id, {'password': body['password']})
+            except Exception as e:
+                return error_response(f'فشل تغيير كلمة السر: {e}', 500)
         # تحديث الإيميل في Supabase Auth
         if body.get('email'):
-            with contextlib.suppress(Exception):
+            try:
                 supabase.auth.admin.update_user_by_id(user_id, {'email': body['email']})
+            except Exception as e:
+                return error_response(f'فشل تغيير الإيميل: {e}', 500)
         if not updates:
             if body.get('password'):
                 return success_response({}, 'تم تعديل كلمة السر ✅')
