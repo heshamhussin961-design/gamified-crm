@@ -44,6 +44,12 @@ jobs:
       - name: Add Android platform
         working-directory: mobile
         run: npx cap add android
+      - name: Add location permissions
+        working-directory: mobile
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />#' $M
+          grep -c "LOCATION" $M
       - name: Generate icons
         working-directory: mobile
         run: npx capacitor-assets generate --android || echo "skipping icons"

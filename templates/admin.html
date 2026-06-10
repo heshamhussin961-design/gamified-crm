@@ -361,7 +361,8 @@ tailwind.config = {
 </style>
 </head>
 <body class="bg-crm-bg min-h-screen">
-<a href="/" title="القائمة الرئيسية" style="position:fixed;top:16px;left:16px;z-index:99999;display:flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;background:rgba(212,168,71,.15);border:1px solid rgba(212,168,71,.4);color:#D4A847;font-family:'IBM Plex Sans Arabic',sans-serif;font-size:13px;font-weight:700;text-decoration:none;backdrop-filter:blur(10px);box-shadow:0 2px 12px rgba(0,0,0,.4)">🏠 الرئيسية</a>
+<!-- زر الرئيسية اتنقل جوه الشريط العلوي -->
+
 
 <!-- ========== LOGIN ========== -->
 <section id="login-view" class="hidden min-h-screen flex items-center justify-center p-4">
@@ -502,6 +503,11 @@ tailwind.config = {
 
       <!-- Right cluster -->
       <div class="flex items-center gap-2" style="margin-inline-start: auto;">
+        <!-- Home (القائمة الرئيسية) -->
+        <a href="/" title="القائمة الرئيسية" class="btn btn-ghost btn-sm" style="display:flex;align-items:center;gap:5px;color:#D4A847;font-weight:700;text-decoration:none;border:1px solid rgba(212,168,71,.35);border-radius:var(--radius-full);padding:5px 12px;font-size:12px;">
+          🏠 <span class="hidden sm:inline">الرئيسية</span>
+        </a>
+
         <!-- Notifications -->
         <button id="topbar-notifications" class="btn btn-icon btn-ghost btn-sm" title="الإشعارات" style="position: relative;">
           <i class="ti ti-bell" style="font-size: 17px;"></i>

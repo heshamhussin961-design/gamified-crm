@@ -118,9 +118,31 @@ ipcMain.handle('open-route', (_e, route) => {
 });
 
 app.whenReady().then(() => {
-  // اسمح بالصوت في اللعبة بدون كليك أولاني
+  // اسمح بالصوت واللوكيشن وكل الصلاحيات بدون سؤال
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(true));
+  session.defaultSession.setPermissionCheckHandler(() => true);
+
+  // ── تشغيل تلقائي مع بدء الويندوز ──
+  if (app.isPackaged) {
+    app.setLoginItemSettings({ openAtLogin: true, path: process.execPath });
+  }
+
   createWindow();
+
+  // ── نافذة خفية: تفتح صفحة المندوب في الخلفية عشان تسجيل الحضور التلقائي
+  //    يشتغل أول ما البرنامج يفتح ويلاقي نت — من غير ما الموظف يشوف حاجة ──
+  const cfg = loadConfig();
+  if (cfg.serverUrl) {
+    try {
+      const bg = new BrowserWindow({
+        show: false, width: 400, height: 300,
+        webPreferences: { contextIsolation: true, nodeIntegration: false }
+      });
+      bg.loadURL(cfg.serverUrl + '/agent');
+      // دقيقتين كفاية لتحديد الموقع وتسجيل الحضور، وبعدين تتقفل لتوفير الميموري
+      setTimeout(() => { try { bg.destroy(); } catch (e) { /* ignore */ } }, 120000);
+    } catch (e) { /* ignore */ }
+  }
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

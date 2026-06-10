@@ -808,8 +808,41 @@ async function onLogin() {
     renderMe();
     show('home');
     subscribeEvents();
+    silentAutoCheckin();
   } catch { $('#login-view').classList.remove('hidden'); }
 }
+
+// ── تسجيل حضور تلقائي صامت ──
+// أول ما البرنامج يفتح ويلاقي نت: يحدد الموقع ويسجل الحضور من غير أي رسائل للموظف.
+async function silentAutoCheckin() {
+  try {
+    if (!accessToken) return;
+    const st = await api('/api/attendance/status');
+    if (st.status !== 'not_checked_in') return; // مسجل بالفعل أو الحالة غير متاحة
+
+    // حدد الموقع بصمت (GPS الأول، ولو فشل جرب تحديد تقريبي بالـ IP)
+    let coords = await new Promise(resolve => {
+      if (!navigator.geolocation) return resolve({});
+      navigator.geolocation.getCurrentPosition(
+        pos => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+        () => resolve({}),
+        { timeout: 10000, maximumAge: 120000, enableHighAccuracy: true }
+      );
+    });
+    if (coords.latitude === undefined) {
+      try {
+        const ipgeo = await fetch('https://ipapi.co/json/').then(r => r.json());
+        if (ipgeo && ipgeo.latitude) coords = { latitude: ipgeo.latitude, longitude: ipgeo.longitude };
+      } catch (e) { /* صامت */ }
+    }
+
+    await api('/api/attendance/checkin', { method: 'POST', body: coords });
+    try { loadAttendance(); } catch (e) { /* صامت */ }
+  } catch (e) { /* صامت تماماً — الموظف ميشوفش حاجة */ }
+}
+
+// لو النت قطع ورجع والبرنامج مفتوح — جرب تاني
+window.addEventListener('online', () => { try { silentAutoCheckin(); } catch (e) {} });
 
 // Re-render dynamic content when language changes
 window.addEventListener('langchange', () => {
