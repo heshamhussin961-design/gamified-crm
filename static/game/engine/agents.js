@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadMany, loadGLB } from './assets.js?v=3.2.1';
-import { remapClipToSkeleton } from '../player/controls.js?v=3.2.1';
+import { loadMany, loadGLB } from './assets.js?v=3.2.2';
+import { remapClipToSkeleton } from '../player/controls.js?v=3.2.2';
 
 // Rigged human models used for the "real-looking" ambient pedestrians.
 const PED_MODELS = ['characters/player-M.glb', 'characters/player-F.glb'];
