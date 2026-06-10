@@ -4,18 +4,18 @@
 //  multiplayer sync, audio sound synthesis, and CRM widgets.
 // ═══════════════════════════════════════════════════════════════
 import * as THREE from 'three';
-import { Quality } from './engine/quality.js?v=3.2.5';
-import { onLoadProgress, loadGLB } from './engine/assets.js?v=3.2.5';
-import { tintVehicle } from './engine/agents.js?v=3.2.5';
-import { buildCity } from './world/city.js?v=3.2.5';
-import { buildHome } from './world/home.js?v=3.2.5';
-import { buildOffice } from './world/office.js?v=3.2.5';
-import { Input, WalkController, CarController, loadRiggedPlayer } from './player/controls.js?v=3.2.5';
-import { FollowCamera } from './player/camera.js?v=3.2.5';
-import { TimeCycle } from './engine/time.js?v=3.2.5';
-import { WeatherSystem } from './engine/weather.js?v=3.2.5';
-import { SoundSynth } from './engine/audio.js?v=3.2.5';
-import { MultiplayerManager } from './engine/multiplayer.js?v=3.2.5';
+import { Quality } from './engine/quality.js?v=3.2.6';
+import { onLoadProgress, loadGLB } from './engine/assets.js?v=3.2.6';
+import { tintVehicle, prepVehicle } from './engine/agents.js?v=3.2.6';
+import { buildCity } from './world/city.js?v=3.2.6';
+import { buildHome } from './world/home.js?v=3.2.6';
+import { buildOffice } from './world/office.js?v=3.2.6';
+import { Input, WalkController, CarController, loadRiggedPlayer } from './player/controls.js?v=3.2.6';
+import { FollowCamera } from './player/camera.js?v=3.2.6';
+import { TimeCycle } from './engine/time.js?v=3.2.6';
+import { WeatherSystem } from './engine/weather.js?v=3.2.6';
+import { SoundSynth } from './engine/audio.js?v=3.2.6';
+import { MultiplayerManager } from './engine/multiplayer.js?v=3.2.6';
 
 // ── Global State ──
 const State = {
@@ -474,19 +474,9 @@ async function rebuildCityCar(model, colorHex) {
     const gltf = await loadGLB(model).catch(() => null);
     if (gltf) {
       const m = gltf.scene.clone(true);
-      // حجم واقعي (~4.5م) بدل تكبير ثابت عشان متبقاش ضخمة والكاميرا تدخل جواها
-      m.updateWorldMatrix(true, true);
-      let bb = new THREE.Box3().setFromObject(m);
-      const sz = bb.getSize(new THREE.Vector3());
-      const maxDim = Math.max(sz.x, sz.z) || 1;
-      m.scale.setScalar(4.5 / maxDim);
-      // وسّط الموديل على مركزه وخلّي قاعدته على الأرض عشان يظهر مكان العربية بالظبط
-      m.updateWorldMatrix(true, true);
-      bb = new THREE.Box3().setFromObject(m);
-      const ctr = bb.getCenter(new THREE.Vector3());
-      m.position.x -= ctr.x; m.position.z -= ctr.z; m.position.y -= bb.min.y;
-      car = new THREE.Group();
-      car.add(m);
+      // نفس مسار عربيات الشارع: تصحيح الاتجاه + حجم واقعي (~4.5م) + تأريض القاعدة.
+      // قبل كده كان بيتعمل يدوي من غير تصحيح الاتجاه فعربية اللاعب كانت بتطلع مقلوبة.
+      car = prepVehicle(m, 4.5);
     }
   }
   if (!car) {
@@ -568,7 +558,7 @@ const GaragePreview = {
     if (!this.ensure()) return;
     if (this.car) { this.scene.remove(this.car); this.car = null; }
     let car = null;
-    if (model) { const g = await loadGLB(model).catch(() => null); if (g) { car = g.scene.clone(true); car.scale.setScalar(2.2); } }
+    if (model) { const g = await loadGLB(model).catch(() => null); if (g) car = prepVehicle(g.scene.clone(true), 4.2); }
     if (!car) {
       car = new THREE.Group();
       const b = new THREE.Mesh(new THREE.BoxGeometry(2, 0.9, 4.2), new THREE.MeshStandardMaterial({ color: 0xef4444 }));
