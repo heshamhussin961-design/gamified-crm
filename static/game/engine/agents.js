@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadMany, loadGLB } from './assets.js?v=3.2.3';
-import { remapClipToSkeleton } from '../player/controls.js?v=3.2.3';
+import { loadMany, loadGLB } from './assets.js?v=3.2.4';
+import { remapClipToSkeleton } from '../player/controls.js?v=3.2.4';
 
 // Rigged human models used for the "real-looking" ambient pedestrians.
 const PED_MODELS = ['characters/player-M.glb', 'characters/player-F.glb'];
@@ -42,6 +42,17 @@ export function prepVehicle(obj, targetLen) {
   obj.rotation.set(0, 0, 0);
   obj.updateWorldMatrix(true, true);
 
+  // اجمع العجلات بالاسم — أقوى دليل على الاتجاه الصح: في الوضع السليم
+  // العجل لازم يبقى في أقل جزء من ارتفاع العربية. من غير الدليل ده،
+  // العربيات العالية (الفانات/الشاحنات) عرضها أقل من ارتفاعها، فقاعدة
+  // "الأفلطح أحسن" كانت بترميها نايمة على جنبها.
+  const wheels = [];
+  obj.traverse(o => {
+    if (/wheel|tyre|tire|rim/i.test(o.name || '')) wheels.push(o);
+  });
+  const wbox = new THREE.Box3();
+  const wctr = new THREE.Vector3();
+
   // نجرّب كل الاتجاهات المحاذية للمحاور (دوران 0/90/180/270 حوالين X و Z مع
   // لفّة حوالين Y) عشان مهما كان الموديل متصدّر إزاي، نلاقي الوضع الصح.
   // المشكلة القديمة: اتشال الدوران حوالين محور Z، فالعربيات اللي محتاجة لفّة
@@ -70,7 +81,21 @@ export function prepVehicle(obj, targetLen) {
     // الـ score بيعاقب الارتفاع العالي وكمان بيفضّل إن الطول يبقى على محور X.
     const flat = s.y / (Math.max(s.x, s.z) || 1);   // كل ما قلّ = أفلطح
     const wrongLong = s.x > s.z ? 0.15 : 0;          // الطول لازم يبقى على محور Z (اتجاه السير)
-    const score = flat + wrongLong;
+    let score = flat + wrongLong;
+
+    // لو لقينا 3 عجلات أو أكتر بالاسم، نخلي مكانها هو الحَكَم الأساسي:
+    // متوسط ارتفاع العجل (منسوب لصندوق العربية) لازم يبقى قريب من الأرض.
+    // ده بيمسك الفانات اللي قاعدة "الأفلطح" بتنيّمها على جنبها.
+    if (wheels.length >= 3) {
+      let sumY = 0;
+      for (const w of wheels) {
+        wbox.setFromObject(w);
+        wbox.getCenter(wctr);
+        sumY += wctr.y;
+      }
+      const wheelNorm = ((sumY / wheels.length) - box.min.y) / (s.y || 1); // 0 = تحت خالص
+      score = wheelNorm * 3 + flat * 0.25 + wrongLong;
+    }
 
     if (score < bestScore) {
       bestScore = score;

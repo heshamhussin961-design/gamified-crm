@@ -4,7 +4,7 @@
 // ═══════════════════════════════════════════════════════════════
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { loadGLB } from '../engine/assets.js?v=3.2.3';
+import { loadGLB } from '../engine/assets.js?v=3.2.4';
 
 // ── Input: keyboard + touch ──
 export class Input {
