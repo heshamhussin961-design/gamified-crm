@@ -119,6 +119,9 @@ ALLOWED_ORIGINS = [
     'https://www.al-saeb-crm.online',
     'http://localhost:5000',
     'http://127.0.0.1:5000',
+    'https://localhost',        # تطبيق الأندرويد (Capacitor WebView)
+    'capacitor://localhost',    # تطبيق iOS مستقبلاً
+    'file://',                  # برنامج الويندوز (Electron)
 ]
 CORS(app, origins=ALLOWED_ORIGINS, supports_credentials=True)
 
