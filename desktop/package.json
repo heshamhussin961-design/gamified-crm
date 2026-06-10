@@ -1,0 +1,33 @@
+{
+  "name": "alsaeb-crm-desktop",
+  "productName": "AlSaeb CRM",
+  "version": "1.0.0",
+  "description": "AlSaeb Gamified CRM - Desktop App",
+  "main": "main.js",
+  "author": "AlSaeb",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.alsaeb.crm",
+    "productName": "AlSaeb CRM",
+    "directories": { "output": "dist" },
+    "files": ["main.js", "preload.js", "setup.html", "launcher.html", "icon.png"],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "AlSaeb CRM"
+    }
+  }
+}

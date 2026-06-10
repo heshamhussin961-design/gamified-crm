@@ -1,0 +1,131 @@
+// AlSaeb CRM — Electron desktop wrapper
+// أول تشغيل: شاشة إعداد تطلب رابط السيرفر، وبعدها لانشر يفتح الأدمن/المندوب/اللعبة/الخريطة
+const { app, BrowserWindow, ipcMain, Menu, shell, session } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+const CONFIG_PATH = () => path.join(app.getPath('userData'), 'config.json');
+
+function loadConfig() {
+  try {
+    return JSON.parse(fs.readFileSync(CONFIG_PATH(), 'utf8'));
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveConfig(cfg) {
+  fs.writeFileSync(CONFIG_PATH(), JSON.stringify(cfg, null, 2));
+}
+
+let win;
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1400,
+    height: 900,
+    minWidth: 900,
+    minHeight: 600,
+    backgroundColor: '#0b0f1a',
+    icon: path.join(__dirname, 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+
+  buildMenu();
+
+  const cfg = loadConfig();
+  if (cfg.serverUrl) {
+    win.loadFile(path.join(__dirname, 'launcher.html'));
+  } else {
+    win.loadFile(path.join(__dirname, 'setup.html'));
+  }
+
+  // افتح اللينكات الخارجية في المتصفح العادي
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    const cfgNow = loadConfig();
+    if (cfgNow.serverUrl && url.startsWith(cfgNow.serverUrl)) return { action: 'allow' };
+    shell.openExternal(url);
+    return { action: 'deny' };
+  });
+}
+
+function buildMenu() {
+  const go = (route) => () => {
+    const cfg = loadConfig();
+    if (cfg.serverUrl && win) win.loadURL(cfg.serverUrl.replace(/\/$/, '') + route);
+  };
+  const template = [
+    {
+      label: 'AlSaeb',
+      submenu: [
+        { label: 'الرئيسية (اختيار الواجهة)', click: () => win.loadFile(path.join(__dirname, 'launcher.html')) },
+        { label: 'لوحة الأدمن', click: go('/admin') },
+        { label: 'تطبيق المندوب', click: go('/agent') },
+        { label: 'اللعبة 3D', click: go('/world') },
+        { label: 'خريطة الرحلة', click: go('/map') },
+        { type: 'separator' },
+        {
+          label: 'تغيير رابط السيرفر',
+          click: () => win.loadFile(path.join(__dirname, 'setup.html'))
+        },
+        { type: 'separator' },
+        { role: 'quit', label: 'خروج' }
+      ]
+    },
+    {
+      label: 'عرض',
+      submenu: [
+        { role: 'reload', label: 'تحديث' },
+        { role: 'forceReload', label: 'تحديث إجباري' },
+        { role: 'togglefullscreen', label: 'ملء الشاشة' },
+        { role: 'zoomIn', label: 'تكبير' },
+        { role: 'zoomOut', label: 'تصغير' },
+        { role: 'resetZoom', label: 'الحجم الطبيعي' },
+        { type: 'separator' },
+        { role: 'toggleDevTools', label: 'أدوات المطور' }
+      ]
+    }
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+// IPC من شاشة الإعداد واللانشر
+ipcMain.handle('get-config', () => loadConfig());
+
+ipcMain.handle('save-server-url', async (_e, url) => {
+  url = String(url || '').trim().replace(/\/$/, '');
+  if (!/^https?:\/\//.test(url)) return { ok: false, error: 'الرابط لازم يبدأ بـ http:// أو https://' };
+  // جرّب الاتصال بالسيرفر قبل الحفظ
+  try {
+    const res = await fetch(url + '/api/config', { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+  } catch (err) {
+    return { ok: false, error: 'مش قادر أوصل للسيرفر: ' + err.message };
+  }
+  const cfg = loadConfig();
+  cfg.serverUrl = url;
+  saveConfig(cfg);
+  return { ok: true };
+});
+
+ipcMain.handle('open-route', (_e, route) => {
+  const cfg = loadConfig();
+  if (cfg.serverUrl && win) win.loadURL(cfg.serverUrl + route);
+});
+
+app.whenReady().then(() => {
+  // اسمح بالصوت في اللعبة بدون كليك أولاني
+  session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(true));
+  createWindow();
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});

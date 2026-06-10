@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>إعداد AlSaeb CRM</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; }
+  body {
+    background: linear-gradient(135deg, #0b0f1a 0%, #141b2e 100%);
+    color: #e6e9f0; min-height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .card {
+    background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1);
+    border-radius: 16px; padding: 40px; width: 480px; text-align: center;
+  }
+  h1 { font-size: 26px; margin-bottom: 8px; color: #ffd166; }
+  p { color: #9aa3b5; margin-bottom: 24px; font-size: 14px; }
+  input {
+    width: 100%; padding: 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,.15);
+    background: rgba(0,0,0,.3); color: #fff; font-size: 15px; direction: ltr; text-align: left;
+  }
+  input:focus { outline: none; border-color: #ffd166; }
+  button {
+    margin-top: 18px; width: 100%; padding: 14px; border: none; border-radius: 10px;
+    background: #ffd166; color: #1a1a2e; font-size: 16px; font-weight: 700; cursor: pointer;
+  }
+  button:disabled { opacity: .5; cursor: wait; }
+  .err { color: #ff6b6b; margin-top: 14px; font-size: 13px; min-height: 18px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>🏆 AlSaeb CRM</h1>
+    <p>اكتب رابط السيرفر بتاع الشركة عشان البرنامج يتصل بيه</p>
+    <input id="url" type="url" placeholder="https://crm.example.com" value="">
+    <button id="save">حفظ واتصال</button>
+    <div class="err" id="err"></div>
+  </div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  window.alsaeb.getConfig().then(cfg => { if (cfg.serverUrl) $('url').value = cfg.serverUrl; });
+  $('save').onclick = async () => {
+    $('save').disabled = true; $('err').textContent = 'جاري الاتصال...';
+    const r = await window.alsaeb.saveServerUrl($('url').value);
+    if (r.ok) { location.href = 'launcher.html'; }
+    else { $('err').textContent = r.error; $('save').disabled = false; }
+  };
+  $('url').addEventListener('keydown', e => { if (e.key === 'Enter') $('save').click(); });
+</script>
+</body>
+</html>

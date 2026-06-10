@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>AlSaeb CRM</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; }
+  body {
+    background: linear-gradient(135deg, #0b0f1a 0%, #141b2e 100%);
+    color: #e6e9f0; min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px;
+  }
+  h1 { font-size: 32px; color: #ffd166; }
+  .sub { color: #9aa3b5; font-size: 14px; margin-top: -18px; }
+  .grid { display: grid; grid-template-columns: repeat(2, 240px); gap: 18px; }
+  .tile {
+    background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1);
+    border-radius: 16px; padding: 30px 20px; text-align: center; cursor: pointer;
+    transition: transform .15s, border-color .15s;
+  }
+  .tile:hover { transform: translateY(-4px); border-color: #ffd166; }
+  .tile .icon { font-size: 42px; }
+  .tile h2 { font-size: 18px; margin-top: 12px; }
+  .tile p { font-size: 12px; color: #9aa3b5; margin-top: 6px; }
+  .footer { font-size: 12px; color: #5c6478; }
+  .footer a { color: #ffd166; cursor: pointer; }
+</style>
+</head>
+<body>
+  <h1>🏆 AlSaeb CRM</h1>
+  <div class="sub" id="srv"></div>
+  <div class="grid">
+    <div class="tile" data-route="/admin"><div class="icon">🛠️</div><h2>لوحة الأدمن</h2><p>إدارة الفريق والـ Leads والمسابقات</p></div>
+    <div class="tile" data-route="/agent"><div class="icon">📱</div><h2>تطبيق المندوب</h2><p>الشغل اليومي: واتساب، مكالمات، صفقات</p></div>
+    <div class="tile" data-route="/world"><div class="icon">🎮</div><h2>اللعبة 3D</h2><p>المدينة المفتوحة — العب واكسب XP</p></div>
+    <div class="tile" data-route="/map"><div class="icon">🗺️</div><h2>خريطة الرحلة</h2><p>مدينة السايبربانك وتقدمك في المستويات</p></div>
+  </div>
+  <div class="footer">السيرفر: <span id="url"></span> — <a id="change">تغيير</a></div>
+<script>
+  window.alsaeb.getConfig().then(cfg => {
+    document.getElementById('url').textContent = cfg.serverUrl || '—';
+  });
+  document.querySelectorAll('.tile').forEach(t => {
+    t.onclick = () => window.alsaeb.openRoute(t.dataset.route);
+  });
+  document.getElementById('change').onclick = () => location.href = 'setup.html';
+</script>
+</body>
+</html>
