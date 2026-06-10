@@ -318,6 +318,47 @@ tailwind.config = {
   .input:focus, input:focus, textarea:focus, select:focus { box-shadow: 0 0 0 3px rgba(212,168,71,.15); }
   @media (prefers-reduced-motion: reduce) { *, .view:not(.hidden) { animation: none !important; transition: none !important; } }
 </style>
+<style id="mobile-polish">
+  /* ═══ تحسينات الموبايل للوحة الأدمن ═══ */
+  @media (max-width: 768px) {
+    /* الجداول: سكرول أفقي بدل ما تتعصر */
+    table { min-width: 600px; }
+    .table-wrap, .card > div:has(> table), .overflow-x-auto { overflow-x: auto !important; -webkit-overflow-scrolling: touch; }
+    th, td { white-space: nowrap; padding: 8px 10px !important; font-size: 12px !important; }
+
+    /* التقسيمات: عمود واحد أو اتنين بدل 3-4 */
+    .grid-cols-4, .grid-cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    [class*="lg:grid-cols"], [class*="xl:grid-cols"] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+
+    /* الهيدر العلوي: مرتب */
+    #topbar { padding: 8px 10px !important; gap: 6px !important; }
+    #global-search { font-size: 16px !important; }
+    #lang-toggle-btn span { display: none; }
+
+    /* المودالات: ملء الشاشة تقريباً */
+    .modal, [class*="modal"] > div, dialog { max-width: 96vw !important; max-height: 92vh !important; }
+
+    /* أهداف لمس مريحة وخطوط مقروءة */
+    .btn { min-height: 42px; }
+    .btn-sm, .btn-icon { min-height: 36px; }
+    input, select, textarea { font-size: 16px !important; min-height: 42px; }
+    main { padding: 10px !important; }
+    .card { border-radius: 12px; }
+
+    /* القايمة الجانبية: أعرض شوية وعناصر لمس أكبر */
+    #sidebar { width: min(290px, 84vw) !important; }
+    .sidebar-link { min-height: 44px; font-size: 14px; }
+    .sidebar-section { min-height: 42px; }
+  }
+  @media (max-width: 480px) {
+    .grid-cols-4, .grid-cols-3, .grid-cols-2,
+    [class*="lg:grid-cols"], [class*="xl:grid-cols"], [class*="md:grid-cols"] {
+      grid-template-columns: 1fr !important;
+    }
+    h1 { font-size: 20px !important; }
+    h2 { font-size: 17px !important; }
+  }
+</style>
 </head>
 <body class="bg-crm-bg min-h-screen">
 <a href="/" title="القائمة الرئيسية" style="position:fixed;top:16px;left:16px;z-index:99999;display:flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;background:rgba(212,168,71,.15);border:1px solid rgba(212,168,71,.4);color:#D4A847;font-family:'IBM Plex Sans Arabic',sans-serif;font-size:13px;font-weight:700;text-decoration:none;backdrop-filter:blur(10px);box-shadow:0 2px 12px rgba(0,0,0,.4)">🏠 الرئيسية</a>
