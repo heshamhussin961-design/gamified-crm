@@ -39,35 +39,38 @@ export const CAR_COLORS = [
 // Y the smallest bounding-box axis (= flattest car). No heuristics → no false
 // positives regardless of how the model was exported.
 export function prepVehicle(obj, targetLen) {
-  // 1. تصفير أي دوران مسبق بداخل الموديل لضمان بداية نظيفة للمحاور
   obj.rotation.set(0, 0, 0);
   obj.updateWorldMatrix(true, true);
 
-  // 2. تجربة الـ 6 اتجاهات الصافية تماماً (بدون تداخل مع زوايا الموديل القديمة)
-  const CANDIDATES = [
-    [0, 0, 0],           // كما هو (لو كان مظبوط أصلاً)
-    [-Math.PI / 2, 0, 0],           // لو كان واقف على وشه/ضهره (Z-up)
-    [Math.PI / 2, 0, 0],           // الاتجاه المعاكس لـ Z-up
-    [0, 0, Math.PI / 2],  // لو كان نايم على جنبه اليمين
-    [0, 0, -Math.PI / 2], // لو كان نايم على جنبه الشمال
-    [Math.PI, 0, 0],           // لو كان مقلوب تماماً على سقفها
-  ];
+  // نجرّب كل الاتجاهات المحاذية للمحاور (دوران 0/90/180/270 حوالين X و Z مع
+  // لفّة حوالين Y) عشان مهما كان الموديل متصدّر إزاي، نلاقي الوضع الصح.
+  // المشكلة القديمة: اتشال الدوران حوالين محور Z، فالعربيات اللي محتاجة لفّة
+  // على الجنب كانت بتفضل واقفة عمودي. دلوقتي بنجرّب كل الاحتمالات.
+  const Q = Math.PI / 2;
+  const CANDIDATES = [];
+  for (const rx of [0, Q, 2 * Q, 3 * Q]) {
+    for (const rz of [0, Q, 2 * Q, 3 * Q]) {
+      for (const ry of [0, Q]) {
+        CANDIDATES.push([rx, ry, rz]);
+      }
+    }
+  }
 
   let bestScore = Infinity;
   let bestRot = [0, 0, 0];
 
   for (const [rx, ry, rz] of CANDIDATES) {
-    // نضع الدوران الصافي مباشرة بدون جمع أو طرح
     obj.rotation.set(rx, ry, rz);
     obj.updateWorldMatrix(true, true);
 
     const box = new THREE.Box3().setFromObject(obj);
     const s = box.getSize(new THREE.Vector3());
 
-    // الإستراتيجية الحاضرة: العربية الصح هي اللي ارتفاعها (Y) أصغر ما يمكن 
-    // ومحورها الأطول (طول العربية) نايم أفقياً (إما على X أو Z)
-    const longestHorizontal = Math.max(s.x, s.z) || 1;
-    const score = s.y / longestHorizontal;
+    // العربية الصح: أقل ارتفاع (Y)، والطول أكبر من العرض.
+    // الـ score بيعاقب الارتفاع العالي وكمان بيفضّل إن الطول يبقى على محور X.
+    const flat = s.y / (Math.max(s.x, s.z) || 1);   // كل ما قلّ = أفلطح
+    const wrongLong = s.x > s.z ? 0.15 : 0;          // الطول لازم يبقى على محور Z (اتجاه السير)
+    const score = flat + wrongLong;
 
     if (score < bestScore) {
       bestScore = score;
@@ -75,27 +78,25 @@ export function prepVehicle(obj, targetLen) {
     }
   }
 
-  // 3. تطبيق الدوران الفائز الذي ثبت نجاحه في جعل العربية مفلطحة
+  // تطبيق الدوران الصحيح
   obj.rotation.set(bestRot[0], bestRot[1], bestRot[2]);
   obj.updateWorldMatrix(true, true);
 
   let box = new THREE.Box3().setFromObject(obj);
   let size = box.getSize(new THREE.Vector3());
 
-  // 4. ضبط الحجم الاسكالي بناءً على طول السيارة الحقيقي وهو نايم على الأرض
+  // ضبط الحجم
   if (targetLen) {
     const rawLen = Math.max(size.x, size.z) || 1;
     obj.scale.setScalar(targetLen / rawLen);
     obj.updateWorldMatrix(true, true);
     box.setFromObject(obj);
-    size = box.getSize(new THREE.Vector3());
   }
 
-  // 5. السنترة وتثبيت العجل على الأرض بالظبط (y = 0.16 ليطابق الكود الأساسي للمدينة)
+  // السنترة وتثبيت العجل على الأسفلت
   const ctr = box.getCenter(new THREE.Vector3());
   obj.position.x -= ctr.x;
   obj.position.z -= ctr.z;
-  // جعل أسفل نقطة في البوكس (العجل) ترتفع لتساوي مستوى رصيف/شارع المدينة
   obj.position.y = 0.16 - box.min.y;
 
   const g = new THREE.Group();
@@ -372,28 +373,4 @@ export async function buildAgents(scene, graph, { quality } = {}) {
         const r = step(a, dt);
         c.obj.position.set(r.x, 0.16, r.z);
         c.obj.rotation.y = r.heading;
-        c.honkCd -= dt;
-        if (c.honkCd <= 0) { honks.push({ x: r.x, z: r.z }); c.honkCd = 8 + Math.random() * 22; }
-      }
-      if (birds) {
-        for (let i = 0; i < nbird; i++) {
-          const b = birdState[i];
-          b.angle += b.angVel * dt;
-          b.flap += b.flapSpeed * dt;
-          const x = b.cx + Math.cos(b.angle) * b.radius;
-          const z = b.cz + Math.sin(b.angle) * b.radius;
-          const y = b.height + Math.sin(b.flap * 0.25) * 2.2;     // slow soaring drift
-          const heading = b.angle + (b.angVel > 0 ? Math.PI / 2 : -Math.PI / 2);
-          const flapWing = 1 + Math.sin(b.flap) * 0.5;            // wing-beat (scale span)
-          dummy.position.set(x, y, z);
-          dummy.rotation.set(0, heading, Math.sin(b.flap) * 0.35); // bank with the beat
-          dummy.scale.set(flapWing, 1, 1);
-          dummy.updateMatrix();
-          birds.setMatrixAt(i, dummy.matrix);
-        }
-        birds.instanceMatrix.needsUpdate = true;
-      }
-      return honks;
-    }
-  };
-}
+        c.honkC
