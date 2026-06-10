@@ -308,6 +308,51 @@
     .modal { height: 95vh; }
     #scene-title .label { font-size: 24px; letter-spacing: 2px; }
   }
+
+  /* ── تحسينات الموبايل ── */
+  body.is-mobile a[title="القائمة الرئيسية"] {
+    bottom: auto !important; top: 96px !important; left: 12px !important;
+    padding: 6px 10px !important; font-size: 11px !important;
+  }
+  body.is-mobile #emote-bar { bottom: 12px; }
+  body.is-mobile .fps-counter { display: none; }
+  body.is-mobile .hud-player { min-width: 160px; }
+  @media (max-height: 450px) {
+    /* وضع landscape على الموبايل — عناصر أصغر ومسافات أقل */
+    body.is-mobile .hud-player { min-width: 150px; padding: 6px 8px; top: 8px; right: 8px; }
+    body.is-mobile .hud-brand { top: 8px; left: 8px; padding: 6px 10px; }
+    body.is-mobile #joystick-base { width: 110px; height: 110px; bottom: 14px; right: 14px; }
+    body.is-mobile #interact-btn { width: 70px; height: 70px; bottom: 20px; left: 20px; }
+    body.is-mobile #run-btn { bottom: 100px; left: 24px; width: 52px; height: 52px; }
+    body.is-mobile #mobile-menu-btn { top: 8px !important; right: auto !important; left: 50% !important; transform: translateX(-50%); width: 44px !important; height: 44px !important; font-size: 18px !important; }
+    body.is-mobile #mobile-menu { top: 58px !important; right: auto !important; left: 50% !important; transform: translateX(-50%); flex-direction: row !important; flex-wrap: wrap; max-width: 320px; justify-content: center; }
+    body.is-mobile .m-btn::before { display: none; }
+    body.is-mobile a[title="القائمة الرئيسية"] { top: 56px !important; }
+    body.is-mobile .hud-scene-badge { display: none; }
+  }
+
+  /* ── شاشة "اقلب الموبايل" ── */
+  #rotate-overlay {
+    position: fixed; inset: 0; z-index: 800; display: none;
+    background: radial-gradient(ellipse at center, #1a1f35 0%, #0c0f1a 100%);
+    flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    text-align: center; padding: 24px;
+  }
+  @media (orientation: portrait) {
+    body.is-mobile #rotate-overlay { display: flex; }
+  }
+  #rotate-overlay .phone-icon { font-size: 64px; animation: rotate-hint 1.6s ease-in-out infinite; }
+  @keyframes rotate-hint {
+    0%, 20% { transform: rotate(0); }
+    60%, 100% { transform: rotate(90deg); }
+  }
+  #rotate-overlay h2 { color: #F4C962; font-size: 20px; font-weight: 800; }
+  #rotate-overlay p { color: #94a3b8; font-size: 13px; max-width: 280px; line-height: 1.7; }
+  #rotate-start-btn {
+    background: linear-gradient(135deg, #D4A847, #A88128); color: #fff; border: 0;
+    padding: 12px 32px; border-radius: 12px; font-weight: 800; font-size: 15px; cursor: pointer;
+    box-shadow: 0 6px 20px rgba(212,168,71,0.4);
+  }
   
   #hud-mic-btn.active {
     background: rgba(34, 197, 94, 0.25) !important;
@@ -588,6 +633,14 @@ window.addEventListener('unhandledrejection', (e) => console.error('[world promi
   .recap-stat .l { font-size: 11px; color: #94a3b8; margin-top: 2px; }
 </style>
 
+<!-- Rotate to landscape (mobile) -->
+<div id="rotate-overlay">
+  <div class="phone-icon">📱</div>
+  <h2>اقلب الموبايل بالعرض</h2>
+  <p>اللعبة بتشتغل أحلى في الوضع الأفقي — اقلب الجهاز أو دوس الزرار وهي هتقلب لوحدها</p>
+  <button id="rotate-start-btn">🎮 ابدأ اللعب</button>
+</div>
+
 <!-- Mobile Controls overlay -->
 <div id="mobile-controls">
   <button id="run-btn">⚡</button>
@@ -727,7 +780,7 @@ window.addEventListener('unhandledrejection', (e) => console.error('[world promi
 </div>
 
 <!-- Main Script Module -->
-<script type="module" src="/static/game/main.js?v=3.2.6"></script>
+<script type="module" src="/static/game/main.js?v=3.3.0"></script>
 
 </body>
 </html>

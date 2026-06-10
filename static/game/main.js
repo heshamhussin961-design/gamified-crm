@@ -288,7 +288,9 @@ function enterCar(car) {
   ib.querySelector('span:first-child').textContent = '🚪';
   
   State.activeZone = null;
-  window.notify('🚗 ركبت العربية — WASD للقيادة، Space للنزول', 'success');
+  window.notify(document.body.classList.contains('is-mobile')
+    ? '🚗 ركبت العربية — الجويستيك للقيادة وزرار 🚪 للنزول'
+    : '🚗 ركبت العربية — WASD للقيادة، Space للنزول', 'success');
   State.audio.playCarZoom();
   State.audio.startEngine();
   State.cameraYaw = car.rotation.y;
@@ -1111,6 +1113,7 @@ async function boot() {
 
   // Setup input key listeners
   initInputListeners();
+  initMobileControls(input);
 
   // Multiplayer Connect
   setStatus('الاتصال بالشبكة للمندوبين...');
@@ -1260,6 +1263,88 @@ async function boot() {
   
   frame();
   setStatus('جاهز');
+}
+
+// ── Mobile / Touch controls: joystick + action buttons + landscape lock ──
+function initMobileControls(input) {
+  const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+  if (!isTouch) return;
+  document.body.classList.add('is-mobile');
+
+  // مفيش كيبورد على الموبايل — البرومبت يشاور على زرار التفاعل
+  const pk = document.getElementById('prompt-key');
+  if (pk) pk.textContent = '✨';
+
+  // ── الجويستيك: موصّل مباشرة بمحرك الحركة ──
+  const base = document.getElementById('joystick-base');
+  const stick = document.getElementById('joystick-stick');
+  let jid = null;
+  const R = 48; // مدى حركة العصاية بالبكسل
+  const setStick = (dx, dy) => {
+    stick.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+  };
+  const handle = (t) => {
+    const r = base.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    let dx = t.clientX - cx, dy = t.clientY - cy;
+    const len = Math.hypot(dx, dy);
+    if (len > R) { dx = dx / len * R; dy = dy / len * R; }
+    setStick(dx, dy);
+    input.move.x = dx / R;
+    input.move.y = dy / R;
+    input.run = !!input.runLock || len > R * 0.92;
+  };
+  base.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if (jid !== null) return;
+    const t = e.changedTouches[0];
+    jid = t.identifier;
+    handle(t);
+  }, { passive: false });
+  base.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) if (t.identifier === jid) handle(t);
+  }, { passive: false });
+  const endJoy = (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === jid) {
+        jid = null;
+        input.move.x = 0; input.move.y = 0;
+        input.run = !!input.runLock;
+        setStick(0, 0);
+      }
+    }
+  };
+  base.addEventListener('touchend', endJoy);
+  base.addEventListener('touchcancel', endJoy);
+
+  // ── زرار الجري: تثبيت (toggle) ──
+  const runBtn = document.getElementById('run-btn');
+  if (runBtn) runBtn.addEventListener('click', () => {
+    input.runLock = !input.runLock;
+    input.run = input.runLock;
+    runBtn.classList.toggle('active', input.runLock);
+  });
+
+  // ── زرار التفاعل: نفس منطق زرار Space (تفاعل / ركوب ونزول العربية) ──
+  const ib = document.getElementById('interact-btn');
+  if (ib) ib.addEventListener('click', () => {
+    if (State.paused) return;
+    if (State.mode === 'drive') exitCar();
+    else if (State.activeZone) State.activeZone.action();
+  });
+
+  // ── الوضع الأفقي + ملء الشاشة (لازم تكون من لمسة المستخدم) ──
+  const goLandscape = async () => {
+    try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch (e) { /* ignore */ }
+    try { await screen.orientation.lock('landscape'); } catch (e) { /* ignore */ }
+  };
+  const startBtn = document.getElementById('rotate-start-btn');
+  if (startBtn) startBtn.addEventListener('click', goLandscape);
+  document.addEventListener('touchend', function once() {
+    goLandscape();
+    document.removeEventListener('touchend', once);
+  }, { once: true });
 }
 
 function initInputListeners() {
