@@ -332,8 +332,11 @@
     }
     body.is-mobile .hud-scene-badge { display: none; }
 
-    /* كارت اللاعب فوق-يمين: نحيف */
-    body.is-mobile .hud-player { min-width: 135px; max-width: 165px; padding: 5px 8px; top: 6px; right: 6px; border-radius: 10px; }
+    /* كارت اللاعب فوق-يمين: نحيف ومصغّر */
+    body.is-mobile .hud-player {
+      min-width: 135px; max-width: 165px; padding: 5px 8px; top: 6px; right: 6px; border-radius: 10px;
+      transform: scale(0.78); transform-origin: top right;
+    }
     body.is-mobile .hud-avatar { width: 24px; height: 24px; font-size: 11px; border-width: 1px; }
     body.is-mobile .hud-name { font-size: 10px; }
     body.is-mobile .hud-title { display: none; }
@@ -363,9 +366,8 @@
     body.is-mobile #speedometer { bottom: 8px !important; padding: 3px 12px !important; border-radius: 9px !important; }
     body.is-mobile #speedometer [id="speed-val"] { font-size: 16px !important; }
 
-    /* الإيموتس: شريط صغير جنب زرار التفاعل */
-    body.is-mobile #emote-bar { bottom: 14px; left: 90px; right: auto; transform: none; padding: 4px; gap: 4px; border-radius: 10px; }
-    body.is-mobile .emote-btn { width: 28px; height: 28px; font-size: 13px; border-radius: 7px; }
+    /* الإيموتس: مخفية على الموبايل — بتزحم الشاشة */
+    body.is-mobile #emote-bar { display: none !important; }
 
     /* زرار القايمة 🎮: فوق الجويستيك */
     body.is-mobile #mobile-menu-btn { top: auto !important; bottom: 130px !important; right: 16px !important; width: 44px !important; height: 44px !important; font-size: 17px !important; }
@@ -834,7 +836,7 @@ window.addEventListener('unhandledrejection', (e) => console.error('[world promi
 </div>
 
 <!-- Main Script Module -->
-<script type="module" src="/static/game/main.js?v=3.3.0"></script>
+<script type="module" src="/static/game/main.js?v=3.3.1"></script>
 
 </body>
 </html>

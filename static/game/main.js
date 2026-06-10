@@ -366,6 +366,14 @@ function updateGPS() {
 // ── Interaction zone checker ──
 function checkZoneProximity() {
   if (!State.player || !State.currentScene || State.paused) return;
+  // وانت سايق مفيش تفاعل مع المناطق — يمنع ظهور "اضغط للركوب" وانت راكب أصلاً
+  if (State.mode === 'drive') {
+    if (State.activeZone) {
+      State.activeZone = null;
+      document.getElementById('prompt').classList.remove('show');
+    }
+    return;
+  }
   let closest = null, closestDist = Infinity;
   const px = State.player.position.x, pz = State.player.position.z;
   const zones = State.currentScene.zones || [];
