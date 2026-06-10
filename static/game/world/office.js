@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { loadGLB } from '../engine/assets.js?v=3.2.2';
+import { loadGLB } from '../engine/assets.js?v=3.2.3';
 
 export async function buildOffice(scene, { colliders = [], zones = [], onStatus = () => {}, accessToken = '' } = {}) {
   onStatus('تجهيز المكتب الرئيسي...');

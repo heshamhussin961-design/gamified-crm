@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadMany, loadGLB } from './assets.js?v=3.2.2';
-import { remapClipToSkeleton } from '../player/controls.js?v=3.2.2';
+import { loadMany, loadGLB } from './assets.js?v=3.2.3';
+import { remapClipToSkeleton } from '../player/controls.js?v=3.2.3';
 
 // Rigged human models used for the "real-looking" ambient pedestrians.
 const PED_MODELS = ['characters/player-M.glb', 'characters/player-F.glb'];
@@ -373,4 +373,28 @@ export async function buildAgents(scene, graph, { quality } = {}) {
         const r = step(a, dt);
         c.obj.position.set(r.x, 0.16, r.z);
         c.obj.rotation.y = r.heading;
-        c.honkC
+        c.honkCd -= dt;
+        if (c.honkCd <= 0) { honks.push({ x: r.x, z: r.z }); c.honkCd = 8 + Math.random() * 22; }
+      }
+      if (birds) {
+        for (let i = 0; i < nbird; i++) {
+          const b = birdState[i];
+          b.angle += b.angVel * dt;
+          b.flap += b.flapSpeed * dt;
+          const x = b.cx + Math.cos(b.angle) * b.radius;
+          const z = b.cz + Math.sin(b.angle) * b.radius;
+          const y = b.height + Math.sin(b.flap * 0.25) * 2.2;     // slow soaring drift
+          const heading = b.angle + (b.angVel > 0 ? Math.PI / 2 : -Math.PI / 2);
+          const flapWing = 1 + Math.sin(b.flap) * 0.5;            // wing-beat (scale span)
+          dummy.position.set(x, y, z);
+          dummy.rotation.set(0, heading, Math.sin(b.flap) * 0.35); // bank with the beat
+          dummy.scale.set(flapWing, 1, 1);
+          dummy.updateMatrix();
+          birds.setMatrixAt(i, dummy.matrix);
+        }
+        birds.instanceMatrix.needsUpdate = true;
+      }
+      return honks;
+    }
+  };
+}
