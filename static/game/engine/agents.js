@@ -39,63 +39,64 @@ export const CAR_COLORS = [
 // Y the smallest bounding-box axis (= flattest car). No heuristics → no false
 // positives regardless of how the model was exported.
 export function prepVehicle(obj, targetLen) {
+  // 1. تصفير أي دوران مسبق بداخل الموديل لضمان بداية نظيفة للمحاور
+  obj.rotation.set(0, 0, 0);
   obj.updateWorldMatrix(true, true);
 
-  // تجربة الـ 5 اتجاهات الأساسية بما فيها المقلوب تماماً 180 درجة
+  // 2. تجربة الـ 6 اتجاهات الصافية تماماً (بدون تداخل مع زوايا الموديل القديمة)
   const CANDIDATES = [
-    [0, 0, 0], // كما هي
-    [-Math.PI / 2, 0, 0], // Z-up -> تدوير حول X
-    [Math.PI / 2, 0, 0], // تدوير العكس حول X
-    [0, 0, Math.PI / 2], // على جنبها -> تدوير حول Z
-    [Math.PI, 0, 0], // مقلوبة تماماً على سقفها -> تدوير 180 درجة
+    [0, 0, 0],           // كما هو (لو كان مظبوط أصلاً)
+    [-Math.PI / 2, 0, 0],           // لو كان واقف على وشه/ضهره (Z-up)
+    [Math.PI / 2, 0, 0],           // الاتجاه المعاكس لـ Z-up
+    [0, 0, Math.PI / 2],  // لو كان نايم على جنبه اليمين
+    [0, 0, -Math.PI / 2], // لو كان نايم على جنبه الشمال
+    [Math.PI, 0, 0],           // لو كان مقلوب تماماً على سقفها
   ];
 
-  const origX = obj.rotation.x;
-  const origY = obj.rotation.y;
-  const origZ = obj.rotation.z;
-
   let bestScore = Infinity;
-  let bestX = origX, bestY = origY, bestZ = origZ;
+  let bestRot = [0, 0, 0];
 
-  for (const [dx, dy, dz] of CANDIDATES) {
-    obj.rotation.set(origX + dx, origY + dy, origZ + dz);
+  for (const [rx, ry, rz] of CANDIDATES) {
+    // نضع الدوران الصافي مباشرة بدون جمع أو طرح
+    obj.rotation.set(rx, ry, rz);
     obj.updateWorldMatrix(true, true);
 
     const box = new THREE.Box3().setFromObject(obj);
     const s = box.getSize(new THREE.Vector3());
 
-    // حساب نسبة المفلطحة (الارتفاع مقارنة بالطول والعرض)
-    const score = s.y / (Math.max(s.x, s.z) || 1);
+    // الإستراتيجية الحاضرة: العربية الصح هي اللي ارتفاعها (Y) أصغر ما يمكن 
+    // ومحورها الأطول (طول العربية) نايم أفقياً (إما على X أو Z)
+    const longestHorizontal = Math.max(s.x, s.z) || 1;
+    const score = s.y / longestHorizontal;
 
     if (score < bestScore) {
       bestScore = score;
-      bestX = obj.rotation.x;
-      bestY = obj.rotation.y;
-      bestZ = obj.rotation.z;
+      bestRot = [rx, ry, rz];
     }
   }
 
-  // تطبيق الدوران الأفضل اللي بيخلي العربية مسطحة على الأرض
-  obj.rotation.set(bestX, bestY, bestZ);
+  // 3. تطبيق الدوران الفائز الذي ثبت نجاحه في جعل العربية مفلطحة
+  obj.rotation.set(bestRot[0], bestRot[1], bestRot[2]);
   obj.updateWorldMatrix(true, true);
 
   let box = new THREE.Box3().setFromObject(obj);
   let size = box.getSize(new THREE.Vector3());
 
-  // ضبط الحجم بناءً على المحور الأطول
+  // 4. ضبط الحجم الاسكالي بناءً على طول السيارة الحقيقي وهو نايم على الأرض
   if (targetLen) {
-    const raw = Math.max(size.x, size.z) || 1;
-    obj.scale.multiplyScalar(targetLen / raw);
+    const rawLen = Math.max(size.x, size.z) || 1;
+    obj.scale.setScalar(targetLen / rawLen);
     obj.updateWorldMatrix(true, true);
     box.setFromObject(obj);
     size = box.getSize(new THREE.Vector3());
   }
 
-  // السنترة وتعديل الارتفاع الـ Y عشان تلمس الأرض بالظبط بدون ما تغطس أو تطير
+  // 5. السنترة وتثبيت العجل على الأرض بالظبط (y = 0.16 ليطابق الكود الأساسي للمدينة)
   const ctr = box.getCenter(new THREE.Vector3());
   obj.position.x -= ctr.x;
   obj.position.z -= ctr.z;
-  obj.position.y = -box.min.y; // تعديل حاسم لرفع العربية فوق الأرض بناءً على قاعدتها
+  // جعل أسفل نقطة في البوكس (العجل) ترتفع لتساوي مستوى رصيف/شارع المدينة
+  obj.position.y = 0.16 - box.min.y;
 
   const g = new THREE.Group();
   g.add(obj);
