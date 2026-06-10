@@ -317,18 +317,72 @@
   body.is-mobile #emote-bar { bottom: 12px; }
   body.is-mobile .fps-counter { display: none; }
   body.is-mobile .hud-player { min-width: 160px; }
-  @media (max-height: 450px) {
-    /* وضع landscape على الموبايل — عناصر أصغر ومسافات أقل */
-    body.is-mobile .hud-player { min-width: 150px; padding: 6px 8px; top: 8px; right: 8px; }
-    body.is-mobile .hud-brand { top: 8px; left: 8px; padding: 6px 10px; }
-    body.is-mobile #joystick-base { width: 110px; height: 110px; bottom: 14px; right: 14px; }
-    body.is-mobile #interact-btn { width: 70px; height: 70px; bottom: 20px; left: 20px; }
-    body.is-mobile #run-btn { bottom: 100px; left: 24px; width: 52px; height: 52px; }
-    body.is-mobile #mobile-menu-btn { top: 8px !important; right: auto !important; left: 50% !important; transform: translateX(-50%); width: 44px !important; height: 44px !important; font-size: 18px !important; }
-    body.is-mobile #mobile-menu { top: 58px !important; right: auto !important; left: 50% !important; transform: translateX(-50%); flex-direction: row !important; flex-wrap: wrap; max-width: 320px; justify-content: center; }
-    body.is-mobile .m-btn::before { display: none; }
-    body.is-mobile a[title="القائمة الرئيسية"] { top: 56px !important; }
+  @media (max-height: 500px) {
+    /* ═══ ترتيب الموبايل landscape ═══
+       فوق-شمال: أزرار صغيرة | فوق-نص: GPS | فوق-يمين: كارت اللاعب الصغير
+       تحت-شمال: انزل/تفاعل + جري | تحت-نص: عداد + إيموتس | تحت-يمين: جويستيك */
+
+    /* الشريط العلوي الشمال: مدمج وصغير */
+    body.is-mobile .hud-brand { top: 6px; left: 6px; padding: 4px 6px; gap: 4px; border-radius: 10px; }
+    body.is-mobile .hud-brand-title { display: none; }
+    body.is-mobile .hud-back-btn { padding: 4px 8px; font-size: 10px; min-width: 0 !important; }
+    body.is-mobile a[title="القائمة الرئيسية"] {
+      top: 6px !important; left: 150px !important; bottom: auto !important;
+      padding: 5px 8px !important; font-size: 10px !important;
+    }
     body.is-mobile .hud-scene-badge { display: none; }
+
+    /* كارت اللاعب فوق-يمين: نحيف */
+    body.is-mobile .hud-player { min-width: 135px; max-width: 165px; padding: 5px 8px; top: 6px; right: 6px; border-radius: 10px; }
+    body.is-mobile .hud-avatar { width: 24px; height: 24px; font-size: 11px; border-width: 1px; }
+    body.is-mobile .hud-name { font-size: 10px; }
+    body.is-mobile .hud-title { display: none; }
+    body.is-mobile .hud-level { font-size: 9px; padding: 2px 7px; }
+    body.is-mobile .stat-row { margin-top: 3px; font-size: 8px; }
+    body.is-mobile .stat-label { width: 26px; }
+    body.is-mobile .stat-bar { height: 5px; }
+    body.is-mobile .stat-val { width: 30px; font-size: 8px; }
+    body.is-mobile .hud-coins { margin-top: 3px; font-size: 10px; }
+
+    /* GPS فوق في النص: مدمج */
+    body.is-mobile #gps-banner { top: 6px !important; padding: 4px 10px !important; min-width: 0 !important; border-radius: 10px !important; }
+    body.is-mobile #gps-banner [id="gps-arrow"] { font-size: 18px !important; }
+    body.is-mobile #gps-banner [id="gps-text"] { font-size: 10px !important; }
+    body.is-mobile #gps-banner [id="gps-distance"] { font-size: 8px !important; margin-top: 0 !important; }
+
+    /* الجويستيك يمين-تحت */
+    body.is-mobile #joystick-base { width: 105px; height: 105px; bottom: 12px; right: 12px; }
+    body.is-mobile #joystick-stick { width: 40px; height: 40px; }
+
+    /* أزرار الفعل شمال-تحت: تفاعل كبير + جري فوقه */
+    body.is-mobile #interact-btn { width: 64px; height: 64px; bottom: 14px; left: 14px; font-size: 10px; border-width: 2px; }
+    body.is-mobile #interact-btn span:first-child { font-size: 18px !important; }
+    body.is-mobile #run-btn { bottom: 88px; left: 20px; width: 46px; height: 46px; font-size: 15px; }
+
+    /* عداد السرعة تحت في النص: صغير */
+    body.is-mobile #speedometer { bottom: 8px !important; padding: 3px 12px !important; border-radius: 9px !important; }
+    body.is-mobile #speedometer [id="speed-val"] { font-size: 16px !important; }
+
+    /* الإيموتس: شريط صغير جنب زرار التفاعل */
+    body.is-mobile #emote-bar { bottom: 14px; left: 90px; right: auto; transform: none; padding: 4px; gap: 4px; border-radius: 10px; }
+    body.is-mobile .emote-btn { width: 28px; height: 28px; font-size: 13px; border-radius: 7px; }
+
+    /* زرار القايمة 🎮: فوق الجويستيك */
+    body.is-mobile #mobile-menu-btn { top: auto !important; bottom: 130px !important; right: 16px !important; width: 44px !important; height: 44px !important; font-size: 17px !important; }
+    body.is-mobile #mobile-menu { top: auto !important; bottom: 182px !important; right: 12px !important; flex-direction: row !important; flex-wrap: wrap-reverse; max-width: 230px; justify-content: flex-end; gap: 6px !important; }
+    body.is-mobile .m-btn { width: 42px; height: 42px; font-size: 17px; }
+    body.is-mobile .m-btn::before { display: none; }
+
+    /* الميني-ماب بيتعارض مع الجويستيك — الخريطة الكاملة موجودة في قايمة 🎮 */
+    body.is-mobile #minimap-wrap { display: none !important; }
+
+    /* رسالة التفاعل: فوق منطقة الأزرار وأصغر */
+    body.is-mobile #prompt { bottom: 42%; padding: 7px 14px; font-size: 11px; border-radius: 10px; }
+
+    /* البانرات والإشعارات */
+    body.is-mobile #notif-host { top: 60px; right: 6px; }
+    body.is-mobile .game-notif { font-size: 10px; padding: 6px 10px; min-width: 130px; max-width: 200px; }
+    body.is-mobile #event-banner, body.is-mobile #game-score { top: 50px !important; }
   }
 
   /* ── شاشة "اقلب الموبايل" ── */
