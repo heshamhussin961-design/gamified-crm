@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadMany, loadGLB } from './assets.js?v=3.2.4';
-import { remapClipToSkeleton } from '../player/controls.js?v=3.2.4';
+import { loadMany, loadGLB } from './assets.js?v=3.2.5';
+import { remapClipToSkeleton } from '../player/controls.js?v=3.2.5';
 
 // Rigged human models used for the "real-looking" ambient pedestrians.
 const PED_MODELS = ['characters/player-M.glb', 'characters/player-F.glb'];
@@ -32,87 +32,25 @@ export const CAR_COLORS = [
 ];
 
 // Lay a vehicle GLB flat on the ground and wrap it in a group whose origin is
-// at ground level. Works with ANY authoring convention (Y-up, Z-up, X-up, on
-// its side, standing on its nose).
+// at ground level.
 //
-// Strategy: brute-force all 4 candidate orientations and keep whichever makes
-// Y the smallest bounding-box axis (= flattest car). No heuristics → no false
-// positives regardless of how the model was exported.
+// الموديلات بتاعتنا (car1..car5) كلها متصدّرة بنفس الاتجاه الغريب:
+// الطول على محور Y، والسقف ناحية X+ (اتأكدنا بفحص الـ GLB نفسه: الإزاز كله
+// جهة X الموجبة والعجل جهة X السالبة). فالدوران الصح ثابت ومعروف:
+// rotation.set(PI/2, PI/2, 0) — يخلي الطول على Z والسقف لفوق والعجل على الأرض.
+// شيلنا خوارزمية التخمين (brute-force flatness) لأنها كانت بتغلط مع
+// العربيات العالية وبترميها على جنبها أو توقفها عمودي.
 export function prepVehicle(obj, targetLen) {
-  obj.rotation.set(0, 0, 0);
+  obj.position.set(0, 0, 0);
+  obj.rotation.set(Math.PI / 2, Math.PI / 2, 0);
   obj.updateWorldMatrix(true, true);
 
-  // اجمع العجلات بالاسم — أقوى دليل على الاتجاه الصح: في الوضع السليم
-  // العجل لازم يبقى في أقل جزء من ارتفاع العربية. من غير الدليل ده،
-  // العربيات العالية (الفانات/الشاحنات) عرضها أقل من ارتفاعها، فقاعدة
-  // "الأفلطح أحسن" كانت بترميها نايمة على جنبها.
-  const wheels = [];
-  obj.traverse(o => {
-    if (/wheel|tyre|tire|rim/i.test(o.name || '')) wheels.push(o);
-  });
-  const wbox = new THREE.Box3();
-  const wctr = new THREE.Vector3();
+  const box = new THREE.Box3().setFromObject(obj);
+  const size = box.getSize(new THREE.Vector3());
 
-  // نجرّب كل الاتجاهات المحاذية للمحاور (دوران 0/90/180/270 حوالين X و Z مع
-  // لفّة حوالين Y) عشان مهما كان الموديل متصدّر إزاي، نلاقي الوضع الصح.
-  // المشكلة القديمة: اتشال الدوران حوالين محور Z، فالعربيات اللي محتاجة لفّة
-  // على الجنب كانت بتفضل واقفة عمودي. دلوقتي بنجرّب كل الاحتمالات.
-  const Q = Math.PI / 2;
-  const CANDIDATES = [];
-  for (const rx of [0, Q, 2 * Q, 3 * Q]) {
-    for (const rz of [0, Q, 2 * Q, 3 * Q]) {
-      for (const ry of [0, Q]) {
-        CANDIDATES.push([rx, ry, rz]);
-      }
-    }
-  }
-
-  let bestScore = Infinity;
-  let bestRot = [0, 0, 0];
-
-  for (const [rx, ry, rz] of CANDIDATES) {
-    obj.rotation.set(rx, ry, rz);
-    obj.updateWorldMatrix(true, true);
-
-    const box = new THREE.Box3().setFromObject(obj);
-    const s = box.getSize(new THREE.Vector3());
-
-    // العربية الصح: أقل ارتفاع (Y)، والطول أكبر من العرض.
-    // الـ score بيعاقب الارتفاع العالي وكمان بيفضّل إن الطول يبقى على محور X.
-    const flat = s.y / (Math.max(s.x, s.z) || 1);   // كل ما قلّ = أفلطح
-    const wrongLong = s.x > s.z ? 0.15 : 0;          // الطول لازم يبقى على محور Z (اتجاه السير)
-    let score = flat + wrongLong;
-
-    // لو لقينا 3 عجلات أو أكتر بالاسم، نخلي مكانها هو الحَكَم الأساسي:
-    // متوسط ارتفاع العجل (منسوب لصندوق العربية) لازم يبقى قريب من الأرض.
-    // ده بيمسك الفانات اللي قاعدة "الأفلطح" بتنيّمها على جنبها.
-    if (wheels.length >= 3) {
-      let sumY = 0;
-      for (const w of wheels) {
-        wbox.setFromObject(w);
-        wbox.getCenter(wctr);
-        sumY += wctr.y;
-      }
-      const wheelNorm = ((sumY / wheels.length) - box.min.y) / (s.y || 1); // 0 = تحت خالص
-      score = wheelNorm * 3 + flat * 0.25 + wrongLong;
-    }
-
-    if (score < bestScore) {
-      bestScore = score;
-      bestRot = [rx, ry, rz];
-    }
-  }
-
-  // تطبيق الدوران الصحيح
-  obj.rotation.set(bestRot[0], bestRot[1], bestRot[2]);
-  obj.updateWorldMatrix(true, true);
-
-  let box = new THREE.Box3().setFromObject(obj);
-  let size = box.getSize(new THREE.Vector3());
-
-  // ضبط الحجم
+  // ضبط الحجم: الطول دلوقتي على محور Z
   if (targetLen) {
-    const rawLen = Math.max(size.x, size.z) || 1;
+    const rawLen = size.z || 1;
     obj.scale.setScalar(targetLen / rawLen);
     obj.updateWorldMatrix(true, true);
     box.setFromObject(obj);
@@ -122,7 +60,8 @@ export function prepVehicle(obj, targetLen) {
   const ctr = box.getCenter(new THREE.Vector3());
   obj.position.x -= ctr.x;
   obj.position.z -= ctr.z;
-  obj.position.y = 0.16 - box.min.y;
+  // القاعدة عند y=0 محلياً — اللي بينادي الدالة هو اللي بيرفعها لمنسوب الأسفلت
+  obj.position.y = -box.min.y;
 
   const g = new THREE.Group();
   g.add(obj);
