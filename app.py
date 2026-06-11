@@ -1121,13 +1121,18 @@ def update_lead_status(lead_id):
             return error_response('Invalid lead status provided')
 
         # تحقق إن الليد مخصص للموظف
-        owner = supabase.table('leads').select('assigned_to').eq(
+        owner = supabase.table('leads').select('assigned_to, status').eq(
             'id', lead_id
         ).single().execute()
         if not owner.data:
             return error_response('Lead not found', 404)
         if owner.data['assigned_to'] != request.user_id:
             return error_response('Access denied', 403)
+
+        # لو الحالة زي ما هي — مفيش حاجة تتعمل (بدل ما الـ RPC يرفضها بـ invalid_transition)
+        if owner.data.get('status') == new_status:
+            return success_response({'status': new_status, 'unchanged': True},
+                                    'الحالة محفوظة بالفعل — مفيش تغيير')
 
         result = supabase.rpc('change_lead_status', {
             'p_lead_id':     lead_id,
@@ -1138,7 +1143,16 @@ def update_lead_status(lead_id):
 
         payload = result.data or {}
         if payload.get('error'):
-            return error_response(payload, 400)
+            # رسالة عربية مفهومة بدل JSON خام
+            _ar = {'new': 'جديد', 'contacted': 'اتواصل', 'interested': 'مهتم',
+                   'meeting_set': 'ميتنج', 'negotiation': 'تفاوض',
+                   'closed_won': 'فاز', 'closed_lost': 'خسارة'}
+            if payload.get('error') == 'invalid_transition':
+                msg = 'لا يمكن تحويل الحالة من "{}" إلى "{}"'.format(
+                    _ar.get(payload.get('from'), payload.get('from')),
+                    _ar.get(payload.get('to'), payload.get('to')))
+                return error_response(msg, 400)
+            return error_response(str(payload.get('error')), 400)
 
         # سجل الأكشن في actions_log عشان الـ quests والإحصائيات
         supabase.table('actions_log').insert({
@@ -4452,7 +4466,16 @@ def finalize_comp(comp_id):
         }).execute()
         payload = result.data or {}
         if payload.get('error'):
-            return error_response(payload, 400)
+            # رسالة عربية مفهومة بدل JSON خام
+            _ar = {'new': 'جديد', 'contacted': 'اتواصل', 'interested': 'مهتم',
+                   'meeting_set': 'ميتنج', 'negotiation': 'تفاوض',
+                   'closed_won': 'فاز', 'closed_lost': 'خسارة'}
+            if payload.get('error') == 'invalid_transition':
+                msg = 'لا يمكن تحويل الحالة من "{}" إلى "{}"'.format(
+                    _ar.get(payload.get('from'), payload.get('from')),
+                    _ar.get(payload.get('to'), payload.get('to')))
+                return error_response(msg, 400)
+            return error_response(str(payload.get('error')), 400)
         return success_response(payload, 'Competition finalized')
     except Exception as e:
         return error_response(f"Finalize Error: {str(e)}", 500)
