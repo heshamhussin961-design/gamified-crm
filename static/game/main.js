@@ -278,6 +278,13 @@ function enterCar(car) {
     car.rotation.y = State.player.rotation.y;
   }
   if (State.player) State.player.visible = false;
+  // احسب منتصف العربية الحقيقي — نقطة ارتكاز الموديل ساعات تكون مزحلقة فالكاميرا تبان مايلة
+  try {
+    const box = new THREE.Box3().setFromObject(car);
+    const center = box.getCenter(new THREE.Vector3());
+    State.carCenterOffset = car.worldToLocal(center.clone());
+    State.carCenterOffset.y = 0; // يهمنا الإزاحة الأفقية بس
+  } catch (e) { State.carCenterOffset = null; }
   document.getElementById('gps-banner').style.display = 'block';
   document.getElementById('speedometer').style.display = 'block';
   document.getElementById('prompt').classList.remove('show');
@@ -1210,12 +1217,18 @@ async function boot() {
         // so the player sees where they're backing into.
         const reversing = State.carController.speed < -0.5;
         const dirMul = reversing ? -1 : 1;
+        // نقطة التمركز = منتصف العربية الحقيقي (مع تدوير الإزاحة مع اتجاه العربية)
+        let lookX = State.car.position.x, lookZ = State.car.position.z;
+        if (State.carCenterOffset) {
+          const off = State.carCenterOffset.clone().applyEuler(State.car.rotation);
+          lookX += off.x; lookZ += off.z;
+        }
         const back = new THREE.Vector3(
           -Math.sin(State.car.rotation.y) * 8.5 * dirMul, 4.2,
           -Math.cos(State.car.rotation.y) * 8.5 * dirMul);
-        const camTarget = State.car.position.clone().add(back);
+        const camTarget = new THREE.Vector3(lookX, 0, lookZ).add(back);
         camera.position.lerp(camTarget, reversing ? 0.08 : 0.12);
-        camera.lookAt(State.car.position.x, State.car.position.y + 1.2, State.car.position.z);
+        camera.lookAt(lookX, State.car.position.y + 1.2, lookZ);
 
         isMoving = Math.abs(State.carController.speed) > 0.1;
         updateGPS();
