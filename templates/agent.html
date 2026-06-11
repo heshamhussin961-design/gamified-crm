@@ -519,7 +519,10 @@ tailwind.config = {
 
     <!-- LEADS LIST -->
     <div data-view="leads" class="view hidden">
-      <input id="agent-leads-search" class="input w-full" placeholder="🔍 ابحث بالاسم أو الرقم..." style="margin-bottom: var(--space-2);" oninput="onAgentLeadsSearch()" />
+      <div class="flex gap-2" style="margin-bottom: var(--space-2);">
+        <input id="agent-leads-search" class="input flex-1" placeholder="🔍 ابحث بالاسم أو الرقم..." oninput="onAgentLeadsSearch()" />
+        <button onclick="agAddLead()" class="btn btn-primary" style="white-space:nowrap">➕ ليد</button>
+      </div>
       <div class="flex gap-2 mb-3 overflow-x-auto pb-1">
         <button data-filter=""           class="filter-btn chip bg-crm-primary/20 text-crm-primary border border-crm-primary/30">الكل</button>
         <button data-filter="new"        class="filter-btn chip status-new">جديد</button>
@@ -601,13 +604,13 @@ tailwind.config = {
 
     <!-- AGENT: العقارات -->
     <div data-view="ag-listings" class="view hidden">
-      <h2 class="font-bold mb-3 text-crm-primary font-heading text-lg">🏠 العقارات المتاحة</h2>
+      <div class="flex items-center justify-between mb-3"><h2 class="font-bold text-crm-primary font-heading text-lg">🏠 العقارات المتاحة</h2><button onclick="agAddListing()" class="btn btn-primary btn-sm">➕ إضافة عقار</button></div>
       <div id="ag-listings-list" class="space-y-2"></div>
     </div>
 
     <!-- AGENT: المشاريع Off-plan -->
     <div data-view="ag-offplan" class="view hidden">
-      <h2 class="font-bold mb-3 text-crm-primary font-heading text-lg">🏗️ المشاريع (Off-plan)</h2>
+      <div class="flex items-center justify-between mb-3"><h2 class="font-bold text-crm-primary font-heading text-lg">🏗️ المشاريع (Off-plan)</h2><button onclick="agAddOffplan()" class="btn btn-primary btn-sm">➕ إضافة مشروع</button></div>
       <div id="ag-offplan-list" class="space-y-2"></div>
     </div>
 
@@ -619,14 +622,20 @@ tailwind.config = {
 
     <!-- AGENT: العمليات -->
     <div data-view="ag-transactions" class="view hidden">
-      <h2 class="font-bold mb-3 text-crm-primary font-heading text-lg">💰 العمليات</h2>
+      <div class="flex items-center justify-between mb-3"><h2 class="font-bold text-crm-primary font-heading text-lg">💰 العمليات</h2><button onclick="agAddTxn()" class="btn btn-primary btn-sm">➕ إضافة عملية</button></div>
       <div id="ag-transactions-list" class="space-y-2"></div>
     </div>
 
     <!-- AGENT: الملّاك -->
     <div data-view="ag-owners" class="view hidden">
-      <h2 class="font-bold mb-3 text-crm-primary font-heading text-lg">👤 الملّاك</h2>
+      <div class="flex items-center justify-between mb-3"><h2 class="font-bold text-crm-primary font-heading text-lg">👤 الملّاك</h2><button onclick="agAddOwner()" class="btn btn-primary btn-sm">➕ إضافة مالك</button></div>
       <div id="ag-owners-list" class="space-y-2"></div>
+    </div>
+
+    <!-- AGENT: الحملات -->
+    <div data-view="ag-campaigns" class="view hidden">
+      <div class="flex items-center justify-between mb-3"><h2 class="font-bold text-crm-primary font-heading text-lg">📣 الحملات</h2><button onclick="agAddCampaign()" class="btn btn-primary btn-sm">➕ إضافة حملة</button></div>
+      <div id="ag-campaigns-list" class="space-y-2"></div>
     </div>
 
     <!-- SETTINGS -->
@@ -700,6 +709,7 @@ tailwind.config = {
     <button data-nav="ag-chats"     class="drawer-item nav-btn"><span class="text-lg">💬</span> <span>تحويلاتي</span></button>
     <button data-nav="ag-transactions" class="drawer-item nav-btn"><span class="text-lg">💰</span> <span>العمليات</span></button>
     <button data-nav="ag-owners"    class="drawer-item nav-btn"><span class="text-lg">👤</span> <span>الملّاك</span></button>
+    <button data-nav="ag-campaigns" class="drawer-item nav-btn"><span class="text-lg">📣</span> <span>الحملات</span></button>
     <div style="border-top:1px solid rgba(212,168,71,.1);margin:8px 0"></div>
     <button data-nav="settings"    class="drawer-item nav-btn"><span class="text-lg">⚙️</span> <span data-i18n="settings">إعدادات</span></button>
   </nav>
@@ -1187,6 +1197,174 @@ const STATUS_LABELS = {
   closed_won: 'فاز 🏆', closed_lost: 'خسارة',
 };
 
+// ── فورم عام: يبني مودال إدخال ويبعت النتيجة للـ API ──
+function agForm(title, fields, onSubmit) {
+  const old = document.getElementById('ag-form-modal'); if (old) old.remove();
+  const wrap = document.createElement('div');
+  wrap.id = 'ag-form-modal';
+  wrap.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:16px;';
+  wrap.innerHTML = `<div class="card rounded-2xl p-4 w-full" style="max-width:420px;max-height:85vh;overflow-y:auto">
+    <div class="flex items-center justify-between mb-3">
+      <h3 class="font-bold text-crm-primary">${title}</h3>
+      <button onclick="document.getElementById('ag-form-modal').remove()" class="text-slate-400 text-xl leading-none">✕</button>
+    </div>
+    <form id="ag-form-inner" class="space-y-2">
+      ${fields.map(f => `
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">${f.label}${f.required ? ' *' : ''}</label>
+          ${f.type === 'select'
+            ? `<select name="${f.name}" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">${(f.options || []).map(o => `<option value="${o.v}" ${o.v === (f.value ?? '') ? 'selected' : ''}>${o.t}</option>`).join('')}</select>`
+            : f.type === 'textarea'
+              ? `<textarea name="${f.name}" rows="2" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" placeholder="${f.ph || ''}">${f.value ?? ''}</textarea>`
+              : `<input name="${f.name}" type="${f.type || 'text'}" value="${f.value ?? ''}" ${f.required ? 'required' : ''} class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" placeholder="${f.ph || ''}" ${f.dir ? `dir="${f.dir}"` : ''}/>`}
+        </div>`).join('')}
+      <button type="submit" class="btn btn-primary w-full mt-2">💾 حفظ</button>
+    </form>
+  </div>`;
+  document.body.appendChild(wrap);
+  document.getElementById('ag-form-inner').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const body = {};
+    fields.forEach(f => {
+      let v = (fd.get(f.name) ?? '').toString().trim();
+      if (v === '') { if (!f.keepEmpty) return; v = null; }
+      body[f.name] = f.type === 'number' ? (v === null ? null : Number(v)) : v;
+    });
+    try {
+      await onSubmit(body);
+      document.getElementById('ag-form-modal').remove();
+    } catch (err) { toast(err.message || 'حصل خطأ', 'error'); }
+  });
+}
+
+// ── إضافة ليد (بيتسند تلقائي للموظف الحالي) ──
+function agAddLead() {
+  agForm('➕ إضافة ليد جديد', [
+    { name: 'name', label: 'الاسم' },
+    { name: 'phone', label: 'الموبايل', required: true, dir: 'ltr', ph: '+971...' },
+    { name: 'email', label: 'الإيميل', type: 'email', dir: 'ltr' },
+    { name: 'source', label: 'المصدر', type: 'select', value: 'manual', options: [{v:'manual',t:'يدوي'},{v:'whatsapp',t:'واتساب'},{v:'call',t:'مكالمة'},{v:'referral',t:'ترشيح'},{v:'walk_in',t:'زيارة'}] },
+  ], async (body) => {
+    body.assigned_to = (typeof me !== 'undefined' && me && me.id) ? me.id : undefined;
+    await api('/api/leads', { method: 'POST', body });
+    toast('✅ تم إضافة الليد');
+    if (typeof loadLeads === 'function') loadLeads();
+  });
+}
+
+// ── العقارات ──
+function agAddListing(){ agListingForm(null); }
+function agListingForm(l) {
+  agForm(l ? '✏️ تعديل عقار' : '➕ إضافة عقار', [
+    { name: 'title', label: 'العنوان', required: true, value: l?.title },
+    { name: 'property_type', label: 'النوع', type: 'select', value: l?.property_type || 'apartment', options: [{v:'apartment',t:'شقة'},{v:'villa',t:'فيلا'},{v:'townhouse',t:'تاون هاوس'},{v:'office',t:'مكتب'},{v:'land',t:'أرض'}] },
+    { name: 'listing_type', label: 'بيع / إيجار', type: 'select', value: l?.listing_type || 'sale', options: [{v:'sale',t:'بيع'},{v:'rent',t:'إيجار'}] },
+    { name: 'price', label: 'السعر (AED)', type: 'number', value: l?.price },
+    { name: 'area_sqft', label: 'المساحة (قدم²)', type: 'number', value: l?.area_sqft },
+    { name: 'bedrooms', label: 'الغرف', type: 'number', value: l?.bedrooms },
+    { name: 'bathrooms', label: 'الحمامات', type: 'number', value: l?.bathrooms },
+    { name: 'location', label: 'الموقع', value: l?.location },
+    { name: 'building_name', label: 'اسم المبنى', value: l?.building_name },
+    { name: 'description', label: 'الوصف', type: 'textarea', value: l?.description },
+  ], async (body) => {
+    if (l) await api('/api/listings/' + l.id, { method: 'PATCH', body });
+    else await api('/api/listings', { method: 'POST', body });
+    toast(l ? '✅ تم تعديل العقار' : '✅ تم إضافة العقار');
+    loadAgListings();
+  });
+}
+
+// ── المشاريع (Off-plan) ──
+function agAddOffplan(){ agOffplanForm(null); }
+function agOffplanForm(pr) {
+  agForm(pr ? '✏️ تعديل مشروع' : '➕ إضافة مشروع', [
+    { name: 'name', label: 'اسم المشروع', required: true, value: pr?.name },
+    { name: 'developer', label: 'المطوّر', value: pr?.developer },
+    { name: 'location', label: 'الموقع', value: pr?.location },
+    { name: 'total_units', label: 'إجمالي الوحدات', type: 'number', value: pr?.total_units },
+    { name: 'price_from', label: 'السعر من', type: 'number', value: pr?.price_from },
+    { name: 'price_to', label: 'السعر إلى', type: 'number', value: pr?.price_to },
+    { name: 'handover_date', label: 'تاريخ التسليم', type: 'date', value: pr?.handover_date },
+    { name: 'description', label: 'الوصف', type: 'textarea', value: pr?.description },
+  ], async (body) => {
+    if (pr) await api('/api/offplan/' + pr.id, { method: 'PATCH', body });
+    else await api('/api/offplan', { method: 'POST', body });
+    toast(pr ? '✅ تم تعديل المشروع' : '✅ تم إضافة المشروع');
+    loadAgOffplan();
+  });
+}
+
+// ── العمليات ──
+function agAddTxn(){
+  agForm('➕ إضافة عملية', [
+    { name: 'type', label: 'النوع', type: 'select', value: 'sale', options: [{v:'sale',t:'بيع'},{v:'rent',t:'إيجار'},{v:'commission',t:'عمولة'}] },
+    { name: 'amount', label: 'المبلغ (AED)', type: 'number', required: true },
+    { name: 'commission_rate', label: 'نسبة العمولة %', type: 'number', value: 2 },
+    { name: 'property_title', label: 'العقار' },
+    { name: 'property_address', label: 'العنوان' },
+    { name: 'notes', label: 'ملاحظات', type: 'textarea' },
+  ], async (body) => {
+    await api('/api/transactions', { method: 'POST', body });
+    toast('✅ تم إضافة العملية');
+    loadAgTransactions();
+  });
+}
+
+// ── الملّاك ──
+function agAddOwner(){ agOwnerForm(null); }
+function agOwnerForm(o) {
+  agForm(o ? '✏️ تعديل مالك' : '➕ إضافة مالك', [
+    { name: 'name', label: 'الاسم', required: true, value: o?.name },
+    { name: 'phone', label: 'الموبايل', value: o?.phone, dir: 'ltr', ph: '+971...' },
+    { name: 'email', label: 'الإيميل', type: 'email', value: o?.email, dir: 'ltr' },
+    { name: 'type', label: 'النوع', type: 'select', value: o?.type || 'individual', options: [{v:'individual',t:'فرد'},{v:'company',t:'شركة'}] },
+    { name: 'company_name', label: 'اسم الشركة', value: o?.company_name },
+    { name: 'notes', label: 'ملاحظات', type: 'textarea', value: o?.notes },
+  ], async (body) => {
+    if (o) await api('/api/owners/' + o.id, { method: 'PATCH', body });
+    else await api('/api/owners', { method: 'POST', body });
+    toast(o ? '✅ تم تعديل المالك' : '✅ تم إضافة المالك');
+    loadAgOwners();
+  });
+}
+
+// ── الحملات ──
+function agAddCampaign(){ agCampaignForm(null); }
+function agCampaignForm(c) {
+  agForm(c ? '✏️ تعديل حملة' : '➕ إضافة حملة', [
+    { name: 'name', label: 'اسم الحملة', required: true, value: c?.name },
+    { name: 'platform', label: 'المنصة', type: 'select', value: c?.platform || 'facebook', options: [{v:'facebook',t:'فيسبوك'},{v:'instagram',t:'انستجرام'},{v:'google',t:'جوجل'},{v:'tiktok',t:'تيك توك'},{v:'snapchat',t:'سناب شات'},{v:'other',t:'تانية'}] },
+    { name: 'budget', label: 'الميزانية (AED)', type: 'number', value: c?.budget },
+    { name: 'status', label: 'الحالة', type: 'select', value: c?.status || 'active', options: [{v:'active',t:'شغالة'},{v:'paused',t:'موقوفة'},{v:'ended',t:'منتهية'}] },
+    { name: 'start_date', label: 'تاريخ البداية', type: 'date', value: c?.start_date },
+    { name: 'end_date', label: 'تاريخ النهاية', type: 'date', value: c?.end_date },
+  ], async (body) => {
+    if (c) await api('/api/admin/ads/' + c.id, { method: 'PATCH', body });
+    else await api('/api/admin/ads', { method: 'POST', body });
+    toast(c ? '✅ تم تعديل الحملة' : '✅ تم إضافة الحملة');
+    loadAgCampaigns();
+  });
+}
+
+let _agCampaignsCache = [];
+async function loadAgCampaigns() {
+  const el = _agBox('ag-campaigns-list'); _agLoading(el);
+  try {
+    const d = await api('/api/admin/ads'); const rows = d.ads || d.campaigns || [];
+    _agCampaignsCache = rows;
+    if (!rows.length) return _agEmpty(el, 'مفيش حملات. اضغط ➕ وضيف أول حملة.');
+    el.innerHTML = rows.map((c, i) => `<div class="card rounded-xl p-3">
+      <div class="flex items-center justify-between gap-2">
+        <div class="font-semibold text-slate-200 text-sm">${c.name || '—'}</div>
+        <button onclick="agCampaignForm(_agCampaignsCache[${i}])" class="btn btn-ghost btn-sm">✏️</button>
+      </div>
+      <div class="text-xs text-slate-400 mt-1">${[c.platform, c.status].filter(Boolean).join(' · ')}</div>
+      <div class="text-xs text-crm-primary mt-1">${_agMoney(c.budget, c.currency)}</div>
+    </div>`).join('');
+  } catch (e) { _agErr(el, e); }
+}
+
 const _agMoney = (v, c) => v != null ? Number(v).toLocaleString() + ' ' + (c || 'AED') : '—';
 function _agBox(id) { return document.getElementById(id); }
 function _agLoading(el) { el.innerHTML = '<div class="text-slate-500 text-sm text-center py-6">جاري التحميل...</div>'; }
@@ -1197,9 +1375,10 @@ async function loadAgListings() {
   const el = _agBox('ag-listings-list'); _agLoading(el);
   try {
     const d = await api('/api/listings'); const rows = d.listings || [];
+    window._agListingsCache = rows;
     if (!rows.length) return _agEmpty(el, 'مفيش عقارات متاحة دلوقتي.');
-    el.innerHTML = rows.map(l => `<div class="card rounded-xl p-3">
-      <div class="font-semibold text-slate-200 text-sm">${l.title || l.name || '—'}</div>
+    el.innerHTML = rows.map((l, i) => `<div class="card rounded-xl p-3">
+      <div class="flex items-center justify-between gap-2"><div class="font-semibold text-slate-200 text-sm">${l.title || l.name || '—'}</div><button onclick="agListingForm(window._agListingsCache[${i}])" class="btn btn-ghost btn-sm">✏️</button></div>
       <div class="text-xs text-slate-400 mt-1">${[l.property_type, l.location, l.district].filter(Boolean).join(' · ')}</div>
       <div class="text-xs text-crm-primary mt-1">${_agMoney(l.price, l.currency)}${l.bedrooms ? ' · ' + l.bedrooms + ' غرف' : ''}</div>
     </div>`).join('');
@@ -1210,9 +1389,10 @@ async function loadAgOffplan() {
   const el = _agBox('ag-offplan-list'); _agLoading(el);
   try {
     const d = await api('/api/offplan'); const rows = d.projects || [];
-    if (!rows.length) return _agEmpty(el, 'مفيش مشاريع.');
-    el.innerHTML = rows.map(pr => `<div class="card rounded-xl p-3">
-      <div class="font-semibold text-slate-200 text-sm">${pr.name || pr.title || '—'}</div>
+    window._agOffplanCache = rows;
+    if (!rows.length) return _agEmpty(el, 'مفيش مشاريع. اضغط ➕ وضيف أول مشروع.');
+    el.innerHTML = rows.map((pr, i) => `<div class="card rounded-xl p-3">
+      <div class="flex items-center justify-between gap-2"><div class="font-semibold text-slate-200 text-sm">${pr.name || pr.title || '—'}</div><button onclick="agOffplanForm(window._agOffplanCache[${i}])" class="btn btn-ghost btn-sm">✏️</button></div>
       <div class="text-xs text-slate-400 mt-1">${[pr.developer, pr.location, pr.status].filter(Boolean).join(' · ')}</div>
       ${pr.handover_date ? `<div class="text-xs text-crm-primary mt-1">التسليم: ${pr.handover_date}</div>` : ''}
     </div>`).join('');
@@ -1256,9 +1436,10 @@ async function loadAgOwners() {
   const el = _agBox('ag-owners-list'); _agLoading(el);
   try {
     const d = await api('/api/owners'); const rows = d.owners || [];
-    if (!rows.length) return _agEmpty(el, 'مفيش ملّاك.');
-    el.innerHTML = rows.map(o => `<div class="card rounded-xl p-3">
-      <div class="font-semibold text-slate-200 text-sm">${o.name || '—'}</div>
+    window._agOwnersCache = rows;
+    if (!rows.length) return _agEmpty(el, 'مفيش ملّاك. اضغط ➕ وضيف أول مالك.');
+    el.innerHTML = rows.map((o, i) => `<div class="card rounded-xl p-3">
+      <div class="flex items-center justify-between gap-2"><div class="font-semibold text-slate-200 text-sm">${o.name || '—'}</div><button onclick="agOwnerForm(window._agOwnersCache[${i}])" class="btn btn-ghost btn-sm">✏️</button></div>
       <div class="text-xs text-slate-400 mt-1">${[o.phone, o.email].filter(Boolean).join(' · ')}</div>
     </div>`).join('');
   } catch (e) { _agErr(el, e); }
@@ -1275,7 +1456,7 @@ function show(name, fromPopState) {
     const f = $('#map-frame');
     if (!f.src || !f.src.includes('/map')) f.src = '/map';
   }
-  const loader = { home: loadHome, leads: () => loadLeads(), leaderboard: loadLeaderboard, store: loadStore, skills: loadSkills, seasons: loadSeasons, trades: loadTrades, settings: loadSettings, 'ag-listings': loadAgListings, 'ag-offplan': loadAgOffplan, 'ag-chats': loadAgChats, 'ag-transactions': loadAgTransactions, 'ag-owners': loadAgOwners }[name];
+  const loader = { home: loadHome, leads: () => loadLeads(), leaderboard: loadLeaderboard, store: loadStore, skills: loadSkills, seasons: loadSeasons, trades: loadTrades, settings: loadSettings, 'ag-listings': loadAgListings, 'ag-offplan': loadAgOffplan, 'ag-chats': loadAgChats, 'ag-transactions': loadAgTransactions, 'ag-owners': loadAgOwners, 'ag-campaigns': loadAgCampaigns }[name];
   if (loader) loader();
   // Push to browser history so back-button works
   if (!fromPopState) {

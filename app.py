@@ -1160,7 +1160,7 @@ def update_lead_status(lead_id):
 
 
 @app.route('/api/leads', methods=['POST'])
-@check_role(['admin', 'manager'])
+@check_role(['admin', 'manager', 'sales_agent'])
 @audit_log('lead_create', target_type='lead')
 def create_lead():
     """إنشاء ليد جديد يدوي (مع ربط بإعلان اختياري)"""
@@ -4079,7 +4079,7 @@ def list_projects():
 
 
 @app.route('/api/projects', methods=['POST'])
-@check_role(['admin'])
+@check_role(['admin', 'manager', 'sales_agent'])
 @audit_log('project_create', target_type='project')
 def create_project():
     """إنشاء حملة جديدة (Admin)."""
@@ -4103,7 +4103,7 @@ def create_project():
 
 
 @app.route('/api/projects/<project_id>', methods=['PATCH'])
-@check_role(['admin'])
+@check_role(['admin', 'manager', 'sales_agent'])
 @audit_log('project_update', target_type='project')
 def update_project(project_id):
     """تعديل حملة."""
@@ -5869,7 +5869,7 @@ def create_owner():
 
 
 @app.route('/api/owners/<owner_id>', methods=['PATCH'])
-@check_role(['admin', 'manager'])
+@check_role(['admin', 'manager', 'sales_agent'])
 def update_owner(owner_id):
     try:
         body = request.get_json()
@@ -6071,7 +6071,7 @@ def get_offplan():
 
 
 @app.route('/api/offplan', methods=['POST'])
-@check_role(['admin', 'manager'])
+@check_role(['admin', 'manager', 'sales_agent'])
 def create_offplan():
     try:
         body = request.get_json()
@@ -6095,7 +6095,7 @@ def create_offplan():
 
 
 @app.route('/api/offplan/<project_id>', methods=['PATCH'])
-@check_role(['admin', 'manager'])
+@check_role(['admin', 'manager', 'sales_agent'])
 def update_offplan(project_id):
     try:
         body = request.get_json()
@@ -7844,7 +7844,7 @@ def weekly_ai_report():
 # ==================== AD CAMPAIGNS (الإعلانات) ====================
 
 @app.route('/api/admin/ads', methods=['GET'])
-@check_role(['admin', 'manager'])
+@check_role(['admin', 'manager', 'sales_agent'])
 def list_ad_campaigns():
     """كل الإعلانات مع إحصائيات الليدز"""
     try:
@@ -7900,7 +7900,7 @@ def list_ad_campaigns():
 
 
 @app.route('/api/admin/ads', methods=['POST'])
-@check_role(['admin', 'manager'])
+@check_role(['admin', 'manager', 'sales_agent'])
 @audit_log('ad_campaign_create')
 def create_ad_campaign():
     """إنشاء إعلان جديد"""
@@ -7964,7 +7964,7 @@ def get_ad_campaign(ad_id):
 
 
 @app.route('/api/admin/ads/<ad_id>', methods=['PATCH'])
-@check_role(['admin', 'manager'])
+@check_role(['admin', 'manager', 'sales_agent'])
 @audit_log('ad_campaign_update')
 def update_ad_campaign(ad_id):
     """تعديل بيانات إعلان"""

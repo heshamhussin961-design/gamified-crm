@@ -754,7 +754,7 @@ tailwind.config = {
               <th>الحملة</th>
               <th>الحالة</th>
               <th>التقييم</th>
-              <th>المسند إليه</th>
+              <th>الموظف</th>
               <th></th>
             </tr>
           </thead>
@@ -801,6 +801,7 @@ tailwind.config = {
           <p id="ld-subtitle" style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">جاري التحميل...</p>
         </div>
         <div class="flex items-center gap-2" style="position: absolute; top: 0; right: 0;">
+          <button id="ld-edit-btn" class="btn btn-secondary btn-sm"><span>✏️</span><span>تعديل</span></button>
           <button id="ld-wa-btn" class="btn btn-success btn-sm"><span>💬</span><span>WhatsApp</span></button>
           <button id="ld-call-btn" class="btn btn-secondary btn-sm"><span>📞</span><span>اتصال</span></button>
         </div>
@@ -3649,7 +3650,7 @@ function renderLeadsTable(leads) {
       <td style="color: var(--color-text-muted); font-size: var(--fs-sm);">${l.projects?.name || '—'}</td>
       <td><span class="chip status-${l.status}">${STATUS_LABELS[l.status] || l.status}</span></td>
       <td style="text-align: center;"><span style="font-weight: var(--fw-bold); font-family: var(--font-heading); color: ${color};">${scoreLabel}</span></td>
-      <td style="color: var(--color-text-muted); font-size: var(--fs-xs); font-family: var(--font-mono);">${l.assigned_to ? l.assigned_to.slice(0,8) : '—'}</td>
+      <td style="color: var(--color-text-muted); font-size: var(--fs-sm);">${empName(l.assigned_to)}</td>
       <td onclick="event.stopPropagation()" style="white-space: nowrap;">
         <button onclick="openEditLead('${l.id}')" class="btn btn-ghost btn-sm" title="تعديل">✏️</button>
         <button onclick="openReassign('${l.id}')" class="btn btn-ghost btn-sm" title="إعادة تعيين">🔄</button>
@@ -3706,6 +3707,19 @@ function renderLeadsKanban(leads) {
   }).join('');
 }
 
+// كاش أسماء الموظفين عشان نعرض الاسم بدل الـ ID في كل الجداول
+let EMP_NAMES = null;
+async function ensureEmpNames() {
+  if (EMP_NAMES) return EMP_NAMES;
+  try {
+    const r = await api('/api/admin/employees');
+    EMP_NAMES = {};
+    (r.employees || []).forEach(e => { EMP_NAMES[e.id] = e.full_name || e.email || e.id.slice(0, 8); });
+  } catch (e) { EMP_NAMES = {}; }
+  return EMP_NAMES;
+}
+function empName(id) { return id ? ((EMP_NAMES && EMP_NAMES[id]) || id.slice(0, 8)) : '—'; }
+
 async function loadLeads() {
   selectedLeadIds.clear();
   updateLeadSelectionUI();
@@ -3719,7 +3733,7 @@ async function loadLeads() {
   const body = $('#leads-body');
   body.innerHTML = '<tr><td colspan="8" style="padding: var(--space-6); text-align: center; color: var(--color-text-dim);">جاري التحميل…</td></tr>';
   try {
-    const data = await api('/api/leads?' + qs.toString());
+    const [data] = await Promise.all([api('/api/leads?' + qs.toString()), ensureEmpNames()]);
     const leads = data.leads || [];
 
     // Pagination (numbered)
@@ -3862,7 +3876,8 @@ async function loadLeadDetail(id) {
     $('#ld-phone').textContent = lead.phone || '—';
     $('#ld-email').textContent = lead.email || '—';
     $('#ld-campaign').textContent = lead.projects?.name || '—';
-    $('#ld-assigned').textContent = data.assigned_name || (lead.assigned_to ? lead.assigned_to.slice(0, 8) + '…' : 'غير مسند');
+    await ensureEmpNames();
+    $('#ld-assigned').textContent = data.assigned_name || (lead.assigned_to ? empName(lead.assigned_to) : 'غير مسند');
     renderLeadHandlers(data.handlers || []);
     $('#ld-created').textContent = lead.created_at ? new Date(lead.created_at).toLocaleString('ar-EG') : '—';
     $('#ld-source').textContent = lead.source || '—';
@@ -3887,6 +3902,7 @@ async function loadLeadDetail(id) {
       $('#ld-wa-btn').onclick = () => toast('لا يوجد رقم موبايل لهذا الليد', 'error');
       $('#ld-call-btn').onclick = () => toast('لا يوجد رقم موبايل لهذا الليد', 'error');
     }
+    $('#ld-edit-btn').onclick = () => openEditLead(id);
 
     // Lock state
     if (lead.is_locked) {
@@ -5006,6 +5022,8 @@ document.getElementById('add-lead-form')?.addEventListener('submit', async (e) =
     if (editId) {
       await api('/api/leads/' + editId, { method: 'PATCH', body });
       toast('✅ تم تحديث الليد بنجاح');
+      EMP_NAMES = null;
+      if (typeof ldCurrentId !== 'undefined' && editId === ldCurrentId) loadLeadDetail(editId);
     } else {
       await api('/api/leads', { method: 'POST', body });
       toast('✅ تم إنشاء الليد بنجاح');
