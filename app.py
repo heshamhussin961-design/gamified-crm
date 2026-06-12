@@ -1181,6 +1181,26 @@ def update_lead_status(lead_id):
         return error_response(f"Lead Update Error: {str(e)}", 500)
 
 
+def notify_lead_assigned(employee_id, lead_name=None, lead_phone=None, lead_id=None):
+    """🔔 إشعار للموظف لما يتعين له ليد: صف في activity_feed (بيوصل لحظياً
+    عبر Realtime + جرس التطبيق) + Web Push حقيقي بيرن حتى والتطبيق مقفول."""
+    if not employee_id:
+        return
+    label = lead_name or lead_phone or 'ليد جديد'
+    with contextlib.suppress(Exception):
+        supabase.table('activity_feed').insert({
+            'employee_id': employee_id,
+            'event_type':  'lead_assigned',
+            'title':       f'📋 ليد جديد اتعين ليك: {label}',
+            'message':     lead_phone or '',
+            'icon':        '📋',
+            'is_public':   False,
+            'metadata':    {'lead_id': lead_id},
+        }).execute()
+    with contextlib.suppress(Exception):
+        send_push_to_employee(employee_id, '📋 ليد جديد', f'اتعين ليك: {label}')
+
+
 @app.route('/api/leads/<lead_id>/followup', methods=['PATCH'])
 @require_auth
 def set_lead_followup(lead_id):
@@ -1295,6 +1315,9 @@ def followup_sweep():
                 'followup_deadline': None, 'followup_set_at': None,
             }).eq('id', ld['id']).execute()
 
+            # 🔔 إشعار محايد للموظف الجديد (من غير أي إشارة إنه كان مع حد قبله)
+            notify_lead_assigned(new_agent['id'], ld.get('name'), None, ld['id'])
+
             # السبب يتسجل للأدمن بس — مفيش أي أثر في صفحة الموظف الجديد
             old_name = next((a['full_name'] for a in agents if a['id'] == old_emp), None)
             if not old_name:
@@ -1353,6 +1376,9 @@ def create_lead():
             'utm_campaign': body.get('utm_campaign') or None,
         }
         result = supabase.table('leads').insert(row).execute()
+        new_lead = (result.data or [{}])[0]
+        if new_lead.get('assigned_to'):
+            notify_lead_assigned(new_lead['assigned_to'], new_lead.get('name'), new_lead.get('phone'), new_lead.get('id'))
         if result.data:
             # Trigger ML scoring in background thread
             threading.Thread(target=score_lead_ml, args=(result.data[0]['id'],), daemon=True).start()
@@ -1380,9 +1406,22 @@ def admin_update_lead(lead_id):
             import re
             updates['phone_clean'] = re.sub(r'\D', '', updates['phone'])
 
+        # هل الموظف المسؤول بيتغير؟ (عشان نرنّ عليه بعد الحفظ)
+        newly_assigned = None
+        if updates.get('assigned_to'):
+            with contextlib.suppress(Exception):
+                cur = supabase.table('leads').select('assigned_to').eq('id', lead_id).single().execute()
+                if (cur.data or {}).get('assigned_to') != updates['assigned_to']:
+                    newly_assigned = updates['assigned_to']
+
         result = supabase.table('leads').update(updates).eq('id', lead_id).execute()
         if not result.data:
             return error_response('الليد غير موجود', 404)
+
+        # 🔔 رنّ على الموظف الجديد لو التعيين اتغير
+        if newly_assigned:
+            row = result.data[0]
+            notify_lead_assigned(newly_assigned, row.get('name'), row.get('phone'), lead_id)
 
         # سجّل في تايم لاين الليد مين اللي عدّل وإيه اللي اتغيّر (يظهر في "السجل")
         try:
@@ -4756,6 +4795,11 @@ def assign_single_lead(lead_id):
         payload = result.data or {}
         if payload.get('error'):
             return error_response(payload, 404)
+        # 🔔 رنّ على الموظف الجديد
+        with contextlib.suppress(Exception):
+            ld = supabase.table('leads').select('name, phone').eq('id', lead_id).single().execute()
+            notify_lead_assigned(employee_id, (ld.data or {}).get('name'),
+                                 (ld.data or {}).get('phone'), lead_id)
         return success_response(payload, 'Lead reassigned')
     except Exception as e:
         return error_response(f"Assign Error: {str(e)}", 500)

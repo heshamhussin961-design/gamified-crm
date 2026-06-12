@@ -2865,6 +2865,12 @@ function subscribeEvents() {
             toast(`🏅 ${ev.title}`);
             pushNotification('شارة جديدة!', ev.title || '', 'low');
           }
+          // 📋 ليد اتعين ليك — يرنّ فوراً
+          if (ev.event_type === 'lead_assigned' && isMe) {
+            toast(ev.title || '📋 ليد جديد اتعين ليك', 'ok');
+            pushNotification('📋 ليد جديد!', ev.title || 'اتعين ليك ليد جديد', 'high');
+            try { if (typeof loadLeads === 'function') loadLeads(); } catch (e) {}
+          }
         })
       .subscribe();
 
