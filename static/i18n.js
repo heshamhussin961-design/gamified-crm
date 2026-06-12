@@ -122,6 +122,7 @@ const I18N = {
     status_negotiation: 'تفاوض',
     status_closed_won: 'فاز 🏆',
     status_closed_lost: 'خسارة',
+    status_rejected: 'غير مهتم',
     // ─── Leads ───
     leads: 'الليدز',
     add_lead: 'إضافة ليد',
@@ -431,6 +432,7 @@ const I18N = {
     status_negotiation: 'Negotiation',
     status_closed_won: 'Closed Won 🏆',
     status_closed_lost: 'Closed Lost',
+    status_rejected: 'Not Interested',
     // ─── Leads ───
     leads: 'Leads',
     add_lead: 'Add Lead',

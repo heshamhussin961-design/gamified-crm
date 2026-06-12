@@ -1233,7 +1233,7 @@ const STATUS_LABELS = {
   new: 'جديد', contacted: 'تم التواصل', interested: 'مهتم',
   meeting_set: 'ميتنج', negotiation: 'تفاوض',
   closed_won: 'فاز 🏆', closed_lost: 'خسارة',
-  rejected: 'رافض التواصل',
+  rejected: 'غير مهتم',
 };
 
 // ── فورم عام: يبني مودال إدخال ويبعت النتيجة للـ API ──
@@ -2162,7 +2162,7 @@ async function closeDealPrompt() {
 }
 
 function changeStatus() {
-  const statuses = ['new', 'contacted', 'interested', 'meeting_set', 'negotiation', 'closed_won', 'closed_lost', 'rejected'];
+  const statuses = ['new', 'contacted', 'interested', 'rejected', 'meeting_set', 'negotiation', 'closed_won', 'closed_lost'];
   const overlay = document.createElement('div');
   overlay.style.cssText = 'position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;backdrop-filter:blur(2px);';
   const sheet = document.createElement('div');

@@ -1127,7 +1127,15 @@ def update_lead_status(lead_id):
         if not owner.data:
             return error_response('Lead not found', 404)
         if owner.data['assigned_to'] != request.user_id:
-            return error_response('Access denied', 403)
+            # الأدمن والمانيجر يقدروا يغيروا حالة أي ليد — الموظف بس المقيّد بليداته
+            try:
+                emp = supabase.table('employees').select('role').eq(
+                    'id', request.user_id).single().execute()
+                role = (emp.data or {}).get('role')
+            except Exception:
+                role = None
+            if role not in ('admin', 'manager'):
+                return error_response('الليد ده مش متعيّن ليك — اطلب من الأدمن يعيّنه لك الأول', 403)
 
         # لو الحالة زي ما هي — مفيش حاجة تتعمل (بدل ما الـ RPC يرفضها بـ invalid_transition)
         if owner.data.get('status') == new_status:

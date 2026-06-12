@@ -736,11 +736,11 @@ tailwind.config = {
             <option value="new">جديد</option>
             <option value="contacted">تم التواصل</option>
             <option value="interested">مهتم</option>
+            <option value="rejected">غير مهتم</option>
             <option value="meeting_set">اجتماع محدد</option>
             <option value="negotiation">تفاوض</option>
             <option value="closed_won">فاز</option>
             <option value="closed_lost">خسارة</option>
-            <option value="rejected">رافض التواصل</option>
           </select>
           <input id="leads-search" class="input" style="flex: 1; min-width: 200px;" placeholder="🔍 بحث بالاسم، الموبايل، الإيميل، AI Summary..." />
         </div>
@@ -852,11 +852,11 @@ tailwind.config = {
                   <option value="new">جديد</option>
                   <option value="contacted">تم التواصل</option>
                   <option value="interested">مهتم</option>
+            <option value="rejected">غير مهتم</option>
                   <option value="meeting_set">اجتماع محدد</option>
                   <option value="negotiation">تفاوض</option>
                   <option value="closed_won">فاز 🏆</option>
                   <option value="closed_lost">خسارة</option>
-            <option value="rejected">رافض التواصل</option>
                 </select>
                 <input id="ld-status-reason" class="input" placeholder="السبب (اختياري)" style="flex: 2; min-width: 160px;" />
                 <button onclick="changeLeadStatus()" class="btn btn-primary"><span>✓</span><span>حفظ</span></button>
@@ -2741,6 +2741,7 @@ tailwind.config = {
           <option value="new">جديد</option>
           <option value="contacted">اتواصل</option>
           <option value="interested">مهتم</option>
+            <option value="rejected">غير مهتم</option>
         </select>
       </div>
       <div>
@@ -3099,7 +3100,7 @@ window.addEventListener('DOMContentLoaded', () => {
 // DASHBOARD
 // ============================================================
 const STATUS_LABELS = {
-  get new() { return getLang() === 'en' ? 'New' : 'جديد';   rejected: 'رافض التواصل',
+  get new() { return getLang() === 'en' ? 'New' : 'جديد';   rejected: 'غير مهتم',
 },
   get contacted() { return getLang() === 'en' ? 'Contacted' : 'اتواصل'; },
   get interested() { return getLang() === 'en' ? 'Interested' : 'مهتم'; },
