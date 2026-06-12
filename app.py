@@ -1116,7 +1116,7 @@ def update_lead_status(lead_id):
         reason = data.get('reason')
 
         valid_statuses = {'new', 'contacted', 'interested', 'meeting_set',
-                          'negotiation', 'closed_won', 'closed_lost'}
+                          'negotiation', 'closed_won', 'closed_lost', 'rejected'}
         if new_status not in valid_statuses:
             return error_response('Invalid lead status provided')
 
@@ -1146,7 +1146,7 @@ def update_lead_status(lead_id):
             # رسالة عربية مفهومة بدل JSON خام
             _ar = {'new': 'جديد', 'contacted': 'اتواصل', 'interested': 'مهتم',
                    'meeting_set': 'ميتنج', 'negotiation': 'تفاوض',
-                   'closed_won': 'فاز', 'closed_lost': 'خسارة'}
+                   'closed_won': 'فاز', 'closed_lost': 'خسارة', 'rejected': 'رافض التواصل'}
             if payload.get('error') == 'invalid_transition':
                 msg = 'لا يمكن تحويل الحالة من "{}" إلى "{}"'.format(
                     _ar.get(payload.get('from'), payload.get('from')),

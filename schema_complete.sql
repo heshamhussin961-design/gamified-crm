@@ -7,8 +7,8 @@
 
 -- ==================== ENUMS ====================
 DO $$ BEGIN CREATE TYPE user_role AS ENUM ('admin', 'manager', 'sales_agent'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
-DO $$ BEGIN CREATE TYPE lead_status AS ENUM ('new', 'contacted', 'interested', 'meeting_set', 'negotiation', 'closed_won', 'closed_lost'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
-DO $$ BEGIN CREATE TYPE action_type AS ENUM ('call_made', 'whatsapp_sent', 'deal_closed', 'note_added', 'whatsapp_received', 'call_received', 'meeting_booked', 'lead_upgraded', 'ai_hint_used', 'lead_locked', 'lead_unlocked', 'status_changed', 'quest_completed', 'item_purchased', 'check_in', 'check_out'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE TYPE lead_status AS ENUM ('new', 'contacted', 'interested', 'meeting_set', 'negotiation', 'closed_won', 'closed_lost', 'rejected'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE TYPE action_type AS ENUM ('call_made', 'whatsapp_sent', 'deal_closed', 'note_added', 'whatsapp_received', 'call_received', 'meeting_booked', 'lead_upgraded', 'ai_hint_used', 'lead_locked', 'lead_unlocked', 'status_changed', 'quest_completed', 'item_purchased', 'check_in', 'check_out', 'lead_updated'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 -- Extend enums (v2)
 DO $$
@@ -1035,6 +1035,10 @@ BEGIN
     RETURN jsonb_build_object('success', true);
 END;
 $$ LANGUAGE plpgsql;
+
+-- ترقيات الـ ENUM للقيم الجديدة (آمنة على الداتابيز الموجودة)
+DO $$ BEGIN ALTER TYPE lead_status ADD VALUE IF NOT EXISTS 'rejected'; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN ALTER TYPE action_type ADD VALUE IF NOT EXISTS 'lead_updated'; EXCEPTION WHEN others THEN NULL; END $$;
 
 -- Lead status transition validator
 CREATE OR REPLACE FUNCTION change_lead_status(

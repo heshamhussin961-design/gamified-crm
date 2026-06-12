@@ -195,6 +195,7 @@ tailwind.config = {
   .status-negotiation  { background: rgba(251,146,60,0.14); color: #fb923c; border: 1px solid rgba(251,146,60,0.28); }
   .status-closed_won   { background: rgba(34,197,94,0.14); color: #22c55e; border: 1px solid rgba(34,197,94,0.28); }
   .status-closed_lost  { background: rgba(239,68,68,0.14); color: #ef4444; border: 1px solid rgba(239,68,68,0.28); }
+  .status-rejected     { background: rgba(148,163,184,0.14); color: #94a3b8; border: 1px solid rgba(148,163,184,0.28); }
 
   /* ── Animations ── */
   @keyframes pop { 0% { transform: scale(.5); opacity: 0; } 50% { transform: scale(1.1); } 100% { transform: scale(1); opacity: 1; } }
@@ -1223,6 +1224,7 @@ const STATUS_LABELS = {
   new: 'جديد', contacted: 'تم التواصل', interested: 'مهتم',
   meeting_set: 'ميتنج', negotiation: 'تفاوض',
   closed_won: 'فاز 🏆', closed_lost: 'خسارة',
+  rejected: 'رافض التواصل',
 };
 
 // ── فورم عام: يبني مودال إدخال ويبعت النتيجة للـ API ──
@@ -2039,33 +2041,38 @@ async function logCall() {
 
 async function bookMeeting() {
   if (!currentLead) return;
-  const when = prompt('ميعاد الميتنج (YYYY-MM-DD HH:MM)', '');
-  if (!when) return;
-  try {
+  // فورم جوه التطبيق بدل prompt() — برنامج الديسكتوب بيمنع prompt
+  agForm('📅 حجز ميتنج', [
+    { name: 'meeting_at', label: 'ميعاد الميتنج', type: 'datetime-local', required: true },
+    { name: 'notes', label: 'ملاحظات (اختياري)', type: 'textarea', keepEmpty: true },
+  ], async (body) => {
+    const when = (body.meeting_at || '').replace('T', ' ');
     const res = await api('/api/actions/meeting', { method: 'POST', body: {
-      lead_id: currentLead.id, meeting_at: when,
+      lead_id: currentLead.id, meeting_at: when, notes: body.notes || null,
     }});
     xpReward({ xp_added: res.xp_earned, coins_added: res.coins_earned, leveled_up: res.level_up });
     openLead(currentLead.id);
-  } catch (err) { toast(err.message, 'error'); }
+  });
 }
 
 async function closeDealPrompt() {
   if (!currentLead) return;
-  const val = parseFloat(prompt('قيمة الصفقة:', '100000'));
-  if (!val) return;
-  try {
+  agForm('🏆 قفل صفقة', [
+    { name: 'deal_value', label: 'قيمة الصفقة (AED)', type: 'number', required: true, value: 100000 },
+  ], async (body) => {
+    const val = parseFloat(body.deal_value);
+    if (!val) { toast('اكتب قيمة صحيحة', 'error'); return; }
     const res = await api('/api/actions/close-deal', { method: 'POST', body: {
       lead_id: currentLead.id, deal_value: val,
     }});
     FX.deal();  // big confetti + fanfare + long haptic
     xpReward({ xp_added: res.xp_earned, coins_added: res.coins_earned, leveled_up: res.leveled_up });
     openLead(currentLead.id);
-  } catch (err) { toast(err.message, 'error'); }
+  });
 }
 
 function changeStatus() {
-  const statuses = ['new', 'contacted', 'interested', 'meeting_set', 'negotiation', 'closed_won', 'closed_lost'];
+  const statuses = ['new', 'contacted', 'interested', 'meeting_set', 'negotiation', 'closed_won', 'closed_lost', 'rejected'];
   const overlay = document.createElement('div');
   overlay.style.cssText = 'position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;backdrop-filter:blur(2px);';
   const sheet = document.createElement('div');
@@ -2095,12 +2102,14 @@ function changeStatus() {
 }
 
 async function addNotePrompt() {
-  const txt = prompt('اكتب الملاحظة:');
-  if (!txt) return;
-  try {
-    await api(`/api/leads/${currentLead.id}/notes`, { method: 'POST', body: { note_text: txt } });
+  if (!currentLead) return;
+  agForm('📝 إضافة ملاحظة', [
+    { name: 'note_text', label: 'الملاحظة', type: 'textarea', required: true },
+  ], async (body) => {
+    await api(`/api/leads/${currentLead.id}/notes`, { method: 'POST', body: { note_text: body.note_text } });
     toast('✅ اتضافت (+5 XP)', 'xp');
-  } catch (err) { toast(err.message, 'error'); }
+    openLead(currentLead.id);
+  });
 }
 
 async function getAiHint() {

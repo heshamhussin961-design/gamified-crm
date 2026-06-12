@@ -218,6 +218,7 @@ tailwind.config = {
   [data-theme="light"] .status-negotiation { background: rgba(249,115,22,0.12) !important; color: #9a3d12 !important; }
   [data-theme="light"] .status-closed_won  { background: rgba(34,197,94,0.13) !important; color: #15803d !important; }
   [data-theme="light"] .status-closed_lost { background: rgba(239,68,68,0.12) !important; color: #b91c1c !important; }
+  [data-theme="light"] .status-rejected    { background: rgba(148,163,184,0.15) !important; color: #475569 !important; }
 
   h1, h2, h3 { font-family: 'Inter', 'IBM Plex Sans Arabic', sans-serif; font-weight: 700; }
 
@@ -252,6 +253,7 @@ tailwind.config = {
   .status-negotiation  { background: rgba(249,115,22,0.1); color: #fb923c; border: 1px solid rgba(249,115,22,0.2); }
   .status-closed_won   { background: rgba(34,197,94,0.1); color: #4ade80; border: 1px solid rgba(34,197,94,0.2); }
   .status-closed_lost  { background: rgba(239,68,68,0.1); color: #f87171; border: 1px solid rgba(239,68,68,0.2); }
+  .status-rejected     { background: rgba(148,163,184,0.1); color: #94a3b8; border: 1px solid rgba(148,163,184,0.2); }
 
   .spin { animation: spin 1s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -738,6 +740,7 @@ tailwind.config = {
             <option value="negotiation">تفاوض</option>
             <option value="closed_won">فاز</option>
             <option value="closed_lost">خسارة</option>
+            <option value="rejected">رافض التواصل</option>
           </select>
           <input id="leads-search" class="input" style="flex: 1; min-width: 200px;" placeholder="🔍 بحث بالاسم، الموبايل، الإيميل، AI Summary..." />
         </div>
@@ -853,6 +856,7 @@ tailwind.config = {
                   <option value="negotiation">تفاوض</option>
                   <option value="closed_won">فاز 🏆</option>
                   <option value="closed_lost">خسارة</option>
+            <option value="rejected">رافض التواصل</option>
                 </select>
                 <input id="ld-status-reason" class="input" placeholder="السبب (اختياري)" style="flex: 2; min-width: 160px;" />
                 <button onclick="changeLeadStatus()" class="btn btn-primary"><span>✓</span><span>حفظ</span></button>
@@ -3095,7 +3099,8 @@ window.addEventListener('DOMContentLoaded', () => {
 // DASHBOARD
 // ============================================================
 const STATUS_LABELS = {
-  get new() { return getLang() === 'en' ? 'New' : 'جديد'; },
+  get new() { return getLang() === 'en' ? 'New' : 'جديد';   rejected: 'رافض التواصل',
+},
   get contacted() { return getLang() === 'en' ? 'Contacted' : 'اتواصل'; },
   get interested() { return getLang() === 'en' ? 'Interested' : 'مهتم'; },
   get meeting_set() { return getLang() === 'en' ? 'Meeting Set' : 'ميتنج'; },
