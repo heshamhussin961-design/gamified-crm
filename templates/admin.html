@@ -3100,8 +3100,8 @@ window.addEventListener('DOMContentLoaded', () => {
 // DASHBOARD
 // ============================================================
 const STATUS_LABELS = {
-  get new() { return getLang() === 'en' ? 'New' : 'جديد';   rejected: 'غير مهتم',
-},
+  get new() { return getLang() === 'en' ? 'New' : 'جديد'; },
+  get rejected() { return getLang() === 'en' ? 'Not Interested' : 'غير مهتم'; },
   get contacted() { return getLang() === 'en' ? 'Contacted' : 'اتواصل'; },
   get interested() { return getLang() === 'en' ? 'Interested' : 'مهتم'; },
   get meeting_set() { return getLang() === 'en' ? 'Meeting Set' : 'ميتنج'; },
