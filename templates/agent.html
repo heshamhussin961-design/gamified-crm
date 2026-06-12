@@ -2007,7 +2007,7 @@ function renderLeadDetail(lead, actions, messages) {
       <div class="scrollbar-thin" style="max-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;">
         ${actions.length ? actions.map(a => `
           <div style="font-size: var(--fs-xs); display: flex; justify-content: space-between; align-items: center; padding: 6px var(--space-2); border-radius: var(--radius-sm); background: var(--color-surface);">
-            <span style="color: var(--color-text);">${a.action}</span>
+            <span style="color: var(--color-text);">${a.action === 'lead_updated' && a.details && a.details.summary ? a.details.summary : a.action}</span>
             <span style="color: var(--color-text-dim); font-family: var(--font-mono);">${new Date(a.created_at).toLocaleString('ar-EG')}</span>
           </div>`).join('') : '<div style="font-size: var(--fs-xs); color: var(--color-text-dim); text-align: center; padding: var(--space-3);">لا توجد إجراءات</div>'}
       </div>

@@ -3916,8 +3916,8 @@ async function loadLeadDetail(id) {
     const timeline = [];
     actions.forEach(a => timeline.push({
       type: 'action',
-      icon: { call: '📞', whatsapp: '💬', meeting: '📅', note: '📝', email: '📧' }[a.action] || '⚡',
-      title: `${({ call: 'مكالمة', whatsapp: 'واتساب', meeting: 'اجتماع', note: 'ملاحظة', email: 'إيميل' })[a.action] || a.action}${a.xp_earned ? ` · +${a.xp_earned} XP` : ''}`,
+      icon: { call: '📞', whatsapp: '💬', meeting: '📅', note: '📝', email: '📧', lead_updated: '✏️' }[a.action] || '⚡',
+      title: `${a.action === 'lead_updated' && a.details && a.details.summary ? a.details.summary : (({ call: 'مكالمة', whatsapp: 'واتساب', meeting: 'اجتماع', note: 'ملاحظة', email: 'إيميل' })[a.action] || a.action)}${a.xp_earned ? ` · +${a.xp_earned} XP` : ''}`,
       text: a.details?.note || a.details?.message || a.details?.summary || '',
       at: a.created_at,
     }));
