@@ -2656,7 +2656,7 @@ def get_my_stats():
 def list_documents():
     """قائمة المستندات (مع تصفية حسب entity_type + entity_id + category)."""
     try:
-        q = supabase.table('documents').select('*').is_('deleted_at', 'null').order('uploaded_at', desc=True)
+        q = supabase.table('documents').select('*, employees(full_name)').is_('deleted_at', 'null').order('uploaded_at', desc=True)
         et = request.args.get('entity_type')
         eid = request.args.get('entity_id')
         cat = request.args.get('category')

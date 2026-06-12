@@ -640,6 +640,14 @@ tailwind.config = {
     </div>
 
     <!-- SETTINGS -->
+    <div data-view="ag-photos" class="view hidden">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="font-bold text-crm-primary font-heading text-lg">📸 صور العقارات</h2>
+        <button onclick="agAddPhoto()" class="btn btn-primary btn-sm">➕ رفع صورة</button>
+      </div>
+      <div id="ag-photos-list" class="grid grid-cols-2 md:grid-cols-3 gap-3"><div class="text-slate-500 text-sm col-span-full text-center py-6">جاري التحميل…</div></div>
+    </div>
+
     <div data-view="settings" class="view hidden">
       <h2 class="font-bold mb-4 text-crm-primary font-heading text-lg" data-i18n="settings">الإعدادات</h2>
 
@@ -732,6 +740,7 @@ tailwind.config = {
     <button data-nav="ag-transactions" class="drawer-item nav-btn"><span class="text-lg">💰</span> <span>العمليات</span></button>
     <button data-nav="ag-owners"    class="drawer-item nav-btn"><span class="text-lg">👤</span> <span>الملّاك</span></button>
     <button data-nav="ag-campaigns" class="drawer-item nav-btn"><span class="text-lg">📣</span> <span>الحملات</span></button>
+    <button data-nav="ag-photos"    class="drawer-item nav-btn"><span class="text-lg">📸</span> <span>الصور</span></button>
     <button data-nav="map"         class="drawer-item nav-btn"><span class="text-lg">🗺️</span> <span data-i18n="map">الخريطة</span></button>
     <button onclick="window.location.href='/game3d'" class="drawer-item nav-btn"><span class="text-lg">🎮</span> <span data-i18n="games">العالم 3D</span></button>
     <button data-nav="leaderboard" class="drawer-item nav-btn"><span class="text-lg">🏆</span> <span data-i18n="leaderboard">الترتيب</span></button>
@@ -1486,7 +1495,7 @@ function show(name, fromPopState) {
     const f = $('#map-frame');
     if (!f.src || !f.src.includes('/map')) f.src = '/map';
   }
-  const loader = { home: loadHome, leads: () => loadLeads(), leaderboard: loadLeaderboard, store: loadStore, skills: loadSkills, seasons: loadSeasons, trades: loadTrades, settings: loadSettings, 'ag-listings': loadAgListings, 'ag-offplan': loadAgOffplan, 'ag-chats': loadAgChats, 'ag-transactions': loadAgTransactions, 'ag-owners': loadAgOwners, 'ag-campaigns': loadAgCampaigns }[name];
+  const loader = { home: loadHome, leads: () => loadLeads(), leaderboard: loadLeaderboard, store: loadStore, skills: loadSkills, seasons: loadSeasons, trades: loadTrades, settings: loadSettings, 'ag-listings': loadAgListings, 'ag-offplan': loadAgOffplan, 'ag-chats': loadAgChats, 'ag-transactions': loadAgTransactions, 'ag-owners': loadAgOwners, 'ag-campaigns': loadAgCampaigns, 'ag-photos': loadAgPhotos }[name];
   if (loader) loader();
   // Push to browser history so back-button works
   if (!fromPopState) {
@@ -1509,6 +1518,87 @@ window.addEventListener('DOMContentLoaded', () => {
     setTimeout(() => show(initial, true), 50);
   }
 });
+
+// ════ 📸 صور العقارات — رفع للموظف، بتتسجل في الأرشيف باسمه تلقائياً ════
+async function loadAgPhotos() {
+  const box = document.getElementById('ag-photos-list');
+  try {
+    const r = await api('/api/documents?entity_type=property&category=photo&limit=120');
+    const docs = r.documents || [];
+    if (!docs.length) { box.innerHTML = '<div class="text-slate-500 text-sm col-span-full text-center py-6">مفيش صور لسه — ارفع أول صورة 📸</div>'; return; }
+    box.innerHTML = docs.map(d => `
+      <div class="card rounded-xl overflow-hidden">
+        <a href="${d.file_url}" target="_blank"><img src="${d.file_url}" alt="" loading="lazy" class="w-full h-36 object-cover"></a>
+        <div class="p-2">
+          <div class="text-xs font-bold text-slate-200 truncate">${d.title || '—'}</div>
+          ${d.description ? `<div class="text-[11px] text-slate-400 mt-0.5 line-clamp-2">${d.description}</div>` : ''}
+          <div class="text-[10px] text-slate-500 mt-1">👤 ${(d.employees && d.employees.full_name) || '—'} · ${new Date(d.uploaded_at).toLocaleDateString('ar-EG')}</div>
+        </div>
+      </div>`).join('');
+  } catch (e) { box.innerHTML = `<div class="text-crm-danger text-sm col-span-full text-center py-6">${e.message}</div>`; }
+}
+
+function agAddPhoto() {
+  const old = document.getElementById('ag-form-modal'); if (old) old.remove();
+  const wrap = document.createElement('div');
+  wrap.id = 'ag-form-modal';
+  wrap.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:16px;';
+  wrap.innerHTML = `<div class="card rounded-2xl p-4 w-full" style="max-width:420px">
+    <div class="flex items-center justify-between mb-3">
+      <h3 class="font-bold text-crm-primary">📸 رفع صورة</h3>
+      <button onclick="document.getElementById('ag-form-modal').remove()" class="text-slate-400 text-xl leading-none">✕</button>
+    </div>
+    <div class="space-y-2">
+      <input type="file" id="agp-file" accept="image/*" class="w-full text-xs text-slate-300" />
+      <img id="agp-preview" class="w-full h-40 object-cover rounded-lg hidden" />
+      <input id="agp-title" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" placeholder="عنوان الصورة *" />
+      <textarea id="agp-desc" rows="2" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" placeholder="الوصف (يظهر تحت الصورة وفي الأرشيف)"></textarea>
+      <button onclick="agUploadPhoto()" id="agp-btn" class="btn btn-primary w-full">📤 رفع</button>
+    </div>
+  </div>`;
+  document.body.appendChild(wrap);
+  document.getElementById('agp-file').onchange = (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const img = document.getElementById('agp-preview');
+    img.src = URL.createObjectURL(f); img.classList.remove('hidden');
+    const t = document.getElementById('agp-title');
+    if (!t.value) t.value = f.name.replace(/\.[^.]+$/, '');
+  };
+}
+
+async function agUploadPhoto() {
+  const file = document.getElementById('agp-file').files[0];
+  const title = document.getElementById('agp-title').value.trim();
+  const desc = document.getElementById('agp-desc').value.trim();
+  if (!file) { toast('اختر صورة الأول', 'error'); return; }
+  if (!title) { toast('اكتب عنوان للصورة', 'error'); return; }
+  if (file.size > 10 * 1024 * 1024) { toast('الصورة أكبر من 10MB', 'error'); return; }
+  const btn = document.getElementById('agp-btn');
+  btn.disabled = true; btn.textContent = '⏳ جاري الرفع...';
+  try {
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const path = `photos/${Date.now()}_${safeName}`;
+    const { data: upData, error: upErr } = await supabase.storage.from('alsaeb-docs').upload(path, file, {
+      cacheControl: '3600', upsert: false, contentType: file.type,
+    });
+    if (upErr) throw upErr;
+    const { data: pub } = supabase.storage.from('alsaeb-docs').getPublicUrl(upData.path);
+    // التسجيل في الأرشيف — uploaded_by بيتسجل تلقائياً من التوكن في الباك إند
+    await api('/api/documents', { method: 'POST', body: {
+      title, description: desc || null,
+      file_url: pub.publicUrl, file_name: file.name,
+      file_size: file.size, mime_type: file.type,
+      entity_type: 'property', category: 'photo',
+    }});
+    toast('✅ اترفعت واتسجلت في الأرشيف باسمك');
+    document.getElementById('ag-form-modal').remove();
+    loadAgPhotos();
+  } catch (e) {
+    toast(e.message || 'فشل الرفع', 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = '📤 رفع';
+  }
+}
 
 function loadSettings() {
   if (!me) return;
