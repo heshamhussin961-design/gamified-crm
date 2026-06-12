@@ -1898,6 +1898,23 @@ function loadMoreLeads() {
   loadLeads(true);
 }
 
+// ✏️ الموظف يعدّل بيانات العميل — والتعديل بيتسجل في سجل الليد باسم اللي عدّل
+function agEditLead() {
+  if (!currentLead) return;
+  agForm('✏️ تعديل بيانات العميل', [
+    { name: 'name',  label: 'الاسم', value: currentLead.name || '', required: true },
+    { name: 'phone', label: 'الموبايل', value: currentLead.phone || '', required: true, dir: 'ltr' },
+    { name: 'email', label: 'الإيميل', value: currentLead.email || '', type: 'email', dir: 'ltr', keepEmpty: true },
+    { name: 'budget', label: 'الميزانية (AED)', value: currentLead.budget || '', type: 'number', keepEmpty: true },
+    { name: 'preferred_location', label: 'المنطقة المفضلة', value: currentLead.preferred_location || '', keepEmpty: true },
+    { name: 'notes', label: 'ملاحظات', value: currentLead.notes || '', type: 'textarea', keepEmpty: true },
+  ], async (body) => {
+    await api('/api/leads/' + currentLead.id, { method: 'PATCH', body });
+    toast('✅ تم حفظ التعديلات — واتسجلت في سجل العميل');
+    openLead(currentLead.id);
+  });
+}
+
 async function openLead(id) {
   try {
     const data = await api('/api/leads/' + id);
@@ -1918,7 +1935,10 @@ function renderLeadDetail(lead, actions, messages) {
           <div style="font-size: var(--fs-xl); font-weight: var(--fw-bold); color: var(--color-text);">${lead.name || 'مجهول'}</div>
           <a href="tel:${lead.phone}" style="font-size: var(--fs-sm); color: var(--color-primary); font-family: var(--font-mono);">${lead.phone || '—'}</a>
         </div>
-        <span class="chip status-${lead.status}">${window.tStatus ? tStatus(lead.status) : (STATUS_LABELS[lead.status] || lead.status)}</span>
+        <div class="flex items-center gap-2">
+          <span class="chip status-${lead.status}">${window.tStatus ? tStatus(lead.status) : (STATUS_LABELS[lead.status] || lead.status)}</span>
+          <button onclick="agEditLead()" class="btn btn-secondary btn-sm" title="تعديل البيانات">✏️ تعديل</button>
+        </div>
       </div>
       ${lead.projects?.name ? `<div style="font-size: var(--fs-xs); color: var(--color-text-muted);">📁 ${lead.projects.name}</div>` : ''}
 

@@ -1233,6 +1233,30 @@ def admin_update_lead(lead_id):
         if not result.data:
             return error_response('الليد غير موجود', 404)
 
+        # سجّل في تايم لاين الليد مين اللي عدّل وإيه اللي اتغيّر (يظهر في "السجل")
+        try:
+            editor = supabase.table('employees').select('full_name').eq(
+                'id', request.user_id).single().execute()
+            editor_name = (editor.data or {}).get('full_name') or 'موظف'
+            _field_ar = {'name': 'الاسم', 'phone': 'الموبايل', 'email': 'الإيميل',
+                         'source': 'المصدر', 'status': 'الحالة', 'assigned_to': 'الموظف المسؤول',
+                         'budget': 'الميزانية', 'preferred_location': 'المنطقة',
+                         'property_type': 'نوع العقار', 'notes': 'الملاحظات'}
+            changed_ar = [_field_ar.get(k, k) for k in updates if k != 'phone_clean']
+            supabase.table('actions_log').insert({
+                'employee_id': request.user_id,
+                'lead_id':     lead_id,
+                'action':      'lead_updated',
+                'xp_earned':   0,
+                'coins_earned': 0,
+                'details':     {'by': editor_name,
+                                'fields': changed_ar,
+                                'summary': '✏️ {} عدّل: {}'.format(editor_name, '، '.join(changed_ar))},
+                'ref_type':    'lead_update',
+            }).execute()
+        except Exception:
+            pass  # التسجيل اختياري — مايكسرش التحديث نفسه
+
         # Trigger ML scoring in background thread
         threading.Thread(target=score_lead_ml, args=(lead_id,), daemon=True).start()
 
