@@ -2070,6 +2070,32 @@ function renderLeadDetail(lead, actions, messages) {
       <div id="ai-hint-box" style="font-size: var(--fs-sm); color: var(--color-text-muted); line-height: var(--lh-relaxed);">اضغط "طلب نصيحة" للحصول على اقتراح من الـ AI.</div>
     </div>
 
+    <!-- ⏰ مؤقّت المتابعة -->
+    <div class="card-v2" style="padding: var(--space-4); margin-bottom: var(--space-3);">
+      <div class="flex items-center justify-between" style="margin-bottom: var(--space-2);">
+        <h3 style="font-size: var(--fs-sm); font-weight: var(--fw-bold); color: var(--color-text); margin: 0;">⏰ مؤقّت المتابعة</h3>
+        ${lead.followup_deadline ? `<span class="chip status-new">${fuRemaining(lead.followup_deadline)}</span>` : ''}
+      </div>
+      ${lead.followup_deadline ? `
+        <div style="font-size: var(--fs-xs); color: var(--color-text-muted); margin-bottom: var(--space-2);">لو خلص المؤقّت من غير أي أكشن على العميل هيتنقل تلقائياً.</div>
+        <button onclick="cancelFollowup()" class="btn btn-ghost btn-sm w-full">🗑️ إلغاء المؤقّت</button>
+      ` : `
+        <div class="flex items-center gap-2">
+          <select id="fu-days" class="select" style="flex: 1;">
+            <option value="1">يوم واحد</option>
+            <option value="2">يومين</option>
+            <option value="3" selected>3 أيام</option>
+            <option value="5">5 أيام</option>
+            <option value="7">أسبوع</option>
+            <option value="14">أسبوعين</option>
+            <option value="30">شهر</option>
+          </select>
+          <button onclick="setFollowup()" class="btn btn-primary btn-sm">تفعيل ⏰</button>
+        </div>
+        <div style="font-size: var(--fs-xs); color: var(--color-text-dim); margin-top: var(--space-2);">لو عدّت المدة من غير أي أكشن منك على العميل، هيتنقل تلقائياً.</div>
+      `}
+    </div>
+
     <!-- WhatsApp chat -->
     <div class="card-v2" style="padding: var(--space-4); margin-bottom: var(--space-3);">
       <h3 style="font-size: var(--fs-sm); font-weight: var(--fw-bold); color: var(--color-text); margin: 0 0 var(--space-2) 0; display: flex; align-items: center; gap: var(--space-2);">
@@ -2200,6 +2226,33 @@ async function addNotePrompt() {
     toast('✅ اتضافت (+5 XP)', 'xp');
     openLead(currentLead.id);
   });
+}
+
+// ⏰ مؤقّت المتابعة
+function fuRemaining(deadline) {
+  const ms = new Date(deadline) - Date.now();
+  if (ms <= 0) return 'انتهى';
+  const days = Math.floor(ms / 86400000), hrs = Math.floor((ms % 86400000) / 3600000);
+  return days > 0 ? `باقي ${days} يوم${hrs ? ` و${hrs} ساعة` : ''}` : `باقي ${hrs || 1} ساعة`;
+}
+
+async function setFollowup() {
+  if (!currentLead) return;
+  const days = parseInt(document.getElementById('fu-days').value);
+  try {
+    await api(`/api/leads/${currentLead.id}/followup`, { method: 'PATCH', body: { days } });
+    toast('⏰ اتفعّل المؤقّت');
+    openLead(currentLead.id);
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function cancelFollowup() {
+  if (!currentLead) return;
+  try {
+    await api(`/api/leads/${currentLead.id}/followup`, { method: 'PATCH', body: { days: null } });
+    toast('تم إلغاء المؤقّت');
+    openLead(currentLead.id);
+  } catch (e) { toast(e.message, 'error'); }
 }
 
 async function getAiHint() {

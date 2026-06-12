@@ -64,6 +64,8 @@ ALTER TABLE employees ADD COLUMN IF NOT EXISTS gdpr_deleted_at TIMESTAMPTZ;
 DO $$ BEGIN ALTER TABLE employees ADD COLUMN stamina INT DEFAULT 100; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 DO $$ BEGIN ALTER TABLE employees ADD COLUMN max_stamina INT DEFAULT 100; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 DO $$ BEGIN ALTER TABLE employees ADD COLUMN avatar_color TEXT DEFAULT '#3b82f6'; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE leads ADD COLUMN followup_deadline TIMESTAMPTZ; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE leads ADD COLUMN followup_set_at TIMESTAMPTZ; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 -- v8: Lock employee (block login)
 DO $$ BEGIN ALTER TABLE employees ADD COLUMN is_locked BOOLEAN DEFAULT false; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 DO $$ BEGIN ALTER TABLE employees ADD COLUMN locked_at TIMESTAMPTZ; EXCEPTION WHEN duplicate_column THEN NULL; END $$;

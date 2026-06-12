@@ -103,6 +103,9 @@ jobs:
           echo "💬 running followups..."
           curl -fsS -X POST "$APP_URL/api/bot/followups/run" \
             -H "X-Cron-Secret: $CRON_SECRET" || echo "followups failed (non-fatal)"
+          echo "⏰ running followup timer sweep..."
+          curl -fsS -X POST "$APP_URL/api/leads/followup-sweep" \
+            -H "X-Cron-Secret: $CRON_SECRET" || echo "sweep failed (non-fatal)"
 
       - name: Run bulk outreach (daily)
         if: github.event.schedule == '0 7 * * *'

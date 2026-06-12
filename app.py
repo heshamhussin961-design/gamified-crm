@@ -1181,6 +1181,149 @@ def update_lead_status(lead_id):
         return error_response(f"Lead Update Error: {str(e)}", 500)
 
 
+@app.route('/api/leads/<lead_id>/followup', methods=['PATCH'])
+@require_auth
+def set_lead_followup(lead_id):
+    """⏰ مؤقّت المتابعة: الموظف يحدد عدد أيام — لو خلصت من غير أي أكشن على
+    الليد، بيتسحب تلقائياً ويتعين لموظف تاني (عن طريق followup-sweep)."""
+    try:
+        body = request.get_json() or {}
+        days = body.get('days')
+
+        lead = supabase.table('leads').select('assigned_to').eq('id', lead_id).single().execute()
+        if not lead.data:
+            return error_response('الليد غير موجود', 404)
+        if lead.data['assigned_to'] != request.user_id:
+            try:
+                emp = supabase.table('employees').select('role').eq(
+                    'id', request.user_id).single().execute()
+                role = (emp.data or {}).get('role')
+            except Exception:
+                role = None
+            if role not in ('admin', 'manager'):
+                return error_response('الليد ده مش متعيّن ليك', 403)
+
+        if not days:
+            # إلغاء المؤقّت
+            supabase.table('leads').update({
+                'followup_deadline': None, 'followup_set_at': None,
+            }).eq('id', lead_id).execute()
+            return success_response({'cancelled': True}, 'تم إلغاء المؤقّت')
+
+        days = int(days)
+        if days < 1 or days > 60:
+            return error_response('المدة لازم تكون من يوم لـ 60 يوم', 400)
+        deadline = (datetime.utcnow() + timedelta(days=days)).isoformat()
+        supabase.table('leads').update({
+            'followup_deadline': deadline,
+            'followup_set_at': datetime.utcnow().isoformat(),
+        }).eq('id', lead_id).execute()
+        return success_response({'followup_deadline': deadline, 'days': days},
+                                'تم ضبط مؤقّت المتابعة ⏰')
+    except Exception as e:
+        return error_response(f'Followup Error: {str(e)}', 500)
+
+
+@app.route('/api/leads/followup-sweep', methods=['POST'])
+def followup_sweep():
+    """يلف على الليدز اللي مؤقّتها خلص: لو فيه أكشن خلال المدة بيلغي المؤقّت بس،
+    ولو مفيش — بيسحب الليد ويعيّنه لأقل موظف نشط تحميلاً.
+    السبب بيتسجل في admin_audit_log بس (مش بيظهر في صفحة الموظف الجديد).
+    محمي بـ CRON_SECRET أو دور admin."""
+    secret = os.getenv('CRON_SECRET', '')
+    authorized = bool(secret) and request.headers.get('X-Cron-Secret', '') == secret
+    if not authorized:
+        try:
+            auth = request.headers.get('Authorization', '').replace('Bearer ', '')
+            user = supabase.auth.get_user(auth)
+            emp = supabase.table('employees').select('role').eq('id', user.user.id).single().execute()
+            authorized = (emp.data or {}).get('role') == 'admin'
+        except Exception:
+            authorized = False
+    if not authorized:
+        return error_response('forbidden', 403)
+
+    try:
+        now_iso = datetime.utcnow().isoformat()
+        expired = supabase.table('leads').select(
+            'id, name, assigned_to, followup_set_at, followup_deadline'
+        ).lt('followup_deadline', now_iso).neq('assigned_to', None).limit(200).execute()
+
+        reassigned, cleared = [], 0
+        agents_res = supabase.table('employees').select('id, full_name').eq(
+            'role', 'sales_agent').eq('is_active', True).execute()
+        agents = agents_res.data or []
+
+        for ld in (expired.data or []):
+            old_emp = ld['assigned_to']
+            # هل فيه أي أكشن من الموظف على الليد بعد ما المؤقّت اتضبط؟
+            acted = False
+            try:
+                acts = supabase.table('actions_log').select('id').eq(
+                    'lead_id', ld['id']).eq('employee_id', old_emp).gt(
+                    'created_at', ld.get('followup_set_at') or '1970-01-01'
+                ).limit(1).execute()
+                acted = bool(acts.data)
+            except Exception:
+                acted = True  # في الشك، ما نسحبش
+
+            if acted:
+                supabase.table('leads').update({
+                    'followup_deadline': None, 'followup_set_at': None,
+                }).eq('id', ld['id']).execute()
+                cleared += 1
+                continue
+
+            # اختار موظف تاني (أقل واحد عنده ليدز مفتوحة)
+            candidates = [a for a in agents if a['id'] != old_emp]
+            if not candidates:
+                continue
+            try:
+                open_leads = supabase.table('leads').select('assigned_to').in_(
+                    'assigned_to', [a['id'] for a in candidates]).not_.in_(
+                    'status', ['closed_won', 'closed_lost']).execute()
+                load = {}
+                for r in (open_leads.data or []):
+                    load[r['assigned_to']] = load.get(r['assigned_to'], 0) + 1
+                candidates.sort(key=lambda a: load.get(a['id'], 0))
+            except Exception:
+                pass
+            new_agent = candidates[0]
+
+            supabase.table('leads').update({
+                'assigned_to': new_agent['id'],
+                'followup_deadline': None, 'followup_set_at': None,
+            }).eq('id', ld['id']).execute()
+
+            # السبب يتسجل للأدمن بس — مفيش أي أثر في صفحة الموظف الجديد
+            old_name = next((a['full_name'] for a in agents if a['id'] == old_emp), None)
+            if not old_name:
+                try:
+                    oe = supabase.table('employees').select('full_name').eq('id', old_emp).single().execute()
+                    old_name = (oe.data or {}).get('full_name') or '—'
+                except Exception:
+                    old_name = '—'
+            with contextlib.suppress(Exception):
+                supabase.table('admin_audit_log').insert({
+                    'admin_id': None,
+                    'action': 'lead_auto_reassigned',
+                    'target_type': 'lead',
+                    'target_id': ld['id'],
+                    'details': {
+                        'lead_name': ld.get('name'),
+                        'from': old_name, 'from_id': old_emp,
+                        'to': new_agent['full_name'], 'to_id': new_agent['id'],
+                        'reason': '⏰ انتهى مؤقّت المتابعة بدون أي أكشن من الموظف',
+                    },
+                }).execute()
+            reassigned.append({'lead': ld.get('name'), 'from': old_name, 'to': new_agent['full_name']})
+
+        return success_response({'reassigned': reassigned, 'timers_cleared': cleared},
+                                f'سحب {len(reassigned)} وليد، ألغى {cleared} مؤقّت (فيه أكشن)')
+    except Exception as e:
+        return error_response(f'Sweep Error: {str(e)}', 500)
+
+
 @app.route('/api/leads', methods=['POST'])
 @check_role(['admin', 'manager', 'sales_agent'])
 @audit_log('lead_create', target_type='lead')
