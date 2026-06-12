@@ -2505,6 +2505,56 @@ def get_profile():
     })
 
 
+@app.route('/api/me/profile', methods=['PATCH'])
+@require_auth
+def update_my_profile():
+    """الموظف يعدّل بياناته الشخصية هو بس: الاسم، الباسورد، والصورة.
+    مفيش أي تعديل على موظفين تانيين من هنا — الـ user_id بييجي من التوكن."""
+    try:
+        body = request.get_json() or {}
+        updates = {}
+
+        # الاسم الكامل
+        full_name = (body.get('full_name') or '').strip()
+        if full_name:
+            if len(full_name) < 2 or len(full_name) > 80:
+                return error_response('الاسم لازم يكون بين 2 و 80 حرف', 400)
+            updates['full_name'] = full_name
+
+        # الصورة الشخصية (data URL مضغوطة من المتصفح — بتتخزن في avatar_url)
+        avatar = body.get('avatar')
+        if avatar:
+            if not isinstance(avatar, str) or not avatar.startswith('data:image/'):
+                return error_response('صيغة الصورة غير صحيحة', 400)
+            if len(avatar) > 400_000:
+                return error_response('الصورة كبيرة — اختر صورة أصغر', 400)
+            updates['avatar_url'] = avatar
+
+        if updates:
+            supabase.table('employees').update(updates).eq('id', request.user_id).execute()
+
+        # تغيير الباسورد (عن طريق Supabase Auth Admin بالـ service key)
+        password = body.get('password')
+        if password:
+            if len(password) < 6:
+                return error_response('الباسورد لازم يكون 6 أحرف على الأقل', 400)
+            try:
+                supabase.auth.admin.update_user_by_id(
+                    request.user_id, {'password': password}
+                )
+            except Exception as pe:
+                return error_response(f'فشل تغيير الباسورد: {str(pe)}', 500)
+
+        if not updates and not password:
+            return error_response('مفيش بيانات للتحديث', 400)
+
+        return success_response(
+            {'updated': list(updates.keys()) + (['password'] if password else [])},
+            'تم حفظ بياناتك بنجاح ✅')
+    except Exception as e:
+        return error_response(f'Profile Update Error: {str(e)}', 500)
+
+
 @app.route('/api/me/mode', methods=['PATCH'])
 @require_auth
 def toggle_professional_mode():

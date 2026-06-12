@@ -808,108 +808,104 @@ tailwind.config = {
       </div>
 
       <!-- Single large card: all sections side by side -->
-      <div id="ld-grid" style="max-width: 1240px; margin: 0 auto;">
-        <div class="card-v2" style="padding: var(--space-5);">
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-4); align-items: start;">
+      <div id="ld-grid" style="max-width: 1000px; margin: 0 auto;">
+        <div class="card-v2" style="padding: 0; overflow: hidden;">
 
-            <!-- 👤 بيانات العميل -->
-            <div style="border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-4); background: var(--color-surface); grid-column: 1 / -1;">
-              <div class="flex items-center justify-between" style="margin: 0 0 var(--space-3) 0;">
-                <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0; color: var(--color-text);">👤 بيانات العميل</h3>
-                <button onclick="openEditLead(ldCurrentId)" class="btn btn-secondary btn-sm"><span>✏️</span><span>تعديل البيانات</span></button>
-              </div>
-              <div style="display: grid; grid-template-columns: 80px 1fr; gap: var(--space-4); align-items: center;">
-                <div style="text-align: center;">
-                  <div class="avatar avatar-xl" id="ld-avatar" style="width: 72px; height: 72px; font-size: var(--fs-3xl);">?</div>
-                </div>
+          <!-- 👤 بيانات العميل -->
+          <div style="padding: var(--space-5); border-bottom: 1px solid var(--color-divider);">
+            <div class="flex items-center justify-between flex-wrap gap-3" style="margin-bottom: var(--space-4);">
+              <div class="flex items-center gap-3">
+                <div class="avatar avatar-xl" id="ld-avatar" style="width: 64px; height: 64px; font-size: var(--fs-2xl);">?</div>
                 <div>
                   <h2 id="ld-fullname" style="font-size: var(--fs-xl); font-weight: var(--fw-bold); margin: 0; color: var(--color-text);">—</h2>
-                  <span id="ld-status-chip" class="chip status-new" style="margin-top: var(--space-2); display: inline-block;">—</span>
+                  <span id="ld-status-chip" class="chip status-new" style="margin-top: var(--space-1); display: inline-block;">—</span>
                 </div>
               </div>
-              <div class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin-top: var(--space-4);">
-                <div><div class="field-label">📞 موبايل</div><div id="ld-phone" style="font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--color-text);">—</div></div>
-                <div><div class="field-label">📧 إيميل</div><div id="ld-email" style="font-size: var(--fs-sm); color: var(--color-text); word-break: break-all;">—</div></div>
-                <div><div class="field-label">📁 الحملة</div><div id="ld-campaign" style="font-size: var(--fs-sm); color: var(--color-text);">—</div></div>
-                <div><div class="field-label">👤 الموظف</div><div id="ld-assigned" style="font-size: var(--fs-sm); color: var(--color-text); font-family: var(--font-mono);">—</div></div>
-                <div><div class="field-label">📅 تاريخ الإضافة</div><div id="ld-created" style="font-size: var(--fs-sm); color: var(--color-text);">—</div></div>
-                <div><div class="field-label">🎯 المصدر</div><div id="ld-source" style="font-size: var(--fs-sm); color: var(--color-text);">—</div></div>
+              <button onclick="openEditLead(ldCurrentId)" class="btn btn-secondary btn-sm"><span>✏️</span><span>تعديل البيانات</span></button>
+            </div>
+            <div class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));">
+              <div><div class="field-label">📞 موبايل</div><div id="ld-phone" style="font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--color-text);">—</div></div>
+              <div><div class="field-label">📧 إيميل</div><div id="ld-email" style="font-size: var(--fs-sm); color: var(--color-text); word-break: break-all;">—</div></div>
+              <div><div class="field-label">📁 الحملة</div><div id="ld-campaign" style="font-size: var(--fs-sm); color: var(--color-text);">—</div></div>
+              <div><div class="field-label">👤 الموظف</div><div id="ld-assigned" style="font-size: var(--fs-sm); color: var(--color-text);">—</div></div>
+              <div><div class="field-label">📅 تاريخ الإضافة</div><div id="ld-created" style="font-size: var(--fs-sm); color: var(--color-text);">—</div></div>
+              <div><div class="field-label">🎯 المصدر</div><div id="ld-source" style="font-size: var(--fs-sm); color: var(--color-text);">—</div></div>
+            </div>
+          </div>
+
+          <!-- 🤖 التقييم + 🎯 الحالة — صف واحد -->
+          <div class="flex flex-wrap" style="border-bottom: 1px solid var(--color-divider);">
+            <div style="flex: 1; min-width: 200px; padding: var(--space-5); border-inline-end: 1px solid var(--color-divider); display: flex; align-items: center; gap: var(--space-4);">
+              <div class="kpi-value" id="ld-score" style="font-size: var(--fs-3xl); line-height: 1;">—</div>
+              <div>
+                <div style="font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--color-text);">🤖 تقييم الليد بالذكاء</div>
+                <div id="ld-sentiment" style="font-size: var(--fs-xs); color: var(--color-text-muted); margin-top: 2px;">في انتظار التحليل...</div>
               </div>
             </div>
-
-            <!-- 🤖 تقييم AI -->
-            <div style="border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-4); background: var(--color-surface);">
-              <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0; color: var(--color-text);">🤖 تقييم الليد بالذكاء</h3>
-              <div style="text-align: center;">
-                <div class="kpi-value" id="ld-score" style="font-size: var(--fs-3xl);">—</div>
-                <div id="ld-sentiment" style="font-size: var(--fs-xs); color: var(--color-text-muted);">في انتظار التحليل...</div>
+            <div style="flex: 2; min-width: 320px; padding: var(--space-5);">
+              <div style="font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--color-text); margin-bottom: var(--space-2);">🎯 تحديث الحالة</div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <select id="ld-status-select" class="select" style="flex: 1; min-width: 140px;">
+                  <option value="new">جديد</option>
+                  <option value="contacted">تم التواصل</option>
+                  <option value="interested">مهتم</option>
+                  <option value="meeting_set">اجتماع محدد</option>
+                  <option value="negotiation">تفاوض</option>
+                  <option value="closed_won">فاز 🏆</option>
+                  <option value="closed_lost">خسارة</option>
+                </select>
+                <input id="ld-status-reason" class="input" placeholder="السبب (اختياري)" style="flex: 2; min-width: 160px;" />
+                <button onclick="changeLeadStatus()" class="btn btn-primary"><span>✓</span><span>حفظ</span></button>
               </div>
             </div>
+          </div>
 
-            <!-- 🧠 رؤية AI -->
-            <div style="border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-4); background: var(--color-surface);">
-              <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0; color: var(--color-text);">🧠 رؤية AI</h3>
-              <p id="ld-ai-suggestion" style="font-size: var(--fs-sm); color: var(--color-text-muted); line-height: var(--lh-relaxed); margin: 0;">جاري التحليل...</p>
+          <!-- 🧠 رؤية AI -->
+          <div style="padding: var(--space-5); border-bottom: 1px solid var(--color-divider);">
+            <div style="font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--color-text); margin-bottom: var(--space-2);">🧠 رؤية AI</div>
+            <p id="ld-ai-suggestion" style="font-size: var(--fs-sm); color: var(--color-text-muted); line-height: var(--lh-relaxed); margin: 0;">جاري التحليل...</p>
+          </div>
+
+          <!-- 📝 ملاحظة + ⚡ أكشن سريع — صف واحد -->
+          <div class="flex flex-wrap" style="border-bottom: 1px solid var(--color-divider);">
+            <div style="flex: 2; min-width: 300px; padding: var(--space-5); border-inline-end: 1px solid var(--color-divider);">
+              <div style="font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--color-text); margin-bottom: var(--space-2);">📝 إضافة ملاحظة</div>
+              <textarea id="ld-note-input" class="textarea" placeholder="اكتب ملاحظة عن المكالمة، الاجتماع، أو أي تفاعل..." style="min-height: 70px;"></textarea>
+              <div class="flex items-center justify-between" style="margin-top: var(--space-2);">
+                <span style="font-size: var(--fs-xs); color: var(--color-text-dim);">تظهر في الجدول الزمني للفريق</span>
+                <button onclick="submitLeadNote()" class="btn btn-primary btn-sm"><span>💾</span><span>حفظ</span></button>
+              </div>
             </div>
-
-            <!-- 🎯 تحديث الحالة -->
-            <div style="border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-4); background: var(--color-surface);">
-              <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0; color: var(--color-text);">🎯 تحديث الحالة</h3>
-              <select id="ld-status-select" class="select">
-                <option value="new">جديد</option>
-                <option value="contacted">تم التواصل</option>
-                <option value="interested">مهتم</option>
-                <option value="meeting_set">اجتماع محدد</option>
-                <option value="negotiation">تفاوض</option>
-                <option value="closed_won">فاز 🏆</option>
-                <option value="closed_lost">خسارة</option>
-              </select>
-              <input id="ld-status-reason" class="input" placeholder="السبب (اختياري)" style="margin-top: var(--space-2);" />
-              <button onclick="changeLeadStatus()" class="btn btn-primary w-full" style="margin-top: var(--space-3);"><span>✓</span><span>حفظ التغيير</span></button>
-            </div>
-
-            <!-- ⚡ أكشن سريع -->
-            <div style="border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-4); background: var(--color-surface);">
-              <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0; color: var(--color-text);">⚡ أكشن سريع</h3>
+            <div style="flex: 1; min-width: 200px; padding: var(--space-5);">
+              <div style="font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--color-text); margin-bottom: var(--space-2);">⚡ أكشن سريع</div>
               <div class="space-y-2">
                 <button onclick="openReassign(ldCurrentId)" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>🔄</span><span>إعادة تعيين</span></button>
                 <button onclick="archiveLeadDetail()" class="btn btn-danger-ghost w-full" style="justify-content: flex-start;"><span>📦</span><span>أرشفة الليد</span></button>
               </div>
             </div>
-
-            <!-- 📝 إضافة ملاحظة -->
-            <div style="border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-4); background: var(--color-surface);">
-              <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0; color: var(--color-text);">📝 إضافة ملاحظة</h3>
-              <textarea id="ld-note-input" class="textarea" placeholder="اكتب ملاحظة عن المكالمة، الاجتماع، أو أي تفاعل..." style="min-height: 80px;"></textarea>
-              <div class="flex items-center justify-between" style="margin-top: var(--space-3);">
-                <span style="font-size: var(--fs-xs); color: var(--color-text-dim);">تظهر في الجدول الزمني للفريق</span>
-                <button onclick="submitLeadNote()" class="btn btn-primary btn-sm"><span>💾</span><span>حفظ</span></button>
-              </div>
-            </div>
-
-            <!-- 👥 الموظفين اللي تواصلوا مع العميل -->
-            <div style="border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-4); background: var(--color-surface); grid-column: 1 / -1;">
-              <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0; color: var(--color-text);">👥 الموظفين اللي اتحوّل لهم العميل / كلّموه</h3>
-              <div id="ld-handlers"></div>
-            </div>
-
-            <!-- 📜 الجدول الزمني -->
-            <div style="border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-4); background: var(--color-surface); grid-column: 1 / -1;">
-              <div class="flex items-center justify-between" style="margin-bottom: var(--space-3);">
-                <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0; color: var(--color-text); margin-bottom: 0;">📜 الجدول الزمني</h3>
-                <span id="ld-timeline-count" class="badge badge-muted">0</span>
-              </div>
-              <div id="ld-timeline" class="space-y-3"></div>
-            </div>
-
           </div>
 
-          <!-- 🔒 الليد مقفول (يظهر فقط عند القفل) -->
-          <div id="ld-lock-card" style="display: none; margin-top: var(--space-4); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-4); background: var(--color-surface); border-color: var(--color-warning);">
-            <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0; color: var(--color-text); color: var(--color-warning);">🔒 الليد مقفول</h3>
-            <p id="ld-lock-info" style="font-size: var(--fs-sm); color: var(--color-text-muted); margin: 0;">—</p>
+          <!-- 👥 الموظفين اللي تواصلوا مع العميل -->
+          <div style="padding: var(--space-5); border-bottom: 1px solid var(--color-divider);">
+            <div style="font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--color-text); margin-bottom: var(--space-2);">👥 الموظفين اللي اتحوّل لهم العميل / كلّموه</div>
+            <div id="ld-handlers"></div>
           </div>
 
+          <!-- 📜 الجدول الزمني -->
+          <div style="padding: var(--space-5);">
+            <div class="flex items-center justify-between" style="margin-bottom: var(--space-3);">
+              <div style="font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--color-text);">📜 الجدول الزمني</div>
+              <span id="ld-timeline-count" class="badge badge-muted">0</span>
+            </div>
+            <div id="ld-timeline" class="space-y-3"></div>
+          </div>
+
+        </div>
+
+        <!-- 🔒 الليد مقفول (يظهر فقط عند القفل) -->
+        <div id="ld-lock-card" style="display: none; margin-top: var(--space-4); border: 1px solid var(--color-warning); border-radius: var(--radius-lg); padding: var(--space-4); background: var(--color-surface);">
+          <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-2) 0; color: var(--color-warning);">🔒 الليد مقفول</h3>
+          <p id="ld-lock-info" style="font-size: var(--fs-sm); color: var(--color-text-muted); margin: 0;">—</p>
         </div>
       </div>
     </section>

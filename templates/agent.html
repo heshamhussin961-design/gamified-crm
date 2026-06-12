@@ -658,10 +658,38 @@ tailwind.config = {
         </div>
       </div>
 
-      <!-- Account info -->
+      <!-- 👤 حسابي — تعديل البيانات الشخصية -->
       <div class="card rounded-xl p-4 mb-3">
-        <div class="text-sm font-semibold text-slate-200 mb-2">الحساب</div>
-        <div class="space-y-2 text-xs text-slate-400">
+        <div class="text-sm font-semibold text-slate-200 mb-3">👤 حسابي</div>
+
+        <div class="flex items-center gap-3 mb-4">
+          <div class="relative">
+            <img id="prof-avatar-img" src="" alt="" class="w-16 h-16 rounded-full object-cover border-2 border-crm-primary/40 hidden" />
+            <div id="prof-avatar-fallback" class="w-16 h-16 rounded-full bg-crm-surface border-2 border-crm-primary/40 flex items-center justify-center text-2xl font-bold text-crm-primary">؟</div>
+          </div>
+          <div>
+            <button onclick="document.getElementById('prof-avatar-input').click()" class="btn btn-secondary btn-sm cursor-pointer">📷 تغيير الصورة</button>
+            <input type="file" id="prof-avatar-input" accept="image/*" class="hidden" onchange="profPickAvatar(this)" />
+            <div class="text-[10px] text-slate-500 mt-1">JPG / PNG — بتتصغّر تلقائياً</div>
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          <div>
+            <label class="text-[11px] text-slate-400 block mb-1">الاسم الكامل</label>
+            <input id="prof-name" class="input w-full" placeholder="اسمك الكامل" />
+          </div>
+          <div>
+            <label class="text-[11px] text-slate-400 block mb-1">الإيميل (للعرض فقط)</label>
+            <input id="prof-email" class="input w-full font-mono text-xs" disabled />
+          </div>
+          <div>
+            <label class="text-[11px] text-slate-400 block mb-1">باسورد جديد (سيبه فاضي لو مش عايز تغيّره)</label>
+            <input id="prof-password" type="password" class="input w-full" placeholder="••••••" autocomplete="new-password" />
+          </div>
+          <button onclick="saveMyProfile()" id="prof-save-btn" class="btn btn-primary w-full">💾 حفظ بياناتي</button>
+        </div>
+        <div class="space-y-2 text-xs text-slate-400 mt-3 pt-3 border-t border-slate-700/40">
           <div class="flex justify-between"><span>الاسم</span><span id="set-name" class="text-slate-200">—</span></div>
           <div class="flex justify-between"><span>الإيميل</span><span id="set-email" class="text-slate-200 font-mono">—</span></div>
           <div class="flex justify-between"><span>الدور</span><span id="set-role" class="text-slate-200">—</span></div>
@@ -1486,8 +1514,77 @@ function loadSettings() {
   el('set-name', me.full_name || '—');
   el('set-email', me.email || '—');
   el('set-role', me.role || '—');
+  // 👤 حسابي
+  const nameIn = document.getElementById('prof-name');
+  const emailIn = document.getElementById('prof-email');
+  if (nameIn && !nameIn.value) nameIn.value = me.full_name || '';
+  if (emailIn) emailIn.value = me.email || '';
+  profShowAvatar(me.avatar_url);
   updateModeButtons();
   updateSoundBtn();
+}
+
+// ── 👤 حسابي: صورة + اسم + باسورد (تعديل ذاتي فقط) ──
+let profAvatarData = null; // data URL جاهزة للإرسال
+
+function profShowAvatar(url) {
+  const img = document.getElementById('prof-avatar-img');
+  const fb = document.getElementById('prof-avatar-fallback');
+  if (!img || !fb) return;
+  if (url) {
+    img.src = url; img.classList.remove('hidden'); fb.classList.add('hidden');
+  } else {
+    img.classList.add('hidden'); fb.classList.remove('hidden');
+    fb.textContent = (me && me.full_name ? me.full_name[0] : '؟');
+  }
+}
+
+function profPickAvatar(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const img = new Image();
+    img.onload = () => {
+      // صغّر لـ 256px مربعة عشان الحجم يفضل صغير وآمن
+      const SIZE = 256;
+      const c = document.createElement('canvas');
+      c.width = SIZE; c.height = SIZE;
+      const ctx = c.getContext('2d');
+      const m = Math.min(img.width, img.height);
+      ctx.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, SIZE, SIZE);
+      profAvatarData = c.toDataURL('image/jpeg', 0.82);
+      profShowAvatar(profAvatarData);
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+async function saveMyProfile() {
+  const btn = document.getElementById('prof-save-btn');
+  const name = (document.getElementById('prof-name').value || '').trim();
+  const password = document.getElementById('prof-password').value;
+  const body = {};
+  if (name && name !== (me && me.full_name)) body.full_name = name;
+  if (password) body.password = password;
+  if (profAvatarData) body.avatar = profAvatarData;
+  if (!Object.keys(body).length) { toast('مفيش حاجة اتغيرت', 'info'); return; }
+  btn.disabled = true; const orig = btn.textContent; btn.textContent = '⏳ جاري الحفظ...';
+  try {
+    await api('/api/me/profile', { method: 'PATCH', body });
+    if (body.full_name && me) me.full_name = body.full_name;
+    if (profAvatarData && me) me.avatar_url = profAvatarData;
+    profAvatarData = null;
+    document.getElementById('prof-password').value = '';
+    const dn = document.getElementById('drawer-name'); if (dn && me) dn.textContent = me.full_name;
+    const sn = document.getElementById('set-name'); if (sn && me) sn.textContent = me.full_name;
+    toast('✅ تم حفظ بياناتك بنجاح');
+  } catch (e) {
+    toast(e.message || 'فشل الحفظ', 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = orig;
+  }
 }
 
 function updateModeButtons() {
