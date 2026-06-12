@@ -1,6 +1,6 @@
 // AlSaeb CRM — Electron desktop wrapper
 // أول تشغيل: شاشة إعداد تطلب رابط السيرفر، وبعدها لانشر يفتح الأدمن/المندوب/اللعبة/الخريطة
-const { app, BrowserWindow, ipcMain, Menu, shell, session } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, Tray, shell, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -19,6 +19,8 @@ function saveConfig(cfg) {
 }
 
 let win;
+let tray = null;
+app.isQuitting = false;
 
 function createWindow() {
   win = new BrowserWindow({
@@ -43,6 +45,14 @@ function createWindow() {
   } else {
     win.loadFile(path.join(__dirname, 'setup.html'));
   }
+
+  // ── X = استخباء جنب الساعة، البرنامج يفضل شغال والإشعارات توصل ──
+  win.on('close', (e) => {
+    if (!app.isQuitting) {
+      e.preventDefault();
+      win.hide();
+    }
+  });
 
   // افتح اللينكات الخارجية في المتصفح العادي
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -117,6 +127,27 @@ ipcMain.handle('open-route', (_e, route) => {
   if (cfg.serverUrl && win) win.loadURL(cfg.serverUrl + route);
 });
 
+function createTray() {
+  if (tray) return;
+  tray = new Tray(path.join(__dirname, 'icon.png'));
+  tray.setToolTip('AlSaeb CRM — شغال في الخلفية');
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'فتح AlSaeb CRM', click: () => { if (win) { win.show(); win.focus(); } else createWindow(); } },
+    { type: 'separator' },
+    { label: 'خروج نهائي', click: () => { app.isQuitting = true; app.quit(); } },
+  ]));
+  tray.on('double-click', () => { if (win) { win.show(); win.focus(); } });
+}
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (win) { win.show(); win.focus(); }
+  });
+}
+
 app.whenReady().then(() => {
   // اسمح بالصوت واللوكيشن وكل الصلاحيات بدون سؤال
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(true));
@@ -128,6 +159,7 @@ app.whenReady().then(() => {
   }
 
   createWindow();
+  createTray();
 
   // ── نافذة خفية: تفتح صفحة المندوب في الخلفية عشان تسجيل الحضور التلقائي
   //    يشتغل أول ما البرنامج يفتح ويلاقي نت — من غير ما الموظف يشوف حاجة ──
@@ -149,5 +181,8 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  // مفيش خروج — البرنامج عايش جنب الساعة عشان الإشعارات تفضل توصل.
+  // الخروج النهائي من قايمة الأيقونة بس.
 });
+
+app.on('before-quit', () => { app.isQuitting = true; });
