@@ -134,7 +134,17 @@ def fake_supabase(monkeypatch):
         sys.modules['supabase'] = stub
 
     import app  # noqa: E402
+    import db_client  # noqa: E402
     monkeypatch.setattr(app, 'supabase', fake, raising=False)
+    monkeypatch.setattr(app, 'db', fake, raising=False)
+    monkeypatch.setattr(app, 'supabase_auth', fake, raising=False)
+    monkeypatch.setattr(db_client, 'db', fake, raising=False)
+    monkeypatch.setattr(db_client, 'supabase_auth', fake, raising=False)
+    # Clear caches between tests to prevent cross-contamination
+    app._token_cache.clear()
+    app._locked_cache.clear()
+    app._resp_cache.clear()
+    app._rate_cache.clear()
     return fake
 
 

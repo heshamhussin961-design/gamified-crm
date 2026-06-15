@@ -1,0 +1,4814 @@
+# AlSaeb CRM — Full Documentation
+
+> This file consolidates all project documentation into a single reference.
+> Auto-generated on 2026-06-15.
+
+---
+
+## Table of Contents
+
+1. [README](#readme)
+2. [دليل التسليم (Handover)](#دليل-التسليم-handover)
+3. [System Documentation](#system-documentation)
+4. [User Guide](#user-guide)
+5. [Mobile App Guide](#mobile-app-guide)
+6. [AlSaeb Pixxi Clone Guide](#alsaeb-pixxi-clone-guide)
+7. [Pixxi Structure Guide](#pixxi-structure-guide)
+8. [Changelog V3](#changelog-v3)
+9. [WhatsApp QR Plan](#whatsapp-qr-plan)
+10. [What's New](#whats-new)
+11. [Bot Changes](#bot-changes)
+12. [Gateway README](#gateway-readme)
+13. [Mobile README](#mobile-readme)
+14. [Desktop README](#desktop-readme)
+
+---
+
+# README
+
+> *Source: `README.md`*
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Flask-Backend-blue?style=for-the-badge&logo=flask" />
+  <img src="https://img.shields.io/badge/Supabase-Database-3ECF8E?style=for-the-badge&logo=supabase" />
+  <img src="https://img.shields.io/badge/WhatsApp-API-25D366?style=for-the-badge&logo=whatsapp" />
+  <img src="https://img.shields.io/badge/AI-Claude%20%7C%20OpenAI-FF6600?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/Phaser%203-Game%20Engine-yellow?style=for-the-badge" />
+</p>
+
+# AlSaeb CRM - Lead Hunter
+
+> A gamified CRM system that transforms daily sales operations into an RPG experience with XP, levels, coins, quests, leaderboards, and competitions.
+
+**Live:** [https://al-saeb-crm.online](https://al-saeb-crm.online)
+
+---
+
+## Overview
+
+AlSaeb CRM (a.k.a. "Lead Hunter") is a full-featured Customer Relationship Management system designed for real estate sales teams. It combines professional CRM functionality with RPG-style gamification to boost team productivity and engagement.
+
+### Key Features
+
+**CRM Core:**
+- Lead management with full lifecycle tracking (New > Contacted > Interested > Meeting > Negotiation > Won/Lost)
+- WhatsApp Business API integration (send/receive messages directly from CRM)
+- AI-powered lead analysis and suggestions (OpenAI / Claude, with heuristic fallback)
+- **AI WhatsApp bots** — Khaled (router), Yusuf (sales), Sara (HR): auto language detect, CV-image reading (OpenAI Vision), brochure sending, human handoff
+- **WhatsApp-QR multi-account** — link several WhatsApp numbers by QR (Baileys gateway), separated per team, with auto chat+number analysis on link
+- **OpenAPI / Swagger** docs at `/api/docs` (auto-generated)
+- Excel import/export with duplicate detection
+- Automated lead distribution (Round Robin)
+- Real-time notifications (sound, vibration, browser push)
+- Campaign & ads management with webhooks
+- Attendance tracking with GPS geofencing
+- PDF reports generation
+
+**Gamification Engine:**
+- XP & Coins system for every sales action
+- Level progression with titles
+- Daily quests with rewards
+- Leaderboards (weekly/monthly)
+- Achievement badges
+- Store to spend coins
+- Competitions between agents
+- Squads/Alliances
+- Power Hours (XP multipliers)
+- Hot Lead events (race to claim)
+- High Fives (social interactions)
+- Daily Highlights cinematic
+- Stamina system with break room recovery
+- **Skills tree** — unlockable perks that boost XP (closer / hunter / social branches)
+- **Seasons** — limited-time events with their own leaderboard (XP auto-feeds the active season)
+- **Item trading** — agents trade owned store items for coins (atomic, race-safe)
+
+**4 Browser-Based UIs:**
+- **Admin Panel** (`/admin`) - Full management dashboard with KPIs, analytics, team management
+- **Agent PWA** (`/agent`) - Mobile-first sales agent interface with real-time WhatsApp chat
+- **2D Office Game** (`/game`) - Phaser 3 multiplayer office with CRM integration
+- **NEON CITY Map** (`/map`) - Cyberpunk city journey map with 5 zones, 20 landmarks, fog of war
+
+**Real Estate Module:**
+- Property listings management
+- Owner database with Excel import
+- Transactions & commission tracking
+- Off-plan project management
+- Viewing requests & approvals
+
+---
+
+## Tech Stack
+
+| Component | Technology |
+|-----------|-----------|
+| Backend | Flask (Python) - Single file architecture (~5000 lines) |
+| Database | Supabase (PostgreSQL) with 20+ RPCs |
+| Auth | Supabase JWT + Row Level Security |
+| WhatsApp | Meta Business API + Webhooks |
+| AI | Anthropic Claude / OpenAI (with fallback) |
+| Frontend | Vanilla JS + Tailwind CDN + Supabase JS SDK |
+| Game Engine | Phaser 3 CDN |
+| Hosting | Ubuntu 22.04 + Gunicorn + Nginx + SSL |
+| Payments | Stripe (optional) |
+
+---
+
+## Security (9/10)
+
+| Protection | Status |
+|-----------|--------|
+| HTTPS/SSL (Let's Encrypt) | Enforced |
+| JWT Authentication | All endpoints |
+| RBAC (Admin/Manager/Agent) | Enforced |
+| SQL Injection | Protected (Supabase SDK) |
+| XSS | Protected (escaping + headers) |
+| CSRF | Protected (JWT + custom headers) |
+| CORS | Whitelisted origins only |
+| Rate Limiting | Fail-closed |
+| Security Headers | HSTS, X-Frame-Options, X-Content-Type-Options |
+| Webhook Verification | HMAC-SHA256 |
+| File Upload | 10MB limit + extension validation |
+| Token Refresh | Auto-refresh via Supabase SDK |
+| Audit Logging | All admin actions logged |
+
+---
+
+## Quick Start
+
+### Prerequisites
+- Python 3.10+
+- Supabase project (free tier works)
+- `.env` file (see `env.example`)
+
+### Installation
+
+```bash
+# Clone
+git clone https://github.com/heshamhussin961-design/gamified-crm.git
+cd gamified-crm
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Setup database
+# Run schema_complete.sql in Supabase SQL Editor
+# Optionally run seed_demo.sql for demo data
+
+# Configure environment
+cp env.example .env
+# Edit .env with your Supabase keys
+
+# Run
+python app.py
+```
+
+### Docker
+
+```bash
+docker compose up --build
+```
+
+### Production Deployment
+
+```bash
+# Gunicorn (4 workers, 8 threads)
+gunicorn app:app -w 4 --threads 8 -b 0.0.0.0:5003
+
+# With Nginx reverse proxy + Certbot SSL
+```
+
+---
+
+## Commands
+
+```bash
+# Development server
+python app.py
+
+# Tests (uses FakeSupabase - no network)
+pytest
+pytest tests/test_phase9.py
+pytest -k "permissions"
+
+# Lint
+ruff check .
+ruff check --fix .
+
+# Import leads from Excel
+python import_leads.py --file leads.xlsx
+
+# Distribute leads to agents
+python distribute_leads.py
+```
+
+---
+
+## Project Structure
+
+```
+gamified-crm/
+  app.py                  # Flask backend (~5000 lines, ~170 routes)
+  ai_client.py            # AI analysis (Claude/OpenAI/fallback)
+  whatsapp_client.py      # WhatsApp Business API wrapper
+  schema_complete.sql     # Full database schema (safe to re-run)
+  schema_DROP_ALL.sql     # Database reset script
+  seed_demo.sql           # Demo data (5 employees, 50 leads)
+  requirements.txt        # Python dependencies
+  Dockerfile              # Production Docker image
+  docker-compose.yml      # Docker Compose config
+  env.example             # Environment variables template
+  templates/
+    admin.html            # Admin SPA
+    agent.html            # Agent PWA
+    game.html             # 2D Office Game (Phaser 3)
+    map.html              # NEON CITY Journey Map
+  static/
+    manifest.json         # PWA manifest
+    sw.js                 # Service worker
+    icon-*.png            # App icons
+  tests/
+    conftest.py           # FakeSupabase fixture
+    test_phase*.py        # Test suites
+  USER_GUIDE.md           # Complete user guide (Arabic)
+  PROJECT_PLAN.md         # Roadmap (Arabic)
+```
+
+---
+
+## Database Architecture
+
+The database uses **PostgreSQL RPCs** for critical operations:
+
+| RPC | Purpose |
+|-----|---------|
+| `award_xp_and_coins` | Single path for XP/coins/level mutations |
+| `change_lead_status` | State machine validator for lead transitions |
+| `distribute_leads_to_agents` | Round-robin bulk distribution |
+| `acquire_lead_lock` / `release_lead_lock` | Pessimistic locking with TTL |
+| `increment_employee_counter` | Atomic counter updates |
+| `purchase_store_item` | Transactional store purchases |
+| `check_rate_limit` | Per-user rate limiting |
+| `claim_hot_lead` | Race-condition safe atomic claim |
+| `generate_daily_highlights` | End-of-day cinematic data |
+
+---
+
+## API Endpoints
+
+The backend serves ~170 routes organized by section:
+
+- **Auth** - Login, signup, password reset, 2FA
+- **Leads** - CRUD, import, distribute, lock, status transitions
+- **Actions** - WhatsApp, calls, meetings, deals, notes
+- **Gamification** - XP, quests, leaderboard, badges, store, competitions
+- **Game** - Positions, stamina, break room, hot leads, high fives, power hours
+- **Admin** - Employees, teams, KPIs, analytics, audit log
+- **Real Estate** - Listings, owners, transactions, off-plan
+- **WhatsApp** - Send/receive messages, webhook handler
+- **AI** - Lead analysis, weekly reports
+- **Ads** - Campaigns, webhooks, lead capture
+
+---
+
+## Screenshots
+
+| Admin Dashboard | Agent Mobile | 2D Office Game | NEON CITY Map |
+|:-:|:-:|:-:|:-:|
+| KPIs, Analytics, Team Management | Leads, Chat, Quests, XP | Multiplayer Office with CRM | Cyberpunk Journey Map |
+
+---
+
+## License
+
+Copyright (c) 2026 **Hesham Hussin** - All Rights Reserved.
+
+This software is proprietary. See [LICENSE](LICENSE) for details.
+
+---
+
+## Author
+
+**Hesham Hussin**
+- GitHub: [@heshamhussin961-design](https://github.com/heshamhussin961-design)
+- Project: AlSaeb Construction CRM
+
+---
+
+<p align="center">
+  <strong>AlSaeb CRM</strong> - Turn your sales team into heroes
+</p>
+
+
+---
+
+## Documentation
+
+| File | Contents |
+|------|----------|
+| `HANDOVER.md` | Step-by-step production deployment + go-live checklist |
+| `CHANGELOG_V3.md` | All V3 features (import, OpenAPI, backup, skills/seasons/trading) |
+| `WHATSAPP_QR_PLAN.md` | Architecture of the QR multi-account WhatsApp integration |
+| `gateway/README.md` | Running the Node (Baileys) WhatsApp gateway |
+| `SYSTEM_DOCUMENTATION.md` | Full system reference (Arabic) |
+
+## Tests
+
+```bash
+pytest          # 207 tests, all green
+ruff check .    # clean
+```
+
+---
+
+# دليل التسليم (Handover)
+
+> *Source: `HANDOVER.md`*
+
+> Checklist خطوة بخطوة لنشر المشروع على الإنتاج وتسليمه للعميل.
+> آخر تحديث: 2026-06-15
+
+---
+
+## 0) قبل ما تبدأ — متطلبات
+
+- حساب Supabase (مشروع نشِط — للـ Auth بس)
+- VPS (مثلاً 148.135.138.47) عليه Docker + docker-compose — لتشغيل PostgreSQL + PostgREST + Flask
+- Python 3.11+ و `pip`
+- مفاتيح: Supabase (URL + service key + anon key)، وWhatsApp/AI لو هتستخدمهم
+
+---
+
+## 1) قاعدة البيانات — 🔴 إجباري
+
+### الوضع الجديد: Dual-DB (Supabase Auth + Local PostgreSQL)
+
+> الداتا كلها اتنقلت على PostgreSQL محلي على الـ VPS. Supabase بيستخدم للـ Auth بس.
+
+**أ) Supabase (Auth فقط):**
+1. أنشئ مشروع Supabase (أو استخدم الحالي).
+2. مش محتاج تشغّل `schema_complete.sql` على Supabase — الجداول بقت محلية.
+3. خد: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_KEY`.
+
+**ب) PostgreSQL المحلي (كل الداتا):**
+1. `docker compose up -d postgres postgrest` — ده بيعمل DB `alsaeb` وبيشغّل `schema_local.sql` تلقائياً.
+2. الـ schema **idempotent** (آمن تعيد تشغيله).
+3. (لو عندك داتا على Supabase وعايز تنقلها) شغّل: `python scripts/migrate_to_local.py` (يدعم `--dry-run` و`--storage`).
+
+**ج) الوضع القديم (Supabase بس — fallback):**
+لو مش عايز VPS، سيب `LOCAL_POSTGREST_URL` فاضي في `.env` — كل حاجة هتروح Supabase زي الأول. في الحالة دي شغّل `schema_complete.sql` على Supabase SQL Editor.
+
+---
+
+## 2) متغيرات البيئة (.env) — 🔴 إجباري
+
+انسخ `env.example` لـ `.env` واملأ:
+
+| المتغير | إجباري | ملاحظة |
+|---------|--------|--------|
+| `SUPABASE_URL` | ✅ | من Supabase project settings (للـ Auth) |
+| `SUPABASE_SERVICE_KEY` | ✅ | backend فقط — **متسربهوش للمتصفح** |
+| `SUPABASE_ANON_KEY` | ✅ | بيتعرض للمتصفح عبر `/api/config` |
+| `LOCAL_POSTGREST_URL` | ✅* | `http://postgrest:3000` (سيب فاضي = fallback لـ Supabase) |
+| `LOCAL_PG_DSN` | ✅* | `postgres://alsaeb:...@postgres:5432/alsaeb` |
+| `FILE_STORAGE_PATH` | ✅* | `/app/uploads` (مسار حفظ الملفات على الـ VPS) |
+| `FILE_STORAGE_URL` | ✅* | `/files` (الـ URL prefix — Nginx يسيرف منه) |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | ⬜ | للـ AI (بيشتغل fallback من غيرهم) |
+| `WHATSAPP_TOKEN` + متعلقاته | ⬜ | بيفشل بأمان لو غايب |
+| `SENTRY_DSN` | ⬜ | لتتبّع الأخطاء (اختياري) |
+
+> \* إجباري في وضع الـ dual-DB. لو سايب `LOCAL_POSTGREST_URL` فاضي، مش محتاج الباقي.
+
+---
+
+## 3) رفع الملفات (Storage) — 🔴 إجباري لو بتستخدم رفع ملفات
+
+### الوضع الجديد (VPS):
+الملفات بتتحفظ محلياً على الـ VPS في `FILE_STORAGE_PATH` (default: `/app/uploads`). مفيش Supabase Storage خالص.
+- في الإنتاج: أضف `nginx-files.conf` جوه Nginx config لسيرف الملفات من `/files/`.
+- في التطوير: Flask بيسيرف الملفات تلقائياً.
+
+### الوضع القديم (Supabase fallback):
+1. Supabase → Storage → أنشئ bucket (مثلاً `alsaeb-docs`) للصور والعقود.
+2. اضبط صلاحياته حسب الحاجة (private + RLS).
+
+---
+
+## 4) التشغيل
+
+### محلياً
+```bash
+pip install -r requirements.txt
+python app.py          # http://localhost:5000
+```
+
+### Docker (إنتاج)
+```bash
+docker compose up --build    # gunicorn، 4 workers، healthcheck على /api/config
+```
+
+### استضافة جاهزة
+الملفات موجودة: `Procfile` (Heroku)، `render.yaml` (Render)، `railway.toml` (Railway).
+
+---
+
+## 5) النسخ الاحتياطي — 🟠 موصى به بشدة
+
+في وضع الـ VPS: اعمل backup للـ PostgreSQL + مجلد `/app/uploads`.
+في وضع Supabase: الـ free tier بياخد backup للـ DB أسبوعياً بس — **مش بياخد backup للـ Storage**.
+
+اعمل cron job يومي:
+```bash
+0 3 * * * cd /path/to/app && python scripts/backup_storage.py --bucket all --keep 14 >> /var/log/alsaeb-backup.log 2>&1
+```
+- `--bucket all` بيعمل backup لكل الـ buckets في أرشيف واحد
+- `--keep 14` بيمسح النسخ الأقدم من 14 يوم
+
+---
+
+## 6) فحص نهائي (Smoke Test) — 🟠 موصى به
+
+بعد النشر، افتح وجرّب:
+
+| الصفحة | المسار | اتأكد إن |
+|--------|--------|---------|
+| Landing | `/` | بتفتح |
+| Admin | `/admin` | login + الإحصائيات بتظهر |
+| Agent | `/agent` | login + الليدز بتظهر |
+| المهارات | `/agent` → تبويب 🌳 | الشجرة بتظهر والفتح بيشتغل |
+| المواسم | `/agent` → تبويب 📅 | الموسم النشِط + الترتيب |
+| المقايضات | `/agent` → تبويب 🔁 | إنشاء/قبول/رفض عرض |
+| إنشاء موسم | `/admin` → أحداث اللعبة | الفورم بيتسجّل |
+| API Docs | `/api/docs` | Swagger UI بيفتح |
+| استيراد ليدز | `/admin` → استيراد | رفع ملف .xlsx بيشتغل |
+
+تأكيد سريع للـ API:
+```bash
+curl https://YOUR_DOMAIN/api/health
+curl https://YOUR_DOMAIN/api/openapi.json | head
+```
+
+---
+
+## 7) الاختبارات الآلية
+
+```bash
+pytest          # 175 اختبار لازم ينجحوا كلهم
+ruff check .    # All checks passed
+```
+
+---
+
+## 8) ملاحظات تشغيلية
+
+- **XP/coins**: دايماً عبر RPC `award_xp_and_coins` — ده دلوقتي بيغذّي الموسم النشِط تلقائياً.
+- **مضاعِفات المهارات**: بتتطبّق على XP المكالمات (`call_xp_mult`) والصفقات (`deal_xp_mult`).
+- **API versioning**: استخدم `/api/v1/...` (المسارات القديمة شغّالة بس بتجيب header `Deprecation`).
+- **مفتاح الـ service key**: لازم يفضل على السيرفر بس — متعرضهوش للمتصفح أبداً.
+
+---
+
+## 8.5) ربط واتساب بـ QR (Baileys) — اختياري
+
+> ميزة منفصلة. لو مش هتستخدمها، سيب `WA_GATEWAY_URL` فاضي والـ CRM يشتغل عادي.
+> ⚠️ غير رسمي — استخدم رقم مخصّص؛ في خطر حظر الرقم مع الإرسال الكثيف.
+
+**خطوات التفعيل:**
+
+1. شغّل سيرفر الـ gateway (في مجلد `gateway/`):
+   ```bash
+   cd gateway && cp .env.example .env   # واملأ WA_GATEWAY_SECRET
+   npm install && npm start             # أو: docker compose up wa-gateway
+   ```
+2. في `.env` بتاع الـ Flask، ظبّط:
+   ```
+   WA_GATEWAY_URL=http://localhost:8088
+   WA_GATEWAY_SECRET=نفس-السر-اللي-في-الـ-gateway
+   BROCHURE_URL=https://...        # اختياري: بروشور البوت يوسف
+   ```
+3. شغّل الـ schema المحدّث (فيه جداول `wa_accounts/wa_chats/wa_messages`).
+4. في لوحة الأدمن → تبويب **📲 واتساب** → «ربط حساب» → امسح الـ QR من واتساب الموبايل.
+5. أول ما يتربط: بيسحب كل المحادثات والأرقام ويحلّلها تلقائياً، وأي رسالة جديدة بتعدي على البوتات.
+
+**Checklist تجربة حيّة (مش بينفع يتجرّب بدون أرقام حقيقية):**
+- [ ] الـ gateway شغّال و`/health` بيرد.
+- [ ] ربط حساب + ظهور الـ QR + مسحه ينجح (status=connected).
+- [ ] رسالة واردة بتظهر في المحادثات + البوت بيرد.
+- [ ] حساب تاني منفصل في الـ CRM.
+- [ ] تبويب «كل المحادثات» بيجمع الحسابين.
+- [ ] الجلسات بتفضل بعد restart (volume `wa-sessions`).
+
+التفاصيل الكاملة في **`WHATSAPP_QR_PLAN.md`** و **`gateway/README.md`**.
+
+---
+
+## 9) المتبقّي للمستقبل (مش blocking للتسليم)
+
+- إكمال ترجمة باقي نصوص الـ HTML لـ `data-i18n` (البنية والمفاتيح جاهزة)
+- تطبيقات iOS/Android native (الـ PWA شغّال حالياً)
+- Voice chat (WebRTC) في العالم 3D
+- Lead scoring بـ ML model بدل القواعد
+
+التفاصيل الكاملة للميزات الجديدة في **`CHANGELOG_V3.md`**.
+
+---
+
+# System Documentation
+
+> *Source: `SYSTEM_DOCUMENTATION.md`*
+
+> **المشروع:** AL SAEB CRM — نظام إدارة عملاء عقاري مع جيمفيكشن وذكاء اصطناعي
+> **الموقع:** [al-saeb-crm.online](https://al-saeb-crm.online)
+> **آخر تحديث:** ٢٤ مايو ٢٠٢٦
+> **الإصدار:** v1.1.0 — Gold Edition
+
+---
+
+## 📑 جدول المحتويات
+
+1. [نظرة عامة](#1-نظرة-عامة)
+2. [المعمارية التقنية](#2-المعمارية-التقنية)
+3. [الأدوار في السيستم](#3-الأدوار-في-السيستم)
+4. [الميزات الكاملة](#4-الميزات-الكاملة)
+5. [دليل الاستخدام](#5-دليل-الاستخدام)
+6. [Keyboard Shortcuts](#6-keyboard-shortcuts)
+7. [الـ API Endpoints](#7-الـ-api-endpoints)
+8. [اللغات والترجمة](#8-اللغات-والترجمة)
+9. [ما هو الناقص](#9-ما-هو-الناقص)
+10. [خريطة التطوير المستقبلية](#10-خريطة-التطوير-المستقبلية)
+
+---
+
+# ١. نظرة عامة
+
+## 🎯 الهدف من السيستم
+
+AL SAEB CRM هو **سيستم متكامل لإدارة عملاء العقارات** بنكهة **جيمفيكشن (Gamification)** عشان يحفز فريق المبيعات. السيستم بيدمج:
+
+- 🏢 **CRM تقليدي** — ليدز، عقارات، عمليات، عمولات
+- 🎮 **عناصر لعبية** — XP، Levels، Coins، Badges، Quests، Leaderboard
+- 🤖 **ذكاء اصطناعي** — OpenAI لتحليل الليدز وبوتات WhatsApp
+- 📱 **PWA + Web** — يشتغل على الموبايل والكمبيوتر
+- 🌐 **عربي + إنجليزي** مع dark/light mode
+
+## 👥 الفئة المستهدفة
+
+- شركات وساطة عقارية في الإمارات (٥-١٠٠ موظف)
+- فرق مبيعات بحاجة لمتابعة دقيقة للأداء
+- مديري شركات يبغوا dashboards وتقارير
+
+## 🏆 ما يميز السيستم
+
+1. **جيمفيكشن حقيقي**: ليس مجرد points — في عالم 3D و map تفاعلية
+2. **AI integrated**: تحليل ليدز + بوتات واتساب + AI Coach
+3. **متعدد المنصات**: Web (Admin) + PWA (Agent) + Game 3D + Journey Map
+4. **عربي/إنجليزي ديناميكي**: تبديل فوري لكل النصوص
+5. **براند موحّد**: ذهبي/أسود مطابق للوجو AL SAEB
+
+---
+
+# ٢. المعمارية التقنية
+
+## 🔧 Tech Stack
+
+### Backend
+| المكون | التقنية |
+|--------|---------|
+| API Framework | **Flask** (Python 3.10) |
+| WSGI Server | **Gunicorn** (4 workers, 8 threads) |
+| Database | **Supabase PostgreSQL** |
+| Authentication | **Supabase Auth** (JWT) |
+| Realtime | **Supabase Realtime** (WebSocket) |
+| Storage | **Supabase Storage** (bucket: `alsaeb-docs`) |
+| AI Provider | **OpenAI** (GPT-4o-mini) → Anthropic fallback |
+| WhatsApp | **Meta Business API** (Graph v25.0) |
+| Push Notifications | **Web Push (VAPID)** |
+| Reverse Proxy | **Nginx** + Let's Encrypt SSL |
+
+### Frontend
+| المكون | التقنية |
+|--------|---------|
+| Framework | **Vanilla JS** + Tailwind CSS (CDN) |
+| 3D Engine | **Three.js** (r160) |
+| 2D Map | **SVG** (custom) |
+| Charts | **Chart.js** |
+| PWA | Service Worker + Manifest |
+| State | LocalStorage (لغة، theme، JWT) |
+
+### Hosting
+- **VPS:** Linux server `148.135.138.47`
+- **Domain:** `al-saeb-crm.online` (SSL محصّن)
+- **Database:** Supabase Cloud
+
+## 📦 الـ Codebase
+
+```
+Gamified-CRM/
+├── app.py                    # Flask app (~5500 lines, 150+ endpoints)
+├── ai_client.py              # AI provider chain (OpenAI→Anthropic→heuristic)
+├── bot_agents.py             # 3 AI bots logic
+├── whatsapp_client.py        # WhatsApp Graph API wrapper
+├── schema_complete.sql       # Full DB schema
+├── templates/
+│   ├── admin.html            # Admin panel (~3500 lines)
+│   ├── agent.html            # Agent PWA
+│   ├── map.html              # Journey Map (AL SAEB Tower)
+│   └── game3d.html           # 3D Office World
+├── static/
+│   ├── i18n.js               # Translation dictionary (124 keys)
+│   ├── logo.png              # Brand logo
+│   ├── manifest.json         # PWA manifest
+│   ├── sw.js                 # Service worker
+│   └── game3d/assets/        # 451 GLB files (3D models)
+└── tests/                    # Unit tests (FakeSupabase)
+```
+
+## 💰 التكلفة التشغيلية الشهرية
+
+| البند | التكلفة |
+|------|--------|
+| VPS Hostinger/Contabo | ~$5-10 |
+| Supabase (Free tier) | $0 |
+| OpenAI API | حسب الاستخدام |
+| WhatsApp Business | $0 (free 1000 conv/mo) |
+| Domain + SSL | $0 (Let's Encrypt) |
+| **المجموع** | **~$5-10/شهر** |
+
+---
+
+# ٣. الأدوار في السيستم
+
+## 👔 Admin
+- صلاحيات كاملة: إدارة موظفين، حذف، تعديل، تقارير
+- يدخل عبر `/admin`
+- يقدر يقفل/يفتح أي موظف
+
+## 👨‍💼 Manager
+- يدير فريق محدد
+- يشوف أداء الفريق فقط
+- يقدر يعتمد العمليات
+
+## 🎯 Sales Agent
+- موظف مبيعات
+- يدخل عبر `/agent`
+- يشتغل على ليداته فقط
+- يكسب XP/Coins من كل action
+
+## 🔒 Locked Employee
+- موظف مقفول (banned مؤقتاً)
+- مايقدرش يدخل السيستم لحد ما الأدمن يفتحه
+
+---
+
+# ٤. الميزات الكاملة
+
+## 🎯 ٤.١ إدارة الليدز (Leads Management)
+
+### ✅ في الـ Admin Panel
+- **عرض كل الليدز** (admin يشوف الكل، agent يشوف بتاعه فقط)
+- **إضافة ليد يدوياً** عبر فورم متكامل (اسم، موبايل، مصدر، ميزانية، نوع عقار، إلخ)
+- **استيراد Excel** (bulk import مع dedupe)
+- **تصدير CSV/PDF**
+- **بحث متقدم** بالاسم، الموبايل، الإيميل، الـ AI Summary
+- **فلتر بالحالة** (جديد، اتواصل، مهتم، ميتنج، تفاوض، فاز، خسارة)
+- **توزيع تلقائي** على الفريق (round-robin، random، حسب الأداء)
+- **حذف بـ soft delete**
+
+### ✅ في الـ Agent App
+- **قائمة ليدزي** مع status chips
+- **بحث + فلتر**
+- **تفاصيل الليد** مع تاريخ المحادثة كاملاً
+- **Actions:** call, whatsapp, meeting, close deal, note
+- **AI Analysis** — OpenAI يحلل الليد ويقترح خطوة
+- **Lead Lock** — قفل الليد بحيث لا يتعامل عليه موظف تاني
+- **تغيير الحالة** عبر الـ state machine
+- **Status History** — كل تغيير حالة بيتسجل
+
+### 🎮 الـ XP من Actions
+| الإجراء | XP | Coins |
+|---------|-----|-------|
+| WhatsApp مبعوت | +10 | +1 |
+| WhatsApp مستقبل | +5 | +0 |
+| مكالمة | +15 | +2 |
+| اجتماع | +50 | +10 |
+| إغلاق صفقة | +100-500 | +50-100 |
+| ملاحظة | +5 | +0 |
+| استخدام AI hint | +5 | +0 |
+
+---
+
+## 🏢 ٤.٢ نظام العقارات (Listings)
+
+- **إضافة عقار** مع تفاصيل (نوع، سعر، غرف، حمامات، مساحة، عنوان، إمارة)
+- **ربط بالمالك** (Owner)
+- **حالة:** متاح، مباع، إيجار، خارج السوق
+- **صور** (يتم رفعها للـ Archive)
+- **Off-Plan** قسم منفصل للمشاريع تحت الإنشاء
+- **خريطة العقارات** (Leaflet map) مع pins
+
+---
+
+## 💰 ٤.٣ نظام العمليات (Transactions)
+
+### تفاصيل العملية الكاملة (٤ Tabs):
+
+**Tab 1: الأساسيات**
+- العقار من القائمة
+- المشتري/المستأجر (ليد)
+- نوع العملية (بيع/إيجار)
+- المبلغ + نسبة العمولة + العمولة المحسوبة
+- تاريخ العقد
+- ملاحظات
+
+**Tab 2: تفاصيل العقار**
+- نوع العقار (شقة/فيلا/تاون هاوس/مكتب/أرض/تجاري)
+- عنوان العقار + العنوان الكامل
+- الإمارة
+- المساحة (sqft)
+- غرف نوم + حمامات
+- مفروشة (Y/N)
+
+**Tab 3: الطرف الآخر (المالك/المشتري/المستأجر)**
+- الدور (مالك/بائع/مشتري/مستأجر/مؤجر)
+- الاسم الكامل
+- الموبايل + الإيميل
+- رقم الهوية/الإقامة
+- الجنسية
+
+**Tab 4: البروكر**
+- اسم الشركة + اسم الوكيل
+- الموبايل + الإيميل
+- رقم رخصة RERA
+- حصة العمولة (%)
+
+### Workflow الاعتماد
+- agent → ينشئ العملية
+- manager/admin → يعتمدها
+- تتسجل في إجمالي الصفقات للموظف
+
+---
+
+## 👥 ٤.٤ إدارة الفريق (Team)
+
+- **عرض الفريق** ككروت مع avatar + XP + level + deals + coins
+- **إضافة موظف** (يخلق Supabase Auth user تلقائياً)
+- **تعديل** بيانات الموظف (اسم، إيميل، دور، title، password)
+- **حذف** (مع cascade على كل الجداول المرتبطة)
+- **🔒 قفل/فتح** الموظف بضغطة واحدة
+- **🎮 تبديل** بين وضع احترافي / وضع لعب
+- **👤 بروفايل تفصيلي** عند الضغط على أي موظف:
+  - Level + XP + Coins + Deals + Rank
+  - Sparkline 14 يوم
+  - الـ Badges المكتسبة
+  - آخر 5 ليدز
+  - إحصائيات 30 يوم
+
+---
+
+## 📅 ٤.٥ نظام الحضور (Attendance)
+
+### للموظف
+- **Check-in** بضغطة "وصلت" + GPS تحقق من الموقع
+- **Check-out** بضغطة "مشيت"
+- **Live Timer** يعد وقت العمل
+- **تسجيل تلقائي** لساعات العمل + موقع GPS
+
+### للأدمن
+- **Daily View** — كل موظف وحالته اليوم (حاضر/غائب/منصرف)
+- **Monthly Report** — تقرير شهري بساعات كل موظف
+- **Filtering** حسب التاريخ والفريق
+
+---
+
+## 🎮 ٤.٦ الجيمفيكشن (Gamification)
+
+### الأساسيات
+- **XP & Levels** — نظام تقدم
+- **Coins** — عملة افتراضية تشترى بها cosmetics
+- **Badges** — شارات الإنجاز
+- **Daily Streak** — متابعة يومية + بونص
+- **Stamina** — طاقة تنفد، تشحن في غرفة الاستراحة
+
+### الـ Quests
+- مهام يومية تتولد تلقائياً (مثلاً: "اقفل 3 صفقات اليوم")
+- مكافآت XP/Coins عند الإنجاز
+- بتظهر في الـ Home + 3D World
+
+### الـ Leaderboard
+- Top 10 لاعبين
+- Filter (أسبوعي/شهري/كل الوقت)
+- يظهر للموظفين + الأدمن
+- Big TV في 3D Office تعرضه live
+
+### الـ Store
+- شراء items بالـ Coins
+- Cosmetics (ألوان أفاتار، items للمكتب)
+- يتم عرضها في الـ 3D World على مكتبك
+
+### الـ Special Events (في 3D)
+- **🔥 Hot Lead** — ليد ساخن يظهر، أول واحد يصل ياخده
+- **👔 CEO Visit** — XP × 2 لمدة دقيقتين
+- **☕ Morning Meeting** — كل الـ NPCs بيتجمعوا
+- **🎉 Party Mode** — موسيقى + ألوان متغيرة
+- **🚨 Fire Drill** — تنبيه
+
+### الـ Achievements Popup
+- لما تكسب badge جديدة → cinematic popup ذهبي
+- مع confetti + صوت
+
+---
+
+## 🎮 ٤.٧ العالم 3D (Game3D)
+
+### الـ Scenes الـ 3
+1. **🏠 البيت** — غرفة نوم + مطبخ + صالة
+2. **🌆 المدينة** — شوارع متقاطعة + 30 مبنى + إشارات مرور
+3. **🏢 المكتب** — 20 مكتب + zones + أرضية رخامية
+
+### الميكانيكا
+- **تحكم WASD/أسهم** + Shift للجري
+- **Mouse/Touch** للكاميرا
+- **Joystick** على الموبايل
+- **🚗 سواقة العربية** في المدينة:
+  - W تسارع، S فرامل، A/D ستيرنغ
+  - عداد سرعة
+  - الموتور صوته بيتغير مع السرعة
+
+### الـ GPS النظام
+- بانر فوق الشاشة بيوجهك (يمين/شمال/مستقيم)
+- محطات تصل لها
+
+### الـ Traffic Lights
+- 4 إشارات في التقاطع
+- State machine: أحمر → أخضر → أصفر → أحمر
+- صوت بيب لما تتغير
+
+### الـ Interaction Zones
+- 💼 افتح CRM (يفتح iframe لـ `/agent`)
+- 🏆 لوحة المتصدرين
+- ☕ غرفة الاستراحة (يشحن stamina)
+- 🎯 المهام
+- 🏠 الذهاب للبيت
+- 🚗 اركب العربية
+
+### الـ Multiplayer
+- لاعبين تانيين بيظهروا كـ ghost characters
+- اسم فوق رأس كل واحد
+- 🤝 Hi-Five (مفتاح H)
+- 💃 Emotes (مفاتيح 1-5)
+- Position broadcast كل 100ms عبر Supabase Realtime
+
+### الـ Mini-games (في المكتب)
+- 🏀 **Basketball** — حلقة في الـ break room
+- 🎯 **Darts** — على الحائط الشرقي
+
+### الـ AI Coach
+- بوت AI بيظهر فوق رأسك كل 90 ثانية
+- نصايح ذكية من OpenAI مبنية على أداءك
+
+### الـ NPCs
+- زمايل افتراضيين على المكاتب الفاضية
+- ٢٠ مكتب، حوالي ١٤ منهم فيهم NPCs
+- أنيميشن تنفس + رأس بتلف (typing)
+- تكلمهم بمفتاح **T** → OpenAI chatbot
+
+### الـ Boss / Villain
+- كل 4-8 دقايق يظهر "خصم" أحمر
+- تهزمه بإقفال صفقات في الـ CRM (3 hits)
+- مكافأة +100 XP + Achievement
+
+### الـ Camera Modes
+- **F1** متابعة (default)
+- **F2** Orbit
+- **F3** Top-down
+- **F4** FPS
+
+### الـ Day/Night Cycle
+- دورة 5 دقائق
+- شروق → ظهر → غروب → ليل
+- السماء بتغير لونها
+- ٣ scenes بإضاءة مختلفة
+
+### الـ Photo Mode (مفتاح P)
+- يوقف اللعبة
+- 5 filters (عادي، دافي، بارد، أبيض/أسود، sepia)
+- 📸 يحفظ screenshot
+
+### الـ Pet 🐶
+- robot صغير ذهبي بيلحقك
+- antenna أحمر بيلمع
+
+### الـ Shop
+- مبنى محل في المدينة، تدخله، تفتح المتجر
+- 🚁 **Drone Delivery** — لما تشتري، drone بيطير من السما ويوصل المنتج لمكتبك
+
+### الـ Quick Travel (مفتاح M)
+- خريطة تختار: 🏠 / 🌆 / 🏢
+- ضغطة → fade transition
+
+### الـ Customization (مفتاح C)
+- 8 ألوان للأورا حوالين شخصيتك
+- slider للسرعة (1.5-4 م/ث)
+
+### الـ Big TV
+- شاشة 6×3.5 متر في المكتب
+- Top 5 leaderboard live (يتحدث كل 45 ثانية)
+
+### الـ Trophy Room
+- 6 plinths في الـ NE corner
+- الـ badges المكتسبة بتظهر ذهبية، المقفولة رمادية
+
+### الـ Cinematic Recap
+- عند الغروب → overlay سينمائي بإحصائيات اليوم
+- XP، صفقات، رسايل، مكالمات
+- رسالة تشجيع حسب أداءك
+
+### الـ Weather
+- مطر random كل ١-٣ دقائق احتمال 35%
+
+---
+
+## 🗺️ ٤.٨ خريطة AL SAEB Tower
+
+### المفهوم
+**برج ذهبي عمودي** يمثل رحلتك. كل ما تكسب XP، تتقدم في البرج.
+
+### الـ 10 محطات (مناطق دبي حقيقية)
+| # | المنطقة | اللقب | XP المطلوب |
+|---|---------|------|------------|
+| 1 | 🌅 ديرة | مبتدئ | 0 |
+| 2 | 🕌 بر دبي | متدرب | 200 |
+| 3 | 🏘️ الكرامة | باحث | 500 |
+| 4 | 🎯 القوز | صياد ليدز | 1,000 |
+| 5 | 🏢 الخليج التجاري | محترف | 2,000 |
+| 6 | 🛥️ دبي مارينا | خبير | 3,500 |
+| 7 | ✨ وسط مدينة دبي | بائع نجم | 5,500 |
+| 8 | 🏖️ شاطئ جميرا | نخبة | 8,000 |
+| 9 | 🌴 نخلة جميرا | ملك المبيعات | 11,000 |
+| 10 | 👑 برج خليفة | الأسطورة | 15,000 |
+
+### كل محطة فيها:
+- **شوارع حقيقية** (Sheikh Zayed Road، Marina Walk، Mohammed Bin Rashid Blvd، إلخ)
+- **3 كافيهات/مطاعم حقيقية** (Arabian Tea House، % Arabica، Tom & Serg، إلخ)
+- **كافأة** (XP بونس + Coins)
+
+### الـ Skill Branches (٥ فروع)
+- 📞 فرع المكالمات (اعمل 10 مكالمات)
+- 💬 فرع واتساب (50 رسالة)
+- 🤝 فرع الاجتماعات (20 اجتماع)
+- 💎 فرع الصفقات الكبيرة (صفقة 1M+)
+
+### الـ UI
+- Progress Header كامل (Lv + XP + Coins + Deals + المحطات المفتوحة)
+- Next Milestone Preview (إيه اللي جاي)
+- زرار "روح لمحطتي" عائم
+- Modal تفاصيل لكل محطة
+- Help Banner شرح للاستخدام
+
+---
+
+## 🤖 ٤.٩ الـ AI Bots (٣ بوتات WhatsApp)
+
+### 👨‍💼 خالد (المدير العام) — 30 سنة، مصري
+**دور:** يستقبل كل الرسائل ويوزع.
+- لو عميل بيسأل عن عقار → يحول ليوسف
+- لو حد بيقدم على وظيفة → يحول لسارة
+- لو خارج التخصص → يرفض بأدب
+
+### 👔 يوسف (مندوب مبيعات) — 25 سنة، مصري
+**دور:** يجمع تفاصيل العميل ويحول لسيلز بشري.
+- يسأل: نوع العقار، الغرض، المنطقة، الميزانية، التايم لاين
+- لما يجمع 4 معلومات → handoff تلقائي لسيلز متاح
+- ينشئ ليد في الـ CRM + push notification للسيلز
+
+### 👩‍💼 سارة (HR) — 27 سنة، مصرية
+**دور:** فحص المتقدمين للوظائف.
+- تسأل: الاسم، سنوات الخبرة، الراتب المتوقع، التوافر
+- تقيم AI Score (0-100)
+- لو **مفيد** (Score ≥ 70) → handoff لعمر (الأدمن) + إشعار + يحفظ application
+- لو **مش مفيد** → رفض بأدب + يحفظ في الأرشيف
+
+### القاعدة الذهبية
+كل بوت **يرد فقط** على تخصصه. لو سُئل عن أي شيء آخر، يقول: "أنا متخصص في X فقط".
+
+### الـ AI Provider
+- **OpenAI** (GPT-4o-mini)
+- Fallback: Anthropic Claude → OpenAI GPT → Heuristic
+
+### الـ Admin Monitoring
+- صفحة 🤖 **محادثات البوتات** — كل المحادثات النشطة/المحولة
+- صفحة 💼 **طلبات التوظيف** — كل المتقدمين بـ AI score + خيار قبول/رفض
+
+---
+
+## 📁 ٤.١٠ نظام الأرشيف (Documents)
+
+- **رفع مستندات** (صور، PDF، Word، Excel، حد أقصى 10MB)
+- **ربط بـ entity**: موظف، ليد، عملية، عقار، عقد، عام
+- **فئات**: صورة، عقد، هوية، فاتورة، أخرى
+- **بحث + فلتر**
+- **تنزيل** بضغطة
+- **حذف** (soft delete)
+- يتخزن في **Supabase Storage bucket: `alsaeb-docs`**
+
+---
+
+## 🎯 ٤.١١ Webhooks النظام
+
+- استقبال ليدز من Facebook Lead Ads
+- استقبال ليدز من Custom webhook URL (لـ Property Finder، Bayut، إلخ)
+- توقيع HMAC للأمان
+- توزيع تلقائي على الفريق
+
+---
+
+## 📊 ٤.١٢ التقارير والتحليلات (KPI)
+
+- **Dashboard Charts**:
+  - ترند الصفقات (آخر 7 أيام)
+  - توزيع الأنشطة (7 أيام)
+  - أداء الفريق
+  - توزيع تقييم الليدز (باردة/دافئة/ساخنة)
+  
+- **KPI Page**:
+  - مؤشرات الأداء التفصيلية
+  - مقارنات شهرية
+  
+- **AI Reports** — تحليل ذكي من OpenAI للفريق
+
+---
+
+## 🏆 ٤.١٣ المسابقات (Competitions)
+
+- إنشاء مسابقات داخلية
+- جوائز XP/Coins
+- ترتيب المشاركين
+
+---
+
+## 🔐 ٤.١٤ الأمان (Security)
+
+- **JWT Authentication** عبر Supabase
+- **Rate Limiting** in-memory (60 req/min بـ default)
+- **CSRF Protection** عبر Bearer/X-Requested-With headers
+- **CORS Whitelisting** للـ origins المعتمدة
+- **Security Headers** (HSTS، X-Frame-Options، X-XSS-Protection)
+- **HTTPS** عبر Let's Encrypt
+- **Password Hash** عبر Supabase (bcrypt)
+- **Lock Employee** لمنع الدخول
+- **Audit Log** لكل actions الأدمن
+
+---
+
+## 📱 ٤.١٥ PWA (Progressive Web App)
+
+- **Add to Home Screen** على Android + iOS
+- **Service Worker** للـ offline cache
+- **Push Notifications** عبر VAPID
+- **Manifest** مع لوجو AL SAEB
+- **Theme Color**: ذهبي `#D4A847`
+
+---
+
+## 🌗 ٤.١٦ Dark/Light Mode
+
+- زرار **🌙/☀️** في كل صفحة
+- يتحفظ في localStorage
+- بيغير:
+  - الخلفية
+  - الـ cards
+  - النصوص
+  - الـ borders
+  - الـ scrollbar
+- **اللوجو الذهبي ثابت** في الـ 2 modes
+
+---
+
+## 🌐 ٤.١٧ الترجمة (i18n)
+
+- **عربي ↔ إنجليزي** instant toggle
+- يتحفظ في localStorage
+- يغير direction: RTL ↔ LTR
+- **١٢٤ مفتاح** مترجم جاهز
+- إعادة رسم العناصر الديناميكية عند التبديل
+
+---
+
+# ٥. دليل الاستخدام
+
+## 🚪 الدخول الأول
+
+1. روح [al-saeb-crm.online](https://al-saeb-crm.online)
+2. اختار:
+   - **📊 لوحة التحكم** (للأدمن)
+   - **🎯 صفحة الموظف** (للسيلز)
+   - **🎮 العالم 3D** (تجربة لعبية)
+   - **🗺️ الخريطة** (رحلة الإنجاز)
+
+## 👔 سير عمل الأدمن
+
+### اليوم الأول
+1. ادخل `/admin` بحساب الـ admin
+2. اضغط **➕ إضافة موظف** لكل سيلز
+3. اضبط **قواعد توزيع الليدز** (التدوير التلقائي)
+4. اضبط **Webhooks** لو هتستقبل ليدز من Facebook
+5. ارفع **Logo** والـ branding (اللوجو موجود)
+
+### يومياً
+- شوف **Dashboard** للنظرة العامة
+- راجع **🟢 الأونلاين** widget
+- تابع **📅 الحضور**
+- اعتمد **العمليات** المعلقة
+- راجع **🤖 محادثات البوتات** و **💼 طلبات التوظيف**
+
+### أسبوعياً
+- **تقرير KPI**
+- **AI Report** للفريق
+- **Audit Log** للمراجعة
+
+## 🎯 سير عمل الموظف
+
+### الصباح
+1. ادخل `/agent`
+2. اضغط **📍 وصلت** (Check-in)
+3. شوف **🎯 مهماتك اليوم** + **🔔 الإشعارات**
+4. ابدأ الشغل على الليدز
+
+### خلال اليوم
+- اضغط **WhatsApp** عشان تبعت رسالة (+10 XP)
+- اضغط **Call** للمكالمة (+15 XP)
+- **Meeting** لما تحجز ميتنج (+50 XP)
+- **Close Deal** لما تقفل (+100-500 XP)
+- استخدم **AI Hint** لاقتراحات
+
+### الـ Gamification
+- شوف **ترتيبك** في الـ leaderboard
+- اشتري **items** من المتجر بالـ coins
+- العب في **🎮 العالم 3D** وقت الـ break
+- استكشف **🗺️ الخريطة** لتشوف رحلتك
+
+### نهاية اليوم
+- اضغط **👋 مشيت** (Check-out)
+- شوف **ملخص اليوم** السينمائي
+
+## 🤖 إعداد بوتات الواتساب
+
+### قبل البدء
+1. تأكد إن `OPENAI_API_KEY` في `.env`
+2. تأكد إن `WHATSAPP_TOKEN` + `WHATSAPP_PHONE_ID` مظبوطين
+3. الـ webhook لازم يكون مظبوط في Meta Developer
+
+### كيف يشتغلوا
+- أي رسالة جاية على WhatsApp Business → الـ webhook يستقبل
+- يمر بالـ orchestrator (خالد)
+- خالد يحدد: عقار → يوسف، توظيف → سارة
+- يوسف/سارة يجمعوا معلومات + يحولوا لإنسان حقيقي
+
+### مراقبة البوتات
+- `/admin#bot-chats` — كل المحادثات
+- اضغط أي محادثة لتقرأ السجل الكامل
+- `/admin#job-apps` — كل المتقدمين للوظائف
+
+---
+
+# ٦. Keyboard Shortcuts
+
+## 🎮 في الـ Game 3D
+| المفتاح | الوظيفة |
+|---------|--------|
+| `WASD` / أسهم | حركة |
+| `Shift` | جري |
+| `Space` | تفاعل / Hi-5 |
+| `الماوس` (drag) | الكاميرا |
+| `1` | 👋 تحية |
+| `2` | 💃 رقص |
+| `3` | 👏 تشجيع |
+| `4` | 👉 إشارة |
+| `5` | 🧘 استرخاء |
+| `H` | 🤝 Hi-Five لزميل قريب |
+| `T` | 🤖 كلم زميل NPC |
+| `M` | 🗺️ خريطة سفر سريع |
+| `C` | 🎨 تخصيص شخصية |
+| `P` | 📸 Photo Mode |
+| `F1` | كاميرا متابعة |
+| `F2` | كاميرا Orbit |
+| `F3` | كاميرا Top-down |
+| `F4` | كاميرا FPS |
+| `E` | نزول من العربية |
+
+## 📱 على الموبايل
+- **Joystick** اليمين تحت — حركة
+- **زرار ⚡** — تشغيل/إيقاف الجري
+- **زرار ✨** — Space (تفاعل)
+- **زرار 🎮** — قائمة الـ actions الإضافية (Hi-5، Chat، Map، Customize، Photo، Camera)
+- **شريط emotes** فوق
+
+---
+
+# ٧. الـ API Endpoints
+
+> **Total:** 150+ endpoint
+> **Auth:** JWT Bearer token في `Authorization` header
+
+## 🔐 Auth
+```
+POST /api/auth/* (handled by Supabase SDK)
+GET  /api/me                       # بروفايل المستخدم الحالي
+GET  /api/me/stats                 # إحصائيات تفصيلية
+PATCH /api/me/mode                 # تبديل وضع احترافي/لعب
+GET  /api/me/permissions           # الصلاحيات
+GET  /api/config                   # public config (anon key, VAPID)
+```
+
+## 🎯 Leads
+```
+GET    /api/leads                  # list (مع filters)
+GET    /api/leads/:id              # detail
+POST   /api/leads                  # create
+PATCH  /api/leads/:id              # update
+POST   /api/leads/:id/lock         # lock للموظف
+POST   /api/leads/:id/unlock
+PATCH  /api/leads/:id/status       # change status
+POST   /api/leads/:id/notes        # add note
+POST   /api/leads/:id/ai-analyze   # OpenAI analysis
+GET    /api/leads/:id/messages     # WhatsApp messages
+GET    /api/leads/:id/history      # status history
+DELETE /api/leads/:id              # soft delete
+```
+
+## 🏢 Listings & Owners
+```
+GET/POST/PATCH/DELETE  /api/listings/...
+GET/POST/PATCH/DELETE  /api/owners/...
+GET/POST              /api/projects/...     # off-plan
+```
+
+## 💰 Transactions
+```
+GET   /api/transactions
+POST  /api/transactions             # create with full details
+PATCH /api/transactions/:id         # update (property/party/broker)
+POST  /api/transactions/:id/approve # manager approves
+```
+
+## 🎮 Actions (Gamification)
+```
+POST /api/actions/whatsapp          # log message + XP
+POST /api/actions/call              # log call + XP
+POST /api/actions/meeting           # log meeting + XP
+POST /api/actions/close-deal        # close + big XP
+GET  /api/actions/recent
+```
+
+## 👥 Admin
+```
+GET    /api/admin/employees
+POST   /api/admin/employees                          # create + Supabase Auth user
+PATCH  /api/admin/employees/:id
+DELETE /api/admin/employees/:id                      # cascade delete
+POST   /api/admin/employees/:id/lock                 # lock account
+POST   /api/admin/employees/:id/unlock               # unlock
+GET    /api/admin/employees/:id/profile              # full profile with stats
+GET    /api/admin/online-users                       # who's online (last 5 min)
+GET    /api/admin/dashboard/stats
+GET    /api/admin/audit-log
+```
+
+## 🤖 AI Bots
+```
+GET   /api/admin/bot/conversations              # list all bot chats
+GET   /api/admin/bot/conversations/:id/messages # messages in a chat
+GET   /api/admin/job-applications               # HR bot applications
+PATCH /api/admin/job-applications/:id/status    # change app status
+```
+
+## 🤖 AI Endpoints
+```
+GET  /api/ai/coach          # daily tip from OpenAI
+POST /api/ai/npc-chat       # chat with office NPC
+```
+
+## 📁 Documents (Archive)
+```
+GET    /api/documents              # list with filters
+POST   /api/documents              # save metadata (after Storage upload)
+DELETE /api/documents/:id          # soft delete
+```
+
+## 📱 Push Notifications
+```
+POST /api/push/subscribe           # save device subscription
+POST /api/push/unsubscribe
+```
+
+## 🪝 Webhooks
+```
+POST /api/webhooks/whatsapp        # incoming WA messages
+POST /webhook/lead/:project_id     # custom lead intake
+POST /webhook/facebook             # FB Lead Ads
+```
+
+## 🏆 Gamification
+```
+GET  /api/leaderboard              # top players
+GET  /api/badges/mine              # my badges
+GET  /api/quests/me                # active quests
+POST /api/quests/:id/complete
+GET  /api/store/items              # store catalog
+POST /api/store/buy/:item_id
+GET  /api/employees/me/inventory   # purchases
+POST /api/hot-lead/claim           # claim hot lead event
+POST /api/stamina/regen            # in break room
+```
+
+## 📅 Attendance
+```
+GET  /api/attendance/status        # my current status
+POST /api/attendance/checkin
+POST /api/attendance/checkout
+GET  /api/attendance/monthly       # monthly report
+```
+
+---
+
+# ٨. اللغات والترجمة
+
+## 🌐 المدعومة
+- 🇸🇦 **العربية** (default)
+- 🇬🇧 **English**
+
+## 📊 الإحصائيات
+- **١٢٤ مفتاح ترجمة** جاهز في `static/i18n.js`
+- **١,٢٢٩ نص عربي** في كل الصفحات
+- **١١٥ نص إنجليزي**
+- **~٢٠٠ نص رئيسي** اتعمل لهم data-i18n attributes (NAV + main labels)
+
+## 🔧 طريقة الإضافة
+لإضافة كلمة جديدة للترجمة:
+
+1. افتح `static/i18n.js`
+2. أضف الـ key في `ar` و `en` blocks:
+```js
+ar: { ..., my_new_key: 'النص بالعربي' },
+en: { ..., my_new_key: 'Text in English' },
+```
+3. في الـ HTML، أضف الـ attribute:
+```html
+<span data-i18n="my_new_key">النص بالعربي</span>
+```
+
+---
+
+# ٩. ما هو الناقص
+
+> **بصراحة كاملة** — ده اللي محتاج تطوير أكتر للإنتاج الكامل
+
+## 🔴 مشاكل تقنية (حرجة)
+
+### 1. اختبارات (Tests)
+- ✅ موجود `tests/conftest.py` بـ FakeSupabase fixture
+- ❌ **مفيش tests integration** للـ endpoints
+- ❌ **مفيش E2E tests** للـ UI
+- ❌ **مفيش CI/CD pipeline**
+
+### 2. Documentation للـ API
+- ❌ **مفيش OpenAPI/Swagger** docs
+- ❌ كل endpoint موصوف بـ docstring بس
+- ❌ للموبايل لازم Swagger للـ codegen
+
+### 3. API Versioning
+- ❌ كل الـ endpoints على `/api/...` بدون `/v1/`
+- لو اتعدلت response shape هتكسر الموبايل
+- **خطوة مهمة قبل الموبايل ابليكيشن**
+
+### 4. Logging & Monitoring
+- ⚠️ Print statements في الكود (مش proper logging)
+- ❌ **مفيش error tracking** (Sentry/Rollbar)
+- ❌ **مفيش analytics** (Mixpanel/Amplitude)
+- ❌ **مفيش uptime monitoring** (Pingdom/UptimeRobot)
+
+### 5. Backup Strategy
+- ⚠️ Supabase free tier بياخد backups أسبوعية بس
+- ❌ **مفيش backup للـ Storage** (الصور والعقود)
+- ❌ **مفيش disaster recovery plan**
+
+## 🟠 مشاكل وظيفية (متوسطة)
+
+### 6. الـ Bots — لسه فيها مساحة للتحسين
+- ❌ مايعرفش يقرأ صور CV من واتساب (يفترض النص بس)
+- ❌ مايقدرش يبعت ملفات / صور للعميل (PDF برشور)
+- ❌ مايتعامل مع voice notes
+- ❌ الـ multi-language detection (لو حد كتب إنجليزي يرد إنجليزي تلقائي)
+
+### 7. الـ CRM — features ناقصة
+- ❌ **Email integration** (تتبع المراسلات بالإيميل)
+- ❌ **Calendar sync** (Google Calendar للميتنجز)
+- ❌ **SMS notifications** (للموبايلات اللي مش WhatsApp)
+- ❌ **Invoicing** نظام فواتير كامل
+- ❌ **Reports export** متقدم (PDF templates مخصصة)
+
+### 8. الـ Mobile-specific
+- ❌ **iOS App** ناتيف (Flutter ينفع)
+- ❌ **Android App** ناتيف
+- ⚠️ الـ PWA شغال بس مش 100% ناتيف feel
+- ❌ **APNs + FCM** push backend مش متعمل (Web Push بس)
+
+### 9. الـ 3D World
+- ❌ **Voice chat** بين اللاعبين القريبين (WebRTC)
+- ❌ **Animations مكتملة للشخصية** (idle/walk اوكي، بس مفيش sit، dance، greet)
+- ⚠️ الـ animations جاية من Mixamo، مش perfect retargeting
+- ❌ **بناء office حسب الـ team size** (دلوقتي ثابت 20 مكتب)
+
+### 10. الـ Gamification
+- ❌ **شجرة skills** (skills tree) كاملة
+- ❌ **Seasons & limited-time events** (مثلاً موسم رمضان)
+- ❌ **Team competitions** أعمق
+- ❌ **Trading items** بين الموظفين
+
+## 🟡 مشاكل UX (ثانوية)
+
+### 11. الترجمة
+- ⚠️ ~٢٠٠ نص اتعمل لهم data-i18n من أصل ١,٢٢٩
+- ❌ الباقي (~١,٠٠٠ نص) لسه بالعربي بس
+- ❌ ترجمة الـ status labels من الـ DB (مش من الـ frontend بس)
+
+### 12. الـ Onboarding
+- ❌ **مفيش tutorial** للموظف الجديد
+- ❌ **مفيش tour** للأدمن
+- ❌ **مفيش tooltips** على الـ buttons المعقدة
+
+### 13. الـ Accessibility
+- ❌ **مفيش ARIA labels** كاملة
+- ❌ **مفيش keyboard nav** بالكامل
+- ❌ **مفيش high-contrast mode** للـ vision impaired
+
+### 14. الـ Performance
+- ✅ Caching متعمل (token + rate limit + responses)
+- ⚠️ الـ 3D World ثقيل على موبايلات قديمة (~3 سنين+)
+- ⚠️ Initial load كبير (Tailwind CDN + Three.js CDN)
+
+## 🟢 إضافات مفيدة (Nice-to-Have)
+
+- **AI Voice assistant** (بدل Chat)
+- **Heat map** للمناطق الأكثر مبيعاً
+- **Predictive AI** للصفقات اللي هتنجح
+- **Lead scoring** ML model بدل rules
+- **Dashboard widgets** قابلة للتخصيص
+- **White-label** لشركات تانية
+- **Multi-tenant** لو هتبيعه SaaS
+
+---
+
+# ١٠. خريطة التطوير المستقبلية
+
+## 🔥 الأولوية ١ (قبل ما تسلم للعميل)
+- [ ] **SQL Migrations** كلها مطبقة في Supabase (موثق في `MOBILE_APP_GUIDE.md`)
+- [ ] **Bucket `alsaeb-docs`** متعمل في Supabase Storage
+- [ ] **اختبار end-to-end** لكل feature
+- [ ] **Daily backup** للـ database
+
+## 🚀 الأولوية ٢ (الشهر الأول بعد التسليم)
+- [ ] **OpenAPI/Swagger** documentation
+- [ ] **API Versioning** (`/api/v1/`)
+- [ ] **Sentry** لتتبع الأخطاء
+- [ ] **Unified responses** (envelope موحد)
+
+## 📱 الأولوية ٣ (Mobile App — 10 أسابيع)
+- [ ] **Flutter MVP** للموظف (٤ أسابيع)
+- [ ] **Push notifications** APNs + FCM
+- [ ] **Offline mode** مع sqflite cache
+- [ ] **App Store submission** (iOS + Android)
+
+## 🎮 الأولوية ٤ (تحسينات 3D)
+- [ ] **Voice chat** بين اللاعبين
+- [ ] **Skills tree** عميق
+- [ ] **Holiday themes** (رمضان، عيد، إلخ)
+
+## 🤖 الأولوية ٥ (AI Advanced)
+- [ ] **Voice notes** الـ bots ترد عليها
+- [ ] **CV PDF parsing** لسارة
+- [ ] **Lead scoring ML** model
+
+---
+
+# 📞 معلومات مهمة
+
+## 🌐 الـ URLs
+- **Production:** [al-saeb-crm.online](https://al-saeb-crm.online)
+- **Server IP:** `148.135.138.47`
+- **GitHub:** [github.com/heshamhussin961-design/gamified-crm](https://github.com/heshamhussin961-design/gamified-crm)
+
+## 🔑 الـ Credentials المطلوبة في `.env`
+```bash
+SUPABASE_URL=https://xxx.supabase.co
+SUPABASE_SERVICE_KEY=...
+SUPABASE_ANON_KEY=...
+OPENAI_API_KEY=...
+WHATSAPP_TOKEN=...
+WHATSAPP_PHONE_ID=...
+WHATSAPP_VERIFY_TOKEN=...
+WHATSAPP_APP_SECRET=...
+VAPID_PUBLIC_KEY=...
+VAPID_PRIVATE_KEY=...
+VAPID_EMAIL=mailto:admin@al-saeb-crm.online
+```
+
+## 📂 Files المهمة للمراجعة
+- `MOBILE_APP_GUIDE.md` — دليل بناء الموبايل ابليكيشن
+- `SYSTEM_STRINGS.md` — كل النصوص في السيستم
+- `STRINGS_CORRECTIONS.md` — التصحيحات المطبقة
+- `CLAUDE.md` — توجيهات للـ AI developer
+- `README.md` — overview على GitHub
+- `USER_GUIDE.md` — دليل المستخدم بالعربي
+
+## 🛠️ Commands المهمة
+```bash
+# Install
+pip install -r requirements.txt
+
+# Run dev
+python app.py
+
+# Tests
+pytest
+
+# Lint
+ruff check .
+
+# Docker
+docker compose up --build
+
+# Bulk operations
+python import_leads.py --file leads.xlsx
+python distribute_leads.py
+```
+
+---
+
+# 🎯 ملخص نهائي
+
+## ✅ السيستم الحالي
+
+**القوة:**
+- ✨ Production-ready ومنشور على HTTPS
+- 💪 ١٥٠+ endpoint
+- 🎮 جيمفيكشن كاملة (XP/Coins/Badges/Quests/Leaderboard)
+- 🤖 ٣ بوتات WhatsApp مع AI
+- 🌐 عربي/إنجليزي + Dark/Light
+- 📱 PWA يشتغل على الموبايل
+- 🏢 ٤ صفحات رئيسية: Admin, Agent, Map, 3D World
+- 💵 تكلفة شهرية: **~$5-10**
+
+**النواقص الأهم:**
+- 📚 Documentation للـ API (Swagger)
+- 🧪 Tests automated شاملة
+- 📱 Mobile native apps (iOS/Android)
+- 📊 Monitoring + error tracking
+- 🌐 إكمال ترجمة كل النصوص
+
+## 🚀 جاهز للتسليم؟
+
+**نعم** — السيستم في حالة جيدة للتسليم كـ **MVP enterprise-ready**، مع وجود مساحة للتطوير المستقبلي عبر phases.
+
+---
+
+*آخر تحديث: ٢٤ مايو ٢٠٢٦*
+*صاحب المشروع: Hesham Hussin*
+*Made with ❤️ by Claude Code*
+
+---
+
+# User Guide
+
+> *Source: `USER_GUIDE.md`*
+
+> نظام إدارة علاقات العملاء المُلعَب — يحوّل العمل اليومي لفريق المبيعات إلى لعبة RPG بنقاط خبرة ومستويات ومكافآت
+>
+> آخر تحديث: 2026-05-19
+
+---
+
+## 🔗 روابط الوصول
+
+| الصفحة | الرابط | الوصف |
+|--------|--------|-------|
+| لوحة الأدمن | `https://al-saeb-crm.online/admin` | لوحة التحكم الكاملة للمدير |
+| صفحة الموظف | `https://al-saeb-crm.online/agent` | واجهة وكيل المبيعات (PWA) |
+| لعبة المكتب | `https://al-saeb-crm.online/game` | لعبة المكتب ثنائية الأبعاد |
+| خريطة المدينة | `https://al-saeb-crm.online/map` | خريطة NEON CITY التفاعلية |
+
+---
+
+## 👤 الأدوار والصلاحيات
+
+| الدور | الصلاحيات |
+|-------|----------|
+| **Admin** | كل شيء — إدارة الموظفين، الليدز، الحملات، الإعدادات، التقارير، قاعدة البيانات |
+| **Manager** | إدارة فريقه — توزيع الليدز، متابعة الأداء، تقارير الفريق |
+| **Sales Agent** | العمل على الليدز المخصصة له — تواصل، مكالمات، ميتنجات، صفقات |
+
+---
+
+## 🔐 تسجيل الدخول
+
+1. افتح رابط الصفحة المناسبة (admin أو agent)
+2. أدخل **البريد الإلكتروني** وكلمة المرور
+3. النظام يتعرف على دورك تلقائياً ويعرض الواجهة المناسبة
+
+---
+
+# 📋 لوحة الأدمن (Admin Panel)
+
+## 1. التدوير التلقائي (Lead Rotation)
+
+نظام توزيع الليدز تلقائياً على الموظفين:
+
+- **إنشاء قاعدة**: حدد المشروع/المصدر → اختر الموظفين → فعّل القاعدة
+- **التوزيع**: الليدز الجديدة بتتوزع بالتساوي (Round Robin)
+- **التعديل**: يمكن تغيير القاعدة أو إيقافها في أي وقت
+
+## 2. الموافقات
+
+- مراجعة طلبات التغيير من الموظفين
+- الموافقة أو الرفض مع سبب
+- سجل كامل لكل الموافقات
+
+## 3. مؤشرات KPI
+
+لوحة تحليلات شاملة:
+
+- **خط الأنابيب**: عدد الليدز في كل مرحلة
+- **معدل التحويل**: نسبة الصفقات المغلقة من إجمالي الليدز
+- **أفضل 5 موظفين**: ترتيب حسب الأداء
+- **اتجاهات أسبوعية**: رسوم بيانية للأداء
+- **أداء الحملات**: نتائج كل حملة إعلانية
+- **تحليل النشاط**: توزيع الأنشطة على مدار الأسبوع
+
+## 4. لوحة الشرف (Leaderboard)
+
+- ترتيب جميع الموظفين حسب XP
+- عرض المستوى والشارات والفريق
+- فلترة أسبوعي/شهري
+
+## 5. أحداث اللعبة
+
+التحكم في أحداث خاصة لتحفيز الفريق:
+
+- **ساعة القوة (Power Hour)**: مضاعفة XP لفترة محدودة
+- **زيارة CEO**: حدث خاص بمضاعف XP عالي
+- **ليد ساخن (Hot Lead)**: ليد عشوائي بمكافأة عالية — أول موظف يحصل عليه يفوز
+- **منافسات (Competitions)**: تحديات بين الموظفين بجوائز
+
+## 6. إدارة الفريق
+
+### إضافة موظف جديد
+1. اضغط **"+ إضافة موظف"**
+2. أدخل: الاسم، البريد، كلمة المرور، الدور، الوظيفة
+3. اضغط **"إنشاء"**
+4. الموظف يقدر يسجل دخول فوراً
+
+### حذف موظف
+- اضغط أيقونة الحذف بجانب الموظف
+- النظام يحذف كل البيانات المرتبطة تلقائياً (سجلات، نقاط، شارات، إلخ)
+- الليدز المخصصة له بترجع "غير مخصصة"
+
+### تقرير PDF
+- اضغط **"تقرير PDF"** → يتحمل تقرير بأداء كل الموظفين
+
+## 7. الحضور والانصراف
+
+- عرض سجل حضور كل الموظفين
+- وقت الدخول والخروج وساعات العمل
+- **GPS اختياري**: التحقق من الموقع عند تسجيل الحضور (نطاق 200 متر من المكتب)
+- تقرير شهري مفصل
+
+## 8. إدارة الليدز
+
+### استيراد من Excel
+1. اضغط **"📤 استيراد Excel"**
+2. حمّل النموذج (Template) أو ارفع ملفك مباشرة
+3. الأعمدة المطلوبة: الاسم، الموبايل، البريد، المصدر، الحالة
+4. النظام يكشف التكرار تلقائياً عن طريق رقم الموبايل
+5. النتيجة: عدد المضاف + عدد المكرر + الأخطاء
+
+### توزيع الليدز
+- اختر الليدز → اختر الموظفين → وزّع
+- التوزيع بالتساوي (Round Robin)
+- أو تعيين يدوي لموظف محدد
+
+## 9. الحملات الإعلانية (Ads Dashboard)
+
+- **إنشاء حملة**: الاسم، المنصة (Facebook/Instagram/Google)، الميزانية، التواريخ
+- **ربط بالليدز**: كل ليد بيتربط بالحملة المصدر
+- **إحصائيات**: المشاهدات، النقرات، التكلفة، عدد الليدز، معدل التحويل
+- **Webhook**: رابط لاستقبال الليدز تلقائياً من Facebook Lead Ads
+
+## 10. Webhooks
+
+ربط النظام بخدمات خارجية:
+
+- إنشاء Webhook جديد (URL + الأحداث المطلوبة)
+- الأحداث المتاحة: ليد جديد، تغيير حالة، صفقة مغلقة، رسالة واتساب
+- اختبار الـ Webhook قبل التفعيل
+
+## 11. تقرير AI
+
+- تقرير أسبوعي ذكي بالذكاء الاصطناعي
+- ملخص أداء الفريق والتوصيات
+- أفضل وأضعف الموظفين مع اقتراحات تحسين
+
+## 12. التدفق الحي (Live Feed)
+
+- متابعة نشاطات الفريق لحظة بلحظة
+- صفقات مغلقة، مكالمات، ميتنجات، ترقيات مستوى
+
+## 13. قاعدة البيانات
+
+- عرض جميع الجداول في النظام (بالعربي)
+- عدد السجلات في كل جدول
+- أداة فحص وتصدير البيانات
+
+## 14. سجل الأدمن (Audit Log)
+
+- كل إجراء إداري مسجل: من فعله، متى، على ماذا
+- تفاصيل كاملة (IP، المتصفح، البيانات)
+
+---
+
+# 📱 صفحة الموظف (Agent)
+
+## الصفحة الرئيسية
+
+عند فتح الصفحة يظهر:
+
+### سلسلة الأيام (Daily Streak)
+- عدد الأيام المتتالية اللي دخلت فيها
+- بونص 50 عملة كل يوم متتالي
+
+### تسجيل الحضور
+- اضغط **"📍 وصلت"** لتسجيل وقت الدخول
+- يظهر عداد وقت العمل
+- اضغط **"انصراف"** عند المغادرة
+
+### إحصائيات اليوم
+- عدد الرسائل المرسلة اليوم
+- عدد المكالمات اليوم
+- عدد الصفقات اليوم
+
+### 📩 رسائل واتساب جديدة
+- كل رسالة واردة من عميل بتظهر هنا فوراً (Real-time)
+- اضغط على الرسالة لفتح الليد والرد
+- إشعار صوتي + اهتزاز الموبايل + Browser Notification
+- Badge أحمر بعدد الرسائل الجديدة
+
+### المهمات اليومية (Quests)
+- مهمات يومية (مثل: "اتصل بـ 5 ليدز" أو "اقفل صفقة")
+- كل مهمة بجائزة XP وعملات
+- اضغط **"إنجاز"** بعد إكمال المهمة
+
+### ترتيبك
+- موقعك في لوحة الشرف مقارنة بزملائك
+
+### الشارات
+- الشارات اللي حصلت عليها (صفقات، مكالمات، حضور مبكر، إلخ)
+
+## إدارة الليدز
+
+### عرض الليدز
+- قائمة بكل الليدز المخصصة لك
+- فلترة حسب الحالة: جديد، متصل، مهتم، ميتنج، تفاوض
+- كل ليد يعرض: الاسم، الرقم، الحالة، المشروع
+
+### فتح ليد
+عند فتح أي ليد تظهر:
+
+1. **بيانات الليد**: الاسم، الرقم، الحالة، المشروع
+2. **أزرار الأكشن**:
+   - 💬 **واتس**: فتح محادثة واتساب مع العميل
+   - 📞 **اتصال**: تسجيل مكالمة
+   - 📅 **ميتنج**: حجز اجتماع
+   - 🏆 **صفقة**: إغلاق صفقة مع قيمتها
+   - 🔄 **تغيير حالة**: نقل الليد للمرحلة التالية
+   - 📝 **ملاحظة**: إضافة ملاحظة
+
+3. **🤖 AI Hint**: اضغط "طلب نصيحة" والذكاء الاصطناعي يحلل الليد ويقترح أفضل طريقة للتعامل
+
+4. **💬 محادثة واتساب**:
+   - كل الرسائل الواردة والصادرة معروضة
+   - الرسائل الجديدة بتظهر **لحظياً** (Real-time)
+   - خانة رد مباشر — اكتب الرد واضغط "📤 ارسل"
+   - الرسالة بتتبعت من الـ CRM مباشرة عبر WhatsApp API
+
+5. **📜 السجل**: كل الأكشنز اللي اتعملت على الليد
+
+## مراحل الليد (Lead Lifecycle)
+
+```
+جديد → متصل → مهتم → ميتنج → تفاوض → صفقة ✅
+                                          ↘ خسارة ❌
+```
+
+كل تغيير حالة بيتسجل مع السبب والتاريخ.
+
+## نقاط الخبرة (XP) والمكافآت
+
+| الإجراء | XP | عملات |
+|---------|-----|-------|
+| إرسال رسالة واتساب | 10 | — |
+| استقبال رسالة واتساب | 50 | — |
+| مكالمة صادرة | 15 | — |
+| مكالمة واردة | 30 | — |
+| حجز ميتنج | 200 | 20 |
+| إغلاق صفقة | 500 | 50 |
+| إضافة ملاحظة | 5 | — |
+| ترقية حالة ليد | 25 | 5 |
+| استخدام AI | 2 | — |
+
+> **ساعة القوة**: خلال Power Hour الـ XP بتتضاعف!
+
+## المتجر (Store)
+
+- اشترِ عناصر بالعملات (Coins)
+- بعض العناصر تحتاج مستوى معين
+- العناصر ممكن تكون: تخصيصات، مزايا خاصة، عناصر تجميلية
+
+## الإعدادات
+
+- **الوضع الاحترافي**: إخفاء عناصر اللعبة (XP، كونفيتي) — يظهر "تم تسجيل الإجراء" فقط
+- **كتم الصوت**: إيقاف الإشعارات الصوتية
+
+---
+
+# 🎮 لعبة المكتب (2D Office Game)
+
+لعبة ثنائية الأبعاد بمنظور علوي لمكتب الشركة:
+
+### التحكم
+- **الكمبيوتر**: أسهم الكيبورد (↑↓←→)
+- **الموبايل**: D-pad على الشاشة
+
+### المميزات
+- **Multiplayer**: شوف زملائك يتحركون في المكتب لحظياً
+- **CRM Modal**: اضغط على مكتبك لفتح واجهة الـ CRM
+- **الطاقة (Stamina)**: كل أكشن بيستهلك طاقة — خذ استراحة في غرفة القهوة
+- **الشارات**: تظهر فوق رأس اللاعب
+- **Hot Leads**: ليد ساخن بيظهر عشوائياً — أول واحد يوصله يفوز!
+- **High Fives**: صفق لزميلك لما يعمل شغل حلو
+- **غرفة الاستراحة**: ماكينة القهوة + لعبة صغيرة لإعادة تعبئة الطاقة
+- **Daily Highlights**: ملخص سينمائي نهاية اليوم (أفضل موظف، أكثر مكالمات، MVP)
+- **CEO Visits**: زيارة المدير العام — مضاعف XP خاص
+- **الفرق (Squads)**: انضم لفريق وتنافسوا مع بعض
+
+---
+
+# 🗺️ خريطة NEON CITY
+
+خريطة مدينة سايبربانك تفاعلية — تمثل رحلة صعود الموظف من المبتدئ للأسطورة:
+
+### الـ 5 مناطق (Zones)
+
+| المنطقة | الفصول | الوصف |
+|---------|--------|-------|
+| 🏗️ **Underground** (Ch 0-3) | البداية | صناعي، مظلم — الخطوات الأولى |
+| 🌆 **Streets** (Ch 4-7) | الشوارع | نيون، حياة ليلية — بداية الصعود |
+| ⚡ **Turning Point** (Ch 8-10) | نقطة التحول | ذروة الطاقة — المسلة المركزية |
+| 🏙️ **Skyline** (Ch 11-15) | الأفق | أبراج زجاجية — المنطقة الراقية |
+| ⭐ **Summit** (Ch 16-19) | القمة | أسطوري، سماوي — الناطحة النهائية |
+
+### كيف يعمل
+- كل فصل (Chapter) = milestone مرتبط بـ XP
+- العربية (Car Avatar) بتتحرك على الطريق حسب تقدمك
+- **Fog of War**: المناطق اللي ما وصلتهاش مخفية
+- اضغط على أي مبنى لفتح تفاصيل الفصل والقصة
+- D-pad للتحكم + Auto-scroll يتبع العربية
+
+---
+
+# 💬 تكامل WhatsApp
+
+## كيف يعمل
+1. العميل يشوف الإعلان ويدوس **"تحدث على واتساب"**
+2. الرسالة بتوصل عبر **WhatsApp Business API**
+3. الـ **Webhook** بيستقبل الرسالة ويحفظها في قاعدة البيانات
+4. لو الرقم جديد → بيتعمل **ليد جديد تلقائياً**
+5. لو الرقم موجود → الرسالة بتتربط بالليد
+6. الموظف يشوف **إشعار فوري** (صوت + vibration + browser notification)
+7. الموظف يرد من **الـ CRM مباشرة** — الرد بيتبعت عبر WhatsApp API
+
+## الإشعارات
+- 🔊 صوت مزدوج (زي واتساب)
+- 📳 اهتزاز الموبايل
+- 🔔 Browser Notification (حتى لو التطبيق في الخلفية)
+- 📩 Badge أحمر بعدد الرسائل في الصفحة الرئيسية
+- 💬 الرسالة بتظهر لحظياً في الشات لو الليد مفتوح
+
+---
+
+# 🤖 الذكاء الاصطناعي
+
+## AI Hint (نصيحة ذكية)
+عند فتح أي ليد → اضغط **"طلب نصيحة"**:
+
+الـ AI بيحلل:
+- بيانات الليد (الاسم، المصدر، الحالة)
+- تاريخ المحادثات السابقة
+- الأكشنز اللي اتعملت
+
+ويرجّع:
+- **اقتراح**: أفضل خطوة تالية
+- **Lead Score**: تقييم من 0-100
+- **المشاعر (Sentiment)**: إيجابي/محايد/سلبي
+- **قالب رسالة مقترح**
+
+## تقرير AI الأسبوعي (للأدمن)
+- ملخص أداء الفريق
+- نقاط القوة والضعف
+- توصيات عملية للتحسين
+
+---
+
+# 🏢 إدارة العقارات
+
+## الوحدات (Listings)
+- إضافة وحدة جديدة (نوع، مساحة، سعر، موقع)
+- تحديث الحالة (متاحة، محجوزة، مباعة)
+- ربط الوحدة بمشروع
+
+## المالكون (Owners)
+- قاعدة بيانات المالكين
+- استيراد من Excel
+- ربط المالك بالوحدات
+
+## المعاملات (Transactions)
+- تسجيل عملية بيع/إيجار
+- حساب العمولة تلقائياً
+- موافقة المدير على المعاملة
+
+## المشاريع Off-Plan
+- إدارة مشاريع تحت الإنشاء
+- تتبع مراحل التسليم
+
+---
+
+# 🏆 نظام المنافسات (Competitions)
+
+1. **الأدمن** ينشئ منافسة (مثل: "أكثر صفقات هذا الأسبوع")
+2. يحدد: الفترة، الجائزة (XP + عملات)، نوع التحدي
+3. الموظفين ينضموا للمنافسة
+4. لوحة شرف خاصة بالمنافسة
+5. الفائز يحصل على الجائزة تلقائياً
+
+---
+
+# 🛡️ الأمان
+
+| الميزة | الحالة |
+|--------|--------|
+| تشفير HTTPS/SSL | ✅ مفعّل |
+| مصادقة JWT (Supabase) | ✅ |
+| صلاحيات حسب الدور (RBAC) | ✅ |
+| حماية SQL Injection | ✅ |
+| حماية XSS | ✅ |
+| Rate Limiting | ✅ |
+| تحقق Webhook (HMAC-SHA256) | ✅ |
+| سجل تدقيق (Audit Log) | ✅ |
+| Supabase RLS | ✅ |
+
+---
+
+# 📲 تثبيت كتطبيق (PWA)
+
+صفحة الموظف (Agent) تدعم التثبيت كتطبيق على الموبايل:
+
+### Android
+1. افتح `https://al-saeb-crm.online/agent` في Chrome
+2. اضغط على **⋮** (ثلاث نقاط) فوق
+3. اختر **"Add to Home Screen"** أو **"تثبيت التطبيق"**
+
+### iPhone
+1. افتح الرابط في Safari
+2. اضغط على **مشاركة** (↑)
+3. اختر **"Add to Home Screen"**
+
+بعد التثبيت — التطبيق يفتح بشاشة كاملة زي أي تطبيق عادي مع إشعارات.
+
+---
+
+# ❓ الأسئلة الشائعة
+
+**س: ليه الـ XP مش بيزيد؟**
+ج: تأكد إنك مش في "الوضع الاحترافي" (Professional Mode) — الـ XP بيتسجل بس مش بيظهر
+
+**س: ليه مش شايف الليدز؟**
+ج: الموظف يشوف بس الليدز المخصصة له. اطلب من الأدمن يخصصلك ليدز
+
+**س: ازاي أرد على عميل واتساب؟**
+ج: افتح الليد → في قسم "محادثة واتساب" → اكتب الرد واضغط "ارسل"
+
+**س: ايه هي ساعة القوة؟**
+ج: حدث مؤقت بيضاعف الـ XP — لما يتفعّل هتشوف إشعار. استغل الوقت!
+
+**س: ازاي أحصل على شارة؟**
+ج: الشارات بتتمنح تلقائياً لما تحقق الشرط (مثل: 100 مكالمة، 10 صفقات، حضور مبكر)
+
+**س: ليه الطاقة خلصت؟**
+ج: كل أكشن بيستهلك طاقة. روح غرفة الاستراحة في اللعبة واشرب قهوة!
+
+**س: ازاي أسجل حضور؟**
+ج: من الصفحة الرئيسية → اضغط "📍 وصلت" — لو GPS مطلوب لازم تكون في نطاق المكتب
+
+**س: ازاي الأدمن يستورد ليدز من Excel؟**
+ج: من قسم الليدز → "📤 استيراد Excel" → ارفع الملف — النظام يكشف التكرار تلقائياً
+
+**س: ازاي أنشئ منافسة؟**
+ج: من لوحة الأدمن → "أحداث اللعبة" → "منافسة جديدة" → حدد النوع والفترة والجائزة
+
+**س: ازاي أربط الـ WhatsApp بالإعلانات؟**
+ج: الإعلانات لازم تحتوي على رقم الواتساب المربوط بالـ API (+971 56 840 1000) — لما العميل يبعت رسالة هتسمع في الـ CRM تلقائياً
+
+---
+
+# 🏗️ البنية التقنية (للمطورين)
+
+| المكون | التقنية |
+|--------|---------|
+| Backend | Flask (Python) — ملف واحد app.py |
+| Database | Supabase (PostgreSQL) + RPCs |
+| Auth | Supabase JWT + RLS |
+| WhatsApp | Meta Business API + Webhook |
+| AI | Anthropic Claude / OpenAI (fallback) |
+| Billing | Stripe (اختياري) |
+| Frontend | Vanilla JS + Tailwind CDN + Supabase JS SDK |
+| Game Engine | Phaser 3 CDN |
+| Hosting | Ubuntu 22.04 + Gunicorn + Nginx + SSL |
+| Email | SMTP (اختياري) |
+
+---
+
+> **AlSaeb CRM** — حوّل فريق المبيعات لأبطال 🎮
+
+---
+
+# Mobile App Guide
+
+> *Source: `MOBILE_APP_GUIDE.md`*
+
+> **آخر تحديث:** 2026-05-21
+> **الكاتب:** Hesham Hussin
+> **الحالة:** Pre-planning — الـ web app شغال على [al-saeb-crm.online](https://al-saeb-crm.online)
+
+---
+
+## 🎯 الهدف من المستند
+
+ده دليل تفصيلي لتطوير **iOS + Android native apps** لسيستم AlSaeb CRM، بما يشمل:
+1. وضع المعمارية الحالية (web) وليه مش متبع Clean Architecture
+2. ليه الـ backend الحالي **مظبوط 100%** للموبايل بدون refactor كبير
+3. اللي محتاج يتعمل قبل ما نبدأ كتابة الموبايل
+4. خطة الـ apps من الـ A للـ Z
+
+---
+
+## 1️⃣ المعمارية الحالية (Web)
+
+### Backend
+- **`app.py`** — ملف Flask واحد (~5000 سطر) فيه 135+ endpoint
+- Routes + Business logic + DB calls + AI integrations كلهم في نفس الملف
+- منظم بـ banners (`# ==== SECTION ====`) بدلاً من modules
+- الـ "real magic" في **PostgreSQL RPCs** (functions في `schema_complete.sql`)
+- Auth: **Supabase JWT** (Bearer tokens)
+- DB: **Supabase Postgres**
+- AI: **OpenAI** (GPT-4o-mini) → Anthropic fallback chain
+
+### Frontend Templates
+- `templates/admin.html` — Admin SPA (dark theme professional)
+- `templates/agent.html` — Sales agent PWA (Web Push notifications)
+- `templates/game.html` — 2D Phaser game
+- `templates/map.html` — Cyberpunk city journey
+- `templates/game3d.html` — 3D world (Three.js — Days 1-7 of build)
+
+### ❌ ليه مش Clean Architecture؟
+ده قرار مقصود من الـ project design (موثق في `CLAUDE.md`):
+> "When adding endpoints, find the matching banner rather than creating new modules — the project **intentionally stays in one file**."
+
+**الأسباب:**
+- مفيش build step على الـ frontend (Tailwind CDN + vanilla JS)
+- سهل في الـ debug والـ deploy
+- سرعة تطوير عالية في المرحلة الأولى
+- المنطق الأساسي محمي في PostgreSQL functions (مش بيتأثر بالـ Python refactor)
+
+---
+
+## 2️⃣ ليه الـ Backend الحالي **مظبوط** للموبايل؟
+
+السؤال المهم: **هل لازم نـ refactor الـ Python كله قبل ما نبدأ الموبايل؟**
+
+**الإجابة: لأ، مش لازم.** الموبايل ابليكيشن بيتعامل مع الـ HTTP API بس — مش بيشوف جوّا الكود الـ Python.
+
+### ✅ اللي بالفعل جاهز:
+| الميزة | الحالة | للموبايل |
+|--------|--------|----------|
+| REST endpoints (`/api/...`) | ✅ موجود | حيوي ✅ |
+| JWT Bearer Auth | ✅ موجود | حيوي ✅ |
+| JSON responses | ✅ موجود | حيوي ✅ |
+| HTTPS via Nginx | ✅ موجود | حيوي ✅ |
+| Supabase Realtime | ✅ موجود (WebSocket) | حيوي ✅ |
+| Push notifications backend | ✅ Web Push شغال | محتاج تعديل ⚠️ |
+
+### ⚠️ اللي محتاج تعديل/إضافة قبل الموبايل:
+1. **توحيد شكل الـ responses** — بعض الـ endpoints بيرجع `{data: {...}}` وبعضها `{leads: [...]}` مباشرة
+2. **OpenAPI/Swagger docs** — مش موجودين دلوقتي، **مهم جداً للموبايل**
+3. **API Versioning** (`/api/v1/`) — عشان تغييرات بعد كده ميحطموش الـ apps القديمة
+4. **Push backend** — يدعم APNs (Apple) + FCM (Google) بجانب Web Push الحالي
+
+### ❌ اللي **مش** محتاج تعديل:
+- ❌ **Clean Architecture refactor** — الموبايل بيشوف الـ HTTP API بس، مش الكود
+- ❌ **DI / Repository pattern** — مش هيفيد الموبايل في حاجة
+- ❌ نقل الكود لـ FastAPI أو Django — Flask مظبوط جداً
+
+---
+
+## 3️⃣ Tech Stack الموصى به للـ Apps
+
+### الخيار الأمثل: **Flutter** ⭐ (Recommended)
+**ليه؟**
+- **Codebase واحد** يطلع iOS + Android (وموبايل ويب لو حبيت)
+- Performance قريب من Native
+- Supabase عندها **`supabase_flutter`** SDK رسمي ممتاز
+- نفس الـ developer يقدر يشتغل على الـ apps الاتنين بدون فرق
+- UI كاستوم بسهولة (لـ gamification الـ CRM لازم تكون عندك مرونة)
+- موجود في الـ Google + ByteDance + eBay + BMW
+
+```dart
+// مثال: استدعاء API من Flutter
+final response = await http.get(
+  Uri.parse('https://al-saeb-crm.online/api/me'),
+  headers: {'Authorization': 'Bearer $jwt'},
+);
+final data = jsonDecode(response.body);
+```
+
+### الخيار البديل: **React Native**
+- Codebase واحد + JavaScript familiar
+- **بطيء شوية** عن Flutter
+- Hot reload ممتاز
+- Supabase JS SDK نفسه شغال
+- مناسب لو الفريق عنده React experience
+
+### الخيار الناتيف (Two Apps): **Swift (iOS) + Kotlin (Android)**
+- أفضل performance + native feel
+- لازم team أكبر (developer لكل platform)
+- وقت تطوير أطول
+- مناسب لو محتاج features ناتيف عميقة (ARKit / Camera ML)
+- **ممكن نختاره لاحقاً** لو الـ Flutter app نجح
+
+### مقارنة:
+| | Flutter | React Native | Swift+Kotlin |
+|--|---------|--------------|--------------|
+| **Time to market** | ⚡ سريع | ⚡ سريع | 🐢 بطيء |
+| **Code reuse** | ✅ 95%+ | ✅ 90%+ | ❌ 0% |
+| **Performance** | ⚡⚡ ممتاز | ⚡ كويس | ⚡⚡⚡ الأفضل |
+| **Team size needed** | 1 dev | 1 dev | 2 devs (iOS+Android) |
+| **Supabase support** | ✅ ممتاز | ✅ ممتاز | ✅ ممتاز |
+| **Cost (تقديري)** | $$ | $$ | $$$$ |
+
+**التوصية النهائية:** Flutter للـ MVP، بعدين Native لو الـ scale كبر.
+
+---
+
+## 4️⃣ خطة الـ Mobile App (المرحلة الأولى — MVP)
+
+### Phase 0: Pre-Mobile (قبل ما يبدأ المطور الموبايل) — أسبوع واحد
+**في الـ Web Backend:**
+
+1. **توحيد شكل الـ Responses** (يومين)
+   - كل endpoint يرجع نفس الـ envelope:
+     ```json
+     {
+       "status": "success" | "error",
+       "data": { ... },
+       "message": "...",
+       "timestamp": "2026-05-21T..."
+     }
+     ```
+   - Audit الـ 135 endpoint الحالية
+
+2. **إضافة OpenAPI Documentation** (يومين)
+   - استخدم `flasgger` أو `flask-smorest`
+   - كل endpoint يبقى موصوف: parameters, body, response shape, errors
+   - الـ endpoint `/api/docs` يعرض Swagger UI
+
+3. **API Versioning** (نص يوم)
+   - كل الـ endpoints الحالية تتنقل لـ `/api/v1/...`
+   - alias مؤقت يخلي القديم شغال (`/api/me` → `/api/v1/me`)
+
+4. **Push Notifications يدعم Native** (يوم)
+   - في `app.py` نضيف:
+     - `send_push_apns(employee_id, ...)` لـ Apple
+     - `send_push_fcm(employee_id, ...)` لـ Android
+   - الـ `push_subscriptions` table يبقى فيها `platform` column (`web|ios|android`) + `token`
+   - الـ Web Push الحالي يبقى كما هو
+
+5. **CORS Headers** (نص يوم)
+   - تأكيد إن الـ origins بتاع mobile apps مسموح بيها (في الـ debug)
+
+### Phase 1: MVP App (3-4 أسابيع)
+**Screens الأساسية:**
+1. **Login** (Supabase Auth — email + password)
+2. **Home Dashboard** — XP, Level, Coins, Stamina, Daily Quests
+3. **Leads List + Detail** — قائمة الليدز + تفاصيل كل ليد + actions
+4. **Actions Quick** — Call, WhatsApp, Note buttons
+5. **Leaderboard** — Top 10 + your rank
+6. **Profile + Settings**
+7. **Push Notifications** — للـ leads جديدة + WhatsApp messages
+
+**Tech:**
+- Flutter 3.x
+- `supabase_flutter` للـ auth + realtime
+- `flutter_local_notifications` للـ local
+- `firebase_messaging` للـ FCM
+- `flutter_apns` للـ APNs (iOS)
+- State management: **Riverpod** أو **Bloc**
+- UI: Material 3 + custom theme matching the web app
+
+### Phase 2: Advanced Features (2-3 أسابيع)
+- WhatsApp inbox + reply (real-time)
+- Voice notes recording
+- Camera (لتسجيل لقاءات/visits)
+- GPS tracking للـ attendance
+- Offline mode (sqflite cache)
+- Biometric login (Face ID / Fingerprint)
+
+### Phase 3: Gamification (1-2 أسبوع)
+- Achievement badges popup
+- XP animations
+- Leaderboard live updates
+- Streak tracker (calendar view)
+- Daily highlights cinematic
+
+### Phase 4: 3D World على الموبايل؟ (اختياري — 2-3 أسابيع)
+- استخدام **`flutter_3d_controller`** أو **WebView** لتشغيل `/game3d`
+- بس مش ضروري للـ MVP
+
+---
+
+## 5️⃣ الـ API Endpoints اللي الموبايل هيستخدمها
+
+### Auth
+```
+POST /api/auth/login              # عبر Supabase SDK مباشرة
+POST /api/auth/refresh
+POST /api/auth/logout
+```
+
+### الموظف
+```
+GET  /api/me                      # بيانات اللاعب
+GET  /api/me/stats                # إحصائيات أسبوع/شهر
+PATCH /api/me/mode                # toggle professional/game mode
+GET  /api/badges/mine             # شارات الموظف
+```
+
+### الليدز
+```
+GET    /api/leads                 # list (filter + pagination)
+GET    /api/leads/:id             # detail
+POST   /api/leads                 # create
+PATCH  /api/leads/:id             # update
+POST   /api/leads/:id/lock        # lock (anti-collision)
+POST   /api/leads/:id/unlock
+POST   /api/leads/:id/status      # change status
+POST   /api/leads/:id/ai-analyze  # OpenAI analysis
+```
+
+### الـ Actions (LOG)
+```
+POST /api/actions                 # log call/message/deal/meeting
+GET  /api/actions/recent
+```
+
+### Gamification
+```
+GET  /api/leaderboard             # global top players
+GET  /api/quests/me               # daily/weekly quests
+POST /api/quests/:id/complete
+GET  /api/store/items             # متجر العملات
+POST /api/store/buy/:item_id
+GET  /api/employees/me/inventory  # المشتريات
+```
+
+### Realtime (عبر Supabase Realtime SDK)
+- `leads` table (INSERT/UPDATE filter by assigned_to)
+- `activity_feed` table (INSERT — for level ups, deals)
+- `whatsapp_messages` table (INSERT — for inbound messages)
+- `quests` table (UPDATE — for completion)
+
+### Push (Backend)
+```
+POST /api/push/subscribe          # save device token
+POST /api/push/unsubscribe
+```
+
+---
+
+## 6️⃣ Push Notifications — Detailed Plan
+
+### الحالة دلوقتي:
+- `app.py` فيه `send_push_to_employee()` بتاع **Web Push (VAPID)**
+- `push_subscriptions` table فيها `employee_id` + `subscription` JSONB
+
+### اللي محتاج يتعمل:
+1. **توسيع `push_subscriptions` schema:**
+   ```sql
+   ALTER TABLE push_subscriptions ADD COLUMN platform TEXT DEFAULT 'web';
+   -- platform: 'web' | 'ios' | 'android'
+   ALTER TABLE push_subscriptions ADD COLUMN device_token TEXT;
+   -- For iOS APNs token / Android FCM token (instead of full subscription JSON)
+   ```
+
+2. **في `app.py` نضيف:**
+   ```python
+   def send_push_to_employee(employee_id, title, body, url=None):
+       subs = supabase.table('push_subscriptions').select('*').eq('employee_id', employee_id).execute().data
+       for sub in subs:
+           if sub['platform'] == 'web':
+               _send_web_push(sub['subscription'], title, body, url)
+           elif sub['platform'] == 'ios':
+               _send_apns(sub['device_token'], title, body)
+           elif sub['platform'] == 'android':
+               _send_fcm(sub['device_token'], title, body)
+   ```
+
+3. **Libraries محتاجين:**
+   - `apns2` للـ iOS (APNs)
+   - `firebase-admin` للـ Android (FCM)
+   - الـ Web Push الحالي يبقى كما هو (`pywebpush`)
+
+4. **Credentials محتاجين:**
+   - APNs: certificate من Apple Developer Account (Auth Key `.p8` file)
+   - FCM: Service Account JSON من Firebase Console
+
+---
+
+## 7️⃣ المخططات (Diagrams)
+
+### الـ Architecture الحالي:
+```
+┌─────────────────┐
+│   Browser/PWA   │ ← Web Push (VAPID)
+└────────┬────────┘
+         │ HTTPS
+         ▼
+┌─────────────────┐
+│   Nginx (HTTPS) │ ← Port 443, HSTS, security headers
+└────────┬────────┘
+         │ proxy
+         ▼
+┌─────────────────┐
+│  Gunicorn + Flask│ ← app.py (135 endpoints)
+│  port 5003       │
+└────────┬────────┘
+         │
+         ├──→ Supabase Postgres (DB + Auth + Realtime + RPCs)
+         ├──→ OpenAI / Anthropic (AI)
+         └──→ WhatsApp Business API (Meta Graph)
+```
+
+### الـ Architecture المخطط (بعد إضافة الموبايل):
+```
+┌────────────┐  ┌────────────┐  ┌────────────┐
+│  Web App   │  │  iOS App   │  │ Android    │
+│  (PWA)     │  │  (Flutter) │  │  App       │
+└─────┬──────┘  └─────┬──────┘  └─────┬──────┘
+      │ Web Push       │ APNs          │ FCM
+      │                │               │
+      └────────┬───────┴───────────────┘
+               │ HTTPS REST + Supabase Realtime
+               ▼
+┌─────────────────────────────────────────────┐
+│       Nginx + Flask app.py                  │
+│  (الـ API الحالي — مش محتاج refactor)       │
+└──────────────┬──────────────────────────────┘
+               │
+               ├──→ Supabase (DB + Auth + Realtime)
+               ├──→ AI providers
+               ├──→ WhatsApp API
+               ├──→ APNs (Apple Push) ← جديد
+               └──→ FCM (Google Push) ← جديد
+```
+
+---
+
+## 8️⃣ Timeline + Cost Estimate (تقديري)
+
+| Phase | Duration | Cost Estimate (UAE Market) |
+|-------|----------|-----------------------------|
+| **Phase 0: Backend Prep** (Swagger + versioning + APNs/FCM) | 5-7 أيام | 8,000-12,000 درهم |
+| **Phase 1: MVP App** (Flutter) | 3-4 أسابيع | 25,000-40,000 درهم |
+| **Phase 2: Advanced** | 2-3 أسابيع | 15,000-25,000 درهم |
+| **Phase 3: Gamification** | 1-2 أسبوع | 8,000-15,000 درهم |
+| **Phase 4: 3D World** (اختياري) | 2-3 أسابيع | 15,000-25,000 درهم |
+| **App Store Submission** (iOS + Android) | 1 أسبوع | 2,000-4,000 درهم |
+| **المجموع (بدون Phase 4)** | **~10 أسابيع** | **~58,000-96,000 درهم** |
+
+**ملاحظات:**
+- الأرقام دي للـ developer الواحد متوسط الخبرة
+- Apple Developer Account: **$99/سنة** (~360 درهم)
+- Google Play Console: **$25 لمرة واحدة** (~95 درهم)
+- اختبار + QA إضافي محسوب
+
+---
+
+## 9️⃣ Checklist قبل البدء في الموبايل
+
+### قبل ما ندعو developer:
+- [ ] توحيد شكل الـ API responses
+- [ ] OpenAPI/Swagger documentation كاملة
+- [ ] API versioning (`/api/v1/`)
+- [ ] إضافة APNs + FCM للـ push backend
+- [ ] إنشاء Apple Developer Account
+- [ ] إنشاء Google Play Developer Account
+- [ ] إنشاء Firebase Project
+- [ ] إعداد certificates + keys في secure vault
+
+### وقت ما الموبايل يبدأ:
+- [ ] اختيار Flutter (يفضل) أو React Native أو Native
+- [ ] تحديد Brand colors + assets للـ app
+- [ ] App Store screenshots + descriptions
+- [ ] Privacy Policy + Terms of Service (لازم للـ store submission)
+- [ ] Logo + App Icon (1024×1024)
+
+---
+
+## 🔟 ملاحظات مهمة
+
+### ✅ نقاط قوة المعمارية الحالية (للمنظور الـ mobile):
+1. **REST API standard** — أي تكنولوجي موبايل يقدر يكلمه
+2. **Supabase ecosystem** — SDKs ممتازة لكل المنصات
+3. **JWT Auth** — مفيش session/cookie مشاكل
+4. **PostgreSQL RPCs** — البزنس لوجيك في الـ DB، فيتنفذ نفس النتيجة سواء طلبه ويب أو موبايل
+5. **CORS مظبوط** — بس محتاج تعديل بسيط للموبايل origins (في الـ dev)
+6. **HTTPS + Security headers** — production-ready
+
+### ⚠️ نقاط احتياج تحسين:
+1. **مفيش API tests automated** — قبل الموبايل لازم نـ test كل endpoint
+2. **Error responses غير موحدة** — بعض الـ endpoints بترجع `{error: ...}` وبعضها `{message: ...}`
+3. **Rate limiting موجود بس مش documented**
+4. **مفيش audit log للموبايل-specific events**
+
+### 🚫 ما يجبش نعمله:
+- ❌ نشيل Flask ونحط FastAPI — وقت ضايع
+- ❌ نقسم `app.py` لملفات كتير — قرار design للمشروع
+- ❌ نضيف Docker microservices — over-engineering
+- ❌ نعمل GraphQL — REST كفاية تماماً
+- ❌ نـ refactor الـ frontend templates — الويب شغال
+
+---
+
+## 📚 References
+
+- **Web app live:** [al-saeb-crm.online](https://al-saeb-crm.online)
+- **GitHub repo:** [github.com/heshamhussin961-design/gamified-crm](https://github.com/heshamhussin961-design/gamified-crm)
+- **Supabase Flutter SDK:** [supabase.com/docs/reference/dart](https://supabase.com/docs/reference/dart)
+- **Flutter Docs:** [docs.flutter.dev](https://docs.flutter.dev)
+- **APNs Setup:** [developer.apple.com/documentation/usernotifications](https://developer.apple.com/documentation/usernotifications)
+- **FCM Setup:** [firebase.google.com/docs/cloud-messaging](https://firebase.google.com/docs/cloud-messaging)
+
+---
+
+## 📞 الخطوات القادمة الفورية
+
+1. **اقرأ المستند ده كامل** ✅
+2. **قرر**: Flutter أم Native (Swift + Kotlin)?
+3. **ابدأ Phase 0** (الـ backend prep) — حتى لو الموبايل dev مش جاهز
+4. **افتح Apple + Google Developer accounts** (بياخدوا أيام للموافقة)
+5. **شارك المستند ده** مع الـ moblie developer قبل ما يبدأ
+
+---
+
+**📝 ملاحظة من Claude:**
+الـ codebase الحالي **مش متبع Clean Architecture** بشكل صريح، وده **قرار مقصود** يخدم الـ web app كـ MVP سريع. **لكن** ده مش مشكلة للموبايل ابليكيشن، لأن الموبايل بيكلم HTTP API فقط — مش بيشوف الكود الـ Python الداخلي. اللي يفيد الموبايل هو **API contract documentation** (Swagger) و **versioning**، مش refactor الكود.
+
+---
+
+*— End of Document —*
+
+---
+
+# AlSaeb Pixxi Clone Guide
+
+> *Source: `ALSAEB_PIXXI_CLONE_GUIDE.md`*
+
+> الهدف: تحويل AlSaeb ليكون نسخة مطابقة من Pixxi في التقسيمة والشكل
+> المرجع: pixxicrm.com - الشركة عندها +٣٠٠ عميل في دبي
+> آخر تحديث: مايو ٢٠٢٦
+
+---
+
+# 🎨 الـ Design System (الـ UI الكامل)
+
+## 🎨 الألوان (Color Palette)
+
+Pixxi بيستخدم ألوان نظيفة وهادية. اللون الأساسي **أزرق غامق**:
+
+```css
+/* الألوان الأساسية */
+--primary: #1E3A8A;          /* أزرق غامق - الـ Header والـ Sidebar */
+--primary-light: #3B82F6;    /* أزرق فاتح - الأزرار */
+--primary-hover: #1D4ED8;    /* hover state */
+
+/* الخلفية */
+--bg-main: #F9FAFB;          /* رمادي فاتح جداً - خلفية الصفحة */
+--bg-card: #FFFFFF;          /* أبيض - الكروت */
+--bg-hover: #F3F4F6;         /* hover للصفوف */
+
+/* النصوص */
+--text-primary: #111827;     /* أسود غامق - العناوين */
+--text-secondary: #6B7280;   /* رمادي - النصوص الثانوية */
+--text-muted: #9CA3AF;       /* رمادي فاتح - placeholder */
+
+/* الحدود */
+--border: #E5E7EB;           /* رمادي فاتح للحدود */
+--border-focus: #3B82F6;     /* للـ inputs المختارة */
+
+/* الحالات */
+--success: #10B981;          /* أخضر - النجاح */
+--warning: #F59E0B;          /* أصفر - التحذير */
+--danger: #EF4444;           /* أحمر - الخطأ */
+--info: #3B82F6;             /* أزرق - معلومات */
+
+/* Status Colors للـ Leads */
+--status-new: #3B82F6;       /* جديد */
+--status-contacted: #8B5CF6; /* تم التواصل */
+--status-interested: #F59E0B;/* مهتم */
+--status-meeting: #10B981;   /* اجتماع */
+--status-won: #059669;       /* فاز */
+--status-lost: #DC2626;      /* خسارة */
+```
+
+## 🔤 الـ Typography
+
+```css
+/* الخط الأساسي */
+font-family: 'Inter', 'Cairo', 'Tajawal', sans-serif;
+
+/* الأحجام */
+--text-xs: 11px;     /* labels صغيرة */
+--text-sm: 13px;     /* النصوص الثانوية */
+--text-base: 14px;   /* النص الأساسي */
+--text-lg: 16px;     /* العناوين الفرعية */
+--text-xl: 18px;     /* عناوين الأقسام */
+--text-2xl: 24px;    /* عناوين الصفحات */
+--text-3xl: 30px;    /* العناوين الكبيرة */
+
+/* الأوزان */
+--font-normal: 400;
+--font-medium: 500;
+--font-semibold: 600;
+--font-bold: 700;
+```
+
+## 📏 الـ Spacing
+
+```css
+/* مسافات منتظمة */
+--space-1: 4px;
+--space-2: 8px;
+--space-3: 12px;
+--space-4: 16px;
+--space-5: 20px;
+--space-6: 24px;
+--space-8: 32px;
+--space-10: 40px;
+--space-12: 48px;
+--space-16: 64px;
+```
+
+## 🔲 الـ Shadows
+
+```css
+--shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
+--shadow-md: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06);
+--shadow-lg: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -2px rgba(0,0,0,0.05);
+--shadow-xl: 0 20px 25px -5px rgba(0,0,0,0.1), 0 10px 10px -5px rgba(0,0,0,0.04);
+```
+
+## 🔘 الـ Border Radius
+
+```css
+--radius-sm: 4px;     /* buttons صغيرة */
+--radius-md: 6px;     /* inputs */
+--radius-lg: 8px;     /* cards */
+--radius-xl: 12px;    /* large cards */
+--radius-full: 9999px;/* pills, avatars */
+```
+
+---
+
+# 🏗️ الـ Layout (الهيكل العام)
+
+## 📐 الهيكل الكامل (Desktop)
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│                          TOP BAR (60px)                          │
+│  Logo │ Search 🔍              │  🔔 12 │ 👤 Profile           │
+├──────┬───────────────────────────────────────────────────────────┤
+│      │                                                            │
+│ SIDE │                                                            │
+│ BAR  │              MAIN CONTENT AREA                             │
+│      │              (Padding: 24px)                               │
+│ 250px│                                                            │
+│      │                                                            │
+│      │                                                            │
+└──────┴───────────────────────────────────────────────────────────┘
+```
+
+## 📐 الهيكل (Mobile)
+
+```
+┌──────────────────────────┐
+│       TOP BAR            │
+│   ☰  Logo    🔔  👤     │
+├──────────────────────────┤
+│                          │
+│      MAIN CONTENT        │
+│                          │
+│                          │
+├──────────────────────────┤
+│   🏠  📋  ➕  📅  👤    │  ← Bottom Tab Bar
+└──────────────────────────┘
+```
+
+---
+
+# 📐 الـ Sidebar (القائمة الجانبية) - بالتفصيل
+
+## التصميم الكامل
+
+```
+┌────────────────────────┐
+│                        │
+│   🏢 AlSaeb CRM        │  ← Logo + اسم الشركة
+│                        │
+├────────────────────────┤
+│                        │
+│  📊  Dashboard         │  ← Active state: bg أزرق
+│  ─────────────────     │
+│                        │
+│  MAIN                  │  ← Section label
+│  👥  Leads        12   │  ← مع badge للعدد
+│  🏢  Listings          │
+│  👤  Owners            │
+│  🏗️  Off-Plan          │
+│  💰  Transactions      │
+│                        │
+│  TOOLS                 │
+│  🗺️  Map View          │
+│  📅  Calendar     3    │  ← اليوم 3 events
+│  📈  KPI Insights      │
+│  ✅  Approvals    5    │
+│                        │
+│  AUTOMATION            │
+│  🔄  Lead Rotation     │
+│  ⚙️  Custom Fields     │
+│  🔗  Workflow          │
+│                        │
+│  ──────────────        │
+│  🎮  Game Mode         │  ← منفصل تماماً
+│                        │
+├────────────────────────┤
+│                        │
+│  ⚙️  Settings          │  ← في الأسفل
+│  🚪  Logout            │
+│                        │
+└────────────────────────┘
+```
+
+## ✨ تفاصيل الـ Sidebar
+
+### المواصفات:
+- **العرض:** ٢٥٠px ثابت (يطوي لـ ٧٠px على الموبايل)
+- **اللون:** أبيض مع border رمادي فاتح يمين
+- **الـ items:** ٤٠px height + padding ١٢px
+
+### الـ States:
+- **Default:** نص رمادي + ايقونة رمادية
+- **Hover:** خلفية رمادي فاتح جداً
+- **Active:** خلفية أزرق فاتح + نص أزرق غامق + شريط أزرق على اليمين
+
+### Section Labels:
+```css
+.sidebar-section-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #9CA3AF;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 8px 16px 4px;
+}
+```
+
+### Item Style:
+```css
+.sidebar-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  margin: 2px 8px;
+  font-size: 14px;
+  color: #6B7280;
+}
+
+.sidebar-item.active {
+  background: #EFF6FF;
+  color: #1D4ED8;
+  font-weight: 600;
+  border-right: 3px solid #1D4ED8;
+}
+
+.sidebar-item .badge {
+  margin-right: auto;
+  background: #DBEAFE;
+  color: #1E40AF;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+}
+```
+
+---
+
+# 🔝 الـ Top Bar
+
+## التصميم
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                                                                 │
+│  ☰   🔍 Search leads, listings, owners...    🔔 12   👤 ▼     │
+│                                                                 │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+## التفاصيل:
+
+### Search Bar (مهم جداً في Pixxi):
+- **العرض:** ٤٠٠px في الوسط
+- **placeholder:** "Search leads, listings, owners..."
+- **Icon:** 🔍 يسار
+- **Behavior:** 
+  - يفتح dropdown مع نتائج فوراً
+  - يقسم النتائج: Leads / Listings / Owners
+  - Keyboard shortcut: `Cmd/Ctrl + K`
+
+### Notifications Bell:
+- ايقونة جرس مع red dot لو فيه جديد
+- يفتح dropdown بـ آخر ١٠ إشعارات
+- "Mark all as read" زرار في الأعلى
+
+### User Menu:
+- Avatar + اسم + arrow down
+- يفتح dropdown فيه:
+  - My Profile
+  - Settings
+  - Help
+  - Sign Out
+
+---
+
+# 📊 الـ Dashboard الرئيسي
+
+## التصميم
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│                                                              │
+│  Good morning, Ahmed 👋                       This week ▼   │
+│  Here's what's happening with your business today.          │
+│                                                              │
+│  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐      │
+│  │   123    │ │   45     │ │   12     │ │  $250K   │      │
+│  │  Leads   │ │ Listings │ │  Deals   │ │ Revenue  │      │
+│  │  +12% ↑  │ │  +3% ↑   │ │  +5 new  │ │  +18% ↑  │      │
+│  └──────────┘ └──────────┘ └──────────┘ └──────────┘      │
+│                                                              │
+│  ┌──────────────────────────┐ ┌───────────────────────┐    │
+│  │                          │ │                       │    │
+│  │   Sales Pipeline         │ │  Recent Activity      │    │
+│  │   [Chart hier]           │ │  [Activity list]      │    │
+│  │                          │ │                       │    │
+│  └──────────────────────────┘ └───────────────────────┘    │
+│                                                              │
+│  ┌──────────────────────────────────────────────────┐      │
+│  │  Top Performers This Month                       │      │
+│  │  [Leaderboard table]                              │      │
+│  └──────────────────────────────────────────────────┘      │
+│                                                              │
+└──────────────────────────────────────────────────────────────┘
+```
+
+## مكونات الـ Dashboard:
+
+### ١. KPI Cards (٤ كروت في صف)
+```
+┌─────────────────┐
+│  ICON           │
+│                 │
+│  123            │  ← رقم كبير bold
+│  Total Leads    │  ← label صغير
+│                 │
+│  +12% ↑         │  ← change indicator
+└─────────────────┘
+```
+
+### ٢. Charts:
+- استخدم **Chart.js** أو **ApexCharts**
+- ألوان متناسقة مع الـ palette
+- Animations خفيفة عند التحميل
+
+### ٣. Activity Feed:
+```
+👤 Ahmed قام بإغلاق صفقة - Marina Tower    منذ ٥ دقائق
+📞 Sara اتصلت بـ Mohammed Ali             منذ ١٥ دقيقة
+🏢 New listing added: Downtown Apartment   منذ ٣٠ دقيقة
+```
+
+---
+
+# 👥 صفحة الـ Leads (الأهم)
+
+## التصميم الكامل
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│  Leads Management                            + New Lead       │
+├──────────────────────────────────────────────────────────────┤
+│                                                              │
+│  Tabs: [All Leads] [My Leads] [Hot Leads] [Cold]           │
+│                                                              │
+│  🔍 Search...    [Filter ▼] [Source ▼] [Status ▼] [More ▼]│
+│                                                              │
+│  View: [📋 List] [📊 Kanban] [📅 Calendar]                │
+│                                                              │
+├──────────────────────────────────────────────────────────────┤
+│                                                              │
+│  ☐ │ Name        │ Phone      │ Source   │ Status │ Agent │
+│  ──┼─────────────┼────────────┼──────────┼────────┼───────│
+│  ☐ │ Ahmed Ali   │ +971501... │ Bayut    │ 🟢 New │ Sara  │
+│  ☐ │ Mohammed K. │ +971502... │ PF       │ 🟡 Hot │ John  │
+│  ☐ │ Fatima H.   │ +971503... │ Website  │ 🟢 New │ -     │
+│                                                              │
+│  Showing 1-20 of 123              ← Previous  Next →        │
+│                                                              │
+└──────────────────────────────────────────────────────────────┘
+```
+
+## الـ Kanban View (مهم جداً):
+
+```
+┌─────────┬─────────┬─────────┬─────────┬─────────┬─────────┐
+│   NEW   │CONTACTED│INTERESTED│ MEETING │  WON    │  LOST   │
+│  (45)   │  (32)   │  (18)   │  (12)   │   (5)   │   (8)   │
+├─────────┼─────────┼─────────┼─────────┼─────────┼─────────┤
+│         │         │         │         │         │         │
+│ ┌─────┐ │ ┌─────┐ │ ┌─────┐ │ ┌─────┐ │ ┌─────┐ │ ┌─────┐ │
+│ │ Card│ │ │ Card│ │ │ Card│ │ │ Card│ │ │ Card│ │ │ Card│ │
+│ └─────┘ │ └─────┘ │ └─────┘ │ └─────┘ │ └─────┘ │ └─────┘ │
+│         │         │         │         │         │         │
+│ ┌─────┐ │ ┌─────┐ │         │         │         │         │
+│ │ Card│ │ │ Card│ │         │         │         │         │
+│ └─────┘ │ └─────┘ │         │         │         │         │
+│         │         │         │         │         │         │
+└─────────┴─────────┴─────────┴─────────┴─────────┴─────────┘
+```
+
+### Drag & Drop:
+- اسحب الـ card من column لـ column
+- بيتحدث الحالة تلقائي
+
+### الـ Card Design:
+```
+┌──────────────────────────┐
+│  👤 Ahmed Ali        ⋮  │
+│  📱 +971 50 123 4567    │
+│  💼 Looking for villa   │
+│                          │
+│  🏷️ Bayut · $2M-$3M     │
+│                          │
+│  👤 Sara M.    🕐 2h    │
+└──────────────────────────┘
+```
+
+---
+
+# 📝 صفحة الـ Lead Profile
+
+## التصميم الكامل (٣ أعمدة)
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│                                                              │
+│  ← Back to Leads          Ahmed Ali             ✏️ Edit     │
+│                                                              │
+├──────────────┬──────────────────────────┬───────────────────┤
+│              │                          │                   │
+│   PROFILE    │   ACTIVITY TIMELINE      │  QUICK ACTIONS    │
+│              │                          │                   │
+│   👤         │   📅 Today               │  📞 Call          │
+│              │                          │  💬 WhatsApp      │
+│   Ahmed Ali  │   ✅ Meeting scheduled   │  📧 Email         │
+│   +971501... │      Mar 25, 3:00 PM     │  📅 Meeting       │
+│   ahmed@...  │                          │                   │
+│              │   📞 Call - 5 min        │  ─────────────    │
+│   Bayut      │      Discussed budget    │                   │
+│   $2M-$3M    │      ✏️ Add note         │  INTERESTED IN    │
+│              │                          │                   │
+│   ─────────  │   📅 Yesterday           │  🏢 Villa         │
+│              │                          │  📍 Dubai Marina  │
+│   FIELDS     │   💬 WhatsApp sent       │  🛏️ 4 bedrooms    │
+│              │      "Hi Ahmed..."        │  💰 $2M - $3M     │
+│   Source:    │                          │                   │
+│   Bayut      │   ─────────────────       │  ─────────────    │
+│              │                          │                   │
+│   Assigned:  │   + Add Activity         │  RELATED LISTINGS │
+│   Sara M.    │                          │                   │
+│              │                          │  [3 listings]     │
+│   Created:   │                          │                   │
+│   Mar 20     │                          │  ─────────────    │
+│              │                          │                   │
+│   ─────────  │                          │  DOCUMENTS        │
+│              │                          │                   │
+│   TAGS       │                          │  📄 ID Copy.pdf   │
+│              │                          │  📄 Passport.pdf  │
+│   [Hot]      │                          │                   │
+│   [Villa]    │                          │  ⬆️ Upload        │
+│              │                          │                   │
+└──────────────┴──────────────────────────┴───────────────────┘
+```
+
+---
+
+# 🏢 صفحة الـ Listings
+
+## التصميم - Grid View
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│  Listings                              + New Listing          │
+├──────────────────────────────────────────────────────────────┤
+│  🔍 Search...   [Type ▼] [Status ▼] [Price ▼] [More ▼]     │
+│                                                              │
+│  View: [▦ Grid] [📋 List] [🗺️ Map]                          │
+├──────────────────────────────────────────────────────────────┤
+│                                                              │
+│  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐           │
+│  │             │ │             │ │             │           │
+│  │  [IMAGE]    │ │  [IMAGE]    │ │  [IMAGE]    │           │
+│  │             │ │             │ │             │           │
+│  │  ─────────  │ │  ─────────  │ │  ─────────  │           │
+│  │  Villa Maya │ │  Apartment  │ │  Penthouse  │           │
+│  │  Marina     │ │  Downtown   │ │  JBR        │           │
+│  │  $2.5M      │ │  $850K      │ │  $5.2M      │           │
+│  │  🛏️ 4  🛁 5│ │  🛏️ 2  🛁 2│ │  🛏️ 5  🛁 6│           │
+│  │             │ │             │ │             │           │
+│  │  🟢 Active  │ │  🟡 Rented  │ │  🟢 Active  │           │
+│  └─────────────┘ └─────────────┘ └─────────────┘           │
+│                                                              │
+└──────────────────────────────────────────────────────────────┘
+```
+
+## Listing Card:
+
+```
+┌─────────────────────────┐
+│                         │
+│   [PROPERTY IMAGE]      │  ← 16:10 ratio
+│   [⭐ Save] [Share]     │  ← في الكورنر
+│                         │
+├─────────────────────────┤
+│  $2,500,000             │  ← السعر bold كبير
+│  Villa for Sale         │  ← النوع
+│  Dubai Marina           │  ← الموقع
+│                         │
+│  🛏️ 4    🛁 5    📐 4500│  ← السمات
+│                         │
+│  🟢 Active              │  ← الحالة
+│                         │
+│  ⋮ Actions              │
+└─────────────────────────┘
+```
+
+---
+
+# 💰 صفحة الـ Transactions
+
+## التصميم
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│  Transactions                          + New Transaction      │
+├──────────────────────────────────────────────────────────────┤
+│  Total Volume: $12.5M  │  Commissions: $625K  │  Deals: 45  │
+├──────────────────────────────────────────────────────────────┤
+│  Status: [All] [Pending] [Approved] [Closed] [Cancelled]    │
+│                                                              │
+│  ┌────────────────────────────────────────────────────┐    │
+│  │ #1234 │ Villa Marina │ Ahmed → Mohammed │ $2.5M    │    │
+│  │       │ Buyer: Sara  │ Commission: $125K│ 🟢 Done  │    │
+│  ├────────────────────────────────────────────────────┤    │
+│  │ #1235 │ Apartment    │ Pending Approval │ $850K   │    │
+│  │       │ Buyer: Fatima│ Commission: $42K │ 🟡 Hold │    │
+│  └────────────────────────────────────────────────────┘    │
+│                                                              │
+└──────────────────────────────────────────────────────────────┘
+```
+
+---
+
+# 🎨 الـ Components الجاهزة
+
+## ١. Button
+
+```css
+.btn-primary {
+  background: #1D4ED8;
+  color: white;
+  padding: 8px 16px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  transition: all 0.2s;
+}
+
+.btn-primary:hover {
+  background: #1E40AF;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 8px rgba(29, 78, 216, 0.2);
+}
+
+.btn-secondary {
+  background: white;
+  color: #374151;
+  border: 1px solid #E5E7EB;
+  /* باقي نفس الأول */
+}
+
+.btn-danger {
+  background: #EF4444;
+  color: white;
+}
+```
+
+## ٢. Input
+
+```css
+.input {
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid #E5E7EB;
+  border-radius: 6px;
+  font-size: 14px;
+  transition: border-color 0.2s;
+}
+
+.input:focus {
+  outline: none;
+  border-color: #3B82F6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+```
+
+## ٣. Card
+
+```css
+.card {
+  background: white;
+  border-radius: 12px;
+  border: 1px solid #E5E7EB;
+  padding: 20px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+  transition: all 0.2s;
+}
+
+.card:hover {
+  box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+  transform: translateY(-2px);
+}
+```
+
+## ٤. Badge (Status Pills)
+
+```css
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.badge-success { background: #D1FAE5; color: #065F46; }
+.badge-warning { background: #FEF3C7; color: #92400E; }
+.badge-danger { background: #FEE2E2; color: #991B1B; }
+.badge-info { background: #DBEAFE; color: #1E40AF; }
+```
+
+## ٥. Table
+
+```css
+.table {
+  width: 100%;
+  background: white;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.table th {
+  background: #F9FAFB;
+  padding: 12px 16px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 600;
+  color: #6B7280;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.table td {
+  padding: 16px;
+  border-top: 1px solid #F3F4F6;
+  font-size: 14px;
+  color: #111827;
+}
+
+.table tr:hover {
+  background: #F9FAFB;
+}
+```
+
+---
+
+# 🎯 المبادئ الأساسية لتحقيق "الإحساس بـ Pixxi"
+
+## ١. الـ "Spacing" (المسافات)
+- **مسافات كبيرة** بين العناصر (مش زحمة)
+- Padding ٢٤px على الأقل في الكروت
+- Spacing ١٦px بين الأقسام
+
+## ٢. الـ "Cleanliness" (النظافة)
+- **ابتعد عن الألوان الكتيرة** (max ٣ ألوان في الصفحة)
+- خلفية رمادية فاتحة + كروت بيضاء = شكل نظيف
+- استخدم الأبيض كـ "negative space"
+
+## ٣. الـ "Hierarchy" (الترتيب البصري)
+- العناوين **bold وأكبر**
+- النصوص الثانوية **رمادية وأصغر**
+- الأرقام المهمة **كبيرة جداً**
+
+## ٤. الـ "Consistency" (الاتساق)
+- نفس الـ button style في كل النظام
+- نفس الـ card design
+- نفس الـ icons (Heroicons أو Lucide)
+
+## ٥. الـ "Speed" (السرعة)
+- Loading states واضحة (skeleton screens)
+- Animations سريعة (٢٠٠ms max)
+- Optimistic UI (الاكشن يبان قبل ما السيرفر يرد)
+
+---
+
+# 💬 برومبت كامل لـ Claude Code
+
+```markdown
+# مهمة: تحويل AlSaeb CRM لتقليد Pixxi بالكامل (UI/UX)
+
+## قبل ما تبدأ - مهم!
+1. اقرأ templates/admin.html كامل
+2. اقرأ templates/agent.html كامل
+3. اقرأ static/i18n.js
+4. قولي إيه الحاجات اللي محتاجة تتغير
+
+## الفلسفة العامة
+Pixxi معروف بـ:
+- بساطة + نظافة
+- spacing كبير
+- ألوان قليلة (أزرق + رمادي + أبيض)
+- سرعة في التحميل
+- نفس الـ design في كل صفحة
+
+## Phase 1: Foundation (يوم واحد)
+
+### 1.1 الألوان
+استبدل كل الألوان الحالية بالـ palette ده:
+- Primary: #1D4ED8 (أزرق)
+- Background: #F9FAFB
+- Card: #FFFFFF
+- Text: #111827
+- Border: #E5E7EB
+
+### 1.2 الـ Typography
+- خط: Inter (للإنجليزي) + Cairo (للعربي)
+- استخدم النظام الموحد:
+  - 11px (xs)
+  - 13px (sm)
+  - 14px (base)
+  - 16px (lg)
+  - 18px (xl)
+  - 24px (2xl)
+
+### 1.3 الـ Spacing
+- استخدم نظام 4px (4, 8, 12, 16, 24, 32, 48, 64)
+- كل كارد padding 20-24px
+- كل قسم margin-bottom 24px
+
+## Phase 2: Layout (يوم واحد)
+
+### 2.1 الـ Sidebar
+أعد تصميم الـ sidebar بالكامل:
+- عرض 250px
+- خلفية بيضاء
+- 3 sections:
+  - MAIN (Leads, Listings, Owners, Off-Plan, Transactions)
+  - TOOLS (Map, Calendar, KPI, Approvals)
+  - AUTOMATION (Lead Rotation, Custom Fields, Workflow)
+- الـ Gamification في item منفصل تحت كل ده "Game Mode"
+
+### 2.2 الـ Top Bar
+- height: 60px
+- خلفية بيضاء + border-bottom
+- Search bar كبير في الوسط (400px)
+- Notifications bell + User menu يمين
+
+### 2.3 الـ Main Content
+- padding: 24px
+- max-width: 1400px
+- خلفية #F9FAFB
+
+## Phase 3: Pages (3 أيام)
+
+### 3.1 Dashboard
+- 4 KPI cards في صف
+- Sales pipeline chart
+- Recent activity sidebar
+- Top performers table
+
+### 3.2 Leads Page
+- 3 views: List, Kanban, Calendar
+- Kanban بـ drag & drop
+- Filters في bar علوي
+- Search بـ instant results
+- Each lead row: avatar, name, phone, source, status, agent
+
+### 3.3 Lead Profile (3 columns)
+- Column 1 (300px): Profile info + Fields + Tags
+- Column 2 (flex): Activity timeline
+- Column 3 (300px): Quick actions + Related items
+
+### 3.4 Listings Page
+- Grid view (default): 3 columns
+- List view: table
+- Map view: full screen
+- Card design زي العقارات في بورتالز
+
+### 3.5 Transactions Page
+- Stats bar في الأعلى
+- Table مع status filters
+- Approval workflow visible
+
+## Phase 4: Components (يوم واحد)
+
+اعمل components موحدة وأعد استخدامها:
+- Button (primary, secondary, danger)
+- Input (text, select, date)
+- Card
+- Badge
+- Table
+- Modal
+- Toast
+- Dropdown
+
+## Phase 5: Gamification Separation (يوم واحد)
+
+افصل كل عناصر اللعب في tab منفصل:
+- نقل XP, Coins, Badges, Quests, Leaderboard
+- في الـ CRM الأساسي:
+  - فقط XP badge صغير في الكورنر
+  - لما اللاعب يكسب نقاط → toast notification صغير
+  - مفيش confetti أو ألعاب وسط الشغل
+
+## ملاحظات مهمة
+
+### Don't:
+- ❌ متشيلش أي feature موجودة
+- ❌ متغيرش الـ APIs
+- ❌ متغيرش الـ DB schema
+- ❌ متضيفش features جديدة (بس rebrand)
+
+### Do:
+- ✅ احفظ كل feature موجودة
+- ✅ غير الـ UI فقط
+- ✅ خلي الشكل nettle ومريح
+- ✅ test على mobile + desktop
+- ✅ commit بعد كل phase
+
+## النتيجة المطلوبة
+بعد ما تخلص، النظام لازم يحس:
+- نظيف زي Pixxi
+- منظم زي Pixxi
+- سهل التنقل زي Pixxi
+- لكن **مع الـ Gamification في tab منفصل**
+
+## بعد كل Phase
+قولي:
+1. إيه عملت
+2. screenshot قبل/بعد
+3. هل في مشاكل
+```
+
+---
+
+# 📚 مصادر للإلهام
+
+## مواقع شبيهة بـ Pixxi:
+- **pixxicrm.com** - المرجع الرسمي
+- **bayut.com** - للـ listings design
+- **propertyfinder.ae** - للـ search UX
+- **dubizzle.com** - للـ filters
+
+## مكتبات UI جاهزة (ممكن تستخدم منها):
+- **shadcn/ui** (للـ React) - مجاني
+- **Tailwind UI** - مدفوع لكن جودة عالية
+- **Radix UI** - components مجانية
+
+## الـ Icons:
+- **Heroicons** (heroicons.com) - مجاني
+- **Lucide** (lucide.dev) - مجاني
+- **Phosphor Icons** - مجاني
+
+---
+
+# 📋 Checklist للتسليم
+
+## التصميم العام
+- [ ] الألوان مطابقة للـ palette
+- [ ] الخط Inter + Cairo
+- [ ] الـ spacing موحد
+- [ ] الـ shadows لطيفة (مش قوية)
+
+## الـ Sidebar
+- [ ] منظم في 3 sections
+- [ ] Active state واضح
+- [ ] Badges للأعداد
+- [ ] Gamification منفصل
+
+## الـ Top Bar
+- [ ] Search bar كبير
+- [ ] Notifications يشتغل
+- [ ] User menu يفتح
+
+## الـ Pages
+- [ ] Dashboard فيه 4 KPIs + charts
+- [ ] Leads فيه 3 views
+- [ ] Lead Profile 3 columns
+- [ ] Listings grid + map
+- [ ] Transactions table
+
+## الـ Components
+- [ ] Buttons موحدة
+- [ ] Inputs موحدة
+- [ ] Cards موحدة
+- [ ] Modals تفتح smoothly
+
+## الـ Performance
+- [ ] Loading states (skeletons)
+- [ ] Animations سريعة
+- [ ] No lag
+- [ ] Mobile responsive
+
+## الـ Gamification
+- [ ] منفصل في tab خاص
+- [ ] في الـ CRM فقط badge صغير
+- [ ] الـ notifications subtle
+- [ ] مفيش confetti في وسط الشغل
+
+---
+
+*آخر تحديث: مايو ٢٠٢٦*
+*المرجع: pixxicrm.com*
+*الهدف: AlSaeb يحس Pixxi 100%*
+
+---
+
+# Pixxi Structure Guide
+
+> *Source: `PIXXI_STRUCTURE_GUIDE.md`*
+
+> الهدف: إعادة هيكلة AlSaeb CRM ليكون بنفس تقسيمة Pixxi (المعيار في سوق الإمارات العقاري)
+> المرجع: pixxicrm.com - الشركة عندها +٣٠٠ عميل في دبي
+> آخر تحديث: مايو ٢٠٢٦
+
+---
+
+## 📋 الهيكل العام (Pixxi Style)
+
+Pixxi مقسوم لـ **٣ أقسام رئيسية في الـ Sidebar**:
+
+```
+┌─────────────────────────────────────────┐
+│  AlSaeb CRM                             │
+├─────────────────────────────────────────┤
+│                                         │
+│  📊 FEATURES (الميزات الأساسية)         │
+│  💼 SOLUTIONS (الحلول حسب القسم)        │
+│  🔌 INTEGRATIONS (التكاملات)            │
+│                                         │
+└─────────────────────────────────────────┘
+```
+
+---
+
+# 📊 القسم الأول: FEATURES (الميزات الأساسية)
+
+ده القلب الرئيسي للنظام. ١٢ ميزة رئيسية:
+
+## ١. 👥 Leads Management (إدارة الليدز)
+**الهدف:** Capture, qualify, and assign leads
+
+### الـ Sub-sections:
+- قائمة الليدز (List view)
+- Kanban view (حسب الحالة)
+- Filters متقدمة
+- Bulk Actions
+- Search متطور
+- Lead Profile كامل
+
+### المميزات الأساسية:
+- استقبال ليدز من كل المصادر تلقائي
+- توزيع ذكي على الموظفين
+- تتبع كل تفاعل مع الليد
+- ملاحظات + Activity Log
+- ربط بالعقارات
+
+---
+
+## ٢. 🏢 Listings Management (إدارة العقارات)
+**الهدف:** Publish, update, and monitor listings
+
+### الـ Sub-sections:
+- كل العقارات (Grid + List views)
+- إضافة عقار جديد
+- نشر على البورتالز (Bayut, Property Finder, Dubizzle)
+- إدارة الصور والفيديوهات
+- VR Tours (اختياري)
+
+### المميزات الأساسية:
+- Validation تلقائي قبل النشر
+- مزامنة مع portals
+- تتبع المشاهدات والتفاعلات
+- ربط بالمالك (Owner)
+- ربط بالليدز المهتمة
+
+---
+
+## ٣. 👤 Owners Management (إدارة الملاك)
+**الهدف:** Store owner details, manage relationships
+
+### الـ Sub-sections:
+- قاعدة بيانات الملاك
+- إضافة مالك جديد
+- ملف المالك الكامل
+- عقاراته
+- تاريخ التعاملات
+
+### المميزات الأساسية:
+- بيانات المالك كاملة (اسم، موبايل، هوية، جنسية)
+- ملف اتصالات (مكالمات، رسائل)
+- المستندات (Title Deed، Power of Attorney)
+- العقارات المملوكة
+- العمولات المستحقة
+
+---
+
+## ٤. 🏗️ Off-Plan Projects (المشاريع تحت الإنشاء)
+**الهدف:** Track upcoming developments and sales
+
+### الـ Sub-sections:
+- كل المشاريع
+- إضافة مشروع جديد
+- خطة الدفع (Payment Plan)
+- Floor Plans
+- وحدات المشروع
+
+### المميزات الأساسية:
+- تتبع مراحل البناء
+- خطط دفع تفاعلية
+- حجوزات الوحدات
+- ربط بالمطور (Developer)
+- Brochures + PDFs
+
+---
+
+## ٥. 💰 Transactions & Commissions (العمليات والعمولات)
+**الهدف:** Track deals, calculate payouts instantly
+
+### الـ Sub-sections:
+- كل العمليات (Transactions)
+- إنشاء عملية جديدة
+- موافقات الإدارة
+- حساب العمولات تلقائي
+- تقارير مالية
+
+### المميزات الأساسية:
+- ٤ تابات في كل عملية:
+  - الأساسيات (Property + Buyer + Amount)
+  - تفاصيل العقار
+  - الطرف الآخر
+  - البروكر
+- حساب العمولة auto
+- Workflow اعتماد
+- ربط بالـ Invoicing
+
+---
+
+## ٦. 🗺️ Map View (عرض الخريطة)
+**الهدف:** Visualize listings by location easily
+
+### الـ Sub-sections:
+- خريطة تفاعلية لكل العقارات
+- فلترة بالمنطقة، السعر، النوع
+- Heatmap للمناطق الأكثر طلباً
+- Pin Drop لمواقع الليدز
+
+### المميزات الأساسية:
+- Leaflet/Google Maps integration
+- مناطق دبي مفصلة
+- Cluster Markers
+- Quick Preview للعقار من الخريطة
+
+---
+
+## ٧. 📅 Calendar (التقويم)
+**الهدف:** Plan schedules, never miss meetings
+
+### الـ Sub-sections:
+- Day / Week / Month views
+- ميتنجات
+- Viewings (معاينات)
+- Tasks
+- Follow-ups
+
+### المميزات الأساسية:
+- مزامنة مع Google Calendar
+- تذكيرات تلقائية
+- ربط بالليدز والعقارات
+- Team Calendar (لو manager)
+- Color coding حسب النوع
+
+---
+
+## ٨. 💾 Pixxi Database / Estate Index (قاعدة بيانات السوق)
+**الهدف:** Centralized data, always up-to-date
+
+### الـ Sub-sections:
+- معلومات المباني (Buildings DB)
+- معلومات المناطق
+- متوسط الأسعار
+- معدلات الإيجار
+- معلومات المطورين
+
+### المميزات الأساسية:
+- بيانات RERA الرسمية
+- تحديثات أسبوعية
+- مرجعية للوكلاء عند التسعير
+
+---
+
+## ٩. 🗃️ Database Management (إدارة قاعدة البيانات)
+**الهدف:** Organize records, keep data clean
+
+### الـ Sub-sections:
+- تنظيف الـ duplicates
+- استيراد/تصدير
+- النسخ الاحتياطي
+- سجل التعديلات
+- صلاحيات الوصول
+
+### المميزات الأساسية:
+- Auto-deduplication
+- Import from Excel/CSV
+- Audit Log كامل
+- Data export بـ formats مختلفة
+
+---
+
+## ١٠. ✅ Workflow & Approvals (سير العمل والموافقات)
+**الهدف:** Streamline tasks, approve faster daily
+
+### الـ Sub-sections:
+- Pending Approvals
+- My Submissions
+- Approval History
+- Workflow Settings
+
+### المميزات الأساسية:
+- موافقة على Transactions
+- موافقة على نشر العقارات
+- موافقة على الخصومات
+- Multi-level approval
+- Notifications للموافقين
+
+---
+
+## ١١. 📈 KPI Insights (مؤشرات الأداء والرؤى)
+**الهدف:** Track performance, improve decisions fast
+
+### الـ Sub-sections:
+- Dashboard عام
+- أداء الفريق
+- أداء الحملات
+- تقارير مالية
+- Custom Reports
+
+### المميزات الأساسية:
+- ١٢+ مؤشر أداء
+- مقارنات شهرية
+- Forecasting
+- Export لـ PDF/Excel
+- Visualization (Charts)
+
+---
+
+## ١٢. ⚙️ Custom Fields (الحقول المخصصة)
+**الهدف:** Create custom inquiry fields that match your business needs
+
+### الـ Sub-sections:
+- حقول لليدز
+- حقول للعقارات
+- حقول للعمليات
+- إدارة الحقول
+
+### المميزات الأساسية:
+- إنشاء حقول جديدة
+- أنواع: نص، رقم، تاريخ، قائمة، Yes/No
+- ربط بالـ filters والـ reports
+- إجباري أو اختياري
+
+---
+
+## ١٣. 🔄 Lead Rotation (التدوير التلقائي)
+**الهدف:** Real Estate Smart automation
+
+### الـ Sub-sections:
+- قواعد التدوير
+- تاريخ التوزيع
+- إعدادات الفرق
+
+### المميزات الأساسية:
+- Round Robin
+- Random
+- حسب الأداء (Performance-based)
+- حسب المصدر
+- إيقاف موظف من التدوير مؤقتاً
+
+---
+
+# 💼 القسم الثاني: SOLUTIONS (الحلول حسب القسم)
+
+Pixxi بيعمل واجهات مختلفة حسب دور المستخدم. ٦ Solutions:
+
+## ١. 🎯 Management (الإدارة)
+**Lead with clarity. Operate with control.**
+
+### اللي بيشوفه المدير:
+- Dashboard عام للشركة
+- أداء كل فرع
+- أداء كل فريق
+- أداء كل موظف
+- التوقعات (Forecasts)
+- Reports تفصيلية
+
+---
+
+## ٢. 💼 Sales (المبيعات)
+**Work smarter, close faster**
+
+### اللي بيشوفه موظف المبيعات:
+- Pipeline الشخصي
+- Quick Actions (Call, WhatsApp, Email)
+- Today's Tasks
+- My Listings
+- My Commissions
+- Performance Stats
+
+---
+
+## ٣. 📣 Marketing (التسويق)
+**Connect campaigns to conversions**
+
+### اللي بيشوفه فريق التسويق:
+- Campaign Manager
+- Source Performance (Bayut vs Meta vs Google)
+- Cost per Lead
+- Conversion Rate per source
+- ROI reports
+- A/B Testing
+
+---
+
+## ٤. 📋 Admins & Operations (الإدارة والعمليات)
+**Streamline tasks, ensure compliance**
+
+### اللي بيشوفه قسم العمليات:
+- Document Management
+- Compliance Tracking
+- RERA Records
+- Audit Trails
+- Approval Queues
+
+---
+
+## ٥. 💵 Accounts (الحسابات)
+**Transparent. Automated. Accurate.**
+
+### اللي بيشوفه قسم الحسابات:
+- Invoices
+- Commissions Tracking
+- Payments
+- Financial Reports
+- Tax Reports (VAT)
+
+---
+
+## ٦. 🔧 IT
+**System administration and support**
+
+### اللي بيشوفه قسم الـ IT:
+- User Management
+- Permissions
+- API Keys
+- Webhooks
+- System Logs
+- Backups
+
+---
+
+# 🔌 القسم الثالث: INTEGRATIONS (التكاملات)
+
+Pixxi بيتكامل مع المنصات الأساسية في السوق:
+
+## بورتالز عقارية
+| التكامل | الوصف |
+|---------|-------|
+| **Property Finder** | نشر العقارات + استقبال الـ inquiries |
+| **Bayut** | نشر العقارات + استقبال leads |
+| **Dubizzle** | نشر العقارات + استقبال leads |
+| **JamesEdition** | للعقارات الفاخرة |
+
+## إعلانات
+| التكامل | الوصف |
+|---------|-------|
+| **Meta Ads** | Facebook + Instagram Lead Ads |
+| **Google Ads** | Google Lead Form Ads |
+| **TikTok** | TikTok Lead Generation |
+
+## أدوات
+| التكامل | الوصف |
+|---------|-------|
+| **Google Calendar** | مزامنة المواعيد |
+| **Zapier** | ربط مع +٥٠٠٠ تطبيق |
+| **WhatsApp Business** | الرسائل والمكالمات |
+
+---
+
+# 🎨 الـ UI/UX (الشكل العام)
+
+## Sidebar (القائمة الجانبية)
+Pixxi بيستخدم sidebar ثابتة على اليمين (RTL) فيها:
+
+```
+┌──────────────────┐
+│   🏢 AlSaeb     │  ← Logo
+├──────────────────┤
+│ 🏠 Home          │
+│ 👥 Leads         │
+│ 🏢 Listings      │
+│ 👤 Owners        │
+│ 🏗️ Off-Plan      │
+│ 💰 Transactions  │
+│ 🗺️ Map           │
+│ 📅 Calendar      │
+│ 📈 KPI           │
+│ ⚙️ Settings      │
+└──────────────────┘
+```
+
+## Top Bar (الشريط العلوي)
+```
+┌────────────────────────────────────────┐
+│ Search... 🔍   Notifications 🔔  User 👤│
+└────────────────────────────────────────┘
+```
+
+## Main Content Area
+- استخدم Cards بظلال خفيفة
+- Spacing مريح (مش زحمة)
+- Colors: أبيض/رمادي فاتح + لون primary واحد
+- Typography: واضح ومش مزدحم
+
+---
+
+# 🎯 الفرق بين Pixxi و AlSaeb الحالي
+
+## اللي عندك دلوقتي (AlSaeb):
+✅ كل الـ features الأساسية موجودة
+❌ التقسيمة غير منظمة بطريقة Pixxi
+❌ الـ Sidebar مزدحمة
+❌ الـ Gamification بتطغى على الـ CRM
+❌ مفيش solutions views حسب الدور
+❌ الـ Integrations مش ظاهرة بوضوح
+
+## اللي تحتاج تعمله:
+
+### الأولوية الأولى:
+1. **إعادة تنظيم الـ Sidebar** بنفس ترتيب Pixxi (١٢-١٣ feature)
+2. **فصل Gamification** في tab منفصل (Game Mode)
+3. **عمل Solutions Views** حسب الدور
+
+### الأولوية الثانية:
+4. **توحيد الـ Design Language** (cards، spacing، colors)
+5. **بناء Integrations Page** مرئية
+6. **تحسين الـ Search** ليبقى عام في كل النظام
+
+### الأولوية الثالثة:
+7. **Owner Management** كقسم منفصل (مش جوا Listings)
+8. **Off-Plan Projects** كقسم منفصل
+9. **Pixxi Database** equivalent (RERA data)
+
+---
+
+# 📝 خطة التنفيذ المقترحة
+
+## الأسبوع الأول: التقسيمة
+- [ ] إعادة هيكلة Sidebar
+- [ ] فصل Gamification في tab منفصل
+- [ ] ترتيب الـ Features بنفس Pixxi
+
+## الأسبوع الثاني: الـ Solutions
+- [ ] Management Solution view
+- [ ] Sales Solution view
+- [ ] Marketing Solution view
+
+## الأسبوع الثالث: الـ Integrations
+- [ ] Integrations page
+- [ ] ربط Property Finder / Bayut / Dubizzle
+- [ ] Meta Ads + Google Ads tracking
+
+## الأسبوع الرابع: Polish
+- [ ] توحيد الـ Design
+- [ ] Performance optimization
+- [ ] User testing
+
+---
+
+# 💬 برومبت لـ Claude Code
+
+```
+# مهمة: إعادة هيكلة AlSaeb CRM بتقسيمة Pixxi
+
+## قبل ما تبدأ
+1. اقرأ templates/admin.html كامل
+2. اقرأ templates/agent.html كامل
+3. قولي إيه الـ sections الموجودة دلوقتي
+
+## المطلوب
+
+### Phase 1: Sidebar Restructure
+أعد ترتيب الـ sidebar تكون كده بالترتيب:
+
+1. 🏠 Home (Dashboard)
+2. 👥 Leads
+3. 🏢 Listings
+4. 👤 Owners
+5. 🏗️ Off-Plan Projects
+6. 💰 Transactions
+7. 🗺️ Map View
+8. 📅 Calendar
+9. 📈 KPI Insights
+10. ✅ Workflow & Approvals
+11. 🔄 Lead Rotation
+12. ⚙️ Custom Fields
+13. 🎮 Game Mode (separate tab للجيمفيكشن)
+
+### Phase 2: فصل Gamification
+- اعمل tab منفصل اسمه "Game Mode"
+- نقل لـ هناك: XP, Coins, Badges, Quests, Leaderboard
+- في الـ CRM الأساسي اعرض الـ XP/Level بشكل خفيف فقط (corner badge)
+
+### Phase 3: Owners Section
+- اعمل قسم منفصل للملاك (مش جوا Listings)
+- نفس تصميم الـ Leads بس للملاك
+
+### Phase 4: Polish
+- توحيد الـ design (cards, spacing, colors)
+- تنظيف الـ visual clutter
+- جعل النظام يحس "سلس" زي Pixxi
+
+## ملاحظات
+- لا تشيل أي feature موجودة، بس أعد ترتيبها
+- حافظ على كل الـ APIs الحالية
+- بعد كل phase اعمل git commit
+- اختبر بعد كل phase
+```
+
+---
+
+*آخر تحديث: مايو ٢٠٢٦*
+*المرجع: pixxicrm.com (UAE Real Estate CRM Standard)*
+
+---
+
+# Changelog V3
+
+> *Source: `CHANGELOG_V3.md`*
+
+> توثيق كامل لكل الشغل الجديد اللي اتعمل في الجلسة دي.
+> التاريخ: 2026-05-29
+
+---
+
+## 📋 ملخص سريع
+
+| # | الميزة | الحالة | ملفات |
+|---|--------|--------|-------|
+| 1 | استيراد ليدز Excel فعلي (`/api/admin/import`) | ✅ مكتمل + اختبارات | `app.py`, `import_leads.py` |
+| 2 | استبدال متغيرات القوالب `{{project}}` / `{{phone}}` / `{{agent}}` | ✅ مكتمل + اختبارات | `app.py` |
+| 3 | OpenAPI 3.0 + Swagger UI | ✅ مكتمل + اختبارات | `app.py` |
+| 4 | نسخ احتياطي Storage متعدد الـ buckets | ✅ مكتمل + اختبارات | `scripts/backup_storage.py` |
+| 5 | شجرة Skills | ✅ Backend + RPC + Endpoints + UI + اختبارات | `schema_complete.sql`, `app.py`, `agent.html` |
+| 6 | المواسم (Seasons) | ✅ Backend + RPC + Endpoints + اختبارات | `schema_complete.sql`, `app.py` |
+| 7 | تبادل العناصر (Trading) | ✅ Backend + RPC + Endpoints + اختبارات | `schema_complete.sql`, `app.py` |
+| 8 | توسيع i18n + مترجم الحالات | ✅ مكتمل | `static/i18n.js` |
+
+**التحقق:** 169 اختبار ناجح (132 أصلية + 37 جديدة) · `ruff` نضيف · SQL متحقَّق هيكلياً · JS متحقَّق بـ `node --check`.
+
+---
+
+## 1) استيراد ليدز Excel فعلي
+
+كان الـ endpoint مجرد stub بيرجّع `"Import started"` من غير ما يعمل حاجة. دلوقتي:
+
+- بيحفظ الملف المرفوع مؤقتاً (آمن via `tempfile`)
+- بيستخدم نفس منطق `import_leads.py`: `read_excel` → تنظيف الأرقام → كشف كود الدولة → إزالة المكرر
+- بيدخل الليدز على Supabase بعميل الـ service key بتاع السيرفر (batch من 50)
+- بيرجّع إحصائيات مفصّلة
+
+**Endpoint:**
+```
+POST /api/admin/import        (Admin فقط)
+Content-Type: multipart/form-data
+  file: <ملف .xlsx أو .xlsm>
+  ad_campaign_id, utm_source, utm_medium, utm_campaign  (اختياري — لربط الليدز بحملة)
+
+Response:
+{
+  "filename": "...", "parsed": 120, "inserted": 118, "projects": 4,
+  "skipped_no_phone": 3, "duplicates_in_file": 9, "batch_errors": []
+}
+```
+
+**جديد في `import_leads.py`:** دالة `insert_with_client(client, leads, projects, ad_tags=None, quiet=False)` لإعادة الاستخدام من السيرفر (بدل ما تعمل عميل Supabase جديد).
+
+---
+
+## 2) متغيرات القوالب
+
+دالة جديدة `_render_template_vars(text, lead)` بتستبدل:
+
+| المتغير | المصدر |
+|---------|--------|
+| `{{name}}` | اسم الليد (افتراضي: «عميلنا الكريم») |
+| `{{phone}}` | `phone` أو `phone_clean` |
+| `{{project}}` | اسم المشروع من جدول `projects` عبر `lead.project_id` (افتراضي: «مشروعنا») |
+| `{{agent}}` | اسم الموظف الحالي (افتراضي: «فريق المبيعات») |
+
+> لاحظ: اسم المشروع بيتجاب من قاعدة البيانات **بس لو** `{{project}}` موجود في القالب — عشان نتجنب query زيادة.
+
+---
+
+## 3) OpenAPI / Swagger UI
+
+توثيق API يتولّد تلقائياً من خريطة الـ routes + الـ docstrings — من غير أي dependency جديدة.
+
+```
+GET /api/openapi.json     # مواصفة OpenAPI 3.0 لكل الـ endpoints
+GET /api/docs             # واجهة Swagger UI تفاعلية (CDN)
+```
+
+- بيغطّي كل الـ routes اللي بتبدأ بـ `/api/`
+- بيستنتج الـ tags من مسار الـ endpoint، والـ summary من أول سطر docstring
+- security scheme: `bearerAuth` (Supabase JWT)
+- servers: `/api/v1` (مُوصى به) و `/api` (deprecated)
+
+**مهم لتطبيق الموبايل** — تقدر تعمل client codegen من `/api/openapi.json`.
+
+---
+
+## 4) نسخ احتياطي Storage
+
+`scripts/backup_storage.py` بقى يدعم أكتر من bucket:
+
+```bash
+python scripts/backup_storage.py --bucket alsaeb-docs       # bucket واحد
+python scripts/backup_storage.py --bucket all               # كل الـ buckets (auto-discover)
+python scripts/backup_storage.py --bucket docs,images       # قائمة صريحة
+python scripts/backup_storage.py --bucket all --keep 14     # + حذف النسخ الأقدم من 14 يوم
+```
+
+- مع أكتر من bucket → أرشيف واحد، كل ملف متسمّى بـ `bucket/path`
+- جدولة cron (مثال موجود في رأس الملف): كل يوم 3 صباحاً
+
+---
+
+## 5) 🌳 شجرة Skills
+
+### الجداول
+- `skill_nodes` — كتالوج المهارات: `key`, `name`, `branch` (closer/hunter/social/core), `tier`, `coin_cost`, `xp_required`, `requires_key` (مهارة سابقة مطلوبة), `effect` (JSONB)
+- `employee_skills` — مين فتح إيه (unique على employee + skill)
+
+### نموذج التكلفة
+- بتصرف `syb_coins` (تتخصم)
+- مشروطة بحد أدنى `xp_required` (عتبة فقط — الـ XP **مايتخصمش** عشان مايبوظش الـ leveling)
+- prerequisite اختياري
+
+### RPC
+`unlock_skill(p_employee_id, p_skill_key)` — ذرّي، بيتحقق من: التوفّر، عدم الفتح المسبق، المهارة السابقة، الـ XP، العملات → يخصم ويسجّل في `activity_feed`.
+
+### Endpoints
+```
+GET  /api/skills              # كل المهارات + اللي فتحتها + flags (can_unlock / prereq_ok)
+POST /api/skills/unlock       { skill_key }
+```
+
+### الواجهة
+تبويب جديد «المهارات 🌳» في `agent.html` — بيعرض المهارات مجمّعة بالفروع، مع حالة كل واحدة (مفتوحة / جاهزة للفتح / مقفولة) وزر فتح.
+
+### بذور جاهزة
+7 مهارات مبدئية في 3 فروع (closer / hunter / social) بتتزرع تلقائياً مع الـ schema.
+
+---
+
+## 6) 📅 المواسم (Seasons)
+
+### الجداول
+- `seasons` — `name`, `slug`, `theme`, `starts_at`, `ends_at`, `is_active`, `reward` (JSONB)
+- `season_participants` — نقاط كل موظف في الموسم (`season_xp`, `season_coins`)
+
+### RPC
+- `get_active_season()` — يرجّع الموسم النشِط (لو `now()` بين البداية والنهاية)
+- `add_season_xp(p_employee_id, p_xp, p_coins)` — upsert ذرّي لنقاط الموسم
+
+### Endpoints
+```
+GET  /api/seasons/active      # الموسم النشِط + توب 10 + نقاطي
+GET  /api/seasons             # كل المواسم
+POST /api/admin/seasons       (Admin)  { name, slug, ends_at, theme?, starts_at?, reward? }
+```
+
+---
+
+## 7) 🔁 تبادل العناصر (Trading)
+
+موظف يعرض عنصر مملوك (من `employee_purchases`) على موظف تاني مقابل عملات.
+
+### الجدول
+- `trade_offers` — `from_employee`, `to_employee`, `purchase_id`, `request_coins`, `status` (pending/accepted/declined/cancelled)
+
+### RPCs (كلها ذرّية مع `FOR UPDATE` لمنع الـ race)
+- `create_trade(...)` — يتحقق من ملكية العنصر، عدم انتهائه، وعدم عرضه مرتين
+- `accept_trade(...)` — يعيد التحقق، يحوّل العملات (مشتري→بائع) والعنصر (بائع→مشتري) في عملية واحدة
+- `respond_trade(..., p_action)` — رفض (المستقبِل) أو إلغاء (المُرسِل)
+
+### Endpoints
+```
+GET  /api/trades                    # الواردة + الصادرة
+POST /api/trades/create             { to_employee, purchase_id, request_coins }
+POST /api/trades/<id>/accept
+POST /api/trades/<id>/respond       { action: "decline" | "cancel" }
+```
+
+---
+
+## 8) 🌐 i18n
+
+- توسيع القاموس (عربي/إنجليزي) بكل مفاتيح الميزات الجديدة: `skills`, `skill_tree`, `seasons`, `trades`, الفروع، إلخ.
+- helper جديد `tStatus(status, lang)` — بيترجم قيم الحالة الجايّة من قاعدة البيانات (مثال: `closed_won` → «فاز 🏆») مع fallback آمن.
+- متاح globally: `window.tStatus`.
+
+---
+
+## 🚀 خطوات التفعيل (Deployment)
+
+1. **شغّل الـ schema** على Supabase (idempotent — آمن تعيد تشغيله):
+   ```
+   schema_complete.sql
+   ```
+   ده هيضيف جداول ودوال Gamification V3 ويزرع المهارات المبدئية.
+
+2. **(اختياري) أنشئ موسم أول** من لوحة الأدمن أو:
+   ```
+   POST /api/admin/seasons { "name": "موسم رمضان", "slug": "ramadan-2026", "ends_at": "2026-07-01" }
+   ```
+
+3. **جدول النسخ الاحتياطي** (cron):
+   ```
+   0 3 * * * python scripts/backup_storage.py --bucket all --keep 14
+   ```
+
+4. **شوف توثيق الـ API**: افتح `/api/docs`.
+
+---
+
+## ✅ الاختبارات
+
+ملفات اختبار جديدة:
+- `tests/test_admin_import.py` — استيراد الليدز (5)
+- `tests/test_template_vars.py` — متغيرات القوالب (5)
+- `tests/test_openapi.py` — OpenAPI/Swagger (4)
+- `tests/test_backup_storage.py` — النسخ الاحتياطي (6)
+- `tests/test_gamification_v3.py` — skills/seasons/trading (18)
+
+```bash
+pytest          # 169 passed
+ruff check .    # All checks passed
+```
+
+---
+
+# WhatsApp QR Plan
+
+> *Source: `WHATSAPP_QR_PLAN.md`*
+
+> الطريقة: **QR غير رسمي عبر Baileys** (زي واتساب ويب)
+> الهدف: ربط أكتر من حساب واتساب، فصلهم في الـ CRM، عرض كل المحادثات، وتحليل كل الشاتات والأرقام أول ما الحساب يتربط.
+
+---
+
+## ⚠️ تحذير لازم تعرفه قبل ما نبدأ
+
+ربط الواتساب بـ QR طريقة **غير رسمية** وبتخالف شروط WhatsApp. المخاطر:
+
+- **خطر حظر الرقم** — خصوصاً مع رسائل آلية كتير أو إرسال جماعي. استخدم رقم مخصّص (مش رقمك الشخصي).
+- مكتبة Baileys بتعتمد على بروتوكول واتساب ويب — ممكن يتغير أي وقت ويكسر الربط.
+- لازم **سيرفر Node منفصل دايماً شغّال** (الـ gateway) — لو وقف، الربط بيقع.
+
+**مخفّفات الخطر** هنطبّقها: warm-up تدريجي، حدود إرسال (rate limits)، تأخير بشري بين الرسائل، وتعطيل الإرسال الجماعي.
+
+---
+
+## 🏗️ المعمارية العامة
+
+```
+   هاتف واتساب  ◄──QR / WhatsApp Web──►  Node Gateway (Baileys)
+   (حساب 1، 2)                            - socket لكل حساب
+                                          - أحداث QR / connection
+                                          - استقبال/إرسال الرسائل
+                                          - سحب تاريخ المحادثات
+                                                  │  HTTP داخلي موقّع (secret)
+                                                  ▼
+                                          Flask CRM (app.py)
+                                          - /api/wa/* endpoints
+                                          - توجيه للبوتات (bot_agents)
+                                                  │
+                                                  ▼
+                                          Supabase (Postgres)
+                                          - wa_accounts / wa_chats / wa_messages
+```
+
+**ليه gateway منفصل؟** لأن Baileys مكتبة Node (مش Python)، وبتحتاج تحافظ على اتصال socket حيّ لكل حساب طول الوقت — ده مينفعش جوه Flask request/response.
+
+---
+
+## 🗄️ قاعدة البيانات (جداول جديدة)
+
+### `wa_accounts` — حسابات الواتساب المربوطة
+| العمود | النوع | الوصف |
+|--------|------|-------|
+| id | UUID PK | |
+| label | TEXT | اسم الحساب في الـ CRM (مثلاً «مبيعات دبي») |
+| phone | TEXT | رقم الحساب (يتعبّى بعد الربط) |
+| status | TEXT | `qr` / `connecting` / `connected` / `disconnected` |
+| team_id | UUID FK | الفريق اللي الحساب بتاعه (الفصل في الـ CRM) |
+| session | JSONB | بيانات الجلسة (مشفّرة) — عشان الربط يفضل بعد restart |
+| last_seen | TIMESTAMPTZ | |
+| created_by | UUID FK | الأدمن اللي ربطه |
+
+### `wa_chats` — المحادثات
+| العمود | النوع | الوصف |
+|--------|------|-------|
+| id | UUID PK | |
+| account_id | UUID FK → wa_accounts | الحساب التابع له |
+| chat_jid | TEXT | معرّف المحادثة في واتساب |
+| name | TEXT | اسم جهة الاتصال |
+| phone | TEXT | الرقم |
+| is_group | BOOL | |
+| lead_id | UUID FK → leads | ربط بليد في الـ CRM (اختياري) |
+| ai_summary | TEXT | ملخص الذكاء للمحادثة |
+| ai_score | INT | تقييم الـ lead (0-100) |
+| last_message_at | TIMESTAMPTZ | |
+| UNIQUE(account_id, chat_jid) | | |
+
+### `wa_messages` — الرسائل
+| العمود | النوع | الوصف |
+|--------|------|-------|
+| id | UUID PK | |
+| account_id | UUID FK | |
+| chat_id | UUID FK → wa_chats | |
+| direction | TEXT | `inbound` / `outbound` |
+| body | TEXT | نص الرسالة |
+| type | TEXT | text / image / document / audio |
+| media_url | TEXT | |
+| wa_msg_id | TEXT | معرّف الرسالة في واتساب |
+| ts | TIMESTAMPTZ | |
+
+> جدول منفصل عن `whatsapp_messages` الحالي (بتاع الـ API الرسمي) عشان منخلطش الطريقتين.
+
+---
+
+## 🔌 الـ Node Gateway (مجلد `gateway/`)
+
+- `package.json`: `@whiskeysockets/baileys`, `express`, `pino`, `qrcode`, `axios`
+- `server.js`: Express + إدارة map من `account_id → socket`
+- **حفظ الجلسة**: `useMultiFileAuthState` لكل حساب (مجلد) أو في Supabase (للـ multi-instance).
+- **المصادقة** بين الـ gateway والـ Flask: هيدر `X-Gateway-Secret`.
+
+### Endpoints على الـ gateway (بينده عليها الـ Flask)
+| Method | Path | الوظيفة |
+|--------|------|---------|
+| POST | `/accounts/:id/start` | يبدأ جلسة جديدة → يطلّع QR |
+| GET | `/accounts/:id/qr` | يرجّع الـ QR الحالي (data URL) + الحالة |
+| POST | `/accounts/:id/send` | يبعت رسالة `{to, text \| media}` |
+| POST | `/accounts/:id/logout` | يفصل الحساب |
+| GET | `/accounts/:id/status` | حالة الاتصال |
+
+### أحداث الـ gateway (بيبعتها للـ Flask)
+- `connection.update` (qr / open / close) → `POST /api/wa/gateway/status`
+- `messages.upsert` (رسالة واردة) → `POST /api/wa/gateway/inbound`
+- أول `open` للحساب → يسحب قائمة الشاتات + آخر الرسائل → `POST /api/wa/gateway/history` (للتحليل)
+
+---
+
+## 🐍 Flask Endpoints (في `app.py`)
+
+### للأدمن (واجهة الـ CRM)
+| Method | Path | الوظيفة |
+|--------|------|---------|
+| POST | `/api/wa/accounts` | إنشاء حساب جديد (label, team) ويبدأ الربط |
+| GET | `/api/wa/accounts` | كل الحسابات + حالتها (مفصولة بالفريق) |
+| GET | `/api/wa/accounts/<id>/qr` | يجيب الـ QR للمسح |
+| POST | `/api/wa/accounts/<id>/logout` | فصل |
+| DELETE | `/api/wa/accounts/<id>` | حذف |
+| GET | `/api/wa/accounts/<id>/chats` | محادثات حساب معيّن |
+| GET | `/api/wa/chats/<id>/messages` | رسائل محادثة |
+| GET | `/api/wa/conversations` | **كل المحادثات عبر كل الحسابات** |
+| POST | `/api/wa/send` | إرسال يدوي من موظف |
+
+### داخلية (الـ gateway بينده عليها — محميّة بـ secret)
+| Method | Path | الوظيفة |
+|--------|------|---------|
+| POST | `/api/wa/gateway/status` | تحديث حالة الحساب + حفظ الـ QR |
+| POST | `/api/wa/gateway/inbound` | رسالة واردة → تخزين + توجيه للبوت + رد |
+| POST | `/api/wa/gateway/history` | سحب الشاتات والأرقام → تخزين + جدولة تحليل |
+
+---
+
+## 🔍 «تحليل كل الشاتات والأرقام أول ما الحساب يتربط»
+
+1. أول ما الحساب يتربط، الـ gateway يسحب قائمة الشاتات + آخر ~20 رسالة لكل شات.
+2. يبعتهم لـ `/api/wa/gateway/history`.
+3. الـ Flask:
+   - يخزّن كل شات في `wa_chats` وكل رقم كـ **lead** (مع dedupe بالرقم).
+   - لكل شات: يشغّل `ai_client.analyze_chat()` (دالة جديدة) → يطلّع `ai_summary` + `ai_score` + الحالة المقترحة.
+   - التحليل **في خلفية (background thread / batches)** عشان ميعطّلش.
+4. النتيجة بتظهر في الـ CRM: كل رقم بقى lead، وكل محادثة عندها ملخص وتقييم ذكي.
+
+---
+
+## 🤖 ربط البوتات
+
+- الرسائل الواردة من الـ gateway بتعدي على نفس `handle_incoming_message` (مع `account_id` في السياق).
+- الرد بيتبعت **عبر الـ gateway** (مش الـ API الرسمي) — هنعمل **provider switch**: كل حساب ليه نوع (`baileys` / `cloud_api`) والإرسال بيروح للمكان الصح.
+- كل حساب ممكن يكون ليه بوت مختلف أو نفس البوتات.
+
+---
+
+## 🖥️ واجهة الأدمن (قسم جديد «واتساب»)
+
+- **شبكة الحسابات**: كل حساب كارت فيه الاسم، الرقم، حالة (badge)، وزر ربط. لما يكون `connecting` يظهر **الـ QR للمسح**.
+- **اضغط على حساب** → قائمة محادثاته (مع ملخص وتقييم الذكاء لكل واحدة).
+- **تبويب «كل المحادثات»** → قائمة موحّدة عبر كل الحسابات.
+- **الفصل في الـ CRM**: كل حساب مربوط بفريق؛ الموظف يشوف محادثات حساب فريقه بس.
+
+---
+
+## 🚀 النشر (Deployment)
+
+- `docker-compose.yml`: نضيف خدمة `wa-gateway` (Node) جنب الـ Flask.
+- الـ gateway محتاج **volume دائم** لجلسات الحسابات (أو Supabase Storage).
+- متغيرات جديدة:
+  - على Flask: `WA_GATEWAY_URL`, `WA_GATEWAY_SECRET`
+  - على الـ gateway: `FLASK_URL`, `WA_GATEWAY_SECRET`
+
+---
+
+## 📅 مراحل البناء (بالترتيب)
+
+| المرحلة | المحتوى | يتجرّب هنا؟ |
+|---------|---------|------------|
+| **1. الباك-إند** | جداول `wa_accounts/wa_chats/wa_messages` + endpoints الـ Flask + اختبارات (mocked) | ✅ pytest |
+| **2. الـ Gateway** | خدمة Node بـ Baileys: QR، تعدد حسابات، إرسال/استقبال، سحب التاريخ | ❌ محتاج أرقام حقيقية |
+| **3. واجهة الأدمن** | قسم واتساب: حسابات + QR + محادثات كل حساب + كل المحادثات | جزئياً (HTML) |
+| **4. التحليل** | `analyze_chat()` + وظيفة خلفية تحلّل كل الشاتات عند الربط | ✅ pytest (mocked) |
+| **5. ربط البوتات** | provider switch + سياق الحساب في البوت | ✅ pytest |
+| **6. النشر** | خدمة gateway في docker-compose + توثيق + checklist تجربة حيّة | — |
+
+---
+
+## ✅ اللي أقدر أعمله هنا vs اللي محتاج تجربة حيّة
+
+**أقدر أبنيه وأختبره (mocked):** كل الباك-إند (جداول، endpoints، تحليل، اختبارات)، كود الـ gateway كامل، واجهة الأدمن، إعداد docker.
+
+**محتاج تجربة حيّة على جهازك (مش هنا):** مسح الـ QR فعلياً بأرقام واتساب حقيقية، والتأكد إن الربط والرسائل شغّالة end-to-end.
+
+---
+
+## 🟢 الخطوة الجاية
+
+لو الخطة دي تمام، أبدأ بـ **المرحلة 1 (الباك-إند + الاختبارات)** لأنها الأساس وأقدر أختبرها بالكامل — وبعدها الـ gateway فالواجهة.
+
+> **تنبيه أخير:** خلّي توقعاتك إن الميزة دي مش هتبقى «جاهزة للتسليم مجرّبة» في الأسبوع ده زي باقي المشروع، لأنها محتاجة تجربة حيّة بأرقام واتساب + سيرفر Node شغّال. الباقي من المشروع جاهز للتسليم.
+
+---
+
+# What's New
+
+> *Source: `WHATS_NEW.md`*
+
+> ملخص كامل بكل اللي **اتضاف** و**اتصلّح** و**اتعدّل** في الدفعة دي.
+> الإجمالي: **28 commit** · **24 ملف جديد** · **17 ملف معدّل** · **226 اختبار ناجح** · `ruff` نضيف.
+> آخر تحديث: 2026-06-02
+
+---
+
+## ✨ اتضاف (ميزات جديدة)
+
+### Gamification V3
+- **شجرة المهارات (Skills Tree)** — جداول + RPC `unlock_skill` (يصرف عملات بأمان مع prerequisites) + endpoints + واجهة في تطبيق المندوب والماب واللعبة 3D.
+- **المواسم (Seasons)** — أحداث محدودة بوقت بـ leaderboard خاص؛ XP الفريق بيترحّل للموسم النشِط تلقائياً.
+- **تبادل العناصر (Trading)** — الموظفين يقايضوا عناصر المتجر بعملات (RPCs ذرّية آمنة ضد الـ race).
+
+### البوتات والذكاء
+- **كشف اللغة** — البوت يرد بنفس لغة العميل (عربي/إنجليزي).
+- **قراءة صور الـ CV** — سارة (HR) تقرأ صورة/PDF عبر OpenAI Vision وتستخرج البيانات.
+- **تفريغ الرسائل الصوتية** — أي بوت بيحوّل الـ voice note لنص.
+- **إرسال بروشور** — يوسف (مبيعات) يبعت PDF عند التحويل.
+
+### واتساب-QR متعدد الحسابات (ميزة كاملة جديدة)
+- جداول `wa_accounts` / `wa_chats` / `wa_messages`.
+- `wa_gateway.py` — عميل للسيرفر، و**سيرفر Node (Baileys)** كامل في مجلد `gateway/`.
+- endpoints: ربط حسابات، QR، محادثات كل حساب، كل المحادثات، استقبال/إرسال.
+- واجهة أدمن: شبكة حسابات + مسح QR + المحادثات.
+- **تحليل كل الشاتات والأرقام تلقائياً** أول ما الحساب يتربط.
+
+### ميزات CRM
+- **OpenAPI / Swagger** على `/api/docs` (180 endpoint موثّق تلقائياً).
+- **استيراد ليدز Excel** فعلي عبر `/api/admin/import`.
+- **نسخ احتياطي** متعدد الـ buckets (`scripts/backup_storage.py --bucket all`).
+- **SMS** (Twilio) للأرقام اللي مش على واتساب.
+- **تكامل الإيميل** (SMTP) + سجل المراسلات.
+- **Google Calendar** — إنشاء اجتماعات.
+- **نظام فواتير** — إنشاء/عرض/حالة + فاتورة HTML للطباعة.
+
+### الماب واللعبة (تجربة لعبة)
+- الماب بقت **«لعبة في الأول»**: هيرو «العب رحلتك»، شجرة المهارات فوق الأبراج، بانل الموسم.
+- اللعبة 3D: قائمة فيها 🌳 مهارات · 📅 مواسم · 🔁 مقايضات، و**مكاتب ديناميكية** حسب حجم الفريق.
+
+### توثيق
+- `HANDOVER.md` (دليل النشر) · `CHANGELOG_V3.md` · `WHATSAPP_QR_PLAN.md` · `WHATS_NEW.md` (الملف ده) · **دليل الاختبار (Word)** · `README` محدّث.
+
+---
+
+## 🛠️ اتصلّح (إصلاحات ومتانة)
+
+- **`/api/admin/import`** كان stub فاضي → بقى بيشتغل فعلياً (قراءة Excel + تنظيف + dedupe + إدخال).
+- **متغيرات القوالب** `{{project}}` / `{{phone}}` / `{{agent}}` كانت مش بتتعوّض → بقت تتعوّض صح.
+- **تقوية البوتات** ضد رد الذكاء الغلط: JSON مش object، رد `null`، حقول بنوع غلط — كله بقى آمن مايكسرش.
+- **توصيل الـ XP**: `award_xp_and_coins` بقى يغذّي الموسم النشِط، ومضاعِفات المهارات بتتطبّق على XP المكالمات والصفقات.
+- إصلاح مزامنة جعلت بعض التعديلات متوصلش للـ commit (اتصلحت وكله اتأكد).
+
+---
+
+## 🔧 اتعدّل (تحسينات على الموجود)
+
+- **تعريب كامل** لكل الواجهات (المندوب / الأدمن / اللعبة 3D / الماب / العالم) — كل الكلمات الإنجليزية الظاهرة بقت عربي (Dashboard→لوحة التحكم، Webhook→ويب هوك، Pipeline→المسار، LEVEL UP→ترقّيت، Closed Won→فاز... إلخ). **سيبنا** أسماء المنصّات (Facebook/WhatsApp) ورموز العملة (AED) والاختصارات الدولية.
+- عناوين التابات (`<title>`) اتعرّبت (الإدارة / برج النجاح / العالم / المندوب).
+- **ستايل وأنيميشن بروح Pixxi** على كل الواجهات (دخول سلس، رفع الكروت، أزرار، focus ذهبي).
+- `ai_client.py`: أضيف OpenAI كأولوية + دوال الرؤية والصوت وتحليل المحادثة.
+- `whatsapp_client.py`: أضيف `download_media` و`send_document`.
+- توسيع قاموس i18n + مترجم حالات `tStatus()`.
+- `docker-compose.yml`: خدمة `wa-gateway` + volume للجلسات. و`env.example` اتحدّث بكل المفاتيح الجديدة.
+
+---
+
+## 🆕 الملفات الجديدة (24)
+
+**كود:** `wa_gateway.py` · `sms_client.py` · `email_client.py` · `calendar_client.py` · `gateway/server.js` · `gateway/package.json` · `gateway/Dockerfile` · `gateway/.env.example` · `gateway/README.md`
+
+**اختبارات (11):** `test_admin_import` · `test_template_vars` · `test_openapi` · `test_backup_storage` · `test_gamification_v3` · `test_skill_multiplier` · `test_bot_agents` · `test_bot_hardening` · `test_wa_gateway` · `test_sms` · `test_crm_extras`
+
+**توثيق:** `HANDOVER.md` · `CHANGELOG_V3.md` · `WHATSAPP_QR_PLAN.md` · `WHATS_NEW.md` · `دليل_اختبار_المشروع.docx`
+
+---
+
+## ✅ الملفات المعدّلة (17)
+
+`app.py` · `ai_client.py` · `bot_agents.py` · `whatsapp_client.py` · `schema_complete.sql` · `import_leads.py` · `scripts/backup_storage.py` · `static/i18n.js` · `templates/admin.html` · `templates/agent.html` · `templates/game3d.html` · `templates/map.html` · `templates/world.html` · `tests/conftest.py` · `docker-compose.yml` · `env.example` · `README.md`
+
+---
+
+## 📜 كل الـ Commits (بالترتيب)
+
+1. `8d867e7` — import endpoint + OpenAPI docs + multi-bucket backup + Gamification V3 (skills/seasons/trading)
+2. `aae85d8` — wire season XP + skill multipliers + create-trade/create-season forms + handover doc
+3. `f5b2d5b` — fix: season-XP hook + skill multipliers + trade-create form land in tree
+4. `1ad5069` — i18n: translate lead status labels via tStatus()
+5. `fbe6558` — agent UI: Arabize hardcoded English + Pixxi animations
+6. `05a2e74` — admin UI: Arabize labels + Pixxi animations
+7. `88035e0` — game3d UI: Arabize + Pixxi animations
+8. `8921afa` — map/world UI: Arabize titles + polish
+9. `9d6601e` — bots: language detect + CV vision + brochure + 17 tests
+10. `dfab5c7` — WhatsApp-QR Phase 1: backend + 15 tests
+11. `e93199a` — WhatsApp-QR Phase 2: Node Baileys gateway
+12. `873da51` — WhatsApp-QR Phase 3: admin UI
+13. `42e349d` — docs: WhatsApp-QR in HANDOVER
+14. `711287f` — docs: refresh README
+15. `19701c4` — SMS notifications (Twilio) + 5 tests
+16. `e6d6c5e` — env: Twilio vars
+17. `25c778f` — docs: WhatsApp-QR architecture plan
+18. `f5bc876` — email + Google Calendar + invoicing + voice transcription
+19. `6167625` — admin UI: Arabize remaining English
+20. `b863504` — admin UI: Arabize remaining labels
+21. `e9e189e` — map: interactive Skills Tree + game-first hero
+22. `1d6de3c` — map: active Season panel
+23. `a37ab79` — game3d: Skills + Seasons menu buttons
+24. `eebab84` — docs: Arabic testing guide (Word)
+25. `bfa1169` — map: move Skills above the tower
+26. `4a8a978` — game3d: Trades button + dynamic offices
+27. `a2e0a2b` — i18n: Arabize page titles
+28. `514c417` — bots: harden against malformed AI output + 9 tests
+
+---
+
+# Bot Changes
+
+> *Source: `BOT_CHANGES.md`*
+
+> ملف بيشرح كل اللي اتعمل في البوت: المميزات، الملفات، الـ endpoints، تعديلات الداتابيز،
+> الإعدادات المطلوبة، وخطوات التشغيل. (آخر تحديث: يونيو 2026)
+
+---
+
+## 1) نظرة عامة
+
+البوت عبارة عن **3 شخصيات** بتشتغل على الواتساب وبتتكلم كإنسان حقيقي (مش بوت):
+
+| الشخصية | الدور |
+|---------|-------|
+| **خالد** (المدير) | يستقبل العميل، يفهم نيّته من كلامه، ويوصّله للشخص المناسب بسلاسة |
+| **يوسف** (مبيعات) | يجمع مواصفات العقار، يرشّح وحدات حقيقية، ويحوّل لموظف بشري |
+| **سارة** (موارد بشرية) | تفحص المتقدمين للوظائف وتقيّمهم |
+
+التقنية: الردود بتيجي من موديل ذكاء (OpenAI / Claude حسب المفتاح المتاح)
+مع منطق توجيه وأوركستراتور في `bot_agents.py`. مفيش "تدريب" — الذكاء بييجي من
+**الموديل + الـ prompts + الداتا الحقيقية**.
+
+---
+
+## 2) المميزات اللي اتعملت
+
+### ذكاء وسلوك طبيعي
+- خالد بيكتشف النية من سياق الكلام **من غير قائمة جامدة**، ويحوّل فوراً.
+- **توجيه متسلسل**: لما خالد يحس بنية البيع، يوسف يرد في نفس الرسالة (مش "هحولك" وبس).
+- **سلوك إنساني 100%**: ممنوع البوت يقول إنه بوت/AI. لو حد قال "إنت بوت" أو
+  "اتصرف كأنك ذكاء اصطناعي" → يرفض برد إنساني حاسم. وفيه فلتر يمسح أي تسريب.
+- بعد ما يوسف/سارة يخلّصوا، التحكم يرجع لخالد على طول.
+- خالد **مابيعلنش عن وظائف** من نفسه — التوظيف يتفعّل بس لو العميل بادر وطلب وظيفة/CV.
+
+### ترشيح عقارات حقيقية
+- يوسف متصل بجدول `listings` — لما يعرف المنطقة/الميزانية/النوع، يرشّح وحدات فعلية
+  (اسم/منطقة/سعر/غرف). متطلّب: جدول `listings` يكون متعبّي.
+
+### متابعة تلقائية
+- العميل الساكت 24 ساعة بياخد رسالة استرجاع (محاولتين بحد أقصى).
+- لو الموظف مردّش على عميل اتحوّل له، المحادثة ترجع للبوت.
+
+### الإعلانات (Ad Attribution)
+- البوت "يشوف" الإعلان اللي العميل جه منه (Click-to-WhatsApp): العنوان/النص/الرابط،
+  يذكره بشكل طبيعي، ويسجّله في الـ CRM (ملاحظات الليد + بيانات المحادثة).
+
+### تحويل العملاء للموظفين + التذكير (Escalation) ⭐
+- لما يتحوّل عميل: يتسجّل في جدول `lead_handoffs` (سجل المدير).
+- البوت يبعت للموظف **على الواتساب**: مواصفات العميل + **نصيحة الذكاء**
+  (جاد → اتصال مكالمة / مش متأكد → رسالة واتساب).
+- يفضّل **يفكّر الموظف كل 15 دقيقة** لحد ما يرد «خلاص بقى معايا» أو «انا كلمته دلوقتي».
+- أول ما الموظف يستلم → يوقف التذكير **ويبعتله العميل اللي بعده فوراً**.
+- **مواعيد الهدوء**: بالليل (10م–8ص) يسكت، وأول الصبح يبعت كل المعلّق دفعة واحدة.
+
+### رؤية المدير (Visibility)
+- كل تحويل وتذكير واستلام متسجّل في `lead_handoffs`.
+- إحصائيات لكل موظف: مين معاه، كام عميل (مستني/مستلم)، كام اتصال، كام رسالة، كام متابعة.
+
+### التواصل الجماعي (Bulk Outreach)
+- **محصّد أرقام**: يجمّع كل رقم اتواصل مع البيزنس قبل كده ويتأكد إنه موجود كـ lead.
+- **محرّك إرسال جماعي** بقالب معتمد، باتشات، بسقف يومي، resumable لحد ما يخلّص الكل.
+- ⚠️ واتساب الرسمي مايسمحش يسحب أرقام التطبيق، والرسائل خارج 24 ساعة لازم قالب معتمد.
+
+### رفع أرقام بالإكسل
+- قارئ مرن يكتشف عمود الأرقام تلقائياً (أي ترتيب)، ويعمل dedupe مع الموجود في الـ CRM.
+
+### واتساب QR
+- زرار **"وصول"** لإعادة الاتصال بحساب مفصول (يطلّع QR جديد)، وزرار "فصل" لما متصل.
+
+### البقاء على الخطة المجانية
+- **Keep-alive**: نبضة تمنع توقف مشروع Supabase المجاني بعد أسبوع خمول.
+- **تنظيف دوري**: حذف الرسائل واللوجز القديمة عشان الداتا تفضل تحت 500 ميجا.
+
+---
+
+## 3) الملفات
+
+### ملفات جديدة
+- `bot_agents.py` — أوركستراتور البوتات (محسّن بالكامل).
+- `outreach.py` — محصّد الأرقام + محرّك التواصل الجماعي.
+- `escalation.py` — محرّك تحويل العملاء للموظفين + التذكير + الإحصائيات.
+
+### ملفات اتعدّلت
+- `app.py` — الـ endpoints الجديدة + ربط الـ escalation في معالج الواتساب + keepalive/cleanup.
+- `import_leads.py` — `read_excel_numbers` (قارئ أرقام مرن).
+- `templates/admin.html` — زرار إعادة الاتصال للواتساب QR.
+- `schema_complete.sql` — جداول وأعمدة جديدة (تحت).
+- `.github/workflows/ci.yml` — جداول الكرون (keep-alive / cleanup / escalations).
+- `render.yaml` — `CRON_SECRET`.
+- `pyproject.toml` — تجاهل `UP017` في ruff.
+- `.gitignore` — تجاهل `.fuse_hidden*`.
+
+### اختبارات
+`tests/test_bot_enhancements.py` · `tests/test_outreach.py` · `tests/test_import_numbers.py`
+· `tests/test_keepalive_cleanup.py` · `tests/test_escalation.py`
+
+---
+
+## 4) الـ Endpoints الجديدة
+
+| الميثود | المسار | الوصف | الحماية |
+|---------|--------|-------|---------|
+| POST | `/api/bot/followups/run` | متابعة العملاء الساكتين | CRON_SECRET |
+| GET | `/api/bot/analytics` | إحصائيات أداء البوت | admin |
+| POST | `/api/bot/outreach/harvest` | حصاد الأرقام | admin |
+| POST | `/api/bot/outreach/run` | تواصل جماعي بالقالب | CRON_SECRET / admin |
+| POST | `/api/admin/import/numbers` | رفع أرقام بالإكسل | admin |
+| POST | `/api/wa/accounts/<id>/reconnect` | إعادة اتصال واتساب QR | admin |
+| GET | `/api/keepalive` | نبضة منع التوقف | عام |
+| POST | `/api/admin/cleanup` | تنظيف الرسائل/اللوجز القديمة | CRON_SECRET |
+| POST | `/api/escalations/run` | تذكير الموظفين بالعملاء | CRON_SECRET |
+| GET | `/api/handoffs` | سجل تحويل العملاء | admin/manager |
+| GET | `/api/handoffs/stats` | إحصائيات الموظفين | admin/manager |
+
+---
+
+## 5) تعديلات الداتابيز (`schema_complete.sql`)
+
+- `employees.whatsapp` — رقم واتساب الموظف (للإشعارات).
+- جدول `bot_outreach` — تتبّع حملات التواصل الجماعي (resumable).
+- جدول `lead_handoffs` — سجل تحويل العملاء للموظفين + حالة التذكير/الاستلام.
+
+> الملف آمن لإعادة التشغيل (IF NOT EXISTS / OR REPLACE).
+
+---
+
+## 6) الإعدادات (env)
+
+| المتغير | الغرض |
+|---------|-------|
+| `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | ذكاء البوت (واحد على الأقل) |
+| `WA_GATEWAY_URL` / `WA_GATEWAY_SECRET` | بوابة الواتساب QR |
+| `OUTREACH_TEMPLATE` | اسم قالب التواصل الجماعي المعتمد من Meta |
+| `CRON_SECRET` | حماية الـ endpoints المجدولة |
+| `BROCHURE_URL` | (اختياري) برشور PDF يتبعت عند التحويل |
+
+### جداول الكرون (في `ci.yml`)
+- Keep-alive: كل 3 أيام.
+- Cleanup: أول كل شهر.
+- Escalations: كل 15 دقيقة.
+- Followups: كل ساعة (متابعة العملاء الساكتين 24 ساعة).
+- Outreach: مرة باليوم (يكمّل حملات التواصل الجماعي باتش).
+
+يحتاج GitHub Secrets: `APP_URL` + `CRON_SECRET`.
+
+---
+
+## 7) خطوات التشغيل (Checklist)
+
+1. شغّل `schema_complete.sql` المحدّث على Supabase.
+2. املا **رقم واتساب كل موظف مبيعات** في `employees.whatsapp`.
+3. تأكد إن فيه AI key شغّال في `.env`.
+4. (للترشيح) عبّي جدول `listings` بعقارات حقيقية.
+5. (للتواصل الجماعي) اعمل قالب معتمد من Meta وحط اسمه في `OUTREACH_TEMPLATE`.
+6. حط `APP_URL` و`CRON_SECRET` في GitHub Secrets (ونفس `CRON_SECRET` في Render).
+   وكمان `OUTREACH_TEMPLATE` و`CRON_SECRET` في `.env`/متغيرات الاستضافة (موجودين في `env.example`).
+7. اتأكد إن `ci.yml` بيجدول الـ5 جوبات: keep-alive / cleanup / escalations / **followups (كل ساعة)** / **outreach (يومي)**.
+8. اعمل commit + push من جهازك، وRedeploy.
+
+---
+
+## 8) ملاحظات مهمة
+
+- **الردود الفعلية** بتعتمد على الموديل والمفتاح — لازم تجربة حقيقية بمحادثات.
+- **التحويل للموظف** محتاج موظف `sales_agent` واحد على الأقل برقم واتساب.
+- **سحب أرقام الواتساب**: مش ممكن من تطبيق الواتس مباشرة (قيود Meta) — بنجمع
+  الأرقام اللي راسلت البيزنس قبل كده، أو ترفعها بالإكسل.
+- لو الريبو private، كرون كل 30 دقيقة بيستهلك دقايق GitHub Actions — البديل المجاني
+  cron-job.org.
+
+---
+
+## 9) الاختبارات
+
+كل اختبارات البوت والـ escalation والـ outreach والاستيراد بتشتغل بـ FakeSupabase
+(مش بتلمس الداتابيز الحقيقية). شغّلها محلياً بـ:
+
+```bash
+pytest -q
+ruff check .
+```
+
+---
+
+# Gateway README
+
+> *Source: `gateway/README.md`*
+
+سيرفر Node منفصل بيمسك جلسة WhatsApp-Web لكل حساب مربوط، وبيبرّدج الرسائل للـ Flask CRM.
+
+> ⚠️ **غير رسمي** — بيستخدم بروتوكول واتساب ويب (Baileys). استخدم رقم مخصّص؛ في خطر حظر الرقم مع الأتمتة الكثيفة.
+
+---
+
+## التشغيل محلياً
+
+```bash
+cd gateway
+cp .env.example .env        # واملأ WA_GATEWAY_SECRET (لازم يطابق اللي في Flask .env)
+npm install
+npm start                   # يشتغل على :8088
+```
+
+## التشغيل بـ Docker
+
+```bash
+docker build -t alsaeb-wa-gateway ./gateway
+docker run -d --name wa-gateway \
+  -p 8088:8088 \
+  -e FLASK_URL=http://host.docker.internal:5000 \
+  -e WA_GATEWAY_SECRET=نفس-السر \
+  -v $(pwd)/wa-sessions:/app/sessions \
+  alsaeb-wa-gateway
+```
+
+> الـ volume على `/app/sessions` مهم — من غيره الربط بيضيع مع كل restart.
+
+---
+
+## كيف يشتغل
+
+1. الـ CRM ينده `POST /accounts/:id/start` → الـ gateway يبدأ جلسة ويطلّع QR.
+2. الأدمن يجيب الـ QR من `GET /accounts/:id/qr` ويمسحه من واتساب الموبايل (الأجهزة المرتبطة).
+3. أول ما يتربط: يبعت `status=connected` + الرقم للـ Flask، ويسحب كل الشاتات → `/api/wa/gateway/history` للتحليل.
+4. أي رسالة واردة → `/api/wa/gateway/inbound` (الـ Flask يوجّهها للبوت ويرد).
+5. الإرسال: `POST /accounts/:id/send {to, text | media}`.
+
+## الـ API
+
+| Method | Path | الوظيفة |
+|--------|------|---------|
+| GET | `/health` | فحص (عام، بدون secret) |
+| POST | `/accounts/:id/start` | بدء جلسة |
+| GET | `/accounts/:id/qr` | الـ QR + الحالة |
+| GET | `/accounts/:id/status` | الحالة |
+| POST | `/accounts/:id/send` | إرسال `{to, text \| media}` |
+| POST | `/accounts/:id/logout` | فصل |
+
+كل المسارات (ما عدا `/health`) محميّة بهيدر `X-Gateway-Secret`.
+
+---
+
+## متغيرات البيئة
+
+| المتغير | الوصف |
+|--------|-------|
+| `PORT` | منفذ السيرفر (افتراضي 8088) |
+| `FLASK_URL` | عنوان الـ CRM |
+| `WA_GATEWAY_SECRET` | سر مشترك مع Flask |
+| `WA_SESSIONS_DIR` | مجلد جلسات الحسابات |
+| `LOG_LEVEL` | مستوى الـ logs |
+
+## تنبيهات للإنتاج
+- خلي رقم مخصّص (مش شخصي)، وابدأ بإرسال خفيف (warm-up).
+- متعملش إرسال جماعي — أكبر سبب للحظر.
+- خلي الـ `sessions/` على volume دائم + backup.
+
+---
+
+# Mobile README
+
+> *Source: `mobile/README.md`*
+
+تطبيق أندرويد بيفتح السيستم كله (المندوب + الأدمن + اللعبة 3D + الخريطة) من السيرفر بتاعك.
+أول تشغيل بيطلب رابط السيرفر وبيتحفظ على الموبايل.
+
+## أول مرة بس — تجهيز جهازك
+1. Node.js LTS من https://nodejs.org
+2. Android Studio من https://developer.android.com/studio (ومعاه Android SDK)
+3. JDK 17 (بييجي مع Android Studio غالباً)
+
+## بناء التطبيق (APK)
+افتح PowerShell جوه فولدر `mobile`:
+
+```powershell
+npm install
+npx cap add android
+npx capacitor-assets generate --android   # أيقونة التطبيق (اختياري)
+npx cap sync android
+```
+
+### الطريقة السهلة — Android Studio
+```powershell
+npx cap open android
+```
+ومن Android Studio: **Build → Build APK(s)** — الـ APK هيطلع في
+`mobile/android/app/build/outputs/apk/debug/app-debug.apk`
+
+### أو من الترمينال مباشرة
+```powershell
+cd android
+.\gradlew assembleDebug
+```
+
+ابعت ملف `app-debug.apk` لأي حد — يسطّبه على الموبايل (فعّل "مصادر غير معروفة").
+
+## ملاحظات
+- لو السيرفر `http://` مش `https://` التطبيق هيشتغل برضه (`cleartext: true` متظبطة).
+- لعبة الـ 3D ممكن تبقى تقيلة على موبايلات ضعيفة — محرك اللعبة بيقلل الجودة تلقائياً حسب الجهاز.
+- للنشر على Google Play هتحتاج توقيع release — قولّي لما توصل للمرحلة دي وأظبطهالك.
+
+---
+
+# Desktop README
+
+> *Source: `desktop/README.md`*
+
+برنامج Desktop بيلف السيستم كله (الأدمن + المندوب + اللعبة 3D + الخريطة) ويتصل بالسيرفر بتاعك.
+
+## أول مرة بس — تجهيز جهازك
+1. نزّل Node.js LTS من https://nodejs.org (لو مش متسطب)
+
+## بناء البرنامج (exe)
+افتح PowerShell جوه فولدر `desktop`:
+
+```powershell
+npm install
+npm run dist
+```
+
+هتلاقي ملف التسطيب هنا: `desktop/dist/AlSaeb CRM Setup 1.0.0.exe`
+وزّعه على أي حد في الفريق — يسطّبه عادي زي أي برنامج.
+
+## تجربة سريعة بدون بناء
+```powershell
+npm install
+npm start
+```
+
+## أول تشغيل
+البرنامج هيطلب رابط السيرفر (مثلاً `https://crm.alsaeb.com`) — بيتحفظ مرة واحدة.
+من القايمة فوق تقدر تنقل بين: الأدمن / المندوب / اللعبة / الخريطة، أو تغيّر رابط السيرفر.
+
+## ملاحظات
+- الأيقونة: `icon.png` — استبدلها بلوجو الشركة لو حبيت (256×256 أو أكبر).
+- التحديثات: أي تعديل في السيستم على السيرفر بيوصل للبرنامج فوراً (مفيش حاجة محتاجة إعادة بناء إلا لو غيّرت ملفات فولدر desktop نفسه).
+
+---
+

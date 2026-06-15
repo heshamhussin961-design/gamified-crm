@@ -1,6 +1,6 @@
 """
-🤖 AI Client — يدعم Gemini (مجاني) أو Claude (Anthropic) أو OpenAI.
-Priority: GEMINI_API_KEY > ANTHROPIC_API_KEY > OPENAI_API_KEY.
+🤖 AI Client — OpenAI فقط (مفيش أي provider تاني).
+Priority: OPENAI_API_KEY > heuristic fallback (لو مفيش مفتاح).
 Returns structured lead advice: suggestion, lead_score, sentiment, recommended_action.
 """
 
@@ -11,21 +11,10 @@ import re
 
 logger = logging.getLogger(__name__)
 
-# Read DISABLE_GEMINI from env (defaults to True = disabled)
-_DISABLE_GEMINI = os.getenv('DISABLE_GEMINI', 'true').strip().lower() in ('true', '1', 'yes')
-
 
 def _get_key(name: str) -> str:
     """Lazy getter so keys resolve after load_dotenv()."""
     return os.getenv(name, '') or ''
-
-
-def _gemini_key() -> str:
-    return '' if _DISABLE_GEMINI else _get_key('GEMINI_API_KEY')
-
-
-def _anthropic_key() -> str:
-    return _get_key('ANTHROPIC_API_KEY')
 
 
 def _openai_key() -> str:
@@ -93,51 +82,6 @@ def _parse_response(text: str) -> dict:
         'recommended_action': 'follow_up',
         'recommended_template': None,
     }
-
-
-def _call_gemini(lead: dict, messages: list) -> dict:
-    import urllib.request
-    model_name = _ai_model()
-    model = model_name if (model_name and 'gemini' in model_name.lower()) else 'gemini-2.0-flash'
-    url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={_gemini_key()}'
-    payload = json.dumps({
-        'contents': [{'parts': [{'text': SYSTEM_PROMPT + '\n\n' + _build_user_prompt(lead, messages)}]}],
-        'generationConfig': {'maxOutputTokens': 400, 'temperature': 0.3},
-    }).encode()
-    req = urllib.request.Request(url, data=payload, headers={'Content-Type': 'application/json'})
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        data = json.loads(resp.read())
-    text = data['candidates'][0]['content']['parts'][0]['text']
-    parsed = _parse_response(text)
-    parsed['_model'] = model
-    parsed['_provider'] = 'gemini'
-    return parsed
-
-
-def _call_anthropic(lead: dict, messages: list) -> dict:
-    import anthropic  # lazy import
-    client = anthropic.Anthropic(api_key=_anthropic_key())
-    model_name = _ai_model()
-    model = model_name if (model_name and 'claude' in model_name.lower()) else 'claude-3-5-haiku-20241022'
-
-    resp = client.messages.create(
-        model=model,
-        max_tokens=400,
-        system=[{
-            'type': 'text',
-            'text': SYSTEM_PROMPT,
-            'cache_control': {'type': 'ephemeral'},  # prompt caching
-        }],
-        messages=[{
-            'role': 'user',
-            'content': _build_user_prompt(lead, messages),
-        }],
-    )
-    text = ''.join(block.text for block in resp.content if block.type == 'text')
-    parsed = _parse_response(text)
-    parsed['_model']  = model
-    parsed['_cached'] = getattr(resp.usage, 'cache_read_input_tokens', 0) or 0
-    return parsed
 
 
 def _call_openai(lead: dict, messages: list) -> dict:
@@ -280,16 +224,6 @@ def analyze_lead(lead: dict, messages: list) -> dict:
     """
     Entry point. Picks the best available provider or returns a heuristic fallback.
     """
-    if _gemini_key():
-        try:
-            return _call_gemini(lead, messages)
-        except Exception as e:
-            logger.error("Gemini lead analysis failed: %s", e, exc_info=True)
-    if _anthropic_key():
-        try:
-            return _call_anthropic(lead, messages)
-        except Exception as e:
-            logger.error("Anthropic lead analysis failed: %s", e, exc_info=True)
     if _openai_key():
         try:
             return _call_openai(lead, messages)
@@ -299,7 +233,7 @@ def analyze_lead(lead: dict, messages: list) -> dict:
 
 
 def read_cv_image(image_bytes: bytes, mime_type: str = 'image/jpeg') -> str:
-    """استخراج بيانات الـ CV من صورة أو PDF باستخدام Gemini Vision أو OpenAI.
+    """استخراج بيانات الـ CV من صورة أو PDF باستخدام OpenAI Vision.
 
     Returns plain Arabic text summary (empty string on failure / no key).
     Supported mime types: image/jpeg, image/png, application/pdf.
@@ -337,27 +271,6 @@ def read_cv_image(image_bytes: bytes, mime_type: str = 'image/jpeg') -> str:
         except Exception as e:
             logger.error("PDF text extraction or analysis failed: %s", e, exc_info=True)
 
-    if _gemini_key():
-        try:
-            import base64
-            import urllib.request
-            model = _ai_model() or 'gemini-2.0-flash'
-            url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={_gemini_key()}'
-            b64 = base64.b64encode(image_bytes).decode()
-            payload = json.dumps({
-                'contents': [{'parts': [
-                    {'text': prompt},
-                    {'inline_data': {'mime_type': mime_type, 'data': b64}},
-                ]}],
-                'generationConfig': {'maxOutputTokens': 600, 'temperature': 0.2},
-            }).encode()
-            req = urllib.request.Request(url, data=payload, headers={'Content-Type': 'application/json'})
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                data = json.loads(resp.read())
-            return data['candidates'][0]['content']['parts'][0]['text'].strip()
-        except Exception:
-            pass
-
     if _openai_key():
         try:
             if 'pdf' not in mime_type.lower():
@@ -394,30 +307,9 @@ def read_cv_image(image_bytes: bytes, mime_type: str = 'image/jpeg') -> str:
 
 
 def transcribe_audio(audio_bytes: bytes, mime_type: str = 'audio/ogg') -> str:
-    """تفريغ رسالة صوتية لنص عربي عبر Gemini أو OpenAI. Returns '' on failure/no key."""
+    """تفريغ رسالة صوتية لنص عربي عبر OpenAI Whisper. Returns '' on failure/no key."""
     if not audio_bytes:
         return ''
-    if _gemini_key():
-        try:
-            import base64
-            import urllib.request
-            model = _ai_model() or 'gemini-2.0-flash'
-            url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={_gemini_key()}'
-            b64 = base64.b64encode(audio_bytes).decode()
-            payload = json.dumps({
-                'contents': [{'parts': [
-                    {'text': 'فرّغ الرسالة الصوتية دي لنص عربي بالظبط، من غير أي إضافات.'},
-                    {'inline_data': {'mime_type': mime_type, 'data': b64}},
-                ]}],
-                'generationConfig': {'maxOutputTokens': 500, 'temperature': 0.1},
-            }).encode()
-            req = urllib.request.Request(url, data=payload, headers={'Content-Type': 'application/json'})
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                data = json.loads(resp.read())
-            return data['candidates'][0]['content']['parts'][0]['text'].strip()
-        except Exception:
-            pass
-
     if _openai_key():
         try:
             import io
@@ -480,36 +372,6 @@ def generate_text(prompt: str, max_tokens: int = 600) -> str:
     Used for weekly reports, summaries, etc.
     Returns plain text string.
     """
-    if _gemini_key():
-        try:
-            import urllib.request
-            model_name = _ai_model()
-            model = model_name if (model_name and 'gemini' in model_name.lower()) else 'gemini-2.0-flash'
-            url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={_gemini_key()}'
-            payload = json.dumps({
-                'contents': [{'parts': [{'text': prompt}]}],
-                'generationConfig': {'maxOutputTokens': max_tokens, 'temperature': 0.3},
-            }).encode()
-            req = urllib.request.Request(url, data=payload, headers={'Content-Type': 'application/json'})
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                data = json.loads(resp.read())
-            return data['candidates'][0]['content']['parts'][0]['text'].strip()
-        except Exception as e:
-            logger.error("Gemini text generation failed: %s", e, exc_info=True)
-    if _anthropic_key():
-        try:
-            import anthropic
-            client = anthropic.Anthropic(api_key=_anthropic_key())
-            model_name = _ai_model()
-            model = model_name if (model_name and 'claude' in model_name.lower()) else 'claude-3-5-haiku-20241022'
-            resp = client.messages.create(
-                model=model,
-                max_tokens=max_tokens,
-                messages=[{'role': 'user', 'content': prompt}],
-            )
-            return ''.join(b.text for b in resp.content if b.type == 'text').strip()
-        except Exception as e:
-            logger.error("Anthropic text generation failed: %s", e, exc_info=True)
     if _openai_key():
         try:
             import openai

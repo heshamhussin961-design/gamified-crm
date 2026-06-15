@@ -478,7 +478,7 @@ def _bot_context(supabase, bot_name: str, message: str, customer_data: dict) -> 
 # ═══════════════════════════════════════════════════════════════
 
 def _transcribe_media(media: dict) -> str:
-    """نزّل رسالة صوتية وفرّغها لنص عبر Gemini أو OpenAI. Returns '' on failure."""
+    """نزّل رسالة صوتية وفرّغها لنص عبر OpenAI. Returns '' on failure."""
     if not media:
         return ''
     try:
@@ -499,7 +499,7 @@ def _transcribe_media(media: dict) -> str:
 
 
 def _read_cv_from_media(media: dict) -> str:
-    """نزّل الوسائط من الواتساب واقرأ الـ CV عبر Gemini Vision أو OpenAI. Returns text or ''."""
+    """نزّل الوسائط من الواتساب واقرأ الـ CV عبر OpenAI Vision. Returns text or ''."""
     if not media:
         return ''
     try:

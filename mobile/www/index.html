@@ -56,8 +56,12 @@
   <div class="footer hidden" id="foot">السيرفر: <span id="cur"></span> — <a id="change">تغيير</a></div>
 
 <script>
+  // الرابط الافتراضي لسيرفر الشركة — التطبيق بيفتح عليه على طول
+  const DEFAULT_URL = 'https://al-saeb-crm.online';
   const $ = (id) => document.getElementById(id);
-  const saved = localStorage.getItem('serverUrl');
+  const saved = localStorage.getItem('serverUrl') || DEFAULT_URL;
+  // املأ الخانة بالرابط الافتراضي عشان المستخدم ما يكتبش حاجة
+  $('url').value = saved;
 
   function showMenu(url) {
     $('setup').classList.add('hidden');
@@ -66,7 +70,18 @@
     $('cur').textContent = url;
   }
 
-  if (saved) showMenu(saved);
+  // لو المستخدم سبق واتصل بنجاح، افتح القائمة على طول
+  if (localStorage.getItem('serverUrl')) {
+    showMenu(localStorage.getItem('serverUrl'));
+  } else {
+    // أول مرة: جرّب الرابط الافتراضي تلقائياً، ولو نجح كمّل بدون ما المستخدم يكتب
+    (async () => {
+      try {
+        const r = await fetch(DEFAULT_URL + '/api/config', { signal: AbortSignal.timeout(8000) });
+        if (r.ok) { localStorage.setItem('serverUrl', DEFAULT_URL); showMenu(DEFAULT_URL); }
+      } catch (e) { /* يفضل يطلب من المستخدم الرابط يدوي */ }
+    })();
+  }
 
   $('save').onclick = async () => {
     let url = $('url').value.trim().replace(/\/$/, '');

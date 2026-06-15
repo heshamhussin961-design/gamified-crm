@@ -18,7 +18,6 @@ def _sample_lead():
 def test_fallback_used_when_no_keys(monkeypatch):
     monkeypatch.setenv('ANTHROPIC_API_KEY', '')
     monkeypatch.setenv('OPENAI_API_KEY', '')
-    monkeypatch.setenv('GEMINI_API_KEY', '')
     result = ai_client.analyze_lead(_sample_lead(), [])
     assert result['_fallback'] is True
     assert result['recommended_action'] == 'whatsapp'  # new lead → whatsapp
@@ -28,7 +27,6 @@ def test_fallback_used_when_no_keys(monkeypatch):
 def test_fallback_picks_call_for_interested_leads(monkeypatch):
     monkeypatch.setenv('ANTHROPIC_API_KEY', '')
     monkeypatch.setenv('OPENAI_API_KEY', '')
-    monkeypatch.setenv('GEMINI_API_KEY', '')
     lead = {**_sample_lead(), 'status': 'interested'}
     result = ai_client.analyze_lead(lead, [])
     assert result['recommended_action'] == 'call'

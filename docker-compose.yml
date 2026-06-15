@@ -1,4 +1,52 @@
 services:
+  # ==================== Local PostgreSQL (all CRM data) ====================
+  postgres:
+    image: postgres:16-alpine
+    container_name: alsaeb-postgres
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_DB: alsaeb
+      POSTGRES_USER: alsaeb
+      POSTGRES_PASSWORD: "${LOCAL_PG_PASSWORD:-alsaeb_secret_2026}"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./schema_local.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./seed_demo.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U alsaeb"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # ==================== PostgREST (REST API for local PG) ====================
+  # Gives us the same fluent API as Supabase — zero code changes in Python client
+  postgrest:
+    image: postgrest/postgrest:v12.2.3
+    container_name: alsaeb-postgrest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      PGRST_DB_URI: "postgres://alsaeb:${LOCAL_PG_PASSWORD:-alsaeb_secret_2026}@postgres:5432/alsaeb"
+      PGRST_DB_SCHEMAS: "public"
+      PGRST_DB_ANON_ROLE: "alsaeb"
+      PGRST_SERVER_PORT: "3000"
+      # No JWT auth — PostgREST is internal only (behind Flask)
+      PGRST_JWT_SECRET: "${POSTGREST_JWT_SECRET:-super-secret-jwt-key-for-local-postgrest}"
+      PGRST_DB_MAX_ROWS: "10000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
+
+  # ==================== Flask App ====================
   app:
     build: .
     image: alsaeb-crm:latest
@@ -10,6 +58,17 @@ services:
       - .env
     environment:
       FLASK_ENV: production
+      LOCAL_POSTGREST_URL: "http://postgrest:3000"
+      LOCAL_PG_DSN: "postgres://alsaeb:${LOCAL_PG_PASSWORD:-alsaeb_secret_2026}@postgres:5432/alsaeb"
+      FILE_STORAGE_PATH: "/app/uploads"
+      FILE_STORAGE_URL: "${FILE_STORAGE_URL:-/files}"
+    volumes:
+      - file-storage:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      postgrest:
+        condition: service_started
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:5000/api/config"]
       interval: 30s
@@ -18,11 +77,9 @@ services:
       start_period: 20s
     logging:
       driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+      options: { max-size: "10m", max-file: "3" }
 
-  # WhatsApp-via-QR gateway (Baileys). Optional — only needed for QR linking.
+  # ==================== WhatsApp QR Gateway (optional) ====================
   wa-gateway:
     build: ./gateway
     image: alsaeb-wa-gateway:latest
@@ -42,9 +99,9 @@ services:
       - app
     logging:
       driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+      options: { max-size: "10m", max-file: "3" }
 
 volumes:
+  pgdata:
+  file-storage:
   wa-sessions:

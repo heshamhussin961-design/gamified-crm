@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-AlSaeb CRM (a.k.a. "Lead Hunter") — Flask + Supabase backend that turns sales-team CRM actions (WhatsApp, calls, meetings, deals) into an RPG with XP, levels, coins, quests, store, leaderboard, and competitions. Four browser UIs are served from `templates/` (admin SPA, agent PWA, **3D open-world city game**, cyberpunk city map); there is **no frontend build step** — everything is vanilla JS + Tailwind CDN + Supabase JS SDK + **Three.js (ES-module open-world engine under `static/game/`)**. Status and roadmap live in `PROJECT_PLAN.md` (mostly Arabic).
+AlSaeb CRM (a.k.a. "Lead Hunter") — Flask backend with **dual-database architecture** (Supabase for auth + local PostgreSQL via PostgREST for all CRM data) that turns sales-team CRM actions (WhatsApp, calls, meetings, deals) into an RPG with XP, levels, coins, quests, store, leaderboard, and competitions. Four browser UIs are served from `templates/` (admin SPA, agent PWA, **3D open-world city game**, cyberpunk city map); there is **no frontend build step** — everything is vanilla JS + Tailwind CDN + Supabase JS SDK + **Three.js (ES-module open-world engine under `static/game/`)**. Status and roadmap live in `PROJECT_PLAN.md` (mostly Arabic).
 
 ## Commands
 
@@ -32,17 +32,30 @@ python import_leads.py --file عمرو.xlsx           # clean + dedupe Excel →
 python distribute_leads.py                         # round-robin assign leads from عمرو_leads.json
 ```
 
-`.env` is required for everything that touches Supabase. See `env.example` for the full list — most importantly `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` (backend), `SUPABASE_ANON_KEY` (exposed to browser via `/api/config`), and the WhatsApp/AI keys (all of which fail gracefully when absent).
+`.env` is required. See `env.example` for the full list. Key variables: `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_ANON_KEY` (auth), `LOCAL_POSTGREST_URL` + `LOCAL_PG_DSN` (CRM data — if unset, falls back to Supabase for everything), `FILE_STORAGE_PATH` + `FILE_STORAGE_URL` (local file uploads), and WhatsApp/AI keys (fail gracefully when absent).
 
 ## Architecture
 
+### Dual-Database Mode (Supabase Auth + Local PostgreSQL)
+
+The system splits its database layer in two:
+
+- **Supabase** — auth only (`supabase_auth`). JWT verification, user management, `supabase.auth.*` calls. The anon key is still served to the browser via `/api/config` for client-side auth.
+- **Local PostgreSQL** — all CRM data (`db`). Tables, RPCs, file storage. Accessed via PostgREST (same REST API as Supabase's data layer — both use `postgrest-py`). Runs on the VPS alongside Flask.
+
+Key files: `db_client.py` (dual-DB layer — `_LocalDB` wraps PostgREST, `_SupabaseFallback` wraps Supabase), `storage_local.py` (local file uploads replacing Supabase Storage), `schema_local.sql` (PostgreSQL schema without RLS/auth.uid — used by `docker-compose.yml` init).
+
+**Fallback mode**: if `LOCAL_POSTGREST_URL` is not set in `.env`, everything routes through Supabase (original single-DB behavior). This keeps the system deployable without a VPS.
+
+In `app.py`: `db.table(...)` and `db.rpc(...)` go to local PostgreSQL; `supabase.auth.*` goes to Supabase. Never use `supabase.table()` for data — always use `db`.
+
 ### Backend = single Flask file, ~135 routes
 
-`app.py` is one ~3500-line file organized by `# ==================== SECTION ====================` banners. Each section groups related endpoints (LEADS, ACTIONS, QUESTS, LEADERBOARD, STORE, COMPETITIONS, LISTINGS, TRANSACTIONS, BREAK ROOM, CEO VISITS, SQUADS, STORY MODE, BILLING, etc.). When adding endpoints, find the matching banner rather than creating new modules — the project intentionally stays in one file.
+`app.py` is one ~9300-line file organized by `# ==================== SECTION ====================` banners. Each section groups related endpoints (LEADS, ACTIONS, QUESTS, LEADERBOARD, STORE, COMPETITIONS, LISTINGS, TRANSACTIONS, BREAK ROOM, CEO VISITS, SQUADS, STORY MODE, BILLING, etc.). When adding endpoints, find the matching banner rather than creating new modules — the project intentionally stays in one file.
 
 ### Heavy use of PostgreSQL RPCs (NOT app-side logic)
 
-The "magic" lives in Supabase Postgres functions, not Python. Critical RPCs (defined in `schema_complete.sql`):
+The "magic" lives in PostgreSQL functions (defined in `schema_complete.sql` for Supabase, `schema_local.sql` for VPS). Critical RPCs:
 
 - `award_xp_and_coins` — **the only path that mutates XP/coins/level/title.** Never write `UPDATE employees SET total_xp = ...` directly; route everything through this RPC so leveling, title transitions, and side-effects (quest progress trigger) stay consistent.
 - `change_lead_status` — state-machine validator for lead status transitions; also writes `lead_status_history`.
@@ -57,7 +70,11 @@ The "magic" lives in Supabase Postgres functions, not Python. Critical RPCs (def
 - `generate_daily_highlights` — end-of-day cinematic data: best dealer, most calls, most improved, MVP, team stats.
 - `purchase_store_item`, `generate_daily_quests`, `progress_matching_quests`, `refresh_leaderboard`, `refresh_competition_scores`, `finalize_competition`, `check_rate_limit`, `auto_archive_stale_leads`, `gdpr_delete_employee`, `has_permission`.
 
-Schema is a single consolidated file: `schema_complete.sql` (safe to re-run — uses `IF NOT EXISTS` / `OR REPLACE` / `EXCEPTION` blocks). To reset the database, run `schema_DROP_ALL.sql` first, then `schema_complete.sql`. For demo data, run `seed_demo.sql` after schema (5 employees, 50 leads, sample actions).
+Schema files: `schema_complete.sql` (Supabase — includes RLS policies + `auth.uid()` references), `schema_local.sql` (VPS PostgreSQL — no RLS, uses `current_setting('app.user_id')` instead of `auth.uid()`). Both are safe to re-run (use `IF NOT EXISTS` / `OR REPLACE` / `EXCEPTION` blocks). To reset, run `schema_DROP_ALL.sql` first. For demo data, run `seed_demo.sql` after schema.
+
+### File Storage (Local)
+
+`storage_local.py` replaces Supabase Storage. Files are saved to `FILE_STORAGE_PATH` (default `/app/uploads`) organized by category (documents, avatars, listings, brochures, imports, misc). In dev mode, Flask serves files; in production, Nginx serves them (see `nginx-files.conf`). Frontends upload via `POST /api/documents` with FormData instead of Supabase JS SDK.
 
 ### Auth & RBAC decorators (compose them in this order)
 
@@ -84,7 +101,7 @@ Auth is Supabase JWT via `Authorization: Bearer <token>`. The decorator attaches
   - **No Phaser** — the old 2D `game.html` was replaced by this Three.js engine. Features carried over: stamina, multiplayer, badges, Hot Leads, High Fives, Power Hours, Daily Highlights, Break Room, CEO visits, Squads.
 - `templates/map.html` — cyberpunk city journey map. SVG neon city with 20 unique landmark buildings, 120+ procedural background buildings, neon signs, street lamps, stars, car avatar driven by XP progress.
 
-The browser uses Supabase RLS via the **anon key** (served from `/api/config`); the backend uses the **service key**. Never leak the service key to the client.
+The browser still uses Supabase **anon key** (from `/api/config`) for **auth only**. All data queries go through Flask → PostgREST (local PostgreSQL). Never leak the service key or PostgREST URL to the client.
 
 ### AI & WhatsApp clients
 
@@ -103,3 +120,6 @@ The browser uses Supabase RLS via the **anon key** (served from `/api/config`); 
 - **Response shape** — use `success_response(data, message, status)` and `error_response(message, status)` helpers (defined ~line 191) for consistency. They wrap everything with `status`/`message`/`timestamp`.
 - **Arabic in code** — comments, log messages, and user-facing strings are often Arabic. Ruff `E501` (long lines) is ignored because of this; preserve Arabic strings exactly.
 - **`load_dotenv()` runs before `import ai_client` / `import whatsapp_client`** — that's why `E402` is globally ignored. Don't reorder these top-of-file imports.
+- **Data queries use `db`, auth uses `supabase_auth`** — `db.table(...)` / `db.rpc(...)` for all CRM data; `supabase.auth.*` for JWT/user management. Never call `supabase.table()` in new code.
+- **File uploads** — use `storage_local.save_file()` / `storage_local.save_bytes()` for server-side file storage. Frontends POST FormData to `/api/documents`.
+- **Migration** — `python scripts/migrate_to_local.py` copies data from Supabase to local PostgreSQL. Supports `--tables`, `--dry-run`, `--storage` flags. Safe to re-run (ON CONFLICT DO NOTHING).

@@ -4745,34 +4745,21 @@ document.getElementById('upload-doc-form')?.addEventListener('submit', async (e)
     const file = fileInput.files[0];
     if (!file) { toast('اختر ملف الأول', 'error'); btn.disabled = false; btn.innerHTML = orig; return; }
     if (file.size > 10 * 1024 * 1024) { toast('حجم الملف أكبر من 10MB', 'error'); btn.disabled = false; btn.innerHTML = orig; return; }
-    // Upload to Supabase Storage (bucket: alsaeb-docs)
-    progressEl.textContent = '⏳ جاري رفع الملف لـ Supabase Storage...';
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const path = `${Date.now()}_${safeName}`;
-    const { data: upData, error: upErr } = await supabase.storage.from('alsaeb-docs').upload(path, file, {
-      cacheControl: '3600',
-      upsert: false,
-      contentType: file.type,
+    // رفع الملف مباشرة للسيرفر (تخزين محلي على الـ VPS)
+    progressEl.textContent = '⏳ جاري رفع الملف للسيرفر...';
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('title', document.getElementById('up-title').value.trim());
+    fd.append('description', document.getElementById('up-desc').value.trim() || '');
+    fd.append('entity_type', document.getElementById('up-entity-type').value);
+    fd.append('entity_id', document.getElementById('up-entity-id').value.trim() || '');
+    fd.append('category', document.getElementById('up-category').value);
+    const upResp = await fetch('/api/documents', {
+      method: 'POST', body: fd,
+      headers: { 'Authorization': 'Bearer ' + token },
     });
-    if (upErr) throw upErr;
-    const { data: pub } = supabase.storage.from('alsaeb-docs').getPublicUrl(upData.path);
-    const fileUrl = pub.publicUrl;
-    progressEl.textContent = '✅ تم الرفع. جاري التسجيل...';
-    // Save metadata
-    await api('/api/documents', {
-      method: 'POST',
-      body: {
-        title: document.getElementById('up-title').value.trim(),
-        description: document.getElementById('up-desc').value.trim() || null,
-        file_url: fileUrl,
-        file_name: file.name,
-        file_size: file.size,
-        mime_type: file.type,
-        entity_type: document.getElementById('up-entity-type').value,
-        entity_id: document.getElementById('up-entity-id').value.trim() || null,
-        category: document.getElementById('up-category').value,
-      },
-    });
+    if (!upResp.ok) { const e = await upResp.json().catch(()=>({})); throw new Error(e.message || 'فشل الرفع'); }
+    progressEl.textContent = '✅ تم الرفع.';
     toast('✅ تم رفع المستند بنجاح');
     document.getElementById('upload-doc-modal').classList.add('hidden');
     e.target.reset();
@@ -7623,7 +7610,7 @@ async function loadSolIT() {
       { name: '🌐 Flask Backend', status: 'تشغيل', ok: true },
       { name: '🗄️ Supabase PostgreSQL', status: 'متصل', ok: true },
       { name: '💬 WhatsApp Webhook', status: 'مستقبل', ok: true },
-      { name: '🤖 Gemini AI', status: 'يعمل', ok: true },
+      { name: '🤖 OpenAI', status: 'يعمل', ok: true },
       { name: '🔔 Web Push (VAPID)', status: 'مفعل', ok: true },
       { name: '📡 القنوات اللحظية', status: 'مفتوحة', ok: true },
     ].map(s => `
@@ -7796,5 +7783,44 @@ function renderIntegrationPage(key) {
 // ============================================================
 bootstrap();
 </script>
+
+<style>
+#obOverlay{position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:99999;display:none;align-items:center;justify-content:center;backdrop-filter:blur(3px)}
+#obOverlay.show{display:flex}
+#obCard{background:#141b2e;border:1px solid rgba(255,209,102,.35);border-radius:18px;max-width:360px;width:90%;padding:24px;color:#e6e9f0;text-align:center;font-family:'Segoe UI',Tahoma,sans-serif}
+#obCard .ob-emoji{font-size:46px;margin-bottom:8px}
+#obCard h3{color:#ffd166;font-size:20px;margin:6px 0}
+#obCard p{color:#9aa3b5;font-size:14px;line-height:1.7;margin:10px 0 18px}
+#obDots{display:flex;gap:6px;justify-content:center;margin-bottom:16px}
+#obDots span{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.2)}
+#obDots span.active{background:#ffd166}
+#obCard .ob-btns{display:flex;gap:10px}
+#obCard button{flex:1;padding:12px;border:none;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer}
+#obNext{background:#ffd166;color:#1a1a2e}
+#obSkip{background:rgba(255,255,255,.08);color:#9aa3b5}
+</style>
+<div id="obOverlay"><div id="obCard">
+<div class="ob-emoji" id="obEmoji">&#128075;</div>
+<h3 id="obTitle"></h3><p id="obBody"></p><div id="obDots"></div>
+<div class="ob-btns"><button id="obSkip">تخطّي</button><button id="obNext">التالي</button></div>
+</div></div>
+<script>
+(function(){
+  if (localStorage.getItem('ob_admin_done')) return;
+  var steps=[
+   {e:'\uD83D\uDC4B',t:'أهلاً بيك في لوحة التحكم',b:'جولة سريعة (٥ خطوات) على أهم أقسام الإدارة. تقدر تتخطاها في أي وقت.'},
+   {e:'\uD83D\uDC65',t:'ابدأ بفريقك',b:'من «الفريق» ضيف موظفين المبيعات، عدّل أدوارهم، أو اقفل/افتح أي حساب بضغطة.'},
+   {e:'\uD83C\uDFAF',t:'وزّع الليدز',b:'استورد الليدز من Excel أو استقبلها من Webhooks، ووزّعها تلقائياً على الفريق.'},
+   {e:'\u2705',t:'اعتمد العمليات',b:'العمليات اللي بيرفعها المندوبين بتيجي لك للاعتماد من قسم «العمليات».'},
+   {e:'\uD83D\uDCCA',t:'تابع الأداء',b:'الـ Dashboard وKPI وتقارير الـ AI بيدّوك صورة كاملة عن أداء الفريق. بالتوفيق!'}
+  ];
+  var i=0,ov=document.getElementById('obOverlay'),dots=document.getElementById('obDots');
+  steps.forEach(function(_,k){var d=document.createElement('span');if(k===0)d.className='active';dots.appendChild(d);});
+  function render(){document.getElementById('obEmoji').textContent=steps[i].e;document.getElementById('obTitle').textContent=steps[i].t;document.getElementById('obBody').textContent=steps[i].b;[].forEach.call(dots.children,function(d,k){d.className=(k===i?'active':'');});document.getElementById('obNext').textContent=(i===steps.length-1?'تمام، يلا \uD83D\uDE80':'التالي');}
+  function done(){localStorage.setItem('ob_admin_done','1');ov.classList.remove('show');}
+  document.getElementById('obNext').onclick=function(){if(i<steps.length-1){i++;render();}else{done();}};
+  document.getElementById('obSkip').onclick=done;
+  render();ov.classList.add('show');
+})();
+</script>
 </body>
-</html>

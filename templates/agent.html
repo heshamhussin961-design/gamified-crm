@@ -1576,20 +1576,18 @@ async function agUploadPhoto() {
   const btn = document.getElementById('agp-btn');
   btn.disabled = true; btn.textContent = '⏳ جاري الرفع...';
   try {
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const path = `photos/${Date.now()}_${safeName}`;
-    const { data: upData, error: upErr } = await supabase.storage.from('alsaeb-docs').upload(path, file, {
-      cacheControl: '3600', upsert: false, contentType: file.type,
+    // رفع الملف مباشرة للسيرفر (تخزين محلي على الـ VPS)
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('title', title);
+    fd.append('description', desc || '');
+    fd.append('entity_type', 'property');
+    fd.append('category', 'photo');
+    const upResp = await fetch('/api/documents', {
+      method: 'POST', body: fd,
+      headers: { 'Authorization': 'Bearer ' + token },
     });
-    if (upErr) throw upErr;
-    const { data: pub } = supabase.storage.from('alsaeb-docs').getPublicUrl(upData.path);
-    // التسجيل في الأرشيف — uploaded_by بيتسجل تلقائياً من التوكن في الباك إند
-    await api('/api/documents', { method: 'POST', body: {
-      title, description: desc || null,
-      file_url: pub.publicUrl, file_name: file.name,
-      file_size: file.size, mime_type: file.type,
-      entity_type: 'property', category: 'photo',
-    }});
+    if (!upResp.ok) { const e = await upResp.json().catch(()=>({})); throw new Error(e.message || 'فشل الرفع'); }
     toast('✅ اترفعت واتسجلت في الأرشيف باسمك');
     document.getElementById('ag-form-modal').remove();
     loadAgPhotos();
@@ -2969,5 +2967,44 @@ function subscribeEvents() {
 
 boot();
 </script>
+
+<style>
+#obOverlay{position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:99999;display:none;align-items:center;justify-content:center;backdrop-filter:blur(3px)}
+#obOverlay.show{display:flex}
+#obCard{background:#141b2e;border:1px solid rgba(255,209,102,.35);border-radius:18px;max-width:340px;width:90%;padding:24px;color:#e6e9f0;text-align:center;font-family:'Segoe UI',Tahoma,sans-serif}
+#obCard .ob-emoji{font-size:46px;margin-bottom:8px}
+#obCard h3{color:#ffd166;font-size:20px;margin:6px 0}
+#obCard p{color:#9aa3b5;font-size:14px;line-height:1.7;margin:10px 0 18px}
+#obDots{display:flex;gap:6px;justify-content:center;margin-bottom:16px}
+#obDots span{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.2)}
+#obDots span.active{background:#ffd166}
+#obCard .ob-btns{display:flex;gap:10px}
+#obCard button{flex:1;padding:12px;border:none;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer}
+#obNext{background:#ffd166;color:#1a1a2e}
+#obSkip{background:rgba(255,255,255,.08);color:#9aa3b5}
+</style>
+<div id="obOverlay"><div id="obCard">
+<div class="ob-emoji" id="obEmoji">&#128075;</div>
+<h3 id="obTitle"></h3><p id="obBody"></p><div id="obDots"></div>
+<div class="ob-btns"><button id="obSkip">تخطّي</button><button id="obNext">التالي</button></div>
+</div></div>
+<script>
+(function(){
+  if (localStorage.getItem('ob_agent_done')) return;
+  var steps=[
+   {e:'\uD83D\uDC4B',t:'أهلاً بيك في تطبيق المندوب',b:'جولة سريعة (٥ خطوات) على أهم حاجة. تقدر تتخطاها في أي وقت.'},
+   {e:'\uD83D\uDCCD',t:'سجّل حضورك',b:'أول ما توصل اضغط «وصلت» للـ Check-in. بيسجّل ساعات شغلك وموقعك تلقائياً.'},
+   {e:'\uD83C\uDFAF',t:'اشتغل على الليدز',b:'افتح أي ليد وابدأ التواصل: واتساب، مكالمة، اجتماع. كل إجراء بيكسّبك XP وكوينز.'},
+   {e:'\uD83E\uDD16',t:'استعن بالـ AI',b:'كل ليد فيه «تحليل AI» بيقترح أحسن خطوة جاية وتقييم العميل. استخدمه قبل ما تتواصل.'},
+   {e:'\uD83C\uDFC6',t:'اطلع في الـ Leaderboard',b:'كل ما تقفل صفقات أكتر ترتيبك يعلى ومستواك يزيد. يلا ابدأ النهارده!'}
+  ];
+  var i=0,ov=document.getElementById('obOverlay'),dots=document.getElementById('obDots');
+  steps.forEach(function(_,k){var d=document.createElement('span');if(k===0)d.className='active';dots.appendChild(d);});
+  function render(){document.getElementById('obEmoji').textContent=steps[i].e;document.getElementById('obTitle').textContent=steps[i].t;document.getElementById('obBody').textContent=steps[i].b;[].forEach.call(dots.children,function(d,k){d.className=(k===i?'active':'');});document.getElementById('obNext').textContent=(i===steps.length-1?'يلا نبدأ \uD83D\uDE80':'التالي');}
+  function done(){localStorage.setItem('ob_agent_done','1');ov.classList.remove('show');}
+  document.getElementById('obNext').onclick=function(){if(i<steps.length-1){i++;render();}else{done();}};
+  document.getElementById('obSkip').onclick=done;
+  render();ov.classList.add('show');
+})();
+</script>
 </body>
-</html>

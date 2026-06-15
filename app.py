@@ -48,12 +48,15 @@ logging.basicConfig(
 logger = logging.getLogger('alsaeb')
 
 try:
-    from supabase import Client, create_client
+    from supabase import Client, create_client  # noqa: F401 — used by db_client
 except ImportError:
     logger.error('supabase package missing — run: pip install -r requirements.txt')
     raise
 
 from dotenv import load_dotenv
+
+import storage_local
+from db_client import init_clients, init_fallback_mode
 
 load_dotenv()
 
@@ -125,11 +128,26 @@ ALLOWED_ORIGINS = [
 ]
 CORS(app, origins=ALLOWED_ORIGINS, supports_credentials=True)
 
-# ==================== Supabase Client ====================
+# ==================== Database Clients ====================
+# Dual-DB architecture: Supabase (auth only) + Local PostgreSQL (all data)
+# If LOCAL_POSTGREST_URL is set → split mode; otherwise → fallback to Supabase for everything
 
 SUPABASE_URL = os.getenv('SUPABASE_URL')
 SUPABASE_KEY = os.getenv('SUPABASE_SERVICE_KEY')  # Service key للباك إند
-supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
+
+if os.getenv('LOCAL_POSTGREST_URL'):
+    init_clients()
+    from db_client import db, supabase_auth
+    supabase = supabase_auth  # backwards compat for auth calls (supabase.auth.*)
+    logger.info('Dual-DB mode: Auth→Supabase, Data→Local PostgreSQL')
+else:
+    init_fallback_mode()
+    from db_client import db, supabase_auth
+    supabase = supabase_auth
+    logger.info('Fallback mode: Everything→Supabase')
+
+# Initialize local file storage
+storage_local.init_storage()
 
 # ==================== GPS / Geofence Config ====================
 OFFICE_LAT = float(os.getenv('OFFICE_LAT', '0'))
@@ -181,7 +199,7 @@ def fire_webhooks(event: str, payload: dict) -> None:
     def _fire():
         with contextlib.suppress(Exception):
             import requests as req_lib
-            rows = supabase.table('webhooks').select('url,secret').eq(
+            rows = db.table('webhooks').select('url,secret').eq(
                 'is_active', True
             ).execute().data or []
             for wh in rows:
@@ -466,6 +484,12 @@ def open_world():
     return render_template('world.html')
 
 
+@app.route('/skills')
+def skills_tree():
+    """Skills tree — progression nodes unlocked by the player's counters."""
+    return render_template('skills.html')
+
+
 @app.route('/favicon.ico')
 def favicon():
     # Use brand logo as favicon (browsers accept PNG via .ico route)
@@ -491,7 +515,7 @@ def public_config():
 def debug_stats():
     """Temporary public endpoint to verify the 602 leads ingestion."""
     try:
-        counts = supabase.rpc('get_pipeline_stats').execute()
+        counts = db.rpc('get_pipeline_stats').execute()
         return jsonify({
             'status': 'debug_success',
             'pipeline': counts.data,
@@ -608,7 +632,7 @@ def _is_user_locked(user_id):
         if entry and entry[1] > now_ts:
             return entry[0]
     try:
-        r = supabase.table('employees').select('is_locked').eq('id', user_id).single().execute()
+        r = db.table('employees').select('is_locked').eq('id', user_id).single().execute()
         locked = bool((r.data or {}).get('is_locked'))
     except Exception:
         locked = False
@@ -656,7 +680,7 @@ _last_seen_throttle = {}
 
 def _update_last_seen(user_id):
     with contextlib.suppress(Exception):
-        supabase.table('employees').update({
+        db.table('employees').update({
             'last_seen_at': datetime.utcnow().isoformat()
         }).eq('id', user_id).execute()
 
@@ -667,7 +691,7 @@ def check_role(roles):
         @wraps(f)
         @require_auth
         def decorated(*args, **kwargs):
-            emp = supabase.table('employees').select('role').eq('id', request.user_id).single().execute()
+            emp = db.table('employees').select('role').eq('id', request.user_id).single().execute()
             if not emp.data or emp.data['role'] not in roles:
                 return error_response(f'Access denied. Required roles: {roles}', 403)
             return f(*args, **kwargs)
@@ -686,7 +710,7 @@ def audit_log(action_name, target_type=None):
                     or kwargs.get('comp_id') or kwargs.get('lead_id') \
                     or kwargs.get('user_id') or kwargs.get('app_id') \
                     or kwargs.get('ad_id') or kwargs.get('conv_id')
-                supabase.table('admin_audit_log').insert({
+                db.table('admin_audit_log').insert({
                     'admin_id':    getattr(request, 'user_id', None),
                     'action':      action_name,
                     'target_type': target_type,
@@ -723,7 +747,7 @@ def _rate_limit_db(uid, endpoint_key, max_per_min):
     Fails OPEN (returns True) on DB error to avoid taking the app down with the DB.
     """
     try:
-        res = supabase.rpc('check_rate_limit', {
+        res = db.rpc('check_rate_limit', {
             'p_employee_id': uid,
             'p_endpoint':    endpoint_key,
             'p_max_per_min': max_per_min,
@@ -827,7 +851,7 @@ def handle_global_exception(e):
     # Save to database in a non-blocking thread
     def _save_log():
         try:
-            supabase.table('system_error_logs').insert({
+            db.table('system_error_logs').insert({
                 'error_message': error_msg,
                 'error_stack': error_stack,
                 'endpoint': endpoint,
@@ -866,7 +890,7 @@ def _render_template_vars(text, lead):
         project_id = lead.get('project_id')
         if project_id:
             with contextlib.suppress(Exception):
-                proj = supabase.table('projects').select('name').eq(
+                proj = db.table('projects').select('name').eq(
                     'id', project_id
                 ).single().execute()
                 if proj.data:
@@ -903,7 +927,7 @@ def get_power_hour_multiplier():
     """Check all active Power Hours / CEO Visits and return the highest XP multiplier (or 1.0)."""
     try:
         now = datetime.utcnow().isoformat()
-        res = supabase.table('power_hours').select('multiplier, type') \
+        res = db.table('power_hours').select('multiplier, type') \
             .eq('is_active', True).gte('ends_at', now).execute()
         if res.data:
             return max(float(r.get('multiplier', 1)) for r in res.data)
@@ -925,7 +949,7 @@ def get_skill_xp_multiplier(employee_id, action):
     if not effect_key or not employee_id:
         return 1.0
     try:
-        rows = supabase.table('employee_skills').select(
+        rows = db.table('employee_skills').select(
             'skill_nodes(effect)'
         ).eq('employee_id', employee_id).execute()
         best = 1.0
@@ -957,10 +981,10 @@ def get_leads():
         per_page = int(request.args.get('per_page', 20))
 
         # تحقق من الدور — الأدمن والمانيجر يشوفوا كل الليدز
-        emp = supabase.table('employees').select('role').eq('id', request.user_id).single().execute()
+        emp = db.table('employees').select('role').eq('id', request.user_id).single().execute()
         is_admin = emp.data and emp.data.get('role') in ('admin', 'manager')
 
-        query = supabase.table('leads').select(
+        query = db.table('leads').select(
             '*, projects(name, slug)', count='exact'
         ).eq('is_active', True)
 
@@ -1006,25 +1030,25 @@ def get_leads():
 def get_lead(lead_id):
     """تفاصيل ليد واحد مع تاريخ التواصل"""
     try:
-        lead = supabase.table('leads').select(
+        lead = db.table('leads').select(
             '*, projects(name, slug)'
         ).eq('id', lead_id).single().execute()
     except Exception:
         try:
-            lead = supabase.table('leads').select('*').eq('id', lead_id).single().execute()
+            lead = db.table('leads').select('*').eq('id', lead_id).single().execute()
         except Exception:
             return error_response('الليد غير موجود', 404)
 
     actions_data, messages_data = [], []
     try:
-        actions = supabase.table('actions_log').select('*').eq(
+        actions = db.table('actions_log').select('*').eq(
             'lead_id', lead_id
         ).order('created_at', desc=True).limit(20).execute()
         actions_data = actions.data or []
     except Exception:
         pass
     try:
-        messages = supabase.table('whatsapp_messages').select('*').eq(
+        messages = db.table('whatsapp_messages').select('*').eq(
             'lead_id', lead_id
         ).order('created_at', desc=True).limit(50).execute()
         messages_data = messages.data or []
@@ -1037,7 +1061,7 @@ def get_lead(lead_id):
     handoffs_data = []
     with contextlib.suppress(Exception):
         if phone_key:
-            ho = supabase.table('lead_handoffs').select(
+            ho = db.table('lead_handoffs').select(
                 'employee_id, status, created_at'
             ).eq('customer_phone', phone_key).order('created_at', desc=True).execute()
             handoffs_data = ho.data or []
@@ -1055,7 +1079,7 @@ def get_lead(lead_id):
     emp_map = {}
     with contextlib.suppress(Exception):
         if emp_ids:
-            er = supabase.table('employees').select('id, full_name, role, whatsapp').in_(
+            er = db.table('employees').select('id, full_name, role, whatsapp').in_(
                 'id', list(emp_ids)).execute()
             for e in (er.data or []):
                 emp_map[e['id']] = e
@@ -1121,7 +1145,7 @@ def update_lead_status(lead_id):
             return error_response('Invalid lead status provided')
 
         # تحقق إن الليد مخصص للموظف
-        owner = supabase.table('leads').select('assigned_to, status').eq(
+        owner = db.table('leads').select('assigned_to, status').eq(
             'id', lead_id
         ).single().execute()
         if not owner.data:
@@ -1129,7 +1153,7 @@ def update_lead_status(lead_id):
         if owner.data['assigned_to'] != request.user_id:
             # الأدمن والمانيجر يقدروا يغيروا حالة أي ليد — الموظف بس المقيّد بليداته
             try:
-                emp = supabase.table('employees').select('role').eq(
+                emp = db.table('employees').select('role').eq(
                     'id', request.user_id).single().execute()
                 role = (emp.data or {}).get('role')
             except Exception:
@@ -1142,7 +1166,7 @@ def update_lead_status(lead_id):
             return success_response({'status': new_status, 'unchanged': True},
                                     'الحالة محفوظة بالفعل — مفيش تغيير')
 
-        result = supabase.rpc('change_lead_status', {
+        result = db.rpc('change_lead_status', {
             'p_lead_id':     lead_id,
             'p_employee_id': request.user_id,
             'p_new_status':  new_status,
@@ -1163,7 +1187,7 @@ def update_lead_status(lead_id):
             return error_response(str(payload.get('error')), 400)
 
         # سجل الأكشن في actions_log عشان الـ quests والإحصائيات
-        supabase.table('actions_log').insert({
+        db.table('actions_log').insert({
             'employee_id': request.user_id,
             'lead_id':     lead_id,
             'action':      'status_changed',
@@ -1188,7 +1212,7 @@ def notify_lead_assigned(employee_id, lead_name=None, lead_phone=None, lead_id=N
         return
     label = lead_name or lead_phone or 'ليد جديد'
     with contextlib.suppress(Exception):
-        supabase.table('activity_feed').insert({
+        db.table('activity_feed').insert({
             'employee_id': employee_id,
             'event_type':  'lead_assigned',
             'title':       f'📋 ليد جديد اتعين ليك: {label}',
@@ -1210,12 +1234,12 @@ def set_lead_followup(lead_id):
         body = request.get_json() or {}
         days = body.get('days')
 
-        lead = supabase.table('leads').select('assigned_to').eq('id', lead_id).single().execute()
+        lead = db.table('leads').select('assigned_to').eq('id', lead_id).single().execute()
         if not lead.data:
             return error_response('الليد غير موجود', 404)
         if lead.data['assigned_to'] != request.user_id:
             try:
-                emp = supabase.table('employees').select('role').eq(
+                emp = db.table('employees').select('role').eq(
                     'id', request.user_id).single().execute()
                 role = (emp.data or {}).get('role')
             except Exception:
@@ -1225,7 +1249,7 @@ def set_lead_followup(lead_id):
 
         if not days:
             # إلغاء المؤقّت
-            supabase.table('leads').update({
+            db.table('leads').update({
                 'followup_deadline': None, 'followup_set_at': None,
             }).eq('id', lead_id).execute()
             return success_response({'cancelled': True}, 'تم إلغاء المؤقّت')
@@ -1234,7 +1258,7 @@ def set_lead_followup(lead_id):
         if days < 1 or days > 60:
             return error_response('المدة لازم تكون من يوم لـ 60 يوم', 400)
         deadline = (datetime.utcnow() + timedelta(days=days)).isoformat()
-        supabase.table('leads').update({
+        db.table('leads').update({
             'followup_deadline': deadline,
             'followup_set_at': datetime.utcnow().isoformat(),
         }).eq('id', lead_id).execute()
@@ -1256,7 +1280,7 @@ def followup_sweep():
         try:
             auth = request.headers.get('Authorization', '').replace('Bearer ', '')
             user = supabase.auth.get_user(auth)
-            emp = supabase.table('employees').select('role').eq('id', user.user.id).single().execute()
+            emp = db.table('employees').select('role').eq('id', user.user.id).single().execute()
             authorized = (emp.data or {}).get('role') == 'admin'
         except Exception:
             authorized = False
@@ -1265,12 +1289,12 @@ def followup_sweep():
 
     try:
         now_iso = datetime.utcnow().isoformat()
-        expired = supabase.table('leads').select(
+        expired = db.table('leads').select(
             'id, name, assigned_to, followup_set_at, followup_deadline'
         ).lt('followup_deadline', now_iso).neq('assigned_to', None).limit(200).execute()
 
         reassigned, cleared = [], 0
-        agents_res = supabase.table('employees').select('id, full_name').eq(
+        agents_res = db.table('employees').select('id, full_name').eq(
             'role', 'sales_agent').eq('is_active', True).execute()
         agents = agents_res.data or []
 
@@ -1279,7 +1303,7 @@ def followup_sweep():
             # هل فيه أي أكشن من الموظف على الليد بعد ما المؤقّت اتضبط؟
             acted = False
             try:
-                acts = supabase.table('actions_log').select('id').eq(
+                acts = db.table('actions_log').select('id').eq(
                     'lead_id', ld['id']).eq('employee_id', old_emp).gt(
                     'created_at', ld.get('followup_set_at') or '1970-01-01'
                 ).limit(1).execute()
@@ -1288,7 +1312,7 @@ def followup_sweep():
                 acted = True  # في الشك، ما نسحبش
 
             if acted:
-                supabase.table('leads').update({
+                db.table('leads').update({
                     'followup_deadline': None, 'followup_set_at': None,
                 }).eq('id', ld['id']).execute()
                 cleared += 1
@@ -1299,7 +1323,7 @@ def followup_sweep():
             if not candidates:
                 continue
             try:
-                open_leads = supabase.table('leads').select('assigned_to').in_(
+                open_leads = db.table('leads').select('assigned_to').in_(
                     'assigned_to', [a['id'] for a in candidates]).not_.in_(
                     'status', ['closed_won', 'closed_lost']).execute()
                 load = {}
@@ -1310,7 +1334,7 @@ def followup_sweep():
                 pass
             new_agent = candidates[0]
 
-            supabase.table('leads').update({
+            db.table('leads').update({
                 'assigned_to': new_agent['id'],
                 'followup_deadline': None, 'followup_set_at': None,
             }).eq('id', ld['id']).execute()
@@ -1322,12 +1346,12 @@ def followup_sweep():
             old_name = next((a['full_name'] for a in agents if a['id'] == old_emp), None)
             if not old_name:
                 try:
-                    oe = supabase.table('employees').select('full_name').eq('id', old_emp).single().execute()
+                    oe = db.table('employees').select('full_name').eq('id', old_emp).single().execute()
                     old_name = (oe.data or {}).get('full_name') or '—'
                 except Exception:
                     old_name = '—'
             with contextlib.suppress(Exception):
-                supabase.table('admin_audit_log').insert({
+                db.table('admin_audit_log').insert({
                     'admin_id': None,
                     'action': 'lead_auto_reassigned',
                     'target_type': 'lead',
@@ -1375,7 +1399,7 @@ def create_lead():
             'utm_medium': body.get('utm_medium') or None,
             'utm_campaign': body.get('utm_campaign') or None,
         }
-        result = supabase.table('leads').insert(row).execute()
+        result = db.table('leads').insert(row).execute()
         new_lead = (result.data or [{}])[0]
         if new_lead.get('assigned_to'):
             notify_lead_assigned(new_lead['assigned_to'], new_lead.get('name'), new_lead.get('phone'), new_lead.get('id'))
@@ -1410,11 +1434,11 @@ def admin_update_lead(lead_id):
         newly_assigned = None
         if updates.get('assigned_to'):
             with contextlib.suppress(Exception):
-                cur = supabase.table('leads').select('assigned_to').eq('id', lead_id).single().execute()
+                cur = db.table('leads').select('assigned_to').eq('id', lead_id).single().execute()
                 if (cur.data or {}).get('assigned_to') != updates['assigned_to']:
                     newly_assigned = updates['assigned_to']
 
-        result = supabase.table('leads').update(updates).eq('id', lead_id).execute()
+        result = db.table('leads').update(updates).eq('id', lead_id).execute()
         if not result.data:
             return error_response('الليد غير موجود', 404)
 
@@ -1425,7 +1449,7 @@ def admin_update_lead(lead_id):
 
         # سجّل في تايم لاين الليد مين اللي عدّل وإيه اللي اتغيّر (يظهر في "السجل")
         try:
-            editor = supabase.table('employees').select('full_name').eq(
+            editor = db.table('employees').select('full_name').eq(
                 'id', request.user_id).single().execute()
             editor_name = (editor.data or {}).get('full_name') or 'موظف'
             _field_ar = {'name': 'الاسم', 'phone': 'الموبايل', 'email': 'الإيميل',
@@ -1433,7 +1457,7 @@ def admin_update_lead(lead_id):
                          'budget': 'الميزانية', 'preferred_location': 'المنطقة',
                          'property_type': 'نوع العقار', 'notes': 'الملاحظات'}
             changed_ar = [_field_ar.get(k, k) for k in updates if k != 'phone_clean']
-            supabase.table('actions_log').insert({
+            db.table('actions_log').insert({
                 'employee_id': request.user_id,
                 'lead_id':     lead_id,
                 'action':      'lead_updated',
@@ -1465,9 +1489,9 @@ def admin_delete_lead(lead_id):
         related = ['lead_status_history', 'whatsapp_messages', 'lead_notes', 'actions_log', 'activity_feed']
         for tbl in related:
             with contextlib.suppress(Exception):
-                supabase.table(tbl).delete().eq('lead_id', lead_id).execute()
+                db.table(tbl).delete().eq('lead_id', lead_id).execute()
 
-        supabase.table('leads').delete().eq('id', lead_id).execute()
+        db.table('leads').delete().eq('id', lead_id).execute()
         return success_response(None, 'تم حذف الليد بنجاح')
     except Exception as e:
         return error_response(f"Lead Delete Error: {str(e)}", 500)
@@ -1488,9 +1512,9 @@ def admin_delete_multiple_leads():
         related = ['lead_status_history', 'whatsapp_messages', 'lead_notes', 'actions_log', 'activity_feed']
         for tbl in related:
             with contextlib.suppress(Exception):
-                supabase.table(tbl).delete().in_('lead_id', lead_ids).execute()
+                db.table(tbl).delete().in_('lead_id', lead_ids).execute()
 
-        supabase.table('leads').delete().in_('id', lead_ids).execute()
+        db.table('leads').delete().in_('id', lead_ids).execute()
         return success_response(None, f'تم حذف {len(lead_ids)} من الليدز بنجاح')
     except Exception as e:
         return error_response(f"Leads Bulk Delete Error: {str(e)}", 500)
@@ -1513,7 +1537,7 @@ def link_lead_to_ad(lead_id):
         if 'utm_campaign' in body:
             updates['utm_campaign'] = body['utm_campaign'] or None
 
-        result = supabase.table('leads').update(updates).eq('id', lead_id).execute()
+        result = db.table('leads').update(updates).eq('id', lead_id).execute()
         return success_response(result.data[0] if result.data else {}, 'تم ربط الليد بالإعلان ✅')
     except Exception as e:
         return error_response(f"Link Ad Error: {str(e)}", 500)
@@ -1592,7 +1616,7 @@ def import_leads_excel():
 
             # التحقق من التكرار بالموبايل
             if phone_clean:
-                existing = supabase.table('leads').select('id').eq('phone_clean', phone_clean).limit(1).execute()
+                existing = db.table('leads').select('id').eq('phone_clean', phone_clean).limit(1).execute()
                 if existing.data:
                     duplicates += 1
                     continue
@@ -1617,7 +1641,7 @@ def import_leads_excel():
             }
 
             try:
-                supabase.table('leads').insert(lead_row).execute()
+                db.table('leads').insert(lead_row).execute()
                 created += 1
             except Exception as e:
                 errors.append(f'صف {row_idx}: {str(e)[:80]}')
@@ -1719,7 +1743,7 @@ def bulk_assign_leads():
         limit = data.get('limit', 1000) # الافتراضي توزيع 1000 ليد
 
         # تنفيذ التوزيع بطلب واحد فقط لقاعدة البيانات
-        result = supabase.rpc('distribute_leads_to_agents', {
+        result = db.rpc('distribute_leads_to_agents', {
             'p_project_id': project_id,
             'p_limit': limit
         }).execute()
@@ -1736,7 +1760,7 @@ def score_lead_ml(lead_id):
     """Calculates and updates lead score using trained Machine Learning Logistic Regression."""
     try:
         # Fetch lead
-        lead_res = supabase.table('leads').select('*').eq('id', lead_id).single().execute()
+        lead_res = db.table('leads').select('*').eq('id', lead_id).single().execute()
         lead = lead_res.data
         if not lead:
             return None
@@ -1746,13 +1770,13 @@ def score_lead_ml(lead_id):
             lead = lead[0]
 
         # Fetch messages for counts
-        msg_res = supabase.table('whatsapp_messages').select('direction').eq('lead_id', lead_id).execute()
+        msg_res = db.table('whatsapp_messages').select('direction').eq('lead_id', lead_id).execute()
         msgs = msg_res.data or []
         inbound = sum(1 for m in msgs if m.get('direction') == 'inbound')
         outbound = sum(1 for m in msgs if m.get('direction') == 'outbound')
 
         # Load model weights from store_items
-        weights_res = supabase.table('store_items').select('effect').eq('item_type', 'system_config').eq('name', 'ml_model_weights').execute()
+        weights_res = db.table('store_items').select('effect').eq('item_type', 'system_config').eq('name', 'ml_model_weights').execute()
         if weights_res.data and weights_res.data[0].get('effect'):
             model_data = weights_res.data[0]['effect']
             classifier = ml_scoring.LogisticRegressionClassifier.from_json(model_data)
@@ -1765,7 +1789,7 @@ def score_lead_ml(lead_id):
         score = int(prob * 100)
 
         # Update lead score in database
-        supabase.table('leads').update({
+        db.table('leads').update({
             'lead_score': score,
             'score_updated_at': datetime.utcnow().isoformat()
         }).eq('id', lead_id).execute()
@@ -1785,7 +1809,7 @@ def train_ml_model():
     """تدريب موديل الـ ML على بيانات الليدز الفائزة والخاسرة"""
     try:
         # Fetch all closed won and closed lost leads
-        leads_res = supabase.table('leads').select('*').or_('status.eq.closed_won,status.eq.closed_lost').execute()
+        leads_res = db.table('leads').select('*').or_('status.eq.closed_won,status.eq.closed_lost').execute()
         leads = leads_res.data or []
 
         if len(leads) < 4:
@@ -1797,7 +1821,7 @@ def train_ml_model():
         msgs = []
         for i in range(0, len(lead_ids), 100):
             chunk = lead_ids[i:i+100]
-            msg_res = supabase.table('whatsapp_messages').select('lead_id,direction').in_('lead_id', chunk).execute()
+            msg_res = db.table('whatsapp_messages').select('lead_id,direction').in_('lead_id', chunk).execute()
             if msg_res.data:
                 msgs.extend(msg_res.data)
 
@@ -1842,14 +1866,14 @@ def train_ml_model():
         model_data["trained_at"] = metrics["trained_at"]
 
         # Check if store_items configuration row exists
-        existing = supabase.table('store_items').select('id').eq('item_type', 'system_config').eq('name', 'ml_model_weights').execute()
+        existing = db.table('store_items').select('id').eq('item_type', 'system_config').eq('name', 'ml_model_weights').execute()
         if existing.data:
             item_id = existing.data[0]['id']
-            supabase.table('store_items').update({
+            db.table('store_items').update({
                 'effect': model_data
             }).eq('id', item_id).execute()
         else:
-            supabase.table('store_items').insert({
+            db.table('store_items').insert({
                 'name': 'ml_model_weights',
                 'item_type': 'system_config',
                 'effect': model_data,
@@ -1868,7 +1892,7 @@ def train_ml_model():
 def get_ml_model_status():
     """جيب حالة وإحصائيات موديل الـ ML الحالي"""
     try:
-        res = supabase.table('store_items').select('effect').eq('item_type', 'system_config').eq('name', 'ml_model_weights').execute()
+        res = db.table('store_items').select('effect').eq('item_type', 'system_config').eq('name', 'ml_model_weights').execute()
         if res.data and res.data[0].get('effect'):
             model_data = res.data[0]['effect']
             return success_response(model_data)
@@ -1911,13 +1935,13 @@ def send_whatsapp():
         return jsonify({'error': 'lead_id required'}), 400
 
     # جيب بيانات الليد
-    lead = supabase.table('leads').select('*').eq('id', lead_id).single().execute()
+    lead = db.table('leads').select('*').eq('id', lead_id).single().execute()
     if not lead.data:
         return jsonify({'error': 'Lead not found'}), 404
 
     # لو في قالب، جهز الرسالة
     if template_id:
-        template = supabase.table('message_templates').select('*').eq(
+        template = db.table('message_templates').select('*').eq(
             'id', template_id
         ).single().execute()
         if template.data:
@@ -1925,7 +1949,7 @@ def send_whatsapp():
             message = _render_template_vars(message, lead.data)
 
             # حدّث عداد استخدام القالب
-            supabase.table('message_templates').update({
+            db.table('message_templates').update({
                 'times_used': template.data['times_used'] + 1
             }).eq('id', template_id).execute()
 
@@ -1942,7 +1966,7 @@ def send_whatsapp():
     wa_status = 'sent' if wa_resp.get('ok') else ('skipped' if wa_resp.get('skipped') else 'failed')
 
     # سجل الرسالة
-    supabase.table('whatsapp_messages').insert({
+    db.table('whatsapp_messages').insert({
         'lead_id': lead_id,
         'employee_id': request.user_id,
         'direction': 'outbound',
@@ -1954,7 +1978,7 @@ def send_whatsapp():
     }).execute()
 
     # حدّث الليد
-    supabase.table('leads').update({
+    db.table('leads').update({
         'status': 'contacted' if lead.data['status'] == 'new' else lead.data['status'],
         'last_contact_at': datetime.utcnow().isoformat(),
         'contact_count': lead.data.get('contact_count', 0) + 1,
@@ -1966,7 +1990,7 @@ def send_whatsapp():
     ph_mult = get_power_hour_multiplier()
     final_xp = int(xp_config['xp'] * ph_mult)
     final_coins = int(xp_config['coins'] * ph_mult)
-    xp_result = supabase.rpc('award_xp_and_coins', {
+    xp_result = db.rpc('award_xp_and_coins', {
         'p_employee_id': request.user_id,
         'p_xp': final_xp,
         'p_coins': final_coins,
@@ -1975,7 +1999,7 @@ def send_whatsapp():
     }).execute()
 
     # سجل الأكشن
-    supabase.table('actions_log').insert({
+    db.table('actions_log').insert({
         'employee_id': request.user_id,
         'lead_id': lead_id,
         'action': 'whatsapp_sent',
@@ -1985,7 +2009,7 @@ def send_whatsapp():
     }).execute()
 
     # حدّث الإحصائيات (atomic — يمنع race condition بين request متوازيين)
-    supabase.rpc('increment_employee_counter', {
+    db.rpc('increment_employee_counter', {
         'p_employee_id': request.user_id,
         'p_counter':     'total_messages',
         'p_delta':       1,
@@ -2021,7 +2045,7 @@ def log_call():
 
     try:
         # سجل الأكشن
-        supabase.table('actions_log').insert({
+        db.table('actions_log').insert({
             'employee_id': request.user_id,
             'lead_id': lead_id,
             'action': 'call_made',
@@ -2034,7 +2058,7 @@ def log_call():
         }).execute()
 
         # أدي XP
-        supabase.rpc('award_xp_and_coins', {
+        db.rpc('award_xp_and_coins', {
             'p_employee_id': request.user_id,
             'p_xp': xp_config['xp'],
             'p_coins': xp_config['coins'],
@@ -2043,7 +2067,7 @@ def log_call():
         }).execute()
 
         # atomic counter bump
-        supabase.rpc('increment_employee_counter', {
+        db.rpc('increment_employee_counter', {
             'p_employee_id': request.user_id,
             'p_counter':     'total_calls',
             'p_delta':       1,
@@ -2069,7 +2093,7 @@ def close_deal():
 
     # حدّث حالة الليد (لو في lead_id)
     if lead_id:
-        supabase.table('leads').update({
+        db.table('leads').update({
             'status': 'closed_won',
             'updated_at': datetime.utcnow().isoformat()
         }).eq('id', lead_id).execute()
@@ -2093,7 +2117,7 @@ def close_deal():
 
     try:
         # أدي المكافأة
-        xp_result = supabase.rpc('award_xp_and_coins', {
+        xp_result = db.rpc('award_xp_and_coins', {
             'p_employee_id': request.user_id,
             'p_xp': final_xp,
             'p_coins': final_coins,
@@ -2102,7 +2126,7 @@ def close_deal():
         }).execute()
 
         # سجل الأكشن
-        supabase.table('actions_log').insert({
+        db.table('actions_log').insert({
             'employee_id': request.user_id,
             'lead_id': lead_id,
             'action': 'deal_closed',
@@ -2116,7 +2140,7 @@ def close_deal():
         }).execute()
 
         # حدّث إحصائيات الموظف (atomic)
-        supabase.rpc('increment_employee_counter', {
+        db.rpc('increment_employee_counter', {
             'p_employee_id': request.user_id,
             'p_counter':     'total_deals',
             'p_delta':       1,
@@ -2128,7 +2152,7 @@ def close_deal():
 
     # 🔔 Webhook + Email trigger
     with contextlib.suppress(Exception):
-        emp = supabase.table('employees').select('full_name,email').eq('id', request.user_id).single().execute().data or {}
+        emp = db.table('employees').select('full_name,email').eq('id', request.user_id).single().execute().data or {}
         fire_webhooks('deal_closed', {
             'employee_id': request.user_id,
             'employee_name': emp.get('full_name'),
@@ -2162,7 +2186,7 @@ def get_quests():
     """جيب المهمات الحالية"""
     status = request.args.get('status', 'pending')
     try:
-        result = supabase.table('quests').select(
+        result = db.table('quests').select(
             '*, leads(name, phone, projects(name))'
         ).eq('employee_id', request.user_id).eq('status', status).order(
             'priority', desc=True
@@ -2170,7 +2194,7 @@ def get_quests():
         return jsonify({'quests': result.data})
     except Exception:
         try:
-            result = supabase.table('quests').select('*').eq('employee_id', request.user_id).execute()
+            result = db.table('quests').select('*').eq('employee_id', request.user_id).execute()
             return jsonify({'quests': result.data or []})
         except Exception:
             return jsonify({'quests': []})
@@ -2181,7 +2205,7 @@ def get_quests():
 def complete_quest(quest_id):
     """إكمال مهمة"""
     try:
-        quest = supabase.table('quests').select('*').eq(
+        quest = db.table('quests').select('*').eq(
             'id', quest_id
         ).eq('employee_id', request.user_id).single().execute()
     except Exception:
@@ -2194,7 +2218,7 @@ def complete_quest(quest_id):
         return jsonify({'error': 'Quest already completed'}), 400
 
     # حدّث المهمة
-    supabase.table('quests').update({
+    db.table('quests').update({
         'status': 'completed',
         'completed_at': datetime.utcnow().isoformat()
     }).eq('id', quest_id).execute()
@@ -2207,7 +2231,7 @@ def complete_quest(quest_id):
     final_xp = int(xp * multiplier)
     final_coins = int(coins * multiplier)
 
-    supabase.rpc('award_xp_and_coins', {
+    db.rpc('award_xp_and_coins', {
         'p_employee_id': request.user_id,
         'p_xp': final_xp,
         'p_coins': final_coins,
@@ -2233,13 +2257,13 @@ def get_leaderboard():
     period = request.args.get('period', 'weekly')
 
     try:
-        result = supabase.table('leaderboard').select(
+        result = db.table('leaderboard').select(
             '*, employees(full_name, avatar_url, level, team)'
         ).order('rank').limit(20).execute()
         board = result.data or []
     except Exception:
         # Fallback: build leaderboard from employees table
-        emps = supabase.table('employees').select(
+        emps = db.table('employees').select(
             'id, full_name, avatar_url, level, team, total_xp'
         ).eq('is_active', True).order('total_xp', desc=True).limit(20).execute()
         board = []
@@ -2268,7 +2292,7 @@ def get_leaderboard():
 def get_stamina():
     """Get current stamina for the logged-in user."""
     try:
-        res = supabase.table('employees').select('stamina, max_stamina').eq('id', request.user_id).single().execute()
+        res = db.table('employees').select('stamina, max_stamina').eq('id', request.user_id).single().execute()
         return success_response({'stamina': res.data.get('stamina', 100), 'max_stamina': res.data.get('max_stamina', 100)})
     except Exception:
         return success_response({'stamina': 100, 'max_stamina': 100})
@@ -2281,7 +2305,7 @@ def drain_stamina():
     data = request.get_json(silent=True) or {}
     amount = int(data.get('amount', 5))
     try:
-        res = supabase.rpc('drain_stamina', {'p_employee_id': request.user_id, 'p_amount': amount}).execute()
+        res = db.rpc('drain_stamina', {'p_employee_id': request.user_id, 'p_amount': amount}).execute()
         result = res.data
         if isinstance(result, list):
             result = result[0] if result else {}
@@ -2300,7 +2324,7 @@ def regen_stamina():
     data = request.get_json(silent=True) or {}
     amount = int(data.get('amount', 10))
     try:
-        res = supabase.rpc('regen_stamina', {'p_employee_id': request.user_id, 'p_amount': amount}).execute()
+        res = db.rpc('regen_stamina', {'p_employee_id': request.user_id, 'p_amount': amount}).execute()
         result = res.data
         if isinstance(result, list):
             result = result[0] if result else {}
@@ -2318,11 +2342,11 @@ def get_positions():
     try:
         from datetime import datetime, timedelta
         cutoff = (datetime.utcnow() - timedelta(minutes=5)).isoformat()
-        res = supabase.table('positions').select('user_id, x, y, direction, scene, updated_at').gte('updated_at', cutoff).execute()
+        res = db.table('positions').select('user_id, x, y, direction, scene, updated_at').gte('updated_at', cutoff).execute()
         players = []
         for p in (res.data or []):
             try:
-                emp = supabase.table('employees').select('full_name, level, title, avatar_color, status').eq('id', p['user_id']).single().execute()
+                emp = db.table('employees').select('full_name, level, title, avatar_color, status').eq('id', p['user_id']).single().execute()
                 p['employee'] = emp.data
             except Exception:
                 p['employee'] = {}
@@ -2342,7 +2366,7 @@ def update_position():
     y = int(data.get('y', 860))
     direction = data.get('direction', 'down')
     try:
-        supabase.rpc('update_position', {'p_user_id': request.user_id, 'p_x': x, 'p_y': y, 'p_direction': direction}).execute()
+        db.rpc('update_position', {'p_user_id': request.user_id, 'p_x': x, 'p_y': y, 'p_direction': direction}).execute()
         return success_response({'ok': True})
     except Exception:
         # RPC/table not available — silently succeed
@@ -2367,14 +2391,14 @@ def world_minigame_reward():
         xp = int(xp * mult)
         coins = int(coins * mult)
         if xp > 0:
-            supabase.rpc('award_xp_and_coins', {
+            db.rpc('award_xp_and_coins', {
                 'p_employee_id': request.user_id,
                 'p_xp': xp,
                 'p_coins': coins,
                 'p_reason': f'لعبة مصغّرة - {game}',
                 'p_ref_type': 'action',
             }).execute()
-            supabase.table('actions_log').insert({
+            db.table('actions_log').insert({
                 'employee_id': request.user_id,
                 'action': 'minigame',
                 'xp_earned': xp,
@@ -2444,7 +2468,7 @@ def update_presence():
     if status not in ('working', 'on_break', 'idle', 'in_meeting', 'offline'):
         return error_response('invalid status', 400)
     try:
-        supabase.table('employees').update({'status': status, 'updated_at': 'now()'}).eq('id', request.user_id).execute()
+        db.table('employees').update({'status': status, 'updated_at': 'now()'}).eq('id', request.user_id).execute()
         return success_response({'status': status})
     except Exception:
         # status column may not exist yet
@@ -2456,11 +2480,11 @@ def update_presence():
 def get_online_users():
     """Get list of online users with their status."""
     try:
-        res = supabase.table('employees').select('id, full_name, level, title, avatar_color, status, stamina').neq('status', 'offline').eq('is_active', True).execute()
+        res = db.table('employees').select('id, full_name, level, title, avatar_color, status, stamina').neq('status', 'offline').eq('is_active', True).execute()
         return success_response({'users': res.data or []})
     except Exception:
         try:
-            res = supabase.table('employees').select('id, full_name, level, title').eq('is_active', True).execute()
+            res = db.table('employees').select('id, full_name, level, title').eq('is_active', True).execute()
             return success_response({'users': res.data or []})
         except Exception:
             return success_response({'users': []})
@@ -2473,8 +2497,8 @@ def get_online_users():
 def get_badges():
     """Get all badges with user's earned status."""
     try:
-        all_badges = supabase.table('badges').select('*').execute()
-        earned = supabase.table('user_badges').select('badge_id, earned_at').eq('user_id', request.user_id).execute()
+        all_badges = db.table('badges').select('*').execute()
+        earned = db.table('user_badges').select('badge_id, earned_at').eq('user_id', request.user_id).execute()
         earned_map = {b['badge_id']: b['earned_at'] for b in (earned.data or [])}
         badges = []
         for b in (all_badges.data or []):
@@ -2492,21 +2516,21 @@ def check_badges():
     """Check and award any newly earned badges for the user."""
     try:
         # Get user stats
-        emp = supabase.table('employees').select('*').eq('id', request.user_id).single().execute()
+        emp = db.table('employees').select('*').eq('id', request.user_id).single().execute()
         emp_data = emp.data or {}
 
         # Get today's activities
         from datetime import datetime
         today = datetime.utcnow().strftime('%Y-%m-%d')
-        activities = supabase.table('actions_log').select('*').eq('employee_id', request.user_id).gte('created_at', today).execute()
+        activities = db.table('actions_log').select('*').eq('employee_id', request.user_id).gte('created_at', today).execute()
         acts = activities.data or []
 
         # Get already earned
-        earned = supabase.table('user_badges').select('badge_id').eq('user_id', request.user_id).execute()
+        earned = db.table('user_badges').select('badge_id').eq('user_id', request.user_id).execute()
         earned_ids = {b['badge_id'] for b in (earned.data or [])}
 
         # Get all badges
-        all_badges = supabase.table('badges').select('*').execute()
+        all_badges = db.table('badges').select('*').execute()
         newly_earned = []
 
         for badge in (all_badges.data or []):
@@ -2535,7 +2559,7 @@ def check_badges():
 
             if awarded:
                 with contextlib.suppress(Exception):
-                    supabase.rpc('award_badge', {'p_user_id': request.user_id, 'p_badge_name': badge['name']}).execute()
+                    db.rpc('award_badge', {'p_user_id': request.user_id, 'p_badge_name': badge['name']}).execute()
                 newly_earned.append(badge)
 
         return success_response({'newly_earned': newly_earned, 'count': len(newly_earned)})
@@ -2551,7 +2575,7 @@ def check_badges():
 def get_store():
     """عرض منتجات المتجر"""
     try:
-        emp = supabase.table('employees').select('level, syb_coins').eq(
+        emp = db.table('employees').select('level, syb_coins').eq(
             'id', request.user_id
         ).single().execute()
         coins = emp.data.get('syb_coins', 0)
@@ -2560,7 +2584,7 @@ def get_store():
         coins, level = 0, 1
 
     try:
-        items = supabase.table('store_items').select('*').eq(
+        items = db.table('store_items').select('*').eq(
             'is_available', True
         ).execute()
         for item in (items.data or []):
@@ -2579,7 +2603,7 @@ def buy_item():
     data = request.json or {}
     item_id = data.get('item_id')
     try:
-        result = supabase.rpc('purchase_store_item', {
+        result = db.rpc('purchase_store_item', {
             'p_employee_id': request.user_id,
             'p_item_id': item_id
         }).execute()
@@ -2599,7 +2623,7 @@ def buy_item():
 def get_garage():
     """عربيات الجراج مع حالة الملكية والاختيار (للعبة المدينة 3D)."""
     try:
-        emp = supabase.table('employees').select('level, syb_coins, selected_vehicle').eq(
+        emp = db.table('employees').select('level, syb_coins, selected_vehicle').eq(
             'id', request.user_id).single().execute()
         coins = emp.data.get('syb_coins', 0)
         level = emp.data.get('level', 1)
@@ -2608,7 +2632,7 @@ def get_garage():
         coins, level, selected = 0, 1, None
 
     try:
-        items = supabase.table('store_items').select('*').eq(
+        items = db.table('store_items').select('*').eq(
             'item_type', 'vehicle').eq('is_available', True).order('coin_price').execute()
         vehicles = items.data or []
     except Exception:
@@ -2616,7 +2640,7 @@ def get_garage():
 
     owned_ids = set()
     try:
-        purchased = supabase.table('employee_purchases').select('item_id').eq(
+        purchased = db.table('employee_purchases').select('item_id').eq(
             'employee_id', request.user_id).execute()
         owned_ids = {p['item_id'] for p in (purchased.data or [])}
     except Exception:
@@ -2652,7 +2676,7 @@ def select_vehicle():
     if not item_id:
         return error_response('item_id مطلوب', 400)
     try:
-        item = supabase.table('store_items').select('*').eq('id', item_id).eq(
+        item = db.table('store_items').select('*').eq('id', item_id).eq(
             'item_type', 'vehicle').single().execute()
     except Exception:
         return error_response('العربية غير موجودة', 404)
@@ -2661,7 +2685,7 @@ def select_vehicle():
     owned = bool(item.data.get('coin_price', 0) == 0 or eff.get('starter'))
     if not owned:
         try:
-            p = supabase.table('employee_purchases').select('id').eq(
+            p = db.table('employee_purchases').select('id').eq(
                 'employee_id', request.user_id).eq('item_id', item_id).limit(1).execute()
             owned = bool(p.data)
         except Exception:
@@ -2670,7 +2694,7 @@ def select_vehicle():
         return error_response('لازم تشتري العربية الأول', 403)
 
     try:
-        supabase.table('employees').update({'selected_vehicle': item_id}).eq(
+        db.table('employees').update({'selected_vehicle': item_id}).eq(
             'id', request.user_id).execute()
     except Exception as e:
         return error_response(f'تعذّر حفظ الاختيار: {str(e)}', 500)
@@ -2686,7 +2710,7 @@ def select_vehicle():
 def get_profile():
     """بروفايل الموظف الحالي (يتخزن مؤقتاً 10 ثوانٍ لتخفيف الضغط)"""
     try:
-        emp = supabase.table('employees').select('*').eq(
+        emp = db.table('employees').select('*').eq(
             'id', request.user_id
         ).single().execute()
     except Exception:
@@ -2695,7 +2719,7 @@ def get_profile():
     # جيب المشتريات النشطة (الجدول ممكن مش موجود)
     purchases_data = []
     try:
-        purchases = supabase.table('employee_purchases').select(
+        purchases = db.table('employee_purchases').select(
             '*, store_items(name, icon, item_type)'
         ).eq('employee_id', request.user_id).eq('is_active', True).execute()
         purchases_data = purchases.data
@@ -2705,7 +2729,7 @@ def get_profile():
     # جيب عدد المهمات المعلقة
     pending_count = 0
     try:
-        pending_quests = supabase.table('quests').select(
+        pending_quests = db.table('quests').select(
             'id', count='exact'
         ).eq('employee_id', request.user_id).eq('status', 'pending').execute()
         pending_count = pending_quests.count
@@ -2745,7 +2769,7 @@ def update_my_profile():
             updates['avatar_url'] = avatar
 
         if updates:
-            supabase.table('employees').update(updates).eq('id', request.user_id).execute()
+            db.table('employees').update(updates).eq('id', request.user_id).execute()
 
         # تغيير الباسورد (عن طريق Supabase Auth Admin بالـ service key)
         password = body.get('password')
@@ -2776,7 +2800,7 @@ def toggle_professional_mode():
     try:
         body = request.get_json() or {}
         mode = bool(body.get('professional_mode', False))
-        supabase.table('employees').update(
+        db.table('employees').update(
             {'professional_mode': mode}
         ).eq('id', request.user_id).execute()
         return success_response({'professional_mode': mode},
@@ -2797,7 +2821,7 @@ def get_my_stats():
     since = (datetime.utcnow() - timedelta(days=days)).isoformat()
 
     try:
-        actions = supabase.table('actions_log').select('action, xp_earned, coins_earned, created_at').eq(
+        actions = db.table('actions_log').select('action, xp_earned, coins_earned, created_at').eq(
             'employee_id', request.user_id
         ).gte('created_at', since).execute()
     except Exception:
@@ -2846,7 +2870,7 @@ def get_my_stats():
 def list_documents():
     """قائمة المستندات (مع تصفية حسب entity_type + entity_id + category)."""
     try:
-        q = supabase.table('documents').select('*, employees(full_name)').is_('deleted_at', 'null').order('uploaded_at', desc=True)
+        q = db.table('documents').select('*, employees(full_name)').is_('deleted_at', 'null').order('uploaded_at', desc=True)
         et = request.args.get('entity_type')
         eid = request.args.get('entity_id')
         cat = request.args.get('category')
@@ -2866,31 +2890,60 @@ def list_documents():
 @app.route('/api/documents', methods=['POST'])
 @require_auth
 def upload_document_meta():
-    """تسجيل مستند جديد (الـ file URL بييجي من Supabase Storage بعد الـ upload الـ client-side)."""
+    """تسجيل مستند جديد. يقبل JSON (file_url جاهز) أو multipart/form-data (رفع فعلي)."""
     try:
-        body = request.get_json() or {}
-        required = ['title', 'file_url', 'file_name', 'entity_type']
-        for k in required:
-            if not body.get(k):
-                return error_response(f'الحقل {k} مطلوب', 400)
-        if body['entity_type'] not in ('employee', 'lead', 'transaction', 'property', 'contract', 'general'):
-            return error_response('entity_type غير صحيح', 400)
-        record = {
-            'title': body['title'][:200],
-            'description': (body.get('description') or '')[:1000] or None,
-            'file_url': body['file_url'],
-            'file_name': body['file_name'][:255],
-            'file_size': body.get('file_size'),
-            'mime_type': (body.get('mime_type') or '')[:100] or None,
-            'entity_type': body['entity_type'],
-            'entity_id': body.get('entity_id'),
-            'category': (body.get('category') or 'other')[:50],
-            'tags': body.get('tags') or [],
-            'uploaded_by': request.user_id,
-            'metadata': body.get('metadata') or {},
-        }
-        r = supabase.table('documents').insert(record).execute()
+        # Check if this is a file upload (multipart) or metadata-only (JSON)
+        if request.content_type and 'multipart' in request.content_type:
+            # --- Actual file upload to local storage ---
+            f = request.files.get('file')
+            if not f:
+                return error_response('الملف مطلوب', 400)
+            title = request.form.get('title', f.filename or 'بدون عنوان')
+            entity_type = request.form.get('entity_type', 'general')
+            if entity_type not in ('employee', 'lead', 'transaction', 'property', 'contract', 'general'):
+                return error_response('entity_type غير صحيح', 400)
+            file_info = storage_local.save_file(f, category='documents')
+            record = {
+                'title': title[:200],
+                'description': (request.form.get('description') or '')[:1000] or None,
+                'file_url': file_info['file_url'],
+                'file_name': file_info['file_name'],
+                'file_size': file_info['file_size'],
+                'mime_type': file_info['mime_type'],
+                'entity_type': entity_type,
+                'entity_id': request.form.get('entity_id'),
+                'category': (request.form.get('category') or 'other')[:50],
+                'tags': json.loads(request.form.get('tags', '[]')),
+                'uploaded_by': request.user_id,
+                'metadata': json.loads(request.form.get('metadata', '{}')),
+            }
+        else:
+            # --- JSON metadata only (legacy: file_url already exists) ---
+            body = request.get_json() or {}
+            required = ['title', 'file_url', 'file_name', 'entity_type']
+            for k in required:
+                if not body.get(k):
+                    return error_response(f'الحقل {k} مطلوب', 400)
+            if body['entity_type'] not in ('employee', 'lead', 'transaction', 'property', 'contract', 'general'):
+                return error_response('entity_type غير صحيح', 400)
+            record = {
+                'title': body['title'][:200],
+                'description': (body.get('description') or '')[:1000] or None,
+                'file_url': body['file_url'],
+                'file_name': body['file_name'][:255],
+                'file_size': body.get('file_size'),
+                'mime_type': (body.get('mime_type') or '')[:100] or None,
+                'entity_type': body['entity_type'],
+                'entity_id': body.get('entity_id'),
+                'category': (body.get('category') or 'other')[:50],
+                'tags': body.get('tags') or [],
+                'uploaded_by': request.user_id,
+                'metadata': body.get('metadata') or {},
+            }
+        r = db.table('documents').insert(record).execute()
         return success_response({'document': (r.data or [None])[0]}, 'تم رفع المستند')
+    except ValueError as ve:
+        return error_response(str(ve), 413)
     except Exception as e:
         return error_response(str(e), 500)
 
@@ -2901,7 +2954,7 @@ def upload_document_meta():
 def delete_document(doc_id):
     """حذف مستند (soft delete)."""
     try:
-        supabase.table('documents').update({
+        db.table('documents').update({
             'deleted_at': datetime.utcnow().isoformat()
         }).eq('id', doc_id).execute()
         return success_response(None, 'تم الحذف')
@@ -2916,7 +2969,7 @@ def admin_employee_profile(user_id):
     """بروفايل تفصيلي لموظف — بيانات أساسية + إحصائيات + شارات + آخر النشاطات."""
     try:
         # Basic employee info
-        emp = supabase.table('employees').select(
+        emp = db.table('employees').select(
             'id, email, full_name, avatar_color, role, level, title, total_xp, current_xp, '
             'syb_coins, total_deals, total_leads, total_messages, total_calls, '
             'is_active, is_locked, daily_streak, stamina, last_seen_at, created_at'
@@ -2927,7 +2980,7 @@ def admin_employee_profile(user_id):
 
         # Last 30 days stats
         since = (datetime.utcnow() - timedelta(days=30)).isoformat()
-        actions = supabase.table('actions_log').select('action, xp_earned, coins_earned, created_at').eq(
+        actions = db.table('actions_log').select('action, xp_earned, coins_earned, created_at').eq(
             'employee_id', user_id
         ).gte('created_at', since).execute()
         action_rows = actions.data or []
@@ -2956,7 +3009,7 @@ def admin_employee_profile(user_id):
         # Badges earned (try; table may not exist)
         badges = []
         try:
-            b = supabase.table('employee_badges').select(
+            b = db.table('employee_badges').select(
                 '*, badges:badge_id(name, description, icon, tier)'
             ).eq('employee_id', user_id).execute()
             badges = b.data or []
@@ -2966,7 +3019,7 @@ def admin_employee_profile(user_id):
         # Active leads count
         active_leads = 0
         try:
-            r = supabase.table('leads').select('id', count='exact').eq(
+            r = db.table('leads').select('id', count='exact').eq(
                 'assigned_to', user_id
             ).in_('status', ['new', 'contacted', 'interested', 'meeting_set', 'negotiation']).execute()
             active_leads = r.count or 0
@@ -2976,7 +3029,7 @@ def admin_employee_profile(user_id):
         # Recent leads (5 most recently updated)
         recent_leads = []
         try:
-            r = supabase.table('leads').select('id, name, phone, status, updated_at').eq(
+            r = db.table('leads').select('id, name, phone, status, updated_at').eq(
                 'assigned_to', user_id
             ).order('updated_at', desc=True).limit(5).execute()
             recent_leads = r.data or []
@@ -2986,13 +3039,13 @@ def admin_employee_profile(user_id):
         # Current rank
         rank_info = {'rank': None, 'total_employees': 0}
         try:
-            ranked = supabase.rpc('get_leaderboard_rank', {'p_employee_id': user_id}).execute()
+            ranked = db.rpc('get_leaderboard_rank', {'p_employee_id': user_id}).execute()
             if ranked.data:
                 rank_info = ranked.data if isinstance(ranked.data, dict) else {'rank': ranked.data}
         except Exception:
             # Fallback: count manually
             try:
-                all_emps = supabase.table('employees').select('id, total_xp').eq('is_active', True).execute().data or []
+                all_emps = db.table('employees').select('id, total_xp').eq('is_active', True).execute().data or []
                 sorted_emps = sorted(all_emps, key=lambda e: e.get('total_xp', 0), reverse=True)
                 for idx, e in enumerate(sorted_emps):
                     if e['id'] == user_id:
@@ -3025,7 +3078,7 @@ def admin_bot_conversations():
     """قائمة محادثات البوت (آخر ٥٠ محادثة)."""
     try:
         state = request.args.get('state')
-        q = supabase.table('bot_conversations').select('*').order('last_message_at', desc=True).limit(50)
+        q = db.table('bot_conversations').select('*').order('last_message_at', desc=True).limit(50)
         if state:
             q = q.eq('state', state)
         r = q.execute()
@@ -3039,7 +3092,7 @@ def admin_bot_conversations():
 def admin_bot_messages(conv_id):
     """رسائل محادثة محددة."""
     try:
-        r = supabase.table('bot_messages').select('*').eq(
+        r = db.table('bot_messages').select('*').eq(
             'conversation_id', conv_id
         ).order('created_at', desc=False).execute()
         return jsonify({'messages': r.data or []})
@@ -3055,9 +3108,9 @@ def admin_delete_bot_conversation(conv_id):
     try:
         # Delete related messages first
         with contextlib.suppress(Exception):
-            supabase.table('bot_messages').delete().eq('conversation_id', conv_id).execute()
+            db.table('bot_messages').delete().eq('conversation_id', conv_id).execute()
 
-        supabase.table('bot_conversations').delete().eq('id', conv_id).execute()
+        db.table('bot_conversations').delete().eq('id', conv_id).execute()
         return success_response(None, 'تم حذف المحادثة بنجاح')
     except Exception as e:
         return error_response(f"Delete Bot Conversation Error: {str(e)}", 500)
@@ -3071,8 +3124,8 @@ def admin_reset_bot_conversation(conv_id):
     العميل يرجع لخالد بحالة active وبيانات فاضية، من غير ما نمسح المحادثة نفسها."""
     try:
         with contextlib.suppress(Exception):
-            supabase.table('bot_messages').delete().eq('conversation_id', conv_id).execute()
-        supabase.table('bot_conversations').update({
+            db.table('bot_messages').delete().eq('conversation_id', conv_id).execute()
+        db.table('bot_conversations').update({
             'current_bot': 'khaled',
             'state': 'active',
             'customer_data': {},
@@ -3098,9 +3151,9 @@ def admin_delete_multiple_bot_conversations():
 
         # Delete related messages first
         with contextlib.suppress(Exception):
-            supabase.table('bot_messages').delete().in_('conversation_id', conv_ids).execute()
+            db.table('bot_messages').delete().in_('conversation_id', conv_ids).execute()
 
-        supabase.table('bot_conversations').delete().in_('id', conv_ids).execute()
+        db.table('bot_conversations').delete().in_('id', conv_ids).execute()
         return success_response(None, f'تم حذف {len(conv_ids)} من المحادثات بنجاح')
     except Exception as e:
         return error_response(f"Bot Conversations Bulk Delete Error: {str(e)}", 500)
@@ -3113,7 +3166,7 @@ def admin_job_applications():
     """قائمة طلبات التوظيف من بوت سارة."""
     try:
         status = request.args.get('status')
-        q = supabase.table('job_applications').select('*').order('created_at', desc=True).limit(100)
+        q = db.table('job_applications').select('*').order('created_at', desc=True).limit(100)
         if status:
             q = q.eq('status', status)
         r = q.execute()
@@ -3133,7 +3186,7 @@ def admin_change_job_status(app_id):
         allowed = ['pending', 'screening', 'qualified', 'rejected', 'hired', 'archived']
         if new_status not in allowed:
             return error_response(f'حالة غير صحيحة. المسموح: {allowed}', 400)
-        supabase.table('job_applications').update({
+        db.table('job_applications').update({
             'status': new_status,
             'updated_at': datetime.utcnow().isoformat(),
         }).eq('id', app_id).execute()
@@ -3148,7 +3201,7 @@ def admin_change_job_status(app_id):
 def admin_delete_job_application(app_id):
     """حذف طلب توظيف فردي."""
     try:
-        supabase.table('job_applications').delete().eq('id', app_id).execute()
+        db.table('job_applications').delete().eq('id', app_id).execute()
         return success_response(None, 'تم حذف طلب التوظيف بنجاح')
     except Exception as e:
         return error_response(str(e), 500)
@@ -3165,7 +3218,7 @@ def admin_delete_multiple_job_applications():
         if not app_ids:
             return error_response('يجب تحديد معرفات للحذف', 400)
 
-        supabase.table('job_applications').delete().in_('id', app_ids).execute()
+        db.table('job_applications').delete().in_('id', app_ids).execute()
         return success_response(None, f'تم حذف {len(app_ids)} من طلبات التوظيف بنجاح')
     except Exception as e:
         return error_response(str(e), 500)
@@ -3178,7 +3231,7 @@ def admin_online_users():
     """الموظفين الفاتحين السيستم في آخر 5 دقايق."""
     try:
         cutoff = (datetime.utcnow() - timedelta(minutes=5)).isoformat()
-        r = supabase.table('employees').select(
+        r = db.table('employees').select(
             'id, full_name, email, avatar_color, role, title, level, last_seen_at, is_locked'
         ).gte('last_seen_at', cutoff).order('last_seen_at', desc=True).execute()
         users = r.data or []
@@ -3202,14 +3255,14 @@ def admin_online_users():
 def ai_coach_tip():
     """نصيحة سريعة من AI بناء على بيانات الموظف الحالية (للعبة 3D)."""
     try:
-        emp = supabase.table('employees').select(
+        emp = db.table('employees').select(
             'full_name, level, total_xp, syb_coins, total_deals, total_leads, stamina, title'
         ).eq('id', request.user_id).single().execute().data or {}
 
         # Get recent activity (last 24h)
         since = (datetime.utcnow() - timedelta(hours=24)).isoformat()
         try:
-            recent = supabase.table('actions_log').select('action, xp_earned').eq(
+            recent = db.table('actions_log').select('action, xp_earned').eq(
                 'employee_id', request.user_id
             ).gte('created_at', since).execute().data or []
         except Exception:
@@ -3232,7 +3285,7 @@ def ai_coach_tip():
             "تذكيره بحاجة مهمة بناء على أرقامه. لا تكتب مقدمات."
         )
 
-        # Try Gemini → fallback to canned tip
+        # Try OpenAI → fallback to canned tip
         tip = ''
         try:
             from ai_client import generate_text
@@ -3266,7 +3319,7 @@ def ai_coach_tip():
 @app.route('/api/ai/npc-chat', methods=['POST'])
 @require_auth
 def ai_npc_chat():
-    """محادثة مع زميل افتراضي (NPC) باستخدام Gemini AI."""
+    """محادثة مع زميل افتراضي (NPC) باستخدام OpenAI."""
     try:
         body = request.get_json() or {}
         user_msg = (body.get('message') or '').strip()[:500]
@@ -3286,7 +3339,7 @@ def ai_npc_chat():
             if len(reply) > 240:
                 reply = reply[:240] + '...'
         except Exception as e:
-            logger.warning('NPC chat Gemini failed: %s', e)
+            logger.warning('NPC chat AI failed: %s', e)
 
         if not reply:
             replies = [
@@ -3311,12 +3364,12 @@ def ai_npc_chat():
 def list_employees():
     """كل الموظفين"""
     try:
-        result = supabase.table('employees').select(
+        result = db.table('employees').select(
             'id, email, full_name, role, level, title, total_xp, syb_coins, total_deals, total_leads, status, avatar_color, professional_mode, created_at'
         ).order('created_at', desc=True).execute()
         return success_response({'employees': result.data})
     except Exception:
-        result = supabase.table('employees').select(
+        result = db.table('employees').select(
             'id, email, full_name, role, level, title, total_xp, syb_coins, total_deals, total_leads, created_at'
         ).order('created_at', desc=True).execute()
         return success_response({'employees': result.data})
@@ -3343,11 +3396,11 @@ def create_employee():
 
     # ── Seats limit check ──
     with contextlib.suppress(Exception):
-        org = supabase.table('organizations').select('seats_limit').limit(1).execute()
+        org = db.table('organizations').select('seats_limit').limit(1).execute()
         if org.data:
             seats_limit = org.data[0].get('seats_limit') or 0
             if seats_limit > 0:
-                current_count = supabase.table('employees').select('id', count='exact') \
+                current_count = db.table('employees').select('id', count='exact') \
                     .eq('is_active', True).execute().count or 0
                 if current_count >= seats_limit:
                     return error_response(
@@ -3385,7 +3438,7 @@ def create_employee():
             'max_stamina': 100,
             'status': 'working',
         }
-        result = supabase.table('employees').upsert(emp_data).execute()
+        result = db.table('employees').upsert(emp_data).execute()
         return success_response(result.data[0] if result.data else emp_data, 'تم إنشاء الموظف بنجاح', 201)
     except Exception as e:
         err_msg = str(e)
@@ -3421,7 +3474,7 @@ def update_employee(user_id):
             if body.get('password'):
                 return success_response({}, 'تم تعديل كلمة السر ✅')
             return error_response('لا توجد بيانات للتحديث', 400)
-        result = supabase.table('employees').update(updates).eq('id', user_id).execute()
+        result = db.table('employees').update(updates).eq('id', user_id).execute()
         return success_response(result.data[0] if result.data else {}, 'تم تعديل الموظف ✅')
     except Exception as e:
         return error_response(f"Employee Update Error: {str(e)}", 500)
@@ -3435,7 +3488,7 @@ def lock_employee(user_id):
     try:
         body = request.get_json(silent=True) or {}
         reason = (body.get('reason') or '').strip()[:200] or 'تم القفل بواسطة الأدمن'
-        supabase.table('employees').update({
+        db.table('employees').update({
             'is_locked': True,
             'locked_at': datetime.utcnow().isoformat(),
             'locked_reason': reason,
@@ -3452,7 +3505,7 @@ def lock_employee(user_id):
 def unlock_employee(user_id):
     """فتح القفل — يسمح للموظف بتسجيل الدخول مرة أخرى."""
     try:
-        supabase.table('employees').update({
+        db.table('employees').update({
             'is_locked': False,
             'locked_at': None,
             'locked_reason': None,
@@ -3483,7 +3536,7 @@ def delete_employee(user_id):
         ]
         for tbl in emp_id_tables:
             with contextlib.suppress(Exception):
-                supabase.table(tbl).delete().eq('employee_id', user_id).execute()
+                db.table(tbl).delete().eq('employee_id', user_id).execute()
         # جداول بمفتاح مختلف عن employee_id
         alt_key_deletes = [
             ('high_fives', 'target_id'),
@@ -3503,18 +3556,18 @@ def delete_employee(user_id):
         ]
         for tbl, col in alt_key_deletes:
             with contextlib.suppress(Exception):
-                supabase.table(tbl).delete().eq(col, user_id).execute()
+                db.table(tbl).delete().eq(col, user_id).execute()
         # فك ربط الليدز + locks
         with contextlib.suppress(Exception):
-            supabase.table('leads').update({'assigned_to': None}).eq('assigned_to', user_id).execute()
+            db.table('leads').update({'assigned_to': None}).eq('assigned_to', user_id).execute()
         with contextlib.suppress(Exception):
-            supabase.table('leads').update({'locked_by': None, 'locked_at': None}).eq('locked_by', user_id).execute()
+            db.table('leads').update({'locked_by': None, 'locked_at': None}).eq('locked_by', user_id).execute()
         # listings/transactions agent references (SET NULL)
         for tbl in ['listings', 'transactions', 'owner_contacts', 'viewing_requests', 'change_requests']:
             with contextlib.suppress(Exception):
-                supabase.table(tbl).update({'agent_id': None}).eq('agent_id', user_id).execute()
+                db.table(tbl).update({'agent_id': None}).eq('agent_id', user_id).execute()
 
-        supabase.table('employees').delete().eq('id', user_id).execute()
+        db.table('employees').delete().eq('id', user_id).execute()
         with contextlib.suppress(Exception):
             supabase.auth.admin.delete_user(user_id)
         return success_response(None, 'تم حذف الموظف')
@@ -3531,7 +3584,7 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
 
     def _send():
         try:
-            subs = supabase.table('push_subscriptions').select('*').eq(
+            subs = db.table('push_subscriptions').select('*').eq(
                 'employee_id', employee_id).execute()
             for row in (subs.data or []):
                 platform = row.get('platform') or 'web'
@@ -3564,7 +3617,7 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
                     except WebPushException:
                         # Subscription expired — clean up
                         with contextlib.suppress(Exception):
-                            supabase.table('push_subscriptions').delete().eq(
+                            db.table('push_subscriptions').delete().eq(
                                 'id', row['id']).execute()
         except Exception:
             pass
@@ -3586,10 +3639,10 @@ def push_subscribe():
             if not device_token:
                 return error_response('device_token مطلوب للهواتف', 400)
             # Upsert — لو التوكن موجود قبل كده للموظف، متضيفوش تاني
-            existing = supabase.table('push_subscriptions').select('id').eq(
+            existing = db.table('push_subscriptions').select('id').eq(
                 'employee_id', request.user_id).eq('device_token', device_token).execute()
             if not existing.data:
-                supabase.table('push_subscriptions').insert({
+                db.table('push_subscriptions').insert({
                     'employee_id': request.user_id,
                     'platform': platform,
                     'device_token': device_token,
@@ -3600,10 +3653,10 @@ def push_subscribe():
             if not subscription:
                 return error_response('subscription مطلوب للويب', 400)
             sub_str = json.dumps(subscription) if isinstance(subscription, dict) else subscription
-            existing = supabase.table('push_subscriptions').select('id').eq(
+            existing = db.table('push_subscriptions').select('id').eq(
                 'employee_id', request.user_id).eq('subscription', sub_str).execute()
             if not existing.data:
-                supabase.table('push_subscriptions').insert({
+                db.table('push_subscriptions').insert({
                     'employee_id': request.user_id,
                     'platform': 'web',
                     'subscription': sub_str,
@@ -3622,7 +3675,7 @@ def push_unsubscribe():
         device_token = body.get('device_token')
         subscription = body.get('subscription')
 
-        query = supabase.table('push_subscriptions').delete().eq('employee_id', request.user_id)
+        query = db.table('push_subscriptions').delete().eq('employee_id', request.user_id)
         if device_token:
             query = query.eq('device_token', device_token)
         elif subscription:
@@ -3640,7 +3693,7 @@ def push_unsubscribe():
 def trigger_error():
     """مخصص لاختبار ربط Sentry وتتبع الأخطاء الفوري."""
     try:
-        emp = supabase.table('employees').select('role, full_name').eq('id', request.user_id).single().execute().data
+        emp = db.table('employees').select('role, full_name').eq('id', request.user_id).single().execute().data
         if not emp or emp.get('role') != 'admin':
             return error_response('غير مصرح لك بتشغيل هذا الفحص', 403)
 
@@ -3665,7 +3718,7 @@ def get_templates():
     category = request.args.get('category')
     language = request.args.get('language')
 
-    query = supabase.table('message_templates').select('*').eq('is_active', True)
+    query = db.table('message_templates').select('*').eq('is_active', True)
 
     if category:
         query = query.eq('category', category)
@@ -3683,8 +3736,7 @@ def get_templates():
 def get_ai_hint():
     """
     طلب تحليل من الـ AI.
-    بيروح لـ Anthropic Claude لو في ANTHROPIC_API_KEY,
-    أو OpenAI لو في OPENAI_API_KEY,
+    بيروح لـ OpenAI لو في OPENAI_API_KEY,
     ولو مفيش، heuristic fallback.
     """
     data = request.json or {}
@@ -3693,13 +3745,13 @@ def get_ai_hint():
         return error_response('lead_id required')
 
     try:
-        lead = supabase.table('leads').select(
+        lead = db.table('leads').select(
             '*, projects(name)'
         ).eq('id', lead_id).single().execute()
         if not lead.data:
             return error_response('Lead not found', 404)
 
-        msgs = supabase.table('whatsapp_messages').select('*').eq(
+        msgs = db.table('whatsapp_messages').select('*').eq(
             'lead_id', lead_id
         ).order('created_at', desc=True).limit(15).execute()
 
@@ -3707,7 +3759,7 @@ def get_ai_hint():
 
         # حدث score على الليد لو الـ AI اقترح واحد
         if isinstance(hint.get('lead_score'), int | float):
-            supabase.table('leads').update({
+            db.table('leads').update({
                 'lead_score':       int(hint['lead_score']),
                 'ai_summary':       hint.get('suggestion'),
                 'score_updated_at': datetime.utcnow().isoformat(),
@@ -3715,7 +3767,7 @@ def get_ai_hint():
 
         # 🎮 XP لاستخدام الـ AI
         xp_config = XP_CONFIG['ai_hint_used']
-        supabase.rpc('award_xp_and_coins', {
+        db.rpc('award_xp_and_coins', {
             'p_employee_id': request.user_id,
             'p_xp':          xp_config['xp'],
             'p_coins':       xp_config['coins'],
@@ -3737,14 +3789,14 @@ def batch_lead_scoring():
     Factors: status progression, contact_count, recency, campaign quality.
     """
     try:
-        leads = supabase.table('leads').select(
+        leads = db.table('leads').select(
             'id, status, contact_count, created_at, updated_at, quality'
         ).is_('lead_score', 'null').eq('is_active', True).limit(200).execute()
 
         scored = 0
         for lead in (leads.data or []):
             score = _calculate_lead_score(lead)
-            supabase.table('leads').update({
+            db.table('leads').update({
                 'lead_score': score,
                 'score_updated_at': datetime.utcnow().isoformat(),
             }).eq('id', lead['id']).execute()
@@ -3804,7 +3856,7 @@ def _calculate_lead_score(lead: dict) -> int:
 def get_lead_score_distribution():
     """Distribution of lead scores for analytics."""
     try:
-        leads = supabase.table('leads').select(
+        leads = db.table('leads').select(
             'lead_score, status'
         ).eq('is_active', True).not_.is_('lead_score', 'null').execute()
 
@@ -3948,7 +4000,7 @@ def import_numbers_excel():
         for i in range(0, len(incoming), 300):
             chunk = incoming[i:i + 300]
             with contextlib.suppress(Exception):
-                rows = supabase.table('leads').select('phone_clean').in_(
+                rows = db.table('leads').select('phone_clean').in_(
                     'phone_clean', chunk
                 ).execute().data or []
                 existing.update(r.get('phone_clean') for r in rows if r.get('phone_clean'))
@@ -3989,20 +4041,20 @@ def admin_stats_advanced():
     """
     try:
         # 1. Pipeline Overview
-        counts = supabase.rpc('get_pipeline_stats').execute()
+        counts = db.rpc('get_pipeline_stats').execute()
 
         # 2. Daily Performance (Last 7 days)
         today = datetime.utcnow().date()
         week_ago = (today - timedelta(days=7)).isoformat()
 
-        deals_trend = supabase.table('actions_log') \
+        deals_trend = db.table('actions_log') \
             .select('created_at, action') \
             .eq('action', 'deal_closed') \
             .gte('created_at', week_ago) \
             .execute()
 
         # 3. Top Performers (XP Based)
-        top_hunters = supabase.table('employees') \
+        top_hunters = db.table('employees') \
             .select('full_name, level, total_xp, total_deals') \
             .eq('role', 'sales_agent') \
             .order('total_xp', desc=True) \
@@ -4021,11 +4073,11 @@ def admin_stats_advanced():
 
         # 6. Campaign Performance
         try:
-            campaigns = supabase.table('projects').select('id, name').eq('is_active', True).execute()
+            campaigns = db.table('projects').select('id, name').eq('is_active', True).execute()
             campaign_stats = []
             for c in (campaigns.data or [])[:10]:
-                cstat = supabase.table('leads').select('status', count='exact').eq('project_id', c['id']).execute()
-                won = supabase.table('leads').select('id', count='exact').eq('project_id', c['id']).eq('status', 'closed_won').execute()
+                cstat = db.table('leads').select('status', count='exact').eq('project_id', c['id']).execute()
+                won = db.table('leads').select('id', count='exact').eq('project_id', c['id']).eq('status', 'closed_won').execute()
                 total = cstat.count or 0
                 won_c = won.count or 0
                 campaign_stats.append({
@@ -4039,7 +4091,7 @@ def admin_stats_advanced():
 
         # 7. Agent Activity (last 7 days)
         try:
-            actions_7d = supabase.table('actions_log').select(
+            actions_7d = db.table('actions_log').select(
                 'employee_id, action, created_at'
             ).gte('created_at', week_ago).execute()
             action_counts = {}
@@ -4104,7 +4156,7 @@ def lock_lead(lead_id):
     data = request.json or {}
     minutes = int(data.get('duration_minutes', 15))
     try:
-        result = supabase.rpc('acquire_lead_lock', {
+        result = db.rpc('acquire_lead_lock', {
             'p_lead_id':          lead_id,
             'p_employee_id':      request.user_id,
             'p_duration_minutes': minutes,
@@ -4114,7 +4166,7 @@ def lock_lead(lead_id):
             status = 409 if payload['error'] == 'already_locked' else 400
             return error_response(payload, status)
 
-        supabase.table('actions_log').insert({
+        db.table('actions_log').insert({
             'employee_id': request.user_id,
             'lead_id':     lead_id,
             'action':      'lead_locked',
@@ -4130,7 +4182,7 @@ def lock_lead(lead_id):
 def unlock_lead(lead_id):
     """حرر الـ lock بتاعك."""
     try:
-        result = supabase.rpc('release_lead_lock', {
+        result = db.rpc('release_lead_lock', {
             'p_lead_id':     lead_id,
             'p_employee_id': request.user_id,
         }).execute()
@@ -4138,7 +4190,7 @@ def unlock_lead(lead_id):
         if payload.get('error'):
             return error_response(payload, 403)
 
-        supabase.table('actions_log').insert({
+        db.table('actions_log').insert({
             'employee_id': request.user_id,
             'lead_id':     lead_id,
             'action':      'lead_unlocked',
@@ -4155,7 +4207,7 @@ def unlock_lead(lead_id):
 def list_lead_notes(lead_id):
     """كل الملاحظات المرتبطة بالليد."""
     try:
-        result = supabase.table('lead_notes').select(
+        result = db.table('lead_notes').select(
             '*, employees(full_name, avatar_url)'
         ).eq('lead_id', lead_id).order('is_pinned', desc=True).order(
             'created_at', desc=True
@@ -4177,7 +4229,7 @@ def add_lead_note(lead_id):
         return error_response('note_text is required')
 
     try:
-        owner = supabase.table('leads').select('assigned_to').eq(
+        owner = db.table('leads').select('assigned_to').eq(
             'id', lead_id
         ).single().execute()
         if not owner.data:
@@ -4185,7 +4237,7 @@ def add_lead_note(lead_id):
         if owner.data['assigned_to'] != request.user_id:
             return error_response('Access denied', 403)
 
-        inserted = supabase.table('lead_notes').insert({
+        inserted = db.table('lead_notes').insert({
             'lead_id':     lead_id,
             'employee_id': request.user_id,
             'note_text':   note_text,
@@ -4193,10 +4245,10 @@ def add_lead_note(lead_id):
         }).execute()
 
         # حدّث عداد الملاحظات على الليد
-        lead_row = supabase.table('leads').select('notes_count').eq(
+        lead_row = db.table('leads').select('notes_count').eq(
             'id', lead_id
         ).single().execute()
-        supabase.table('leads').update({
+        db.table('leads').update({
             'notes_count': (lead_row.data.get('notes_count') or 0) + 1,
             'updated_at':  datetime.utcnow().isoformat(),
         }).eq('id', lead_id).execute()
@@ -4205,7 +4257,7 @@ def add_lead_note(lead_id):
         xp_config = XP_CONFIG['note_added']
         ph_mult = get_power_hour_multiplier()
         note_xp = int(xp_config['xp'] * ph_mult)
-        supabase.rpc('award_xp_and_coins', {
+        db.rpc('award_xp_and_coins', {
             'p_employee_id': request.user_id,
             'p_xp':          note_xp,
             'p_coins':       int(xp_config['coins'] * ph_mult),
@@ -4213,7 +4265,7 @@ def add_lead_note(lead_id):
             'p_ref_type':    'note',
         }).execute()
 
-        supabase.table('actions_log').insert({
+        db.table('actions_log').insert({
             'employee_id': request.user_id,
             'lead_id':     lead_id,
             'action':      'note_added',
@@ -4240,7 +4292,7 @@ def update_lead_note(note_id):
     updates['updated_at'] = datetime.utcnow().isoformat()
 
     try:
-        result = supabase.table('lead_notes').update(updates).eq(
+        result = db.table('lead_notes').update(updates).eq(
             'id', note_id
         ).eq('employee_id', request.user_id).execute()
         if not result.data:
@@ -4255,7 +4307,7 @@ def update_lead_note(note_id):
 def delete_lead_note(note_id):
     """مسح ملاحظة (المالك فقط)."""
     try:
-        result = supabase.table('lead_notes').delete().eq(
+        result = db.table('lead_notes').delete().eq(
             'id', note_id
         ).eq('employee_id', request.user_id).execute()
         if not result.data:
@@ -4275,11 +4327,11 @@ def get_lead_history(lead_id):
     بنعتمد على RLS في Supabase للتحقق من الصلاحية.
     """
     try:
-        statuses = supabase.table('lead_status_history').select(
+        statuses = db.table('lead_status_history').select(
             '*, employees(full_name)'
         ).eq('lead_id', lead_id).order('changed_at', desc=True).execute()
 
-        actions = supabase.table('actions_log').select(
+        actions = db.table('actions_log').select(
             '*, employees(full_name)'
         ).eq('lead_id', lead_id).order('created_at', desc=True).limit(100).execute()
 
@@ -4307,7 +4359,7 @@ def book_meeting():
 
     try:
         # حرك الحالة لـ meeting_set لو ينفع (بدون كسر الـ state machine)
-        supabase.rpc('change_lead_status', {
+        db.rpc('change_lead_status', {
             'p_lead_id':     lead_id,
             'p_employee_id': request.user_id,
             'p_new_status':  'meeting_set',
@@ -4315,7 +4367,7 @@ def book_meeting():
         }).execute()
 
         xp_config = XP_CONFIG['meeting_booked']
-        xp_result = supabase.rpc('award_xp_and_coins', {
+        xp_result = db.rpc('award_xp_and_coins', {
             'p_employee_id': request.user_id,
             'p_xp':          xp_config['xp'],
             'p_coins':       xp_config['coins'],
@@ -4323,7 +4375,7 @@ def book_meeting():
             'p_ref_type':    'action',
         }).execute()
 
-        supabase.table('actions_log').insert({
+        db.table('actions_log').insert({
             'employee_id': request.user_id,
             'lead_id':     lead_id,
             'action':      'meeting_booked',
@@ -4348,7 +4400,7 @@ def book_meeting():
 def list_projects():
     """قايمة الحملات كلها."""
     try:
-        result = supabase.table('projects').select('*').order(
+        result = db.table('projects').select('*').order(
             'created_at', desc=True
         ).execute()
         return success_response({'projects': result.data})
@@ -4371,7 +4423,7 @@ def create_project():
         return error_response('Invalid slug format')
 
     try:
-        result = supabase.table('projects').insert({
+        result = db.table('projects').insert({
             'name': name,
             'slug': slug,
         }).execute()
@@ -4390,7 +4442,7 @@ def update_project(project_id):
     if not updates:
         return error_response('No fields to update')
     try:
-        result = supabase.table('projects').update(updates).eq(
+        result = db.table('projects').update(updates).eq(
             'id', project_id
         ).execute()
         if not result.data:
@@ -4408,11 +4460,11 @@ def admin_delete_project(project_id):
     try:
         # Nullify project_id in related leads and ad_campaigns
         with contextlib.suppress(Exception):
-            supabase.table('leads').update({'project_id': None}).eq('project_id', project_id).execute()
+            db.table('leads').update({'project_id': None}).eq('project_id', project_id).execute()
         with contextlib.suppress(Exception):
-            supabase.table('ad_campaigns').update({'project_id': None}).eq('project_id', project_id).execute()
+            db.table('ad_campaigns').update({'project_id': None}).eq('project_id', project_id).execute()
 
-        supabase.table('projects').delete().eq('id', project_id).execute()
+        db.table('projects').delete().eq('id', project_id).execute()
         return success_response(None, 'تم حذف الحملة بنجاح')
     except Exception as e:
         return error_response(f"Delete Project Error: {str(e)}", 500)
@@ -4431,11 +4483,11 @@ def admin_delete_multiple_projects():
 
         # Nullify project_id in related leads and ad_campaigns
         with contextlib.suppress(Exception):
-            supabase.table('leads').update({'project_id': None}).in_('project_id', project_ids).execute()
+            db.table('leads').update({'project_id': None}).in_('project_id', project_ids).execute()
         with contextlib.suppress(Exception):
-            supabase.table('ad_campaigns').update({'project_id': None}).in_('project_id', project_ids).execute()
+            db.table('ad_campaigns').update({'project_id': None}).in_('project_id', project_ids).execute()
 
-        supabase.table('projects').delete().in_('id', project_ids).execute()
+        db.table('projects').delete().in_('id', project_ids).execute()
         return success_response(None, f'تم حذف {len(project_ids)} من الحملات بنجاح')
     except Exception as e:
         return error_response(f"Projects Bulk Delete Error: {str(e)}", 500)
@@ -4446,7 +4498,7 @@ def admin_delete_multiple_projects():
 def project_stats(project_id):
     """إحصائيات حملة واحدة."""
     try:
-        all_leads = supabase.table('leads').select(
+        all_leads = db.table('leads').select(
             'status', count='exact'
         ).eq('project_id', project_id).execute()
 
@@ -4470,7 +4522,7 @@ def project_stats(project_id):
 def list_teams():
     """قايمة الفرق."""
     try:
-        result = supabase.table('teams').select(
+        result = db.table('teams').select(
             '*, manager:employees!teams_manager_id_fkey(full_name, avatar_url)'
         ).eq('is_active', True).order('total_xp', desc=True).execute()
         return success_response({'teams': result.data})
@@ -4493,7 +4545,7 @@ def create_team():
         return error_response('name and slug are required')
 
     try:
-        result = supabase.table('teams').insert({
+        result = db.table('teams').insert({
             'name':       name,
             'slug':       slug,
             'manager_id': manager_id,
@@ -4514,7 +4566,7 @@ def add_team_member(team_id):
         return error_response('employee_id required')
 
     try:
-        result = supabase.table('employees').update({
+        result = db.table('employees').update({
             'team_id': team_id,
         }).eq('id', employee_id).execute()
         if not result.data:
@@ -4536,11 +4588,11 @@ def manager_dashboard():
     """
     try:
         # هات team بتاع المدير الحالي
-        me = supabase.table('employees').select('role, team').eq(
+        me = db.table('employees').select('role, team').eq(
             'id', request.user_id
         ).single().execute()
 
-        emp_query = supabase.table('employees').select(
+        emp_query = db.table('employees').select(
             'id, full_name, avatar_url, level, title, total_xp, current_xp,'
             ' syb_coins, total_deals, total_messages, total_calls,'
             ' daily_streak, last_action_at, team'
@@ -4558,7 +4610,7 @@ def manager_dashboard():
         # أكشنز آخر 7 أيام
         actions = []
         if member_ids:
-            actions_res = supabase.table('actions_log').select(
+            actions_res = db.table('actions_log').select(
                 'employee_id, action, xp_earned, created_at'
             ).gte('created_at', week_ago).in_(
                 'employee_id', member_ids
@@ -4616,7 +4668,7 @@ def get_activity_feed():
         since = request.args.get('since')
         limit = min(int(request.args.get('limit', 50)), 200)
 
-        query = supabase.table('activity_feed').select(
+        query = db.table('activity_feed').select(
             '*, employees(full_name, avatar_url, level, title)'
         ).eq('is_public', True).order('created_at', desc=True).limit(limit)
 
@@ -4640,7 +4692,7 @@ def list_competitions():
     """كل المسابقات مع ترتيب المشاركين."""
     try:
         status = request.args.get('status', 'active')
-        comps = supabase.table('competitions').select('*').eq(
+        comps = db.table('competitions').select('*').eq(
             'status', status
         ).order('starts_at', desc=True).execute()
         return success_response({'competitions': comps.data})
@@ -4659,7 +4711,7 @@ def create_competition():
         return error_response(f'Missing fields: {required - set(data.keys())}')
 
     try:
-        result = supabase.table('competitions').insert({
+        result = db.table('competitions').insert({
             'title':            data['title'],
             'description':      data.get('description'),
             'competition_type': data.get('competition_type', 'team_vs_team'),
@@ -4682,7 +4734,7 @@ def join_competition(comp_id):
     team_id = data.get('team_id')
 
     try:
-        exists = supabase.table('competition_participants').select('id').eq(
+        exists = db.table('competition_participants').select('id').eq(
             'competition_id', comp_id
         ).or_(
             f'employee_id.eq.{request.user_id}' +
@@ -4691,7 +4743,7 @@ def join_competition(comp_id):
         if exists.data:
             return error_response('Already joined', 409)
 
-        result = supabase.table('competition_participants').insert({
+        result = db.table('competition_participants').insert({
             'competition_id': comp_id,
             'employee_id':    None if team_id else request.user_id,
             'team_id':        team_id,
@@ -4706,11 +4758,11 @@ def join_competition(comp_id):
 def competition_leaderboard(comp_id):
     """ترتيب مسابقة — بيحدّث السكور قبل الرد."""
     try:
-        supabase.rpc('refresh_competition_scores', {
+        db.rpc('refresh_competition_scores', {
             'p_comp_id': comp_id,
         }).execute()
 
-        result = supabase.table('competition_participants').select(
+        result = db.table('competition_participants').select(
             '*, employees(full_name, avatar_url, level), teams(name, color)'
         ).eq('competition_id', comp_id).order('rank').execute()
 
@@ -4725,7 +4777,7 @@ def competition_leaderboard(comp_id):
 def finalize_comp(comp_id):
     """اقفل المسابقة ووزع الجوايز."""
     try:
-        result = supabase.rpc('finalize_competition', {
+        result = db.rpc('finalize_competition', {
             'p_comp_id': comp_id,
         }).execute()
         payload = result.data or {}
@@ -4753,7 +4805,7 @@ def finalize_comp(comp_id):
 def trigger_daily_quests():
     """شغّل generate_daily_quests يدوياً (أو من cron)."""
     try:
-        result = supabase.rpc('generate_daily_quests').execute()
+        result = db.rpc('generate_daily_quests').execute()
         return success_response({'created': result.data}, 'Daily quests generated')
     except Exception as e:
         return error_response(f"Quest Generation Error: {str(e)}", 500)
@@ -4766,7 +4818,7 @@ def get_audit_log():
     try:
         limit = min(int(request.args.get('limit', 100)), 500)
         action = request.args.get('action')
-        query = supabase.table('admin_audit_log').select(
+        query = db.table('admin_audit_log').select(
             '*, admin:employees!admin_audit_log_admin_id_fkey(full_name, email)'
         ).order('created_at', desc=True).limit(limit)
         if action:
@@ -4787,7 +4839,7 @@ def assign_single_lead(lead_id):
     if not employee_id:
         return error_response('employee_id required')
     try:
-        result = supabase.rpc('assign_lead_to', {
+        result = db.rpc('assign_lead_to', {
             'p_lead_id':     lead_id,
             'p_employee_id': employee_id,
             'p_admin_id':    request.user_id,
@@ -4797,7 +4849,7 @@ def assign_single_lead(lead_id):
             return error_response(payload, 404)
         # 🔔 رنّ على الموظف الجديد
         with contextlib.suppress(Exception):
-            ld = supabase.table('leads').select('name, phone').eq('id', lead_id).single().execute()
+            ld = db.table('leads').select('name, phone').eq('id', lead_id).single().execute()
             notify_lead_assigned(employee_id, (ld.data or {}).get('name'),
                                  (ld.data or {}).get('phone'), lead_id)
         return success_response(payload, 'Lead reassigned')
@@ -4814,7 +4866,7 @@ def export_leads_csv():
         status = request.args.get('status')
         project_id = request.args.get('project_id')
 
-        query = supabase.table('leads').select(
+        query = db.table('leads').select(
             'id, name, phone, status, quality, contact_count,'
             ' last_contact_at, created_at, assigned_to,'
             ' projects(name)'
@@ -4868,7 +4920,7 @@ def refresh_leaderboard_period():
     if period not in {'daily', 'weekly', 'monthly', 'all_time'}:
         return error_response('Invalid period')
     try:
-        result = supabase.rpc('refresh_leaderboard', {
+        result = db.rpc('refresh_leaderboard', {
             'p_period': period,
         }).execute()
         return success_response({
@@ -4884,7 +4936,7 @@ def refresh_leaderboard_period():
 def _is_bot_conversation_active(phone: str) -> bool:
     """Check if there's an active bot conversation (not yet handed off) for this phone."""
     try:
-        r = supabase.table('bot_conversations').select('state').eq(
+        r = db.table('bot_conversations').select('state').eq(
             'whatsapp_number', phone
         ).order('created_at', desc=True).limit(1).execute()
         if not r.data:
@@ -4922,7 +4974,7 @@ def _auto_create_lead_from_whatsapp(phone_clean: str, msg: dict) -> dict | None:
             # حاول تلاقي الحملة من platform_campaign_id أو من الاسم
             source_id = referral.get('source_id', '')
             if source_id:
-                camp = supabase.table('ad_campaigns').select('id').eq(
+                camp = db.table('ad_campaigns').select('id').eq(
                     'platform_campaign_id', source_id
                 ).limit(1).execute()
                 if camp.data:
@@ -4930,7 +4982,7 @@ def _auto_create_lead_from_whatsapp(phone_clean: str, msg: dict) -> dict | None:
 
             # لو ما لقيناش بالـ ID، جرب بالـ headline
             if not ad_campaign_id and referral.get('headline'):
-                camp = supabase.table('ad_campaigns').select('id').ilike(
+                camp = db.table('ad_campaigns').select('id').ilike(
                     'name', f"%{referral['headline'][:50]}%"
                 ).limit(1).execute()
                 if camp.data:
@@ -4938,7 +4990,7 @@ def _auto_create_lead_from_whatsapp(phone_clean: str, msg: dict) -> dict | None:
 
             # لو لسه ما لقيناش، جرب أي حملة Instagram نشطة
             if not ad_campaign_id:
-                camp = supabase.table('ad_campaigns').select('id').eq(
+                camp = db.table('ad_campaigns').select('id').eq(
                     'platform', 'instagram'
                 ).eq('status', 'active').order('created_at', desc=True).limit(1).execute()
                 if camp.data:
@@ -4961,7 +5013,7 @@ def _auto_create_lead_from_whatsapp(phone_clean: str, msg: dict) -> dict | None:
             'contact_count': 0,
         }
 
-        result = supabase.table('leads').insert(row).execute()
+        result = db.table('leads').insert(row).execute()
         if not result.data:
             return None
 
@@ -4969,8 +5021,8 @@ def _auto_create_lead_from_whatsapp(phone_clean: str, msg: dict) -> dict | None:
 
         # تحديث عداد الحملة لو مربوط
         if ad_campaign_id:
-            supabase.table('ad_campaigns').update({
-                'webhook_leads_count': supabase.table('ad_campaigns').select(
+            db.table('ad_campaigns').update({
+                'webhook_leads_count': db.table('ad_campaigns').select(
                     'webhook_leads_count'
                 ).eq('id', ad_campaign_id).single().execute().data.get('webhook_leads_count', 0) + 1,
                 'updated_at': datetime.utcnow().isoformat(),
@@ -5026,7 +5078,7 @@ def whatsapp_inbound():
                 continue
 
             is_new = False
-            lead = supabase.table('leads').select(
+            lead = db.table('leads').select(
                 'id, assigned_to, contact_count'
             ).eq('phone_clean', from_phone).eq('is_active', True).limit(1).execute()
 
@@ -5043,7 +5095,7 @@ def whatsapp_inbound():
 
             target = lead_data[0]
 
-            supabase.table('whatsapp_messages').insert({
+            db.table('whatsapp_messages').insert({
                 'lead_id':       target['id'],
                 'employee_id':   target.get('assigned_to'),
                 'direction':     'inbound',
@@ -5053,7 +5105,7 @@ def whatsapp_inbound():
                 'wa_status':     'received',
             }).execute()
 
-            supabase.table('leads').update({
+            db.table('leads').update({
                 'last_contact_at': datetime.utcnow().isoformat(),
                 'contact_count':   (target.get('contact_count') or 0) + 1,
             }).eq('id', target['id']).execute()
@@ -5085,7 +5137,7 @@ def whatsapp_inbound():
                         )
                     # If bot handed off, assign the lead to the chosen human
                     if bot_result.get('handoff_to') and target.get('id'):
-                        supabase.table('leads').update({
+                        db.table('leads').update({
                             'assigned_to': bot_result['handoff_to'],
                         }).eq('id', target['id']).execute()
                         target['assigned_to'] = bot_result['handoff_to']
@@ -5104,14 +5156,14 @@ def whatsapp_inbound():
             # 🎮 XP للموظف لأن العميل رد عليه
             if target.get('assigned_to'):
                 xp_config = XP_CONFIG['whatsapp_received']
-                supabase.rpc('award_xp_and_coins', {
+                db.rpc('award_xp_and_coins', {
                     'p_employee_id': target['assigned_to'],
                     'p_xp':          xp_config['xp'],
                     'p_coins':       xp_config['coins'],
                     'p_reason':      'العميل رد على رسالة',
                     'p_ref_type':    'action',
                 }).execute()
-                supabase.table('actions_log').insert({
+                db.table('actions_log').insert({
                     'employee_id': target['assigned_to'],
                     'lead_id':     target['id'],
                     'action':      'whatsapp_received',
@@ -5216,7 +5268,7 @@ def escalations_run():
 def my_handoffs():
     """تحويلات/محادثات البوت الخاصة بالموظف الحالي فقط (للأيجنت)."""
     try:
-        r = supabase.table('lead_handoffs').select(
+        r = db.table('lead_handoffs').select(
             'id, customer_name, customer_phone, status, summary, recommended_action, created_at'
         ).eq('employee_id', request.user_id).order('created_at', desc=True).limit(100).execute()
         return success_response({'handoffs': r.data or []})
@@ -5229,7 +5281,7 @@ def my_handoffs():
 def list_handoffs():
     """سجل تحويل العملاء للموظفين + حالتها (للمدير)."""
     try:
-        q = supabase.table('lead_handoffs').select('*').order('created_at', desc=True).limit(200)
+        q = db.table('lead_handoffs').select('*').order('created_at', desc=True).limit(200)
         status = request.args.get('status')
         if status:
             q = q.eq('status', status)
@@ -5301,11 +5353,11 @@ def bot_outreach_run():
 def has_permission(user_id: str, perm_code: str) -> bool:
     """Check role→permission via the role_permissions table."""
     try:
-        emp = supabase.table('employees').select('role').eq('id', user_id).single().execute()
+        emp = db.table('employees').select('role').eq('id', user_id).single().execute()
         role = (emp.data or {}).get('role')
         if not role:
             return False
-        row = supabase.rpc('has_permission', {'p_role': role, 'p_permission': perm_code}).execute()
+        row = db.rpc('has_permission', {'p_role': role, 'p_permission': perm_code}).execute()
         return bool(row.data)
     except Exception:
         return False
@@ -5328,9 +5380,9 @@ def require_permission(perm_code):
 @require_auth
 def my_permissions():
     try:
-        emp = supabase.table('employees').select('role').eq('id', request.user_id).single().execute()
+        emp = db.table('employees').select('role').eq('id', request.user_id).single().execute()
         role = (emp.data or {}).get('role', 'agent')
-        perms = supabase.table('role_permissions').select('permission').eq('role', role).execute()
+        perms = db.table('role_permissions').select('permission').eq('role', role).execute()
         return success_response({
             'role': role,
             'permissions': [p['permission'] for p in (perms.data or [])],
@@ -5377,7 +5429,7 @@ def password_update():
 
 def _log_mfa(event, factor_type=None):
     with contextlib.suppress(Exception):
-        supabase.table('mfa_audit').insert({
+        db.table('mfa_audit').insert({
             'user_id': request.user_id,
             'event': event,
             'factor_type': factor_type,
@@ -5458,7 +5510,7 @@ def mfa_unenroll():
 @audit_log('lead_archive', 'lead')
 def archive_lead(lead_id):
     try:
-        supabase.table('leads').update({
+        db.table('leads').update({
             'archived_at': datetime.utcnow().isoformat(),
             'is_active': False,
         }).eq('id', lead_id).execute()
@@ -5474,7 +5526,7 @@ def run_retention():
     """Auto-archive closed_won/lost leads older than N days."""
     days = int((request.json or {}).get('days', 365))
     try:
-        resp = supabase.rpc('auto_archive_stale_leads', {'p_days': days}).execute()
+        resp = db.rpc('auto_archive_stale_leads', {'p_days': days}).execute()
         return success_response({'archived_count': resp.data, 'days': days})
     except Exception as e:
         return error_response(str(e), 500)
@@ -5489,7 +5541,7 @@ def gdpr_delete_user(user_id):
     if confirm != 'DELETE':
         return error_response('confirm field must equal "DELETE"', 400)
     try:
-        resp = supabase.rpc('gdpr_delete_employee', {'p_user_id': user_id}).execute()
+        resp = db.rpc('gdpr_delete_employee', {'p_user_id': user_id}).execute()
         payload = resp.data or {}
         if not payload.get('success'):
             return error_response(payload.get('error', 'gdpr_failed'), 400)
@@ -5533,11 +5585,11 @@ def stripe_webhook():
             return error_response('missing event id', 400)
 
         # idempotency: skip if we've already processed this event
-        existing = supabase.table('stripe_events').select('id').eq('id', event_id).execute()
+        existing = db.table('stripe_events').select('id').eq('id', event_id).execute()
         if existing.data:
             return success_response({'status': 'duplicate', 'id': event_id})
 
-        supabase.table('stripe_events').insert({
+        db.table('stripe_events').insert({
             'id': event_id, 'type': etype, 'payload': event,
         }).execute()
 
@@ -5547,7 +5599,7 @@ def stripe_webhook():
         if etype in ('customer.subscription.created', 'customer.subscription.updated'):
             org_id = (obj.get('metadata') or {}).get('organization_id')
             if org_id:
-                supabase.table('subscriptions').upsert({
+                db.table('subscriptions').upsert({
                     'organization_id':        org_id,
                     'stripe_customer_id':     obj.get('customer'),
                     'stripe_subscription_id': obj.get('id'),
@@ -5564,11 +5616,11 @@ def stripe_webhook():
         elif etype == 'customer.subscription.deleted':
             sub_id = obj.get('id')
             if sub_id:
-                supabase.table('subscriptions').update({
+                db.table('subscriptions').update({
                     'status': 'canceled',
                 }).eq('stripe_subscription_id', sub_id).execute()
 
-        supabase.table('stripe_events').update({
+        db.table('stripe_events').update({
             'processed_at': datetime.utcnow().isoformat(),
         }).eq('id', event_id).execute()
 
@@ -5581,12 +5633,12 @@ def stripe_webhook():
 @require_permission('billing.view')
 def get_subscription():
     try:
-        emp = supabase.table('employees').select('organization_id').eq(
+        emp = db.table('employees').select('organization_id').eq(
             'id', request.user_id).single().execute()
         org_id = (emp.data or {}).get('organization_id')
         if not org_id:
             return success_response({'subscription': None})
-        sub = supabase.table('subscriptions').select('*').eq(
+        sub = db.table('subscriptions').select('*').eq(
             'organization_id', org_id).order('created_at', desc=True).limit(1).execute()
         return success_response({'subscription': (sub.data or [None])[0]})
     except Exception as e:
@@ -5607,7 +5659,7 @@ def billing_checkout():
         plan = data.get('plan', 'pro')
         price_lookup = {'pro': os.getenv('STRIPE_PRICE_PRO', 'price_pro'),
                         'enterprise': os.getenv('STRIPE_PRICE_ENTERPRISE', 'price_enterprise')}
-        emp = supabase.table('employees').select('organization_id, email').eq(
+        emp = db.table('employees').select('organization_id, email').eq(
             'id', request.user_id).single().execute()
         org_id = (emp.data or {}).get('organization_id', request.user_id)
         session = stripe.checkout.Session.create(
@@ -5633,12 +5685,12 @@ def billing_portal():
     try:
         import stripe
         stripe.api_key = stripe_key
-        emp = supabase.table('employees').select('organization_id').eq(
+        emp = db.table('employees').select('organization_id').eq(
             'id', request.user_id).single().execute()
         org_id = (emp.data or {}).get('organization_id')
         if not org_id:
             return error_response('No organization found', 400)
-        sub = supabase.table('subscriptions').select('stripe_customer_id').eq(
+        sub = db.table('subscriptions').select('stripe_customer_id').eq(
             'organization_id', org_id).order('created_at', desc=True).limit(1).execute()
         cust_id = (sub.data[0] if sub.data else {}).get('stripe_customer_id')
         if not cust_id:
@@ -5663,7 +5715,7 @@ def get_listings():
         status = request.args.get('status')
         search = request.args.get('search', '').strip()
 
-        q = supabase.table('listings').select('*, owners(name, phone), agents:employees!listings_agent_id_fkey(full_name)').order('created_at', desc=True).limit(per_page)
+        q = db.table('listings').select('*, owners(name, phone), agents:employees!listings_agent_id_fkey(full_name)').order('created_at', desc=True).limit(per_page)
         if listing_type:
             q = q.eq('listing_type', listing_type)
         if status:
@@ -5700,7 +5752,7 @@ def create_listing():
             'lat':           body.get('lat'),
             'lng':           body.get('lng'),
         }
-        data = supabase.table('listings').insert(row).execute()
+        data = db.table('listings').insert(row).execute()
         return success_response({'listing': data.data[0] if data.data else {}}, 'Listing created', 201)
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -5715,7 +5767,7 @@ def update_listing(listing_id):
                    'area_sqft', 'bedrooms', 'bathrooms', 'location', 'building_name',
                    'owner_id', 'status', 'permit_number', 'lat', 'lng', 'features', 'images']
         updates = {k: v for k, v in body.items() if k in allowed}
-        data = supabase.table('listings').update(updates).eq('id', listing_id).execute()
+        data = db.table('listings').update(updates).eq('id', listing_id).execute()
         return success_response({'listing': data.data[0] if data.data else {}})
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -5975,7 +6027,7 @@ def import_listing_from_url():
             'status': 'available'
         }
 
-        data = supabase.table('listings').insert(row).execute()
+        data = db.table('listings').insert(row).execute()
 
         if not data.data:
             return error_response('فشل حفظ العقار في قاعدة البيانات')
@@ -6089,7 +6141,7 @@ def generate_pf_xml(listings):
 def feed_propertyfinder():
     """Property Finder XML Feed."""
     try:
-        data = supabase.table('listings')\
+        data = db.table('listings')\
             .select('*, agents:employees!listings_agent_id_fkey(full_name, email)')\
             .eq('status', 'available')\
             .execute()
@@ -6106,7 +6158,7 @@ def feed_propertyfinder():
 def feed_bayut():
     """Bayut XML Feed."""
     try:
-        data = supabase.table('listings')\
+        data = db.table('listings')\
             .select('*, agents:employees!listings_agent_id_fkey(full_name, email)')\
             .eq('status', 'available')\
             .execute()
@@ -6126,7 +6178,7 @@ def feed_bayut():
 def get_owners():
     try:
         search = request.args.get('search', '').strip()
-        q = supabase.table('owners').select('*, listings(count)').order('created_at', desc=True).limit(100)
+        q = db.table('owners').select('*, listings(count)').order('created_at', desc=True).limit(100)
         if search:
             q = q.or_(f"name.ilike.%{search}%,phone.ilike.%{search}%,email.ilike.%{search}%")
         data = q.execute()
@@ -6154,7 +6206,7 @@ def create_owner():
             'notes':        body.get('notes'),
             'agent_id':     request.user_id,
         }
-        data = supabase.table('owners').insert(row).execute()
+        data = db.table('owners').insert(row).execute()
         return success_response({'owner': data.data[0] if data.data else {}}, 'Owner created', 201)
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -6167,7 +6219,7 @@ def update_owner(owner_id):
         body = request.get_json()
         allowed = ['name', 'phone', 'email', 'type', 'company_name', 'nationality', 'notes']
         updates = {k: v for k, v in body.items() if k in allowed}
-        data = supabase.table('owners').update(updates).eq('id', owner_id).execute()
+        data = db.table('owners').update(updates).eq('id', owner_id).execute()
         return success_response({'owner': data.data[0] if data.data else {}})
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -6260,7 +6312,7 @@ def import_owners():
             }
 
             try:
-                supabase.table('owners').insert(owner_row).execute()
+                db.table('owners').insert(owner_row).execute()
                 created += 1
             except Exception as e:
                 errors.append(f'صف {row_idx}: {str(e)[:80]}')
@@ -6352,7 +6404,7 @@ def owners_template():
 @require_auth
 def get_offplan():
     try:
-        q = supabase.table('offplan_projects').select('*').order('created_at', desc=True)
+        q = db.table('offplan_projects').select('*').order('created_at', desc=True)
         status = request.args.get('status')
         if status:
             q = q.eq('status', status)
@@ -6380,7 +6432,7 @@ def create_offplan():
             'status':        body.get('status', 'upcoming'),
             'description':   body.get('description'),
         }
-        data = supabase.table('offplan_projects').insert(row).execute()
+        data = db.table('offplan_projects').insert(row).execute()
         return success_response({'project': data.data[0] if data.data else {}}, 'Off-plan project created', 201)
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -6394,7 +6446,7 @@ def update_offplan(project_id):
         allowed = ['name', 'developer', 'location', 'total_units', 'sold_units',
                    'handover_date', 'price_from', 'price_to', 'status', 'description']
         updates = {k: v for k, v in body.items() if k in allowed}
-        data = supabase.table('offplan_projects').update(updates).eq('id', project_id).execute()
+        data = db.table('offplan_projects').update(updates).eq('id', project_id).execute()
         return success_response({'project': data.data[0] if data.data else {}})
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -6407,7 +6459,7 @@ def update_offplan(project_id):
 def get_transactions():
     try:
         status = request.args.get('status')
-        q = supabase.table('transactions').select(
+        q = db.table('transactions').select(
             '*, listings(title), leads(name, phone), agents:employees!transactions_agent_id_fkey(full_name)'
         ).order('created_at', desc=True).limit(100)
         if status:
@@ -6481,12 +6533,12 @@ def create_transaction():
         # Auto-set owner from listing
         if body.get('listing_id'):
             try:
-                listing = supabase.table('listings').select('owner_id').eq('id', body['listing_id']).single().execute()
+                listing = db.table('listings').select('owner_id').eq('id', body['listing_id']).single().execute()
                 if listing.data:
                     row['owner_id'] = listing.data.get('owner_id')
             except Exception:
                 pass
-        data = supabase.table('transactions').insert(row).execute()
+        data = db.table('transactions').insert(row).execute()
         return success_response({'transaction': data.data[0] if data.data else {}}, 'Transaction created', 201)
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -6513,7 +6565,7 @@ def update_transaction(txn_id):
         row['updated_at'] = datetime.utcnow().isoformat()
         if not row:
             return error_response('لا توجد حقول للتحديث', 400)
-        data = supabase.table('transactions').update(row).eq('id', txn_id).execute()
+        data = db.table('transactions').update(row).eq('id', txn_id).execute()
         return success_response({'transaction': data.data[0] if data.data else {}}, 'تم التحديث')
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -6524,7 +6576,7 @@ def update_transaction(txn_id):
 @audit_log('approve_transaction', 'transaction')
 def approve_transaction(txn_id):
     try:
-        data = supabase.table('transactions').update({
+        data = db.table('transactions').update({
             'status': 'approved',
             'approved_by': request.user_id,
             'approved_at': datetime.utcnow().isoformat(),
@@ -6540,7 +6592,7 @@ def approve_transaction(txn_id):
 @check_role(['admin', 'manager'])
 def get_rotation_rules():
     try:
-        data = supabase.table('lead_rotation_rules').select('*').order('created_at', desc=True).execute()
+        data = db.table('lead_rotation_rules').select('*').order('created_at', desc=True).execute()
         return success_response({'rules': data.data})
     except Exception:
         return success_response({'rules': []})
@@ -6560,7 +6612,7 @@ def create_rotation_rule():
             'agents':  body.get('agents', []),
             'active':  True,
         }
-        data = supabase.table('lead_rotation_rules').insert(row).execute()
+        data = db.table('lead_rotation_rules').insert(row).execute()
         return success_response({'rule': data.data[0] if data.data else {}}, 'Rule created', 201)
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -6573,7 +6625,7 @@ def update_rotation_rule(rule_id):
         body = request.get_json()
         allowed = ['name', 'method', 'agents', 'active', 'source_filter']
         updates = {k: v for k, v in body.items() if k in allowed}
-        data = supabase.table('lead_rotation_rules').update(updates).eq('id', rule_id).execute()
+        data = db.table('lead_rotation_rules').update(updates).eq('id', rule_id).execute()
         return success_response({'rule': data.data[0] if data.data else {}})
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -6584,7 +6636,7 @@ def update_rotation_rule(rule_id):
 @audit_log('delete_rotation_rule', 'rotation')
 def delete_rotation_rule(rule_id):
     try:
-        supabase.table('lead_rotation_rules').delete().eq('id', rule_id).execute()
+        db.table('lead_rotation_rules').delete().eq('id', rule_id).execute()
         return success_response({}, 'Rule deleted')
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -6600,7 +6652,7 @@ def rotation_assign_lead():
         if not lead_id:
             return error_response('lead_id required')
 
-        rules = supabase.table('lead_rotation_rules').select('*').eq('active', True).execute()
+        rules = db.table('lead_rotation_rules').select('*').eq('active', True).execute()
         if not rules.data:
             return error_response('No active rotation rules')
 
@@ -6614,14 +6666,14 @@ def rotation_assign_lead():
 
         if method == 'round_robin':
             agent_id = agents[idx]
-            supabase.table('lead_rotation_rules').update({'current_index': idx + 1}).eq('id', rule['id']).execute()
+            db.table('lead_rotation_rules').update({'current_index': idx + 1}).eq('id', rule['id']).execute()
         elif method == 'random':
             import random
             agent_id = random.choice(agents)
         else:
             agent_id = agents[idx]
 
-        supabase.table('leads').update({'assigned_to': agent_id}).eq('id', lead_id).execute()
+        db.table('leads').update({'assigned_to': agent_id}).eq('id', lead_id).execute()
         return success_response({'assigned_to': agent_id, 'rule': rule['name']})
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -6634,7 +6686,7 @@ def rotation_assign_lead():
 def get_workflows():
     try:
         status = request.args.get('status')
-        q = supabase.table('workflows').select(
+        q = db.table('workflows').select(
             '*, requester:employees!workflows_requested_by_fkey(full_name), approver:employees!workflows_approved_by_fkey(full_name)'
         ).order('created_at', desc=True).limit(50)
         if status:
@@ -6657,7 +6709,7 @@ def create_workflow():
             'requested_by':  request.user_id,
             'notes':         body.get('notes'),
         }
-        data = supabase.table('workflows').insert(row).execute()
+        data = db.table('workflows').insert(row).execute()
         return success_response({'workflow': data.data[0] if data.data else {}}, 'Workflow created', 201)
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -6668,7 +6720,7 @@ def create_workflow():
 @audit_log('approve_workflow', 'workflow')
 def approve_workflow(wf_id):
     try:
-        data = supabase.table('workflows').update({
+        data = db.table('workflows').update({
             'status': 'approved',
             'approved_by': request.user_id,
             'responded_at': datetime.utcnow().isoformat(),
@@ -6684,7 +6736,7 @@ def approve_workflow(wf_id):
 def reject_workflow(wf_id):
     try:
         body = request.get_json(silent=True) or {}
-        data = supabase.table('workflows').update({
+        data = db.table('workflows').update({
             'status': 'rejected',
             'approved_by': request.user_id,
             'responded_at': datetime.utcnow().isoformat(),
@@ -6706,21 +6758,21 @@ def get_kpi():
 
         # Monthly deals
         try:
-            deals = supabase.table('leads').select('id', count='exact').eq('status', 'closed_won').gte('updated_at', month_start).execute()
+            deals = db.table('leads').select('id', count='exact').eq('status', 'closed_won').gte('updated_at', month_start).execute()
             monthly_deals = deals.count or 0
         except Exception:
             monthly_deals = 0
 
         # Monthly revenue from transactions
         try:
-            txns = supabase.table('transactions').select('amount').gte('created_at', month_start).execute()
+            txns = db.table('transactions').select('amount').gte('created_at', month_start).execute()
             monthly_revenue = sum(float(t.get('amount', 0) or 0) for t in (txns.data or []))
         except Exception:
             monthly_revenue = 0
 
         # Conversion rate
         try:
-            total_leads = supabase.table('leads').select('id', count='exact').gte('created_at', month_start).execute()
+            total_leads = db.table('leads').select('id', count='exact').gte('created_at', month_start).execute()
             total_count = total_leads.count or 1
             conversion_rate = round(monthly_deals / total_count * 100, 1) if total_count > 0 else 0
         except Exception:
@@ -6728,14 +6780,14 @@ def get_kpi():
 
         # Team performance
         try:
-            team = supabase.table('employees').select('full_name, total_deals, total_xp').eq('role', 'agent').order('total_deals', desc=True).limit(10).execute()
+            team = db.table('employees').select('full_name, total_deals, total_xp').eq('role', 'agent').order('total_deals', desc=True).limit(10).execute()
             team_performance = [{'name': t['full_name'], 'deals': t.get('total_deals', 0)} for t in (team.data or [])]
         except Exception:
             team_performance = []
 
         # KPI Targets
         try:
-            targets = supabase.table('kpi_targets').select('*').eq('period', 'monthly').execute()
+            targets = db.table('kpi_targets').select('*').eq('period', 'monthly').execute()
             targets_data = targets.data or []
         except Exception:
             targets_data = []
@@ -6765,7 +6817,7 @@ def get_kpi():
 def get_custom_fields():
     try:
         entity_type = request.args.get('entity_type', 'lead')
-        data = supabase.table('custom_fields').select('*').eq('entity_type', entity_type).eq('active', True).order('sort_order').execute()
+        data = db.table('custom_fields').select('*').eq('entity_type', entity_type).eq('active', True).order('sort_order').execute()
         return success_response({'fields': data.data})
     except Exception:
         return success_response({'fields': []})
@@ -6786,7 +6838,7 @@ def create_custom_field():
             'options':     body.get('options', []),
             'required':    body.get('required', False),
         }
-        data = supabase.table('custom_fields').insert(row).execute()
+        data = db.table('custom_fields').insert(row).execute()
         return success_response({'field': data.data[0] if data.data else {}}, 'Field created', 201)
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -6796,7 +6848,7 @@ def create_custom_field():
 @check_role(['admin'])
 def delete_custom_field(field_id):
     try:
-        supabase.table('custom_fields').update({'active': False}).eq('id', field_id).execute()
+        db.table('custom_fields').update({'active': False}).eq('id', field_id).execute()
         return success_response({}, 'Field deactivated')
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -6806,7 +6858,7 @@ def delete_custom_field(field_id):
 @require_auth
 def get_custom_field_values(entity_id):
     try:
-        data = supabase.table('custom_field_values').select('*, custom_fields(*)').eq('entity_id', entity_id).execute()
+        data = db.table('custom_field_values').select('*, custom_fields(*)').eq('entity_id', entity_id).execute()
         return success_response({'values': data.data})
     except Exception:
         return success_response({'values': []})
@@ -6819,7 +6871,7 @@ def set_custom_field_values(entity_id):
         body = request.get_json()
         values = body.get('values', {})
         for field_id, value in values.items():
-            supabase.table('custom_field_values').upsert({
+            db.table('custom_field_values').upsert({
                 'field_id': field_id,
                 'entity_id': entity_id,
                 'value': str(value),
@@ -6836,7 +6888,7 @@ def set_custom_field_values(entity_id):
 @check_role(['admin'])
 def database_stats():
     try:
-        result = supabase.rpc('get_table_counts').execute()
+        result = db.rpc('get_table_counts').execute()
         tables = [{'name': r['table_name'], 'count': r['row_count']} for r in (result.data or [])]
     except Exception:
         # Fallback: count main tables manually
@@ -6845,7 +6897,7 @@ def database_stats():
                      'offplan_projects', 'workflows', 'custom_fields', 'activity_feed',
                      'leaderboard', 'quests', 'admin_audit_log']:
             try:
-                res = supabase.table(tbl).select('id', count='exact').limit(0).execute()
+                res = db.table(tbl).select('id', count='exact').limit(0).execute()
                 tables.append({'name': tbl, 'count': res.count or 0})
             except Exception:
                 pass
@@ -6867,7 +6919,7 @@ def database_cleanup():
     """Clean old activity feed entries and expired data."""
     cutoff = (datetime.utcnow() - timedelta(days=90)).isoformat()
     with contextlib.suppress(Exception):
-        supabase.table('activity_feed').delete().lt('created_at', cutoff).execute()
+        db.table('activity_feed').delete().lt('created_at', cutoff).execute()
     return success_response({'message': 'Cleanup complete — removed activity older than 90 days'})
 
 
@@ -6889,7 +6941,7 @@ def spawn_hot_lead():
     expires_at = (datetime.utcnow() + timedelta(seconds=duration_secs)).isoformat()
 
     try:
-        row = supabase.table('hot_lead_events').insert({
+        row = db.table('hot_lead_events').insert({
             'desk_index': desk_index,
             'xp_reward': xp_reward,
             'spawned_by': request.user_id,
@@ -6910,7 +6962,7 @@ def claim_hot_lead():
         return error_response('event_id required', 400)
 
     try:
-        result = supabase.rpc('claim_hot_lead', {
+        result = db.rpc('claim_hot_lead', {
             'p_user_id': request.user_id,
             'p_event_id': event_id,
         }).execute()
@@ -6919,14 +6971,14 @@ def claim_hot_lead():
         if claim.get('ok'):
             xp = claim.get('xp_reward', 100)
             with contextlib.suppress(Exception):
-                supabase.rpc('award_xp_and_coins', {
+                db.rpc('award_xp_and_coins', {
                     'p_employee_id': request.user_id,
                     'p_xp': xp,
                     'p_coins': xp // 2,
                     'p_reason': 'hot_lead_claimed',
                 }).execute()
             with contextlib.suppress(Exception):
-                supabase.table('actions_log').insert({
+                db.table('actions_log').insert({
                     'employee_id': request.user_id,
                     'action': 'deal_closed',
                     'xp_earned': xp,
@@ -6944,7 +6996,7 @@ def get_active_hot_leads():
     """Get currently active (unclaimed, not expired) Hot Lead events."""
     try:
         now = datetime.utcnow().isoformat()
-        res = supabase.table('hot_lead_events').select('*') \
+        res = db.table('hot_lead_events').select('*') \
             .is_('claimed_by', 'null') \
             .gte('expires_at', now) \
             .order('created_at', desc=True) \
@@ -6966,7 +7018,7 @@ def send_high_five():
         return error_response('to_user_id required', 400)
 
     try:
-        result = supabase.rpc('send_high_five', {
+        result = db.rpc('send_high_five', {
             'p_from': request.user_id,
             'p_to': to_user,
         }).execute()
@@ -6976,7 +7028,7 @@ def send_high_five():
             # Award +5 XP to both players
             for uid in [request.user_id, to_user]:
                 with contextlib.suppress(Exception):
-                    supabase.rpc('award_xp_and_coins', {
+                    db.rpc('award_xp_and_coins', {
                         'p_employee_id': uid,
                         'p_xp': 5,
                         'p_coins': 2,
@@ -6993,9 +7045,9 @@ def get_high_fives_today():
     """Get today's High Five history for the current user."""
     try:
         today = datetime.utcnow().strftime('%Y-%m-%d')
-        given = supabase.table('high_fives').select('*, to_emp:employees!high_fives_to_user_fkey(full_name)') \
+        given = db.table('high_fives').select('*, to_emp:employees!high_fives_to_user_fkey(full_name)') \
             .eq('from_user', request.user_id).gte('created_at', today).execute()
-        received = supabase.table('high_fives').select('*, from_emp:employees!high_fives_from_user_fkey(full_name)') \
+        received = db.table('high_fives').select('*, from_emp:employees!high_fives_from_user_fkey(full_name)') \
             .eq('to_user', request.user_id).gte('created_at', today).execute()
         return success_response({
             'given': given.data or [],
@@ -7026,9 +7078,9 @@ def activate_power_hour():
     try:
         # Deactivate any existing active power hour
         with contextlib.suppress(Exception):
-            supabase.table('power_hours').update({'is_active': False}).eq('is_active', True).execute()
+            db.table('power_hours').update({'is_active': False}).eq('is_active', True).execute()
 
-        row = supabase.table('power_hours').insert({
+        row = db.table('power_hours').insert({
             'type': ph_type,
             'multiplier': multiplier,
             'duration': duration,
@@ -7047,7 +7099,7 @@ def get_active_power_hour():
     """Get currently active Power Hour (if any)."""
     try:
         now = datetime.utcnow().isoformat()
-        res = supabase.table('power_hours').select('*') \
+        res = db.table('power_hours').select('*') \
             .eq('is_active', True) \
             .gte('ends_at', now) \
             .order('started_at', desc=True) \
@@ -7065,7 +7117,7 @@ def get_active_power_hour():
 def generate_daily_highlights():
     """Generate end-of-day highlights cinematic data."""
     try:
-        result = supabase.rpc('generate_daily_highlights', {
+        result = db.rpc('generate_daily_highlights', {
             'p_admin_id': request.user_id,
         }).execute()
         return success_response(result.data or {})
@@ -7078,7 +7130,7 @@ def generate_daily_highlights():
 def get_latest_highlights():
     """Get the latest daily highlights."""
     try:
-        res = supabase.table('daily_highlights').select('*') \
+        res = db.table('daily_highlights').select('*') \
             .order('highlight_date', desc=True) \
             .limit(1).execute()
         highlights = (res.data or [None])[0]
@@ -7094,7 +7146,7 @@ def get_latest_highlights():
 def breakroom_coffee():
     """Coffee machine: instant +30 stamina (player must be on break, 10-min cooldown client-side)."""
     try:
-        result = supabase.rpc('regen_stamina', {
+        result = db.rpc('regen_stamina', {
             'p_employee_id': request.user_id,
             'p_amount': 30,
         }).execute()
@@ -7113,14 +7165,14 @@ def breakroom_minigame():
     try:
         multiplier = get_power_hour_multiplier()
         xp = int(xp * multiplier)
-        supabase.rpc('award_xp_and_coins', {
+        db.rpc('award_xp_and_coins', {
             'p_employee_id': request.user_id,
             'p_xp': xp,
             'p_coins': 1,
             'p_reason': 'minigame',
             'p_ref_type': 'action',
         }).execute()
-        supabase.table('actions_log').insert({
+        db.table('actions_log').insert({
             'employee_id': request.user_id,
             'action': 'minigame',
             'xp_earned': xp,
@@ -7163,7 +7215,7 @@ STORY_MILESTONES = [
 def story_progress():
     """Returns player's story mode progress — current chapter + unlocked milestones."""
     try:
-        emp = supabase.table('employees').select('total_xp, level').eq(
+        emp = db.table('employees').select('total_xp, level').eq(
             'id', request.user_id).single().execute()
         xp = (emp.data or {}).get('total_xp', 0)
         current = 0
@@ -7192,7 +7244,7 @@ def start_ceo_visit():
     duration = data.get('duration', 30)
     ends_at = (datetime.utcnow() + timedelta(minutes=duration)).isoformat()
     try:
-        supabase.table('power_hours').insert({
+        db.table('power_hours').insert({
             'type': 'ceo_visit',
             'multiplier': 3.0,
             'started_by': request.user_id,
@@ -7213,7 +7265,7 @@ def start_ceo_visit():
 def get_active_ceo_visit():
     """Returns currently active CEO visit (if any)."""
     try:
-        result = supabase.table('power_hours').select('*') \
+        result = db.table('power_hours').select('*') \
             .eq('type', 'ceo_visit').eq('is_active', True).execute()
         visit = result.data[0] if result.data else None
         return success_response({'visit': visit})
@@ -7232,12 +7284,12 @@ def create_squad():
     if not name:
         return error_response('اسم السكواد مطلوب', 400)
     try:
-        squad = supabase.table('teams').insert({
+        squad = db.table('teams').insert({
             'name': name,
             'manager_id': request.user_id,
         }).execute()
         # Add creator as member
-        supabase.table('employees').update({
+        db.table('employees').update({
             'team_id': squad.data[0]['id'],
         }).eq('id', request.user_id).execute()
         return success_response(squad.data[0], 'سكواد جديد! 🤝')
@@ -7255,11 +7307,11 @@ def join_squad():
         return error_response('squad_id مطلوب', 400)
     try:
         # Check squad size (max 4)
-        members = supabase.table('employees').select('id', count='exact') \
+        members = db.table('employees').select('id', count='exact') \
             .eq('team_id', squad_id).execute()
         if members.count and members.count >= 4:
             return error_response('السكواد ممتلئ (حد أقصى 4)', 400)
-        supabase.table('employees').update({
+        db.table('employees').update({
             'team_id': squad_id,
         }).eq('id', request.user_id).execute()
         return success_response({'squad_id': squad_id}, 'انضممت للسكواد! 🎯')
@@ -7272,7 +7324,7 @@ def join_squad():
 def list_squads():
     """List all squads with member details."""
     try:
-        squads = supabase.table('teams').select(
+        squads = db.table('teams').select(
             '*, employees(id, name, level, total_xp)'
         ).execute()
         return success_response({'squads': squads.data})
@@ -7285,12 +7337,12 @@ def list_squads():
 def my_squad():
     """Get my squad details + members + combined stats."""
     try:
-        emp = supabase.table('employees').select('team_id') \
+        emp = db.table('employees').select('team_id') \
             .eq('id', request.user_id).single().execute()
         if not emp.data or not emp.data.get('team_id'):
             return success_response({'squad': None})
         tid = emp.data['team_id']
-        squad = supabase.table('teams').select(
+        squad = db.table('teams').select(
             '*, employees(id, name, level, total_xp, avatar_color, status)'
         ).eq('id', tid).single().execute()
         return success_response({'squad': squad.data})
@@ -7303,7 +7355,7 @@ def my_squad():
 def leave_squad():
     """Leave current squad."""
     try:
-        supabase.table('employees').update({
+        db.table('employees').update({
             'team_id': None,
         }).eq('id', request.user_id).execute()
         return success_response({}, 'خرجت من السكواد')
@@ -7318,15 +7370,15 @@ def leave_squad():
 def list_skills():
     """شجرة المهارات + المهارات اللي فتحتها + هل تقدر تفتح كل واحدة."""
     try:
-        nodes = supabase.table('skill_nodes').select('*').eq(
+        nodes = db.table('skill_nodes').select('*').eq(
             'is_active', True
         ).order('branch').order('tier').execute()
-        mine = supabase.table('employee_skills').select('skill_key').eq(
+        mine = db.table('employee_skills').select('skill_key').eq(
             'employee_id', request.user_id
         ).execute()
         unlocked = {r['skill_key'] for r in (mine.data or [])}
 
-        emp = supabase.table('employees').select('total_xp, syb_coins').eq(
+        emp = db.table('employees').select('total_xp, syb_coins').eq(
             'id', request.user_id
         ).single().execute()
         xp = (emp.data or {}).get('total_xp', 0) or 0
@@ -7360,7 +7412,7 @@ def unlock_skill():
     if not skill_key:
         return error_response('skill_key مطلوب', 400)
     try:
-        result = supabase.rpc('unlock_skill', {
+        result = db.rpc('unlock_skill', {
             'p_employee_id': request.user_id,
             'p_skill_key': skill_key,
         }).execute()
@@ -7378,17 +7430,17 @@ def unlock_skill():
 def active_season():
     """الموسم النشِط + ترتيبي + توب 10."""
     try:
-        season = supabase.rpc('get_active_season', {}).execute()
+        season = db.rpc('get_active_season', {}).execute()
         sdata = season.data or {'active': False}
         board = []
         my_score = None
         if sdata.get('active'):
             sid = sdata['id']
-            top = supabase.table('season_participants').select(
+            top = db.table('season_participants').select(
                 'employee_id, season_xp, season_coins, employees(name, level, avatar_color)'
             ).eq('season_id', sid).order('season_xp', desc=True).limit(10).execute()
             board = top.data or []
-            mine = supabase.table('season_participants').select('season_xp, season_coins').eq(
+            mine = db.table('season_participants').select('season_xp, season_coins').eq(
                 'season_id', sid
             ).eq('employee_id', request.user_id).execute()
             my_score = (mine.data or [None])[0]
@@ -7402,7 +7454,7 @@ def active_season():
 def list_seasons():
     """كل المواسم."""
     try:
-        rows = supabase.table('seasons').select('*').order(
+        rows = db.table('seasons').select('*').order(
             'starts_at', desc=True
         ).execute()
         return success_response({'seasons': rows.data or []})
@@ -7422,7 +7474,7 @@ def create_season():
     if not name or not slug or not ends_at:
         return error_response('name و slug و ends_at مطلوبين', 400)
     try:
-        row = supabase.table('seasons').insert({
+        row = db.table('seasons').insert({
             'name': name,
             'slug': slug,
             'theme': data.get('theme', 'default'),
@@ -7443,10 +7495,10 @@ def create_season():
 def list_trades():
     """عروض المقايضة الواردة والصادرة."""
     try:
-        incoming = supabase.table('trade_offers').select('*').eq(
+        incoming = db.table('trade_offers').select('*').eq(
             'to_employee', request.user_id
         ).order('created_at', desc=True).execute()
-        outgoing = supabase.table('trade_offers').select('*').eq(
+        outgoing = db.table('trade_offers').select('*').eq(
             'from_employee', request.user_id
         ).order('created_at', desc=True).execute()
         return success_response({
@@ -7469,7 +7521,7 @@ def create_trade_offer():
     if not to_employee or not purchase_id:
         return error_response('to_employee و purchase_id مطلوبين', 400)
     try:
-        result = supabase.rpc('create_trade', {
+        result = db.rpc('create_trade', {
             'p_from': request.user_id,
             'p_to': to_employee,
             'p_purchase_id': purchase_id,
@@ -7487,7 +7539,7 @@ def create_trade_offer():
 def accept_trade_offer(trade_id):
     """قبول عرض مقايضة (تحويل ذرّي للعملات والعنصر)."""
     try:
-        result = supabase.rpc('accept_trade', {
+        result = db.rpc('accept_trade', {
             'p_trade_id': trade_id,
             'p_accepter': request.user_id,
         }).execute()
@@ -7507,7 +7559,7 @@ def respond_trade_offer(trade_id):
     if action not in ('decline', 'cancel'):
         return error_response("action لازم يكون 'decline' أو 'cancel'", 400)
     try:
-        result = supabase.rpc('respond_trade', {
+        result = db.rpc('respond_trade', {
             'p_trade_id': trade_id,
             'p_actor': request.user_id,
             'p_action': action,
@@ -7575,13 +7627,13 @@ def _branch_view(key, row):
 def map_milestones():
     """Milestone definitions + claim status + branch progress for current user."""
     try:
-        emp_res = supabase.table('employees') \
+        emp_res = db.table('employees') \
             .select('total_xp, level, syb_coins, total_deals, full_name, title') \
             .eq('id', request.user_id).single().execute()
         emp_data = emp_res.data or {}
         total_xp = emp_data.get('total_xp', 0) or 0
 
-        claims_res = supabase.table('milestone_claims') \
+        claims_res = db.table('milestone_claims') \
             .select('milestone_idx, xp_awarded, coins_awarded, claimed_at') \
             .eq('employee_id', request.user_id).execute()
         claimed_by_idx = {c['milestone_idx']: c for c in (claims_res.data or [])}
@@ -7598,7 +7650,7 @@ def map_milestones():
                 'claimed_at': claimed_by_idx.get(m['idx'], {}).get('claimed_at'),
             })
 
-        branches_res = supabase.table('branch_progress') \
+        branches_res = db.table('branch_progress') \
             .select('branch_key, current_count, target_count, xp_reward, coin_reward, claimed_at') \
             .eq('employee_id', request.user_id).execute()
         branches_by_key = {b['branch_key']: b for b in (branches_res.data or [])}
@@ -7623,7 +7675,7 @@ def claim_map_milestone(idx):
     if m['reward_xp'] <= 0 and m['reward_coins'] <= 0:
         return error_response('no reward for this milestone', 400)
     try:
-        result = supabase.rpc('claim_milestone_reward', {
+        result = db.rpc('claim_milestone_reward', {
             'p_employee_id':   request.user_id,
             'p_milestone_idx': m['idx'],
             'p_milestone_key': m['key'],
@@ -7647,7 +7699,7 @@ def claim_map_branch(branch_key):
     if branch_key not in MAP_BRANCH_KEYS:
         return error_response('invalid branch key', 400)
     try:
-        result = supabase.rpc('claim_branch_reward', {
+        result = db.rpc('claim_branch_reward', {
             'p_employee_id': request.user_id,
             'p_branch_key':  branch_key,
         }).execute()
@@ -7686,7 +7738,7 @@ def attendance_checkin():
                 )
 
         # تحقق إن ما سجلش حضور النهاردة
-        existing = supabase.table('attendance').select('id') \
+        existing = db.table('attendance').select('id') \
             .eq('employee_id', user_id).eq('date', today).execute()
         if existing.data:
             return error_response('أنت سجلت حضور النهاردة بالفعل', 409)
@@ -7709,17 +7761,17 @@ def attendance_checkin():
             gps_fields['gps_distance_m'] = gps_distance_m
 
         try:
-            record = supabase.table('attendance').insert({**row, **gps_fields}).execute()
+            record = db.table('attendance').insert({**row, **gps_fields}).execute()
         except Exception:
             # GPS columns may not exist yet — retry without them
-            record = supabase.table('attendance').insert(row).execute()
+            record = db.table('attendance').insert(row).execute()
 
         # 🎮 أدي XP للحضور
         ph_mult = get_power_hour_multiplier()
         xp = int(20 * ph_mult)
         coins = int(5 * ph_mult)
         with contextlib.suppress(Exception):
-            supabase.rpc('award_xp_and_coins', {
+            db.rpc('award_xp_and_coins', {
                 'p_employee_id': user_id,
                 'p_xp': xp,
                 'p_coins': coins,
@@ -7729,7 +7781,7 @@ def attendance_checkin():
 
         # سجل الأكشن
         with contextlib.suppress(Exception):
-            supabase.table('actions_log').insert({
+            db.table('actions_log').insert({
                 'employee_id': user_id,
                 'action': 'check_in',
                 'xp_earned': xp,
@@ -7765,7 +7817,7 @@ def attendance_checkout():
         today = datetime.utcnow().strftime('%Y-%m-%d')
 
         # لازم يكون سجل حضور الأول
-        existing = supabase.table('attendance').select('*') \
+        existing = db.table('attendance').select('*') \
             .eq('employee_id', user_id).eq('date', today).execute()
         if not existing.data:
             return error_response('لازم تسجل حضور الأول', 400)
@@ -7780,7 +7832,7 @@ def attendance_checkout():
         hours_worked = round((now - check_in_time).total_seconds() / 3600, 2)
 
         # سجل الانصراف
-        updated = supabase.table('attendance').update({
+        updated = db.table('attendance').update({
             'check_out': now.isoformat(),
             'hours_worked': hours_worked
         }).eq('id', record['id']).execute()
@@ -7793,7 +7845,7 @@ def attendance_checkout():
             bonus_xp = int(30 * ph_mult)
             bonus_coins = int(10 * ph_mult)
             with contextlib.suppress(Exception):
-                supabase.rpc('award_xp_and_coins', {
+                db.rpc('award_xp_and_coins', {
                     'p_employee_id': user_id,
                     'p_xp': bonus_xp,
                     'p_coins': bonus_coins,
@@ -7802,7 +7854,7 @@ def attendance_checkout():
                 }).execute()
 
         with contextlib.suppress(Exception):
-            supabase.table('actions_log').insert({
+            db.table('actions_log').insert({
                 'employee_id': user_id,
                 'action': 'check_out',
                 'xp_earned': bonus_xp,
@@ -7830,7 +7882,7 @@ def attendance_status():
         user_id = request.user_id
         today = datetime.utcnow().strftime('%Y-%m-%d')
 
-        record = supabase.table('attendance').select('*') \
+        record = db.table('attendance').select('*') \
             .eq('employee_id', user_id).eq('date', today).execute()
 
         if not record.data:
@@ -7852,7 +7904,7 @@ def attendance_history():
         user_id = request.user_id
         limit = min(int(request.args.get('limit', 30)), 90)
 
-        records = supabase.table('attendance').select('*') \
+        records = db.table('attendance').select('*') \
             .eq('employee_id', user_id) \
             .order('date', desc=True) \
             .limit(limit).execute()
@@ -7869,7 +7921,7 @@ def admin_attendance():
     try:
         date = request.args.get('date', datetime.utcnow().strftime('%Y-%m-%d'))
 
-        records = supabase.table('attendance').select(
+        records = db.table('attendance').select(
             '*, employees(full_name, email, role, avatar_color)'
         ).eq('date', date).order('check_in', desc=True).execute()
 
@@ -7922,7 +7974,7 @@ def attendance_monthly():
         # آخر يوم في الشهر
         to_date = f'{year + 1}-01-01' if month == 12 else f'{year}-{month + 1:02d}-01'
 
-        records = supabase.table('attendance').select(
+        records = db.table('attendance').select(
             '*, employees(full_name, email, role, avatar_color)'
         ).gte('date', from_date).lt('date', to_date).execute()
 
@@ -7990,7 +8042,7 @@ def attendance_monthly():
 def list_webhooks():
     """قائمة الـ webhooks المسجلة"""
     try:
-        rows = supabase.table('webhooks').select('id,url,events,is_active,created_at').order('created_at', desc=True).execute()
+        rows = db.table('webhooks').select('id,url,events,is_active,created_at').order('created_at', desc=True).execute()
         return success_response({'webhooks': rows.data})
     except Exception:
         return success_response({'webhooks': []})
@@ -8008,7 +8060,7 @@ def create_webhook():
         secret = data.get('secret', '')
         if not url or not url.startswith('http'):
             return error_response('URL غير صالح', 400)
-        row = supabase.table('webhooks').insert({
+        row = db.table('webhooks').insert({
             'url': url,
             'events': events,
             'secret': secret,
@@ -8026,7 +8078,7 @@ def update_webhook(wh_id):
     try:
         data = request.json or {}
         allowed = {k: v for k, v in data.items() if k in ('url', 'events', 'secret', 'is_active')}
-        row = supabase.table('webhooks').update(allowed).eq('id', wh_id).execute()
+        row = db.table('webhooks').update(allowed).eq('id', wh_id).execute()
         return success_response(row.data[0] if row.data else {})
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -8038,7 +8090,7 @@ def update_webhook(wh_id):
 def delete_webhook(wh_id):
     """حذف webhook"""
     try:
-        supabase.table('webhooks').delete().eq('id', wh_id).execute()
+        db.table('webhooks').delete().eq('id', wh_id).execute()
         return success_response(None, 'تم الحذف')
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -8049,7 +8101,7 @@ def delete_webhook(wh_id):
 def test_webhook(wh_id):
     """إرسال ping تجريبي للـ webhook"""
     try:
-        row = supabase.table('webhooks').select('*').eq('id', wh_id).single().execute()
+        row = db.table('webhooks').select('*').eq('id', wh_id).single().execute()
         if not row.data:
             return error_response('Webhook غير موجود', 404)
         fire_webhooks('ping', {'message': 'AlSaeb webhook test', 'webhook_id': wh_id})
@@ -8069,11 +8121,11 @@ def weekly_ai_report():
         since = (datetime.utcnow() - timedelta(days=days)).isoformat()
 
         # جمع إحصائيات الأسبوع
-        actions = supabase.table('actions_log').select(
+        actions = db.table('actions_log').select(
             'action,xp_earned,coins_earned,employee_id'
         ).gte('created_at', since).execute()
 
-        employees = supabase.table('employees').select(
+        employees = db.table('employees').select(
             'id,full_name,total_xp,total_deals,level'
         ).eq('is_active', True).execute()
 
@@ -8147,7 +8199,7 @@ def list_ad_campaigns():
         page = int(request.args.get('page', 1))
         per_page = int(request.args.get('per_page', 20))
 
-        q = supabase.table('ad_campaigns').select(
+        q = db.table('ad_campaigns').select(
             '*, projects(name, slug)'
         ).order('created_at', desc=True)
 
@@ -8166,12 +8218,12 @@ def list_ad_campaigns():
 
         # إحصائيات الليدز لكل إعلان
         for camp in campaigns:
-            leads_q = supabase.table('leads').select(
+            leads_q = db.table('leads').select(
                 'id', count='exact'
             ).eq('ad_campaign_id', camp['id']).eq('is_active', True).execute()
             camp['leads_count'] = leads_q.count or 0
 
-            won_q = supabase.table('leads').select(
+            won_q = db.table('leads').select(
                 'id', count='exact'
             ).eq('ad_campaign_id', camp['id']).eq('status', 'closed_won').execute()
             camp['won_count'] = won_q.count or 0
@@ -8228,7 +8280,7 @@ def create_ad_campaign():
             'notes': body.get('notes') or None,
             'created_by': request.user_id,
         }
-        result = supabase.table('ad_campaigns').insert(row).execute()
+        result = db.table('ad_campaigns').insert(row).execute()
         return success_response(result.data[0] if result.data else {}, 'تم إنشاء الإعلان ✅', 201)
     except Exception as e:
         return error_response(f"Ad Create Error: {str(e)}", 500)
@@ -8239,11 +8291,11 @@ def create_ad_campaign():
 def get_ad_campaign(ad_id):
     """تفاصيل إعلان واحد مع الليدز المرتبطة"""
     try:
-        camp = supabase.table('ad_campaigns').select(
+        camp = db.table('ad_campaigns').select(
             '*, projects(name, slug)'
         ).eq('id', ad_id).single().execute()
 
-        leads = supabase.table('leads').select(
+        leads = db.table('leads').select(
             'id, name, phone, email, status, lead_score, created_at'
         ).eq('ad_campaign_id', ad_id).order('created_at', desc=True).limit(50).execute()
 
@@ -8270,7 +8322,7 @@ def update_ad_campaign(ad_id):
         ]
         updates = {k: body[k] for k in allowed if k in body}
         updates['updated_at'] = datetime.utcnow().isoformat()
-        result = supabase.table('ad_campaigns').update(updates).eq('id', ad_id).execute()
+        result = db.table('ad_campaigns').update(updates).eq('id', ad_id).execute()
         return success_response(result.data[0] if result.data else {}, 'تم التعديل ✅')
     except Exception as e:
         return error_response(f"Ad Update Error: {str(e)}", 500)
@@ -8283,11 +8335,11 @@ def delete_ad_campaign(ad_id):
     """حذف إعلان (soft: فك ارتباط الليدز أولاً)"""
     try:
         # فك ارتباط الليدز قبل الحذف
-        supabase.table('leads').update(
+        db.table('leads').update(
             {'ad_campaign_id': None}
         ).eq('ad_campaign_id', ad_id).execute()
 
-        supabase.table('ad_campaigns').delete().eq('id', ad_id).execute()
+        db.table('ad_campaigns').delete().eq('id', ad_id).execute()
         return success_response(None, 'تم حذف الإعلان')
     except Exception as e:
         return error_response(f"Ad Delete Error: {str(e)}", 500)
@@ -8306,11 +8358,11 @@ def delete_multiple_ad_campaigns():
 
         # فك ارتباط الليدز قبل الحذف
         with contextlib.suppress(Exception):
-            supabase.table('leads').update(
+            db.table('leads').update(
                 {'ad_campaign_id': None}
             ).in_('ad_campaign_id', ad_ids).execute()
 
-        supabase.table('ad_campaigns').delete().in_('id', ad_ids).execute()
+        db.table('ad_campaigns').delete().in_('id', ad_ids).execute()
         return success_response(None, f'تم حذف {len(ad_ids)} من الإعلانات بنجاح')
     except Exception as e:
         return error_response(f"Ads Bulk Delete Error: {str(e)}", 500)
@@ -8321,7 +8373,7 @@ def delete_multiple_ad_campaigns():
 def ads_dashboard():
     """إحصائيات شاملة لكل الإعلانات"""
     try:
-        camps = supabase.table('ad_campaigns').select('*').execute()
+        camps = db.table('ad_campaigns').select('*').execute()
         all_camps = camps.data or []
 
         total_budget = sum(float(c.get('budget') or 0) for c in all_camps)
@@ -8330,12 +8382,12 @@ def ads_dashboard():
         total_clicks = sum(int(c.get('clicks') or 0) for c in all_camps)
 
         # ليدز من إعلانات
-        ad_leads = supabase.table('leads').select(
+        ad_leads = db.table('leads').select(
             'id', count='exact'
         ).not_.is_('ad_campaign_id', 'null').eq('is_active', True).execute()
         total_ad_leads = ad_leads.count or 0
 
-        won_leads = supabase.table('leads').select(
+        won_leads = db.table('leads').select(
             'id', count='exact'
         ).not_.is_('ad_campaign_id', 'null').eq('status', 'closed_won').execute()
         total_won = won_leads.count or 0
@@ -8396,7 +8448,7 @@ def update_ad_stats(ad_id):
         if not updates:
             return error_response('لا توجد بيانات للتحديث', 400)
         updates['updated_at'] = datetime.utcnow().isoformat()
-        result = supabase.table('ad_campaigns').update(updates).eq('id', ad_id).execute()
+        result = db.table('ad_campaigns').update(updates).eq('id', ad_id).execute()
         return success_response(result.data[0] if result.data else {}, 'تم تحديث الإحصائيات ✅')
     except Exception as e:
         return error_response(f"Stats Update Error: {str(e)}", 500)
@@ -8413,16 +8465,16 @@ FB_APP_SECRET = os.getenv('FB_APP_SECRET', '')
 def _auto_assign_lead(lead_id):
     """Round-robin assign a webhook lead to the next available agent."""
     try:
-        agents = supabase.table('employees').select('id').eq(
+        agents = db.table('employees').select('id').eq(
             'role', 'agent'
         ).eq('is_active', True).order('last_lead_assigned_at', desc=False).limit(1).execute()
         if agents.data:
             agent_id = agents.data[0]['id']
-            supabase.table('leads').update({
+            db.table('leads').update({
                 'assigned_to': agent_id,
                 'status': 'new',
             }).eq('id', lead_id).execute()
-            supabase.table('employees').update({
+            db.table('employees').update({
                 'last_lead_assigned_at': datetime.utcnow().isoformat(),
             }).eq('id', agent_id).execute()
     except Exception:
@@ -8466,7 +8518,7 @@ def facebook_webhook_receive():
                 form_id = str(value.get('form_id', ''))
 
                 # ابحث عن الحملة المرتبطة بهذا الـ Page + Form
-                q = supabase.table('ad_campaigns').select('*').eq(
+                q = db.table('ad_campaigns').select('*').eq(
                     'facebook_page_id', page_id
                 )
                 if form_id:
@@ -8475,7 +8527,7 @@ def facebook_webhook_receive():
 
                 # لو مفيش form_id match، جرب page_id بس
                 if not camp_result.data and form_id:
-                    camp_result = supabase.table('ad_campaigns').select('*').eq(
+                    camp_result = db.table('ad_campaigns').select('*').eq(
                         'facebook_page_id', page_id
                     ).is_('facebook_form_id', 'null').limit(1).execute()
 
@@ -8512,14 +8564,14 @@ def facebook_webhook_receive():
                     if campaign.get('project_id'):
                         row['project_id'] = campaign['project_id']
 
-                result = supabase.table('leads').insert(row).execute()
+                result = db.table('leads').insert(row).execute()
                 if result.data:
                     leads_created += 1
                     lead_id = result.data[0]['id']
 
                     # تحديث عداد الويب هوك
                     if campaign:
-                        supabase.table('ad_campaigns').update({
+                        db.table('ad_campaigns').update({
                             'webhook_leads_count': (campaign.get('webhook_leads_count') or 0) + 1,
                             'updated_at': datetime.utcnow().isoformat(),
                         }).eq('id', campaign['id']).execute()
@@ -8594,7 +8646,7 @@ def generic_webhook_lead(campaign_id):
         if not key:
             return jsonify({'error': 'Missing key parameter'}), 401
 
-        camp = supabase.table('ad_campaigns').select('*').eq(
+        camp = db.table('ad_campaigns').select('*').eq(
             'id', campaign_id
         ).eq('webhook_key', key).limit(1).execute()
 
@@ -8634,7 +8686,7 @@ def generic_webhook_lead(campaign_id):
             elif campaign.get('project_id'):
                 row['project_id'] = campaign['project_id']
 
-            result = supabase.table('leads').insert(row).execute()
+            result = db.table('leads').insert(row).execute()
             if result.data:
                 created.append(result.data[0])
 
@@ -8645,7 +8697,7 @@ def generic_webhook_lead(campaign_id):
 
         # تحديث عداد الويب هوك
         if created:
-            supabase.table('ad_campaigns').update({
+            db.table('ad_campaigns').update({
                 'webhook_leads_count': (campaign.get('webhook_leads_count') or 0) + len(created),
                 'updated_at': datetime.utcnow().isoformat(),
             }).eq('id', campaign['id']).execute()
@@ -8667,7 +8719,7 @@ def generate_webhook_key(ad_id):
     try:
         import secrets
         new_key = secrets.token_urlsafe(32)
-        result = supabase.table('ad_campaigns').update({
+        result = db.table('ad_campaigns').update({
             'webhook_key': new_key,
             'updated_at': datetime.utcnow().isoformat(),
         }).eq('id', ad_id).execute()
@@ -8688,7 +8740,7 @@ def generate_webhook_key(ad_id):
 def get_webhook_info(ad_id):
     """عرض معلومات الويب هوك لحملة إعلانية."""
     try:
-        camp = supabase.table('ad_campaigns').select(
+        camp = db.table('ad_campaigns').select(
             'id,name,webhook_key,facebook_page_id,facebook_form_id,auto_assign,webhook_leads_count'
         ).eq('id', ad_id).single().execute()
         if not camp.data:
@@ -8719,7 +8771,7 @@ def update_webhook_settings(ad_id):
         if not updates:
             return error_response('لا توجد بيانات للتحديث', 400)
         updates['updated_at'] = datetime.utcnow().isoformat()
-        result = supabase.table('ad_campaigns').update(updates).eq('id', ad_id).execute()
+        result = db.table('ad_campaigns').update(updates).eq('id', ad_id).execute()
         if not result.data:
             return error_response('الحملة غير موجودة', 404)
         return success_response(result.data[0], 'تم تحديث إعدادات الويب هوك ✅')
@@ -8739,17 +8791,17 @@ def _verify_gateway_secret() -> bool:
 def _wa_upsert_chat(account_id, chat_jid, name=None, phone=None, is_group=False):
     """Find or create a wa_chats row; returns its id (or None)."""
     try:
-        existing = supabase.table('wa_chats').select('id').eq(
+        existing = db.table('wa_chats').select('id').eq(
             'account_id', account_id
         ).eq('chat_jid', chat_jid).limit(1).execute()
         if existing.data:
             chat_id = existing.data[0]['id']
-            supabase.table('wa_chats').update({
+            db.table('wa_chats').update({
                 'name': name, 'phone': phone,
                 'last_message_at': datetime.utcnow().isoformat(),
             }).eq('id', chat_id).execute()
             return chat_id
-        created = supabase.table('wa_chats').insert({
+        created = db.table('wa_chats').insert({
             'account_id': account_id, 'chat_jid': chat_jid, 'name': name,
             'phone': phone, 'is_group': is_group,
             'last_message_at': datetime.utcnow().isoformat(),
@@ -8766,10 +8818,10 @@ def _wa_ensure_lead(phone, name=None):
         return None
     try:
         clean = phone.lstrip('+').replace(' ', '')
-        existing = supabase.table('leads').select('id').eq('phone_clean', clean).limit(1).execute()
+        existing = db.table('leads').select('id').eq('phone_clean', clean).limit(1).execute()
         if existing.data:
             return existing.data[0]['id']
-        created = supabase.table('leads').insert({
+        created = db.table('leads').insert({
             'name': name or 'عميل واتساب', 'phone': phone, 'phone_clean': clean,
             'source': 'whatsapp_qr', 'status': 'new', 'quality': 'cold',
         }).execute()
@@ -8783,7 +8835,7 @@ def _wa_analyze_chats(account_id, chats):
     for ch in chats or []:
         try:
             res = ai_client.analyze_chat(ch.get('name'), ch.get('phone'), ch.get('messages') or [])
-            supabase.table('wa_chats').update({
+            db.table('wa_chats').update({
                 'ai_summary': res.get('summary'), 'ai_score': res.get('score'),
                 'ai_status': res.get('status'),
             }).eq('account_id', account_id).eq('chat_jid', ch.get('jid')).execute()
@@ -8803,7 +8855,7 @@ def wa_create_account():
     if not label:
         return error_response('اسم الحساب مطلوب', 400)
     try:
-        row = supabase.table('wa_accounts').insert({
+        row = db.table('wa_accounts').insert({
             'label': label, 'team_id': data.get('team_id'),
             'status': 'connecting', 'provider': data.get('provider', 'baileys'),
             'created_by': request.user_id,
@@ -8820,7 +8872,7 @@ def wa_create_account():
 def wa_list_accounts():
     """كل حسابات الواتساب + حالتها."""
     try:
-        rows = supabase.table('wa_accounts').select(
+        rows = db.table('wa_accounts').select(
             'id, label, phone, status, provider, team_id, last_seen, created_at'
         ).order('created_at', desc=True).execute()
         return success_response({'accounts': rows.data or []})
@@ -8841,7 +8893,7 @@ def wa_account_qr(account_id):
 def wa_account_logout(account_id):
     wa_gateway.logout(account_id)
     with contextlib.suppress(Exception):
-        supabase.table('wa_accounts').update({'status': 'disconnected'}).eq('id', account_id).execute()
+        db.table('wa_accounts').update({'status': 'disconnected'}).eq('id', account_id).execute()
     return success_response({}, 'تم فصل الحساب')
 
 
@@ -8852,7 +8904,7 @@ def wa_account_reconnect(account_id):
     """إعادة الاتصال بحساب مفصول — يبدأ جلسة جديدة فيطلّع QR للمسح."""
     wa_gateway.start_session(account_id)  # graceful لو الـ gateway مش متاح
     with contextlib.suppress(Exception):
-        supabase.table('wa_accounts').update({'status': 'connecting'}).eq('id', account_id).execute()
+        db.table('wa_accounts').update({'status': 'connecting'}).eq('id', account_id).execute()
     return success_response({}, 'جاري إعادة الاتصال — امسح الـ QR')
 
 
@@ -8862,7 +8914,7 @@ def wa_account_reconnect(account_id):
 def wa_account_delete(account_id):
     wa_gateway.logout(account_id)
     with contextlib.suppress(Exception):
-        supabase.table('wa_accounts').delete().eq('id', account_id).execute()
+        db.table('wa_accounts').delete().eq('id', account_id).execute()
     return success_response({}, 'تم حذف الحساب')
 
 
@@ -8871,7 +8923,7 @@ def wa_account_delete(account_id):
 def wa_account_chats(account_id):
     """محادثات حساب معيّن."""
     try:
-        rows = supabase.table('wa_chats').select('*').eq(
+        rows = db.table('wa_chats').select('*').eq(
             'account_id', account_id
         ).order('last_message_at', desc=True).limit(500).execute()
         return success_response({'chats': rows.data or []})
@@ -8883,7 +8935,7 @@ def wa_account_chats(account_id):
 @check_role(['admin', 'manager'])
 def wa_chat_messages(chat_id):
     try:
-        rows = supabase.table('wa_messages').select('*').eq(
+        rows = db.table('wa_messages').select('*').eq(
             'chat_id', chat_id
         ).order('ts', desc=False).limit(300).execute()
         return success_response({'messages': rows.data or []})
@@ -8896,7 +8948,7 @@ def wa_chat_messages(chat_id):
 def wa_all_conversations():
     """كل المحادثات عبر كل الحسابات."""
     try:
-        rows = supabase.table('wa_chats').select(
+        rows = db.table('wa_chats').select(
             '*, wa_accounts(label)'
         ).order('last_message_at', desc=True).limit(500).execute()
         return success_response({'conversations': rows.data or []})
@@ -8917,7 +8969,7 @@ def wa_send_message():
     res = wa_gateway.send_message(account_id, to, text)
     with contextlib.suppress(Exception):
         chat_id = _wa_upsert_chat(account_id, to, phone=to)
-        supabase.table('wa_messages').insert({
+        db.table('wa_messages').insert({
             'account_id': account_id, 'chat_id': chat_id, 'direction': 'outbound',
             'body': text, 'type': 'text',
         }).execute()
@@ -8940,7 +8992,7 @@ def wa_gateway_status():
     if data.get('status') == 'connected':
         upd['last_seen'] = datetime.utcnow().isoformat()
     with contextlib.suppress(Exception):
-        supabase.table('wa_accounts').update(upd).eq('id', acc_id).execute()
+        db.table('wa_accounts').update(upd).eq('id', acc_id).execute()
     return success_response({})
 
 
@@ -8961,7 +9013,7 @@ def wa_gateway_inbound():
     _wmid = data.get('wa_msg_id')
     if _wmid:
         with contextlib.suppress(Exception):
-            _seen = supabase.table('wa_messages').select('id').eq(
+            _seen = db.table('wa_messages').select('id').eq(
                 'wa_msg_id', _wmid).eq('direction', 'inbound').limit(1).execute()
             if _seen.data:
                 return success_response({'duplicate': True})
@@ -8969,7 +9021,7 @@ def wa_gateway_inbound():
     chat_id = _wa_upsert_chat(acc_id, chat_jid, data.get('name'), from_phone,
                               bool(data.get('is_group')))
     with contextlib.suppress(Exception):
-        supabase.table('wa_messages').insert({
+        db.table('wa_messages').insert({
             'account_id': acc_id, 'chat_id': chat_id, 'direction': 'inbound',
             'body': body, 'type': data.get('type', 'text'),
             'media_url': data.get('media_url'), 'wa_msg_id': data.get('wa_msg_id'),
@@ -9006,7 +9058,7 @@ def wa_gateway_inbound():
                 wa_gateway.send_message(acc_id, chat_jid, reply)
                 replied = True
                 with contextlib.suppress(Exception):
-                    supabase.table('wa_messages').insert({
+                    db.table('wa_messages').insert({
                         'account_id': acc_id, 'chat_id': chat_id, 'direction': 'outbound',
                         'body': reply, 'type': 'text',
                     }).execute()
@@ -9018,7 +9070,7 @@ def wa_gateway_inbound():
                 with contextlib.suppress(Exception):
                     import escalation
                     _cust_name = None
-                    _lr = supabase.table('leads').select('name').eq(
+                    _lr = db.table('leads').select('name').eq(
                         'phone_clean', from_phone).eq('is_active', True).limit(1).execute()
                     if _lr.data:
                         _cust_name = _lr.data[0].get('name')
@@ -9041,7 +9093,7 @@ def _create_escalation_from_bot(account_id, customer_phone, chat_jid, bot_result
         summary = notify.get('body') or ''
         customer_name, lead_id, score, ai_action = None, None, 50, 'follow_up'
         with contextlib.suppress(Exception):
-            lead = supabase.table('leads').select('id, name, status').eq(
+            lead = db.table('leads').select('id, name, status').eq(
                 'phone_clean', customer_phone).eq('is_active', True).limit(1).execute()
             if lead.data:
                 lead_id = lead.data[0]['id']
@@ -9080,7 +9132,7 @@ def wa_gateway_history():
             lead_id = _wa_ensure_lead(ch.get('phone'), ch.get('name'))
             if lead_id:
                 with contextlib.suppress(Exception):
-                    supabase.table('wa_chats').update({'lead_id': lead_id}).eq('id', cid).execute()
+                    db.table('wa_chats').update({'lead_id': lead_id}).eq('id', cid).execute()
             stored += 1
     # analyze (inline — heuristic fallback is instant; real AI batched by gateway)
     _wa_analyze_chats(acc_id, chats)
@@ -9123,7 +9175,7 @@ def send_email_notification():
     res = email_client.send_email(to, subject, body, data.get('html'))
     status = 'sent' if res.get('ok') else ('skipped' if res.get('skipped') else 'failed')
     with contextlib.suppress(Exception):
-        supabase.table('email_log').insert({
+        db.table('email_log').insert({
             'lead_id': data.get('lead_id'), 'to_email': to, 'subject': subject,
             'body': body[:5000], 'status': status, 'sent_by': request.user_id,
         }).execute()
@@ -9139,7 +9191,7 @@ def send_email_notification():
 def lead_emails(lead_id):
     """سجل المراسلات بالإيميل لليد."""
     try:
-        rows = supabase.table('email_log').select('*').eq(
+        rows = db.table('email_log').select('*').eq(
             'lead_id', lead_id
         ).order('created_at', desc=True).limit(100).execute()
         return success_response({'emails': rows.data or []})
@@ -9196,7 +9248,7 @@ def create_invoice():
     total = round(subtotal + tax, 2)
     invoice_no = data.get('invoice_no') or ('INV-' + datetime.utcnow().strftime('%Y%m%d-%H%M%S'))
     try:
-        row = supabase.table('invoices').insert({
+        row = db.table('invoices').insert({
             'invoice_no': invoice_no, 'lead_id': data.get('lead_id'),
             'client_name': client_name, 'client_email': data.get('client_email'),
             'items': items, 'subtotal': subtotal, 'tax': tax, 'total': total,
@@ -9212,7 +9264,7 @@ def create_invoice():
 @check_role(['admin', 'manager', 'sales_agent'])
 def list_invoices():
     try:
-        q = supabase.table('invoices').select('*').order('created_at', desc=True).limit(200)
+        q = db.table('invoices').select('*').order('created_at', desc=True).limit(200)
         status = request.args.get('status')
         if status:
             q = q.eq('status', status)
@@ -9225,7 +9277,7 @@ def list_invoices():
 @check_role(['admin', 'manager', 'sales_agent'])
 def get_invoice(invoice_id):
     try:
-        row = supabase.table('invoices').select('*').eq('id', invoice_id).single().execute()
+        row = db.table('invoices').select('*').eq('id', invoice_id).single().execute()
         if not row.data:
             return error_response('الفاتورة غير موجودة', 404)
         return success_response(row.data)
@@ -9242,7 +9294,7 @@ def update_invoice_status(invoice_id):
     if status not in ('draft', 'sent', 'paid', 'cancelled'):
         return error_response('status غير صالح', 400)
     try:
-        supabase.table('invoices').update({'status': status}).eq('id', invoice_id).execute()
+        db.table('invoices').update({'status': status}).eq('id', invoice_id).execute()
         return success_response({'status': status}, 'تم التحديث')
     except Exception as e:
         return error_response(str(e), 500)
@@ -9253,7 +9305,7 @@ def update_invoice_status(invoice_id):
 def invoice_html(invoice_id):
     """عرض الفاتورة كـ HTML (قابل للطباعة / حفظ PDF من المتصفح)."""
     try:
-        inv = supabase.table('invoices').select('*').eq('id', invoice_id).single().execute().data
+        inv = db.table('invoices').select('*').eq('id', invoice_id).single().execute().data
     except Exception:
         inv = None
     if not inv:
@@ -9301,7 +9353,7 @@ def keepalive():
     اربطها بنبضة مجانية خارجية (cron-job.org / GitHub Actions) كل ٣-٤ أيام."""
     db_ok = False
     try:
-        supabase.table('employees').select('id').limit(1).execute()
+        db.table('employees').select('id').limit(1).execute()
         db_ok = True
     except Exception:
         db_ok = False
@@ -9337,7 +9389,7 @@ def admin_cleanup():
     cleaned = {}
     for table, cutoff in targets:
         try:
-            supabase.table(table).delete().lt('created_at', cutoff).execute()
+            db.table(table).delete().lt('created_at', cutoff).execute()
             cleaned[table] = f'deleted < {cutoff[:10]}'
         except Exception as e:
             cleaned[table] = f'skipped: {e}'
@@ -9349,5 +9401,18 @@ def admin_cleanup():
 # ==================== RUN ====================
 
 if __name__ == '__main__':
-    app.run(debug=True, port=5000)
+    # In dev, serve uploaded files via Flask (production: served by Nginx).
+    import os as _os
+
+    from flask import send_from_directory as _sfd
+    _storage_path = _os.path.abspath(_os.getenv('FILE_STORAGE_PATH', 'uploads'))
+    _files_url = _os.getenv('FILE_STORAGE_URL', '/files').rstrip('/')
+
+    @app.route(_files_url + '/<path:relpath>')
+    def _serve_uploaded_file(relpath):
+        return _sfd(_storage_path, relpath)
+
+    _port = int(_os.getenv('PORT', '5000'))
+    _debug = _os.getenv('FLASK_DEBUG', '0') in ('1', 'true', 'True')
+    app.run(host='0.0.0.0', port=_port, debug=_debug)
 # end of app.py
