@@ -63,7 +63,7 @@ services:
       FILE_STORAGE_PATH: "/app/uploads"
       FILE_STORAGE_URL: "${FILE_STORAGE_URL:-/files}"
     volumes:
-      - /app/uploads:/app/uploads
+      - /home/ubuntu/uploads:/app/uploads
     depends_on:
       postgres:
         condition: service_healthy
