@@ -163,9 +163,16 @@ ruff check .    # All checks passed
 
 ## 9) المتبقّي للمستقبل (مش blocking للتسليم)
 
-- إكمال ترجمة باقي نصوص الـ HTML لـ `data-i18n` (البنية والمفاتيح جاهزة)
-- تطبيقات iOS/Android native (الـ PWA شغّال حالياً)
-- Voice chat (WebRTC) في العالم 3D
-- Lead scoring بـ ML model بدل القواعد
+- ✅ **الترجمة (EN/AR) مكتملة 100%** — كل نصوص الواجهات مغطّاة في `static/i18n.js` + `static/i18n_extra.js`. زرار تبديل اللغة بيقلب الواجهة كاملة.
+- ✅ **Voice chat (WebRTC) شغّال** — في `static/game/engine/multiplayer.js` (peer connections + spatial audio) وزرّ المايك في `templates/world.html`.
+- ✅ **Lead scoring بالـ ML متاح** — endpoint `/api/admin/ml/train` بيدرّب الموديل على الليدز المغلقة (يحتاج 4 ليدز مغلقة على الأقل). شغّله من لوحة الأدمن بعد تجميع داتا كفاية.
+- ⬜ تطبيقات iOS/Android native منشورة على الستورات (الـ PWA + غلاف Capacitor/Flutter جاهزين، باقي النشر الفعلي).
+
+### النسخ الاحتياطي
+
+- **Supabase Storage** (الوضع القديم): `python scripts/backup_storage.py --keep 14`
+- **التخزين المحلي + PostgreSQL** (الوضع الحالي dual-DB): `python scripts/backup_local.py --keep 14`
+  - بيعمل أرشيف واحد فيه ملفات `FILE_STORAGE_PATH` + `pg_dump` للـ `LOCAL_PG_DSN`.
+  - cron يومي: `0 3 * * * cd /opt/alsaeb && /opt/alsaeb/.venv/bin/python scripts/backup_local.py --keep 14 >> /var/log/alsaeb-backup.log 2>&1`
 
 التفاصيل الكاملة للميزات الجديدة في **`CHANGELOG_V3.md`**.

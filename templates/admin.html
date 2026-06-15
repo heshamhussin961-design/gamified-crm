@@ -5324,6 +5324,7 @@ async function loadListings() {
   try {
     const data = await api('/api/listings?' + qs.toString());
     const listings = data.listings || [];
+    window._listingsCache = listings;
     renderListingsTable(listings);
     renderListingsGrid(listings);
   } catch (err) {
@@ -5340,9 +5341,35 @@ document.getElementById('lst-search')?.addEventListener('input', () => {
   _lstSearchTimer = setTimeout(loadListings, 300);
 });
 
-function showListingModal() { $('#listing-modal').classList.remove('hidden'); loadOwnerOptions('ls-owner'); }
-function hideListingModal() { $('#listing-modal').classList.add('hidden'); }
-function editListing(id) { toast('تعديل العقار — قريبا'); }
+let _editListingId = null;
+function showListingModal() {
+  _editListingId = null;
+  $('#listing-form').reset();
+  const h = document.querySelector('#listing-modal h3'); if (h) h.textContent = 'عقار جديد';
+  $('#listing-modal').classList.remove('hidden');
+  loadOwnerOptions('ls-owner');
+}
+function hideListingModal() { _editListingId = null; $('#listing-modal').classList.add('hidden'); }
+async function editListing(id) {
+  const l = (window._listingsCache || []).find(x => String(x.id) === String(id));
+  if (!l) { toast('تعذّر تحميل بيانات العقار', 'error'); return; }
+  _editListingId = id;
+  const h = document.querySelector('#listing-modal h3'); if (h) h.textContent = 'تعديل العقار';
+  $('#listing-modal').classList.remove('hidden');
+  await loadOwnerOptions('ls-owner');
+  $('#ls-title').value = l.title || '';
+  $('#ls-property-type').value = l.property_type || 'apartment';
+  $('#ls-listing-type').value = l.listing_type || 'sale';
+  $('#ls-price').value = l.price ?? '';
+  $('#ls-area').value = l.area_sqft ?? '';
+  $('#ls-bedrooms').value = l.bedrooms ?? '';
+  $('#ls-bathrooms').value = l.bathrooms ?? '';
+  $('#ls-location').value = l.location || '';
+  $('#ls-building').value = l.building_name || '';
+  $('#ls-owner').value = l.owner_id || '';
+  $('#ls-permit').value = l.permit_number || '';
+  $('#ls-desc').value = l.description || '';
+}
 
 async function importListingFromUrl() {
   const input = document.getElementById('lst-import-url');
@@ -5387,7 +5414,7 @@ async function loadOwnerOptions(selectId) {
 $('#listing-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
-    await api('/api/listings', { method: 'POST', body: {
+    const payload = {
       title: $('#ls-title').value.trim(),
       property_type: $('#ls-property-type').value,
       listing_type: $('#ls-listing-type').value,
@@ -5400,8 +5427,14 @@ $('#listing-form').addEventListener('submit', async (e) => {
       owner_id: $('#ls-owner').value || null,
       permit_number: $('#ls-permit').value.trim(),
       description: $('#ls-desc').value.trim(),
-    }});
-    toast('✅ تم إضافة العقار');
+    };
+    if (_editListingId) {
+      await api('/api/listings/' + _editListingId, { method: 'PATCH', body: payload });
+      toast('✅ تم تعديل العقار');
+    } else {
+      await api('/api/listings', { method: 'POST', body: payload });
+      toast('✅ تم إضافة العقار');
+    }
     hideListingModal(); $('#listing-form').reset(); loadListings();
   } catch (err) { toast(err.message, 'error'); }
 });
@@ -5424,6 +5457,7 @@ async function loadOwners() {
   try {
     const data = await api('/api/owners?' + qs.toString());
     const owners = data.owners || [];
+    window._ownersCache = owners;
     if (!owners.length) { body.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-slate-2000/40">لا يوجد ملاك</td></tr>'; return; }
     body.innerHTML = owners.map(o => `
       <tr class="border-t border-slate-700/30 hover:bg-crm-surface/40">
@@ -5437,9 +5471,27 @@ async function loadOwners() {
   } catch (err) { body.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-crm-danger">${err.message}</td></tr>`; }
 }
 
-function showOwnerModal() { $('#owner-modal').classList.remove('hidden'); }
-function hideOwnerModal() { $('#owner-modal').classList.add('hidden'); }
-function editOwner(id) { toast('تعديل المالك — قريبا'); }
+let _editOwnerId = null;
+function showOwnerModal() {
+  _editOwnerId = null;
+  $('#owner-form').reset();
+  const h = document.querySelector('#owner-modal h3'); if (h) h.textContent = 'مالك جديد';
+  $('#owner-modal').classList.remove('hidden');
+}
+function hideOwnerModal() { _editOwnerId = null; $('#owner-modal').classList.add('hidden'); }
+function editOwner(id) {
+  const o = (window._ownersCache || []).find(x => String(x.id) === String(id));
+  if (!o) { toast('تعذّر تحميل بيانات المالك', 'error'); return; }
+  _editOwnerId = id;
+  const h = document.querySelector('#owner-modal h3'); if (h) h.textContent = 'تعديل المالك';
+  $('#ow-name').value = o.name || '';
+  $('#ow-phone').value = o.phone || '';
+  $('#ow-email').value = o.email || '';
+  $('#ow-type').value = o.type || 'individual';
+  $('#ow-company').value = o.company_name || '';
+  $('#ow-notes').value = o.notes || '';
+  $('#owner-modal').classList.remove('hidden');
+}
 
 function showOwnerImportModal() { $('#owner-import-modal').classList.remove('hidden'); $('#owner-import-result').classList.add('hidden'); $('#owner-import-file').value = ''; }
 function hideOwnerImportModal() { $('#owner-import-modal').classList.add('hidden'); }
@@ -5533,15 +5585,21 @@ async function uploadOwnerExcel() {
 $('#owner-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
-    await api('/api/owners', { method: 'POST', body: {
+    const ownerPayload = {
       name: $('#ow-name').value.trim(),
       phone: $('#ow-phone').value.trim(),
       email: $('#ow-email').value.trim(),
       type: $('#ow-type').value,
       company_name: $('#ow-company').value.trim(),
       notes: $('#ow-notes').value.trim(),
-    }});
-    toast('✅ تم إضافة المالك');
+    };
+    if (_editOwnerId) {
+      await api('/api/owners/' + _editOwnerId, { method: 'PATCH', body: ownerPayload });
+      toast('✅ تم تعديل المالك');
+    } else {
+      await api('/api/owners', { method: 'POST', body: ownerPayload });
+      toast('✅ تم إضافة المالك');
+    }
     hideOwnerModal(); $('#owner-form').reset(); loadOwners();
   } catch (err) { toast(err.message, 'error'); }
 });
