@@ -5142,12 +5142,24 @@ async function loadAdminAttendance() {
         ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-500/20 text-slate-400 border border-slate-500/30">انصرف</span>'
         : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-green-500/20 text-green-400 border border-green-500/30 animate-pulse">في الشغل</span>';
 
+      // 📍 حالة الموقع — بنعرض النتيجة فقط (داخل/خارج/بدون GPS) من غير أي إحداثيات للموظف
+      const locStatus = r.location_status || (r.gps_verified ? 'in_office' : (r.gps_distance_m != null ? 'outside_office' : 'no_gps'));
+      const locMap = {
+        in_office:      { t: '✅ بالمكتب',      c: 'bg-green-500/20 text-green-400 border-green-500/30' },
+        outside_office: { t: '🚩 خارج المكتب',  c: 'bg-red-500/20 text-red-400 border-red-500/30' },
+        gps_weak:       { t: '⚠️ إشارة ضعيفة',  c: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/30' },
+        no_gps:         { t: '📵 بدون GPS',      c: 'bg-slate-500/20 text-slate-400 border-slate-500/30' },
+      };
+      const loc = locMap[locStatus] || locMap.no_gps;
+      const locBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${loc.c}">${loc.t}</span>`;
+
       return `
       <div class="card rounded-xl p-4 flex items-center gap-4">
         <div class="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold" style="background:${color}; box-shadow:0 0 10px ${color}44">${initial}</div>
         <div class="flex-1 min-w-0">
           <div class="font-semibold text-slate-200">${emp.full_name || '—'}</div>
           <div class="text-xs text-slate-500">${emp.email || ''} · ${emp.role || ''}</div>
+          <div class="mt-1">${locBadge}</div>
         </div>
         <div class="grid grid-cols-3 gap-4 text-center text-sm">
           <div><div class="text-green-400 font-bold font-heading">${checkInTime}</div><div class="text-[10px] text-slate-500">وصول</div></div>
@@ -7870,15 +7882,4 @@ bootstrap();
    {e:'\uD83D\uDC65',t:'ابدأ بفريقك',b:'من «الفريق» ضيف موظفين المبيعات، عدّل أدوارهم، أو اقفل/افتح أي حساب بضغطة.'},
    {e:'\uD83C\uDFAF',t:'وزّع الليدز',b:'استورد الليدز من Excel أو استقبلها من Webhooks، ووزّعها تلقائياً على الفريق.'},
    {e:'\u2705',t:'اعتمد العمليات',b:'العمليات اللي بيرفعها المندوبين بتيجي لك للاعتماد من قسم «العمليات».'},
-   {e:'\uD83D\uDCCA',t:'تابع الأداء',b:'الـ Dashboard وKPI وتقارير الـ AI بيدّوك صورة كاملة عن أداء الفريق. بالتوفيق!'}
-  ];
-  var i=0,ov=document.getElementById('obOverlay'),dots=document.getElementById('obDots');
-  steps.forEach(function(_,k){var d=document.createElement('span');if(k===0)d.className='active';dots.appendChild(d);});
-  function render(){document.getElementById('obEmoji').textContent=steps[i].e;document.getElementById('obTitle').textContent=steps[i].t;document.getElementById('obBody').textContent=steps[i].b;[].forEach.call(dots.children,function(d,k){d.className=(k===i?'active':'');});document.getElementById('obNext').textContent=(i===steps.length-1?'تمام، يلا \uD83D\uDE80':'التالي');}
-  function done(){localStorage.setItem('ob_admin_done','1');ov.classList.remove('show');}
-  document.getElementById('obNext').onclick=function(){if(i<steps.length-1){i++;render();}else{done();}};
-  document.getElementById('obSkip').onclick=done;
-  render();ov.classList.add('show');
-})();
-</script>
-</body>
+   {e:'\uD83D\uDCCA',t:'تابع الأداء',b:'الـ Dashboard وKPI وتقار�

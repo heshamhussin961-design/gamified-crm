@@ -1664,6 +1664,8 @@ CREATE TABLE IF NOT EXISTS attendance (
     longitude       NUMERIC(10,7),
     gps_verified    BOOLEAN DEFAULT false,
     gps_distance_m  NUMERIC(8,1),
+    gps_accuracy_m  NUMERIC(8,1),
+    location_status TEXT,   -- in_office | outside_office | no_gps | gps_weak
     created_at      TIMESTAMPTZ DEFAULT now(),
     UNIQUE(employee_id, date)
 );
@@ -1672,6 +1674,8 @@ DO $$ BEGIN ALTER TABLE attendance ADD COLUMN latitude       NUMERIC(10,7);     
 DO $$ BEGIN ALTER TABLE attendance ADD COLUMN longitude      NUMERIC(10,7);       EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 DO $$ BEGIN ALTER TABLE attendance ADD COLUMN gps_verified   BOOLEAN DEFAULT false; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 DO $$ BEGIN ALTER TABLE attendance ADD COLUMN gps_distance_m NUMERIC(8,1);        EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE attendance ADD COLUMN gps_accuracy_m NUMERIC(8,1);        EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE attendance ADD COLUMN location_status TEXT;               EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 
 -- Outbound webhooks table
 CREATE TABLE IF NOT EXISTS webhooks (
@@ -2524,15 +2528,4 @@ SELECT
   COALESCE(
     (raw_user_meta_data->>'role')::user_role,
     CASE 
-      WHEN email = 'hussein@al-saeb-crm.online' OR email LIKE 'admin%' THEN 'admin'::user_role
-      ELSE 'sales_agent'::user_role
-    END
-  ),
-  1, 0, 0, 0, 0, 0, 100, 100, '#00e5ff'
-FROM auth.users
-ON CONFLICT (id) DO NOTHING;
-
--- =====================================================================
--- DONE. All tables, RPCs, triggers, RLS, and seed data in one file.
--- =====================================================================
-
+      WHEN email = 'hussein@al-saeb-crm.online' OR email LIKE 'admin

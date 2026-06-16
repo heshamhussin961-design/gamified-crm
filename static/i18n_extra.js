@@ -1278,6 +1278,11 @@ window.I18N_EXTRA = {
   '🗂️ لوحات الأقسام': '🗂️ Department boards',
 
   // ─── Auto-added: dynamic JS strings (toasts / tables / skills) ───
+  '✅ بالمكتب': '✅ In office',
+  '🚩 خارج المكتب': '🚩 Outside office',
+  '⚠️ إشارة ضعيفة': '⚠️ Weak signal',
+  '📵 بدون GPS': '📵 No GPS',
+  'جاري تحديد الموقع بدقة...': 'Getting precise location...',
   'إيميل': 'Email',
   'المساحة': 'Area',
   'بدون موبايل': 'No phone',

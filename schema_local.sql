@@ -1620,6 +1620,8 @@ CREATE TABLE IF NOT EXISTS attendance (
     longitude       NUMERIC(10,7),
     gps_verified    BOOLEAN DEFAULT false,
     gps_distance_m  NUMERIC(8,1),
+    gps_accuracy_m  NUMERIC(8,1),
+    location_status TEXT,   -- in_office | outside_office | no_gps | gps_weak
     created_at      TIMESTAMPTZ DEFAULT now(),
     UNIQUE(employee_id, date)
 );
@@ -1628,6 +1630,8 @@ DO $$ BEGIN ALTER TABLE attendance ADD COLUMN latitude       NUMERIC(10,7);     
 DO $$ BEGIN ALTER TABLE attendance ADD COLUMN longitude      NUMERIC(10,7);       EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 DO $$ BEGIN ALTER TABLE attendance ADD COLUMN gps_verified   BOOLEAN DEFAULT false; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 DO $$ BEGIN ALTER TABLE attendance ADD COLUMN gps_distance_m NUMERIC(8,1);        EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE attendance ADD COLUMN gps_accuracy_m NUMERIC(8,1);        EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE attendance ADD COLUMN location_status TEXT;               EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 
 -- Outbound webhooks table
 CREATE TABLE IF NOT EXISTS webhooks (
@@ -2310,13 +2314,3 @@ CREATE TABLE IF NOT EXISTS system_error_logs (
     user_id         UUID REFERENCES employees(id) ON DELETE SET NULL,
     ip_address      TEXT,
     user_agent      TEXT
-);
-
-CREATE INDEX IF NOT EXISTS idx_sys_errors_created ON system_error_logs(created_at DESC);
-
--- [Removed: service_all policy block — not needed for local DB]
-
--- =====================================================================
--- DONE. All tables, RPCs, triggers, RLS, and seed data in one file.
--- =====================================================================
-

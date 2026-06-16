@@ -154,6 +154,8 @@ OFFICE_LAT = float(os.getenv('OFFICE_LAT', '0'))
 OFFICE_LNG = float(os.getenv('OFFICE_LNG', '0'))
 OFFICE_RADIUS_M = int(os.getenv('OFFICE_RADIUS_METERS', '200'))
 REQUIRE_GPS_CHECKIN = os.getenv('REQUIRE_GPS_CHECKIN', 'false').lower() == 'true'
+# أقصى دقة (نصف قطر الخطأ بالمتر) نقبلها؛ القراءة الأسوأ من كده تُعتبر غير موثوقة
+GPS_MAX_ACCURACY_M = int(os.getenv('GPS_MAX_ACCURACY_METERS', '100'))
 
 # ==================== SMTP Email Config ====================
 SMTP_HOST = os.getenv('SMTP_HOST', '')
@@ -7723,19 +7725,42 @@ def attendance_checkin():
         today = datetime.utcnow().strftime('%Y-%m-%d')
         body = request.json or {}
 
-        # ── GPS verification ──
+        # ── GPS verification (privacy-first: نتحقق من داخل/خارج المكتب فقط، بدون تخزين الإحداثيات) ──
         lat = body.get('latitude')
         lng = body.get('longitude')
+        accuracy = body.get('accuracy')          # دقة القراءة بالمتر (من المتصفح)
         gps_verified = False
         gps_distance_m = None
+        gps_accuracy_m = None
+        # location_status: in_office | outside_office | no_gps | gps_weak
+        location_status = 'no_gps'
 
-        if lat is not None and lng is not None and OFFICE_LAT and OFFICE_LNG:
-            gps_distance_m = round(haversine_m(float(lat), float(lng), OFFICE_LAT, OFFICE_LNG), 1)
-            gps_verified = gps_distance_m <= OFFICE_RADIUS_M
-            if REQUIRE_GPS_CHECKIN and not gps_verified:
+        try:
+            gps_accuracy_m = round(float(accuracy), 1) if accuracy is not None else None
+        except (TypeError, ValueError):
+            gps_accuracy_m = None
+
+        has_fix = lat is not None and lng is not None
+        office_set = bool(OFFICE_LAT and OFFICE_LNG)
+
+        if has_fix and office_set:
+            # نرفض القراءة لو دقتها أسوأ من الحد المسموح (عشان ما نتهم حد غلط إنه برّه)
+            if gps_accuracy_m is not None and gps_accuracy_m > GPS_MAX_ACCURACY_M:
+                location_status = 'gps_weak'
+            else:
+                gps_distance_m = round(haversine_m(float(lat), float(lng), OFFICE_LAT, OFFICE_LNG), 1)
+                # نسامح بهامش الدقة: المسافة الفعلية ممكن تقل بمقدار دقة القراءة
+                effective_distance = gps_distance_m - (gps_accuracy_m or 0)
+                gps_verified = effective_distance <= OFFICE_RADIUS_M
+                location_status = 'in_office' if gps_verified else 'outside_office'
+
+        # لو الـ GPS إجباري ومش متأكدين إنه بالمكتب — نمنع (الرسالة للموظف نفسه فقط)
+        if REQUIRE_GPS_CHECKIN and location_status != 'in_office':
+            if location_status == 'outside_office':
                 return error_response(
                     f'أنت خارج نطاق المكتب ({int(gps_distance_m)} متر — المسموح {OFFICE_RADIUS_M} متر)', 403
                 )
+            return error_response('لازم تفعّل الـ GPS بدقة عشان تسجّل حضور من المكتب', 403)
 
         # تحقق إن ما سجلش حضور النهاردة
         existing = db.table('attendance').select('id') \
@@ -7750,20 +7775,28 @@ def attendance_checkin():
             'check_in': datetime.utcnow().isoformat(),
             'status': 'present',
         }
-        # GPS fields — may not exist if schema not fully applied
-        gps_fields = {}
-        if gps_verified:
-            gps_fields['gps_verified'] = gps_verified
-        if lat is not None:
-            gps_fields['latitude'] = float(lat)
-            gps_fields['longitude'] = float(lng)
+        # GPS fields — نخزّن النتيجة فقط (داخل/خارج + المسافة + الدقة)، مش الإحداثيات نفسها
+        gps_fields = {
+            'gps_verified': gps_verified,
+            'location_status': location_status,
+        }
         if gps_distance_m is not None:
             gps_fields['gps_distance_m'] = gps_distance_m
+        if gps_accuracy_m is not None:
+            gps_fields['gps_accuracy_m'] = gps_accuracy_m
 
-        try:
-            record = db.table('attendance').insert({**row, **gps_fields}).execute()
-        except Exception:
-            # GPS columns may not exist yet — retry without them
+        record = None
+        # نحاول بكل الأعمدة، وننزل تدريجياً لو بعض الأعمدة مش موجودة في الـ schema
+        for fields in (gps_fields,
+                       {'gps_verified': gps_verified, 'gps_distance_m': gps_distance_m},
+                       {}):
+            try:
+                record = db.table('attendance').insert({**row, **{k: v for k, v in fields.items() if v is not None}}).execute()
+                break
+            except Exception:
+                record = None
+                continue
+        if record is None:
             record = db.table('attendance').insert(row).execute()
 
         # 🎮 أدي XP للحضور
@@ -7792,14 +7825,42 @@ def attendance_checkin():
         with contextlib.suppress(Exception):
             fire_webhooks('employee_checkin', {
                 'employee_id': user_id, 'date': today,
-                'gps_verified': gps_verified, 'gps_distance_m': gps_distance_m,
+                'gps_verified': gps_verified, 'location_status': location_status,
+                'gps_distance_m': gps_distance_m,
             })
+
+        # 🚨 إنذار «خارج المكتب» — يُطلق فقط لو الموظف سجّل وهو مش متأكد إنه بالمكتب.
+        #     ملاحظة خصوصية: الإنذار بيحمل النتيجة (خارج/بدون GPS) + المسافة التقريبية فقط،
+        #     ومش بيحمل إحداثيات الموظف الفعلية إطلاقاً.
+        if location_status != 'in_office':
+            emp_name = None
+            with contextlib.suppress(Exception):
+                emp_row = db.table('employees').select('full_name').eq('id', user_id).limit(1).execute()
+                if emp_row.data:
+                    emp_name = emp_row.data[0].get('full_name')
+            reason = {
+                'outside_office': 'سجّل حضور وهو خارج نطاق المكتب',
+                'no_gps': 'سجّل حضور بدون تفعيل تحديد الموقع',
+                'gps_weak': 'سجّل حضور وإشارة الموقع ضعيفة/غير موثوقة',
+            }.get(location_status, 'حضور بموقع غير مؤكَّد')
+            with contextlib.suppress(Exception):
+                fire_webhooks('employee_outside_office', {
+                    'employee_id': user_id,
+                    'employee_name': emp_name,
+                    'date': today,
+                    'location_status': location_status,
+                    'reason': reason,
+                    # مسافة تقريبية فقط لو متاحة — بدون أي إحداثيات
+                    'approx_distance_m': int(gps_distance_m) if gps_distance_m is not None else None,
+                    'gps_accuracy_m': gps_accuracy_m,
+                })
 
         return success_response({
             'attendance': record.data[0] if record.data else None,
             'xp_earned': xp,
             'coins_earned': coins,
             'gps_verified': gps_verified,
+            'location_status': location_status,
             'gps_distance_m': gps_distance_m,
         }, 'تم تسجيل الحضور بنجاح ✅')
     except Exception as e:
