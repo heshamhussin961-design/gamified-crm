@@ -47,18 +47,17 @@ logging.basicConfig(
 )
 logger = logging.getLogger('alsaeb')
 
+from dotenv import load_dotenv
+load_dotenv()
+
 try:
     from supabase import Client, create_client  # noqa: F401 — used by db_client
 except ImportError:
     logger.error('supabase package missing — run: pip install -r requirements.txt')
     raise
 
-from dotenv import load_dotenv
-
 import storage_local
 from db_client import init_clients, init_fallback_mode
-
-load_dotenv()
 
 # ---- Sentry (optional) -------------------------------------------------------
 # Activates only if SENTRY_DSN env var is present. Safe to leave unset.

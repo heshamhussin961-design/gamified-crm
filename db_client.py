@@ -18,6 +18,10 @@ Usage in app.py:
 
 import logging
 import os
+from dotenv import load_dotenv
+
+# Ensure env vars are loaded before initializing module-level variables
+load_dotenv()
 
 log = logging.getLogger(__name__)
 
@@ -58,12 +62,16 @@ def init_clients():
     """Call once at app startup (after env vars are loaded)."""
     global db, supabase_auth
 
+    supabase_url = os.getenv('SUPABASE_URL') or _SUPABASE_URL
+    supabase_key = os.getenv('SUPABASE_SERVICE_KEY') or _SUPABASE_KEY
+    local_postgrest_url = os.getenv('LOCAL_POSTGREST_URL') or _LOCAL_POSTGREST_URL
+
     # --- Supabase (auth) ---
-    if _SUPABASE_URL and _SUPABASE_KEY:
+    if supabase_url and supabase_key:
         try:
             from supabase import create_client
-            supabase_auth = create_client(_SUPABASE_URL, _SUPABASE_KEY)
-            log.info('Supabase auth client initialized (%s)', _SUPABASE_URL)
+            supabase_auth = create_client(supabase_url, supabase_key)
+            log.info('Supabase auth client initialized (%s)', supabase_url)
         except Exception as e:
             log.warning('Failed to init Supabase auth client: %s', e)
     else:
@@ -71,8 +79,8 @@ def init_clients():
 
     # --- Local PostgREST (data) ---
     try:
-        db = _LocalDB(_LOCAL_POSTGREST_URL)
-        log.info('Local DB client initialized (%s)', _LOCAL_POSTGREST_URL)
+        db = _LocalDB(local_postgrest_url)
+        log.info('Local DB client initialized (%s)', local_postgrest_url)
     except Exception as e:
         log.error('Failed to init local DB client: %s', e)
         raise
@@ -99,7 +107,9 @@ def init_fallback_mode():
     """Use Supabase for EVERYTHING (original behavior). For dev without local PG."""
     global db, supabase_auth
     from supabase import create_client
-    client = create_client(_SUPABASE_URL, _SUPABASE_KEY)
+    supabase_url = os.getenv('SUPABASE_URL') or _SUPABASE_URL
+    supabase_key = os.getenv('SUPABASE_SERVICE_KEY') or _SUPABASE_KEY
+    client = create_client(supabase_url, supabase_key)
     supabase_auth = client
     db = _SupabaseFallback(client)
     log.info('Running in FALLBACK mode — all data via Supabase (no local PG)')

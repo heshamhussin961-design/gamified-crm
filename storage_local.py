@@ -19,6 +19,10 @@ import logging
 import os
 import uuid
 from pathlib import Path
+from dotenv import load_dotenv
+
+# Ensure environment variables are loaded
+load_dotenv()
 
 from werkzeug.utils import secure_filename
 
