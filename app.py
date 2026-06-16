@@ -150,12 +150,26 @@ else:
 storage_local.init_storage()
 
 # ==================== GPS / Geofence Config ====================
-OFFICE_LAT = float(os.getenv('OFFICE_LAT', '0'))
-OFFICE_LNG = float(os.getenv('OFFICE_LNG', '0'))
-OFFICE_RADIUS_M = int(os.getenv('OFFICE_RADIUS_METERS', '200'))
-REQUIRE_GPS_CHECKIN = os.getenv('REQUIRE_GPS_CHECKIN', 'false').lower() == 'true'
+def _env_num(name: str, default, cast):
+    """يقرأ رقم من البيئة بأمان — يتجاهل التعليقات/القيم الفاضية ولا يوقّع السيرفر لو القيمة غلط."""
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    raw = raw.split('#', 1)[0].strip()          # شيل أي تعليق inline
+    if not raw or raw == '...':
+        return default
+    try:
+        return cast(raw)
+    except (TypeError, ValueError):
+        logging.getLogger('alsaeb').warning('قيمة %s غير صالحة (%r) — استخدمنا الافتراضي %s', name, raw, default)
+        return default
+
+OFFICE_LAT = _env_num('OFFICE_LAT', 0.0, float)
+OFFICE_LNG = _env_num('OFFICE_LNG', 0.0, float)
+OFFICE_RADIUS_M = _env_num('OFFICE_RADIUS_METERS', 200, int)
+REQUIRE_GPS_CHECKIN = os.getenv('REQUIRE_GPS_CHECKIN', 'false').split('#', 1)[0].strip().lower() == 'true'
 # أقصى دقة (نصف قطر الخطأ بالمتر) نقبلها؛ القراءة الأسوأ من كده تُعتبر غير موثوقة
-GPS_MAX_ACCURACY_M = int(os.getenv('GPS_MAX_ACCURACY_METERS', '100'))
+GPS_MAX_ACCURACY_M = _env_num('GPS_MAX_ACCURACY_METERS', 100, int)
 
 # ==================== SMTP Email Config ====================
 SMTP_HOST = os.getenv('SMTP_HOST', '')
@@ -9459,21 +9473,4 @@ def admin_cleanup():
     }, message='تم التنظيف')
 
 
-# ==================== RUN ====================
-
-if __name__ == '__main__':
-    # In dev, serve uploaded files via Flask (production: served by Nginx).
-    import os as _os
-
-    from flask import send_from_directory as _sfd
-    _storage_path = _os.path.abspath(_os.getenv('FILE_STORAGE_PATH', 'uploads'))
-    _files_url = _os.getenv('FILE_STORAGE_URL', '/files').rstrip('/')
-
-    @app.route(_files_url + '/<path:relpath>')
-    def _serve_uploaded_file(relpath):
-        return _sfd(_storage_path, relpath)
-
-    _port = int(_os.getenv('PORT', '5000'))
-    _debug = _os.getenv('FLASK_DEBUG', '0') in ('1', 'true', 'True')
-    app.run(host='0.0.0.0', port=_port, debug=_debug)
-# end of app.py
+# ============
