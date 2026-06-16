@@ -2651,12 +2651,61 @@ async function loadRecentInbox() {
 const notifications = [];
 const NOTIF_BEEP_URI = 'data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1sbmx0e4GHjIyKiIaEgX55dXBsa2ptcHR5f4WIi4uKiIWCf3t2';
 
+// ── Audio unlock: المتصفحات بتمنع الصوت قبل أول تفاعل من المستخدم ──
+let _notifCtx = null;
+let _notifAudioReady = false;
+function _getNotifCtx() {
+  if (!_notifCtx) {
+    try { _notifCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+    catch { _notifCtx = null; }
+  }
+  if (_notifCtx && _notifCtx.state === 'suspended') _notifCtx.resume().catch(() => {});
+  return _notifCtx;
+}
+function unlockNotifAudio() {
+  _notifAudioReady = true;
+  _getNotifCtx();                       // ينشئ/يستأنف السياق ضمن إيماءة المستخدم
+  // primer صامت يفك القفل على iOS/Safari كمان
+  try { const a = new Audio(NOTIF_BEEP_URI); a.volume = 0; a.play().catch(() => {}); } catch {}
+}
+// نفك القفل عند أول لمسة/ضغطة في أي مكان (مرة واحدة)
+['pointerdown', 'keydown', 'touchstart'].forEach(ev =>
+  window.addEventListener(ev, unlockNotifAudio, { once: true, capture: true })
+);
+
+function _isSoundMuted() {
+  const muteBtn = document.getElementById('mute-btn');
+  if (muteBtn && muteBtn.textContent.trim() === '🔇') return true;
+  if (localStorage.getItem('fx_muted') === '1') return true;
+  return false;
+}
+
 function playNotifSound() {
+  if (_isSoundMuted()) return;
+  // (1) نغمة إشعار عبر Web Audio — أوثق طريقة بعد فك القفل
   try {
-    const muteBtn = document.getElementById('mute-btn');
-    if (muteBtn && muteBtn.textContent.trim() === '🔇') return;
+    const ctx = _getNotifCtx();
+    if (ctx && ctx.state === 'running') {
+      const now = ctx.currentTime;
+      [[880, 0], [1320, 0.12]].forEach(([freq, off]) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.value = freq;
+        const t0 = now + off;
+        g.gain.setValueAtTime(0, t0);
+        g.gain.linearRampToValueAtTime(0.18, t0 + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
+        osc.connect(g).connect(ctx.destination);
+        osc.start(t0); osc.stop(t0 + 0.24);
+      });
+      return;
+    }
+  } catch (e) { /* fall through */ }
+  // (2) fallback: عنصر Audio عادي
+  try {
     const a = new Audio(NOTIF_BEEP_URI);
-    a.volume = 0.3;
+    a.volume = 0.35;
     a.play().catch(() => {});
   } catch (e) { /* ignore audio errors */ }
 }
