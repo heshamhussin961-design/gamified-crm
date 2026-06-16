@@ -109,7 +109,8 @@ def test_handle_empty_message_noop(fake_supabase):
 
 # ── media helpers ─────────────────────────────────────────────────────
 
-def test_send_document_skips_without_credentials():
+def test_send_document_skips_without_credentials(monkeypatch):
+    monkeypatch.setattr(whatsapp_client, '_configured', lambda: False)
     res = whatsapp_client.send_document('201000', 'https://x/doc.pdf')
     assert res.get('skipped') is True
 

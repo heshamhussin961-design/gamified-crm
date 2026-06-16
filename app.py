@@ -9473,4 +9473,21 @@ def admin_cleanup():
     }, message='تم التنظيف')
 
 
-# ============
+# ==================== RUN ====================
+
+if __name__ == '__main__':
+    # In dev, serve uploaded files via Flask (production: served by Nginx).
+    import os as _os
+
+    from flask import send_from_directory as _sfd
+    _storage_path = _os.path.abspath(_os.getenv('FILE_STORAGE_PATH', 'uploads'))
+    _files_url = _os.getenv('FILE_STORAGE_URL', '/files').rstrip('/')
+
+    @app.route(_files_url + '/<path:relpath>')
+    def _serve_uploaded_file(relpath):
+        return _sfd(_storage_path, relpath)
+
+    _port = int(_os.getenv('PORT', '5000'))
+    _debug = _os.getenv('FLASK_DEBUG', '0') in ('1', 'true', 'True')
+    app.run(host='0.0.0.0', port=_port, debug=_debug)
+# end of app.py
