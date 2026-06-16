@@ -3019,4 +3019,15 @@ boot();
    {e:'\uD83D\uDCCD',t:'سجّل حضورك',b:'أول ما توصل اضغط «وصلت» للـ Check-in. بيسجّل ساعات شغلك وموقعك تلقائياً.'},
    {e:'\uD83C\uDFAF',t:'اشتغل على الليدز',b:'افتح أي ليد وابدأ التواصل: واتساب، مكالمة، اجتماع. كل إجراء بيكسّبك XP وكوينز.'},
    {e:'\uD83E\uDD16',t:'استعن بالـ AI',b:'كل ليد فيه «تحليل AI» بيقترح أحسن خطوة جاية وتقييم العميل. استخدمه قبل ما تتواصل.'},
-   {e:'\uD83C\uDFC6',t:'اطلع في الـ Leaderboard',b:'كل ما تقفل صفقات أكتر ترتيبك يعلى 
+   {e:'\uD83C\uDFC6',t:'اطلع في الـ Leaderboard',b:'كل ما تقفل صفقات أكتر ترتيبك يعلى ومستواك يزيد. يلا ابدأ النهارده!'}
+  ];
+  var i=0,ov=document.getElementById('obOverlay'),dots=document.getElementById('obDots');
+  steps.forEach(function(_,k){var d=document.createElement('span');if(k===0)d.className='active';dots.appendChild(d);});
+  function render(){document.getElementById('obEmoji').textContent=steps[i].e;document.getElementById('obTitle').textContent=steps[i].t;document.getElementById('obBody').textContent=steps[i].b;[].forEach.call(dots.children,function(d,k){d.className=(k===i?'active':'');});document.getElementById('obNext').textContent=(i===steps.length-1?'يلا نبدأ \uD83D\uDE80':'التالي');}
+  function done(){localStorage.setItem('ob_agent_done','1');ov.classList.remove('show');}
+  document.getElementById('obNext').onclick=function(){if(i<steps.length-1){i++;render();}else{done();}};
+  document.getElementById('obSkip').onclick=done;
+  render();ov.classList.add('show');
+})();
+</script>
+</body>

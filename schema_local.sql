@@ -2314,3 +2314,13 @@ CREATE TABLE IF NOT EXISTS system_error_logs (
     user_id         UUID REFERENCES employees(id) ON DELETE SET NULL,
     ip_address      TEXT,
     user_agent      TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_sys_errors_created ON system_error_logs(created_at DESC);
+
+-- [Removed: service_all policy block — not needed for local DB]
+
+-- =====================================================================
+-- DONE. All tables, RPCs, triggers, RLS, and seed data in one file.
+-- =====================================================================
+

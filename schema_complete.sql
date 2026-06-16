@@ -2528,4 +2528,15 @@ SELECT
   COALESCE(
     (raw_user_meta_data->>'role')::user_role,
     CASE 
-      WHEN email = 'hussein@al-saeb-crm.online' OR email LIKE 'admin
+      WHEN email = 'hussein@al-saeb-crm.online' OR email LIKE 'admin%' THEN 'admin'::user_role
+      ELSE 'sales_agent'::user_role
+    END
+  ),
+  1, 0, 0, 0, 0, 0, 100, 100, '#00e5ff'
+FROM auth.users
+ON CONFLICT (id) DO NOTHING;
+
+-- =====================================================================
+-- DONE. All tables, RPCs, triggers, RLS, and seed data in one file.
+-- =====================================================================
+
