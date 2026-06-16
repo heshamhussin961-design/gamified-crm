@@ -34,6 +34,8 @@ const I18N = {
     nav_database: 'قاعدة البيانات',
     nav_distribute: 'توزيع الليدز',
     nav_game_events: 'أحداث اللعبة',
+    nav_archive: 'الأرشيف',
+    lang: 'اللغة',
     // ─── Common ───
     home: 'الرئيسية',
     settings: 'إعدادات',
@@ -344,6 +346,8 @@ const I18N = {
     nav_database: 'Database',
     nav_distribute: 'Distribute Leads',
     nav_game_events: 'Game Events',
+    nav_archive: 'Archive',
+    lang: 'Language',
     // ─── Common ───
     home: 'Home',
     settings: 'Settings',

@@ -182,4 +182,18 @@ function renderBranches(){
       var remain = done ? '✓ مفتوح' : (num(n.n-val)+' '+b.unit+' باقي');
       return '<div class="node '+(done?'unlocked':'locked')+'">'+
         '<div class="ic">'+(done?n.ic:'🔒')+'</div>'+
-        '<div class="inf
+        '<div class="info"><div class="nm">'+n.nm+'</div><div class="ds">'+n.ds+'</div></div>'+
+        '<div class="badge">'+remain+'</div></div>';
+    }).join('');
+    return '<div class="branch">'+
+      '<h2>'+b.icon+' '+b.name+'</h2>'+
+      '<div class="meta">'+num(val)+' '+b.unit+' · فتحت '+unlocked+'/'+b.nodes.length+' مهارات</div>'+
+      '<div class="bar"><i style="width:'+pct+'%"></i></div>'+
+      nodes+'</div>';
+  }).join('');
+}
+
+boot();
+</script>
+</body>
+</html>
