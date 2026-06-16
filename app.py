@@ -3409,18 +3409,18 @@ def create_employee():
     if role not in ('sales_agent', 'manager', 'admin'):
         return error_response('الدور لازم يكون sales_agent أو manager أو admin', 400)
 
-    # ── Seats limit check ──
-    with contextlib.suppress(Exception):
-        org = db.table('organizations').select('seats_limit').limit(1).execute()
-        if org.data:
-            seats_limit = org.data[0].get('seats_limit') or 0
-            if seats_limit > 0:
-                current_count = db.table('employees').select('id', count='exact') \
-                    .eq('is_active', True).execute().count or 0
-                if current_count >= seats_limit:
-                    return error_response(
-                        f'وصلت للحد الأقصى من الموظفين ({seats_limit}). رقّي خطتك لإضافة المزيد.', 403
-                    )
+    # ── Seats limit check (Disabled to allow adding more employees) ──
+    # with contextlib.suppress(Exception):
+    #     org = db.table('organizations').select('seats_limit').limit(1).execute()
+    #     if org.data:
+    #         seats_limit = org.data[0].get('seats_limit') or 0
+    #         if seats_limit > 0:
+    #             current_count = db.table('employees').select('id', count='exact') \
+    #                 .eq('is_active', True).execute().count or 0
+    #             if current_count >= seats_limit:
+    #                 return error_response(
+    #                     f'وصلت للحد الأقصى من الموظفين ({seats_limit}). رقّي خطتك لإضافة المزيد.', 403
+    #                 )
 
     try:
         # 1. Create auth user via Supabase Admin API
@@ -6689,6 +6689,11 @@ def rotation_assign_lead():
             agent_id = agents[idx]
 
         db.table('leads').update({'assigned_to': agent_id}).eq('id', lead_id).execute()
+        # 🔔 إشعار للموظف اللي اتعين له الليد
+        with contextlib.suppress(Exception):
+            ld_info = db.table('leads').select('name, phone').eq('id', lead_id).single().execute()
+            notify_lead_assigned(agent_id, (ld_info.data or {}).get('name'),
+                                 (ld_info.data or {}).get('phone'), lead_id)
         return success_response({'assigned_to': agent_id, 'rule': rule['name']})
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
