@@ -6785,6 +6785,76 @@ def feed_bayut():
 
 # ==================== OWNERS ====================
 
+# ==================== EXTERNAL SALES (وسطاء خارج الشركة) ====================
+@app.route('/api/external-sales', methods=['GET'])
+@require_auth
+def get_external_sales():
+    try:
+        search = request.args.get('search', '').strip()
+        q = db.table('external_sales').select('*').order('created_at', desc=True).limit(200)
+        if search:
+            q = q.or_(f"name.ilike.%{search}%,phone.ilike.%{search}%,company_name.ilike.%{search}%")
+        data = q.execute()
+        return success_response({'external_sales': data.data or []})
+    except Exception:
+        return success_response({'external_sales': []})
+
+
+@app.route('/api/external-sales', methods=['POST'])
+@check_role(['admin', 'manager', 'sales_agent'])
+def create_external_sales():
+    try:
+        body = request.get_json() or {}
+        if not body.get('name'):
+            return error_response('الاسم مطلوب')
+        row = {
+            'name': body['name'], 'phone': body.get('phone'), 'email': body.get('email'),
+            'nationality': body.get('nationality'), 'id_number': body.get('id_number'),
+            'company_name': body.get('company_name'), 'company_details': body.get('company_details'),
+            'alsaeb_pct': body.get('alsaeb_pct'), 'sales_pct': body.get('sales_pct'),
+            'notes': body.get('notes'), 'agent_id': request.user_id,
+        }
+        row = {k: v for k, v in row.items() if v is not None}
+        data = db.table('external_sales').insert(row).execute()
+        return success_response({'external_sales': data.data[0] if data.data else {}}, 'created', 201)
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/external-sales/<es_id>', methods=['GET'])
+@require_auth
+def get_external_sales_one(es_id):
+    try:
+        data = db.table('external_sales').select('*').eq('id', es_id).single().execute()
+        return success_response({'external_sales': data.data or {}})
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 404)
+
+
+@app.route('/api/external-sales/<es_id>', methods=['PATCH'])
+@check_role(['admin', 'manager', 'sales_agent'])
+def update_external_sales(es_id):
+    try:
+        body = request.get_json() or {}
+        allowed = ['name', 'phone', 'email', 'nationality', 'id_number', 'company_name', 'company_details', 'alsaeb_pct', 'sales_pct', 'notes']
+        updates = {k: v for k, v in body.items() if k in allowed}
+        updates['updated_at'] = datetime.utcnow().isoformat()
+        data = db.table('external_sales').update(updates).eq('id', es_id).execute()
+        return success_response({'external_sales': data.data[0] if data.data else {}})
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/external-sales/<es_id>', methods=['DELETE'])
+@check_role(['admin', 'manager'])
+def delete_external_sales(es_id):
+    try:
+        db.table('external_sales').delete().eq('id', es_id).execute()
+        return success_response({}, 'تم الحذف')
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
 @app.route('/api/owners', methods=['GET'])
 @require_auth
 def get_owners():
@@ -7245,6 +7315,13 @@ def create_transaction():
             'party_email':       body.get('party_email'),
             'party_id_number':   body.get('party_id_number'),
             'party_nationality': body.get('party_nationality'),
+            'party2_role':        body.get('party2_role'),
+            'party2_name':        body.get('party2_name'),
+            'party2_phone':       body.get('party2_phone'),
+            'party2_email':       body.get('party2_email'),
+            'party2_id_number':   body.get('party2_id_number'),
+            'party2_nationality': body.get('party2_nationality'),
+            'external_sales_id':  body.get('external_sales_id'),
             # ─── Broker company details ───
             'broker_company':           body.get('broker_company'),
             'broker_agent_name':        body.get('broker_agent_name'),
@@ -7305,6 +7382,8 @@ def update_transaction(txn_id):
             'property_bedrooms', 'property_bathrooms', 'property_furnished', 'property_emirate',
             'party_role', 'party_name', 'party_phone', 'party_email',
             'party_id_number', 'party_nationality',
+            'party2_role', 'party2_name', 'party2_phone', 'party2_email',
+            'party2_id_number', 'party2_nationality', 'external_sales_id',
             'broker_company', 'broker_agent_name', 'broker_phone', 'broker_email',
             'broker_license', 'broker_commission_split',
         }

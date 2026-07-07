@@ -2379,6 +2379,29 @@ p,span,div,a,li,td,th{line-height:1.55;}
     </section>
 
     <!-- ═══════ TRANSACTIONS ═══════ -->
+    <section data-view="external-sales" class="view hidden">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+        <div><h2 class="text-2xl font-bold text-crm-primary font-heading">🤝 السيلز الخارجي</h2>
+        <p class="text-xs text-slate-500/60">وسطاء خارج الشركة (مثل سامانا) — الإجمالي: <span id="es-total" class="text-crm-primary font-bold">0</span></p></div>
+        <div class="flex flex-wrap gap-2">
+          <input id="es-search" oninput="esOnSearch(this.value)" placeholder="بحث بالاسم/الموبايل/الشركة" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" />
+          <button onclick="showESModal()" class="bg-crm-primary/10 border border-crm-primary/30 text-crm-primary hover:bg-crm-primary/20 px-4 py-2 rounded-lg text-sm font-semibold transition-all font-heading">+ سيلز جديد</button>
+        </div>
+      </div>
+      <div class="card rounded-xl overflow-x-auto">
+        <table class="w-full text-sm min-w-[720px]">
+          <thead class="bg-crm-surface/80 text-slate-500"><tr>
+            <th class="p-3 text-right">الاسم</th>
+            <th class="p-3 text-right">الموبايل</th>
+            <th class="p-3 text-right">الشركة</th>
+            <th class="p-3 text-center">% الصائب</th>
+            <th class="p-3 text-center">% السيلز</th>
+            <th class="p-3"></th>
+          </tr></thead>
+          <tbody id="es-body"><tr><td colspan="6" class="p-6 text-center text-slate-500/40">جاري التحميل…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
     <section data-view="transactions" class="view hidden">
 
       <!-- Page header -->
@@ -2886,6 +2909,28 @@ p,span,div,a,li,td,th{line-height:1.55;}
     <div id="od-body"></div>
   </div>
 </div>
+<!-- EXTERNAL SALES MODAL -->
+<div id="es-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+  <div class="card rounded-xl p-6 w-full max-w-lg border-slate-700/40 max-h-[92vh] overflow-y-auto">
+    <h3 id="es-modal-title" class="font-bold mb-4 text-crm-primary font-heading">سيلز خارجي جديد</h3>
+    <form id="es-form" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div class="md:col-span-2"><label class="block text-xs mb-1 text-slate-400">الاسم *</label><input id="es-name" required class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-sm"/></div>
+      <div><label class="block text-xs mb-1 text-slate-400">الموبايل</label><input id="es-phone" dir="ltr" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-sm"/></div>
+      <div><label class="block text-xs mb-1 text-slate-400">الإيميل</label><input id="es-email" type="email" dir="ltr" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-sm"/></div>
+      <div><label class="block text-xs mb-1 text-slate-400">الجنسية</label><input id="es-nat" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-sm"/></div>
+      <div><label class="block text-xs mb-1 text-slate-400">رقم الهوية</label><input id="es-id" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-sm"/></div>
+      <div><label class="block text-xs mb-1 text-slate-400">اسم الشركة</label><input id="es-company" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-sm"/></div>
+      <div class="md:col-span-2"><label class="block text-xs mb-1 text-slate-400">تفاصيل الشركة</label><textarea id="es-company-details" rows="2" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-sm"></textarea></div>
+      <div><label class="block text-xs mb-1 text-slate-400">نسبة عمولة الصائب %</label><input id="es-alsaeb" type="number" step="0.01" value="50" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-sm"/></div>
+      <div><label class="block text-xs mb-1 text-slate-400">نسبة عمولة السيلز %</label><input id="es-sales" type="number" step="0.01" value="50" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-sm"/></div>
+      <div class="md:col-span-2"><label class="block text-xs mb-1 text-slate-400">ملاحظات</label><textarea id="es-notes" rows="2" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-sm"></textarea></div>
+      <div class="md:col-span-2 flex gap-2 pt-2">
+        <button type="button" onclick="hideESModal()" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-sky-300">إلغاء</button>
+        <button type="submit" class="flex-1 bg-crm-primary hover:bg-blue-600 text-white font-bold rounded-lg py-2">حفظ</button>
+      </div>
+    </form>
+  </div>
+</div>
 <!-- OWNER MODAL -->
 <div id="owner-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
   <div class="card rounded-xl p-6 w-full max-w-md border-slate-700/40">
@@ -3017,25 +3062,15 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <div class="flex gap-2 border-b border-slate-700/40 pb-2 mb-2 overflow-x-auto">
         <button type="button" onclick="showTxnTab('basic')" class="txn-tab-btn active px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap" data-tab="basic">💵 الأساسيات</button>
         <button type="button" onclick="showTxnTab('property')" class="txn-tab-btn px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap" data-tab="property">🏠 العقار</button>
-        <button type="button" onclick="showTxnTab('party')" class="txn-tab-btn px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap" data-tab="party">👤 الطرف الآخر</button>
+        <button type="button" onclick="showTxnTab('party')" class="txn-tab-btn px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap" data-tab="party">👤 الطرف الأول</button>
+        <button type="button" onclick="showTxnTab('party2')" class="txn-tab-btn px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap" data-tab="party2">👥 الطرف الثاني</button>
         <button type="button" onclick="showTxnTab('broker')" class="txn-tab-btn px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap" data-tab="broker">🤝 البروكر</button>
       </div>
 
       <!-- Basic tab -->
       <div class="txn-tab" data-tab="basic">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs mb-1 text-slate-400">العقار من القائمة</label>
-            <select id="tx-listing" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
-              <option value="">— اختر العقار —</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs mb-1 text-slate-400">المشتري/المستأجر (ليد)</label>
-            <select id="tx-lead" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
-              <option value="">— اختر —</option>
-            </select>
-          </div>
+
           <div>
             <label class="block text-xs mb-1 text-slate-400">نوع العملية *</label>
             <select id="tx-type" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
@@ -3156,9 +3191,51 @@ p,span,div,a,li,td,th{line-height:1.55;}
         </div>
       </div>
 
+      <!-- Party 2 tab -->
+      <div class="txn-tab hidden" data-tab="party2">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs mb-1 text-slate-400">الدور</label>
+            <select id="tx-party2-role" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
+              <option value="">—</option>
+              <option value="owner">مالك</option>
+              <option value="seller">بائع</option>
+              <option value="buyer">مشتري</option>
+              <option value="tenant">مستأجر</option>
+              <option value="landlord">مؤجر</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs mb-1 text-slate-400">الاسم الكامل</label>
+            <input id="tx-party2-name" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm"/>
+          </div>
+          <div>
+            <label class="block text-xs mb-1 text-slate-400">رقم الموبايل</label>
+            <input id="tx-party2-phone" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" dir="ltr"/>
+          </div>
+          <div>
+            <label class="block text-xs mb-1 text-slate-400">الإيميل</label>
+            <input id="tx-party2-email" type="email" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" dir="ltr"/>
+          </div>
+          <div>
+            <label class="block text-xs mb-1 text-slate-400">رقم الهوية / الإقامة</label>
+            <input id="tx-party2-id" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm"/>
+          </div>
+          <div>
+            <label class="block text-xs mb-1 text-slate-400">الجنسية</label>
+            <input id="tx-party2-nat" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" placeholder="الجنسية"/>
+          </div>
+        </div>
+      </div>
       <!-- Broker tab -->
       <div class="txn-tab hidden" data-tab="broker">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="md:col-span-2">
+            <label class="block text-xs mb-1 text-slate-400">🔗 اختر سيلز خارجي (يملأ البيانات تلقائياً)</label>
+            <select id="tx-broker-external" onchange="fillBrokerFromExternal(this.value)" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
+              <option value="">— بدون / إدخال يدوي —</option>
+            </select>
+          </div>
           <div>
             <label class="block text-xs mb-1 text-slate-400">اسم شركة البروكر</label>
             <input id="tx-broker-company" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" placeholder="اسم الشركة"/>
@@ -3660,6 +3737,7 @@ const NAV_TABS = {
     { v:'offplan',      t:'المشاريع',         i:'ti-building-skyscraper' },
     { v:'developers',   t:'دليل المطورين',    i:'ti-building-community' },
     { v:'transactions', t:'العمليات',         i:'ti-cash' },
+    { v:'external-sales', t:'سيلز خارجي', i:'ti-user-star' },
     { v:'map',          t:'الخريطة',          i:'ti-map-2' },
   ]},
   marketing:  { label:'التسويق', tabs:[
@@ -3699,8 +3777,8 @@ VIEW_SECTION['att-monthly'] = 'team';
 // صلاحيات الأدوار — null = مفيش قيود (أدمن)
 const ROLE_ALLOW = {
   admin: null,
-  manager: new Set(['dashboard','leads','distribute','workflow','lead-detail','listings','owners','offplan','developers','transactions','map','ads','projects','whatsapp','integrations','bot-chats','team','attendance','att-monthly','leaderboard','partnerships','kpi','ai-report','emp-report']),
-  sales_agent: new Set(['dashboard','leads','lead-detail','listings','owners','offplan','developers','transactions','map','ads','projects','attendance','leaderboard','partnerships']),
+  manager: new Set(['dashboard','leads','distribute','workflow','lead-detail','listings','owners','offplan','developers','transactions','external-sales','map','ads','projects','whatsapp','integrations','bot-chats','team','attendance','att-monthly','leaderboard','partnerships','kpi','ai-report','emp-report']),
+  sales_agent: new Set(['dashboard','leads','lead-detail','listings','owners','offplan','developers','transactions','external-sales','map','ads','projects','attendance','leaderboard','partnerships']),
 };
 function currentRole(){ const e = (currentUser && (currentUser.employee || currentUser)) || {}; return e.role || 'admin'; }
 function roleAllows(view){ const s = ROLE_ALLOW[currentRole()]; return !s || s.has(view); }
@@ -3772,6 +3850,7 @@ function navigate(name, fromPopState) {
     leads: loadLeads,
     listings: loadListings,
     owners: loadOwners,
+    'external-sales': loadExternalSales,
     offplan: loadOffplan,
     developers: loadDevelopers,
     transactions: loadTransactions,
@@ -7910,15 +7989,75 @@ function viewOwner(o) {
   document.body.appendChild(modal);
 }
 
+// ===== EXTERNAL SALES =====
+let esData = []; let _esEditId = null; let esDebounce = null;
+function esOnSearch(v){ clearTimeout(esDebounce); esDebounce=setTimeout(function(){ loadExternalSales(v); },300); }
+async function loadExternalSales(search){
+  const body=document.getElementById('es-body'); if(!body) return;
+  body.innerHTML='<tr><td colspan="6" class="p-6 text-center text-slate-500/40">جاري التحميل…</td></tr>';
+  try{
+    const q = search? ('?search='+encodeURIComponent(search)) : '';
+    const d = await api('/api/external-sales'+q);
+    esData = d.external_sales || (d.data&&d.data.external_sales) || [];
+    window._extSalesCache = esData;
+    const tc=document.getElementById('es-total'); if(tc) tc.textContent=esData.length;
+    if(!esData.length){ body.innerHTML='<tr><td colspan="6" class="p-6 text-center text-slate-500/40">لا يوجد سيلز خارجي</td></tr>'; return; }
+    body.innerHTML=esData.map(function(x){
+      var wa=(x.phone||'').replace(/[^0-9]/g,'');
+      return '<tr class="border-t border-slate-700/30 hover:bg-crm-surface/40">'
+        +'<td class="p-3 font-medium">'+esc(x.name||'—')+'</td>'
+        +'<td class="p-3 font-mono text-xs">'+(x.phone||'—')+'</td>'
+        +'<td class="p-3 text-xs text-slate-400">'+esc(x.company_name||'—')+'</td>'
+        +'<td class="p-3 text-center text-crm-primary font-bold">'+(x.alsaeb_pct!=null?x.alsaeb_pct+'%':'—')+'</td>'
+        +'<td class="p-3 text-center text-emerald-400 font-bold">'+(x.sales_pct!=null?x.sales_pct+'%':'—')+'</td>'
+        +'<td class="p-3 whitespace-nowrap">'
+          +(wa?'<a href="tel:'+x.phone+'" title="اتصال">📞</a> <a href="https://wa.me/'+wa+'" target="_blank" title="واتساب">💬</a> ':'')
+          +'<button onclick="editES(\''+x.id+'\')" class="text-crm-primary" title="تعديل">✏️</button> '
+          +'<button onclick="deleteES(\''+x.id+'\')" class="text-red-400" title="حذف">🗑️</button>'
+        +'</td></tr>';
+    }).join('');
+  }catch(e){ body.innerHTML='<tr><td colspan="6" class="p-6 text-center text-crm-danger">'+e.message+'</td></tr>'; }
+}
+function showESModal(){ _esEditId=null; var f=document.getElementById('es-form'); if(f) f.reset(); var a=document.getElementById('es-alsaeb'); if(a)a.value=50; var sp=document.getElementById('es-sales'); if(sp)sp.value=50; document.getElementById('es-modal-title').textContent='سيلز خارجي جديد'; document.getElementById('es-modal').classList.remove('hidden'); }
+function hideESModal(){ document.getElementById('es-modal').classList.add('hidden'); }
+function editES(id){ var x=esData.find(function(e){return String(e.id)===String(id);}); if(!x) return; _esEditId=id;
+  var set=function(i,v){ var el=document.getElementById(i); if(el) el.value=(v==null?'':v); };
+  set('es-name',x.name); set('es-phone',x.phone); set('es-email',x.email); set('es-nat',x.nationality); set('es-id',x.id_number); set('es-company',x.company_name); set('es-company-details',x.company_details); set('es-alsaeb',x.alsaeb_pct); set('es-sales',x.sales_pct); set('es-notes',x.notes);
+  document.getElementById('es-modal-title').textContent='تعديل السيلز الخارجي'; document.getElementById('es-modal').classList.remove('hidden');
+}
+async function deleteES(id){ if(!confirm('حذف السيلز الخارجي ده؟')) return; try{ await api('/api/external-sales/'+id,{method:'DELETE'}); toast('تم الحذف'); loadExternalSales(); }catch(e){ toast(e.message,'error'); } }
+document.addEventListener('submit', function(ev){
+  if(!ev.target || ev.target.id!=='es-form') return;
+  ev.preventDefault();
+  var val=function(i){ var el=document.getElementById(i); return el?el.value.trim():''; };
+  var num=function(i){ var x=parseFloat(val(i)); return isNaN(x)?null:x; };
+  var payload={ name:val('es-name'), phone:val('es-phone')||null, email:val('es-email')||null, nationality:val('es-nat')||null, id_number:val('es-id')||null, company_name:val('es-company')||null, company_details:val('es-company-details')||null, alsaeb_pct:num('es-alsaeb'), sales_pct:num('es-sales'), notes:val('es-notes')||null };
+  (async function(){ try{
+    if(_esEditId){ await api('/api/external-sales/'+_esEditId,{method:'PATCH',body:payload}); toast('تم التعديل ✅'); }
+    else { await api('/api/external-sales',{method:'POST',body:payload}); toast('تم الإضافة ✅'); }
+    hideESModal(); loadExternalSales();
+  }catch(err){ toast(err.message,'error'); } })();
+});
+// ===== end EXTERNAL SALES =====
 function showTransactionModal() { _editTxnId = null; $('#transaction-modal').classList.remove('hidden'); loadTxnOptions(); }
 function hideTransactionModal() { $('#transaction-modal').classList.add('hidden'); }
 
+window._extSalesCache = [];
 async function loadTxnOptions() {
   try {
-    const [listings, leads] = await Promise.all([api('/api/listings?per_page=100'), api('/api/leads?per_page=100&status=interested')]);
-    $('#tx-listing').innerHTML = '<option value="">— اختر العقار —</option>' + (listings.listings||[]).map(l => `<option value="${l.id}">${l.title} — ${Number(l.price||0).toLocaleString()}</option>`).join('');
-    $('#tx-lead').innerHTML = '<option value="">— اختر المشتري —</option>' + (leads.leads||[]).map(l => `<option value="${l.id}">${l.name} — ${l.phone||''}</option>`).join('');
-  } catch {}
+    const ext = await api('/api/external-sales');
+    window._extSalesCache = ext.external_sales || (ext.data && ext.data.external_sales) || [];
+    const sel = document.getElementById('tx-broker-external');
+    if (sel) sel.innerHTML = '<option value="">— بدون / إدخال يدوي —</option>' + window._extSalesCache.map(function(x){ return '<option value="'+x.id+'">'+x.name+(x.company_name?' — '+x.company_name:'')+'</option>'; }).join('');
+  } catch (e) {}
+}
+function fillBrokerFromExternal(id) {
+  const set = function(i,val){ const el=document.getElementById(i); if(el) el.value=(val==null?'':val); };
+  const x = (window._extSalesCache||[]).find(function(e){ return String(e.id)===String(id); });
+  if (!x) { set('tx-broker-company',''); set('tx-broker-agent',''); set('tx-broker-phone',''); set('tx-broker-email',''); return; }
+  set('tx-broker-company', x.company_name); set('tx-broker-agent', x.name);
+  set('tx-broker-phone', x.phone); set('tx-broker-email', x.email);
+  if (x.sales_pct != null) set('tx-broker-split', x.sales_pct);
 }
 
 // Switch between txn tabs (basic / property / party / broker)
@@ -7931,7 +8070,7 @@ $('#transaction-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const amount = parseFloat($('#tx-amount').value);
   const commRate = parseFloat($('#tx-commission').value) || 2;
-  const v = (id) => document.getElementById(id).value;
+  const v = (id) => { const _e = document.getElementById(id); return _e ? _e.value : ''; };
   const vn = (id) => { const x = parseFloat(v(id)); return isNaN(x) ? null : x; };
   try {
     await api('/api/transactions', { method: 'POST', body: {
@@ -7960,6 +8099,13 @@ $('#transaction-form').addEventListener('submit', async (e) => {
       party_email:       v('tx-party-email').trim() || null,
       party_id_number:   v('tx-party-id').trim() || null,
       party_nationality: v('tx-party-nat').trim() || null,
+      party2_role:        v('tx-party2-role') || null,
+      party2_name:        v('tx-party2-name').trim() || null,
+      party2_phone:       v('tx-party2-phone').trim() || null,
+      party2_email:       v('tx-party2-email').trim() || null,
+      party2_id_number:   v('tx-party2-id').trim() || null,
+      party2_nationality: v('tx-party2-nat').trim() || null,
+      external_sales_id:  v('tx-broker-external') || null,
       // Broker
       broker_company:           v('tx-broker-company').trim() || null,
       broker_agent_name:        v('tx-broker-agent').trim() || null,
