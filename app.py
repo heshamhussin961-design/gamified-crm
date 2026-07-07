@@ -2414,6 +2414,7 @@ def log_call():
     except Exception:
         pass
 
+    _public_feed(request.user_id, 'call_made', 'عمل مكالمة', '📞', lead_id)
     return jsonify({'success': True, 'xp_earned': xp_config['xp']})
 
 
