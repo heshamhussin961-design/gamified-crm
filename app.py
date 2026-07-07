@@ -1325,9 +1325,24 @@ def update_lead_status(lead_id):
         # Trigger ML scoring in background thread
         threading.Thread(target=score_lead_ml, args=(lead_id,), daemon=True).start()
 
+        _public_feed(request.user_id, 'status_changed', 'غيّر حالة ليد', '🔄', lead_id)
         return success_response(payload, 'Lead status updated successfully')
     except Exception as e:
         return error_response(f"Lead Update Error: {str(e)}", 500)
+
+
+def _public_feed(employee_id, event_type, title, icon='📌', lead_id=None):
+    """كتابة حركة في نشاط الأدمن اللحظي."""
+    try:
+        _emp = db.table('employees').select('full_name').eq('id', employee_id).single().execute()
+        _nm = (_emp.data or {}).get('full_name') or 'موظف'
+        db.table('activity_feed').insert({
+            'employee_id': employee_id, 'event_type': event_type,
+            'title': f'{icon} {_nm}: {title}', 'message': '', 'icon': icon,
+            'is_public': True, 'metadata': {'lead_id': lead_id} if lead_id else {},
+        }).execute()
+    except Exception:
+        pass
 
 
 def notify_lead_assigned(employee_id, lead_name=None, lead_phone=None, lead_id=None):
@@ -2295,6 +2310,7 @@ def send_whatsapp():
         'wa_message_id': wa_resp.get('message_id'),
         'wa_status': wa_status,
     }).execute()
+    _public_feed(request.user_id, 'whatsapp_sent', 'أرسل واتساب', '💬', lead_id)
 
     # حدّث الليد
     db.table('leads').update({
