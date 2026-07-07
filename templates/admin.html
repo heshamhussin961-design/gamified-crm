@@ -8135,7 +8135,7 @@ $('#transaction-form').addEventListener('submit', async (e) => {
   const v = (id) => { const _e = document.getElementById(id); return _e ? _e.value : ''; };
   const vn = (id) => { const x = parseFloat(v(id)); return isNaN(x) ? null : x; };
   try {
-    const _txRes = await api('/api/transactions', { method: 'POST', body: {
+    const _txRes = await api(_editTxnId ? ('/api/transactions/'+_editTxnId) : '/api/transactions', { method: _editTxnId ? 'PATCH' : 'POST', body: {
       // Basic
       listing_id: v('tx-listing') || null,
       lead_id: v('tx-lead') || null,
@@ -8179,8 +8179,8 @@ $('#transaction-form').addEventListener('submit', async (e) => {
       agent_commission_pct:   vn('tx-agent-comm'),
       company_commission_pct: vn('tx-company-comm'),
     }});
-    toast('✅ تم إضافة العملية');
-    const _txId=(_txRes&&_txRes.transaction&&_txRes.transaction.id)||(_txRes&&_txRes.data&&_txRes.data.transaction&&_txRes.data.transaction.id);
+    toast(_editTxnId ? '✅ تم تعديل العملية' : '✅ تم إضافة العملية');
+    const _txId=_editTxnId||(_txRes&&_txRes.transaction&&_txRes.transaction.id)||(_txRes&&_txRes.data&&_txRes.data.transaction&&_txRes.data.transaction.id);
     if(_txId&&window._txnDocs&&window._txnDocs.length){ try{ await txdUploadAll(_txId); }catch(e){} }
     hideTransactionModal(); $('#transaction-form').reset(); showTxnTab('basic'); loadTransactions();
   } catch (err) { toast(err.message, 'error'); }
