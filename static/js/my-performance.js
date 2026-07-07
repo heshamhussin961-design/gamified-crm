@@ -1,0 +1,72 @@
+/* ============================================================
+   AlSaeb CRM — كارت «أدائي» الشخصي على الداشبورد
+   ============================================================ */
+(function () {
+  'use strict';
+  function callApi(p) { return window.api ? window.api(p) : Promise.reject(); }
+  function injectStyle() {
+    if (document.getElementById('mp-style')) return;
+    var s = document.createElement('style'); s.id = 'mp-style';
+    s.textContent =
+      '#my-perf{ padding:18px 20px; margin-bottom:18px; animation:mpRise .4s cubic-bezier(.22,.61,.36,1) both; }' +
+      '@keyframes mpRise{ from{opacity:0;transform:translateY(10px);} to{opacity:1;transform:none;} }' +
+      '.mp-top{ display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:16px; }' +
+      '.mp-id{ display:flex; align-items:center; gap:12px; }' +
+      '.mp-av{ width:52px; height:52px; border-radius:14px; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:800; font-size:22px; flex:none; }' +
+      '.mp-name{ font-size:18px; font-weight:800; color:var(--color-text,#111827); }' +
+      '.mp-sub{ font-size:12.5px; color:var(--color-text-muted,#667085); margin-top:2px; }' +
+      '.mp-xpwrap{ flex:1; min-width:200px; max-width:340px; }' +
+      '.mp-xprow{ display:flex; justify-content:space-between; font-size:12px; color:var(--color-text-muted,#667085); margin-bottom:5px; }' +
+      '.mp-xpbar{ height:8px; border-radius:999px; background:var(--color-divider,#e5e7eb); overflow:hidden; }' +
+      '.mp-xpfill{ height:100%; border-radius:999px; background:linear-gradient(90deg,#3B82F6,#2563EB); transition:width .9s ease; }' +
+      '.mp-grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(108px,1fr)); gap:12px; }' +
+      '.mp-stat{ background:var(--color-bg,#f7f9fc); border:1px solid var(--color-divider,#EAECF0); border-radius:12px; padding:13px; text-align:center; }' +
+      '.mp-stat .n{ font-size:22px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1.1; }' +
+      '.mp-stat .t{ font-size:12px; color:var(--color-text-muted,#667085); margin-top:3px; }';
+    document.head.appendChild(s);
+  }
+  function animateNum(el, target) {
+    try { target = Number(target) || 0; var dur = 850, s = performance.now();
+      function tick(now) { var p = Math.min(1, (now - s) / dur), e = 1 - Math.pow(1 - p, 3); el.textContent = Math.round(target * e).toLocaleString('en-US'); if (p < 1) requestAnimationFrame(tick); else el.textContent = target.toLocaleString('en-US'); }
+      requestAnimationFrame(tick); } catch (e) { el.textContent = target; }
+  }
+  function build(emp) {
+    var sec = document.querySelector('section[data-view="dashboard"]'); if (!sec) return;
+    if (document.getElementById('my-perf')) return;
+    var name = emp.full_name || emp.email || 'صديقي';
+    var initial = (name || '?').charAt(0).toUpperCase();
+    var color = emp.avatar_color || '#2563EB';
+    var level = emp.level || 1, streak = emp.daily_streak || 0;
+    var curXp = emp.current_xp || 0, nextXp = level * 1000;
+    var pct = Math.min(100, Math.round((curXp / (nextXp || 1000)) * 100));
+    var stats = [
+      ['صفقات', emp.total_deals || 0, '#16a34a'],
+      ['مكالمات', emp.total_calls || 0, '#2563eb'],
+      ['رسائل واتساب', emp.total_messages || 0, '#25D366'],
+      ['XP', emp.total_xp || 0, '#7c3aed'],
+      ['عملات', emp.syb_coins || 0, '#eab308']
+    ];
+    var grid = stats.map(function (s) { return '<div class="mp-stat"><div class="n" data-n="' + s[1] + '" style="color:' + s[2] + '">0</div><div class="t">' + s[0] + '</div></div>'; }).join('');
+    var card = document.createElement('div'); card.id = 'my-perf'; card.className = 'card-v2';
+    card.innerHTML =
+      '<div class="mp-top"><div class="mp-id"><div class="mp-av" style="background:' + color + '">' + initial + '</div>' +
+      '<div><div class="mp-name">أهلاً، ' + name + ' 👋</div><div class="mp-sub">' + (emp.title || 'مبتدئ') + ' · المستوى ' + level + (streak ? ' · 🔥 ' + streak + ' يوم متتالي' : '') + '</div></div></div>' +
+      '<div class="mp-xpwrap"><div class="mp-xprow"><span>تقدّم المستوى</span><span>' + curXp.toLocaleString() + ' / ' + nextXp.toLocaleString() + ' XP</span></div><div class="mp-xpbar"><div class="mp-xpfill" style="width:0"></div></div></div></div>' +
+      '<div class="mp-grid">' + grid + '</div>';
+    var anchor = document.getElementById('dash-quick-stats');
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(card, anchor);
+    else sec.insertBefore(card, sec.firstChild);
+    setTimeout(function () { var f = card.querySelector('.mp-xpfill'); if (f) f.style.width = pct + '%'; }, 60);
+    Array.prototype.forEach.call(card.querySelectorAll('.mp-stat .n'), function (el) { animateNum(el, el.getAttribute('data-n')); });
+  }
+  function load() {
+    if (document.getElementById('my-perf')) return;
+    callApi('/api/me').then(function (res) {
+      var emp = (res && res.employee) || (res && res.data && res.data.employee) || res || {};
+      if (emp.employee) emp = emp.employee;
+      injectStyle(); build(emp);
+    }).catch(function () {});
+  }
+  function init() { load(); var n = 0; var iv = setInterval(function () { load(); if (++n > 10) clearInterval(iv); }, 800); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();

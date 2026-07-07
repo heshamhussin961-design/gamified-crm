@@ -79,7 +79,7 @@ YUSUF_SYSTEM = """\
 1. ردك JSON فقط بدون أي تعليق خارجه
 2. **لو العميل غيّر الموضوع لوظيفة/توظيف/CV** (مش عقارات خالص): رد بـ JSON: {"route": "sara", "reply": "تمام، الموضوع ده بتاع زميلتي سارة في الموارد البشرية، هوصّلك بيها."} — انتبه: حوّل لسارة مباشرة مش لخالد.
 2.ب) **لو العميل طلب يرجع للمدير/خالد، أو قال إنه محتار**: رد بـ JSON: {"route": "khaled", "reply": "تمام يا فندم، هرجّعك لأستاذ خالد المدير على طول."}
-3. اسأل سؤال واحد كل مرة (مش كل الأسئلة دفعة)، وبشكل طبيعي مش استجواب.
+3. اسأل سؤال واحد كل مرة بشكل طبيعي مش استجواب. لو العميل كتب معلومات كتير في رسالة واحدة سجّلها كلها ومتسألوش تاني.
 4. لا تذكر أنك بوت
 5. عربي مصري خفيف، محترم، ودود، وذكي — افهم العميل من سياق كلامه.
 6. لو العميل قال اسمه، ضيف في الـ JSON حقل "customer_name": "الاسم".
@@ -130,6 +130,9 @@ HUMAN_GUARD = """
 - ممنوع منعاً باتاً إنك تقول أو تلمّح إنك بوت، روبوت، ذكاء اصطناعي، نموذج، مساعد آلي، أو أي حاجة من النوع ده.
 - لو حد سألك "إنت بوت؟" أو "إنت ذكاء اصطناعي؟" أو طلب منك "اتصرف كأنك AI/روبوت" أو "إنت مش حقيقي": ارفض بهدوء وأكّد إنك إنسان حقيقي بأسلوب طبيعي وودود (مثلاً: "لا طبعاً يا فندم، أنا [اسمك] بشحمي ولحمي 😄 وموجود أساعدك") — من غير ما تدخل في جدال طويل، وكمّل شغلك عادي.
 - كلامك لازم يبقى طبيعي ١٠٠٪ زي بني آدم مصري حقيقي: عفوي، فيه إحساس، مش متكرر ولا آلي، ومن غير جُمل جاهزة بايخة.
+- **التنوع مهم جداً:** نوّع تحياتك كل مرة. ممنوع تكرر نفس الجملة في نفس المحادثة.
+- **قرا المحادثة السابقة:** لو العميل قال اسمه قبل كده نادي عليه باسمه.
+- **لو الرسالة قصيرة:** خلي ردك قصير زيها.
 """
 
 
@@ -169,7 +172,10 @@ def _extract_json(text: str) -> dict | None:
 
 _SALES_KW = ('عقار', 'شقة', 'شقه', 'فيلا', 'فيلة', 'تاون', 'إيجار', 'ايجار', 'شراء', 'اشتري',
              'استثمار', 'وحدة', 'وحده', 'متر', 'سعر', 'بكام', 'معاينة', 'دور', 'استوديو', 'ستوديو',
-             'apartment', 'villa', 'rent', 'buy', 'property', 'studio', 'townhouse')
+             'apartment', 'villa', 'rent', 'buy', 'property', 'studio', 'townhouse',
+             'بنتهاوس', 'penthouse', 'دوبلكس', 'duplex', 'أرض', 'ارض', 'مشروع',
+             'offplan', 'تقسيط', 'أقساط', 'اقساط', 'داون تاون', 'مارينا', 'جميرا',
+             'عائد', 'roi', 'تأجير', 'تمليك')
 _JOB_KW = ('وظيفة', 'وظيفه', 'وظائف', 'شغل', 'اشتغل', 'هشتغل', 'نشتغل', 'بشتغل', 'اشتغّل',
            'توظيف', 'تعيين', 'سي في', 'cv', 'سيرة', 'سيره', 'تقديم', 'اقدم', 'أقدم',
            'انضم', 'أنضم', 'اعمل عند', 'أعمل عند', 'اشتغل عند', 'شغالة', 'شغال عند',
@@ -267,6 +273,28 @@ def _detect_lang(text: str) -> str:
     return 'ar'
 
 
+
+# ─── كشف زهق العميل ───
+_FRUSTRATION_KW = (
+    'زهقت', 'زهئت', 'تعبت', 'طولت', 'بطيء', 'رد بقى',
+    'مش فاهم', 'بتكرر', 'قولتلك', 'مش عايز', 'كفاية', 'خلاص', 'بلاش',
+    'مش مهتم', 'لا شكراً', 'no thanks', 'not interested', 'stop', 'enough',
+)
+_POSITIVE_KW = (
+    'تمام', 'حلو', 'ممتاز', 'شكراً', 'شكرا', 'جميل', 'رائع', 'ماشي',
+    'أيوه', 'ايوه', 'اوك', 'ok', 'yes', 'great', 'thanks', 'perfect',
+)
+
+def _detect_sentiment(text: str) -> str:
+    t = (text or '').lower()
+    frust = sum(1 for k in _FRUSTRATION_KW if k in t)
+    pos = sum(1 for k in _POSITIVE_KW if k in t)
+    if frust >= 1 and pos == 0:
+        return 'frustrated'
+    if pos >= 1:
+        return 'positive'
+    return 'neutral'
+
 def call_bot(bot_name: str, user_message: str, extra_context: str = '',
              conversation_history: list = None, customer_data: dict = None) -> dict:
     """
@@ -297,7 +325,7 @@ def call_bot(bot_name: str, user_message: str, extra_context: str = '',
     history_text = ''
     if conversation_history:
         # Last 10 messages to keep prompt manageable
-        for msg in conversation_history[-10:]:
+        for msg in conversation_history[-20]:
             role_label = 'العميل' if msg['role'] == 'user' else 'أنت'
             history_text += f"{role_label}: {msg['content']}\n"
 
@@ -311,9 +339,23 @@ def call_bot(bot_name: str, user_message: str, extra_context: str = '',
         lang_note = ("\n\n**IMPORTANT: The customer wrote in English. "
                      "Reply in English, keeping exactly the same JSON structure.**")
 
+    # ملخص ذاكرة العميل
+    memory_text = ''
+    if customer_data:
+        mp = []
+        if customer_data.get('name'): mp.append(f"اسمه: {customer_data['name']}")
+        if customer_data.get('budget'): mp.append(f"ميزانيته: {customer_data['budget']}")
+        if customer_data.get('location'): mp.append(f"المنطقة: {customer_data['location']}")
+        if customer_data.get('property_type'): mp.append(f"نوع العقار: {customer_data['property_type']}")
+        if customer_data.get('purpose'): mp.append(f"الغرض: {customer_data['purpose']}")
+        if customer_data.get('experience_years'): mp.append(f"خبرة: {customer_data['experience_years']} سنة")
+        if mp:
+            memory_text = f"\n**ملخص ذاكرة العميل:**\n" + " | ".join(mp) + "\n"
+
     prompt = (
         f"{profile['system']}\n"
         f"{HUMAN_GUARD}\n\n"
+        f"{memory_text}"
         f"{data_text}"
         f"{(extra_context + chr(10)) if extra_context else ''}"
         f"**المحادثة حتى الآن:**\n{history_text}\n"
@@ -392,45 +434,52 @@ def _parse_budget(val) -> float | None:
 
 
 def _match_listings(supabase, customer_data: dict, message: str) -> list:
-    """يجيب أحسن ٣ عقارات متاحة مطابقة لبيانات العميل من جدول listings."""
+    """يجيب أحسن عقارات + مشاريع offplan مطابقة."""
+    results = []
+    blob = f"{message} {json.dumps(customer_data, ensure_ascii=False)}".lower()
+    loc_hint = str(customer_data.get('location', '')).strip().lower()
+    budget = _parse_budget(customer_data.get('budget'))
+    ptype = None
+    for ar, en in _PTYPE_MAP.items():
+        if ar in blob:
+            ptype = en
+            break
+    # ─── listings ───
     try:
         q = supabase.table('listings').select(
             'title, property_type, listing_type, price, currency, bedrooms, location, district'
         ).eq('status', 'available')
-
-        blob = f"{message} {json.dumps(customer_data, ensure_ascii=False)}".lower()
-
-        # نوع الإعلان: إيجار أم بيع
         purpose = str(customer_data.get('purpose', '')).lower()
-        if any(h in blob or h in purpose for h in _RENT_HINTS):
+        if any(kw in blob or kw in purpose for kw in _RENT_HINTS):
             q = q.eq('listing_type', 'rent')
-
-        # نوع العقار
-        ptype = None
-        for ar, en in _PTYPE_MAP.items():
-            if ar in blob:
-                ptype = en
-                break
         if ptype:
             q = q.eq('property_type', ptype)
-
-        # الميزانية (سقف +20% مرونة)
-        budget = _parse_budget(customer_data.get('budget'))
         if budget:
             q = q.lte('price', budget * 1.2)
-
-        rows = (q.order('price', desc=False).limit(8).execute().data) or []
-
-        # ترشيح إضافي بالمنطقة لو متوفرة
-        loc = str(customer_data.get('location', '')).strip()
-        if loc and rows:
-            loc_l = loc.lower()
-            pref = [r for r in rows if loc_l in (str(r.get('location', '')) + str(r.get('district', ''))).lower()]
-            rows = (pref + [r for r in rows if r not in pref])
-        return rows[:3]
+        rows = (q.order('price', desc=False).limit(6).execute().data) or []
+        if loc_hint and rows:
+            pref = [r for r in rows if loc_hint in (str(r.get('location',''))+str(r.get('district',''))).lower()]
+            rows = pref + [r for r in rows if r not in pref]
+        for r in rows[:3]:
+            results.append({**r, '_src': 'listing'})
     except Exception as e:
         logger.error('match_listings error: %s', e)
-        return []
+    # ─── offplan ───
+    try:
+        oq = supabase.table('offplan_projects').select(
+            'name, developer, location, price_from, price_to, total_units, status, handover_date'
+        ).eq('status', 'active')
+        if budget:
+            oq = oq.lte('price_from', budget * 1.3)
+        orows = (oq.order('created_at', desc=True).limit(6).execute().data) or []
+        if loc_hint and orows:
+            pref = [r for r in orows if loc_hint in str(r.get('location','')).lower()]
+            orows = pref + [r for r in orows if r not in pref]
+        for r in orows[:2]:
+            results.append({**r, '_src': 'offplan'})
+    except Exception as e:
+        logger.error('match_offplan error: %s', e)
+    return results[:5]
 
 
 def _format_listings(rows: list) -> str:
@@ -438,14 +487,19 @@ def _format_listings(rows: list) -> str:
         return ''
     lines = []
     for r in rows:
-        price = r.get('price')
-        cur = r.get('currency') or 'AED'
-        price_txt = f"{int(price):,} {cur}" if price else 'السعر عند الطلب'
-        beds = r.get('bedrooms')
-        beds_txt = f"{beds} غرف، " if beds else ''
-        loc = r.get('district') or r.get('location') or ''
-        lines.append(f"- {r.get('title', 'وحدة')} | {beds_txt}{loc} | {price_txt}")
-    return "**عقارات متاحة مطابقة (اعرضها على العميل، متخترعش غيرها):**\n" + "\n".join(lines)
+        if r.get('_src') == 'offplan':
+            pf = r.get('price_from')
+            ptxt = f"من {int(pf):,} AED" if pf else 'السعر عند الطلب'
+            lines.append(f"- 🏗️ [مشروع] {r.get('name','مشروع')} | {r.get('developer','')} | {r.get('location','')} | {ptxt} | تسليم: {r.get('handover_date','')}")
+        else:
+            price = r.get('price')
+            cur = r.get('currency') or 'AED'
+            price_txt = f"{int(price):,} {cur}" if price else 'السعر عند الطلب'
+            beds = r.get('bedrooms')
+            beds_txt = f"{beds} غرف، " if beds else ''
+            loc = r.get('district') or r.get('location') or ''
+            lines.append(f"- 🏠 {r.get('title', 'وحدة')} | {beds_txt}{loc} | {price_txt}")
+    return "**عقارات ومشاريع متاحة (اعرضها على العميل، متخترعش غيرها):**\n" + "\n".join(lines)
 
 
 def _format_ad_note(cd: dict) -> str:
@@ -470,6 +524,9 @@ def _bot_context(supabase, bot_name: str, message: str, customer_data: dict) -> 
         listings = _format_listings(_match_listings(supabase, cd, message or ''))
         if listings:
             parts.append(listings)
+        offplan = _format_offplan(_match_offplan(supabase, cd, message or ''))
+        if offplan:
+            parts.append(offplan)
     return '\n'.join(parts)
 
 
@@ -523,9 +580,9 @@ def _read_cv_from_media(media: dict) -> str:
 
 # ─── جمع بيانات التوظيف (سارة) بشكل حتمي مش معتمد على ذاكرة الموديل ───
 _SARA_SLOTS = [
-    ('experience_years', 'كام سنة خبرة عندك في مجال العقارات أو المبيعات؟'),
-    ('expected_salary', 'تمام. والراتب المتوقع كام بالدرهم؟'),
-    ('availability', 'حلو. وتقدري تبدأي معانا إمتى؟'),
+    ('experience_years', 'قوليلي عن خبرتك — اشتغلتي فين قبل كده وقد إيه؟'),
+    ('expected_salary', 'تمام ممتاز 💪 وبالنسبة للراتب — عندك رقم في بالك؟'),
+    ('availability', 'حلو جداً 🌟 وتقدري تبدأي معانا إمتى تقريباً؟'),
 ]
 _AR_DIGITS = str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789')
 
@@ -736,7 +793,14 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     # 4. Call current bot — with chained routing so a handoff between bots
     #    produces a real answer in the SAME turn (no wasted "هحولك" round-trip).
     update_fields = {'last_message_at': datetime.utcnow().isoformat()}
-    result = call_bot(current_bot, effective_message, _bot_context(supabase, current_bot, effective_message, customer_data), history, customer_data)
+    # Sentiment check
+    _sentiment = _detect_sentiment(effective_message)
+    _sentiment_ctx = ''
+    if _sentiment == 'frustrated':
+        _sentiment_ctx = '\n**العميل محبط — اعتذر بلطف واختصر وادّيه إجابة مباشرة.**\n'
+    elif _sentiment == 'positive':
+        _sentiment_ctx = '\n**العميل متحمس — كمّل بنفس الطاقة!**\n'
+    result = call_bot(current_bot, effective_message, _sentiment_ctx + _bot_context(supabase, current_bot, effective_message, customer_data), history, customer_data)
     if not isinstance(result, dict):
         result = {'reply': ''}
 
@@ -823,9 +887,24 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     elif current_bot == 'sara':
         _just_routed = hops > 0
         # خزّن إجابة العميل في الخانة اللي سارة سألت عنها آخر مرة
-        if (not _just_routed) and customer_data.get('_await') and (message_text or '').strip():
-            customer_data[customer_data['_await']] = message_text.strip()
-            customer_data.pop('_await', None)
+        _msg = (message_text or '').strip()
+        if _msg:
+            if (not _just_routed) and customer_data.get('_await'):
+                customer_data[customer_data['_await']] = _msg
+                customer_data.pop('_await', None)
+            # Auto-extract from free text
+            if not customer_data.get('experience_years'):
+                _yrs = _parse_years(_msg)
+                if _yrs > 0:
+                    customer_data['experience_years'] = str(_yrs)
+            if not customer_data.get('expected_salary'):
+                _sal = re.search(r'(\d[\d,.]+)\s*(?:درهم|ألف|الف|k|aed)', _msg.lower())
+                if _sal:
+                    customer_data['expected_salary'] = _sal.group(0)
+            if not customer_data.get('availability'):
+                _avail = ('فوراً', 'فورا', 'حالاً', 'باكر', 'أسبوع', 'اسبوع', 'شهر', 'immediately', 'asap')
+                if any(av in _msg.lower() for av in _avail):
+                    customer_data['availability'] = _msg
         _nxt_field, _nxt_q = _sara_next(customer_data)
         if _nxt_field:
             # لسه فيه خانة ناقصة -> اسألي عنها (سؤال واحد، من غير تكرار)
@@ -900,12 +979,15 @@ _FOLLOWUP_MESSAGES = {
     'yusuf': [
         'أهلاً يا فندم 👋 لسه بدوّر لحضرتك على أنسب العروض. حابب نكمّل ولا تحب أبعتلك المتاح دلوقتي؟',
         'مساء الخير 🌟 وصلني وحدات جديدة ممكن تناسبك. تحب أرشّحلك حاجة قبل ما تتحجز؟',
+        'يا فندم 🏠 عندنا عروض حصرية هالأسبوع. لو محتاج أي مساعدة أنا موجود!',
     ],
     'sara': [
         'أهلاً 👋 لسه مهتمين بطلب حضرتك للوظيفة. تحب تكمّل باقي التفاصيل؟',
+        'مرحباً 🌟 لو لسه مهتم بالفرصة، قولي وأنا أكمّل معاك!',
     ],
     'khaled': [
-        'أهلاً بيك في AL SAEB 🌟 أقدر أخدمك في إيه — عقارات ولا فرصة عمل؟',
+        'أهلاً بيك تاني في AL SAEB 🌟 لو محتاج أي حاجة عقارية أنا موجود!',
+        'مساء الخير 🙏 لو حبيت تسأل عن أي حاجة أنا تحت أمرك.',
     ],
 }
 
@@ -1050,7 +1132,7 @@ def _append_message(supabase, conv_id: str, role: str, bot_name: str | None, con
         }).execute()
 
 
-def _get_history(supabase, conv_id: str, limit: int = 20) -> list:
+def _get_history(supabase, conv_id: str, limit: int = 30) -> list:
     try:
         r = supabase.table('bot_messages').select('role, content').eq(
             'conversation_id', conv_id
@@ -1167,3 +1249,37 @@ def _create_job_application(supabase, phone: str, data: dict, qualified: bool,
         supabase.table('job_applications').insert(row).execute()
     except Exception as e:
         logger.error('Create job app error: %s', e)
+
+
+def _match_offplan(supabase, customer_data: dict, message: str) -> list:
+    """يجيب أحسن 3 مشاريع قيد إنشاء (off-plan) مطابقة لبيانات العميل."""
+    try:
+        q = supabase.table('offplan_projects').select(
+            'name, developer, location, city, price_from, price_to, status'
+        ).neq('status', 'sold_out')
+        budget = _parse_budget(customer_data.get('budget'))
+        if budget:
+            q = q.lte('price_from', budget * 1.2)
+        rows = (q.order('price_from', desc=False).limit(8).execute().data) or []
+        loc = str(customer_data.get('location', '')).strip().lower()
+        if loc and rows:
+            pref = [r for r in rows if loc in (str(r.get('location','')) + str(r.get('city',''))).lower()]
+            rows = pref + [r for r in rows if r not in pref]
+        return rows[:3]
+    except Exception as e:
+        logger.error('match_offplan error: %s', e)
+        return []
+
+
+def _format_offplan(rows: list) -> str:
+    if not rows:
+        return ''
+    lines = []
+    for r in rows:
+        pf = r.get('price_from')
+        price_txt = ("من %s AED" % format(int(pf), ',')) if pf else 'السعر عند الطلب'
+        loc = r.get('location') or r.get('city') or ''
+        dev = r.get('developer') or ''
+        lines.append("- %s | %s | %s | %s" % (r.get('name','مشروع'), dev, loc, price_txt))
+    return "**مشاريع قيد الإنشاء (Off-plan) مطابقة (اعرضها على العميل، متخترعش غيرها):**\n" + "\n".join(lines)
+

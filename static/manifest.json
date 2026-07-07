@@ -2,8 +2,8 @@
   "name": "AL SAEB CRM",
   "short_name": "AL SAEB",
   "description": "Gamified Real Estate CRM",
-  "start_url": "/agent",
-  "scope": "/agent",
+  "start_url": "/admin",
+  "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#0a0a0a",
@@ -11,17 +11,7 @@
   "lang": "ar",
   "dir": "rtl",
   "icons": [
-    {
-      "src": "/static/logo.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/static/logo.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
+    { "src": "/static/logo.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/static/logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
   ]
 }

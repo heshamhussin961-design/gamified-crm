@@ -39,3 +39,12 @@ node_modules/
 
 # Docker
 docker-compose.override.yml
+
+# Secrets & backups (never commit)
+.internal_token
+firebase-key.json
+*.bak
+*.bak*
+backups/
+*.sql
+behomes_data.json

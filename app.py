@@ -95,6 +95,26 @@ app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 10 * 1024 * 1024  # 10MB max upload size
 
 
+
+# ==================== GEOCODING ====================
+import urllib.request, json as _json
+def geocode_location(location_text, city='Dubai'):
+    """Free geocoding via Nominatim (OpenStreetMap). Returns (lat, lng) or (None, None)."""
+    if not location_text:
+        return None, None
+    try:
+        q = f"{location_text}, {city}, UAE"
+        url = f"https://nominatim.openstreetmap.org/search?q={urllib.parse.quote(q)}&format=json&limit=1"
+        req = urllib.request.Request(url, headers={'User-Agent': 'AlSaebCRM/1.0'})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = _json.loads(resp.read())
+            if data:
+                return float(data[0]['lat']), float(data[0]['lon'])
+    except Exception:
+        pass
+    return None, None
+
+# ====================
 # ==================== API Versioning ====================
 # Strategy: routes are defined once at /api/<path>. A WSGI middleware rewrites
 # /api/v1/<path> → /api/<path> BEFORE Flask routing runs (before_request is too late).
@@ -147,6 +167,8 @@ else:
 
 # Initialize local file storage
 storage_local.init_storage()
+import fcm
+fcm.init_fcm()
 
 # ==================== GPS / Geofence Config ====================
 def _env_num(name: str, default, cast):
@@ -235,7 +257,7 @@ def fire_webhooks(event: str, payload: dict) -> None:
 # Require X-Requested-With header on state-changing requests (POST/PUT/PATCH/DELETE)
 # Browsers block cross-origin custom headers without CORS preflight approval
 CSRF_SAFE_METHODS = {'GET', 'HEAD', 'OPTIONS'}
-CSRF_EXEMPT_PATHS = {'/api/webhooks/whatsapp', '/webhook/facebook', '/webhook/lead/',
+CSRF_EXEMPT_PATHS = {'/api/_clientlog', '/api/webhooks/whatsapp', '/webhook/facebook', '/webhook/lead/',
                      '/api/billing/webhooks/stripe', '/api/health', '/api/wa/gateway/',
                      '/api/keepalive', '/api/admin/cleanup',
                      '/api/bot/followups/run', '/api/bot/outreach/run',
@@ -459,9 +481,8 @@ document.addEventListener('DOMContentLoaded',function(){var t=document.documentE
 <p class="sub">نظام إدارة العملاء الذكي</p>
 <div class="cards">
   <a href="/admin" class="card"><div class="icon">📊</div><div class="title">لوحة التحكم</div><div class="desc">إدارة الفريق والليدز والإعلانات</div></a>
-  <a href="/agent" class="card"><div class="icon">🎯</div><div class="title">صفحة الموظف</div><div class="desc">متابعة الليدز والأداء</div></a>
-  <a href="/game3d" class="card"><div class="icon">🎮</div><div class="title">العالم ثلاثي الأبعاد</div><div class="desc">المكتب 3D التفاعلي</div></a>
-  <a href="/map" class="card"><div class="icon">🗺️</div><div class="title">الخريطة</div><div class="desc">رحلة الإنجاز</div></a>
+  <a href="/game3d" class="card"><div class="icon">🌐</div><div class="title">العالم ثلاثي الأبعاد</div><div class="desc">المكتب 3D التفاعلي</div></a>
+  <a href="/admin#map" class="card"><div class="icon">🗺️</div><div class="title">خريطة المشاريع</div><div class="desc">العقارات والمشاريع على الخريطة</div></a>
 </div>
 <p class="footer">AL SAEB CRM <span>v1.1.0</span> — Gold Edition</p>
 </body>
@@ -476,8 +497,8 @@ def admin_panel():
 
 @app.route('/agent')
 def agent_app():
-    """Serve the mobile PWA for sales agents."""
-    return render_template('agent.html')
+    """[مؤرشف] صفحة الموظف اتشالت — النظام اتوحّد؛ تحويل للوحة الموحّدة."""
+    return Response(status=302, headers={'Location': '/admin'})
 
 
 @app.route('/map')
@@ -708,7 +729,7 @@ def check_role(roles):
         def decorated(*args, **kwargs):
             emp = db.table('employees').select('role').eq('id', request.user_id).single().execute()
             if not emp.data or emp.data['role'] not in roles:
-                return error_response(f'Access denied. Required roles: {roles}', 403)
+                return error_response('غير مصرّح لك بالوصول لهذه الصفحة', 403)
             return f(*args, **kwargs)
         return decorated
     return decorator
@@ -852,6 +873,15 @@ def handle_global_exception(e):
     """Global exception handler to capture all unhandled 500 errors.
     Logs to Python logger and persists in Supabase system_error_logs table."""
     import traceback
+    from werkzeug.exceptions import HTTPException
+
+    status_code = e.code if isinstance(e, HTTPException) else 500
+
+    # أخطاء 4xx (زي 404/405) أغلبها بوتات أو طلبات غلط — نرجّعها من غير ضجيج
+    # ومن غير ما نسجّلها في system_error_logs عشان مايتلوّثش جدول الأخطاء الحقيقية.
+    if isinstance(e, HTTPException) and status_code < 500:
+        return error_response(str(e), status_code)
+
     logger.exception("Unhandled exception occurred: %s", e)
 
     # Extract details
@@ -880,11 +910,7 @@ def handle_global_exception(e):
 
     threading.Thread(target=_save_log, daemon=True).start()
 
-    # If it is a HTTP exception, preserve status code
-    from werkzeug.exceptions import HTTPException
-    status_code = e.code if isinstance(e, HTTPException) else 500
-    msg = error_msg if status_code != 500 else "Internal server error occurred."
-    return error_response(msg, status_code)
+    return error_response("Internal server error occurred.", status_code)
 
 
 def _render_template_vars(text, lead):
@@ -992,6 +1018,9 @@ def get_leads():
         search = request.args.get('search')
         assigned_to = request.args.get('assigned_to')  # للأدمن: فلتر بموظف معين
         ad_campaign_id = request.args.get('ad_campaign_id')  # فلتر بإعلان معين
+        source = request.args.get('source')
+        date_from = request.args.get('date_from')
+        date_to = request.args.get('date_to')
         page = int(request.args.get('page', 1))
         per_page = int(request.args.get('per_page', 20))
 
@@ -1016,19 +1045,67 @@ def get_leads():
             query = query.eq('project_id', project_id)
         if ad_campaign_id:
             query = query.eq('ad_campaign_id', ad_campaign_id)
+        if source:
+            query = query.eq('source', source)
+        developer = request.args.get('developer')
+        if developer:
+            query = query.eq('developer', developer)
+        offplan_project_id = request.args.get('offplan_project_id')
+        if offplan_project_id:
+            query = query.eq('offplan_project_id', offplan_project_id)
+        if date_from:
+            query = query.gte('created_at', date_from)
+        if date_to:
+            query = query.lte('created_at', date_to + 'T23:59:59')
         if search:
-            # بحث في الاسم + التليفون + الإيميل + الملخص الـ AI
-            query = query.or_(
-                f"name.ilike.%{search}%,"
-                f"phone.ilike.%{search}%,"
-                f"email.ilike.%{search}%,"
-                f"ai_summary.ilike.%{search}%"
-            )
+            # بحث في الاسم + التليفون + الإيميل + الملخص + المشروع + الحملة + الموظف
+            or_parts = [
+                f"name.ilike.%{search}%",
+                f"phone.ilike.%{search}%",
+                f"email.ilike.%{search}%",
+                f"ai_summary.ilike.%{search}%",
+            ]
+            # بحث بالمطوّر (developer) واسم الحملة (campaign)
+            try:
+                proj_res = db.table('projects').select('id').ilike('name', f'%{search}%').execute()
+                proj_ids = [p['id'] for p in (proj_res.data or [])]
+                if proj_ids:
+                    or_parts.append(f"project_id.in.({','.join(proj_ids)})")
+            except Exception:
+                pass
+            try:
+                camp_res = db.table('ad_campaigns').select('id').ilike('name', f'%{search}%').execute()
+                camp_ids = [c['id'] for c in (camp_res.data or [])]
+                if camp_ids:
+                    or_parts.append(f"ad_campaign_id.in.({','.join(camp_ids)})")
+            except Exception:
+                pass
+            try:
+                emp_res = db.table('employees').select('id').ilike('full_name', f'%{search}%').execute()
+                emp_ids = [e['id'] for e in (emp_res.data or [])]
+                if emp_ids:
+                    or_parts.append(f"assigned_to.in.({','.join(emp_ids)})")
+            except Exception:
+                pass
+            query = query.or_(",".join(or_parts))
 
         query = query.order('created_at', desc=True)
         query = query.range((page - 1) * per_page, page * per_page - 1)
 
         result = query.execute()
+        try:
+            _lead_ids = [l['id'] for l in (result.data or []) if l.get('id')]
+            if _lead_ids:
+                _pn = db.table('lead_notes').select('lead_id, note_text, created_at').eq('is_pinned', True).in_('lead_id', _lead_ids).order('created_at', desc=True).execute()
+                _pmap = {}
+                for _n in (_pn.data or []):
+                    _lid = _n.get('lead_id')
+                    if _lid and _lid not in _pmap:
+                        _pmap[_lid] = _n.get('note_text')
+                for _l in result.data:
+                    _l['pinned_note'] = _pmap.get(_l.get('id'))
+        except Exception:
+            pass
         return success_response({
             'leads': result.data,
             'total': getattr(result, 'count', None),
@@ -1038,6 +1115,28 @@ def get_leads():
         })
     except Exception as e:
         return error_response(f"Lead Retrieval Error: {str(e)}", 500)
+
+
+def _partner_can_access_lead(lead_id, user_id, owner_id):
+    """هل الليد متشارك مع user_id عبر شراكة نشطة مع صاحب الليد؟"""
+    try:
+        if not owner_id or owner_id == user_id:
+            return False
+        res = db.table('partnerships').select('id, share_all, requester_id, partner_id').eq('status', 'active').execute()
+        p = None
+        for row in (res.data or []):
+            ids = {row.get('requester_id'), row.get('partner_id')}
+            if user_id in ids and owner_id in ids:
+                p = row
+                break
+        if not p:
+            return False
+        if p.get('share_all'):
+            return True
+        sh = db.table('shared_leads').select('id').eq('partnership_id', p['id']).eq('lead_id', lead_id).execute()
+        return bool(sh.data)
+    except Exception:
+        return False
 
 
 @app.route('/api/leads/<lead_id>', methods=['GET'])
@@ -1069,6 +1168,16 @@ def get_lead(lead_id):
         messages_data = messages.data or []
     except Exception:
         pass
+
+    # ── الملاحظات (lead_notes) عشان تظهر في التايملاين ──
+    notes_data = []
+    with contextlib.suppress(Exception):
+        nt = db.table('lead_notes').select(
+            '*, employees(full_name, avatar_url)'
+        ).eq('lead_id', lead_id).order('is_pinned', desc=True).order(
+            'created_at', desc=True
+        ).execute()
+        notes_data = nt.data or []
 
     # ── الموظفين اللي العميل اتحوّل لهم أو كلّموه ──
     ld = lead.data or {}
@@ -1136,6 +1245,7 @@ def get_lead(lead_id):
         'lead': lead.data,
         'actions': actions_data,
         'messages': messages_data,
+        'notes': notes_data,
         'handlers': handlers,
         'assigned_name': assigned_name,
     })
@@ -1155,7 +1265,7 @@ def update_lead_status(lead_id):
         reason = data.get('reason')
 
         valid_statuses = {'new', 'contacted', 'interested', 'meeting_set',
-                          'negotiation', 'closed_won', 'closed_lost', 'rejected'}
+                          'negotiation', 'closed_won', 'closed_lost', 'rejected', 'no_answer', 'hot'}
         if new_status not in valid_statuses:
             return error_response('Invalid lead status provided')
 
@@ -1173,7 +1283,7 @@ def update_lead_status(lead_id):
                 role = (emp.data or {}).get('role')
             except Exception:
                 role = None
-            if role not in ('admin', 'manager'):
+            if role not in ('admin', 'manager') and not _partner_can_access_lead(lead_id, request.user_id, owner.data.get('assigned_to')):
                 return error_response('الليد ده مش متعيّن ليك — اطلب من الأدمن يعيّنه لك الأول', 403)
 
         # لو الحالة زي ما هي — مفيش حاجة تتعمل (بدل ما الـ RPC يرفضها بـ invalid_transition)
@@ -1406,13 +1516,16 @@ def create_lead():
             'name': body.get('name') or None,
             'email': body.get('email') or None,
             'project_id': body.get('project_id') or None,
-            'assigned_to': body.get('assigned_to') or None,
+            'assigned_to': ((body.get('assigned_to') or request.user_id) if (db.table('employees').select('role').eq('id', request.user_id).single().execute().data or {}).get('role') in ('admin', 'manager') else request.user_id),
             'source': body.get('source') or 'manual',
             'quality': body.get('quality', 'unknown'),
             'ad_campaign_id': body.get('ad_campaign_id') or None,
+            'developer': body.get('developer') or None,
+            'offplan_project_id': body.get('offplan_project_id') or None,
             'utm_source': body.get('utm_source') or None,
             'utm_medium': body.get('utm_medium') or None,
             'utm_campaign': body.get('utm_campaign') or None,
+            'developer': body.get('developer') or None,
         }
         result = db.table('leads').insert(row).execute()
         new_lead = (result.data or [{}])[0]
@@ -1435,7 +1548,7 @@ def admin_update_lead(lead_id):
         body = request.get_json() or {}
         allowed = [
             'name', 'phone', 'email', 'source', 'status', 'assigned_to',
-            'budget', 'preferred_location', 'property_type', 'notes'
+            'budget', 'preferred_location', 'property_type', 'notes', 'developer', 'utm_campaign', 'offplan_project_id'
         ]
         updates = {k: body[k] for k in allowed if k in body}
         if not updates:
@@ -1562,123 +1675,167 @@ def link_lead_to_ad(lead_id):
 @check_role(['admin', 'manager'])
 @audit_log('leads_import')
 def import_leads_excel():
-    """استيراد ليدز من ملف Excel"""
+    """استيراد ليدز من Excel — كل الشيتات، كشف عمود الأرقام تلقائياً، تنظيف float/سلاش/نقطة، استثناء الملّاك/الموظفين."""
     import openpyxl
+    from datetime import datetime as _dt, date as _date
 
     f = request.files.get('file')
     if not f or not f.filename.endswith(('.xlsx', '.xls')):
         return error_response('يرجى رفع ملف Excel (.xlsx)', 400)
 
+    PHONE_ALIASES = {'phone','phone number','phone no','phonenumber','mobile','mobile number','mobile no',
+        'number','numbers','contact','contact number','whatsapp','whatsapp number','tel','telephone',
+        'الموبايل','رقم الموبايل','الهاتف','رقم الهاتف','رقم','الرقم','تليفون','التليفون','موبايل','الأرقام','الارقام','واتساب','الواتساب'}
+    NAME_ALIASES = {'name','client name','lead name','full name','clientname','client','الاسم','اسم العميل','اسم','العميل'}
+    EMAIL_ALIASES = {'email','email address','mail','الإيميل','الايميل','البريد'}
+    NOTE_ALIASES = {'notes','comments','comment','description','ملاحظات','الملاحظات','تعليق'}
+    SOURCE_ALIASES = {'source','lead source','المصدر'}
+    LOCATION_ALIASES = {'location','city','المدينة','الموقع','المنطقة'}
+    DEVELOPER_ALIASES = {'developer','المطور','المطوّر','مطور','developer name','المطوِّر','project','مشروع','المشروع','project name','بروجكت'}
+    CAMPAIGN_ALIASES = {'campaign','الحملة','الحمله','الاعلان','الإعلان','ad','ad name','adname','campaign name','utm_campaign','utm','الكامبين','كامبين','اعلان'}
+    SKIP_SHEET = re.compile(r'owner|employee|staff|dashboard|ملّ?اك|موظف|مالك|إحصائ|stats', re.I)
+
+    status_map = {'جديد':'new','new':'new','اتواصل':'contacted','contacted':'contacted','مهتم':'interested','interested':'interested',
+        'ميتنج':'meeting_set','meeting_set':'meeting_set','meeting':'meeting_set','تفاوض':'negotiation','negotiation':'negotiation',
+        'فاز':'closed_won','closed_won':'closed_won','won':'closed_won','خسارة':'closed_lost','closed_lost':'closed_lost','lost':'closed_lost'}
+
+    def _norm(h):
+        return re.sub(r'\s+', ' ', str(h).strip().lower()) if h is not None else ''
+
+    _ar_digits = str.maketrans('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789')
+    default_cc = (request.form.get('default_country') or '971').strip()
+    def _add_cc(d):
+        if not d:
+            return ''
+        if d.startswith('00'):
+            d = d[2:]
+        # إماراتي محلي بدون كود
+        if len(d) == 10 and d.startswith('05'):
+            return '971' + d[1:]
+        if len(d) == 9 and d.startswith('5'):
+            return '971' + d
+        # مصري محلي بدون كود
+        if len(d) == 11 and d.startswith('01'):
+            return '20' + d[1:]
+        # أي رقم تاني نسيبه زي ما هو (معاه كوده بالفعل)
+        return d
+    def _to_phone(v):
+        if v is None or isinstance(v, (_dt, _date)):
+            return ''
+        if isinstance(v, float) and v.is_integer():
+            v = int(v)
+        s = str(v).translate(_ar_digits)
+        for p in re.split(r'[\/,|؛;\n]+', s):
+            d = re.sub(r'\D', '', p)
+            if 8 <= len(d) <= 15:
+                return _add_cc(d)
+        d = re.sub(r'\D', '', s)
+        return _add_cc(d) if 8 <= len(d) <= 15 else ''
+
     try:
         wb = openpyxl.load_workbook(io.BytesIO(f.read()), read_only=True, data_only=True)
-        ws = wb.active
-        rows_list = list(ws.iter_rows(min_row=1, values_only=True))
-        if len(rows_list) < 2:
-            return error_response('الملف فاضي — لازم يكون فيه صف عناوين + بيانات', 400)
+    except Exception as e:
+        return error_response(f'تعذّر فتح الملف: {str(e)}', 400)
 
-        header_map = {
-            'الاسم': 'name', 'name': 'name', 'اسم العميل': 'name', 'client name': 'name', 'lead name': 'name',
-            'الموبايل': 'phone', 'phone': 'phone', 'رقم الموبايل': 'phone', 'الهاتف': 'phone', 'mobile': 'phone', 'رقم الهاتف': 'phone',
-            'الإيميل': 'email', 'email': 'email', 'البريد': 'email', 'الايميل': 'email',
-            'المصدر': 'source', 'source': 'source',
-            'الحالة': 'status', 'status': 'status',
-            'الجودة': 'quality', 'quality': 'quality',
-            'الميزانية': 'budget', 'budget': 'budget',
-            'المدينة': 'city', 'city': 'city',
-            'البلد': 'country', 'country': 'country',
-            'ملاحظات': 'notes', 'notes': 'notes',
-            'الحملة': 'campaign', 'campaign': 'campaign', 'المشروع': 'campaign',
-        }
+    created = 0; skipped = 0; duplicates = 0; updated = 0; errors = []; sheets_report = []; seen_phones = set()
+    total_sheets = len(wb.sheetnames)
 
-        raw_headers = [str(h).strip().lower() if h else '' for h in rows_list[0]]
+    for sheet_name in wb.sheetnames:
+        if SKIP_SHEET.search(sheet_name or ''):
+            sheets_report.append(f'{sheet_name}: تم تخطيه (مش ليدز)'); continue
+        ws = wb[sheet_name]
+        rows = list(ws.iter_rows(min_row=1, values_only=True))
+        if len(rows) < 2:
+            continue
+        headers = [_norm(h) for h in rows[0]]
         col_map = {}
-        for i, h in enumerate(raw_headers):
-            if h in header_map:
-                col_map[i] = header_map[h]
-
+        for i, h in enumerate(headers):
+            if h in PHONE_ALIASES and 'phone' not in col_map.values(): col_map[i] = 'phone'
+            elif h in NAME_ALIASES and 'name' not in col_map.values(): col_map[i] = 'name'
+            elif h in EMAIL_ALIASES and 'email' not in col_map.values(): col_map[i] = 'email'
+            elif h in NOTE_ALIASES and 'notes' not in col_map.values(): col_map[i] = 'notes'
+            elif h in SOURCE_ALIASES and 'source' not in col_map.values(): col_map[i] = 'source'
+            elif h in LOCATION_ALIASES and 'city' not in col_map.values(): col_map[i] = 'city'
+            elif h in DEVELOPER_ALIASES and 'developer' not in col_map.values(): col_map[i] = 'developer'
+            elif h in CAMPAIGN_ALIASES and 'campaign' not in col_map.values(): col_map[i] = 'campaign'
+        if 'phone' not in col_map.values():
+            ncols = max((len(r) for r in rows), default=0)
+            best_col, best_hits = None, 0
+            for c in range(ncols):
+                if c in col_map: continue
+                hits = sum(1 for r in rows[1:] if c < len(r) and _to_phone(r[c]))
+                if hits > best_hits: best_hits, best_col = hits, c
+            if best_col is not None and best_hits >= max(3, 0.2 * (len(rows) - 1)):
+                col_map[best_col] = 'phone'
         if 'phone' not in col_map.values() and 'name' not in col_map.values():
-            return error_response('الملف لازم يحتوي على عمود "الاسم" أو "الموبايل" على الأقل', 400)
+            sheets_report.append(f'{sheet_name}: مفيش عمود أرقام/أسماء'); continue
 
-        status_map = {
-            'جديد': 'new', 'new': 'new', 'اتواصل': 'contacted', 'contacted': 'contacted',
-            'مهتم': 'interested', 'interested': 'interested',
-            'ميتنج': 'meeting_set', 'meeting_set': 'meeting_set', 'meeting': 'meeting_set',
-            'تفاوض': 'negotiation', 'negotiation': 'negotiation',
-            'فاز': 'closed_won', 'closed_won': 'closed_won', 'won': 'closed_won',
-            'خسارة': 'closed_lost', 'closed_lost': 'closed_lost', 'lost': 'closed_lost',
-        }
-
-        created = 0
-        skipped = 0
-        duplicates = 0
-        errors = []
-
-        for row_idx, row in enumerate(rows_list[1:], start=2):
+        sheet_created = 0
+        for row_idx, row in enumerate(rows[1:], start=2):
             parsed = {}
             for col_idx, field in col_map.items():
                 val = row[col_idx] if col_idx < len(row) else None
-                if val is not None:
-                    parsed[field] = str(val).strip()
-
-            phone = parsed.get('phone', '').strip()
-            name = parsed.get('name', '').strip()
-            if not phone and not name:
-                skipped += 1
-                continue
-
-            # تنظيف رقم الموبايل
-            phone_clean = re.sub(r'\D', '', phone) if phone else ''
-
-            # التحقق من التكرار بالموبايل
+                if val is not None: parsed[field] = val
+            phone_raw = parsed.get('phone')
+            phone_clean = _to_phone(phone_raw)
+            name = str(parsed.get('name')).strip() if parsed.get('name') is not None else ''
+            if not phone_clean and not name:
+                skipped += 1; continue
+            if phone_clean and phone_clean in seen_phones:
+                duplicates += 1; continue
+            _dev = (str(parsed.get('developer')).strip() if parsed.get('developer') else None)
+            _src = (str(parsed.get('source')).strip() if parsed.get('source') else None)
+            _loc = (str(parsed.get('city')).strip() if parsed.get('city') else None)
             if phone_clean:
-                existing = db.table('leads').select('id').eq('phone_clean', phone_clean).limit(1).execute()
-                if existing.data:
-                    duplicates += 1
-                    continue
-
-            raw_status = parsed.get('status', '').strip().lower()
+                try:
+                    ex = db.table('leads').select('id').eq('phone_clean', phone_clean).limit(1).execute()
+                    if ex.data:
+                        _upd = {}
+                        if _dev: _upd['developer'] = _dev
+                        if _src and _src != 'excel_import': _upd['source'] = _src
+                        if _loc: _upd['preferred_location'] = _loc
+                        if _upd:
+                            with contextlib.suppress(Exception):
+                                db.table('leads').update(_upd).eq('id', ex.data[0]['id']).execute()
+                                updated += 1
+                        seen_phones.add(phone_clean); duplicates += 1; continue
+                except Exception:
+                    pass
+            phone_display = ('+' + phone_clean) if phone_clean else (str(phone_raw).strip() if phone_raw is not None else None)
+            raw_status = str(parsed.get('status', '')).strip().lower()
             lead_status = status_map.get(raw_status, 'new')
-
+            email_val = str(parsed.get('email')).strip() if parsed.get('email') is not None else None
+            if email_val and '@' not in email_val: email_val = None
             lead_row = {
                 'name': name or None,
-                'phone': phone or None,
+                'phone': phone_display,
                 'phone_clean': phone_clean or None,
-                'email': parsed.get('email') or None,
-                'source': parsed.get('source') or 'excel_import',
+                'email': email_val,
+                'source': (str(parsed.get('source')).strip() if parsed.get('source') else None) or 'excel_import',
                 'status': lead_status,
-                'quality': parsed.get('quality') or 'unknown',
-                'budget_range': parsed.get('budget') or None,
-                'city': parsed.get('city') or None,
-                'country': parsed.get('country') or None,
-                'notes': parsed.get('notes') or None,
-                'imported_from': f'excel_{f.filename}',
-                'created_by': request.user_id,
+                'preferred_location': (str(parsed.get('city')).strip() if parsed.get('city') else None),
+                'notes': (str(parsed.get('notes')).strip() if parsed.get('notes') else None),
+                'developer': (str(parsed.get('developer')).strip() if parsed.get('developer') else None),
+                'utm_campaign': (str(parsed.get('campaign')).strip() if parsed.get('campaign') else None),
+                'imported_from': f'excel_{f.filename}:{sheet_name}',
             }
-
+            lead_row = {k: v for k, v in lead_row.items() if v is not None}
             try:
                 db.table('leads').insert(lead_row).execute()
-                created += 1
+                created += 1; sheet_created += 1
+                if phone_clean: seen_phones.add(phone_clean)
             except Exception as e:
-                errors.append(f'صف {row_idx}: {str(e)[:80]}')
+                if len(errors) < 10: errors.append(f'{sheet_name} صف {row_idx}: {str(e)[:80]}')
+        sheets_report.append(f'{sheet_name}: {sheet_created} ليد')
 
-        wb.close()
-        msg = f'تم استيراد {created} ليد'
-        if duplicates:
-            msg += f'، {duplicates} مكرر'
-        if skipped:
-            msg += f'، تم تخطي {skipped} صف فاضي'
-        if errors:
-            msg += f'، {len(errors)} خطأ'
-
-        return success_response({
-            'created': created,
-            'duplicates': duplicates,
-            'skipped': skipped,
-            'errors': errors[:10],
-        }, msg)
-
-    except Exception as e:
-        return error_response(f'خطأ في قراءة الملف: {str(e)}', 400)
+    wb.close()
+    msg = f'تم استيراد {created} ليد من {total_sheets} شيت'
+    if updated: msg += f'، حُدّث {updated}'
+    if duplicates: msg += f'، {duplicates} مكرر'
+    if skipped: msg += f'، {skipped} صف فاضي'
+    if errors: msg += f'، {len(errors)} خطأ'
+    return success_response({'created': created, 'updated': updated, 'duplicates': duplicates, 'skipped': skipped,
+                             'errors': errors[:10], 'sheets': sheets_report}, msg)
 
 
 @app.route('/api/leads/template')
@@ -1742,6 +1899,153 @@ def leads_template():
     buf.seek(0)
     return send_file(buf, download_name='leads_template.xlsx',
                      mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
+
+@app.route('/api/leads/assign-range', methods=['POST'])
+@check_role(['admin', 'manager'])
+@audit_log('leads_assign_range', target_type='lead')
+def assign_leads_range():
+    """توزيع يدوي: يخصّص الليدز من النطاق [start..end] (بترتيب الأحدث=1) لموظف معيّن."""
+    data = request.json or {}
+    employee_id = data.get('employee_id')
+    project_id = data.get('project_id') or None
+    try:
+        start = int(data.get('start'))
+        end = int(data.get('end'))
+    except (TypeError, ValueError):
+        return error_response('حدد بداية ونهاية النطاق بأرقام صحيحة', 400)
+    if not employee_id:
+        return error_response('اختر الموظف', 400)
+    if start < 1 or end < start:
+        return error_response('النطاق غير صحيح', 400)
+    try:
+        q = db.table('leads').select('id')
+        if project_id:
+            q = q.eq('project_id', project_id)
+        rows = q.order('created_at', desc=True).limit(end).execute().data or []
+        ids = [r['id'] for r in rows[start - 1:end]]
+        if not ids:
+            return error_response('مفيش ليدز في النطاق ده', 404)
+        assigned = 0
+        now_iso = datetime.utcnow().isoformat()
+        for i in range(0, len(ids), 200):
+            chunk = ids[i:i + 200]
+            db.table('leads').update({'assigned_to': employee_id, 'assigned_at': now_iso}).in_('id', chunk).execute()
+            assigned += len(chunk)
+        with contextlib.suppress(Exception):
+            notify_lead_assigned(employee_id, f'{assigned} ليد', None, None)
+        return success_response({'assigned': assigned, 'from': start, 'to': end},
+                                f'تم تخصيص {assigned} ليد للموظف')
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+@app.route('/api/leads/my-transfer', methods=['POST'])
+@require_auth
+def my_transfer_leads():
+    """الموظف يحوّل ليدزه لزميل أو يرجّعها للمخزن. الأدمن/المانيجر على أي ليدز."""
+    data = request.json or {}
+    lead_ids = data.get('lead_ids') or []
+    target = data.get('target') or None
+    if not lead_ids:
+        return error_response('محدّدش أي ليد', 400)
+    try:
+        _e = db.table('employees').select('role').eq('id', request.user_id).single().execute()
+        is_admin = (_e.data or {}).get('role') in ('admin', 'manager')
+    except Exception:
+        is_admin = False
+    rows = db.table('leads').select('id, assigned_to, name, phone').in_('id', lead_ids).execute().data or []
+    if not rows:
+        return error_response('الليدز مش موجودة', 404)
+    if not is_admin:
+        for r in rows:
+            if r.get('assigned_to') != request.user_id:
+                return error_response('تقدر تحوّل ليدزك إنت بس', 403)
+    ids = [r['id'] for r in rows]
+    now_iso = datetime.utcnow().isoformat()
+    for i in range(0, len(ids), 200):
+        chunk = ids[i:i + 200]
+        db.table('leads').update({'assigned_to': target, 'assigned_at': (now_iso if target else None)}).in_('id', chunk).execute()
+    if target:
+        with contextlib.suppress(Exception):
+            notify_lead_assigned(target, f'{len(ids)} ليد', None, None)
+        return success_response({'count': len(ids)}, f'تم تحويل {len(ids)} ليد')
+    return success_response({'count': len(ids)}, f'تم إرجاع {len(ids)} ليد للمخزن')
+
+
+@app.route('/api/leads/return', methods=['POST'])
+@check_role(['admin', 'manager'])
+@audit_log('lead_return', target_type='lead')
+def return_leads():
+    """إرجاع ليدز للسيستم (إلغاء التخصيص) + تسجيل كل مرة إرجاع بالتاريخ + إشعار الموظف."""
+    data = request.json or {}
+    lead_ids = data.get('lead_ids') or []
+    employee_id = data.get('employee_id')
+    reason = (data.get('reason') or '').strip() or None
+    try:
+        # لو مفيش ليدز محددة بس فيه موظف => رجّع كل ليدزه
+        if not lead_ids and employee_id:
+            rows = db.table('leads').select('id, assigned_to').eq('assigned_to', employee_id).execute().data or []
+        else:
+            rows = db.table('leads').select('id, assigned_to').in_('id', lead_ids).execute().data or []
+        rows = [r for r in rows if r.get('assigned_to')]
+        if not rows:
+            return error_response('مفيش ليدز مخصّصة للإرجاع', 404)
+
+        now_iso = datetime.utcnow().isoformat()
+        log_rows, ids, affected = [], [], {}
+        for r in rows:
+            prev = r.get('assigned_to')
+            ids.append(r['id'])
+            affected[prev] = affected.get(prev, 0) + 1
+            log_rows.append({
+                'lead_id': r['id'], 'employee_id': prev,
+                'returned_by': request.user_id, 'reason': reason, 'returned_at': now_iso,
+            })
+        # إلغاء التخصيص دفعات
+        for i in range(0, len(ids), 200):
+            chunk = ids[i:i + 200]
+            db.table('leads').update({'assigned_to': None, 'assigned_at': None}).in_('id', chunk).execute()
+        # تسجيل السجل
+        with contextlib.suppress(Exception):
+            db.table('lead_return_log').insert(log_rows).execute()
+        # إشعار كل موظف اترجعت ليدزه + كام مرة اترجع إجمالاً
+        for emp_id, cnt in affected.items():
+            total_ret = cnt
+            with contextlib.suppress(Exception):
+                rc = db.table('lead_return_log').select('id', count='exact').eq('employee_id', emp_id).execute()
+                total_ret = rc.count or cnt
+            with contextlib.suppress(Exception):
+                db.table('activity_feed').insert({
+                    'employee_id': emp_id, 'event_type': 'lead_returned',
+                    'title': f'↩️ اترجع منك {cnt} ليد للسيستم',
+                    'message': f'إجمالي مرات الإرجاع: {total_ret}' + (f' · السبب: {reason}' if reason else ''),
+                    'icon': '↩️', 'is_public': False, 'metadata': {'count': cnt, 'total_returns': total_ret},
+                }).execute()
+            with contextlib.suppress(Exception):
+                send_push_to_employee(emp_id, '↩️ اترجعت ليدز', f'اترجع منك {cnt} ليد (إجمالي مرات الإرجاع: {total_ret})')
+
+        return success_response(
+            {'returned': len(ids), 'affected': affected},
+            f'تم إرجاع {len(ids)} ليد للسيستم ✅')
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+@app.route('/api/admin/employees/<employee_id>/return-leads', methods=['POST'])
+@check_role(['admin', 'manager'])
+@audit_log('return_employee_leads', target_type='employee')
+def return_employee_leads(employee_id):
+    """إرجاع كل ليدز موظف للمخزن (إلغاء الإسناد assigned_to=NULL)."""
+    try:
+        updated = db.table('leads').update({
+            'assigned_to': None,
+            'updated_at':  datetime.utcnow().isoformat(),
+        }).eq('assigned_to', employee_id).execute()
+        count = len(updated.data or [])
+        return success_response({'returned': count}, f'تم إرجاع {count} ليد')
+    except Exception as e:
+        return error_response(f"Return Leads Error: {str(e)}", 500)
 
 
 @app.route('/api/leads/bulk-assign', methods=['POST'])
@@ -2758,6 +3062,23 @@ def get_profile():
     })
 
 
+@app.route('/api/me/push-token', methods=['POST'])
+@require_auth
+def register_push_token():
+    body = request.get_json() or {}
+    tok = (body.get('token') or '').strip()
+    if not tok:
+        return error_response('token required', 400)
+    plat = body.get('platform', 'android')
+    with contextlib.suppress(Exception):
+        existing = db.table('device_tokens').select('id').eq('token', tok).execute()
+        if existing.data:
+            db.table('device_tokens').update({'employee_id': request.user_id, 'platform': plat, 'updated_at': datetime.utcnow().isoformat()}).eq('token', tok).execute()
+        else:
+            db.table('device_tokens').insert({'employee_id': request.user_id, 'token': tok, 'platform': plat}).execute()
+    return success_response({'ok': True}, 'تم تسجيل الجهاز')
+
+
 @app.route('/api/me/profile', methods=['PATCH'])
 @require_auth
 def update_my_profile():
@@ -2977,6 +3298,45 @@ def delete_document(doc_id):
         return error_response(str(e), 500)
 
 
+@app.route('/api/admin/employees/report', methods=['GET'])
+@check_role(['admin', 'manager'])
+def employees_lead_report():
+    """تقرير شامل: كل موظف وكام ليد أخد + توزيع الحالات + نشاطه."""
+    try:
+        emps = db.table('employees').select(
+            'id, full_name, email, role, total_calls, total_messages, total_deals'
+        ).eq('is_active', True).execute().data or []
+        from collections import defaultdict
+        agg = defaultdict(lambda: defaultdict(int))
+        page = 0
+        while True:
+            rows = db.table('leads').select('assigned_to, status').range(page * 1000, page * 1000 + 999).execute().data or []
+            for l in rows:
+                aid = l.get('assigned_to')
+                if not aid:
+                    continue
+                agg[aid]['total'] += 1
+                agg[aid][l.get('status') or 'new'] += 1
+            if len(rows) < 1000:
+                break
+            page += 1
+            if page > 100:
+                break
+        report = []
+        for e in emps:
+            a = agg.get(e['id'], {})
+            report.append({
+                'id': e['id'], 'name': e.get('full_name') or e.get('email'), 'role': e.get('role'),
+                'total_leads': a.get('total', 0),
+                'by_status': {k: v for k, v in a.items() if k != 'total'},
+                'calls': e.get('total_calls', 0), 'messages': e.get('total_messages', 0), 'deals': e.get('total_deals', 0),
+            })
+        report.sort(key=lambda x: x['total_leads'], reverse=True)
+        return success_response({'report': report, 'unassigned': agg.get(None, {}).get('total', 0)})
+    except Exception as e:
+        return error_response(f'فشل التقرير: {str(e)}', 500)
+
+
 @app.route('/api/admin/employees/<user_id>/profile', methods=['GET'])
 @require_auth
 @cached_response(ttl=20)
@@ -3069,6 +3429,47 @@ def admin_employee_profile(user_id):
             except Exception:
                 pass
 
+        # ملاحظات الموظف (آخر 50) مع اسم الليد
+        notes = []
+        try:
+            nr = db.table('lead_notes').select(
+                'id, note_text, created_at, lead_id, leads:lead_id(name, phone)'
+            ).eq('employee_id', user_id).order('created_at', desc=True).limit(50).execute()
+            notes = nr.data or []
+        except Exception:
+            try:
+                nr = db.table('lead_notes').select('id, note_text, created_at, lead_id').eq('employee_id', user_id).order('created_at', desc=True).limit(50).execute()
+                notes = nr.data or []
+            except Exception:
+                notes = []
+
+        # سجل إرجاع الليدز لهذا الموظف
+        returns = []
+        try:
+            rr = db.table('lead_return_log').select('id, lead_id, returned_at, reason, returned_by').eq('employee_id', user_id).order('returned_at', desc=True).limit(100).execute()
+            returns = rr.data or []
+        except Exception:
+            returns = []
+
+        # تقييم تلقائي (نجوم 1-5) بناءً على الأداء آخر 30 يوم
+        _deals = stats_30d.get('deals_closed', 0)
+        _meet = stats_30d.get('meetings_booked', 0)
+        _calls = stats_30d.get('calls_made', 0)
+        _msgs = stats_30d.get('messages_sent', 0)
+        _ret = len(returns)
+        _score = _deals * 25 + _meet * 10 + _calls * 1.5 + _msgs * 0.5 - _ret * 8
+        if _score >= 120:
+            _stars, _label = 5, 'ممتاز'
+        elif _score >= 70:
+            _stars, _label = 4, 'جيد جداً'
+        elif _score >= 35:
+            _stars, _label = 3, 'جيد'
+        elif _score >= 12:
+            _stars, _label = 2, 'مقبول'
+        else:
+            _stars, _label = 1, 'يحتاج تحسين'
+        rating = {'stars': _stars, 'label': _label, 'score': round(_score)}
+
         return jsonify({
             'employee': emp_data,
             'stats_30d': stats_30d,
@@ -3077,6 +3478,10 @@ def admin_employee_profile(user_id):
             'active_leads_count': active_leads,
             'recent_leads': recent_leads,
             'rank': rank_info,
+            'notes': notes,
+            'returns': returns,
+            'return_count': len(returns),
+            'rating': rating,
         })
     except Exception as e:
         return error_response(f'فشل التحميل: {str(e)}', 500)
@@ -3374,8 +3779,21 @@ def ai_npc_chat():
 
 # ==================== ADMIN: EMPLOYEE MANAGEMENT ====================
 
+
+@app.route('/api/employees/names', methods=['GET'])
+@require_auth
+@cached_response(ttl=30)
+def list_employee_names():
+    """قائمة أسماء الموظفين — لكل المستخدمين المسجلين"""
+    try:
+        result = db.table('employees').select('id, full_name, role').eq('is_active', True).order('full_name').execute()
+        return success_response({'employees': result.data or []})
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
 @app.route('/api/admin/employees', methods=['GET'])
-@check_role(['admin'])
+@check_role(['admin', 'manager'])
 def list_employees():
     """كل الموظفين"""
     try:
@@ -3422,44 +3840,57 @@ def create_employee():
     #                     f'وصلت للحد الأقصى من الموظفين ({seats_limit}). رقّي خطتك لإضافة المزيد.', 403
     #                 )
 
+    # ── 1) حساب الدخول في Supabase Auth (مع التعامل مع إيميل موجود) ──
+    user_id = None
     try:
-        # 1. Create auth user via Supabase Admin API
         auth_res = supabase.auth.admin.create_user({
             'email': email,
             'password': password,
             'email_confirm': True,
-            'user_metadata': {
-                'full_name': full_name,
-                'role': role
-            }
+            'user_metadata': {'full_name': full_name, 'role': role},
         })
         user_id = auth_res.user.id
+    except Exception as ce:
+        ce_msg = str(ce).lower()
+        if 'already' in ce_msg or 'exists' in ce_msg or 'registered' in ce_msg:
+            # الإيميل موجود في نظام الدخول — نجيب الـ id ونكمّل بدل ما نفشل
+            try:
+                lst = supabase.auth.admin.list_users()
+                users = lst if isinstance(lst, list) else (getattr(lst, 'users', None) or [])
+                for u in users:
+                    if (getattr(u, 'email', '') or '').lower() == email:
+                        user_id = u.id
+                        break
+            except Exception:
+                pass
+            if user_id:
+                with contextlib.suppress(Exception):
+                    supabase.auth.admin.update_user_by_id(user_id, {'password': password})
+            else:
+                return error_response('الإيميل مسجّل في نظام الدخول — جرّب إيميل مختلف', 409)
+        else:
+            return error_response(f'فشل إنشاء حساب الدخول: {ce}', 500)
 
-        # 2. Create employee record
-        emp_data = {
-            'id': user_id,
-            'email': email,
-            'full_name': full_name,
-            'role': role,
-            'title': title or ('مدير' if role == 'admin' else 'موظف مبيعات'),
-            'level': 1,
-            'total_xp': 0,
-            'current_xp': 0,
-            'syb_coins': 0,
-            'total_deals': 0,
-            'total_leads': 0,
-            'avatar_color': '#00e5ff',
-            'stamina': 100,
-            'max_stamina': 100,
-            'status': 'working',
-        }
-        result = db.table('employees').upsert(emp_data).execute()
-        return success_response(result.data[0] if result.data else emp_data, 'تم إنشاء الموظف بنجاح', 201)
-    except Exception as e:
-        err_msg = str(e)
-        if 'already been registered' in err_msg or 'already exists' in err_msg:
-            return error_response('الإيميل ده مسجل قبل كده', 409)
-        return error_response(f'خطأ في إنشاء الموظف: {err_msg}', 500)
+    # ── 2) حفظ بيانات الموظف (مع fallback لو في عمود ناقص) ──
+    full_emp = {
+        'id': user_id, 'email': email, 'full_name': full_name, 'role': role,
+        'title': title or ('مدير' if role == 'admin' else 'موظف مبيعات'),
+        'level': 1, 'total_xp': 0, 'current_xp': 0, 'syb_coins': 0,
+        'total_deals': 0, 'total_leads': 0, 'avatar_color': '#00e5ff',
+        'stamina': 100, 'max_stamina': 100, 'status': 'working',
+    }
+    try:
+        result = db.table('employees').upsert(full_emp).execute()
+    except Exception as ie:
+        with contextlib.suppress(Exception):
+            app.logger.warning(f'employee upsert full failed: {ie} — retry minimal')
+        try:
+            result = db.table('employees').upsert({
+                'id': user_id, 'email': email, 'full_name': full_name, 'role': role,
+            }).execute()
+        except Exception as ie2:
+            return error_response(f'اتعمل حساب الدخول بس فشل حفظ بيانات الموظف: {ie2}', 500)
+    return success_response(result.data[0] if result.data else full_emp, 'تم إنشاء الموظف بنجاح ✅', 201)
 
 
 @app.route('/api/admin/employees/<user_id>', methods=['PATCH'])
@@ -4047,8 +4478,34 @@ def import_numbers_excel():
 
 # ==================== ADMIN: DASHBOARD (Advanced) ====================
 
+@app.route('/api/me/summary', methods=['GET'])
+@require_auth
+def my_summary():
+    """ملخّص شخصي للموظف: ليدزه حسب الحالة + صفقاته + XP + حضوره النهاردة."""
+    uid = request.user_id
+    try:
+        leads = db.table('leads').select('status').eq('assigned_to', uid).eq('is_active', True).execute()
+        pipeline = {}
+        for l in (leads.data or []):
+            s = l.get('status') or 'new'
+            pipeline[s] = pipeline.get(s, 0) + 1
+        me = db.table('employees').select('full_name, level, total_xp, total_deals').eq('id', uid).single().execute()
+        today = datetime.utcnow().strftime('%Y-%m-%d')
+        att = db.table('attendance').select('status, check_in, check_out').eq('employee_id', uid).eq('date', today).execute()
+        att_rec = (att.data or [None])[0]
+        return success_response({
+            'pipeline': pipeline,
+            'total_leads': sum(pipeline.values()),
+            'won': pipeline.get('closed_won', 0),
+            'me': me.data or {},
+            'attendance': att_rec,
+        })
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
 @app.route('/api/admin/dashboard/stats', methods=['GET'])
-@check_role(['admin'])
+@check_role(['admin', 'manager'])
 def admin_stats_advanced():
     """
     Complex Admin Analytics including conversion funnel and performance trends.
@@ -4217,6 +4674,58 @@ def unlock_lead(lead_id):
 
 # ==================== LEAD NOTES ====================
 
+@app.route('/api/leads/bulk-return', methods=['POST'])
+@rate_limit('lead_bulk_return', max_per_min=5)
+def bulk_return_leads():
+    """إرجاع مجموعة ليدز للسيستم مرة واحدة."""
+    data = request.json or {}
+    lead_ids = data.get('lead_ids', [])
+    reason = (data.get('reason') or '').strip()
+    if not lead_ids:
+        return error_response('اختار ليد واحد على الأقل')
+    if not reason:
+        return error_response('السبب مطلوب')
+
+    try:
+        emp = db.table('employees').select('role, full_name').eq('id', request.user_id).single().execute()
+        is_admin = emp.data and emp.data.get('role') in ('admin', 'manager')
+        emp_name = emp.data.get('full_name', '?') if emp.data else '?'
+
+        returned = 0
+        for lid in lead_ids:
+            lead = db.table('leads').select('id, name, assigned_to, status').eq('id', lid).single().execute()
+            if not lead.data:
+                continue
+            if lead.data.get('assigned_to') != request.user_id and not is_admin:
+                continue
+
+            db.table('leads').update({
+                'assigned_to': None,
+                'status': 'new',
+                'updated_at': datetime.utcnow().isoformat(),
+            }).eq('id', lid).execute()
+
+            db.table('lead_notes').insert({
+                'lead_id': lid,
+                'employee_id': request.user_id,
+                'note_text': f'\u21a9\ufe0f تم إرجاع الليد للسيستم بواسطة {emp_name}\nالسبب: {reason}',
+                'is_pinned': True,
+            }).execute()
+
+            db.table('actions_log').insert({
+                'employee_id': request.user_id,
+                'lead_id': lid,
+                'action': 'lead_returned',
+                'xp_earned': 0,
+                'details': {'reason': reason, 'bulk': True},
+            }).execute()
+            returned += 1
+
+        return success_response({'returned_count': returned}, f'تم إرجاع {returned} ليد للسيستم')
+    except Exception as e:
+        return error_response(f'Bulk Return Error: {str(e)}', 500)
+
+
 @app.route('/api/leads/<lead_id>/notes', methods=['GET'])
 @require_auth
 def list_lead_notes(lead_id):
@@ -4250,7 +4759,9 @@ def add_lead_note(lead_id):
         if not owner.data:
             return error_response('Lead not found', 404)
         if owner.data['assigned_to'] != request.user_id:
-            return error_response('Access denied', 403)
+            _me = db.table('employees').select('role').eq('id', request.user_id).single().execute()
+            if not (_me.data and _me.data.get('role') in ('admin', 'manager')) and not _partner_can_access_lead(lead_id, request.user_id, owner.data.get('assigned_to')):
+                return error_response('Access denied', 403)
 
         inserted = db.table('lead_notes').insert({
             'lead_id':     lead_id,
@@ -4307,9 +4818,17 @@ def update_lead_note(note_id):
     updates['updated_at'] = datetime.utcnow().isoformat()
 
     try:
-        result = db.table('lead_notes').update(updates).eq(
-            'id', note_id
-        ).eq('employee_id', request.user_id).execute()
+        # الأدمن/المدير يعدّلوا أي ملاحظة؛ غيرهم بتاعهم بس
+        my_role = None
+        with contextlib.suppress(Exception):
+            _emp = db.table('employees').select('role').eq(
+                'id', request.user_id
+            ).single().execute()
+            my_role = (_emp.data or {}).get('role')
+        q = db.table('lead_notes').update(updates).eq('id', note_id)
+        if my_role not in ('admin', 'manager'):
+            q = q.eq('employee_id', request.user_id)
+        result = q.execute()
         if not result.data:
             return error_response('Note not found or access denied', 404)
         return success_response(result.data[0], 'Note updated')
@@ -4322,9 +4841,11 @@ def update_lead_note(note_id):
 def delete_lead_note(note_id):
     """مسح ملاحظة (المالك فقط)."""
     try:
-        result = db.table('lead_notes').delete().eq(
-            'id', note_id
-        ).eq('employee_id', request.user_id).execute()
+        _me = db.table('employees').select('role').eq('id', request.user_id).single().execute()
+        _q = db.table('lead_notes').delete().eq('id', note_id)
+        if not (_me.data and _me.data.get('role') in ('admin', 'manager')):
+            _q = _q.eq('employee_id', request.user_id)
+        result = _q.execute()
         if not result.data:
             return error_response('Note not found or access denied', 404)
         return success_response({'deleted': note_id}, 'Note deleted')
@@ -4415,9 +4936,13 @@ def book_meeting():
 def list_projects():
     """قايمة الحملات كلها."""
     try:
-        result = db.table('projects').select('*').order(
+        search = request.args.get('search', '').strip()
+        q = db.table('projects').select('*').order(
             'created_at', desc=True
-        ).execute()
+        )
+        if search:
+            q = q.or_(f"name.ilike.%{search}%,slug.ilike.%{search}%")
+        result = q.execute()
         return success_response({'projects': result.data})
     except Exception as e:
         return error_response(f"Projects Error: {str(e)}", 500)
@@ -4699,6 +5224,28 @@ def get_activity_feed():
         return error_response(f"Feed Error: {str(e)}", 500)
 
 
+@app.route('/api/my/notifications', methods=['GET'])
+@require_auth
+def my_notifications():
+    """إشعارات الموظف الشخصية (polling) — تشتغل مع الداتابيز المحلي."""
+    try:
+        since = request.args.get('since')
+        limit = min(int(request.args.get('limit', 30)), 100)
+        query = db.table('activity_feed').select(
+            'id, event_type, title, message, icon, created_at, metadata'
+        ).eq('employee_id', request.user_id).order('created_at', desc=True).limit(limit)
+        if since:
+            query = query.gt('created_at', since)
+        result = query.execute()
+        return success_response({
+            'events': result.data or [],
+            'count':  len(result.data or []),
+            'server_time': datetime.utcnow().isoformat(),
+        })
+    except Exception as e:
+        return error_response(f"Notifications Error: {str(e)}", 500)
+
+
 # ==================== COMPETITIONS ====================
 
 @app.route('/api/competitions', methods=['GET'])
@@ -4820,7 +5367,27 @@ def finalize_comp(comp_id):
 def trigger_daily_quests():
     """شغّل generate_daily_quests يدوياً (أو من cron)."""
     try:
+        from datetime import datetime as _dt, timedelta as _td
+        _t0 = (_dt.utcnow() - _td(seconds=3)).isoformat()
         result = db.rpc('generate_daily_quests').execute()
+        with contextlib.suppress(Exception):
+            _nq = db.table('quests').select('employee_id').gte('created_at', _t0).eq('status', 'pending').execute()
+            _cnt = {}
+            for _r in (_nq.data or []):
+                _e = _r.get('employee_id')
+                if _e: _cnt[_e] = _cnt.get(_e, 0) + 1
+            for _eid, _n in _cnt.items():
+                _ttl = f'🎯 عندك {_n} مهمة جديدة اليوم' if _n > 1 else '🎯 عندك مهمة جديدة اليوم'
+                with contextlib.suppress(Exception):
+                    db.table('activity_feed').insert({'employee_id': _eid, 'event_type': 'quest_assigned', 'title': _ttl, 'message': 'افتح «مهامي» وابدأ', 'icon': '🎯', 'is_public': False, 'metadata': {}}).execute()
+                with contextlib.suppress(Exception):
+                    send_push_to_employee(_eid, '🎯 مهام جديدة', _ttl)
+                with contextlib.suppress(Exception):
+                    _tks = db.table('device_tokens').select('token').eq('employee_id', _eid).execute()
+                    _tl = [_x['token'] for _x in (_tks.data or [])]
+                    if _tl:
+                        import fcm
+                        fcm.send_fcm(_tl, '🎯 مهام جديدة', _ttl, {'type': 'quest'})
         return success_response({'created': result.data}, 'Daily quests generated')
     except Exception as e:
         return error_response(f"Quest Generation Error: {str(e)}", 500)
@@ -4880,9 +5447,14 @@ def export_leads_csv():
     try:
         status = request.args.get('status')
         project_id = request.args.get('project_id')
+        assigned_to = request.args.get('assigned_to')
+        source = request.args.get('source')
+        quality = request.args.get('quality')
+        date_from = request.args.get('date_from')
+        date_to = request.args.get('date_to')
 
         query = db.table('leads').select(
-            'id, name, phone, status, quality, contact_count,'
+            'id, name, phone, status, quality, source, contact_count,'
             ' last_contact_at, created_at, assigned_to,'
             ' projects(name)'
         ).eq('is_active', True).limit(10000)
@@ -4890,6 +5462,16 @@ def export_leads_csv():
             query = query.eq('status', status)
         if project_id:
             query = query.eq('project_id', project_id)
+        if assigned_to:
+            query = query.eq('assigned_to', assigned_to)
+        if source:
+            query = query.eq('source', source)
+        if quality:
+            query = query.eq('quality', quality)
+        if date_from:
+            query = query.gte('created_at', date_from)
+        if date_to:
+            query = query.lte('created_at', date_to + 'T23:59:59')
 
         rows = query.execute().data or []
 
@@ -5750,6 +6332,12 @@ def create_listing():
         body = request.get_json()
         if not body or not body.get('title'):
             return error_response('Title is required')
+        # Auto-geocode
+        _loc = body.get('location') or body.get('district') or ''
+        _lat = body.get('lat'); _lng = body.get('lng')
+        if _loc and not _lat:
+            _lat, _lng = geocode_location(_loc, body.get('city', 'Dubai'))
+
         row = {
             'title':         body['title'],
             'description':   body.get('description'),
@@ -5760,12 +6348,20 @@ def create_listing():
             'bedrooms':      body.get('bedrooms'),
             'bathrooms':     body.get('bathrooms'),
             'location':      body.get('location'),
+            'lat':           _lat,
+            'lng':           _lng,
             'building_name': body.get('building_name'),
             'owner_id':      body.get('owner_id'),
             'agent_id':      request.user_id,
             'permit_number': body.get('permit_number'),
-            'lat':           body.get('lat'),
-            'lng':           body.get('lng'),
+            'images':        body.get('images'),
+            'city':          body.get('city'),
+            'status':        body.get('status', 'available'),
+            'features':      body.get('features') or [],
+            'reference_number': body.get('reference_number'),
+            'floor_number':  body.get('floor_number'),
+            'parking_spots': body.get('parking_spots'),
+            'video_url':     body.get('video_url'),
         }
         data = db.table('listings').insert(row).execute()
         return success_response({'listing': data.data[0] if data.data else {}}, 'Listing created', 201)
@@ -5779,8 +6375,9 @@ def update_listing(listing_id):
     try:
         body = request.get_json()
         allowed = ['title', 'description', 'property_type', 'listing_type', 'price',
-                   'area_sqft', 'bedrooms', 'bathrooms', 'location', 'building_name',
-                   'owner_id', 'status', 'permit_number', 'lat', 'lng', 'features', 'images']
+                   'area_sqft', 'bedrooms', 'bathrooms', 'location', 'building_name', 'city',
+                   'owner_id', 'status', 'permit_number', 'lat', 'lng', 'features', 'images', 'video_url',
+                   'reference_number', 'floor_number', 'parking_spots']
         updates = {k: v for k, v in body.items() if k in allowed}
         data = db.table('listings').update(updates).eq('id', listing_id).execute()
         return success_response({'listing': data.data[0] if data.data else {}})
@@ -6193,16 +6790,25 @@ def feed_bayut():
 def get_owners():
     try:
         search = request.args.get('search', '').strip()
-        q = db.table('owners').select('*, listings(count)').order('created_at', desc=True).limit(100)
+        otype = request.args.get('type')
+        agent_id = request.args.get('agent_id')
+        page = int(request.args.get('page', 1))
+        per_page = int(request.args.get('per_page', 50))
+        q = db.table('owners').select('*, listings(count)', count='exact').order('created_at', desc=True)
         if search:
-            q = q.or_(f"name.ilike.%{search}%,phone.ilike.%{search}%,email.ilike.%{search}%")
+            q = q.or_(f"name.ilike.%{search}%,phone.ilike.%{search}%,email.ilike.%{search}%,company_name.ilike.%{search}%")
+        if otype in ('individual', 'company'):
+            q = q.eq('type', otype)
+        if agent_id:
+            q = q.eq('agent_id', agent_id)
+        q = q.range((page - 1) * per_page, page * per_page - 1)
         data = q.execute()
         owners = data.data or []
         for o in owners:
             o['listings_count'] = o.get('listings', [{}])[0].get('count', 0) if o.get('listings') else 0
-        return success_response({'owners': owners})
+        return success_response({'owners': owners, 'total': getattr(data, 'count', None), 'page': page, 'per_page': per_page})
     except Exception:
-        return success_response({'owners': []})
+        return success_response({'owners': [], 'total': 0})
 
 
 @app.route('/api/owners', methods=['POST'])
@@ -6227,6 +6833,29 @@ def create_owner():
         return error_response(f'خطأ: {str(e)}', 500)
 
 
+@app.route('/api/owners/<owner_id>', methods=['GET'])
+@require_auth
+def get_owner(owner_id):
+    try:
+        data = db.table('owners').select('*, listings(count)').eq('id', owner_id).single().execute()
+        owner = data.data or {}
+        if owner:
+            owner['listings_count'] = owner.get('listings', [{}])[0].get('count', 0) if owner.get('listings') else 0
+            try:
+                _props = db.table('listings').select('id, title, price, currency, city, status, listing_type, property_type').eq('owner_id', owner_id).order('created_at', desc=True).limit(50).execute()
+                owner['properties'] = _props.data or []
+            except Exception:
+                owner['properties'] = []
+            try:
+                _txns = db.table('transactions').select('*').eq('owner_id', owner_id).order('created_at', desc=True).limit(50).execute()
+                owner['transactions'] = _txns.data or []
+            except Exception:
+                owner['transactions'] = []
+        return success_response({'owner': owner})
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 404)
+
+
 @app.route('/api/owners/<owner_id>', methods=['PATCH'])
 @check_role(['admin', 'manager', 'sales_agent'])
 def update_owner(owner_id):
@@ -6239,6 +6868,16 @@ def update_owner(owner_id):
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
 
+
+@app.route('/api/owners/<owner_id>', methods=['DELETE'])
+@check_role(['admin', 'manager'])
+@audit_log('delete_owner', 'owner')
+def delete_owner(owner_id):
+    try:
+        db.table('owners').delete().eq('id', owner_id).execute()
+        return success_response({}, 'تم حذف المالك')
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
 
 @app.route('/api/owners/import', methods=['POST'])
 @check_role(['admin', 'manager'])
@@ -6415,14 +7054,30 @@ def owners_template():
 
 # ==================== OFF-PLAN PROJECTS ====================
 
+@app.route('/api/developers', methods=['GET'])
+@require_auth
+def get_developers():
+    try:
+        q = db.table('developers').select('*').order('name')
+        search = request.args.get('search', '').strip()
+        if search:
+            q = q.ilike('name', f'%{search}%')
+        return success_response({'developers': q.execute().data})
+    except Exception:
+        return success_response({'developers': []})
+
+
 @app.route('/api/offplan', methods=['GET'])
 @require_auth
 def get_offplan():
     try:
         q = db.table('offplan_projects').select('*').order('created_at', desc=True)
         status = request.args.get('status')
+        search = request.args.get('search', '').strip()
         if status:
             q = q.eq('status', status)
+        if search:
+            q = q.or_(f"name.ilike.%{search}%,developer.ilike.%{search}%,location.ilike.%{search}%")
         data = q.execute()
         return success_response({'projects': data.data})
     except Exception:
@@ -6436,16 +7091,29 @@ def create_offplan():
         body = request.get_json()
         if not body or not body.get('name'):
             return error_response('Name is required')
+        # Auto-geocode offplan
+        _oloc = body.get('location') or ''
+        _olat = body.get('lat'); _olng = body.get('lng')
+        if _oloc and not _olat:
+            _olat, _olng = geocode_location(_oloc, body.get('city', 'Dubai'))
+
         row = {
             'name':          body['name'],
             'developer':     body.get('developer'),
             'location':      body.get('location'),
+            'lat':           _olat,
+            'lng':           _olng,
             'total_units':   body.get('total_units'),
             'handover_date': body.get('handover_date'),
             'price_from':    body.get('price_from'),
             'price_to':      body.get('price_to'),
             'status':        body.get('status', 'upcoming'),
             'description':   body.get('description'),
+            'city':          body.get('city'),
+            'sold_units':    body.get('sold_units') or 0,
+            'amenities':     body.get('amenities') or [],
+            'brochure_url':  body.get('brochure_url'),
+            'images':        body.get('images') or [],
         }
         data = db.table('offplan_projects').insert(row).execute()
         return success_response({'project': data.data[0] if data.data else {}}, 'Off-plan project created', 201)
@@ -6458,8 +7126,9 @@ def create_offplan():
 def update_offplan(project_id):
     try:
         body = request.get_json()
-        allowed = ['name', 'developer', 'location', 'total_units', 'sold_units',
-                   'handover_date', 'price_from', 'price_to', 'status', 'description']
+        allowed = ['name', 'developer', 'location', 'city', 'total_units', 'sold_units',
+                   'handover_date', 'price_from', 'price_to', 'status', 'description', 'images', 'lat', 'lng',
+                   'amenities', 'brochure_url']
         updates = {k: v for k, v in body.items() if k in allowed}
         data = db.table('offplan_projects').update(updates).eq('id', project_id).execute()
         return success_response({'project': data.data[0] if data.data else {}})
@@ -6469,16 +7138,29 @@ def update_offplan(project_id):
 
 # ==================== TRANSACTIONS & COMMISSIONS ====================
 
+@app.route('/api/offplan/<project_id>', methods=['DELETE'])
+@check_role(['admin', 'manager'])
+@audit_log('delete_offplan', 'offplan')
+def delete_offplan(project_id):
+    try:
+        db.table('offplan_projects').delete().eq('id', project_id).execute()
+        return success_response({}, 'تم حذف المشروع')
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
 @app.route('/api/transactions', methods=['GET'])
 @require_auth
 def get_transactions():
     try:
         status = request.args.get('status')
+        search = request.args.get('search', '').strip()
         q = db.table('transactions').select(
-            '*, listings(title), leads(name, phone), agents:employees!transactions_agent_id_fkey(full_name)'
+            '*, listings(title), leads(name, phone), owners(name), agents:employees!transactions_agent_id_fkey(full_name)'
         ).order('created_at', desc=True).limit(100)
         if status:
             q = q.eq('status', status)
+        if search:
+            q = q.or_(f"transaction_type.ilike.%{search}%,notes.ilike.%{search}%")
         data = q.execute()
         txns = data.data or []
 
@@ -6503,6 +7185,34 @@ def get_transactions():
         })
 
 
+def _compute_partner_split(user_id, lead_id, commission):
+    """يقسّم العمولة لو الصفقة على ليد متشارك مع شريك (بالنسبة المتفق عليها)."""
+    try:
+        if not lead_id or not commission or commission <= 0:
+            return None
+        res = db.table('partnerships').select('*').eq('status', 'active').execute()
+        p = None
+        for r in (res.data or []):
+            if user_id in (r.get('requester_id'), r.get('partner_id')):
+                p = r
+                break
+        if not p:
+            return None
+        if not p.get('share_all'):
+            sh = db.table('shared_leads').select('id').eq('partnership_id', p['id']).eq('lead_id', lead_id).execute()
+            if not sh.data:
+                return None
+        if user_id == p['requester_id']:
+            a_pct, pt_pct, pid = float(p['requester_share']), float(p['partner_share']), p['partner_id']
+        else:
+            a_pct, pt_pct, pid = float(p['partner_share']), float(p['requester_share']), p['requester_id']
+        return {'partnership_id': p['id'], 'partner_id': pid,
+                'agent_commission': round(commission * a_pct / 100, 2),
+                'partner_commission': round(commission * pt_pct / 100, 2)}
+    except Exception:
+        return None
+
+
 @app.route('/api/transactions', methods=['POST'])
 @check_role(['admin', 'manager', 'sales_agent'])
 def create_transaction():
@@ -6513,7 +7223,7 @@ def create_transaction():
         row = {
             'listing_id':      body.get('listing_id'),
             'lead_id':         body.get('lead_id'),
-            'agent_id':        request.user_id,
+            'agent_id':        body.get('agent_id') or request.user_id,
             'type':            body.get('type', 'sale'),
             'amount':          amount,
             'commission_rate':  commission_rate,
@@ -6542,6 +7252,8 @@ def create_transaction():
             'broker_email':             body.get('broker_email'),
             'broker_license':           body.get('broker_license'),
             'broker_commission_split':  body.get('broker_commission_split'),
+            'agent_commission_pct':     body.get('agent_commission_pct'),
+            'company_commission_pct':   body.get('company_commission_pct'),
         }
         # Strip None values so we don't overwrite defaults
         row = {k: v for k, v in row.items() if v is not None}
@@ -6553,10 +7265,30 @@ def create_transaction():
                     row['owner_id'] = listing.data.get('owner_id')
             except Exception:
                 pass
+        # ── تقسيم العمولة تلقائياً لو الصفقة على ليد متشارك مع شريك ──
+        try:
+            _cs = _compute_partner_split(request.user_id, body.get('lead_id'), float(row.get('commission_amount') or 0))
+            if _cs:
+                row['partnership_id'] = _cs['partnership_id']
+                row['partner_id'] = _cs['partner_id']
+                row['agent_commission'] = _cs['agent_commission']
+                row['partner_commission'] = _cs['partner_commission']
+        except Exception:
+            pass
         data = db.table('transactions').insert(row).execute()
         return success_response({'transaction': data.data[0] if data.data else {}}, 'Transaction created', 201)
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/transactions/<txn_id>', methods=['GET'])
+@require_auth
+def get_transaction(txn_id):
+    try:
+        data = db.table('transactions').select('*, listings(title), leads(name)').eq('id', txn_id).single().execute()
+        return success_response({'transaction': data.data or {}})
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 404)
 
 
 @app.route('/api/transactions/<txn_id>', methods=['PATCH'])
@@ -6567,7 +7299,7 @@ def update_transaction(txn_id):
     try:
         body = request.get_json() or {}
         allowed_keys = {
-            'type', 'amount', 'commission_rate', 'commission_amount', 'status',
+            'type', 'amount', 'commission_rate', 'commission_amount', 'status', 'agent_commission_pct', 'company_commission_pct', 'agent_id',
             'contract_date', 'completion_date', 'notes',
             'property_type', 'property_title', 'property_address', 'property_size',
             'property_bedrooms', 'property_bathrooms', 'property_furnished', 'property_emirate',
@@ -6585,6 +7317,16 @@ def update_transaction(txn_id):
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
 
+
+@app.route('/api/transactions/<txn_id>', methods=['DELETE'])
+@check_role(['admin', 'manager'])
+@audit_log('delete_transaction', 'transaction')
+def delete_transaction(txn_id):
+    try:
+        db.table('transactions').delete().eq('id', txn_id).execute()
+        return success_response({}, 'تم حذف العملية')
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
 
 @app.route('/api/transactions/<txn_id>/approve', methods=['POST'])
 @check_role(['admin', 'manager'])
@@ -7383,6 +8125,270 @@ def leave_squad():
         return success_response({})
 
 
+# ==================== PARTNERSHIPS (شراكة بين موظفين) ====================
+# شراكة peer-to-peer: موظف يدعو موظف تاني، التاني يقبل — من غير مدير.
+# تقسيم عمولة متفق عليه + مشاركة ليدز (يدوي ليد-ليد أو سويتش "شارك الكل").
+
+def _emp_role(uid):
+    try:
+        e = db.table('employees').select('role').eq('id', uid).single().execute()
+        return (e.data or {}).get('role')
+    except Exception:
+        return None
+
+
+def _my_active_partnership(uid):
+    """يرجّع شراكة الموظف النشطة أو المعلّقة (لو موجودة) — هو طرف فيها."""
+    try:
+        res = db.table('partnerships').select('*') \
+            .or_(f'requester_id.eq.{uid},partner_id.eq.{uid}') \
+            .in_('status', ['pending', 'active']).execute()
+        return (res.data or [None])[0]
+    except Exception:
+        return None
+
+
+@app.route('/api/partnerships/colleagues', methods=['GET'])
+@require_auth
+def partnership_colleagues():
+    """قائمة الزملاء المتاحين للدعوة (كل الموظفين النشطين ما عداي)."""
+    try:
+        res = db.table('employees').select('id, full_name, email, role') \
+            .eq('is_active', True).execute()
+        rows = [e for e in (res.data or []) if e['id'] != request.user_id]
+        return success_response({'colleagues': rows})
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+@app.route('/api/partnerships/my', methods=['GET'])
+@require_auth
+def partnership_my():
+    """شراكتي الحالية (نشطة/معلّقة) + بيانات الشريك + عدد الليدز المشتركة + الدعوات الواردة."""
+    try:
+        uid = request.user_id
+        p = _my_active_partnership(uid)
+        out = {'partnership': None, 'partner': None, 'incoming': [], 'shared_count': 0, 'i_am': None}
+        # الدعوات الواردة (أنا الطرف المدعو والحالة pending)
+        try:
+            inc = db.table('partnerships').select('*').eq('partner_id', uid).eq('status', 'pending').execute()
+            for row in (inc.data or []):
+                r = db.table('employees').select('id, full_name, email').eq('id', row['requester_id']).single().execute()
+                row['requester'] = r.data
+                out['incoming'].append(row)
+        except Exception:
+            pass
+        if p:
+            out['partnership'] = p
+            out['i_am'] = 'requester' if p['requester_id'] == uid else 'partner'
+            other_id = p['partner_id'] if p['requester_id'] == uid else p['requester_id']
+            try:
+                o = db.table('employees').select('id, full_name, email, role').eq('id', other_id).single().execute()
+                out['partner'] = o.data
+            except Exception:
+                pass
+            try:
+                c = db.table('shared_leads').select('id', count='exact').eq('partnership_id', p['id']).execute()
+                out['shared_count'] = c.count or 0
+            except Exception:
+                pass
+        return success_response(out)
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+@app.route('/api/partnerships/invite', methods=['POST'])
+@require_auth
+def partnership_invite():
+    """دعوة موظف لشراكة. body: partner_id, requester_share, partner_share, share_all"""
+    data = request.json or {}
+    partner_id = data.get('partner_id')
+    if not partner_id:
+        return error_response('partner_id مطلوب', 400)
+    if partner_id == request.user_id:
+        return error_response('مينفعش تشارك نفسك 🙂', 400)
+    try:
+        req_share = float(data.get('requester_share', 50))
+        par_share = float(data.get('partner_share', 50))
+    except (TypeError, ValueError):
+        return error_response('نسب التقسيم لازم أرقام', 400)
+    if round(req_share + par_share) != 100:
+        return error_response('مجموع نسب التقسيم لازم يكون 100%', 400)
+    # منع لو عند أي طرف شراكة نشطة/معلّقة
+    if _my_active_partnership(request.user_id):
+        return error_response('عندك شراكة نشطة بالفعل — افسخها الأول', 400)
+    if _my_active_partnership(partner_id):
+        return error_response('الزميل ده عنده شراكة نشطة بالفعل', 400)
+    try:
+        row = db.table('partnerships').insert({
+            'requester_id': request.user_id,
+            'partner_id': partner_id,
+            'status': 'pending',
+            'requester_share': req_share,
+            'partner_share': par_share,
+            'share_all': bool(data.get('share_all', False)),
+        }).execute()
+        with contextlib.suppress(Exception):
+            _nm = (db.table('employees').select('full_name').eq('id', request.user_id).single().execute().data or {}).get('full_name') or 'زميلك'
+            db.table('activity_feed').insert({'employee_id': partner_id, 'event_type': 'partnership_invite', 'title': f'🤝 دعوة شراكة من {_nm}', 'message': 'افتح «الفريق ← الشراكات» للرد على الدعوة', 'icon': '🤝', 'is_public': False, 'metadata': {'partnership_id': row.data[0]['id']}}).execute()
+            send_push_to_employee(partner_id, '🤝 دعوة شراكة', f'{_nm} عايز يشاركك في الليدز')
+        return success_response(row.data[0], 'تم إرسال دعوة الشراكة 🤝')
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+@app.route('/api/partnerships/<pid>/accept', methods=['POST'])
+@require_auth
+def partnership_accept(pid):
+    """قبول دعوة شراكة (الطرف المدعو فقط)."""
+    try:
+        p = db.table('partnerships').select('*').eq('id', pid).single().execute()
+        if not p.data:
+            return error_response('الشراكة مش موجودة', 404)
+        if p.data['partner_id'] != request.user_id:
+            return error_response('الدعوة دي مش ليك', 403)
+        if p.data['status'] != 'pending':
+            return error_response('الدعوة مش معلّقة', 400)
+        db.table('partnerships').update({
+            'status': 'active', 'accepted_at': datetime.utcnow().isoformat(),
+        }).eq('id', pid).execute()
+        with contextlib.suppress(Exception):
+            _nm = (db.table('employees').select('full_name').eq('id', request.user_id).single().execute().data or {}).get('full_name') or 'شريكك'
+            db.table('activity_feed').insert({'employee_id': p.data['requester_id'], 'event_type': 'partnership_accept', 'title': f'🎉 {_nm} قبل دعوة الشراكة', 'message': 'الشراكة بقت نشطة دلوقتي', 'icon': '🎉', 'is_public': False, 'metadata': {'partnership_id': pid}}).execute()
+            send_push_to_employee(p.data['requester_id'], '🎉 الشراكة نشطة', f'{_nm} قبل دعوة الشراكة')
+        return success_response({'id': pid}, 'الشراكة بقت نشطة 🎉')
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+@app.route('/api/partnerships/<pid>/reject', methods=['POST'])
+@require_auth
+def partnership_reject(pid):
+    """رفض دعوة شراكة (الطرف المدعو فقط)."""
+    try:
+        p = db.table('partnerships').select('*').eq('id', pid).single().execute()
+        if not p.data:
+            return error_response('الشراكة مش موجودة', 404)
+        if p.data['partner_id'] != request.user_id:
+            return error_response('الدعوة دي مش ليك', 403)
+        db.table('partnerships').update({'status': 'rejected'}).eq('id', pid).execute()
+        with contextlib.suppress(Exception):
+            _nm = (db.table('employees').select('full_name').eq('id', request.user_id).single().execute().data or {}).get('full_name') or 'شريكك'
+            db.table('activity_feed').insert({'employee_id': p.data['requester_id'], 'event_type': 'partnership_reject', 'title': f'😞 {_nm} رفض دعوة الشراكة', 'message': '', 'icon': '😞', 'is_public': False, 'metadata': {'partnership_id': pid}}).execute()
+        return success_response({'id': pid}, 'تم رفض الدعوة')
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+@app.route('/api/partnerships/<pid>/end', methods=['POST'])
+@require_auth
+def partnership_end(pid):
+    """فسخ الشراكة — أي طرف يقدر يخرج لوحده."""
+    try:
+        p = db.table('partnerships').select('*').eq('id', pid).single().execute()
+        if not p.data:
+            return error_response('الشراكة مش موجودة', 404)
+        if request.user_id not in (p.data['requester_id'], p.data['partner_id']):
+            return error_response('إنت مش طرف في الشراكة دي', 403)
+        if p.data['status'] not in ('active', 'pending'):
+            return error_response('الشراكة منتهية بالفعل', 400)
+        db.table('partnerships').update({
+            'status': 'ended', 'ended_at': datetime.utcnow().isoformat(), 'ended_by': request.user_id,
+        }).eq('id', pid).execute()
+        return success_response({'id': pid}, 'تم فسخ الشراكة')
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+@app.route('/api/partnerships/share-lead', methods=['POST'])
+@require_auth
+def partnership_share_lead():
+    """مشاركة ليد مع الشريك (يدوي). body: lead_id — لازم الليد متوزّع عليّ وعندي شراكة نشطة."""
+    data = request.json or {}
+    lead_id = data.get('lead_id')
+    if not lead_id:
+        return error_response('lead_id مطلوب', 400)
+    p = _my_active_partnership(request.user_id)
+    if not p or p['status'] not in ('pending', 'active'):
+        return error_response('مفيش شراكة', 400)
+    try:
+        lead = db.table('leads').select('id, assigned_to').eq('id', lead_id).single().execute()
+        if not lead.data:
+            return error_response('الليد مش موجود', 404)
+        if lead.data['assigned_to'] != request.user_id:
+            return error_response('الليد ده مش متوزّع عليك', 403)
+        db.table('shared_leads').insert({
+            'lead_id': lead_id, 'partnership_id': p['id'], 'shared_by': request.user_id,
+        }).execute()
+        return success_response({'lead_id': lead_id}, 'تمت مشاركة الليد مع شريكك ✅')
+    except Exception as e:
+        # تجاهل لو متشارك قبل كده (unique)
+        if 'duplicate' in str(e).lower() or 'unique' in str(e).lower():
+            return success_response({'lead_id': lead_id}, 'الليد متشارك بالفعل')
+        return error_response(str(e), 500)
+
+
+@app.route('/api/partnerships/unshare-lead', methods=['POST'])
+@require_auth
+def partnership_unshare_lead():
+    """إلغاء مشاركة ليد. body: lead_id"""
+    data = request.json or {}
+    lead_id = data.get('lead_id')
+    if not lead_id:
+        return error_response('lead_id مطلوب', 400)
+    p = _my_active_partnership(request.user_id)
+    if not p:
+        return error_response('مفيش شراكة', 400)
+    try:
+        db.table('shared_leads').delete().eq('partnership_id', p['id']).eq('lead_id', lead_id).execute()
+        return success_response({'lead_id': lead_id}, 'تم إلغاء المشاركة')
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+@app.route('/api/partnerships/shared-leads', methods=['GET'])
+@require_auth
+def partnership_shared_leads():
+    """الليدز المشتركة في شراكتي النشطة (سواء أنا اللي شاركتها أو شريكي)."""
+    try:
+        p = _my_active_partnership(request.user_id)
+        if not p or p['status'] not in ('pending', 'active'):
+            return success_response({'leads': [], 'share_all': False})
+        # لو share_all مفعّل: اعرض كل ليدز الطرفين
+        if p.get('share_all'):
+            ids = [p['requester_id'], p['partner_id']]
+            res = db.table('leads').select('*, projects(name, slug)') \
+                .in_('assigned_to', ids).eq('is_active', True).execute()
+            return success_response({'leads': res.data or [], 'share_all': True})
+        # غير كده: الليدز المشتركة يدوي بس
+        sh = db.table('shared_leads').select('lead_id, shared_by').eq('partnership_id', p['id']).execute()
+        lead_ids = [r['lead_id'] for r in (sh.data or [])]
+        if not lead_ids:
+            return success_response({'leads': [], 'share_all': False})
+        res = db.table('leads').select('*, projects(name, slug)').in_('id', lead_ids).execute()
+        return success_response({'leads': res.data or [], 'share_all': False})
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+@app.route('/api/partnerships/all', methods=['GET'])
+@check_role(['admin', 'manager'])
+def partnership_all():
+    """عرض كل الشراكات للرقابة (أدمن/مدير فقط — للعرض، مش للتدخل)."""
+    try:
+        res = db.table('partnerships').select('*').order('created_at', desc=True).execute()
+        rows = res.data or []
+        # ضمّ أسماء الطرفين
+        emp = db.table('employees').select('id, full_name, email').execute()
+        names = {e['id']: e for e in (emp.data or [])}
+        for r in rows:
+            r['requester'] = names.get(r['requester_id'])
+            r['partner'] = names.get(r['partner_id'])
+        return success_response({'partnerships': rows})
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
 # ==================== GAMIFICATION V3: SKILLS TREE ====================
 
 @app.route('/api/skills', methods=['GET'])
@@ -7772,13 +8778,12 @@ def attendance_checkin():
                 gps_verified = effective_distance <= OFFICE_RADIUS_M
                 location_status = 'in_office' if gps_verified else 'outside_office'
 
-        # لو الـ GPS إجباري ومش متأكدين إنه بالمكتب — نمنع (الرسالة للموظف نفسه فقط)
-        if REQUIRE_GPS_CHECKIN and location_status != 'in_office':
-            if location_status == 'outside_office':
-                return error_response(
-                    f'أنت خارج نطاق المكتب ({int(gps_distance_m)} متر — المسموح {OFFICE_RADIUS_M} متر)', 403
-                )
-            return error_response('لازم تفعّل الـ GPS بدقة عشان تسجّل حضور من المكتب', 403)
+        # لو الـ GPS إجباري — نمنع بس لو متأكدين إنه برّه المكتب
+        if REQUIRE_GPS_CHECKIN and location_status == 'outside_office':
+            return error_response(
+                f'🚫 إنت مش في المكتب! المسافة {int(gps_distance_m)} متر والمسموح {OFFICE_RADIUS_M} متر — تعالى المكتب وسجّل من هناك', 403
+            )
+        # لو مفيش GPS (ديسكتوب أو رفض الصلاحية) — نسمح بس نسجلها غير متحقق منها
 
         # تحقق إن ما سجلش حضور النهاردة
         existing = db.table('attendance').select('id') \
@@ -7786,12 +8791,20 @@ def attendance_checkin():
         if existing.data:
             return error_response('أنت سجلت حضور النهاردة بالفعل', 409)
 
-        # سجل الحضور
+        # سجل الحضور (مع احتساب التأخير بتوقيت المكتب المحلي)
+        _now_att = datetime.utcnow()
+        _tz_off = _env_num('WORK_TZ_OFFSET', 4, float)
+        _st_h = _env_num('WORK_START_HOUR', 9, int)
+        _st_m = _env_num('WORK_START_MIN', 0, int)
+        _grace = _env_num('WORK_LATE_GRACE_MIN', 30, int)
+        _local_att = _now_att + timedelta(hours=_tz_off)
+        _late_limit = _st_h * 60 + _st_m + _grace
+        _att_status = 'late' if (_local_att.hour * 60 + _local_att.minute) > _late_limit else 'present'
         row = {
             'employee_id': user_id,
             'date': today,
-            'check_in': datetime.utcnow().isoformat(),
-            'status': 'present',
+            'check_in': _now_att.isoformat(),
+            'status': _att_status,
         }
         # GPS fields — نخزّن النتيجة فقط (داخل/خارج + المسافة + الدقة)، مش الإحداثيات نفسها
         gps_fields = {
@@ -7906,7 +8919,8 @@ def attendance_checkout():
             return error_response('أنت سجلت انصراف النهاردة بالفعل', 409)
 
         # حساب ساعات العمل
-        check_in_time = datetime.fromisoformat(record['check_in'].replace('Z', '+00:00').replace('+00:00', ''))
+        ci_str = record['check_in'].replace('Z', '').replace('+00:00', '')
+        check_in_time = datetime.strptime(ci_str[:19], '%Y-%m-%dT%H:%M:%S')
         now = datetime.utcnow()
         hours_worked = round((now - check_in_time).total_seconds() / 3600, 2)
 
@@ -8009,6 +9023,20 @@ def admin_attendance():
         return success_response({'date': request.args.get('date', ''), 'records': []})
 
 
+@app.route('/api/admin/attendance/employee/<emp_id>', methods=['GET'])
+@check_role(['admin', 'manager'])
+def admin_employee_attendance(emp_id):
+    """سجل حضور موظف معيّن بالتواريخ (للأدمن)"""
+    try:
+        limit = min(int(request.args.get('limit', 60)), 180)
+        records = db.table('attendance').select(
+            '*, employees(full_name, email, role, avatar_color)'
+        ).eq('employee_id', emp_id).order('date', desc=True).limit(limit).execute()
+        return success_response({'employee_id': emp_id, 'history': records.data})
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
 @app.route('/api/admin/attendance/office', methods=['GET', 'POST'])
 @check_role(['admin'])
 def attendance_office():
@@ -8069,7 +9097,8 @@ def attendance_monthly():
                     'role': (r.get('employees') or {}).get('role', ''),
                     'avatar_color': (r.get('employees') or {}).get('avatar_color', '#00e5ff'),
                     'days_present': 0, 'days_late': 0, 'days_absent': 0,
-                    'total_hours': 0.0, 'avg_checkin': [],
+                    'total_hours': 0.0, 'avg_checkin': [], 'avg_checkout': [],
+                    'days_checked_out': 0,
                     'gps_verified_count': 0,
                 }
             e = emp_map[eid]
@@ -8087,6 +9116,11 @@ def attendance_monthly():
                 with contextlib.suppress(Exception):
                     t = datetime.fromisoformat(r['check_in'].replace('Z', ''))
                     e['avg_checkin'].append(t.hour * 60 + t.minute)
+            if r.get('check_out'):
+                e['days_checked_out'] += 1
+                with contextlib.suppress(Exception):
+                    to = datetime.fromisoformat(r['check_out'].replace('Z', ''))
+                    e['avg_checkout'].append(to.hour * 60 + to.minute)
 
         # حساب متوسط وقت الحضور
         summary = []
@@ -8097,6 +9131,12 @@ def attendance_monthly():
             else:
                 e['avg_checkin_time'] = '—'
             del e['avg_checkin']
+            if e['avg_checkout']:
+                ao = int(sum(e['avg_checkout']) / len(e['avg_checkout']))
+                e['avg_checkout_time'] = f'{ao // 60:02d}:{ao % 60:02d}'
+            else:
+                e['avg_checkout_time'] = '—'
+            del e['avg_checkout']
             summary.append(e)
 
         summary.sort(key=lambda x: x['days_present'], reverse=True)
@@ -8112,6 +9152,53 @@ def attendance_monthly():
             'from_date': '', 'to_date': '',
             'summary': [],
         })
+
+
+@app.route('/api/internal/checkout-reminder', methods=['POST'])
+def internal_checkout_reminder():
+    """Auto checkout reminder for employees who checked in but not out today."""
+    import fcm
+    try:
+        with open('/root/gamified-crm/.internal_token') as _f:
+            _secret = _f.read().strip()
+    except Exception:
+        _secret = ''
+    if not _secret or request.headers.get('X-Internal-Token', '') != _secret:
+        return error_response('forbidden', 403)
+    dry = request.args.get('dry') == '1'
+    today = request.args.get('date') or datetime.utcnow().strftime('%Y-%m-%d')
+    reminded = 0
+    names = []
+    try:
+        rows = db.table('attendance').select('employee_id, check_in, check_out, employees(full_name)').eq('date', today).execute()
+        for r in (rows.data or []):
+            if not r.get('check_in') or r.get('check_out'):
+                continue
+            eid = r.get('employee_id')
+            if not eid:
+                continue
+            names.append(((r.get('employees') or {}).get('full_name')) or eid)
+            reminded += 1
+            if dry:
+                continue
+            with contextlib.suppress(Exception):
+                db.table('activity_feed').insert({
+                    'employee_id': eid,
+                    'event_type': 'checkout_reminder',
+                    'title': '⏰ متنساش تسجّل انصرافك',
+                    'message': 'سجّلت حضور النهاردة ولسه ماسجّلتش انصراف، افتح التطبيق وسجّل انصرافك.',
+                    'icon': '⏰',
+                    'is_public': False,
+                    'metadata': {'kind': 'checkout_reminder', 'date': today},
+                }).execute()
+            with contextlib.suppress(Exception):
+                _tks = db.table('device_tokens').select('token').eq('employee_id', eid).execute()
+                _tl = [t['token'] for t in (_tks.data or []) if t.get('token')]
+                if _tl:
+                    fcm.send_fcm(_tl, '⏰ تذكير انصراف', 'متنساش تسجّل انصرافك النهاردة قبل ما تمشي.', {'type': 'checkout_reminder'})
+        return success_response({'reminded': reminded, 'dry': dry, 'names': names, 'date': today})
+    except Exception as e:
+        return error_response('error: ' + str(e), 500)
 
 
 # ==================== OUTBOUND WEBHOOKS ====================
@@ -9065,6 +10152,12 @@ def wa_gateway_status():
     acc_id = data.get('account_id')
     if not acc_id:
         return error_response('account_id required', 400)
+    # تجاهل أي account_id مش UUID صالح (زي testqr) عشان مايضربش الداتابيز بـ 400
+    import uuid as _uuid
+    try:
+        _uuid.UUID(str(acc_id))
+    except (ValueError, AttributeError, TypeError):
+        return success_response({'skipped': True})
     upd = {'status': data.get('status', 'connecting')}
     if data.get('phone'):
         upd['phone'] = data['phone']
@@ -9479,6 +10572,16 @@ def admin_cleanup():
 
 # ==================== RUN ====================
 
+
+# ==================== FILE SERVING (production + dev) ====================
+import os as _os
+_storage_path = _os.path.abspath(_os.getenv('FILE_STORAGE_PATH', 'uploads'))
+_files_url = _os.getenv('FILE_STORAGE_URL', '/files').rstrip('/')
+
+@app.route(_files_url + '/<path:relpath>')
+def serve_uploaded_file(relpath):
+    return send_from_directory(_storage_path, relpath)
+
 if __name__ == '__main__':
     # In dev, serve uploaded files via Flask (production: served by Nginx).
     import os as _os
@@ -9495,3 +10598,15 @@ if __name__ == '__main__':
     _debug = _os.getenv('FLASK_DEBUG', '0') in ('1', 'true', 'True')
     app.run(host='0.0.0.0', port=_port, debug=_debug)
 # end of app.py
+
+
+@app.route('/api/_clientlog', methods=['POST'])
+def _client_error_log():
+    try:
+        import time as _t
+        body = request.get_data(as_text=True) or ''
+        with open('/var/log/alsaeb-clienterr.log', 'a') as _f:
+            _f.write(_t.strftime('%Y-%m-%d %H:%M:%S') + ' | ' + body[:2000] + '\n')
+    except Exception:
+        pass
+    return ('', 204)

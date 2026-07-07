@@ -1,9 +1,8 @@
-// AlSaeb CRM - Service Worker v2
-const CACHE = 'alsaeb-v2';
+// AlSaeb CRM - Service Worker v3
+const CACHE = 'alsaeb-txnmodal-1782871108';
 const SHELL = [
-  '/agent',
-  '/game',
-  '/static/manifest.json',
+  '/admin',
+    '/static/manifest.json',
 ];
 // CDN assets cached on first use
 const CDN_HOSTS = ['cdn.jsdelivr.net', 'cdn.tailwindcss.com', 'unpkg.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
@@ -68,7 +67,7 @@ self.addEventListener('fetch', (e) => {
 
 // ==================== Push Notifications ====================
 self.addEventListener('push', (e) => {
-  let data = { title: 'AlSaeb CRM', body: 'لديك إشعار جديد', url: '/agent' };
+  let data = { title: 'AlSaeb CRM', body: 'لديك إشعار جديد', url: '/admin' };
   try {
     if (e.data) data = Object.assign(data, e.data.json());
   } catch (_) {}
@@ -78,7 +77,7 @@ self.addEventListener('push', (e) => {
       icon: '/static/icon-192.png',
       badge: '/static/icon-192.png',
       tag: 'crm-push-' + Date.now(),
-      data: { url: data.url || '/agent' },
+      data: { url: data.url || '/admin' },
       vibrate: [200, 100, 200],
       requireInteraction: true,
     })
@@ -87,11 +86,11 @@ self.addEventListener('push', (e) => {
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || '/agent';
+  const url = (e.notification.data && e.notification.data.url) || '/admin';
   e.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       for (const c of list) {
-        if (c.url.includes('/agent') && 'focus' in c) return c.focus();
+        if (c.url.includes('/admin') && 'focus' in c) return c.focus();
       }
       return clients.openWindow(url);
     })

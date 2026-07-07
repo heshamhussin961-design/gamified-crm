@@ -1,0 +1,55 @@
+(function () {
+  'use strict';
+  function callApi(p) { return window.api ? window.api(p) : Promise.reject(); }
+  var KEY = 'np_seen_ts';
+  var lastSeen = null, primed = false, audioCtx = null, unread = 0;
+  function seenTs(){ try { return localStorage.getItem(KEY) || ''; } catch(e){ return ''; } }
+  function setSeen(ts){ try { if(ts) localStorage.setItem(KEY, ts); } catch(e){} }
+  function ensureCtx(){ try { audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)(); if(audioCtx.state==='suspended') audioCtx.resume(); } catch(e){} return audioCtx; }
+  function tone(f,st,dur,vol){ var c=ensureCtx(); if(!c) return; var o=c.createOscillator(),g=c.createGain(); o.type='sine'; o.frequency.value=f; o.connect(g); g.connect(c.destination); var t0=c.currentTime+st; g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(vol,t0+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t0+dur); o.start(t0); o.stop(t0+dur+0.02); }
+  function chime(){ tone(880,0,0.38,0.25); tone(1174,0.12,0.42,0.22); }
+  function badge(n){ var btn=document.getElementById('topbar-notifications'); if(!btn) return; btn.style.position='relative'; var b=document.getElementById('np-badge'); if(!b){ b=document.createElement('span'); b.id='np-badge'; b.style.cssText='position:absolute;top:-3px;inset-inline-end:-3px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:#ef4444;color:#fff;font-size:10px;font-weight:800;display:none;align-items:center;justify-content:center;box-shadow:0 0 0 2px var(--color-bg,#0b1220);z-index:5'; btn.appendChild(b); } if(n>0){ b.textContent=n>99?'99+':String(n); b.style.display='flex'; } else b.style.display='none'; }
+  function timeAgo(iso){ try{ var s=Math.floor((Date.now()-new Date(iso).getTime())/1000); if(s<60) return 'الآن'; var m=Math.floor(s/60); if(m<60) return 'منذ '+m+' دقيقة'; var h=Math.floor(m/60); if(h<24) return 'منذ '+h+' ساعة'; return 'منذ '+Math.floor(h/24)+' يوم'; }catch(e){ return ''; } }
+  function esc(s){ return String(s==null?'':s).replace(/[<>&"]/g,function(c){return {'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c];}); }
+  function npView(type){ type=type||''; if(type.indexOf('lead')!==-1) return 'leads'; if(type.indexOf('partnership')!==-1) return 'partnerships'; if(type.indexOf('quest')!==-1) return 'dashboard'; if(type.indexOf('attendance')!==-1) return 'attendance'; if(type.indexOf('deal')!==-1||type.indexOf('transaction')!==-1) return 'transactions'; return null; }
+  function ensurePanel(){
+    var p=document.getElementById('np-panel'); if(p) return p;
+    p=document.createElement('div'); p.id='np-panel';
+    p.style.cssText='position:fixed;z-index:99999;width:340px;max-height:62vh;display:none;flex-direction:column;background:var(--color-card,#0f172a);border:1px solid var(--color-divider,#334155);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.45);font-family:inherit;overflow:hidden';
+    p.innerHTML='<div style="padding:12px 14px;font-weight:800;font-size:14px;border-bottom:1px solid var(--color-divider,#334155);display:flex;justify-content:space-between;align-items:center;color:var(--color-text,#e2e8f0)"><span>🔔 الإشعارات</span><span id="np-clear" style="font-size:12px;color:var(--color-primary,#3b82f6);cursor:pointer;font-weight:700">تحديد الكل كمقروء</span></div><div id="np-list" style="overflow-y:auto;padding:6px"></div>';
+    document.body.appendChild(p);
+    p.querySelector('#np-clear').addEventListener('click', function(){ unread=0; badge(0); setSeen(lastSeen||new Date().toISOString()); });
+    p.querySelector('#np-list').addEventListener('click', function(e){ var it=e.target.closest('[data-np-type]'); if(!it) return; var v=npView(it.getAttribute('data-np-type')); closePanel(); if(v && window.navigate){ try{ navigate(v); }catch(_){} } });
+    return p;
+  }
+  function renderList(events){
+    var l=document.getElementById('np-list'); if(!l) return;
+    if(!events.length){ l.innerHTML='<div style="padding:28px 10px;text-align:center;color:var(--color-text-muted,#94a3b8);font-size:13px">لا توجد إشعارات</div>'; return; }
+    l.innerHTML=events.map(function(ev){
+      return '<div data-np-type="'+esc(ev.event_type)+'" style="cursor:pointer;padding:10px 11px;border-radius:10px;display:flex;gap:10px;align-items:flex-start" onmouseover="this.style.background=\'rgba(148,163,184,.12)\'" onmouseout="this.style.background=\'transparent\'">'+
+        '<div style="font-size:18px;flex:none">'+(ev.icon||'📌')+'</div>'+
+        '<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:700;color:var(--color-text,#e2e8f0);line-height:1.45">'+esc(ev.title)+'</div>'+
+        (ev.message?'<div style="font-size:12px;color:var(--color-text-muted,#94a3b8);margin-top:2px">'+esc(ev.message)+'</div>':'')+
+        '<div style="font-size:11px;color:var(--color-text-muted,#94a3b8);margin-top:3px;opacity:.85">'+timeAgo(ev.created_at)+(npView(ev.event_type)?' · اضغط للفتح ↗':'')+'</div></div></div>';
+    }).join('');
+  }
+  function positionPanel(){ var btn=document.getElementById('topbar-notifications'),p=document.getElementById('np-panel'); if(!btn||!p) return; var r=btn.getBoundingClientRect(); p.style.top=(r.bottom+8)+'px'; p.style.left=Math.max(8,Math.min(window.innerWidth-348,r.left-340+r.width))+'px'; }
+  function openPanel(){ var p=ensurePanel(); positionPanel(); p.style.display='flex'; callApi('/api/my/notifications?limit=30').then(function(res){ renderList((res||{}).events||[]); }).catch(function(){ renderList([]); }); unread=0; badge(0); setSeen(lastSeen||new Date().toISOString()); }
+  function closePanel(){ var p=document.getElementById('np-panel'); if(p) p.style.display='none'; }
+  function togglePanel(){ var p=document.getElementById('np-panel'); if(p && p.style.display==='flex') closePanel(); else openPanel(); }
+  function showOne(ev,sound){ var msg=(ev.icon?ev.icon+' ':'')+(ev.title||'إشعار جديد'); if(window.toast) try{ window.toast(msg,'info'); }catch(e){} if(sound) chime(); }
+  function poll(){
+    var firstNoBaseline=(!primed && !seenTs());
+    var baseSince=primed?lastSeen:seenTs();
+    var url=firstNoBaseline?'/api/my/notifications?limit=1':('/api/my/notifications?limit=30'+(baseSince?('&since='+encodeURIComponent(baseSince)):''));
+    callApi(url).then(function(res){ var d=res||{},events=d.events||[]; if(!primed){ if(firstNoBaseline){ setSeen(d.server_time); } else if(events.length){ unread=events.length; badge(unread); showOne(events[0],true); } primed=true; } else if(events.length){ events.slice().reverse().forEach(function(ev){ showOne(ev,true); }); unread+=events.length; badge(unread); } lastSeen=d.server_time||lastSeen; }).catch(function(){});
+  }
+  function init(){
+    poll(); setInterval(poll,15000);
+    var btn=document.getElementById('topbar-notifications');
+    if(btn) btn.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); ensureCtx(); togglePanel(); });
+    document.addEventListener('click', function(e){ var p=document.getElementById('np-panel'); if(p && p.style.display==='flex' && !p.contains(e.target) && !(btn&&btn.contains(e.target))) closePanel(); });
+    window.addEventListener('resize', function(){ var p=document.getElementById('np-panel'); if(p && p.style.display==='flex') positionPanel(); });
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
+})();
