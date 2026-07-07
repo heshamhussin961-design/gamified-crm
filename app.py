@@ -2536,6 +2536,31 @@ def get_quests():
             return jsonify({'quests': []})
 
 
+@app.route('/api/quests', methods=['POST'])
+@check_role(['admin', 'manager', 'sales_agent'])
+def create_quest():
+    """إضافة مهمة يدوية للموظف الحالي."""
+    try:
+        body = request.get_json() or {}
+        title = (body.get('title') or '').strip()
+        if not title:
+            return error_response('عنوان المهمة مطلوب', 400)
+        row = {
+            'employee_id': request.user_id,
+            'title': title[:200],
+            'description': (body.get('description') or '').strip() or None,
+            'status': 'pending',
+            'quest_type': 'custom',
+            'lead_id': body.get('lead_id'),
+            'due_at': body.get('due_at'),
+        }
+        row = {k: v for k, v in row.items() if v is not None}
+        data = db.table('quests').insert(row).execute()
+        return success_response({'quest': data.data[0] if data.data else {}}, 'created', 201)
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
 @app.route('/api/quests/<quest_id>/complete', methods=['POST'])
 @require_auth
 def complete_quest(quest_id):
