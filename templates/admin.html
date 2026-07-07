@@ -3065,6 +3065,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <button type="button" onclick="showTxnTab('party')" class="txn-tab-btn px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap" data-tab="party">👤 الطرف الأول</button>
         <button type="button" onclick="showTxnTab('party2')" class="txn-tab-btn px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap" data-tab="party2">👥 الطرف الثاني</button>
         <button type="button" onclick="showTxnTab('broker')" class="txn-tab-btn px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap" data-tab="broker">🤝 البروكر</button>
+        <button type="button" onclick="showTxnTab('docs')" class="txn-tab-btn px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap" data-tab="docs">📎 المستندات</button>
       </div>
 
       <!-- Basic tab -->
@@ -3263,6 +3264,31 @@ p,span,div,a,li,td,th{line-height:1.55;}
         </div>
       </div>
 
+      <!-- Documents tab -->
+      <div class="txn-tab hidden" data-tab="docs">
+        <div class="flex flex-wrap items-end gap-2 mb-3">
+          <div>
+            <label class="block text-xs mb-1 text-slate-400">النوع</label>
+            <select id="txd-cat" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
+              <option value="passport">🛂 جواز</option>
+              <option value="id">🪪 هوية</option>
+              <option value="contract">📄 عقد</option>
+              <option value="other">📎 أخرى</option>
+            </select>
+          </div>
+          <div class="flex-1 min-w-[160px]">
+            <label class="block text-xs mb-1 text-slate-400">ملاحظة على الملف (اختياري)</label>
+            <input id="txd-note" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" placeholder="ملاحظة..."/>
+          </div>
+          <input type="file" id="txd-file" accept="image/*,application/pdf" onchange="txdOnFile()" style="display:none"/>
+          <button type="button" onclick="txdPick()" class="bg-crm-primary/10 border border-crm-primary/30 text-crm-primary px-4 py-2 rounded-lg text-sm font-semibold">📤 اختر ملف وأضِف</button>
+        </div>
+        <div id="txd-list"></div>
+        <div class="mt-3">
+          <label class="block text-xs mb-1 text-slate-400">ملاحظات عامة على المستندات</label>
+          <textarea id="txd-general" rows="2" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm"></textarea>
+        </div>
+      </div>
       <div class="flex gap-2 pt-3 border-t border-slate-700/40">
         <button type="button" onclick="hideTransactionModal()" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2.5 text-slate-300">إلغاء</button>
         <button type="submit" class="flex-1 bg-gradient-to-r from-amber-500 to-yellow-500 text-black hover:from-amber-400 font-bold rounded-lg py-2.5 shadow-gold">💾 حفظ العملية</button>
@@ -8039,7 +8065,43 @@ document.addEventListener('submit', function(ev){
   }catch(err){ toast(err.message,'error'); } })();
 });
 // ===== end EXTERNAL SALES =====
-function showTransactionModal() { _editTxnId = null; $('#transaction-modal').classList.remove('hidden'); loadTxnOptions(); }
+window._txnDocs = [];
+function txdCatLabel(c){ return {passport:'🛂 جواز', id:'🪪 هوية', contract:'📄 عقد', other:'📎 أخرى'}[c] || c; }
+function txdPick(){ var fi=document.getElementById('txd-file'); if(!fi) return; fi.value=''; fi.click(); }
+function txdOnFile(){
+  var fi=document.getElementById('txd-file'); var f=fi.files[0]; if(!f) return;
+  var cat=(document.getElementById('txd-cat')||{}).value||'other';
+  var note=((document.getElementById('txd-note')||{}).value||'').trim();
+  window._txnDocs.push({ file:f, name:f.name, category:cat, note:note });
+  var ni=document.getElementById('txd-note'); if(ni) ni.value='';
+  txdRender();
+}
+function txdRemove(i){ window._txnDocs.splice(i,1); txdRender(); }
+function txdNoteEdit(i,val){ if(window._txnDocs[i]) window._txnDocs[i].note=val; }
+function txdRender(){
+  var l=document.getElementById('txd-list'); if(!l) return;
+  if(!window._txnDocs.length){ l.innerHTML='<div class="text-xs text-slate-500 text-center py-2">لا توجد مستندات مرفقة</div>'; return; }
+  l.innerHTML=window._txnDocs.map(function(d,i){
+    return '<div class="card p-2 rounded mb-2" style="border:1px solid rgba(148,163,184,.2)">'
+      +'<div class="flex items-center justify-between gap-2"><div class="text-xs"><span class="chip bg-crm-primary/10 text-crm-primary border border-crm-primary/20">'+txdCatLabel(d.category)+'</span> '+esc(d.name)+'</div>'
+      +'<button type="button" onclick="txdRemove('+i+')" class="text-red-400 text-xs">🗑️</button></div>'
+      +'<input value="'+esc(d.note||'')+'" oninput="txdNoteEdit('+i+',this.value)" placeholder="ملاحظة على الملف..." class="w-full mt-1 bg-crm-bg border border-slate-700/40 rounded px-2 py-1 text-xs"/>'
+      +'</div>';
+  }).join('');
+}
+async function txdUploadAll(txId){
+  for(var k=0;k<(window._txnDocs||[]).length;k++){
+    var d=window._txnDocs[k];
+    try{
+      var fd=new FormData();
+      fd.append('file', d.file); fd.append('entity_type','transaction'); fd.append('entity_id', txId);
+      fd.append('category', d.category); fd.append('title', d.name); fd.append('description', d.note||'');
+      await fetch('/api/documents', { method:'POST', headers:{ 'Authorization':'Bearer '+accessToken, 'X-Requested-With':'1' }, body: fd });
+    }catch(e){}
+  }
+  window._txnDocs=[];
+}
+function showTransactionModal() { _editTxnId = null; window._txnDocs=[]; document.getElementById('transaction-modal').classList.remove('hidden'); loadTxnOptions(); try{txdRender();}catch(e){} }
 function hideTransactionModal() { $('#transaction-modal').classList.add('hidden'); }
 
 window._extSalesCache = [];
@@ -8073,7 +8135,7 @@ $('#transaction-form').addEventListener('submit', async (e) => {
   const v = (id) => { const _e = document.getElementById(id); return _e ? _e.value : ''; };
   const vn = (id) => { const x = parseFloat(v(id)); return isNaN(x) ? null : x; };
   try {
-    await api('/api/transactions', { method: 'POST', body: {
+    const _txRes = await api('/api/transactions', { method: 'POST', body: {
       // Basic
       listing_id: v('tx-listing') || null,
       lead_id: v('tx-lead') || null,
@@ -8082,7 +8144,7 @@ $('#transaction-form').addEventListener('submit', async (e) => {
       commission_rate: commRate,
       commission_amount: amount * commRate / 100,
       contract_date: v('tx-contract-date') || null,
-      notes: v('tx-notes').trim() || null,
+      notes: [v('tx-notes').trim(), v('txd-general').trim()].filter(Boolean).join(' - ') || null,
       // Property
       property_type:      v('tx-prop-type') || null,
       property_title:     v('tx-prop-title').trim() || null,
@@ -8118,6 +8180,8 @@ $('#transaction-form').addEventListener('submit', async (e) => {
       company_commission_pct: vn('tx-company-comm'),
     }});
     toast('✅ تم إضافة العملية');
+    const _txId=(_txRes&&_txRes.transaction&&_txRes.transaction.id)||(_txRes&&_txRes.data&&_txRes.data.transaction&&_txRes.data.transaction.id);
+    if(_txId&&window._txnDocs&&window._txnDocs.length){ try{ await txdUploadAll(_txId); }catch(e){} }
     hideTransactionModal(); $('#transaction-form').reset(); showTxnTab('basic'); loadTransactions();
   } catch (err) { toast(err.message, 'error'); }
 });
