@@ -2432,6 +2432,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
             <tr>
               <th>التاريخ</th>
               <th>العقار</th>
+              <th>المالك</th>
               <th>المشتري/المستأجر</th>
               <th>النوع</th>
               <th style="text-align: end;">المبلغ (AED)</th>
@@ -7854,7 +7855,7 @@ async function loadTransactions() {
       </tr>`;
     }).join('');
   } catch (err) {
-    body.innerHTML = `<tr><td colspan="8" style="padding: var(--space-6); text-align: center; color: var(--color-danger);">${err.message}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="9" style="padding: var(--space-6); text-align: center; color: var(--color-danger);">${err.message}</td></tr>`;
   }
 }
 
