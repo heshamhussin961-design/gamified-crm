@@ -11,7 +11,7 @@
   }
   function listDocs(id) {
     var l = document.getElementById('txde-list'); if (!l) return;
-    fetch('/api/documents?entity_type=transaction&entity_id=' + encodeURIComponent(id), { headers: { 'Authorization': 'Bearer ' + tok(), 'X-Requested-With': '1' } }).then(function (r) { return r.json(); }).then(function (d) { var docs = (d && d.data && d.data.documents) || (d && d.documents) || (d && Array.isArray(d.data) ? d.data : []) || []; var lb = { passport: '🛂 جواز', id: '🪪 هوية', contract: '📄 عقد' }; l.innerHTML = docs.length ? docs.map(function (x) { return '<div style="color:var(--color-text-muted,#94a3b8)">' + (lb[x.category] || x.title || 'مستند') + ' ✓</div>'; }).join('') : ''; }).catch(function () {});
+    fetch('/api/documents?entity_type=transaction&entity_id=' + encodeURIComponent(id), { headers: { 'Authorization': 'Bearer ' + tok(), 'X-Requested-With': '1' } }).then(function (r) { return r.json(); }).then(function (d) { var docs = (d && d.data && d.data.documents) || (d && d.documents) || (d && Array.isArray(d.data) ? d.data : []) || []; var lb = { passport: '🛂 جواز', id: '🪪 هوية', contract: '📄 عقد' }; l.innerHTML = docs.length ? docs.map(function (x) { var lbl = (lb[x.category] || 'مستند') + (x.title ? ' — ' + x.title : ''); var note = x.description ? '<div style="font-size:11px;color:#94a3b8;margin-top:2px">📝 ' + x.description + '</div>' : ''; return '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid rgba(148,163,184,.12)"><div><a href="' + (x.file_url || '#') + '" target="_blank" style="color:var(--color-primary,#3B82F6);text-decoration:none">' + lbl + '</a>' + note + '</div><button type="button" onclick="deleteTxnDoc(\'' + x.id + '\',\'' + id + '\')" title="حذف الملف" style="background:none;border:none;cursor:pointer;color:#ef4444;font-size:14px">🗑️</button></div>'; }).join('') : '<div style="color:#64748b;font-size:12px">لا توجد مستندات مرفقة</div>'; }).catch(function () {});
   }
   function inject(id) {
     var basic = document.querySelector('.txn-tab[data-tab="basic"]'); if (!basic) return;
@@ -26,4 +26,11 @@
   }
   function wrap() { if (window.editTransaction && !window.editTransaction._docs) { var o = window.editTransaction; window.editTransaction = function (id) { o(id); setTimeout(function () { try { inject(id); } catch (e) {} }, 90); }; window.editTransaction._docs = true; } }
   var n = 0; var iv = setInterval(function () { wrap(); if (++n > 200) clearInterval(iv); }, 500);
+  window.deleteTxnDoc = function (docId, txnId) {
+    if (!confirm('حذف الملف ده؟')) return;
+    fetch('/api/documents/' + docId, { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + tok(), 'X-Requested-With': '1' } })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) { if (!x.ok) throw new Error((x.j && x.j.message) || 'فشل'); if (window.toast) toast('تم حذف الملف ✅', 'success'); listDocs(txnId); })
+      .catch(function (e) { if (window.toast) toast((e && e.message) || 'فشل الحذف', 'error'); });
+  };
 })();
