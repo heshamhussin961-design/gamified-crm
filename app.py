@@ -6839,6 +6839,119 @@ def app_version():
         return success_response({'version_code': 1, 'version_name': '1.0', 'apk_url': None, 'notes': None, 'mandatory': False})
 
 
+# ==================== EXPENSES & ACCOUNTING (hussein only) ====================
+ACCOUNTING_EMAIL = 'hussein@al-saeb-crm.online'
+
+
+def _is_accountant():
+    try:
+        _e = db.table('employees').select('email').eq('id', request.user_id).single().execute()
+        return ((_e.data or {}).get('email') or '').lower() == ACCOUNTING_EMAIL
+    except Exception:
+        return False
+
+
+@app.route('/api/expenses', methods=['GET'])
+@require_auth
+def get_expenses():
+    if not _is_accountant():
+        return error_response('غير مصرّح', 403)
+    try:
+        month = request.args.get('month')
+        q = db.table('expenses').select('*').order('expense_date', desc=True).limit(500)
+        if month and len(month) == 7:
+            y, m = int(month[:4]), int(month[5:7])
+            nm = f'{y + 1}-01-01' if m == 12 else f'{y}-{m + 1:02d}-01'
+            q = q.gte('expense_date', month + '-01').lt('expense_date', nm)
+        rows = q.execute().data or []
+        total = sum(float(r.get('amount') or 0) for r in rows)
+        by_cat = {}
+        for r in rows:
+            c = r.get('category') or 'other'
+            by_cat[c] = by_cat.get(c, 0) + float(r.get('amount') or 0)
+        return success_response({'expenses': rows, 'total': total, 'by_category': by_cat})
+    except Exception:
+        return success_response({'expenses': [], 'total': 0, 'by_category': {}})
+
+
+@app.route('/api/expenses', methods=['POST'])
+@require_auth
+def create_expense():
+    if not _is_accountant():
+        return error_response('غير مصرّح', 403)
+    try:
+        body = request.get_json() or {}
+        if body.get('amount') is None:
+            return error_response('المبلغ مطلوب', 400)
+        row = {
+            'category': body.get('category', 'other'),
+            'amount': body.get('amount'),
+            'currency': body.get('currency', 'AED'),
+            'expense_date': body.get('expense_date'),
+            'note': body.get('note'),
+            'created_by': request.user_id,
+        }
+        row = {k: v for k, v in row.items() if v is not None}
+        data = db.table('expenses').insert(row).execute()
+        return success_response({'expense': data.data[0] if data.data else {}}, 'created', 201)
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/expenses/<eid>', methods=['PATCH'])
+@require_auth
+def update_expense(eid):
+    if not _is_accountant():
+        return error_response('غير مصرّح', 403)
+    try:
+        body = request.get_json() or {}
+        allowed = ['category', 'amount', 'currency', 'expense_date', 'note']
+        updates = {k: v for k, v in body.items() if k in allowed}
+        data = db.table('expenses').update(updates).eq('id', eid).execute()
+        return success_response({'expense': data.data[0] if data.data else {}})
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/expenses/<eid>', methods=['DELETE'])
+@require_auth
+def delete_expense(eid):
+    if not _is_accountant():
+        return error_response('غير مصرّح', 403)
+    try:
+        db.table('expenses').delete().eq('id', eid).execute()
+        return success_response({}, 'تم الحذف')
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/accounting/summary', methods=['GET'])
+@require_auth
+def accounting_summary():
+    if not _is_accountant():
+        return error_response('غير مصرّح', 403)
+    try:
+        from collections import defaultdict
+        _tx = db.table('transactions').select('commission_amount, status, created_at').execute()
+        rev_m = defaultdict(float); revenue = 0.0
+        for t in (_tx.data or []):
+            if t.get('status') in ('approved', 'completed'):
+                c = float(t.get('commission_amount') or 0); revenue += c
+                if t.get('created_at'):
+                    rev_m[t['created_at'][:7]] += c
+        _ex = db.table('expenses').select('amount, expense_date').execute()
+        exp_m = defaultdict(float); expenses_total = 0.0
+        for e in (_ex.data or []):
+            a = float(e.get('amount') or 0); expenses_total += a
+            if e.get('expense_date'):
+                exp_m[str(e['expense_date'])[:7]] += a
+        months = sorted(set(list(rev_m.keys()) + list(exp_m.keys())))[-6:]
+        monthly = [{'month': mm, 'revenue': rev_m.get(mm, 0), 'expenses': exp_m.get(mm, 0)} for mm in months]
+        return success_response({'revenue': revenue, 'expenses': expenses_total, 'net': revenue - expenses_total, 'monthly': monthly})
+    except Exception:
+        return success_response({'revenue': 0, 'expenses': 0, 'net': 0, 'monthly': []})
+
+
 @app.route('/api/external-sales', methods=['GET'])
 @require_auth
 def get_external_sales():
