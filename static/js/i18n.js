@@ -1,0 +1,52 @@
+/* AlSaeb CRM — runtime AR<->EN i18n engine */
+(function () {
+  var DICT = window.I18N_AR_EN || {};
+  var lang = localStorage.getItem('alsaeb_lang') || 'ar';
+  var SKIP = { SCRIPT:1, STYLE:1, NOSCRIPT:1, TEXTAREA:1, CODE:1, PRE:1 };
+  function norm(s){ return s.replace(/\s+/g,' ').trim(); }
+  function tnode(node){
+    if (node.nodeType === 3){
+      var p = node.parentNode;
+      if (!p || SKIP[p.nodeName]) return;
+      if (lang === 'en'){
+        if (node.__ar != null) return;
+        var raw = node.nodeValue;
+        var m = raw.match(/^(\s*)([\s\S]*?)(\s*)$/);
+        var key = norm(m[2]);
+        if (key && DICT[key]){ node.__ar = raw; node.nodeValue = m[1] + DICT[key] + m[3]; }
+      } else {
+        if (node.__ar != null){ node.nodeValue = node.__ar; node.__ar = null; }
+      }
+      return;
+    }
+    if (node.nodeType !== 1 || SKIP[node.nodeName]) return;
+    ['placeholder','title','aria-label'].forEach(function(a){
+      if (!node.hasAttribute || !node.hasAttribute(a)) return;
+      var ak = '__ar_'+a;
+      if (lang === 'en'){
+        if (node.getAttribute(ak) != null) return;
+        var key = norm(node.getAttribute(a));
+        if (key && DICT[key]){ node.setAttribute(ak, node.getAttribute(a)); node.setAttribute(a, DICT[key]); }
+      } else {
+        if (node.getAttribute(ak) != null){ node.setAttribute(a, node.getAttribute(ak)); node.removeAttribute(ak); }
+      }
+    });
+    var ch = node.childNodes;
+    for (var i=0;i<ch.length;i++) tnode(ch[i]);
+  }
+  function apply(){
+    document.documentElement.setAttribute('dir', lang==='en'?'ltr':'rtl');
+    document.documentElement.setAttribute('lang', lang);
+    if (document.body) tnode(document.body);
+    var b = document.getElementById('lang-toggle-btn');
+    if (b) b.textContent = lang==='en'?'AR':'EN';
+  }
+  window.toggleLang = function(){ lang = lang==='en'?'ar':'en'; localStorage.setItem('alsaeb_lang', lang); apply(); };
+  window.__applyLang = apply;
+  var mo = new MutationObserver(function(muts){
+    if (lang !== 'en') return;
+    for (var i=0;i<muts.length;i++){ var a=muts[i].addedNodes; for (var j=0;j<a.length;j++) tnode(a[j]); }
+  });
+  function boot(){ apply(); if (document.body) mo.observe(document.body,{childList:true,subtree:true}); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
