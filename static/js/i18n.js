@@ -1,6 +1,17 @@
 /* AlSaeb CRM — runtime AR<->EN i18n engine */
 (function () {
+  window.getLang = function(){ return localStorage.getItem('alsaeb_lang')==='en' ? 'en' : 'ar'; };
   var DICT = window.I18N_AR_EN || {};
+  var RULES = [
+    [/^\s*أهلاً\s*[،,]?\s*/, 'Welcome, '],
+    [/تقدّم المستوى/g, 'Level progress'],
+    [/المستوى\s*·?\s*([0-9\u0660-\u0669][0-9\u0660-\u0669,]*)/g, 'Level $1'],
+    [/([0-9\u0660-\u0669][0-9\u0660-\u0669,]*)\s*صفقات?/g, '$1 deals'],
+    [/([0-9\u0660-\u0669][0-9\u0660-\u0669,]*)\s*ليدز?/g, '$1 leads'],
+    [/·\s*الآن/g, '\u00b7 now'],
+    [/^\s*الآن\s*$/, 'now']
+  ];
+
   var lang = localStorage.getItem('alsaeb_lang') || 'ar';
   var SKIP = { SCRIPT:1, STYLE:1, NOSCRIPT:1, TEXTAREA:1, CODE:1, PRE:1 };
   function norm(s){ return s.replace(/\s+/g,' ').trim(); }
@@ -13,7 +24,7 @@
         var raw = node.nodeValue;
         var m = raw.match(/^(\s*)([\s\S]*?)(\s*)$/);
         var key = norm(m[2]);
-        if (key && DICT[key]){ node.__ar = raw; node.nodeValue = m[1] + DICT[key] + m[3]; }
+        if (key){ if(DICT[key]){ node.__ar=raw; node.nodeValue=m[1]+DICT[key]+m[3]; } else { var _rep=m[2],_ch=false; for(var _r=0;_r<RULES.length;_r++){ if(RULES[_r][0].test(_rep)){ _rep=_rep.replace(RULES[_r][0],RULES[_r][1]); _ch=true; } } if(_ch){ node.__ar=raw; node.nodeValue=m[1]+_rep+m[3]; } } }
       } else {
         if (node.__ar != null){ node.nodeValue = node.__ar; node.__ar = null; }
       }
@@ -41,7 +52,7 @@
     var b = document.getElementById('lang-toggle-btn');
     if (b) b.textContent = lang==='en'?'AR':'EN';
   }
-  window.toggleLang = function(){ lang = lang==='en'?'ar':'en'; localStorage.setItem('alsaeb_lang', lang); apply(); };
+  window.toggleLang = function(){ lang = lang==='en'?'ar':'en'; localStorage.setItem('alsaeb_lang', lang); try{location.reload();}catch(_){apply();} };
   window.__applyLang = apply;
   var mo = new MutationObserver(function(muts){
     if (lang !== 'en') return;
