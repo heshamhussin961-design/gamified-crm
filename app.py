@@ -4192,9 +4192,17 @@ def trigger_error():
     except Exception as e:
         return error_response(str(e), 500)
 
-    # Trigger zero division error to verify Sentry receives it
-    division_by_zero = 1 / 0
-    return jsonify({"result": division_by_zero})
+    # Trigger an error and capture it in Sentry — يرجّع 200 عشان ما يبقاش false 500
+    try:
+        _ = 1 / 0
+    except ZeroDivisionError as _e:
+        if _sentry_enabled:
+            import sentry_sdk
+            sentry_sdk.capture_exception(_e)
+    return success_response(
+        {'sentry_enabled': _sentry_enabled, 'triggered': 'ZeroDivisionError'},
+        'تم إرسال خطأ تجريبي إلى Sentry ✅' if _sentry_enabled else 'Sentry غير مفعّل — مفيش حاجة اتبعتت'
+    )
 
 
 # ==================== TEMPLATES ====================
@@ -7097,7 +7105,7 @@ def get_owner(owner_id):
 def update_owner(owner_id):
     try:
         body = request.get_json()
-        allowed = ['name', 'phone', 'email', 'type', 'company_name', 'nationality', 'notes']
+        allowed = ['name', 'phone', 'email', 'type', 'company_name', 'nationality', 'notes', 'agent_id']
         updates = {k: v for k, v in body.items() if k in allowed}
         data = db.table('owners').update(updates).eq('id', owner_id).execute()
         return success_response({'owner': data.data[0] if data.data else {}})
@@ -10752,16 +10760,6 @@ td,th{{border:1px solid #ddd;padding:8px;text-align:right}}th{{background:#faf6e
 
 # ==================== HEALTH CHECK ====================
 
-@app.route('/api/health', methods=['GET'])
-def health_check():
-    return jsonify({
-        'status': 'ok',
-        'service': 'AlSaeb CRM',
-        'version': '2.0.0',
-        'timestamp': datetime.utcnow().isoformat()
-    })
-
-
 # ==================== KEEP-ALIVE & DATA RETENTION (stay on free tier) ====================
 
 @app.route('/api/keepalive', methods=['GET'])
@@ -10855,3 +10853,150 @@ def _client_error_log():
     except Exception:
         pass
     return ('', 204)
+
+# ==================== [إضافة] تحويل الليدز + إشعارات نشاط الموظفين للأدمن ====================
+# (اتضافت في آخر الملف — بتتسجّل تحت gunicorn زي _client_error_log)
+
+@app.route('/api/leads/<lead_id>/transfer', methods=['POST'])
+@require_auth
+def transfer_lead_secure(lead_id):
+    """تحويل ليد لموظف آخر. الموظف يحوّل ليدزه فقط؛ الأدمن/المانيجر أي ليد."""
+    try:
+        body = request.get_json() or {}
+        to_agent = str(body.get('employee_id') or body.get('to_agent_id') or body.get('assigned_to') or '').strip()
+        if not to_agent:
+            return error_response('اختر الموظف المستلم', 400)
+        cur = db.table('leads').select('assigned_to, name, phone').eq('id', lead_id).single().execute()
+        if not cur.data:
+            return error_response('الليد غير موجود', 404)
+        role = (db.table('employees').select('role').eq('id', request.user_id).single().execute().data or {}).get('role')
+        if role not in ('admin', 'manager') and cur.data.get('assigned_to') != request.user_id:
+            return error_response('مش مسموح — الليد ده مش مسند ليك', 403)
+        tgt = db.table('employees').select('id, full_name').eq('id', to_agent).single().execute()
+        if not tgt.data:
+            return error_response('الموظف المستلم غير موجود', 404)
+        db.table('leads').update({'assigned_to': to_agent}).eq('id', lead_id).execute()
+        with contextlib.suppress(Exception):
+            _me = db.table('employees').select('full_name').eq('id', request.user_id).single().execute()
+            _frm = (_me.data or {}).get('full_name') or 'موظف'
+            db.table('actions_log').insert({
+                'employee_id': request.user_id, 'lead_id': lead_id, 'action': 'lead_transferred',
+                'xp_earned': 0, 'coins_earned': 0,
+                'details': {'to': tgt.data.get('full_name'), 'to_id': to_agent,
+                            'summary': '↪️ {} حوّل الليد لـ {}'.format(_frm, tgt.data.get('full_name'))},
+                'ref_type': 'lead_transfer',
+            }).execute()
+        with contextlib.suppress(Exception):
+            notify_lead_assigned(to_agent, cur.data.get('name'), cur.data.get('phone'), lead_id)
+        return success_response({'lead_id': lead_id, 'assigned_to': to_agent}, 'تم تحويل الليد ✅')
+    except Exception as e:
+        return error_response('خطأ في التحويل: ' + str(e), 500)
+
+
+# ---- إشعارات: أي أكشن يعمله موظف (مش أدمن) يوصل لكل الأدمنز ----
+import threading as _th_notify
+import time as _time_notify
+
+_admin_ids_cache = {'ids': [], 'exp': 0.0}
+_admin_ids_lock = _th_notify.Lock()
+
+def _notify_admin_ids():
+    now = _time_notify.time()
+    with _admin_ids_lock:
+        if _admin_ids_cache['exp'] > now:
+            return _admin_ids_cache['ids']
+    try:
+        r = db.table('employees').select('id').eq('role', 'admin').eq('is_active', True).execute()
+        ids = [x['id'] for x in (r.data or [])]
+    except Exception:
+        ids = []
+    with _admin_ids_lock:
+        _admin_ids_cache['ids'] = ids
+        _admin_ids_cache['exp'] = now + 300
+    return ids
+
+_act_role_cache = {}
+
+def _notify_actor(uid):
+    now = _time_notify.time()
+    e = _act_role_cache.get(uid)
+    if e and e[1] > now:
+        return e[0]
+    try:
+        r = db.table('employees').select('role, full_name').eq('id', uid).single().execute()
+        role = (r.data or {}).get('role')
+        nm = (r.data or {}).get('full_name') or 'موظف'
+    except Exception:
+        role, nm = None, 'موظف'
+    _act_role_cache[uid] = ((role, nm), now + 120)
+    return (role, nm)
+
+_ACT_LABELS = [
+    (re.compile(r'/api/leads/[^/]+/transfer'), 'حوّل ليد لموظف'),
+    (re.compile(r'/api/leads/[^/]+/status'), 'غيّر حالة ليد'),
+    (re.compile(r'/api/leads/[^/]+/note'), 'أضاف ملاحظة على ليد'),
+    (re.compile(r'/api/leads/[^/]+/assign'), 'أعاد تعيين ليد'),
+    (re.compile(r'/api/leads/[^/]+/call'), 'سجّل مكالمة'),
+    (re.compile(r'/api/leads/[^/]+/whatsapp'), 'بعت واتساب'),
+    (re.compile(r'/api/leads/[^/]+/message'), 'بعت رسالة'),
+    (re.compile(r'/api/leads/[^/]+/followup'), 'حدّد متابعة لليد'),
+    (re.compile(r'/api/leads/[^/]+$'), 'عدّل بيانات ليد'),
+    (re.compile(r'/api/leads$'), 'أضاف ليد جديد'),
+    (re.compile(r'/api/deals'), 'سجّل صفقة'),
+    (re.compile(r'/api/owners'), 'عدّل بيانات مالك'),
+    (re.compile(r'/api/listings'), 'عدّل عقار'),
+    (re.compile(r'/api/transactions'), 'عدّل معاملة'),
+    (re.compile(r'/api/tasks'), 'حدّث مهمة'),
+    (re.compile(r'/api/documents'), 'رفع مستند'),
+]
+
+def _notify_label(path, method):
+    for rx, lbl in _ACT_LABELS:
+        if rx.search(path):
+            return lbl
+    verb = {'POST': 'أضاف', 'PATCH': 'عدّل', 'PUT': 'عدّل', 'DELETE': 'حذف'}.get(method, 'نفّذ إجراء')
+    return verb + ' (' + path.replace('/api/', '') + ')'
+
+_ACT_DENY = re.compile(r'/(lock|unlock|position|presence|heartbeat|keepalive|notifications|high[-_]?five|stamina|typing|ping|seen|read|_clientlog)\b')
+_admin_push_throttle = {}
+_ADMIN_PUSH_MIN_GAP = 10
+
+def _notify_admins_action(uid, actor, method, path):
+    try:
+        admins = [a for a in _notify_admin_ids() if a != uid]
+        if not admins:
+            return
+        msg = actor + ': ' + _notify_label(path, method)
+        rows = [{'employee_id': a, 'event_type': 'employee_action', 'title': 'نشاط موظف',
+                 'message': msg, 'icon': '🔔', 'is_public': False,
+                 'metadata': {'path': path, 'method': method, 'actor_id': uid}} for a in admins]
+        with contextlib.suppress(Exception):
+            db.table('activity_feed').insert(rows).execute()
+        now = _time_notify.time()
+        for a in admins:
+            if now - _admin_push_throttle.get(a, 0) >= _ADMIN_PUSH_MIN_GAP:
+                _admin_push_throttle[a] = now
+                with contextlib.suppress(Exception):
+                    send_push_to_employee(a, '🔔 نشاط موظف', msg, '/admin')
+    except Exception:
+        pass
+
+@app.after_request
+def _admin_action_notify(response):
+    try:
+        if request.method in ('GET', 'HEAD', 'OPTIONS'):
+            return response
+        uid = getattr(request, 'user_id', None)
+        if not uid or response.status_code >= 400:
+            return response
+        path = request.path
+        if not path.startswith('/api/') or _ACT_DENY.search(path):
+            return response
+        role, actor = _notify_actor(uid)
+        if role == 'admin':
+            return response
+        _th_notify.Thread(target=_notify_admins_action, args=(uid, actor, request.method, path), daemon=True).start()
+    except Exception:
+        pass
+    return response
+

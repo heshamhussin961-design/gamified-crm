@@ -48,3 +48,5 @@ firebase-key.json
 backups/
 *.sql
 behomes_data.json
+
+*.bak.*

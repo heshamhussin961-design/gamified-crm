@@ -61,6 +61,7 @@
   }
   function load() {
     if (document.getElementById('my-perf')) return;
+    if (!window.accessToken) return;
     callApi('/api/me').then(function (res) {
       var emp = (res && res.employee) || (res && res.data && res.data.employee) || res || {};
       if (emp.employee) emp = emp.employee;

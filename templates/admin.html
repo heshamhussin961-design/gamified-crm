@@ -72,6 +72,7 @@ tbody tr:nth-child(n+13){animation-delay:178ms}
 }
 
 </style>
+<script>(function(){var w=console.warn;console.warn=function(){var a=arguments[0];if(typeof a==='string'&&a.indexOf('cdn.tailwindcss.com')>-1)return;return w.apply(console,arguments);};})();</script>
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="/static/i18n_extra.js"></script>
 <script src="/static/i18n.js?v=10"></script>
@@ -584,8 +585,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
 <script src="/static/js/transactions-pro.js?v=2" defer></script>
 <link rel="stylesheet" href="/static/css/attendance.css?v=2" />
 <script src="/static/js/attendance-boost.js?v=3" defer></script>
-  <script src="/static/js/my-performance.js"></script>
-  <script src="/static/js/notify-poll.js"></script>
+  <script src="/static/js/my-performance.js?v=hc1"></script>
+  <script src="/static/js/notify-poll.js?v=hc1"></script>
   <script src="/static/js/personal-dashboard.js"></script>
   <script src="/static/js/account-settings.js"></script>
   <script src="/static/js/leads-actions.js"></script>
@@ -1209,7 +1210,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
             <div style="flex: 1; min-width: 200px; padding: var(--space-5);">
               <div style="font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--color-text); margin-bottom: var(--space-2);">⚡ أكشن سريع</div>
               <div class="space-y-2">
-                <button onclick="openReassign(ldCurrentId)" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>🔄</span><span>إعادة تعيين</span></button>
+                <button onclick="openReassign(ldCurrentId)" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>↪️</span><span>تحويل لموظف</span></button>
                 <button onclick="archiveLeadDetail()" class="btn btn-danger-ghost w-full" style="justify-content: flex-start;"><span>📦</span><span>أرشفة الليد</span></button>
               </div>
             </div>
@@ -2219,53 +2220,99 @@ p,span,div,a,li,td,th{line-height:1.55;}
 
     <!-- ═══════ OWNERS ═══════ -->
     <section data-view="owners" class="view hidden">
-      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
-        <div><h2 class="text-2xl font-bold text-crm-primary font-heading">الملاك</h2>
-        <p class="text-xs text-slate-500/60">الإجمالي: <span id="own-total" class="text-crm-primary font-bold">0</span></p></div>
-        <div class="flex flex-wrap gap-2">
-          <button onclick="exportOwnersPDF()" class="bg-slate-500/10 border border-slate-500/30 text-slate-300 hover:bg-slate-500/20 px-3 py-2 rounded-lg text-sm font-semibold transition-all">PDF 📄</button>
-          <button onclick="exportOwnersCSV()" class="bg-slate-500/10 border border-slate-500/30 text-slate-300 hover:bg-slate-500/20 px-3 py-2 rounded-lg text-sm font-semibold transition-all">CSV 📥</button>
-          <button onclick="showOwnerImportModal()" class="bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20 px-4 py-2 rounded-lg text-sm font-semibold transition-all font-heading">📥 استيراد Excel</button>
-          <button onclick="showOwnerModal()" class="bg-crm-primary/10 border border-crm-primary/30 text-crm-primary hover:bg-crm-primary/20 hover:shadow-glow px-4 py-2 rounded-lg text-sm font-semibold transition-all font-heading">+ مالك جديد</button>
+
+      <!-- Page header -->
+      <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom: var(--space-5);">
+        <div>
+          <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">الملاك</h1>
+          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">إدارة ملاك العقارات وربطهم بالوحدات</p>
+          <div id="owners-total-badge" style="display:inline-block;margin-top:var(--space-2);background:rgba(37,99,235,.12);color:var(--color-primary);font-weight:var(--fw-bold);font-size:var(--fs-lg);padding:6px 16px;border-radius:999px;">👤 إجمالي الملاك: <span id="own-total">0</span></div>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button onclick="showOwnerModal()" class="btn btn-primary btn-sm"><span>➕</span><span>إضافة مالك</span></button>
+          <button onclick="showOwnerImportModal()" class="btn btn-secondary btn-sm"><span>📤</span><span>استيراد Excel</span></button>
+          <button onclick="exportOwnersCSV()" class="btn btn-ghost btn-sm"><span>📥</span><span>CSV</span></button>
+          <button onclick="exportOwnersPDF()" class="btn btn-ghost btn-sm"><span>📄</span><span>PDF</span></button>
         </div>
       </div>
-      <div class="flex flex-wrap items-center gap-2 mb-4">
-        <input id="own-q" oninput="ownersOnSearch(this.value)" placeholder="بحث بالاسم أو الموبايل أو الإيميل" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm flex-1 min-w-[200px]" />
-        <div class="flex gap-1 bg-crm-surface/60 rounded-lg p-1">
-          <button class="own-tab bg-crm-primary text-white px-3 py-1.5 rounded-md text-xs font-semibold" data-t="" onclick="ownersSetType('')">الكل</button>
-          <button class="own-tab text-slate-400 px-3 py-1.5 rounded-md text-xs font-semibold" data-t="individual" onclick="ownersSetType('individual')">أفراد</button>
-          <button class="own-tab text-slate-400 px-3 py-1.5 rounded-md text-xs font-semibold" data-t="company" onclick="ownersSetType('company')">شركات</button>
+
+      <!-- Toolbar -->
+      <div class="card-v2" style="padding: var(--space-3); margin-bottom: var(--space-4);">
+        <div class="flex items-center gap-2 flex-wrap" style="margin-bottom: var(--space-3);">
+          <button class="chip own-tab active" data-t="" onclick="ownersSetType('')">الكل</button>
+          <button class="chip own-tab" data-t="individual" onclick="ownersSetType('individual')">👤 أفراد</button>
+          <button class="chip own-tab" data-t="company" onclick="ownersSetType('company')">🏢 شركات</button>
         </div>
-        <select id="own-agent-filter" onchange="ownersSetAgent(this.value)" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
-          <option value="">كل الموظفين</option>
-        </select>
+        <div class="flex items-center gap-3 flex-wrap">
+          <div class="view-toggle-group">
+            <button id="owners-view-table-btn" class="view-toggle active" onclick="setOwnersView('table')"><span>📋</span><span>جدول</span></button>
+            <button id="owners-view-kanban-btn" class="view-toggle" onclick="setOwnersView('kanban')"><span>📊</span><span>كانبان</span></button>
+          </div>
+          <div id="own-sel-bar" class="hidden flex items-center gap-2 flex-wrap">
+            <span style="font-size:var(--fs-sm);color:var(--color-text-muted);">محدّد: <span id="own-sel-count" class="font-bold" style="color:var(--color-primary)">0</span></span>
+            <select id="owners-bulk-emp" class="select" style="max-width:150px" onfocus="if(this.options.length<=1){const src=document.getElementById('own-agent-filter'); if(src){this.innerHTML=src.innerHTML; if(this.options[0])this.options[0].text='— اختر موظف —';}}"><option value="">— اختر موظف —</option></select>
+            <button onclick="ownersBulkAssign()" class="btn btn-secondary btn-sm"><span>👤</span><span>إسناد المحدد</span></button>
+            <select id="owners-bulk-type" class="select" style="max-width:140px"><option value="">— تغيير النوع —</option><option value="individual">فرد</option><option value="company">شركة</option></select>
+            <button onclick="ownersBulkType()" class="btn btn-secondary btn-sm"><span>🏷️</span><span>تطبيق</span></button>
+            <button onclick="exportOwnersCSV()" class="btn btn-ghost btn-sm"><span>📥</span><span>تصدير المحدد</span></button>
+            <button onclick="bulkDeleteOwners()" class="btn btn-danger-ghost btn-sm" style="padding:6px 12px;border-color:rgba(239,68,68,0.3);"><span>🗑️</span><span>مسح المحدد</span></button>
+          </div>
+          <input id="own-q" oninput="ownersOnSearch(this.value)" class="input" style="flex:1;min-width:200px;" placeholder="🔍 بحث بالاسم، الموبايل، الإيميل..." />
+          <button id="owners-adv-toggle" onclick="toggleOwnersAdvanced()" class="btn btn-ghost btn-sm" title="بحث متقدم"><span>🔻</span><span>بحث متقدم</span></button>
+        </div>
+        <div id="owners-advanced-filters" class="hidden" style="margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--color-border);">
+          <div class="flex items-center gap-3 flex-wrap">
+            <select id="own-agent-filter" onchange="ownersSetAgent(this.value)" class="select" style="max-width:180px;"><option value="">كل الموظفين</option></select>
+            <select id="own-filter-type" onchange="ownersSetType(this.value)" class="select" style="max-width:160px;"><option value="">كل الأنواع</option><option value="individual">أفراد</option><option value="company">شركات</option></select>
+            <select id="own-filter-listings" onchange="ownersApplyClient()" class="select" style="max-width:180px;"><option value="">كل الملاك (عقارات)</option><option value="has">عنده عقارات</option><option value="none">بدون عقارات</option></select>
+          </div>
+          <div class="flex items-center gap-3 flex-wrap" style="margin-top: var(--space-2);">
+            <label style="font-size:var(--fs-sm);color:var(--color-text-muted);">من:</label>
+            <input id="own-filter-date-from" type="date" class="input" style="max-width:160px;" onchange="ownersApplyClient()" />
+            <label style="font-size:var(--fs-sm);color:var(--color-text-muted);">إلى:</label>
+            <input id="own-filter-date-to" type="date" class="input" style="max-width:160px;" onchange="ownersApplyClient()" />
+            <button onclick="clearOwnersAdvanced()" class="btn btn-ghost btn-sm" style="margin-inline-start:auto;"><span>✖</span><span>مسح الفلاتر</span></button>
+          </div>
+        </div>
       </div>
-      <div id="own-sel-bar" class="hidden flex items-center gap-3 mb-3 bg-crm-primary/10 border border-crm-primary/30 rounded-lg px-4 py-2 text-sm">
-        <span>محدّد: <span id="own-sel-count" class="font-bold text-crm-primary">0</span></span>
-        <button onclick="exportOwnersCSV()" class="text-crm-primary hover:underline">تصدير المحدّد</button>
-        <button onclick="bulkDeleteOwners()" class="text-red-400 hover:underline">حذف المحدّد</button>
-        <button onclick="selectedOwnerIds.clear(); renderOwnersTable();" class="text-slate-400 hover:underline mr-auto">إلغاء التحديد</button>
-      </div>
-      <div class="card rounded-xl overflow-x-auto">
-        <table class="w-full text-sm min-w-[720px]">
-          <thead class="bg-crm-surface/80 text-slate-500">
+
+      <!-- TABLE VIEW -->
+      <style id="owners-ux">
+#owners-table-wrap{max-height:calc(100vh - 290px);overflow:auto;scroll-behavior:smooth;border-radius:14px}
+#owners-table-wrap thead th{position:sticky;top:0;z-index:3;background:var(--color-card);box-shadow:0 1px 0 var(--color-border)}
+#owners-body tr{transition:background-color .14s ease}
+#owners-body tr:nth-child(even){background:rgba(148,163,184,.035)}
+#owners-body tr:hover{background:var(--color-card-hover)!important}
+#owners-table-wrap::-webkit-scrollbar{height:9px;width:9px}
+#owners-table-wrap::-webkit-scrollbar-thumb{background:var(--color-border-strong);border-radius:8px}
+      </style>
+      <div id="owners-table-wrap" class="card-v2" style="overflow-x:auto;scroll-behavior:smooth;">
+        <table class="table-v2" style="min-width:720px;">
+          <thead>
             <tr>
-              <th class="p-3 w-10"><input type="checkbox" id="own-select-all" class="accent-amber-500 cursor-pointer" onclick="toggleAllOwners(this)" /></th>
-              <th class="p-3 text-right w-12">#</th>
-              <th class="p-3 text-right">الاسم</th>
-              <th class="p-3 text-right">الموبايل</th>
-              <th class="p-3 text-right">الإيميل</th>
-              <th class="p-3 text-right">النوع</th>
-              <th class="p-3 text-right">الموظف</th>
-              <th class="p-3 text-center">العقارات</th>
-              <th class="p-3"></th>
+              <th style="width:40px;"><input type="checkbox" id="own-select-all" class="accent-amber-500 cursor-pointer" onclick="toggleAllOwners(this)" /></th>
+              <th style="width:48px;">#</th>
+              <th>الاسم</th>
+              <th>الموبايل</th>
+              <th>الإيميل</th>
+              <th>النوع</th>
+              <th>الموظف</th>
+              <th>العقارات</th>
+              <th></th>
             </tr>
           </thead>
           <tbody id="owners-body">
-            <tr><td colspan="9" class="p-6 text-center text-slate-500/40">جاري التحميل…</td></tr>
+            <tr><td colspan="9" style="padding:var(--space-6);text-align:center;color:var(--color-text-dim);">جاري التحميل…</td></tr>
           </tbody>
         </table>
       </div>
+
+      <!-- KANBAN VIEW -->
+      <div id="owners-kanban-wrap" class="hidden">
+        <div id="owners-kanban" class="kanban-board scrollbar-thin"></div>
+      </div>
+
+      <!-- Pagination -->
       <div id="own-pager" class="flex items-center justify-center gap-2 mt-4"></div>
     </section>
 
@@ -3701,6 +3748,9 @@ async function loadMe() {
 // API HELPER
 // ============================================================
 async function api(path, opts = {}) {
+  if (!accessToken && window.supabase && supabase.auth) {
+    try { const { data: { session } } = await supabase.auth.getSession(); if (session) accessToken = session.access_token; } catch (e) {}
+  }
   const res = await fetch(path, {
     ...opts,
     headers: {
@@ -4657,7 +4707,7 @@ function renderLeadsTable(leads) {
       <td style="color: ${l.assigned_at ? 'var(--color-primary, #2563EB)' : 'var(--color-text-dim)'}; font-size: var(--fs-xs); white-space: nowrap;">${assignedAtCell}</td>
       <td onclick="event.stopPropagation()" style="white-space: nowrap;">
         <button onclick="openEditLead('${l.id}')" class="btn btn-ghost btn-sm" title="تعديل">✏️</button>
-        <button onclick="openReassign('${l.id}')" class="btn btn-ghost btn-sm" title="إعادة تعيين">🔄</button>
+        <button onclick="openReassign('${l.id}')" class="btn btn-ghost btn-sm" title="تحويل لموظف">↪️</button>
         <button onclick="deleteLead('${l.id}')" class="btn btn-danger-ghost btn-sm" style="padding: var(--space-1) var(--space-2);" title="حذف">🗑️</button>
       </td>
     </tr>`;
@@ -5136,8 +5186,8 @@ async function openReassign(leadId) {
   reassignLeadId = leadId;
   $('#ra-lead-id').textContent = leadId.slice(0, 8) + '…';
   try {
-    const data = await api('/api/manager/dashboard');
-    const members = data.members || [];
+    const data = await api('/api/employees/names');
+    const members = data.employees || [];
     $('#ra-employee').innerHTML = '<option value="">— اختر موظف —</option>' +
       members.map(m => `<option value="${m.id}">${m.full_name}</option>`).join('');
   } catch {}
@@ -5148,7 +5198,7 @@ async function confirmReassign() {
   const employee_id = $('#ra-employee').value;
   if (!employee_id || !reassignLeadId) return toast('اختر موظف', 'error');
   try {
-    await api(`/api/leads/${reassignLeadId}/assign`, { method: 'POST', body: { employee_id } });
+    await api(`/api/leads/${reassignLeadId}/transfer`, { method: 'POST', body: { employee_id } });
     toast('✅ تم التعيين');
     hideReassign();
     loadLeads();
@@ -7262,8 +7312,9 @@ let ownersData = [];
 let selectedOwnerIds = new Set();
 let ownersDebounce2 = null;
 function ownersOnSearch(v){ ownersState.search=v; ownersState.page=1; clearTimeout(ownersDebounce2); ownersDebounce2=setTimeout(loadOwners,300); }
-function ownersSetType(t){ ownersState.type=t; ownersState.page=1;
-  document.querySelectorAll('.own-tab').forEach(function(el){ var on=el.dataset.t===t; el.classList.toggle('bg-crm-primary',on); el.classList.toggle('text-white',on); el.classList.toggle('text-slate-400',!on); });
+function ownersSetType(t){ ownersState.type=t||''; ownersState.page=1;
+  document.querySelectorAll('.own-tab').forEach(function(el){ el.classList.toggle('active',(el.dataset.t||'')===(t||'')); });
+  var ft=document.getElementById('own-filter-type'); if(ft) ft.value=t||'';
   loadOwners();
 }
 function ownersSetAgent(v){ ownersState.agent=v; ownersState.page=1; loadOwners(); }
@@ -7283,14 +7334,14 @@ async function loadOwners(){
     ownersData=data.owners||[]; ownersState.total=(data.total!=null?data.total:ownersData.length);
     window._ownersCache=ownersData;
     var tc=$('#own-total'); if(tc) tc.textContent=ownersState.total;
-    renderOwnersTable();
+    renderOwnersCurrent();
   }catch(err){ body.innerHTML='<tr><td colspan="9" class="p-6 text-center text-crm-danger">'+err.message+'</td></tr>'; }
 }
 function renderOwnersTable(){
   var body=$('#owners-body'); if(!body) return;
-  if(!ownersData.length){ body.innerHTML='<tr><td colspan="9" class="p-6 text-center text-slate-500/40">لا يوجد ملاك</td></tr>'; updateOwnerSelBar(); return; }
+  if(!_ownersVisible().length){ body.innerHTML='<tr><td colspan="9" class="p-6 text-center text-slate-500/40">لا يوجد ملاك</td></tr>'; updateOwnerSelBar(); return; }
   var start=(ownersState.page-1)*ownersState.per_page;
-  body.innerHTML=ownersData.map(function(o,i){
+  body.innerHTML=_ownersVisible().map(function(o,i){
     var checked=selectedOwnerIds.has(o.id)?'checked':'';
     var wa=(o.phone||'').replace(/[^0-9]/g,'');
     return '<tr class="border-t border-slate-700/30 hover:bg-crm-surface/40 cursor-pointer" onclick="openOwnerDetail(\''+o.id+'\')">'
@@ -7355,6 +7406,76 @@ async function saveOwnerNotes(id){ try{ var el=$('#od-notes'); await api('/api/o
 // ===== end OWNERS PRO =====
 
 let _editOwnerId = null;
+// ===== OWNERS: view toggle + kanban + advanced filters (leads-parity) =====
+window.ownersViewMode = 'table';
+window._ownFilters = { listings:'', dateFrom:'', dateTo:'' };
+function setOwnersView(mode){
+  window.ownersViewMode = mode;
+  var t=document.getElementById('owners-view-table-btn'), k=document.getElementById('owners-view-kanban-btn');
+  if(t) t.classList.toggle('active', mode==='table');
+  if(k) k.classList.toggle('active', mode==='kanban');
+  var tw=document.getElementById('owners-table-wrap'), kw=document.getElementById('owners-kanban-wrap'), pg=document.getElementById('own-pager');
+  if(tw) tw.classList.toggle('hidden', mode!=='table');
+  if(kw) kw.classList.toggle('hidden', mode!=='kanban');
+  if(pg) pg.style.display = mode==='table' ? '' : 'none';
+  renderOwnersCurrent();
+}
+function renderOwnersCurrent(){ if(window.ownersViewMode==='kanban') renderOwnersKanban(); else renderOwnersTable(); }
+function _ownersVisible(){
+  var arr=(ownersData||[]).slice(); var f=window._ownFilters||{};
+  if(f.listings==='has') arr=arr.filter(function(o){return (o.listings_count||0)>0;});
+  else if(f.listings==='none') arr=arr.filter(function(o){return !(o.listings_count||0);});
+  if(f.dateFrom){ var df=new Date(f.dateFrom); arr=arr.filter(function(o){return o.created_at && new Date(o.created_at)>=df;}); }
+  if(f.dateTo){ var dt=new Date(f.dateTo); dt.setHours(23,59,59,999); arr=arr.filter(function(o){return o.created_at && new Date(o.created_at)<=dt;}); }
+  return arr;
+}
+function ownersApplyClient(){
+  window._ownFilters={ listings:(document.getElementById('own-filter-listings')||{}).value||'', dateFrom:(document.getElementById('own-filter-date-from')||{}).value||'', dateTo:(document.getElementById('own-filter-date-to')||{}).value||'' };
+  renderOwnersCurrent();
+}
+function toggleOwnersAdvanced(){ var p=document.getElementById('owners-advanced-filters'); if(p) p.classList.toggle('hidden'); }
+function clearOwnersAdvanced(){
+  ['own-filter-listings','own-filter-date-from','own-filter-date-to','own-filter-type','own-agent-filter'].forEach(function(id){ var el=document.getElementById(id); if(el) el.value=''; });
+  window._ownFilters={ listings:'', dateFrom:'', dateTo:'' };
+  ownersState.type=''; ownersState.agent=''; ownersState.page=1;
+  document.querySelectorAll('.own-tab').forEach(function(el){ el.classList.toggle('active',(el.dataset.t||'')===''); });
+  loadOwners();
+}
+function renderOwnersKanban(){
+  var wrap=document.getElementById('owners-kanban'); if(!wrap) return;
+  var data=_ownersVisible(); var groups={}, order=[];
+  data.forEach(function(o){ var key=o.agent_id||'__none__'; if(!groups[key]){ groups[key]=[]; order.push(key); } groups[key].push(o); });
+  if(!order.length){ wrap.innerHTML='<div class="kanban-empty" style="padding:var(--space-6);">لا يوجد ملاك</div>'; wrap.style.gridTemplateColumns='1fr'; return; }
+  wrap.style.gridTemplateColumns='repeat('+order.length+', minmax(260px, 1fr))';
+  wrap.innerHTML=order.map(function(key){
+    var items=groups[key]; var title=key==='__none__'?'غير مُسند':empName(key);
+    var cards=items.map(function(o){
+      var badge=o.type==='company'?'🏢 شركة':'👤 فرد';
+      return '<div class="kanban-card" onclick="openOwnerDetail(\''+o.id+'\')">'
+        +'<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-2);margin-bottom:var(--space-2);">'
+        +'<div style="flex:1;min-width:0;"><div style="font-weight:var(--fw-semibold);color:var(--color-text);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+esc(o.name||'—')+'</div>'
+        +(o.email?'<div style="font-size:10px;color:var(--color-text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+esc(o.email)+'</div>':'')+'</div>'
+        +'<div style="flex-shrink:0;padding:2px 8px;border-radius:var(--radius-full);background:rgba(37,99,235,.1);color:var(--color-primary);font-size:11px;font-weight:var(--fw-bold);">'+(o.listings_count||0)+'</div></div>'
+        +(o.phone?'<div style="font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--color-text-muted);margin-bottom:var(--space-2);">'+o.phone+'</div>':'')
+        +'<div style="font-size:11px;color:var(--color-text-muted);">'+badge+'</div></div>';
+    }).join('')||'<div class="kanban-empty">لا يوجد ملاك</div>';
+    return '<div class="kanban-column"><div class="kanban-column-header"><div class="kanban-column-title"><span style="width:8px;height:8px;background:var(--color-primary);border-radius:50%;"></span><span>'+esc(title)+'</span></div><span class="kanban-column-count">'+items.length+'</span></div><div class="kanban-column-body scrollbar-thin">'+cards+'</div></div>';
+  }).join('');
+}
+async function ownersBulkType(){
+  var sel=document.getElementById('owners-bulk-type'); if(!sel||!sel.value){ toast('اختر النوع','error'); return; }
+  if(!selectedOwnerIds.size){ toast('لم تحدد أي مالك','error'); return; }
+  var t=sel.value, ok=0;
+  for(const id of Array.from(selectedOwnerIds)){ try{ await api('/api/owners/'+id,{method:'PATCH',body:{type:t}}); ok++; }catch(e){} }
+  toast('تم تحديث '+ok+' مالك'); selectedOwnerIds.clear(); loadOwners();
+}
+async function ownersBulkAssign(){
+  var sel=document.getElementById('owners-bulk-emp'); if(!sel||!sel.value){ toast('اختر موظف','error'); return; }
+  if(!selectedOwnerIds.size){ toast('لم تحدد أي مالك','error'); return; }
+  var aid=sel.value, ok=0;
+  for(const id of Array.from(selectedOwnerIds)){ try{ await api('/api/owners/'+id,{method:'PATCH',body:{agent_id:aid}}); ok++; }catch(e){} }
+  toast('تم إسناد '+ok+' مالك'); selectedOwnerIds.clear(); loadOwners();
+}
 function showOwnerModal() {
   _editOwnerId = null;
   $('#owner-form').reset();

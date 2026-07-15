@@ -45,7 +45,7 @@
     callApi(url).then(function(res){ var d=res||{},events=d.events||[]; if(!primed){ if(firstNoBaseline){ setSeen(d.server_time); } else if(events.length){ unread=events.length; badge(unread); showOne(events[0],true); } primed=true; } else if(events.length){ events.slice().reverse().forEach(function(ev){ showOne(ev,true); }); unread+=events.length; badge(unread); } lastSeen=d.server_time||lastSeen; }).catch(function(){});
   }
   function init(){
-    poll(); setInterval(poll,15000);
+    (function _startPoll(){ if(!window.accessToken){ setTimeout(_startPoll, 800); return; } poll(); setInterval(poll,15000); })();
     var btn=document.getElementById('topbar-notifications');
     if(btn) btn.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); ensureCtx(); togglePanel(); });
     document.addEventListener('click', function(e){ var p=document.getElementById('np-panel'); if(p && p.style.display==='flex' && !p.contains(e.target) && !(btn&&btn.contains(e.target))) closePanel(); });
