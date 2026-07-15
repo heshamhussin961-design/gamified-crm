@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.AlSaeb" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:statusBarColor">#D4A847</item>
+    </style>
+</resources>
