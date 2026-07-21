@@ -6841,7 +6841,7 @@ def app_version():
     """آخر نسخة من تطبيق الأندرويد (OTA)."""
     try:
         import json as _json
-        with open('/root/gamified-crm/app_version.json', encoding='utf-8') as _f:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'app_version.json'), encoding='utf-8') as _f:
             return success_response(_json.load(_f))
     except Exception:
         return success_response({'version_code': 1, 'version_name': '1.0', 'apk_url': None, 'notes': None, 'mandatory': False})
