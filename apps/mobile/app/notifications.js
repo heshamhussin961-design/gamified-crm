@@ -1,9 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
 import { View, Text, FlatList, ActivityIndicator, RefreshControl, StyleSheet } from 'react-native';
-import { Api, COLORS } from '../lib/api';
+import { Api } from '../lib/api';
+import { usePrefs } from '../lib/prefs';
 import { fmtDate } from '../components/LeadsScreen';
 
 export default function Notifications() {
+  const { theme, t } = usePrefs();
+  const s = styles(theme);
   const [items, setItems] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -13,7 +16,7 @@ export default function Notifications() {
   useEffect(() => { load(); }, [load]);
   async function onRefresh() { setRefreshing(true); await load(); setRefreshing(false); }
 
-  if (items === null) return <View style={s.center}><ActivityIndicator size="large" color={COLORS.gold} /></View>;
+  if (items === null) return <View style={s.center}><ActivityIndicator size="large" color={theme.gold} /></View>;
 
   return (
     <FlatList
@@ -36,11 +39,11 @@ export default function Notifications() {
   );
 }
 
-const s = StyleSheet.create({
+const styles = (c) => StyleSheet.create({
   center: { flex: 1, minHeight: 300, justifyContent: 'center', alignItems: 'center' },
-  card: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 10, padding: 14, marginBottom: 8, elevation: 1 },
-  dot: { width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.gold, justifyContent: 'center', alignItems: 'center', marginLeft: 12 },
-  title: { fontWeight: 'bold', color: '#111' },
-  body: { color: '#666', marginTop: 2 },
-  date: { color: '#999', fontSize: 12, marginTop: 4 },
+  card: { flexDirection: 'row', backgroundColor: c.card, borderRadius: 10, padding: 14, marginBottom: 8, elevation: 1 },
+  dot: { width: 40, height: 40, borderRadius: 20, backgroundColor: c.gold, justifyContent: 'center', alignItems: 'center', marginLeft: 12 },
+  title: { fontWeight: 'bold', color: c.text },
+  body: { color: c.sub, marginTop: 2 },
+  date: { color: c.muted, fontSize: 12, marginTop: 4 },
 });

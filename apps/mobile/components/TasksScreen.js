@@ -1,8 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import { View, Text, FlatList, TouchableOpacity, ActivityIndicator, RefreshControl, StyleSheet, Alert } from 'react-native';
-import { Api, COLORS } from '../lib/api';
+import { Api } from '../lib/api';
+import { usePrefs } from '../lib/prefs';
 
 export default function TasksScreen() {
+  const { theme, t } = usePrefs();
+  const s = styles(theme);
   const [items, setItems] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -17,7 +20,7 @@ export default function TasksScreen() {
     catch (e) { Alert.alert('خطأ', String(e.message || e)); }
   }
 
-  if (items === null) return <Center><ActivityIndicator size="large" color={COLORS.gold} /></Center>;
+  if (items === null) return <Center><ActivityIndicator size="large" color={theme.gold} /></Center>;
 
   return (
     <FlatList
@@ -36,7 +39,7 @@ export default function TasksScreen() {
               {item.description ? <Text style={s.desc}>{item.description}</Text> : null}
             </View>
             {done ? <Text style={{ color: '#22a745' }}>تمت</Text>
-              : <TouchableOpacity onPress={() => complete(String(item.id))}><Text style={{ color: COLORS.gold, fontWeight: 'bold' }}>إنهاء</Text></TouchableOpacity>}
+              : <TouchableOpacity onPress={() => complete(String(item.id))}><Text style={{ color: theme.gold, fontWeight: 'bold' }}>إنهاء</Text></TouchableOpacity>}
           </View>
         );
       }}
@@ -48,8 +51,8 @@ function Center({ children }) {
   return <View style={{ flex: 1, minHeight: 300, justifyContent: 'center', alignItems: 'center' }}>{children}</View>;
 }
 
-const s = StyleSheet.create({
-  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 8, elevation: 1 },
-  title: { fontWeight: 'bold', color: '#111' },
-  desc: { color: '#777', fontSize: 13 },
+const styles = (c) => StyleSheet.create({
+  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: c.card, borderRadius: 12, padding: 14, marginBottom: 8, elevation: 1 },
+  title: { fontWeight: 'bold', color: c.text },
+  desc: { color: c.sub, fontSize: 13 },
 });

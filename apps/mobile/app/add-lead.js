@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, ScrollView, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Api, COLORS } from '../lib/api';
+import { Api } from '../lib/api';
+import { usePrefs } from '../lib/prefs';
 
 export default function AddLead() {
+  const { theme, t } = usePrefs();
+  const s = styles(theme);
   const router = useRouter();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -31,25 +34,27 @@ export default function AddLead() {
       <Field label="رقم الهاتف *" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
       <Field label="البريد الإلكتروني" value={email} onChangeText={setEmail} keyboardType="email-address" />
       <Field label="ملاحظات" value={notes} onChangeText={setNotes} multiline />
-      {error && <Text style={{ color: 'red', marginBottom: 12 }}>{error}</Text>}
+      {error && <Text style={{ color: '#e5484d', marginBottom: 12 }}>{error}</Text>}
       <TouchableOpacity style={s.btn} onPress={save} disabled={saving}>
-        {saving ? <ActivityIndicator color={COLORS.navy} /> : <Text style={s.btnTxt}>حفظ</Text>}
+        {saving ? <ActivityIndicator color={theme.navy} /> : <Text style={s.btnTxt}>حفظ</Text>}
       </TouchableOpacity>
     </ScrollView>
   );
 }
 
 function Field({ label, ...props }) {
+  const { theme } = usePrefs();
+  const s = styles(theme);
   return (
     <View style={{ marginBottom: 14 }}>
-      <Text style={{ marginBottom: 6, color: '#333' }}>{label}</Text>
-      <TextInput style={s.input} {...props} />
+      <Text style={{ marginBottom: 6, color: theme.chipTxt }}>{label}</Text>
+      <TextInput style={s.input} placeholderTextColor={theme.muted} {...props} />
     </View>
   );
 }
 
-const s = StyleSheet.create({
-  input: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#ddd', borderRadius: 8, padding: 12, fontSize: 15, textAlign: 'right' },
-  btn: { backgroundColor: COLORS.gold, borderRadius: 10, padding: 16, alignItems: 'center', marginTop: 10 },
-  btnTxt: { color: COLORS.navy, fontSize: 17, fontWeight: 'bold' },
+const styles = (c) => StyleSheet.create({
+  input: { backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: 8, padding: 12, fontSize: 15, textAlign: 'right' },
+  btn: { backgroundColor: c.gold, borderRadius: 10, padding: 16, alignItems: 'center', marginTop: 10 },
+  btnTxt: { color: c.navy, fontSize: 17, fontWeight: 'bold' },
 });

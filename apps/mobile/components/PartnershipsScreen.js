@@ -1,8 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator, ScrollView, RefreshControl, StyleSheet, Alert } from 'react-native';
-import { Api, COLORS } from '../lib/api';
+import { Api } from '../lib/api';
+import { usePrefs } from '../lib/prefs';
 
 export default function PartnershipsScreen() {
+  const { theme, t } = usePrefs();
+  const s = styles(theme);
   const [my, setMy] = useState(null);
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -20,7 +23,7 @@ export default function PartnershipsScreen() {
     finally { setBusy(false); }
   }
 
-  if (my === null) return <Center><ActivityIndicator size="large" color={COLORS.gold} /></Center>;
+  if (my === null) return <Center><ActivityIndicator size="large" color={theme.gold} /></Center>;
 
   const invites = my.pending_invites || my.invites || [];
   const active = my.active || my.partnerships || [];
@@ -39,7 +42,7 @@ export default function PartnershipsScreen() {
             <Text style={{ color: '#22a745', fontWeight: 'bold', marginLeft: 14 }}>قبول</Text>
           </TouchableOpacity>
           <TouchableOpacity disabled={busy} onPress={() => act(() => Api.ptReject(String(inv.id)), 'تم الرفض')}>
-            <Text style={{ color: 'red' }}>رفض</Text>
+            <Text style={{ color: '#e5484d' }}>رفض</Text>
           </TouchableOpacity>
         </View>
       ))}
@@ -52,7 +55,7 @@ export default function PartnershipsScreen() {
             <Text style={s.muted}>حصتك: {p.my_share ?? p.requester_share ?? '-'}%</Text>
           </View>
           <TouchableOpacity disabled={busy} onPress={() => act(() => Api.ptEnd(String(p.id)), 'تم فسخ الشراكة')}>
-            <Text style={{ color: 'red' }}>فسخ</Text>
+            <Text style={{ color: '#e5484d' }}>فسخ</Text>
           </TouchableOpacity>
         </View>
       ))}
@@ -61,11 +64,14 @@ export default function PartnershipsScreen() {
 }
 
 function Center({ children }) { return <View style={{ flex: 1, minHeight: 300, justifyContent: 'center', alignItems: 'center' }}>{children}</View>; }
-function Muted({ children }) { return <Text style={{ color: '#999', padding: 8 }}>{children}</Text>; }
+function Muted({ children }) {
+  const { theme } = usePrefs();
+  return <Text style={{ color: theme.muted, padding: 8 }}>{children}</Text>;
+}
 
-const s = StyleSheet.create({
+const styles = (c) => StyleSheet.create({
   section: { fontWeight: 'bold', fontSize: 16, color: '#B8860B', marginTop: 12, marginBottom: 8 },
-  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 8, elevation: 1 },
-  name: { fontWeight: 'bold', color: '#111' },
-  muted: { color: '#777', fontSize: 13 },
+  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: c.card, borderRadius: 12, padding: 14, marginBottom: 8, elevation: 1 },
+  name: { fontWeight: 'bold', color: c.text },
+  muted: { color: c.sub, fontSize: 13 },
 });

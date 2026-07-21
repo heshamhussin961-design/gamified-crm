@@ -1,17 +1,29 @@
 import { useState, useEffect } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, Linking, StyleSheet, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, Linking, StyleSheet, Alert, Modal } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { Api, LEAD_STATUSES, COLORS } from '../../lib/api';
+import { Api, LEAD_STATUSES } from '../../lib/api';
+import { usePrefs } from '../../lib/prefs';
 import { fmtDate } from '../../components/LeadsScreen';
 
 export default function LeadDetail() {
-  const { id, name, phone, source } = useLocalSearchParams();
-  const [status, setStatus] = useState(useLocalSearchParams().status || 'new');
+  const { theme, t } = usePrefs();
+  const s = styles(theme);
+  const p = useLocalSearchParams();
+  const { id, source } = p;
+
+  const [status, setStatus] = useState(p.status || 'new');
+  const [lead, setLead] = useState({ name: p.name || '', phone: p.phone || '', email: '', budget: '', preferred_location: '', property_type: '' });
   const [notes, setNotes] = useState(null);
   const [noteText, setNoteText] = useState('');
   const [saving, setSaving] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [draft, setDraft] = useState(lead);
+  const [editBusy, setEditBusy] = useState(false);
+  const [trOpen, setTrOpen] = useState(false);
+  const [colleagues, setColleagues] = useState(null);
+  const [trBusy, setTrBusy] = useState(false);
 
-  const digits = (p) => String(p || '').replace(/[^0-9]/g, '');
+  const digits = (x) => String(x || '').replace(/[^0-9]/g, '');
 
   useEffect(() => { loadNotes(); }, []);
   async function loadNotes() {
@@ -19,92 +31,213 @@ export default function LeadDetail() {
   }
 
   async function call() {
-    const ph = digits(phone); if (!ph) return;
+    const ph = digits(lead.phone); if (!ph) return;
     Linking.openURL(`tel:${ph}`);
     try { await Api.logCall(id); } catch {}
   }
   async function whatsapp() {
-    const ph = digits(phone); if (!ph) return;
+    const ph = digits(lead.phone); if (!ph) return;
     Linking.openURL(`https://wa.me/${ph}`);
     try { await Api.logWhatsapp(id); } catch {}
   }
+  async function meeting() {
+    try { await Api.logMeeting(id); Alert.alert(t('done'), t('meetingLogged')); }
+    catch (e) { Alert.alert(t('error'), String(e.message || e)); }
+  }
   async function changeStatus(k) {
+    const prev = status;
     setStatus(k);
-    try { await Api.setStatus(id, k); Alert.alert('تم', 'تم تحديث الحالة ✅'); }
-    catch (e) { Alert.alert('خطأ', String(e.message || e)); }
+    try { await Api.setStatus(id, k); }
+    catch (e) { setStatus(prev); Alert.alert(t('error'), String(e.message || e)); }
   }
   async function addNote() {
-    const t = noteText.trim(); if (!t) return;
+    const txt = noteText.trim(); if (!txt) return;
     setSaving(true);
-    try { await Api.addNote(id, t); setNoteText(''); await loadNotes(); }
-    catch (e) { Alert.alert('خطأ', String(e.message || e)); }
+    try { await Api.addNote(id, txt); setNoteText(''); await loadNotes(); }
+    catch (e) { Alert.alert(t('error'), String(e.message || e)); }
     finally { setSaving(false); }
   }
+  function openEdit() { setDraft({ ...lead }); setEditOpen(true); }
+
+  async function openTransfer() {
+    setTrOpen(true);
+    if (colleagues === null) {
+      try { setColleagues(await Api.employees()); } catch { setColleagues([]); }
+    }
+  }
+  async function doTransfer(empId) {
+    setTrBusy(true);
+    try {
+      await Api.transferLead(id, empId);
+      setTrOpen(false);
+      Alert.alert(t('done'), t('transferred'));
+    } catch (e) { Alert.alert(t('error'), String(e.message || e)); }
+    finally { setTrBusy(false); }
+  }
+  async function saveEdit() {
+    const body = {};
+    ['name', 'phone', 'email', 'budget', 'preferred_location', 'property_type'].forEach((k) => {
+      const v = (draft[k] ?? '').toString().trim();
+      if (v !== (lead[k] ?? '')) body[k] = v;
+    });
+    if (!Object.keys(body).length) return setEditOpen(false);
+    setEditBusy(true);
+    try {
+      await Api.updateLead(id, body);
+      setLead((x) => ({ ...x, ...body }));
+      setEditOpen(false);
+      Alert.alert(t('done'), t('leadUpdated'));
+    } catch (e) { Alert.alert(t('error'), String(e.message || e)); }
+    finally { setEditBusy(false); }
+  }
+
+  const F = ({ k, label }) => (
+    <View style={{ marginBottom: 10 }}>
+      <Text style={{ color: theme.sub, marginBottom: 6, fontSize: 13 }}>{label}</Text>
+      <TextInput
+        style={s.input}
+        value={String(draft[k] ?? '')}
+        onChangeText={(v) => setDraft((d) => ({ ...d, [k]: v }))}
+        placeholderTextColor={theme.muted}
+      />
+    </View>
+  );
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16 }}>
-      <Text style={s.name}>{name || '—'}</Text>
-      {phone ? <Text style={s.meta}>{phone}</Text> : null}
-      {source ? <Text style={s.meta}>المصدر: {source}</Text> : null}
+      <Text style={s.name}>{lead.name || '—'}</Text>
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+        <TouchableOpacity style={s.editBtn} onPress={openEdit}>
+          <Text style={s.editTxt}>✎ {t('editLead')}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={s.editBtn} onPress={openTransfer}>
+          <Text style={s.editTxt}>↪ {t('transfer')}</Text>
+        </TouchableOpacity>
+      </View>
+      {lead.phone ? <Text style={s.meta}>{lead.phone}</Text> : null}
+      {lead.email ? <Text style={s.meta}>{lead.email}</Text> : null}
+      {source ? <Text style={s.meta}>{source}</Text> : null}
 
       <View style={s.row}>
         <TouchableOpacity style={[s.action, { backgroundColor: '#22a745' }]} onPress={call}>
-          <Text style={s.actionTxt}>📞 اتصال</Text>
+          <Text style={s.actionTxt}>📞</Text>
         </TouchableOpacity>
         <TouchableOpacity style={[s.action, { backgroundColor: '#25D366' }]} onPress={whatsapp}>
-          <Text style={s.actionTxt}>💬 واتساب</Text>
+          <Text style={s.actionTxt}>💬</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[s.action, { backgroundColor: '#4267B2' }]} onPress={meeting}>
+          <Text style={s.actionTxt}>🤝</Text>
         </TouchableOpacity>
       </View>
 
-      <Text style={s.section}>الحالة</Text>
+      <Text style={[s.section, { color: theme.text }]}>{LEAD_STATUSES[status] ? '' : ''}{t('leadDetails')}</Text>
       <View style={s.statusWrap}>
         {Object.entries(LEAD_STATUSES).map(([k, v]) => (
           <TouchableOpacity key={k}
             style={[s.statusChip, status === k && s.statusActive]}
             onPress={() => changeStatus(k)}>
-            <Text style={[s.statusTxt, status === k && { color: COLORS.navy, fontWeight: 'bold' }]}>{v}</Text>
+            <Text style={[s.statusTxt, status === k && { color: '#0D1126', fontWeight: 'bold' }]}>{v}</Text>
           </TouchableOpacity>
         ))}
       </View>
 
-      <Text style={[s.section, { color: COLORS.gold }]}>الملاحظات</Text>
+      <Text style={[s.section, { color: theme.gold }]}>📝</Text>
       <View style={s.noteRow}>
-        <TextInput style={s.noteInput} placeholder="اكتب ملاحظة..." value={noteText} onChangeText={setNoteText} multiline />
+        <TextInput style={s.noteInput} value={noteText} onChangeText={setNoteText}
+          placeholderTextColor={theme.muted} multiline />
         <TouchableOpacity style={s.sendBtn} onPress={addNote} disabled={saving}>
-          {saving ? <ActivityIndicator color="#fff" /> : <Text style={{ color: '#fff', fontSize: 18 }}>↑</Text>}
+          {saving ? <ActivityIndicator color="#0D1126" /> : <Text style={{ color: '#0D1126', fontSize: 18 }}>↑</Text>}
         </TouchableOpacity>
       </View>
 
-      {notes === null ? <ActivityIndicator style={{ marginTop: 16 }} color={COLORS.gold} />
-        : notes.length === 0 ? <Text style={{ color: '#999', marginTop: 12 }}>لا توجد ملاحظات بعد</Text>
+      {notes === null ? <ActivityIndicator style={{ marginTop: 16 }} color={theme.gold} />
+        : notes.length === 0 ? <Text style={{ color: theme.muted, marginTop: 12 }}>—</Text>
         : notes.map((n, i) => {
-            const txt = typeof n === 'object' ? (n.note || n.text || '') : String(n);
+            const txt = typeof n === 'object' ? (n.note_text || n.note || n.text || '') : String(n);
             const when = typeof n === 'object' ? (n.created_at || '') : '';
             return (
               <View key={i} style={s.noteCard}>
-                <Text>{txt}</Text>
+                <Text style={{ color: theme.text }}>{txt}</Text>
                 {when ? <Text style={s.noteDate}>{fmtDate(when)}</Text> : null}
               </View>
             );
           })}
+
+      <Modal visible={trOpen} transparent animationType="fade" onRequestClose={() => setTrOpen(false)}>
+        <View style={s.backdrop}>
+          <View style={{ flex: 1, justifyContent: 'center', padding: 20 }}>
+            <View style={[s.modal, { maxHeight: '75%' }]}>
+              <Text style={s.modalTitle}>{t('pickColleague')}</Text>
+              {colleagues === null ? <ActivityIndicator color={theme.gold} />
+                : (
+                  <ScrollView>
+                    {colleagues.map((c) => (
+                      <TouchableOpacity key={c.id} style={s.colRow}
+                        onPress={() => doTransfer(c.id)} disabled={trBusy}>
+                        <Text style={{ color: theme.text, fontSize: 15 }}>{c.full_name || '—'}</Text>
+                        <Text style={{ color: theme.muted, fontSize: 12 }}>{c.role || ''}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                )}
+              <TouchableOpacity style={[s.mBtn, { backgroundColor: theme.chip, marginTop: 10 }]} onPress={() => setTrOpen(false)}>
+                <Text style={{ color: theme.chipTxt, fontWeight: 'bold' }}>{t('cancel')}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={editOpen} transparent animationType="fade" onRequestClose={() => setEditOpen(false)}>
+        <View style={s.backdrop}>
+          <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 20 }}>
+            <View style={s.modal}>
+              <Text style={s.modalTitle}>{t('editLead')}</Text>
+              <F k="name" label={t('fName')} />
+              <F k="phone" label={t('fPhone')} />
+              <F k="email" label={t('fEmail')} />
+              <F k="budget" label={t('fBudget')} />
+              <F k="preferred_location" label={t('fLocation')} />
+              <F k="property_type" label={t('fType')} />
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+                <TouchableOpacity style={[s.mBtn, { backgroundColor: theme.chip }]} onPress={() => setEditOpen(false)}>
+                  <Text style={{ color: theme.chipTxt, fontWeight: 'bold' }}>{t('cancel')}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={[s.mBtn, { backgroundColor: theme.gold }]} onPress={saveEdit} disabled={editBusy}>
+                  {editBusy ? <ActivityIndicator color="#0D1126" />
+                    : <Text style={{ color: '#0D1126', fontWeight: 'bold' }}>{t('save')}</Text>}
+                </TouchableOpacity>
+              </View>
+            </View>
+          </ScrollView>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
 
-const s = StyleSheet.create({
-  name: { fontSize: 24, fontWeight: 'bold', color: '#111' },
-  meta: { color: '#666', fontSize: 15 },
+const styles = (c) => StyleSheet.create({
+  name: { fontSize: 24, fontWeight: 'bold', color: c.text, flex: 1 },
+  editBtn: { backgroundColor: c.chip, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8 },
+  editTxt: { color: c.chipTxt, fontSize: 12, fontWeight: 'bold' },
+  meta: { color: c.sub, fontSize: 15, marginTop: 2 },
   row: { flexDirection: 'row', gap: 12, marginTop: 20 },
   action: { flex: 1, padding: 14, borderRadius: 10, alignItems: 'center' },
-  actionTxt: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  actionTxt: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
   section: { fontWeight: 'bold', fontSize: 16, marginTop: 24, marginBottom: 8 },
   statusWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  statusChip: { borderWidth: 1, borderColor: '#ccc', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 7 },
-  statusActive: { backgroundColor: COLORS.gold, borderColor: COLORS.gold },
-  statusTxt: { color: '#444' },
+  statusChip: { borderWidth: 1, borderColor: c.border, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 7, backgroundColor: c.card },
+  statusActive: { backgroundColor: c.gold, borderColor: c.gold },
+  statusTxt: { color: c.sub },
   noteRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-end' },
-  noteInput: { flex: 1, backgroundColor: '#fff', borderWidth: 1, borderColor: '#ddd', borderRadius: 8, padding: 12, textAlign: 'right' },
-  sendBtn: { backgroundColor: COLORS.gold, width: 48, height: 48, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
-  noteCard: { backgroundColor: '#fff', borderRadius: 8, padding: 12, marginTop: 8, elevation: 1 },
-  noteDate: { fontSize: 12, color: '#999', marginTop: 4 },
+  noteInput: { flex: 1, backgroundColor: c.card, color: c.text, borderWidth: 1, borderColor: c.border, borderRadius: 8, padding: 12, minHeight: 48 },
+  sendBtn: { backgroundColor: c.gold, width: 48, height: 48, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+  noteCard: { backgroundColor: c.card, borderRadius: 8, padding: 12, marginTop: 8, elevation: 1 },
+  noteDate: { fontSize: 12, color: c.muted, marginTop: 4 },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
+  modal: { backgroundColor: c.card, borderRadius: 14, padding: 20 },
+  modalTitle: { color: c.text, fontSize: 17, fontWeight: 'bold', marginBottom: 14 },
+  input: { backgroundColor: c.bg, color: c.text, borderRadius: 10, padding: 12, borderWidth: 1, borderColor: c.border },
+  mBtn: { flex: 1, borderRadius: 10, padding: 14, alignItems: 'center' },
+  colRow: { paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: c.border },
 });

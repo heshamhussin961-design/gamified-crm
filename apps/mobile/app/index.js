@@ -2,9 +2,12 @@ import { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, StyleSheet, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Session } from '../lib/session';
-import { Api, COLORS } from '../lib/api';
+import { Api } from '../lib/api';
+import { usePrefs } from '../lib/prefs';
 
 export default function Login() {
+  const { theme, t } = usePrefs();
+  const s = styles(theme);
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -55,18 +58,18 @@ export default function Login() {
       {error && <Text style={s.error}>{error}</Text>}
 
       <TouchableOpacity style={s.btn} onPress={onLogin} disabled={loading}>
-        {loading ? <ActivityIndicator color={COLORS.navy} /> : <Text style={s.btnText}>تسجيل الدخول</Text>}
+        {loading ? <ActivityIndicator color={theme.navy} /> : <Text style={s.btnText}>تسجيل الدخول</Text>}
       </TouchableOpacity>
     </ScrollView>
   );
 }
 
-const s = StyleSheet.create({
-  wrap: { flexGrow: 1, backgroundColor: COLORS.navy, justifyContent: 'center', padding: 28 },
+const styles = (c) => StyleSheet.create({
+  wrap: { flexGrow: 1, backgroundColor: c.navy, justifyContent: 'center', padding: 28 },
   title: { fontSize: 34, fontWeight: 'bold', color: '#fff', textAlign: 'center' },
-  sub: { color: COLORS.gold, textAlign: 'center', marginTop: 6, marginBottom: 40 },
-  input: { backgroundColor: COLORS.navy2, color: '#fff', borderRadius: 12, padding: 16, marginBottom: 16, fontSize: 16, textAlign: 'right' },
+  sub: { color: c.gold, textAlign: 'center', marginTop: 6, marginBottom: 40 },
+  input: { backgroundColor: c.navy2, color: '#fff', borderRadius: 12, padding: 16, marginBottom: 16, fontSize: 16, textAlign: 'right' },
   error: { color: '#ff6b6b', textAlign: 'center', marginBottom: 12 },
-  btn: { backgroundColor: COLORS.gold, borderRadius: 12, padding: 16, alignItems: 'center', marginTop: 12 },
-  btnText: { color: COLORS.navy, fontSize: 17, fontWeight: 'bold' },
+  btn: { backgroundColor: c.gold, borderRadius: 12, padding: 16, alignItems: 'center', marginTop: 12 },
+  btnText: { color: c.navy, fontSize: 17, fontWeight: 'bold' },
 });

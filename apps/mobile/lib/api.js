@@ -70,21 +70,34 @@ async function req(method, path, body) {
   if (r.status === 401 && (await refresh())) {
     r = await fetch(`${BASE_URL}${path}`, opts());
   }
-  if (r.status >= 300) throw new Error(`خطأ في الخادم (${r.status})`);
+  if (r.status >= 300) {
+    let msg = '';
+    try { const j = await r.json(); msg = j.message || j.error || ''; } catch {}
+    throw new Error(msg || `خطأ في الخادم (${r.status})`);
+  }
   return r.json();
 }
 
 const get = (p) => req('GET', p);
 const post = (p, b) => req('POST', p, b || {});
+const patch = (p, b) => req('PATCH', p, b || {});
 
 export const Api = {
   login, loadConfig,
 
   async me() { return (await get('/api/me')).employee || {}; },
 
-  async leads(perPage = 50) {
-    const j = await get(`/api/leads?per_page=${perPage}`);
-    return j.data?.leads || j.leads || [];
+  async leads({ page = 1, perPage = 30, search = '', status = '' } = {}) {
+    const q = new URLSearchParams({ page: String(page), per_page: String(perPage) });
+    if (search) q.set('search', search);
+    if (status) q.set('status', status);
+    const j = await get(`/api/leads?${q.toString()}`);
+    const d = j.data || j;
+    return {
+      leads: d.leads || [],
+      total: d.total ?? d.count ?? null,
+      hasMore: (d.leads || []).length >= perPage,
+    };
   },
   createLead(name, phone, email, notes) {
     return post('/api/leads', {
@@ -92,6 +105,22 @@ export const Api = {
       ...(email ? { email } : {}), ...(notes ? { notes } : {}),
     });
   },
+
+  // قايمة الزملاء + تحويل الليد
+  async employees() {
+    const j = await get('/api/employees/names');
+    return j.data?.employees || j.employees || [];
+  },
+  transferLead(id, employeeId) { return post(`/api/leads/${id}/transfer`, { employee_id: employeeId }); },
+
+  // التحفيز
+  async leaderboard(period = 'weekly') { const j = await get(`/api/leaderboard?period=${period}`); return (j.data || j).leaderboard || (j.data || j).employees || j.leaderboard || []; },
+  async badges() { const j = await get('/api/badges'); return (j.data || j).badges || []; },
+  async store() { const j = await get('/api/store'); return (j.data || j).items || (j.data || j).store || []; },
+  buyItem(itemId) { return post('/api/store/buy', { item_id: itemId }); },
+
+  // تعديل بيانات العميل
+  updateLead(id, body) { return patch(`/api/leads/${id}`, body); },
 
   async offplan() {
     const j = await get('/api/offplan');
@@ -102,14 +131,25 @@ export const Api = {
     const j = await get(`/api/leads/${id}/notes`);
     return j.data?.notes || j.notes || [];
   },
-  addNote(id, note) { return post(`/api/leads/${id}/notes`, { note }); },
-  setStatus(id, status) { return post(`/api/leads/${id}/status`, { status }); },
+  addNote(id, note) { return post(`/api/leads/${id}/notes`, { note_text: note }); },
+  setStatus(id, status) { return patch(`/api/leads/${id}/status`, { status }); },
   logCall(id, outcome = 'answered') { return post('/api/actions/call', { lead_id: id, outcome }); },
   logWhatsapp(id) { return post('/api/actions/whatsapp', { lead_id: id }); },
+  logMeeting(id) { return post('/api/actions/meeting', { lead_id: id }); },
 
-  async attStatus() { const j = await get('/api/attendance/status'); return j.data || j; },
-  checkin() { return post('/api/attendance/checkin'); },
-  checkout() { return post('/api/attendance/checkout'); },
+  async attStatus() {
+    const j = await get('/api/attendance/status');
+    const d = j.data || j;
+    return { ...d, isIn: d.status === 'checked_in' };
+  },
+  checkin(coords) { return post('/api/attendance/checkin', coords || {}); },  // { latitude, longitude, accuracy }
+  checkout(coords) { return post('/api/attendance/checkout', coords || {}); },
+  async attHistory(limit = 30) { const j = await get(`/api/attendance/history?limit=${limit}`); return (j.data || j).history || []; },
+
+  // الصورة الشخصية والاسم
+  updateProfile(body) { return patch('/api/me/profile', body); },
+  // كلمة السر
+  changePassword(newPassword) { return post('/api/auth/password/update', { new_password: newPassword }); },
 
   async quests(status = 'pending') {
     const j = await get(`/api/quests?status=${status}`);

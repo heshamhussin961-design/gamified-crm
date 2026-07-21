@@ -9031,12 +9031,24 @@ def attendance_checkin():
                 gps_verified = effective_distance <= OFFICE_RADIUS_M
                 location_status = 'in_office' if gps_verified else 'outside_office'
 
-        # لو الـ GPS إجباري — نمنع بس لو متأكدين إنه برّه المكتب
-        if REQUIRE_GPS_CHECKIN and location_status == 'outside_office':
-            return error_response(
-                f'🚫 إنت مش في المكتب! المسافة {int(gps_distance_m)} متر والمسموح {OFFICE_RADIUS_M} متر — تعالى المكتب وسجّل من هناك', 403
-            )
-        # لو مفيش GPS (ديسكتوب أو رفض الصلاحية) — نسمح بس نسجلها غير متحقق منها
+        # لو الـ GPS إجباري — لازم يكون جوه المكتب فعلاً
+        if REQUIRE_GPS_CHECKIN:
+            if location_status == 'outside_office':
+                return error_response(
+                    f'🚫 إنت مش في المكتب! المسافة {int(gps_distance_m)} متر والمسموح {OFFICE_RADIUS_M} متر — تعالى المكتب وسجّل من هناك', 403
+                )
+            if not has_fix:
+                return error_response(
+                    '📍 لازم تفعّل الموقع (GPS) عشان تسجّل حضور — التسجيل من المكتب بس', 403
+                )
+            if location_status == 'gps_weak':
+                return error_response(
+                    '📍 إشارة الموقع ضعيفة — اطلع لمكان مكشوف وحاول تاني', 403
+                )
+            if not office_set:
+                return error_response(
+                    '⚙️ إحداثيات المكتب مش متظبطة — كلّم الأدمن', 500
+                )
 
         # تحقق إن ما سجلش حضور النهاردة
         existing = db.table('attendance').select('id') \
@@ -9151,6 +9163,53 @@ def attendance_checkin():
         if 'attendance' in str(e) and ('not find' in str(e) or 'does not exist' in str(e)):
             return error_response('جدول الحضور لسه ما اتعمل — شغّل schema_complete.sql في Supabase', 503)
         return error_response(f'خطأ في تسجيل الحضور: {str(e)}', 500)
+
+
+@app.route('/api/attendance/auto-checkout', methods=['POST'])
+def attendance_auto_checkout():
+    """خروج تلقائي لأي حد نسي يسجّل انصراف — بيتنده من الكرون بعد نهاية الدوام.
+    محمي بـ CRON_SECRET (X-Cron-Secret)."""
+    secret = os.getenv('CRON_SECRET', '')
+    if not secret:
+        return error_response('CRON_SECRET غير مضبوط', 400)
+    if request.headers.get('X-Cron-Secret', '') != secret:
+        return error_response('forbidden', 403)
+    try:
+        _tz_off = _env_num('WORK_TZ_OFFSET', 4, float)
+        _end_h = _env_num('WORK_END_HOUR', 18, int)
+        _end_m = _env_num('WORK_END_MIN', 0, int)
+
+        now_utc = datetime.utcnow()
+        local_now = now_utc + timedelta(hours=_tz_off)
+        today = local_now.date().isoformat()
+
+        # وقت نهاية الدوام بالـ UTC (عشان نحسب الساعات صح)
+        end_local = local_now.replace(hour=_end_h, minute=_end_m, second=0, microsecond=0)
+        end_utc = end_local - timedelta(hours=_tz_off)
+
+        rows = db.table('attendance').select('id, employee_id, check_in') \
+            .eq('date', today).is_('check_out', 'null').execute()
+
+        closed = 0
+        for rec in (rows.data or []):
+            try:
+                ci = rec.get('check_in')
+                if not ci:
+                    continue
+                ci_dt = datetime.fromisoformat(str(ci).replace('Z', '+00:00')).replace(tzinfo=None)
+                hours = round(max((end_utc - ci_dt).total_seconds() / 3600, 0), 2)
+                db.table('attendance').update({
+                    'check_out': end_utc.isoformat(),
+                    'hours_worked': hours,
+                    'notes': 'خروج تلقائي — الموظف مسجّلش انصراف',
+                }).eq('id', rec['id']).execute()
+                closed += 1
+            except Exception:
+                continue
+
+        return success_response({'closed': closed, 'date': today})
+    except Exception as e:
+        return error_response(f'خطأ في الخروج التلقائي: {str(e)}', 500)
 
 
 @app.route('/api/attendance/checkout', methods=['POST'])
