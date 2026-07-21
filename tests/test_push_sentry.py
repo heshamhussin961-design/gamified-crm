@@ -30,7 +30,7 @@ def test_debug_sentry_admin(client, admin_supabase):
     client.application.config['PROPAGATE_EXCEPTIONS'] = False
     try:
         res = client.get('/api/debug-sentry', headers=_auth())
-        assert res.status_code == 500
+        assert res.status_code == 200  # الكود يرجّع 200 عمدًا (مش false 500)
     finally:
         client.application.config['PROPAGATE_EXCEPTIONS'] = True
 

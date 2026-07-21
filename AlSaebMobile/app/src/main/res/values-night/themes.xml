@@ -1,6 +1,0 @@
-<resources>
-    <style name="Theme.AlSaeb" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0A0A0A</item>
-        <item name="android:statusBarColor">#0A0A0A</item>
-    </style>
-</resources>

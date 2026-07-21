@@ -1,4 +1,9 @@
-name: Build Desktop + Android Apps
+name: Build Desktop App
+
+# تطبيق الموبايل (apps/mobile) بيتبني عبر EAS مش هنا:
+#   cd apps/mobile && eas build --platform android   # APK / Play Store
+#   cd apps/mobile && eas build --platform ios       # App Store
+# نسخة Capacitor القديمة اتأرشفت في archive/apps/mobile-capacitor
 
 on:
   workflow_dispatch:        # تشغيل يدوي من تاب Actions
@@ -15,52 +20,13 @@ jobs:
         with:
           node-version: 20
       - name: Install deps
-        working-directory: desktop
+        working-directory: apps/desktop
         run: npm install --no-audit --no-fund
       - name: Build installer
-        working-directory: desktop
+        working-directory: apps/desktop
         run: npm run dist
       - name: Upload exe
         uses: actions/upload-artifact@v4
         with:
           name: AlSaeb-CRM-Windows-Setup
-          path: desktop/dist/*.exe
-
-  android-apk:
-    name: Android App (.apk)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-      - name: Install deps
-        working-directory: mobile
-        run: npm install --no-audit --no-fund
-      - name: Add Android platform
-        working-directory: mobile
-        run: npx cap add android
-      - name: Add location permissions
-        working-directory: mobile
-        run: |
-          M=android/app/src/main/AndroidManifest.xml
-          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />#' $M
-          grep -c "LOCATION" $M
-      - name: Generate icons
-        working-directory: mobile
-        run: npx capacitor-assets generate --android || echo "skipping icons"
-      - name: Sync
-        working-directory: mobile
-        run: npx cap sync android
-      - name: Build APK
-        working-directory: mobile/android
-        run: chmod +x gradlew && ./gradlew assembleDebug
-      - name: Upload apk
-        uses: actions/upload-artifact@v4
-        with:
-          name: AlSaeb-CRM-Android
-          path: mobile/android/app/build/outputs/apk/debug/*.apk
+          path: apps/desktop/dist/*.exe

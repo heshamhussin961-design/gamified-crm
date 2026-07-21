@@ -1,8 +1,9 @@
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-extend-exclude = ["venv", ".venv", "build", "dist",
-    "apply_owners_parity.py", "apply_notify_transfer.py", "patch_listings_crud.py",
+extend-exclude = ["venv", ".venv", "build", "dist", "node_modules", "apps", "archive",
+    "scripts/apply_owners_parity.py", "scripts/apply_notify_transfer.py", "scripts/patch_listings_crud.py",
+    "scripts/pf2.py", "scripts/pf3.py", "scripts/pf_full.py",
     "import_devs.py", "import_listings.py", "import_offplan.py", "import_leads.py",
     "upd_coords.py", "scripts/backup_local.py"]
 

@@ -6,7 +6,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "desktop/**"
+      - "apps/desktop/**"
       - ".github/workflows/desktop.yml"
   workflow_dispatch: {}
 
@@ -29,18 +29,18 @@ jobs:
           node-version: "20"
 
       - name: Install dependencies
-        working-directory: desktop
+        working-directory: apps/desktop
         run: npm install
 
       - name: Build installer (NSIS)
-        working-directory: desktop
+        working-directory: apps/desktop
         run: npm run dist
         env:
           # electron-builder بيحاول ينشر لو لقى GH_TOKEN — منعناه، الرفع بيتم في الخطوة الجاية
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
       - name: List build output
-        working-directory: desktop
+        working-directory: apps/desktop
         shell: bash
         run: ls -la dist/
 
@@ -55,12 +55,12 @@ jobs:
             **التنصيب:** نزّل ملف الـ Setup وشغّله.
             **جديد:** البرنامج بيفضل شغال جنب الساعة لما تدوس X — الإشعارات بتوصل طول ما الجهاز شغال.
           files: |
-            desktop/dist/*.exe
+            apps/desktop/dist/*.exe
           prerelease: false
 
       - name: Upload artifact (نسخة احتياطية)
         uses: actions/upload-artifact@v4
         with:
           name: AlSaeb-CRM-Windows-Setup
-          path: desktop/dist/*.exe
+          path: apps/desktop/dist/*.exe
           retention-days: 30
