@@ -1,0 +1,148 @@
+import { Session } from './session';
+
+// عنوان الباك-إند — نفس السيرفر
+export const BASE_URL = 'https://al-saeb-crm.online';
+
+const baseHeaders = {
+  'X-Requested-With': 'AlSaebMobile',
+  'Accept': 'application/json',
+  'Content-Type': 'application/json; charset=utf-8',
+};
+
+function authHeaders() {
+  const h = { ...baseHeaders };
+  const t = Session.token;
+  if (t) h['Authorization'] = `Bearer ${t}`;
+  return h;
+}
+
+// ---------- config ----------
+async function loadConfig() {
+  const r = await fetch(`${BASE_URL}/api/config`, { headers: baseHeaders });
+  if (!r.ok) throw new Error('تعذّر الاتصال بالخادم');
+  const j = await r.json();
+  const d = j.data || j;
+  await Session.setSupabase(d.supabase_url, d.supabase_anon_key);
+}
+
+// ---------- login ----------
+async function login(email, password) {
+  if (!Session.supabaseUrl) await loadConfig();
+  const url = Session.supabaseUrl, key = Session.supabaseKey;
+  const r = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: { apikey: key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  const j = await r.json();
+  if (!r.ok || !j.access_token) {
+    throw new Error(j.error_description || j.msg || 'بيانات الدخول غير صحيحة');
+  }
+  await Session.setToken(j.access_token);
+  await Session.setRefresh(j.refresh_token);
+}
+
+// ---------- refresh ----------
+async function refresh() {
+  const { supabaseUrl: url, supabaseKey: key, refreshToken: rt } = Session;
+  if (!url || !key || !rt) return false;
+  try {
+    const r = await fetch(`${url}/auth/v1/token?grant_type=refresh_token`, {
+      method: 'POST',
+      headers: { apikey: key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: rt }),
+    });
+    const j = await r.json();
+    if (!j.access_token) return false;
+    await Session.setToken(j.access_token);
+    await Session.setRefresh(j.refresh_token || rt);
+    return true;
+  } catch { return false; }
+}
+
+async function req(method, path, body) {
+  const opts = () => ({
+    method,
+    headers: authHeaders(),
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  let r = await fetch(`${BASE_URL}${path}`, opts());
+  if (r.status === 401 && (await refresh())) {
+    r = await fetch(`${BASE_URL}${path}`, opts());
+  }
+  if (r.status >= 300) throw new Error(`خطأ في الخادم (${r.status})`);
+  return r.json();
+}
+
+const get = (p) => req('GET', p);
+const post = (p, b) => req('POST', p, b || {});
+
+export const Api = {
+  login, loadConfig,
+
+  async me() { return (await get('/api/me')).employee || {}; },
+
+  async leads(perPage = 50) {
+    const j = await get(`/api/leads?per_page=${perPage}`);
+    return j.data?.leads || j.leads || [];
+  },
+  createLead(name, phone, email, notes) {
+    return post('/api/leads', {
+      name, phone, source: 'mobile',
+      ...(email ? { email } : {}), ...(notes ? { notes } : {}),
+    });
+  },
+
+  async offplan() {
+    const j = await get('/api/offplan');
+    return j.data?.projects || j.projects || j.data || [];
+  },
+
+  async notes(id) {
+    const j = await get(`/api/leads/${id}/notes`);
+    return j.data?.notes || j.notes || [];
+  },
+  addNote(id, note) { return post(`/api/leads/${id}/notes`, { note }); },
+  setStatus(id, status) { return post(`/api/leads/${id}/status`, { status }); },
+  logCall(id, outcome = 'answered') { return post('/api/actions/call', { lead_id: id, outcome }); },
+  logWhatsapp(id) { return post('/api/actions/whatsapp', { lead_id: id }); },
+
+  async attStatus() { const j = await get('/api/attendance/status'); return j.data || j; },
+  checkin() { return post('/api/attendance/checkin'); },
+  checkout() { return post('/api/attendance/checkout'); },
+
+  async quests(status = 'pending') {
+    const j = await get(`/api/quests?status=${status}`);
+    return j.quests || j.data?.quests || [];
+  },
+  completeQuest(id) { return post(`/api/quests/${id}/complete`); },
+
+  async notifications(limit = 20) {
+    const j = await get(`/api/my/notifications?limit=${limit}`);
+    return j.data?.notifications || j.notifications || [];
+  },
+
+  async ptMy() { const j = await get('/api/partnerships/my'); return j.data || j; },
+  ptAccept(id) { return post(`/api/partnerships/${id}/accept`); },
+  ptReject(id) { return post(`/api/partnerships/${id}/reject`); },
+  ptEnd(id) { return post(`/api/partnerships/${id}/end`); },
+};
+
+// حالات الليد — نفس STATUSES في التطبيق الأصلي
+export const LEAD_STATUSES = {
+  new: 'جديد',
+  contacted: 'تم التواصل',
+  interested: 'مهتم',
+  meeting_set: 'موعد محدد',
+  negotiation: 'تفاوض',
+  closed_won: 'فاز',
+  closed_lost: 'خسارة',
+  no_answer: 'لم يرد',
+};
+
+export const COLORS = {
+  navy: '#0D1126',
+  navy2: '#1C254A',
+  gold: '#D4AF37',
+  bg: '#F5F6FA',
+};

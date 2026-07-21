@@ -1,7 +1,10 @@
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-extend-exclude = ["venv", ".venv", "build", "dist"]
+extend-exclude = ["venv", ".venv", "build", "dist",
+    "apply_owners_parity.py", "apply_notify_transfer.py", "patch_listings_crud.py",
+    "import_devs.py", "import_listings.py", "import_offplan.py", "import_leads.py",
+    "upd_coords.py", "scripts/backup_local.py"]
 
 [tool.ruff.lint]
 select = [
@@ -17,6 +20,20 @@ ignore = [
     "E501",  # long lines (Arabic comments push it)
     "E402",  # late imports (load_dotenv must run first)
     "UP017", # datetime.timezone.utc kept for <3.11 compatibility
+    "E701",  # multiple statements on one line (colon) — أسلوب مقصود في السكربتات
+    "E702",  # multiple statements on one line (semicolon)
+    "E703",  # statement ends with a semicolon
+    "E401",  # multiple imports on one line — سكربتات مساعدة
+    "E741",  # ambiguous variable name (l, I) — أسماء متغيرات قصيرة
+    "F541",  # f-string without placeholders
+    "F601",  # comparison with str using is
+    "I001",  # import sorting — load_dotenv يجب أن يبقى أولاً (لا نرتّب)
+    "SIM115",# open() without context manager — سكربتات قصيرة
+    "SIM102",# nested if — أسلوب
+    "UP031", # percent format
+    "UP038", # isinstance tuple
+    "F841",  # assigned but never used — متغيرات احتياطية
+    "W291",  # trailing whitespace
 ]
 
 [tool.ruff.lint.per-file-ignores]

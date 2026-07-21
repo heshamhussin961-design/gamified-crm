@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "AlSaeb CRM",
+    "slug": "alsaeb-crm",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "alsaebcrm",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#0D1126",
+      "resizeMode": "contain"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.alsaeb.crm",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.alsaeb.crm",
+      "permissions": [
+        "INTERNET"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "f9efa611-bb2a-45f2-82d5-dbc08b13c1c6"
+      },
+      "router": {
+        "origin": false
+      }
+    }
+  }
+}

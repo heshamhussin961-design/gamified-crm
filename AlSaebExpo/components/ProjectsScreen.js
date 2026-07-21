@@ -1,0 +1,65 @@
+import { useState, useEffect, useCallback } from 'react';
+import { View, Text, Image, FlatList, ActivityIndicator, RefreshControl, StyleSheet } from 'react-native';
+import { Api, COLORS } from '../lib/api';
+
+export default function ProjectsScreen() {
+  const [items, setItems] = useState(null);
+  const [error, setError] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const load = useCallback(async () => {
+    try { setItems(await Api.offplan()); setError(null); }
+    catch (e) { setError(String(e.message || e)); setItems([]); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  async function onRefresh() { setRefreshing(true); await load(); setRefreshing(false); }
+
+  if (items === null) return <Center><ActivityIndicator size="large" color={COLORS.gold} /></Center>;
+  if (error) return <Center><Text style={{ color: 'red' }}>{error}</Text></Center>;
+
+  return (
+    <FlatList
+      data={items}
+      keyExtractor={(it, i) => String(it.id || i)}
+      contentContainerStyle={{ padding: 12 }}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+      ListEmptyComponent={<Center><Text>لا توجد مشاريع</Text></Center>}
+      renderItem={({ item }) => {
+        const imgs = Array.isArray(item.images) ? item.images : [];
+        const img = imgs.length ? String(imgs[0]) : null;
+        const plan = Array.isArray(item.payment_plan) && item.payment_plan.length
+          ? (item.payment_plan[0].plan || '') : '';
+        return (
+          <View style={s.card}>
+            {img ? <Image source={{ uri: img }} style={s.img} /> : null}
+            <View style={{ padding: 12 }}>
+              <Text style={s.name}>{item.name || '—'}</Text>
+              {item.developer ? <Text style={s.muted}>{item.developer}</Text> : null}
+              {item.location ? <Text style={s.mutedSm}>{item.location}</Text> : null}
+              <View style={s.row}>
+                {item.price_from ? <Text style={s.price}>من {item.price_from} د.إ</Text> : null}
+                {plan ? <View style={s.chip}><Text style={s.chipTxt}>خطة: {plan}</Text></View> : null}
+              </View>
+            </View>
+          </View>
+        );
+      }}
+    />
+  );
+}
+
+function Center({ children }) {
+  return <View style={{ flex: 1, minHeight: 300, justifyContent: 'center', alignItems: 'center' }}>{children}</View>;
+}
+
+const s = StyleSheet.create({
+  card: { backgroundColor: '#fff', borderRadius: 12, marginBottom: 12, overflow: 'hidden', elevation: 1 },
+  img: { width: '100%', height: 170 },
+  name: { fontWeight: 'bold', fontSize: 16, color: '#111' },
+  muted: { color: '#777', marginTop: 2 },
+  mutedSm: { color: '#999', fontSize: 13 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
+  price: { color: '#B8860B', fontWeight: 'bold' },
+  chip: { backgroundColor: '#eee', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 },
+  chipTxt: { fontSize: 11, color: '#333' },
+});

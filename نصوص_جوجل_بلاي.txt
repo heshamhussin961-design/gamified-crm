@@ -1,0 +1,85 @@
+═══════════════════════════════════════════════
+   نصوص Google Play — تطبيق AlSaeb CRM
+   انسخ كل خانة زي ما هي
+═══════════════════════════════════════════════
+
+
+■ اسم التطبيق (App name) — أقصى 30 حرف
+─────────────────────────────────
+AlSaeb CRM — Lead Hunter
+
+
+■ الوصف المختصر (Short description) — أقصى 80 حرف
+─────────────────────────────────
+Real-estate sales CRM: leads, deals, and UAE off-plan projects in one app.
+
+
+■ الوصف الكامل (Full description) — أقصى 4000 حرف
+─────────────────────────────────
+AlSaeb CRM is a sales tool built for real-estate teams in the UAE. It brings your leads, clients, deals, and off-plan project data together in one fast mobile app — so your agents can work from anywhere.
+
+KEY FEATURES
+
+• Lead management — capture, assign, and track every lead from first contact to closed deal.
+• Client actions — log calls, WhatsApp messages, meetings, and notes with a timestamp.
+• Off-plan projects — browse UAE off-plan projects with prices, payment plans, images, and locations.
+• Deals & commissions — track your pipeline and see your earnings.
+• Notifications — get instant alerts on new leads and important updates.
+• Gamification — points, levels, badges, quests, and a team leaderboard that make hitting targets fun.
+• Team collaboration — transfer leads to colleagues and work together.
+
+Built for speed, works on any Android phone, and syncs securely with your company CRM.
+
+This app is an internal business tool for AlSaeb Real Estate sales agents. A valid company account is required to sign in.
+
+
+■ لغة الوصف
+─────────────────────────────────
+اختر English (United States) كلغة أساسية.
+تقدر بعدين تضيف العربية من:
+Store presence → Store listings → Add translation → Arabic
+
+
+■ الوصف بالعربي (لو ضفت ترجمة عربية)
+─────────────────────────────────
+اسم التطبيق:
+مسيّد — إدارة مبيعات العقارات
+
+الوصف المختصر:
+نظام مبيعات عقاري: عملاء وصفقات ومشاريع أوف-بلان في تطبيق واحد.
+
+الوصف الكامل:
+مسيّد CRM أداة مبيعات مصمّمة لفرق العقارات في الإمارات. تجمع العملاء والصفقات وبيانات مشاريع الأوف-بلان في تطبيق موبايل سريع، عشان مندوبينك يشتغلوا من أي مكان.
+
+أهم المميزات:
+• إدارة العملاء — استقبل ووزّع وتابع كل عميل من أول تواصل لحد إتمام الصفقة.
+• إجراءات العميل — سجّل المكالمات ورسائل واتساب والاجتماعات والملاحظات بالتاريخ والوقت.
+• مشاريع الأوف-بلان — تصفّح مشاريع الإمارات بالأسعار وخطط السداد والصور والمواقع.
+• الصفقات والعمولات — تابع صفقاتك وشوف أرباحك.
+• الإشعارات — تنبيهات فورية على العملاء الجدد والتحديثات المهمة.
+• التحفيز — نقاط ومستويات وشارات ومهام ولوحة صدارة تخلّي تحقيق الأهداف ممتع.
+• العمل الجماعي — حوّل العملاء لزملائك واشتغلوا مع بعض.
+
+التطبيق أداة عمل داخلية لمندوبي شركة مسيّد العقارية، ويتطلب حساب شركة صالح لتسجيل الدخول.
+
+
+■ التصنيف (Category)
+─────────────────────────────────
+Business
+
+
+■ بيانات لازمة في Play Console
+─────────────────────────────────
+• Privacy Policy URL:
+  https://al-saeb-crm.online/privacy.html
+
+• Contact email:
+  heshamhussin961@gmail.com
+
+• Content rating: املأ الاستبيان — التطبيق أداة أعمال، مفيش محتوى حساس → هيطلع Everyone / 3+
+
+• Target audience: 18+ (أداة عمل للمهنيين)
+
+• Ads: اختر "No, my app does not contain ads"
+
+• Data safety: التطبيق بيجمع الاسم والإيميل وبيانات العمل — بيتشفّر أثناء النقل، ومش بيتباع. (هملأهالك بالتفصيل لما توصل الخطوة دي)
