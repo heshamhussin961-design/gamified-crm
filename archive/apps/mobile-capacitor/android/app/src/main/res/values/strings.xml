@@ -1,7 +1,0 @@
-<?xml version='1.0' encoding='utf-8'?>
-<resources>
-    <string name="app_name">AlSaeb CRM</string>
-    <string name="title_activity_main">AlSaeb CRM</string>
-    <string name="package_name">com.alsaeb.crm</string>
-    <string name="custom_url_scheme">com.alsaeb.crm</string>
-</resources>
