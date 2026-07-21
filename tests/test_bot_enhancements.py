@@ -79,7 +79,6 @@ def test_route_from_reply_text_infers_sara():
     assert bot_agents._route_from_reply_text("أهلاً بيك", "khaled") is None
 
 
-@pytest.mark.xfail(reason="بَج تحويل البوت معروف — لسه متصلّح، موثّق للمتابعة", strict=False)
 def test_handoff_completes_when_model_omits_route(fake_supabase, monkeypatch):
     """خالد بيكتب جملة التحويل لسارة من غير route -> الاستنتاج يكمّل التحويل."""
     fake_supabase.set_table_default('bot_conversations', _conv('khaled'))
@@ -94,7 +93,7 @@ def test_handoff_completes_when_model_omits_route(fake_supabase, monkeypatch):
     monkeypatch.setattr(bot_agents, 'generate_text', fake_gen)
     res = bot_agents.handle_incoming_message(fake_supabase, '201000', 'محتاج كلمك في حاجة')
     # الرد النهائي لازم يكون سؤال سارة الحتمي (عن الخبرة) مش جملة "هوصّلك بيها"
-    assert 'خبرة' in res['reply']
+    assert 'خبرت' in res['reply']  # سارة بتسأل عن الخبرة (خبرتك)
     updates = [c for c in fake_supabase.calls() if c.get('op') == 'update']
     assert any((c.get('data') or {}).get('current_bot') == 'sara' for c in updates)
 
