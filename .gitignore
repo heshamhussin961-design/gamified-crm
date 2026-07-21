@@ -53,3 +53,7 @@ behomes_data.json
 
 .expo/
 AlSaebExpo/.expo/
+
+.pytest_cache/
+.ruff_cache/
+pytest-cache-files-*/
