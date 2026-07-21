@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "806726625614",
+    "project_id": "alsaeb-crm-781c7",
+    "storage_bucket": "alsaeb-crm-781c7.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:806726625614:android:1c1a77e433c1d81985561f",
+        "android_client_info": {
+          "package_name": "com.alsaeb.crm"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA0Rs-TpT2Ixjgyw5C53kF76wEajDttZ5k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

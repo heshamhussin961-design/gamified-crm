@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, StatusBar } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Session } from '../lib/session';
 import { usePrefs } from '../lib/prefs';
+import { registerForPush } from '../lib/push';
 import LeadsScreen from '../components/LeadsScreen';
 import ProjectsScreen from '../components/ProjectsScreen';
 import TasksScreen from '../components/TasksScreen';
@@ -27,6 +28,9 @@ export default function Home() {
   const bottomPad = Math.max(insets.bottom, 8);
   const [tab, setTab] = useState('leads');
   const [reloadSignal, setReloadSignal] = useState(0);
+
+  // تسجيل الجهاز للإشعارات الفورية عند الدخول
+  useEffect(() => { registerForPush(); }, []);
 
   async function logout() {
     await Session.logout();

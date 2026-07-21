@@ -86,6 +86,7 @@ export const Api = {
   login, loadConfig,
 
   async me() { return (await get('/api/me')).employee || {}; },
+  savePushToken(token) { return post('/api/me/push-token', { token, platform: 'android' }); },
 
   async leads({ page = 1, perPage = 30, search = '', status = '' } = {}) {
     const q = new URLSearchParams({ page: String(page), per_page: String(perPage) });
