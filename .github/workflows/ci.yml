@@ -5,17 +5,9 @@ on:
     branches: [main, master]
   pull_request:
     branches: [main, master]
-  schedule:
-    # 🫀 Keep-alive: كل 3 أيام يمنع توقف مشروع Supabase المجاني
-    - cron: "0 6 */3 * *"
-    # 🧹 Cleanup: أول كل شهر ينظّف الرسائل واللوجز القديمة
-    - cron: "0 4 1 * *"
-    # 🔔 Escalations: كل 15 دقيقة يفكّر الموظفين بالعملاء المحوّلين
-    - cron: "*/15 * * * *"
-    # 💬 Followups: كل ساعة يتابع العملاء الساكتين 24 ساعة
-    - cron: "0 * * * *"
-    # 📣 Outreach: مرة باليوم يكمّل حملات التواصل الجماعي (باتش)
-    - cron: "0 7 * * *"
+
+# المهام المجدولة اتنقلت للسيرفر (cron) — شوف /root/alsaeb-cron.sh
+# السبب: الريبو بقى خاص، ورصيد GitHub Actions محدود
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -23,8 +15,6 @@ concurrency:
 
 jobs:
   lint-and-test:
-    # اختبارات الـ CI تشتغل على الـ push/PR بس — مش على الجدول
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -52,69 +42,3 @@ jobs:
           LOG_LEVEL: WARNING
           RATE_LIMIT_BACKEND: memory
         run: pytest -q --tb=short
-
-  # 🫀🧹 يشتغل بالجدول بس (مش بيأثر على الـ CI)
-  keepalive-and-cleanup:
-    if: github.event_name == 'schedule'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Keep Supabase awake
-        env:
-          APP_URL: ${{ secrets.APP_URL }}
-        run: |
-          if [ -z "$APP_URL" ]; then echo "⚠️ ضيف APP_URL في GitHub Secrets"; exit 0; fi
-          echo "🫀 pinging keep-alive..."
-          curl -fsS "$APP_URL/api/keepalive" || echo "ping failed (non-fatal)"
-
-      - name: Monthly data cleanup
-        if: github.event.schedule == '0 4 1 * *'
-        env:
-          APP_URL: ${{ secrets.APP_URL }}
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
-        run: |
-          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
-            echo "⚠️ محتاج APP_URL و CRON_SECRET في GitHub Secrets"; exit 0; fi
-          echo "🧹 running monthly cleanup..."
-          curl -fsS -X POST "$APP_URL/api/admin/cleanup" \
-            -H "X-Cron-Secret: $CRON_SECRET" \
-            -H "Content-Type: application/json" \
-            -d '{"message_days":180,"log_days":90}' || echo "cleanup failed (non-fatal)"
-
-      - name: Run handoff escalations (every 15 min)
-        if: github.event.schedule == '*/15 * * * *'
-        env:
-          APP_URL: ${{ secrets.APP_URL }}
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
-        run: |
-          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
-            echo "⚠️ محتاج APP_URL و CRON_SECRET"; exit 0; fi
-          echo "🔔 running escalations..."
-          curl -fsS -X POST "$APP_URL/api/escalations/run" \
-            -H "X-Cron-Secret: $CRON_SECRET" || echo "escalations failed (non-fatal)"
-
-      - name: Run lead followups (hourly)
-        if: github.event.schedule == '0 * * * *'
-        env:
-          APP_URL: ${{ secrets.APP_URL }}
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
-        run: |
-          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
-            echo "⚠️ محتاج APP_URL و CRON_SECRET"; exit 0; fi
-          echo "💬 running followups..."
-          curl -fsS -X POST "$APP_URL/api/bot/followups/run" \
-            -H "X-Cron-Secret: $CRON_SECRET" || echo "followups failed (non-fatal)"
-          echo "⏰ running followup timer sweep..."
-          curl -fsS -X POST "$APP_URL/api/leads/followup-sweep" \
-            -H "X-Cron-Secret: $CRON_SECRET" || echo "sweep failed (non-fatal)"
-
-      - name: Run bulk outreach (daily)
-        if: github.event.schedule == '0 7 * * *'
-        env:
-          APP_URL: ${{ secrets.APP_URL }}
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
-        run: |
-          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
-            echo "⚠️ محتاج APP_URL و CRON_SECRET"; exit 0; fi
-          echo "📣 running outreach batch..."
-          curl -fsS -X POST "$APP_URL/api/bot/outreach/run" \
-            -H "X-Cron-Secret: $CRON_SECRET" || echo "outreach failed (non-fatal)"
