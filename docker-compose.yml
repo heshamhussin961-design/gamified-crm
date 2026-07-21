@@ -9,7 +9,7 @@ services:
     environment:
       POSTGRES_DB: alsaeb
       POSTGRES_USER: alsaeb
-      POSTGRES_PASSWORD: "${LOCAL_PG_PASSWORD:-alsaeb_secret_2026}"
+      POSTGRES_PASSWORD: "${LOCAL_PG_PASSWORD:?set LOCAL_PG_PASSWORD in .env}"
     volumes:
       - pgdata:/var/lib/postgresql/data
 #      - ./schema_local.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
@@ -32,7 +32,7 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
     environment:
-      PGRST_DB_URI: "postgres://alsaeb:${LOCAL_PG_PASSWORD:-alsaeb_secret_2026}@postgres:5432/alsaeb"
+      PGRST_DB_URI: "postgres://alsaeb:${LOCAL_PG_PASSWORD:?set LOCAL_PG_PASSWORD in .env}@postgres:5432/alsaeb"
       PGRST_DB_SCHEMAS: "public"
       PGRST_DB_ANON_ROLE: "alsaeb"
       PGRST_SERVER_PORT: "3000"
@@ -53,13 +53,13 @@ services:
     container_name: alsaeb-crm
     restart: unless-stopped
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"
     env_file:
       - .env
     environment:
       FLASK_ENV: production
       LOCAL_POSTGREST_URL: "http://postgrest:3000"
-      LOCAL_PG_DSN: "postgres://alsaeb:${LOCAL_PG_PASSWORD:-alsaeb_secret_2026}@postgres:5432/alsaeb"
+      LOCAL_PG_DSN: "postgres://alsaeb:${LOCAL_PG_PASSWORD:?set LOCAL_PG_PASSWORD in .env}@postgres:5432/alsaeb"
       FILE_STORAGE_PATH: "/app/uploads"
       FILE_STORAGE_URL: "${FILE_STORAGE_URL:-/files}"
     volumes:
@@ -86,7 +86,7 @@ services:
     container_name: alsaeb-wa-gateway
     restart: unless-stopped
     ports:
-      - "8088:8088"
+      - "127.0.0.1:8088:8088"
     environment:
       PORT: "8088"
       FLASK_URL: "http://app:5000"
