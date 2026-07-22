@@ -535,6 +535,16 @@ def favicon():
     return send_from_directory('static', 'logo.png', mimetype='image/png')
 
 
+@app.route('/privacy')
+@app.route('/privacy.html')
+def privacy_policy():
+    """سياسة الخصوصية — مطلوبة لنشر تطبيق الموبايل على Google Play."""
+    try:
+        return render_template('privacy.html')
+    except Exception:
+        return "Privacy policy not found", 404
+
+
 @app.route('/api/config')
 def public_config():
     """
