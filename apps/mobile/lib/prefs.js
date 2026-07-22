@@ -80,6 +80,9 @@ const STRINGS = {
     appSubtitle: 'إدارة مبيعات العقارات', login: 'تسجيل الدخول',
     emailPh: 'البريد الإلكتروني', passwordPh: 'كلمة السر',
     noNotifications: 'لا توجد إشعارات', notif: 'إشعار', currency: 'د.إ',
+    st_new: 'جديد', st_contacted: 'تم التواصل', st_interested: 'مهتم',
+    st_meeting_set: 'موعد محدد', st_negotiation: 'تفاوض',
+    st_closed_won: 'فاز', st_closed_lost: 'خسارة', st_no_answer: 'لم يرد',
   },
   en: {
     leads: 'Leads', projects: 'Projects', tasks: 'Tasks',
@@ -136,6 +139,9 @@ const STRINGS = {
     appSubtitle: 'Real Estate Sales Management', login: 'Sign In',
     emailPh: 'Email', passwordPh: 'Password',
     noNotifications: 'No notifications', notif: 'Notification', currency: 'AED',
+    st_new: 'New', st_contacted: 'Contacted', st_interested: 'Interested',
+    st_meeting_set: 'Meeting Set', st_negotiation: 'Negotiation',
+    st_closed_won: 'Won', st_closed_lost: 'Lost', st_no_answer: 'No Answer',
   },
 };
 

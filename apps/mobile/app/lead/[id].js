@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, Linking, StyleSheet, Alert, Modal } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { Api, LEAD_STATUSES } from '../../lib/api';
+import { Api, LEAD_STATUS_KEYS } from '../../lib/api';
 import { usePrefs } from '../../lib/prefs';
 import { fmtDate } from '../../components/LeadsScreen';
 
@@ -130,13 +130,13 @@ export default function LeadDetail() {
         </TouchableOpacity>
       </View>
 
-      <Text style={[s.section, { color: theme.text }]}>{LEAD_STATUSES[status] ? '' : ''}{t('leadDetails')}</Text>
+      <Text style={[s.section, { color: theme.text }]}>{t('leadDetails')}</Text>
       <View style={s.statusWrap}>
-        {Object.entries(LEAD_STATUSES).map(([k, v]) => (
+        {LEAD_STATUS_KEYS.map((k) => (
           <TouchableOpacity key={k}
             style={[s.statusChip, status === k && s.statusActive]}
             onPress={() => changeStatus(k)}>
-            <Text style={[s.statusTxt, status === k && { color: '#0D1126', fontWeight: 'bold' }]}>{v}</Text>
+            <Text style={[s.statusTxt, status === k && { color: '#0D1126', fontWeight: 'bold' }]}>{t('st_' + k)}</Text>
           </TouchableOpacity>
         ))}
       </View>

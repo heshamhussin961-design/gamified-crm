@@ -169,7 +169,13 @@ export const Api = {
   ptEnd(id) { return post(`/api/partnerships/${id}/end`); },
 };
 
-// حالات الليد — نفس STATUSES في التطبيق الأصلي
+// مفاتيح حالات الليد (الترتيب مهم) — النص بيتترجم من prefs
+export const LEAD_STATUS_KEYS = [
+  'new', 'contacted', 'interested', 'meeting_set',
+  'negotiation', 'closed_won', 'closed_lost', 'no_answer',
+];
+
+// للتوافق مع الكود القديم (عربي افتراضي)
 export const LEAD_STATUSES = {
   new: 'جديد',
   contacted: 'تم التواصل',

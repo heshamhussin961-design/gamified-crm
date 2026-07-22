@@ -4,7 +4,7 @@ import {
   RefreshControl, StyleSheet, TextInput, ScrollView,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Api, LEAD_STATUSES } from '../lib/api';
+import { Api, LEAD_STATUS_KEYS } from '../lib/api';
 import { usePrefs } from '../lib/prefs';
 
 export function fmtDate(iso) {
@@ -75,7 +75,7 @@ export default function LeadsScreen({ reloadSignal }) {
   }
 
   const s = styles(theme);
-  const filters = [['', t('all')], ...Object.entries(LEAD_STATUSES)];
+  const filters = [['', t('all')], ...LEAD_STATUS_KEYS.map((k) => [k, t('st_' + k)])];
 
   return (
     <View style={{ flex: 1 }}>
@@ -147,7 +147,7 @@ export default function LeadsScreen({ reloadSignal }) {
                 <Text style={s.phone}>{item.phone || ''}</Text>
                 {item.created_at ? <Text style={s.date}>{t('added')}: {fmtDate(item.created_at)}</Text> : null}
               </View>
-              <View style={s.chip}><Text style={s.chipTxt}>{LEAD_STATUSES[item.status] || item.status || 'new'}</Text></View>
+              <View style={s.chip}><Text style={s.chipTxt}>{item.status ? t('st_' + item.status) : t('st_new')}</Text></View>
             </TouchableOpacity>
           )}
         />
