@@ -17,7 +17,7 @@ export default function TasksScreen() {
 
   async function complete(id) {
     try { await Api.completeQuest(id); load(); }
-    catch (e) { Alert.alert('خطأ', String(e.message || e)); }
+    catch (e) { Alert.alert(t('error'), String(e.message || e)); }
   }
 
   if (items === null) return <Center><ActivityIndicator size="large" color={theme.gold} /></Center>;
@@ -28,18 +28,18 @@ export default function TasksScreen() {
       keyExtractor={(it, i) => String(it.id || i)}
       contentContainerStyle={{ padding: 12 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-      ListEmptyComponent={<Center><Text>لا توجد مهام حالية</Text></Center>}
+      ListEmptyComponent={<Center><Text style={{ color: theme.sub }}>{t('noTasks')}</Text></Center>}
       renderItem={({ item }) => {
         const done = item.completed === true || item.status === 'completed';
         return (
           <View style={s.card}>
             <Text style={{ fontSize: 20, marginLeft: 10 }}>{done ? '✅' : '🚩'}</Text>
             <View style={{ flex: 1 }}>
-              <Text style={s.title}>{item.title || item.name || 'مهمة'}</Text>
+              <Text style={s.title}>{item.title || item.name || t('taskFallback')}</Text>
               {item.description ? <Text style={s.desc}>{item.description}</Text> : null}
             </View>
-            {done ? <Text style={{ color: '#22a745' }}>تمت</Text>
-              : <TouchableOpacity onPress={() => complete(String(item.id))}><Text style={{ color: theme.gold, fontWeight: 'bold' }}>إنهاء</Text></TouchableOpacity>}
+            {done ? <Text style={{ color: '#22a745' }}>{t('taskDone')}</Text>
+              : <TouchableOpacity onPress={() => complete(String(item.id))}><Text style={{ color: theme.gold, fontWeight: 'bold' }}>{t('finish')}</Text></TouchableOpacity>}
           </View>
         );
       }}

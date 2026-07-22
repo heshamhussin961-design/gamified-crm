@@ -18,8 +18,8 @@ export default function PartnershipsScreen() {
 
   async function act(fn, okMsg) {
     setBusy(true);
-    try { await fn(); Alert.alert('تم', okMsg); await load(); }
-    catch (e) { Alert.alert('خطأ', String(e.message || e)); }
+    try { await fn(); Alert.alert(t('done'), okMsg); await load(); }
+    catch (e) { Alert.alert(t('error'), String(e.message || e)); }
     finally { setBusy(false); }
   }
 
@@ -31,31 +31,31 @@ export default function PartnershipsScreen() {
   return (
     <ScrollView contentContainerStyle={{ padding: 12 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
-      <Text style={s.section}>دعوات واردة</Text>
-      {invites.length === 0 ? <Muted>لا توجد دعوات</Muted> : invites.map((inv, i) => (
+      <Text style={s.section}>{t('incomingInvites')}</Text>
+      {invites.length === 0 ? <Muted>{t('noInvites')}</Muted> : invites.map((inv, i) => (
         <View key={i} style={s.card}>
           <View style={{ flex: 1 }}>
-            <Text style={s.name}>{inv.requester_name || inv.partner_name || 'دعوة شراكة'}</Text>
-            <Text style={s.muted}>حصتك: {inv.partner_share ?? '-'}%</Text>
+            <Text style={s.name}>{inv.requester_name || inv.partner_name || t('partnershipInvite')}</Text>
+            <Text style={s.muted}>{t('yourShare')}: {inv.partner_share ?? '-'}%</Text>
           </View>
-          <TouchableOpacity disabled={busy} onPress={() => act(() => Api.ptAccept(String(inv.id)), 'الشراكة بقت نشطة 🎉')}>
-            <Text style={{ color: '#22a745', fontWeight: 'bold', marginLeft: 14 }}>قبول</Text>
+          <TouchableOpacity disabled={busy} onPress={() => act(() => Api.ptAccept(String(inv.id)), t('partnerActive'))}>
+            <Text style={{ color: '#22a745', fontWeight: 'bold', marginLeft: 14 }}>{t('accept')}</Text>
           </TouchableOpacity>
-          <TouchableOpacity disabled={busy} onPress={() => act(() => Api.ptReject(String(inv.id)), 'تم الرفض')}>
-            <Text style={{ color: '#e5484d' }}>رفض</Text>
+          <TouchableOpacity disabled={busy} onPress={() => act(() => Api.ptReject(String(inv.id)), t('rejected'))}>
+            <Text style={{ color: '#e5484d' }}>{t('reject')}</Text>
           </TouchableOpacity>
         </View>
       ))}
 
-      <Text style={s.section}>شراكات نشطة</Text>
-      {active.length === 0 ? <Muted>لا توجد شراكات نشطة</Muted> : active.map((p, i) => (
+      <Text style={s.section}>{t('activePartners')}</Text>
+      {active.length === 0 ? <Muted>{t('noActive')}</Muted> : active.map((p, i) => (
         <View key={i} style={s.card}>
           <View style={{ flex: 1 }}>
-            <Text style={s.name}>🤝 {p.partner_name || p.requester_name || 'شريك'}</Text>
-            <Text style={s.muted}>حصتك: {p.my_share ?? p.requester_share ?? '-'}%</Text>
+            <Text style={s.name}>🤝 {p.partner_name || p.requester_name || t('partner')}</Text>
+            <Text style={s.muted}>{t('yourShare')}: {p.my_share ?? p.requester_share ?? '-'}%</Text>
           </View>
-          <TouchableOpacity disabled={busy} onPress={() => act(() => Api.ptEnd(String(p.id)), 'تم فسخ الشراكة')}>
-            <Text style={{ color: '#e5484d' }}>فسخ</Text>
+          <TouchableOpacity disabled={busy} onPress={() => act(() => Api.ptEnd(String(p.id)), t('ended'))}>
+            <Text style={{ color: '#e5484d' }}>{t('endP')}</Text>
           </TouchableOpacity>
         </View>
       ))}
@@ -70,7 +70,7 @@ function Muted({ children }) {
 }
 
 const styles = (c) => StyleSheet.create({
-  section: { fontWeight: 'bold', fontSize: 16, color: '#B8860B', marginTop: 12, marginBottom: 8 },
+  section: { fontWeight: 'bold', fontSize: 16, color: c.gold, marginTop: 12, marginBottom: 8 },
   card: { flexDirection: 'row', alignItems: 'center', backgroundColor: c.card, borderRadius: 12, padding: 14, marginBottom: 8, elevation: 1 },
   name: { fontWeight: 'bold', color: c.text },
   muted: { color: c.sub, fontSize: 13 },

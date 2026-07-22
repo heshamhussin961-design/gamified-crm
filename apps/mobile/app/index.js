@@ -35,11 +35,11 @@ export default function Login() {
   return (
     <ScrollView contentContainerStyle={s.wrap}>
       <Text style={s.title}>AlSaeb CRM</Text>
-      <Text style={s.sub}>إدارة مبيعات العقارات</Text>
+      <Text style={s.sub}>{t('appSubtitle')}</Text>
 
       <TextInput
         style={s.input}
-        placeholder="البريد الإلكتروني"
+        placeholder={t('emailPh')}
         placeholderTextColor="#ffffff55"
         keyboardType="email-address"
         autoCapitalize="none"
@@ -48,7 +48,7 @@ export default function Login() {
       />
       <TextInput
         style={s.input}
-        placeholder="كلمة السر"
+        placeholder={t('passwordPh')}
         placeholderTextColor="#ffffff55"
         secureTextEntry
         value={password}
@@ -58,7 +58,7 @@ export default function Login() {
       {error && <Text style={s.error}>{error}</Text>}
 
       <TouchableOpacity style={s.btn} onPress={onLogin} disabled={loading}>
-        {loading ? <ActivityIndicator color={theme.navy} /> : <Text style={s.btnText}>تسجيل الدخول</Text>}
+        {loading ? <ActivityIndicator color={theme.navy} /> : <Text style={s.btnText}>{t('login')}</Text>}
       </TouchableOpacity>
     </ScrollView>
   );

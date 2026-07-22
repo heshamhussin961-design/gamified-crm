@@ -155,10 +155,14 @@ export default function LeadDetail() {
         : notes.map((n, i) => {
             const txt = typeof n === 'object' ? (n.note_text || n.note || n.text || '') : String(n);
             const when = typeof n === 'object' ? (n.created_at || '') : '';
+            const author = typeof n === 'object' ? (n.employees?.full_name || n.author_name || n.created_by_name || '') : '';
             return (
               <View key={i} style={s.noteCard}>
                 <Text style={{ color: theme.text }}>{txt}</Text>
-                {when ? <Text style={s.noteDate}>{fmtDate(when)}</Text> : null}
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+                  {author ? <Text style={s.noteAuthor}>✍️ {author}</Text> : <View />}
+                  {when ? <Text style={s.noteDate}>{fmtDate(when)}</Text> : null}
+                </View>
               </View>
             );
           })}
@@ -233,7 +237,8 @@ const styles = (c) => StyleSheet.create({
   noteInput: { flex: 1, backgroundColor: c.card, color: c.text, borderWidth: 1, borderColor: c.border, borderRadius: 8, padding: 12, minHeight: 48 },
   sendBtn: { backgroundColor: c.gold, width: 48, height: 48, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   noteCard: { backgroundColor: c.card, borderRadius: 8, padding: 12, marginTop: 8, elevation: 1 },
-  noteDate: { fontSize: 12, color: c.muted, marginTop: 4 },
+  noteDate: { fontSize: 12, color: c.muted },
+  noteAuthor: { fontSize: 12, color: c.gold, fontWeight: 'bold' },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
   modal: { backgroundColor: c.card, borderRadius: 14, padding: 20 },
   modalTitle: { color: c.text, fontSize: 17, fontWeight: 'bold', marginBottom: 14 },

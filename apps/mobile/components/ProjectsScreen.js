@@ -26,7 +26,7 @@ export default function ProjectsScreen() {
       keyExtractor={(it, i) => String(it.id || i)}
       contentContainerStyle={{ padding: 12 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-      ListEmptyComponent={<Center><Text>لا توجد مشاريع</Text></Center>}
+      ListEmptyComponent={<Center><Text style={{ color: theme.sub }}>{t('noProjects')}</Text></Center>}
       renderItem={({ item }) => {
         const imgs = Array.isArray(item.images) ? item.images : [];
         const img = imgs.length ? String(imgs[0]) : null;
@@ -40,8 +40,8 @@ export default function ProjectsScreen() {
               {item.developer ? <Text style={s.muted}>{item.developer}</Text> : null}
               {item.location ? <Text style={s.mutedSm}>{item.location}</Text> : null}
               <View style={s.row}>
-                {item.price_from ? <Text style={s.price}>من {item.price_from} د.إ</Text> : null}
-                {plan ? <View style={s.chip}><Text style={s.chipTxt}>خطة: {plan}</Text></View> : null}
+                {item.price_from ? <Text style={s.price}>{t('priceFrom')} {item.price_from} {t('currency')}</Text> : null}
+                {plan ? <View style={s.chip}><Text style={s.chipTxt}>{t('plan')}: {plan}</Text></View> : null}
               </View>
             </View>
           </View>

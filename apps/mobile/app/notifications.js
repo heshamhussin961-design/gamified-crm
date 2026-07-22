@@ -24,12 +24,12 @@ export default function Notifications() {
       keyExtractor={(it, i) => String(it.id || i)}
       contentContainerStyle={{ padding: 12 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-      ListEmptyComponent={<View style={s.center}><Text>لا توجد إشعارات</Text></View>}
+      ListEmptyComponent={<View style={s.center}><Text style={{ color: theme.sub }}>{t('noNotifications')}</Text></View>}
       renderItem={({ item }) => (
         <View style={s.card}>
           <View style={s.dot}><Text>🔔</Text></View>
           <View style={{ flex: 1 }}>
-            <Text style={s.title}>{item.title || item.message || 'إشعار'}</Text>
+            <Text style={s.title}>{item.title || item.message || t('notif')}</Text>
             {item.body ? <Text style={s.body}>{item.body}</Text> : null}
             {item.created_at ? <Text style={s.date}>{fmtDate(item.created_at)}</Text> : null}
           </View>

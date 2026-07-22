@@ -36,7 +36,7 @@ export default function AddLead() {
       <Field label="ملاحظات" value={notes} onChangeText={setNotes} multiline />
       {error && <Text style={{ color: '#e5484d', marginBottom: 12 }}>{error}</Text>}
       <TouchableOpacity style={s.btn} onPress={save} disabled={saving}>
-        {saving ? <ActivityIndicator color={theme.navy} /> : <Text style={s.btnTxt}>حفظ</Text>}
+        {saving ? <ActivityIndicator color={theme.navy} /> : <Text style={s.btnTxt}>{t('save')}</Text>}
       </TouchableOpacity>
     </ScrollView>
   );

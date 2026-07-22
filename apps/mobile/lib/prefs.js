@@ -15,12 +15,12 @@ const LIGHT = {
 
 const DARK = {
   dark: true,
-  navy: '#0B0E1F', navy2: '#161C38', gold: '#D4AF37',
-  bg: '#0F1320', card: '#1A1F33',
-  text: '#F2F4F8', sub: '#A9B0C4', muted: '#7C8499',
-  chip: '#252B45', chipTxt: '#D6DBEA',
-  border: '#252B45', tabbar: '#151A2C',
-  headerBg: '#0B0E1F', headerTxt: '#F2F4F8',
+  navy: '#0B0E1F', navy2: '#1B2547', gold: '#F0C64B',
+  bg: '#0B0F1C', card: '#1C2540',
+  text: '#FFFFFF', sub: '#C3CAE0', muted: '#8B93AD',
+  chip: '#2E3A5E', chipTxt: '#E8ECF7',
+  border: '#33406B', tabbar: '#121A30',
+  headerBg: '#0B0E1F', headerTxt: '#FFFFFF',
 };
 
 // ─────────── الترجمة ───────────
@@ -70,6 +70,16 @@ const STRINGS = {
     rank: 'الترتيب', points: 'نقطة', locked: 'مقفول', earned: 'محصّل',
     weekly: 'أسبوعي', monthly: 'شهري', allTime: 'الكل',
     notEnough: 'رصيدك مش كفاية',
+    noTasks: 'لا توجد مهام حالية', taskFallback: 'مهمة', taskDone: 'تمت', finish: 'إنهاء',
+    incomingInvites: 'دعوات واردة', noInvites: 'لا توجد دعوات',
+    activePartners: 'شراكات نشطة', noActive: 'لا توجد شراكات نشطة',
+    yourShare: 'حصتك', accept: 'قبول', reject: 'رفض', endP: 'فسخ',
+    partnershipInvite: 'دعوة شراكة', partner: 'شريك',
+    partnerActive: 'الشراكة بقت نشطة 🎉', rejected: 'تم الرفض', ended: 'تم فسخ الشراكة',
+    by: 'بواسطة', noProjects: 'لا توجد مشاريع', priceFrom: 'من', plan: 'خطة',
+    appSubtitle: 'إدارة مبيعات العقارات', login: 'تسجيل الدخول',
+    emailPh: 'البريد الإلكتروني', passwordPh: 'كلمة السر',
+    noNotifications: 'لا توجد إشعارات', notif: 'إشعار', currency: 'د.إ',
   },
   en: {
     leads: 'Leads', projects: 'Projects', tasks: 'Tasks',
@@ -116,6 +126,16 @@ const STRINGS = {
     rank: 'Rank', points: 'pts', locked: 'Locked', earned: 'Earned',
     weekly: 'Weekly', monthly: 'Monthly', allTime: 'All-time',
     notEnough: 'Not enough coins',
+    noTasks: 'No tasks right now', taskFallback: 'Task', taskDone: 'Done', finish: 'Finish',
+    incomingInvites: 'Incoming Invites', noInvites: 'No invites',
+    activePartners: 'Active Partnerships', noActive: 'No active partnerships',
+    yourShare: 'Your share', accept: 'Accept', reject: 'Reject', endP: 'End',
+    partnershipInvite: 'Partnership invite', partner: 'Partner',
+    partnerActive: 'Partnership is now active 🎉', rejected: 'Rejected', ended: 'Partnership ended',
+    by: 'by', noProjects: 'No projects', priceFrom: 'From', plan: 'Plan',
+    appSubtitle: 'Real Estate Sales Management', login: 'Sign In',
+    emailPh: 'Email', passwordPh: 'Password',
+    noNotifications: 'No notifications', notif: 'Notification', currency: 'AED',
   },
 };
 
