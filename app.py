@@ -6926,20 +6926,41 @@ def get_expenses():
         return error_response('غير مصرّح', 403)
     try:
         month = request.args.get('month')
-        q = db.table('expenses').select('*').order('expense_date', desc=True).limit(500)
+        status = request.args.get('status')
+        category = request.args.get('category')
+        q = db.table('expenses').select(
+            '*, creators:employees!expenses_created_by_fkey(full_name)'
+        ).order('expense_date', desc=True).limit(1000)
         if month and len(month) == 7:
             y, m = int(month[:4]), int(month[5:7])
             nm = f'{y + 1}-01-01' if m == 12 else f'{y}-{m + 1:02d}-01'
             q = q.gte('expense_date', month + '-01').lt('expense_date', nm)
-        rows = q.execute().data or []
-        total = sum(float(r.get('amount') or 0) for r in rows)
+        if status:
+            q = q.eq('status', status)
+        if category:
+            q = q.eq('category', category)
+        try:
+            rows = q.execute().data or []
+        except Exception:
+            # fallback لو join الأسماء مش متاح
+            rows = db.table('expenses').select('*').order('expense_date', desc=True).limit(1000).execute().data or []
+        total = paid = pending = 0.0
         by_cat = {}
         for r in rows:
+            a = float(r.get('amount') or 0); st = r.get('status') or 'paid'
+            if st == 'cancelled':
+                continue
+            total += a
+            if st == 'pending':
+                pending += a
+            else:
+                paid += a
             c = r.get('category') or 'other'
-            by_cat[c] = by_cat.get(c, 0) + float(r.get('amount') or 0)
-        return success_response({'expenses': rows, 'total': total, 'by_category': by_cat})
+            by_cat[c] = by_cat.get(c, 0) + a
+        return success_response({'expenses': rows, 'total': total, 'paid': paid,
+                                 'pending': pending, 'count': len(rows), 'by_category': by_cat})
     except Exception:
-        return success_response({'expenses': [], 'total': 0, 'by_category': {}})
+        return success_response({'expenses': [], 'total': 0, 'paid': 0, 'pending': 0, 'count': 0, 'by_category': {}})
 
 
 @app.route('/api/expenses', methods=['POST'])
@@ -6952,10 +6973,13 @@ def create_expense():
         if body.get('amount') is None:
             return error_response('المبلغ مطلوب', 400)
         row = {
+            'label': body.get('label'),
             'category': body.get('category', 'other'),
             'amount': body.get('amount'),
             'currency': body.get('currency', 'AED'),
             'expense_date': body.get('expense_date'),
+            'payment_method': body.get('payment_method'),
+            'status': body.get('status', 'paid'),
             'note': body.get('note'),
             'created_by': request.user_id,
         }
@@ -6973,7 +6997,7 @@ def update_expense(eid):
         return error_response('غير مصرّح', 403)
     try:
         body = request.get_json() or {}
-        allowed = ['category', 'amount', 'currency', 'expense_date', 'note']
+        allowed = ['label', 'category', 'amount', 'currency', 'expense_date', 'payment_method', 'status', 'note']
         updates = {k: v for k, v in body.items() if k in allowed}
         data = db.table('expenses').update(updates).eq('id', eid).execute()
         return success_response({'expense': data.data[0] if data.data else {}})
@@ -7018,6 +7042,172 @@ def accounting_summary():
         return success_response({'revenue': revenue, 'expenses': expenses_total, 'net': revenue - expenses_total, 'monthly': monthly})
     except Exception:
         return success_response({'revenue': 0, 'expenses': 0, 'net': 0, 'monthly': []})
+
+
+# ==================== REVENUES (دفتر الإيرادات) ====================
+@app.route('/api/revenues', methods=['GET'])
+@require_auth
+def get_revenues():
+    if not _can_view_accounts():
+        return error_response('غير مصرّح', 403)
+    try:
+        month = request.args.get('month')
+        status = request.args.get('status')
+        category = request.args.get('category')
+        q = db.table('revenues').select(
+            '*, creators:employees!revenues_created_by_fkey(full_name)'
+        ).order('entry_date', desc=True).limit(1000)
+        if month and len(month) == 7:
+            y, m = int(month[:4]), int(month[5:7])
+            nm = f'{y + 1}-01-01' if m == 12 else f'{y}-{m + 1:02d}-01'
+            q = q.gte('entry_date', month + '-01').lt('entry_date', nm)
+        if status:
+            q = q.eq('status', status)
+        if category:
+            q = q.eq('category', category)
+        try:
+            rows = q.execute().data or []
+        except Exception:
+            rows = db.table('revenues').select('*').order('entry_date', desc=True).limit(1000).execute().data or []
+        total = paid = pending = 0.0
+        by_cat = {}
+        for r in rows:
+            a = float(r.get('amount') or 0); st = r.get('status') or 'paid'
+            if st == 'cancelled':
+                continue
+            total += a
+            if st == 'pending':
+                pending += a
+            else:
+                paid += a
+            c = r.get('category') or 'other'
+            by_cat[c] = by_cat.get(c, 0) + a
+        return success_response({'revenues': rows, 'total': total, 'paid': paid,
+                                 'pending': pending, 'count': len(rows), 'by_category': by_cat})
+    except Exception:
+        return success_response({'revenues': [], 'total': 0, 'paid': 0, 'pending': 0, 'count': 0, 'by_category': {}})
+
+
+@app.route('/api/revenues', methods=['POST'])
+@require_auth
+def create_revenue():
+    if not _is_accountant():
+        return error_response('غير مصرّح', 403)
+    try:
+        body = request.get_json() or {}
+        if body.get('amount') is None:
+            return error_response('المبلغ مطلوب', 400)
+        row = {
+            'label': body.get('label'),
+            'category': body.get('category', 'other'),
+            'amount': body.get('amount'),
+            'currency': body.get('currency', 'AED'),
+            'entry_date': body.get('entry_date'),
+            'payment_method': body.get('payment_method'),
+            'status': body.get('status', 'paid'),
+            'note': body.get('note'),
+            'lead_id': body.get('lead_id'),
+            'transaction_id': body.get('transaction_id'),
+            'created_by': request.user_id,
+        }
+        row = {k: v for k, v in row.items() if v is not None}
+        data = db.table('revenues').insert(row).execute()
+        return success_response({'revenue': data.data[0] if data.data else {}}, 'created', 201)
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/revenues/<rid>', methods=['PATCH'])
+@require_auth
+def update_revenue(rid):
+    if not _is_accountant():
+        return error_response('غير مصرّح', 403)
+    try:
+        body = request.get_json() or {}
+        allowed = ['label', 'category', 'amount', 'currency', 'entry_date', 'payment_method', 'status', 'note']
+        updates = {k: v for k, v in body.items() if k in allowed}
+        data = db.table('revenues').update(updates).eq('id', rid).execute()
+        return success_response({'revenue': data.data[0] if data.data else {}})
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/revenues/<rid>', methods=['DELETE'])
+@require_auth
+def delete_revenue(rid):
+    if not _is_accountant():
+        return error_response('غير مصرّح', 403)
+    try:
+        db.table('revenues').delete().eq('id', rid).execute()
+        return success_response({}, 'تم الحذف')
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/accounts/ledger-overview', methods=['GET'])
+@require_auth
+def accounts_ledger_overview():
+    """نظرة عامة على دفتري الإيرادات والمصروفات: KPIs + تغيّر شهري + دونات + خط + حسب البند."""
+    if not _can_view_accounts():
+        return error_response('غير مصرّح', 403)
+    try:
+        from collections import defaultdict
+        rev = db.table('revenues').select('amount, status, category, label, entry_date').limit(5000).execute().data or []
+        exp = db.table('expenses').select('amount, status, category, label, expense_date').limit(5000).execute().data or []
+
+        def agg(rows, date_key):
+            total = paid = pending = 0.0
+            by_cat = defaultdict(float); by_month = defaultdict(float); by_label = defaultdict(float)
+            for r in rows:
+                st = r.get('status') or 'paid'
+                if st == 'cancelled':
+                    continue
+                a = float(r.get('amount') or 0); total += a
+                if st == 'pending':
+                    pending += a
+                else:
+                    paid += a
+                by_cat[r.get('category') or 'other'] += a
+                mo = str(r.get(date_key) or '')[:7]
+                if mo:
+                    by_month[mo] += a
+                by_label[r.get('label') or (r.get('category') or 'other')] += a
+            return {'total': round(total, 2), 'paid': round(paid, 2), 'pending': round(pending, 2),
+                    'by_category': {k: round(v, 2) for k, v in by_cat.items()},
+                    'by_month': by_month,
+                    'by_label': sorted([{'label': k, 'amount': round(v, 2)} for k, v in by_label.items()],
+                                       key=lambda x: x['amount'], reverse=True)[:8]}
+
+        R = agg(rev, 'entry_date'); E = agg(exp, 'expense_date')
+        months = sorted(set(list(R['by_month']) + list(E['by_month'])))[-7:]
+        monthly = [{'month': m, 'revenue': round(R['by_month'].get(m, 0), 2),
+                    'expenses': round(E['by_month'].get(m, 0), 2)} for m in months]
+
+        # تغيّر شهري (آخر شهرين فيهم بيانات)
+        def mom(series):
+            ms = sorted(series.keys())
+            if len(ms) < 2:
+                return None
+            cur, prev = series[ms[-1]], series[ms[-2]]
+            return round((cur - prev) / prev * 100, 1) if prev else None
+
+        net = round(R['total'] - E['total'], 2)
+        return success_response({
+            'kpis': {
+                'revenue_total': R['total'], 'revenue_pending': R['pending'], 'revenue_paid': R['paid'],
+                'expense_total': E['total'], 'expense_pending': E['pending'], 'expense_paid': E['paid'],
+                'net_profit': net,
+                'pending_total': round(R['pending'] + E['pending'], 2),
+                'revenue_mom': mom(R['by_month']), 'expense_mom': mom(E['by_month']),
+            },
+            'monthly': monthly,
+            'revenue_by_category': R['by_category'],
+            'expense_by_category': E['by_category'],
+            'revenue_by_label': R['by_label'],
+            'expense_by_label': E['by_label'],
+        })
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
 
 
 @app.route('/api/external-sales', methods=['GET'])
