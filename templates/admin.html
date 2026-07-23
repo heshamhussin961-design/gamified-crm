@@ -1021,6 +1021,31 @@ p,span,div,a,li,td,th{line-height:1.55;}
               <option value="cold">❄️ بارد</option><option value="unknown">❓ غير محدد</option>
             </select>
           </div>
+          <!-- Pixxi-style property filters -->
+          <div class="flex items-center gap-3 flex-wrap" style="margin-top: var(--space-2);">
+            <select id="leads-filter-property-type" class="select" style="max-width: 170px;">
+              <option value="">كل أنواع العقار</option>
+              <option value="apartment">شقة</option><option value="villa">فيلا</option>
+              <option value="townhouse">تاون هاوس</option><option value="penthouse">بنتهاوس</option>
+              <option value="office">مكتب</option><option value="land">أرض</option>
+              <option value="commercial">تجاري</option>
+            </select>
+            <select id="leads-filter-rooms" class="select" style="max-width: 130px;">
+              <option value="">كل الغرف</option>
+              <option value="studio">استوديو</option><option value="1">1 غرفة</option>
+              <option value="2">2 غرفة</option><option value="3">3 غرف</option>
+              <option value="4">4 غرف</option><option value="5">5+ غرف</option>
+            </select>
+            <input id="leads-filter-nationality" class="input" style="max-width: 150px;" placeholder="🌍 الجنسية" />
+            <input id="leads-filter-community" class="input" style="max-width: 170px;" placeholder="📍 المنطقة / الكمباوند" />
+            <input id="leads-filter-meta-form" class="input" style="max-width: 160px;" placeholder="🧾 Meta Form ID" />
+          </div>
+          <div class="flex items-center gap-3 flex-wrap" style="margin-top: var(--space-2);">
+            <label style="font-size: var(--fs-sm); color: var(--color-text-muted);">الميزانية من:</label>
+            <input id="leads-filter-budget-min" type="number" min="0" class="input" style="max-width: 150px;" placeholder="أقل ميزانية" />
+            <label style="font-size: var(--fs-sm); color: var(--color-text-muted);">إلى:</label>
+            <input id="leads-filter-budget-max" type="number" min="0" class="input" style="max-width: 150px;" placeholder="أعلى ميزانية" />
+          </div>
           <div class="flex items-center gap-3 flex-wrap" style="margin-top: var(--space-2);">
             <label style="font-size: var(--fs-sm); color: var(--color-text-muted);">من:</label>
             <input id="leads-filter-date-from" type="date" class="input" style="max-width: 160px;" />
@@ -4517,12 +4542,20 @@ async function populateAdvancedFilterDropdowns() {
   } catch (e) {}
 }
 function clearAdvancedFilters() {
-  ['leads-filter-employee','leads-filter-project','leads-filter-campaign','leads-filter-source','leads-filter-quality','leads-filter-developer','leads-filter-offplan','leads-filter-date-from','leads-filter-date-to'].forEach(id => { $('#' + id).value = ''; });
+  ['leads-filter-employee','leads-filter-project','leads-filter-campaign','leads-filter-source','leads-filter-quality','leads-filter-developer','leads-filter-offplan','leads-filter-date-from','leads-filter-date-to','leads-filter-property-type','leads-filter-rooms','leads-filter-nationality','leads-filter-community','leads-filter-meta-form','leads-filter-budget-min','leads-filter-budget-max'].forEach(id => { const el = $('#' + id); if (el) el.value = ''; });
   leadsPage = 1; loadLeads();
 }
-['leads-filter-employee','leads-filter-project','leads-filter-campaign','leads-filter-source','leads-filter-quality','leads-filter-developer','leads-filter-offplan','leads-filter-date-from','leads-filter-date-to'].forEach(id => {
+['leads-filter-employee','leads-filter-project','leads-filter-campaign','leads-filter-source','leads-filter-quality','leads-filter-developer','leads-filter-offplan','leads-filter-date-from','leads-filter-date-to','leads-filter-property-type','leads-filter-rooms'].forEach(id => {
   const el = $('#' + id); if (el) el.addEventListener('change', () => { leadsPage = 1; loadLeads(); });
 });
+// Text/number Pixxi filters: debounce so we don't hammer the server on every keystroke
+(function(){
+  let _leadFilterT;
+  ['leads-filter-nationality','leads-filter-community','leads-filter-meta-form','leads-filter-budget-min','leads-filter-budget-max'].forEach(id => {
+    const el = $('#' + id);
+    if (el) el.addEventListener('input', () => { clearTimeout(_leadFilterT); _leadFilterT = setTimeout(() => { leadsPage = 1; loadLeads(); }, 450); });
+  });
+})();
 
 // View mode: 'table' or 'kanban'
 let leadsView = 'table';
@@ -4852,6 +4885,21 @@ async function loadLeads() {
   if (advDeveloper) qs.set('developer', advDeveloper);
   const advOffplan = $('#leads-filter-offplan')?.value;
   if (advOffplan) qs.set('offplan_project_id', advOffplan);
+  // Pixxi-style property filters
+  const advPropType = $('#leads-filter-property-type')?.value;
+  if (advPropType) qs.set('property_type', advPropType);
+  const advRooms = $('#leads-filter-rooms')?.value;
+  if (advRooms) qs.set('rooms', advRooms);
+  const advNationality = $('#leads-filter-nationality')?.value.trim();
+  if (advNationality) qs.set('nationality', advNationality);
+  const advCommunity = $('#leads-filter-community')?.value.trim();
+  if (advCommunity) qs.set('community', advCommunity);
+  const advMetaForm = $('#leads-filter-meta-form')?.value.trim();
+  if (advMetaForm) qs.set('meta_form', advMetaForm);
+  const advBudgetMin = $('#leads-filter-budget-min')?.value;
+  if (advBudgetMin) qs.set('budget_min', advBudgetMin);
+  const advBudgetMax = $('#leads-filter-budget-max')?.value;
+  if (advBudgetMax) qs.set('budget_max', advBudgetMax);
 
   const body = $('#leads-body');
   body.innerHTML = Array.from({length:8}).map(()=>`<tr>${Array.from({length:13}).map(()=>'<td><div class="skeleton" style="height:14px;border-radius:6px"></div></td>').join('')}</tr>`).join('');
