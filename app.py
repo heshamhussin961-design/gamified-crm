@@ -6900,9 +6900,21 @@ ACCOUNTING_EMAIL = 'hussein@al-saeb-crm.online'
 
 
 def _is_accountant():
+    """المحاسب المخصّص أو أي أدمن — ليهم صلاحية الكتابة في المصروفات والحسابات."""
     try:
-        _e = db.table('employees').select('email').eq('id', request.user_id).single().execute()
-        return ((_e.data or {}).get('email') or '').lower() == ACCOUNTING_EMAIL
+        _e = db.table('employees').select('email, role').eq('id', request.user_id).single().execute()
+        d = _e.data or {}
+        return ((d.get('email') or '').lower() == ACCOUNTING_EMAIL) or (d.get('role') == 'admin')
+    except Exception:
+        return False
+
+
+def _can_view_accounts():
+    """قراءة لوحة الحسابات — أدمن أو مدير أو المحاسب."""
+    try:
+        _e = db.table('employees').select('email, role').eq('id', request.user_id).single().execute()
+        d = _e.data or {}
+        return (d.get('role') in ('admin', 'manager')) or ((d.get('email') or '').lower() == ACCOUNTING_EMAIL)
     except Exception:
         return False
 
@@ -7553,6 +7565,12 @@ def create_transaction():
             'broker_commission_split':  body.get('broker_commission_split'),
             'agent_commission_pct':     body.get('agent_commission_pct'),
             'company_commission_pct':   body.get('company_commission_pct'),
+            # ─── Collection / payment (التحصيل) ───
+            'payment_status':   body.get('payment_status'),
+            'due_date':         body.get('due_date'),
+            'collected_amount': body.get('collected_amount'),
+            'collected_date':   body.get('collected_date'),
+            'payment_method':   body.get('payment_method'),
         }
         # Strip None values so we don't overwrite defaults
         row = {k: v for k, v in row.items() if v is not None}
@@ -7608,6 +7626,7 @@ def update_transaction(txn_id):
             'party2_id_number', 'party2_nationality', 'external_sales_id',
             'broker_company', 'broker_agent_name', 'broker_phone', 'broker_email',
             'broker_license', 'broker_commission_split',
+            'payment_status', 'due_date', 'collected_amount', 'collected_date', 'payment_method',
         }
         row = {k: v for k, v in body.items() if k in allowed_keys}
         row['updated_at'] = datetime.utcnow().isoformat()
@@ -7640,6 +7659,172 @@ def approve_transaction(txn_id):
             'approved_at': datetime.utcnow().isoformat(),
         }).eq('id', txn_id).execute()
         return success_response({'transaction': data.data[0] if data.data else {}})
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/transactions/<txn_id>/collect', methods=['POST'])
+@check_role(['admin', 'manager'])
+@audit_log('collect_transaction', 'transaction')
+def collect_transaction(txn_id):
+    """تسجيل تحصيل عملية (كليًا أو جزئيًا)."""
+    try:
+        from datetime import date
+        body = request.get_json() or {}
+        cur = db.table('transactions').select('commission_amount, collected_amount').eq('id', txn_id).single().execute()
+        commission = float((cur.data or {}).get('commission_amount') or 0)
+        add = body.get('amount')
+        collected = float(add) if add is not None else commission
+        prev = float((cur.data or {}).get('collected_amount') or 0)
+        total_collected = round(prev + collected, 2) if body.get('add_to_previous') else round(collected, 2)
+        status = 'collected' if (commission > 0 and total_collected >= commission) else ('partial' if total_collected > 0 else 'due')
+        row = {
+            'collected_amount': total_collected,
+            'collected_date': body.get('collected_date') or date.today().isoformat(),
+            'payment_status': status,
+            'payment_method': body.get('payment_method'),
+            'updated_at': datetime.utcnow().isoformat(),
+        }
+        row = {k: v for k, v in row.items() if v is not None}
+        data = db.table('transactions').update(row).eq('id', txn_id).execute()
+        return success_response({'transaction': data.data[0] if data.data else {}}, 'تم تسجيل التحصيل')
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/accounts/overview', methods=['GET'])
+@require_auth
+def accounts_overview():
+    """لوحة الحسابات الشاملة: إيراد، تحصيل، مستحق، متأخر، مصروفات، صافي ربح،
+    اتجاه شهري، عمولات لكل موظف، وعائد لكل مصدر (ROI)."""
+    if not _can_view_accounts():
+        return error_response('غير مصرّح', 403)
+    try:
+        from collections import defaultdict
+        from datetime import date
+        today = date.today().isoformat()
+        tx = db.table('transactions').select(
+            'amount, commission_amount, status, payment_status, collected_amount, due_date, '
+            'created_at, agent_id, lead_id, '
+            'agents:employees!transactions_agent_id_fkey(full_name), leads(source)'
+        ).limit(5000).execute().data or []
+
+        revenue = collected = outstanding = overdue_amt = deal_volume = 0.0
+        overdue_cnt = pending_cnt = 0
+        rev_m = defaultdict(float); col_m = defaultdict(float)
+        by_agent = defaultdict(lambda: {'name': '—', 'deals': 0, 'commission': 0.0, 'collected': 0.0})
+        by_source = defaultdict(lambda: {'commission': 0.0, 'deals': 0})
+
+        for t in tx:
+            st = t.get('status'); comm = float(t.get('commission_amount') or 0)
+            coll = float(t.get('collected_amount') or 0)
+            pstat = t.get('payment_status') or 'due'
+            if t.get('status') == 'pending':
+                pending_cnt += 1
+            if st in ('approved', 'completed'):
+                revenue += comm; deal_volume += float(t.get('amount') or 0)
+                mo = (t.get('created_at') or '')[:7]
+                if mo:
+                    rev_m[mo] += comm
+                    if coll:
+                        col_m[mo] += coll
+                collected += coll
+                rem = max(comm - coll, 0)
+                if pstat != 'collected' and rem > 0:
+                    outstanding += rem
+                    if t.get('due_date') and str(t['due_date']) < today:
+                        overdue_amt += rem; overdue_cnt += 1
+                aid = t.get('agent_id') or 'none'
+                a = by_agent[aid]
+                a['name'] = (t.get('agents') or {}).get('full_name') or '—'
+                a['deals'] += 1; a['commission'] += comm; a['collected'] += coll
+                src = ((t.get('leads') or {}).get('source')) or 'غير محدد'
+                by_source[src]['commission'] += comm; by_source[src]['deals'] += 1
+
+        # المصروفات
+        exp_rows = db.table('expenses').select('amount, expense_date, category').limit(5000).execute().data or []
+        expenses_total = 0.0; exp_m = defaultdict(float); exp_by_cat = defaultdict(float)
+        for e in exp_rows:
+            a = float(e.get('amount') or 0); expenses_total += a
+            mo = str(e.get('expense_date') or '')[:7]
+            if mo:
+                exp_m[mo] += a
+            exp_by_cat[e.get('category') or 'other'] += a
+
+        # إنفاق الإعلانات لحساب ROI لكل مصدر
+        ad_spend = 0.0
+        with contextlib.suppress(Exception):
+            for c in (db.table('ad_campaigns').select('spent').limit(2000).execute().data or []):
+                ad_spend += float(c.get('spent') or 0)
+
+        months = sorted(set(list(rev_m) + list(col_m) + list(exp_m)))[-6:]
+        monthly = [{
+            'month': m, 'revenue': round(rev_m.get(m, 0), 2),
+            'collected': round(col_m.get(m, 0), 2), 'expenses': round(exp_m.get(m, 0), 2),
+        } for m in months]
+
+        agents = sorted(
+            [{'agent_id': k, **v, 'commission': round(v['commission'], 2), 'collected': round(v['collected'], 2)}
+             for k, v in by_agent.items()],
+            key=lambda x: x['commission'], reverse=True)
+        sources = sorted(
+            [{'source': k, 'commission': round(v['commission'], 2), 'deals': v['deals']}
+             for k, v in by_source.items()],
+            key=lambda x: x['commission'], reverse=True)
+
+        return success_response({
+            'kpis': {
+                'revenue': round(revenue, 2),
+                'collected': round(collected, 2),
+                'outstanding': round(outstanding, 2),
+                'overdue_amount': round(overdue_amt, 2),
+                'overdue_count': overdue_cnt,
+                'expenses': round(expenses_total, 2),
+                'net_profit': round(collected - expenses_total, 2),
+                'deal_volume': round(deal_volume, 2),
+                'pending_count': pending_cnt,
+                'ad_spend': round(ad_spend, 2),
+                'roi': round(((revenue - ad_spend) / ad_spend * 100), 1) if ad_spend > 0 else None,
+            },
+            'monthly': monthly,
+            'by_agent': agents,
+            'by_source': sources,
+            'expenses_by_category': exp_by_cat,
+        })
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/accounts/transactions.csv', methods=['GET'])
+@require_auth
+def accounts_export_csv():
+    """تصدير العمليات المالية CSV."""
+    if not _can_view_accounts():
+        return error_response('غير مصرّح', 403)
+    try:
+        import csv
+        import io
+        rows = db.table('transactions').select(
+            'created_at, type, amount, commission_amount, commission_rate, status, '
+            'payment_status, collected_amount, due_date, collected_date, '
+            'agents:employees!transactions_agent_id_fkey(full_name), leads(name)'
+        ).order('created_at', desc=True).limit(5000).execute().data or []
+        buf = io.StringIO()
+        buf.write('﻿')  # BOM عشان Excel يقرأ العربي صح
+        w = csv.writer(buf)
+        w.writerow(['التاريخ', 'النوع', 'المبلغ', 'العمولة', 'النسبة%', 'حالة الصفقة',
+                    'حالة التحصيل', 'المحصّل', 'تاريخ الاستحقاق', 'تاريخ التحصيل', 'الموظف', 'العميل'])
+        for t in rows:
+            w.writerow([
+                (t.get('created_at') or '')[:10], t.get('type') or '', t.get('amount') or 0,
+                t.get('commission_amount') or 0, t.get('commission_rate') or 0, t.get('status') or '',
+                t.get('payment_status') or '', t.get('collected_amount') or 0,
+                t.get('due_date') or '', t.get('collected_date') or '',
+                (t.get('agents') or {}).get('full_name') or '', (t.get('leads') or {}).get('name') or '',
+            ])
+        from flask import Response
+        return Response(buf.getvalue(), mimetype='text/csv',
+                        headers={'Content-Disposition': 'attachment; filename=transactions.csv'})
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
 

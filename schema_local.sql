@@ -740,6 +740,25 @@ DO $$ BEGIN ALTER TABLE transactions ADD COLUMN property_bathrooms INT; EXCEPTIO
 DO $$ BEGIN ALTER TABLE transactions ADD COLUMN property_furnished BOOLEAN; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 DO $$ BEGIN ALTER TABLE transactions ADD COLUMN property_emirate TEXT; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 
+-- Collection / payment tracking (نظام التحصيل)
+DO $$ BEGIN ALTER TABLE transactions ADD COLUMN payment_status text DEFAULT 'due'; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE transactions ADD COLUMN due_date date; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE transactions ADD COLUMN collected_amount numeric(15,2) DEFAULT 0; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE transactions ADD COLUMN collected_date date; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE transactions ADD COLUMN payment_method text; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+
+-- Expenses (المصروفات) — لحساب صافي الربح
+CREATE TABLE IF NOT EXISTS expenses (
+  id            uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  created_at    timestamptz DEFAULT now(),
+  category      text NOT NULL DEFAULT 'other',
+  amount        numeric(15,2) NOT NULL DEFAULT 0,
+  currency      text DEFAULT 'AED',
+  expense_date  date DEFAULT CURRENT_DATE,
+  note          text,
+  created_by    uuid REFERENCES employees(id) ON DELETE SET NULL
+);
+
 -- Person/Party details (who is the other party — owner/buyer/tenant)
 DO $$ BEGIN ALTER TABLE transactions ADD COLUMN party_role TEXT CHECK (party_role IN ('owner', 'buyer', 'tenant', 'seller', 'landlord')); EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 DO $$ BEGIN ALTER TABLE transactions ADD COLUMN party_name TEXT; EXCEPTION WHEN duplicate_column THEN NULL; END $$;

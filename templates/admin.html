@@ -2850,20 +2850,78 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom: var(--space-5);">
         <div>
           <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">🧾 لوحة الحسابات</h1>
-          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">الإيرادات، العمولات المستحقة، المتحصل، والتقارير المالية</p>
+          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">الإيرادات، العمولات، التحصيل، المصروفات، صافي الربح، والعائد على الإعلانات</p>
         </div>
-        <button onclick="navigate('transactions')" class="btn btn-primary btn-sm"><span>💰</span><span>عرض كل العمليات</span></button>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button onclick="navigate('transactions')" class="btn btn-primary btn-sm"><span>💰</span><span>كل العمليات</span></button>
+          <button onclick="showExpenseModal()" class="btn btn-secondary btn-sm"><span>➕</span><span>مصروف</span></button>
+          <button onclick="exportAccountsCsv()" class="btn btn-ghost btn-sm"><span>📥</span><span>تصدير CSV</span></button>
+        </div>
       </div>
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="solacc-kpis" style="margin-bottom: var(--space-5);"></div>
+
+      <div class="card-v2" style="padding: var(--space-5); margin-bottom: var(--space-5);">
+        <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-4) 0;">📈 الاتجاه الشهري (إيراد / محصّل / مصروفات)</h3>
+        <div id="solacc-monthly"></div>
+      </div>
+
+      <div class="grid lg:grid-cols-2 gap-5" style="margin-bottom: var(--space-5);">
+        <div class="card-v2" style="padding: var(--space-5);">
+          <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">👤 عمولات الموظفين</h3>
+          <div id="solacc-agents" class="space-y-2"></div>
+        </div>
+        <div class="card-v2" style="padding: var(--space-5);">
+          <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">🎯 العائد حسب المصدر (ROI)</h3>
+          <div id="solacc-sources" class="space-y-2"></div>
+        </div>
+      </div>
+
       <div class="grid lg:grid-cols-3 gap-5">
         <div class="card-v2" style="padding: var(--space-5); grid-column: span 2;">
-          <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">📈 آخر العمليات</h3>
-          <div id="solacc-recent" class="space-y-2"></div>
+          <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">💸 المصروفات الأخيرة</h3>
+          <div id="solacc-expenses" class="space-y-2"></div>
         </div>
         <div class="card-v2" style="padding: var(--space-5);">
           <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">⏳ موافقات معلقة</h3>
           <div id="solacc-pending" class="space-y-2"></div>
         </div>
+      </div>
+    </div>
+
+    <!-- Expense modal -->
+    <div id="expense-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" onclick="if(event.target===this)hideExpenseModal()">
+      <div class="modal-box card-v2" style="max-width: 460px; width: 100%; padding: var(--space-5);" onclick="event.stopPropagation()">
+        <h3 style="font-size: var(--fs-lg); font-weight: var(--fw-bold); margin: 0 0 var(--space-4) 0;">➕ إضافة مصروف</h3>
+        <form id="expense-form" onsubmit="submitExpense(event)" class="space-y-3">
+          <div>
+            <label class="block text-sm mb-1">الفئة</label>
+            <select id="exp-category" class="select w-full">
+              <option value="rent">إيجار</option>
+              <option value="ads">إعلانات</option>
+              <option value="salary">رواتب</option>
+              <option value="utilities">مرافق/فواتير</option>
+              <option value="marketing">تسويق</option>
+              <option value="office">مصاريف مكتب</option>
+              <option value="other" selected>أخرى</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm mb-1">المبلغ (AED)</label>
+            <input id="exp-amount" type="number" min="0" step="0.01" required class="input w-full" placeholder="0.00" />
+          </div>
+          <div>
+            <label class="block text-sm mb-1">التاريخ</label>
+            <input id="exp-date" type="date" class="input w-full" />
+          </div>
+          <div>
+            <label class="block text-sm mb-1">ملاحظة</label>
+            <input id="exp-note" class="input w-full" placeholder="تفاصيل المصروف..." />
+          </div>
+          <div class="flex gap-2" style="margin-top: var(--space-4);">
+            <button type="submit" class="btn btn-primary" style="flex:1;">حفظ</button>
+            <button type="button" onclick="hideExpenseModal()" class="btn btn-ghost">إلغاء</button>
+          </div>
+        </form>
       </div>
     </div>
 
@@ -8304,6 +8362,9 @@ async function loadTransactions() {
       const statusLabel = TXN_STATUS_LABELS[t.status] || t.status;
       const typeBadge = t.type === 'sale' ? 'badge-info' : 'badge-primary';
       const typeLabel = t.type === 'sale' ? '🏠 بيع' : '🔑 إيجار';
+      const payMap = { collected: ['badge-success','✅ محصّل'], partial: ['badge-warning','◐ جزئي'], overdue: ['badge-danger','⚠️ متأخر'], due: ['badge-muted','⏳ مستحق'], cancelled: ['badge-muted','ملغي'] };
+      const pm = payMap[t.payment_status || 'due'] || payMap.due;
+      const canCollect = (t.status === 'approved' || t.status === 'completed') && t.payment_status !== 'collected';
       return `
       <tr onclick="viewTransaction('${t.id}')" style="cursor:pointer">
         <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${new Date(t.created_at).toLocaleDateString('ar-EG')}</td>
@@ -8313,11 +8374,12 @@ async function loadTransactions() {
         <td><span class="badge ${typeBadge}">${typeLabel}</span></td>
         <td style="text-align: end; font-family: var(--font-mono); font-weight: var(--fw-bold); color: var(--color-text);">${Number(t.amount||0).toLocaleString()}</td>
         <td style="text-align: end; font-family: var(--font-mono); color: var(--color-success); font-weight: var(--fw-semibold);">${Number(t.commission_amount||0).toLocaleString()}</td>
-        <td><span class="badge ${statusBadge}">${statusLabel}</span></td>
-        <td style="display:flex;gap:4px;align-items:center" onclick="event.stopPropagation()">
+        <td><span class="badge ${statusBadge}">${statusLabel}</span><br><span class="badge ${pm[0]}" style="font-size:10px;margin-top:3px;display:inline-block;">${pm[1]}</span></td>
+        <td style="display:flex;gap:4px;align-items:center;flex-wrap:wrap" onclick="event.stopPropagation()">
           <button onclick="editTransaction('${t.id}')" class="btn btn-ghost btn-sm" title="تعديل">✏️</button>
           <button onclick="deleteTransaction('${t.id}')" class="btn btn-ghost btn-sm" title="حذف" style="color:var(--color-danger)">🗑️</button>
           ${t.status === 'pending' ? `<button onclick="approveTxn('${t.id}')" class="btn btn-success btn-sm" title="موافقة">✅</button>` : ''}
+          ${canCollect ? `<button onclick="collectTxn('${t.id}', ${Number(t.commission_amount||0)}, ${Number(t.collected_amount||0)})" class="btn btn-secondary btn-sm" title="تسجيل تحصيل">💵</button>` : ''}
         </td>
       </tr>`;
     }).join('');
@@ -8331,6 +8393,20 @@ async function approveTxn(id) {
     await api(`/api/transactions/${id}/approve`, { method: 'POST' });
     toast('✅ تمت الموافقة');
     loadTransactions();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function collectTxn(id, commission, collected) {
+  const remaining = Math.max((commission || 0) - (collected || 0), 0);
+  const input = prompt(`💵 تسجيل تحصيل\nالعمولة: ${Number(commission||0).toLocaleString()} AED\nمحصّل سابقًا: ${Number(collected||0).toLocaleString()} AED\nالمتبقي: ${remaining.toLocaleString()} AED\n\nاكتب المبلغ المُحصّل الآن (فاضي = المتبقي كامل):`, remaining ? String(remaining) : '');
+  if (input === null) return;
+  const amount = input.trim() === '' ? remaining : parseFloat(input);
+  if (isNaN(amount) || amount <= 0) { toast('مبلغ غير صحيح', 'error'); return; }
+  try {
+    await api(`/api/transactions/${id}/collect`, { method: 'POST', body: { amount, add_to_previous: true } });
+    toast('✅ اتسجّل التحصيل', 'success');
+    loadTransactions();
+    if (typeof loadSolAccounts === 'function' && document.querySelector('.sol-panel[data-sol="accounts"]')?.style.display !== 'none') loadSolAccounts();
   } catch (err) { toast(err.message, 'error'); }
 }
 
@@ -10594,43 +10670,139 @@ async function loadSolAdmin() {
   }
 }
 
+const EXPENSE_CAT_LABELS = { rent:'إيجار', ads:'إعلانات', salary:'رواتب', utilities:'مرافق', marketing:'تسويق', office:'مكتب', other:'أخرى' };
+const _fmtAED = (n) => Number(n||0).toLocaleString('en-US', { maximumFractionDigits: 0 });
+
 async function loadSolAccounts() {
   try {
-    const data = await api('/api/transactions');
-    const txns = data.transactions || [];
-    const summary = data.summary || {};
-    $('#solacc-kpis').innerHTML = _kpiHtml([
-      { label: 'إجمالي المبالغ', value: Number(summary.total_amount||0).toLocaleString(), color: 'var(--color-success)', sub: 'AED', size: true },
-      { label: 'العمولات', value: Number(summary.total_commission||0).toLocaleString(), color: 'var(--color-accent)', sub: 'AED', size: true },
-      { label: 'إجمالي العمليات', value: summary.total_count || 0, color: 'var(--color-primary)', sub: 'كل الحالات' },
-      { label: 'قيد الانتظار', value: summary.pending_count || 0, color: 'var(--color-warning)', sub: 'يحتاج موافقة' },
+    const [ov, txData, expData] = await Promise.all([
+      api('/api/accounts/overview'),
+      api('/api/transactions').catch(() => ({ transactions: [] })),
+      api('/api/expenses').catch(() => ({ expenses: [] })),
     ]);
-    const recent = txns.slice(0, 8);
-    $('#solacc-recent').innerHTML = recent.length
-      ? recent.map(t => `
-        <div style="display:flex; align-items:center; justify-content:space-between; padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);">
-          <div>
-            <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm);">${t.listings?.title || '—'}</div>
-            <div style="font-size: var(--fs-xs); color: var(--color-text-muted);">${new Date(t.created_at).toLocaleDateString('ar-EG')} · ${t.leads?.name || '—'}</div>
-          </div>
-          <div style="text-align: end;">
-            <div style="font-family: var(--font-mono); font-weight: var(--fw-bold); color: var(--color-text); font-size: var(--fs-sm);">${Number(t.amount||0).toLocaleString()}</div>
-            <span class="badge ${TXN_STATUS_BADGE[t.status] || 'badge-muted'}" style="font-size: 10px;">${TXN_STATUS_LABELS[t.status] || t.status}</span>
-          </div>
-        </div>`).join('')
-      : _emptyMsg('لا توجد عمليات بعد');
-    const pending = txns.filter(t => t.status === 'pending');
+    const k = ov.kpis || {};
+    // ── KPIs ──
+    $('#solacc-kpis').innerHTML = _kpiHtml([
+      { label: 'إجمالي العمولات', value: _fmtAED(k.revenue), color: 'var(--color-accent)', sub: 'AED معتمدة' },
+      { label: 'المحصّل', value: _fmtAED(k.collected), color: 'var(--color-success)', sub: 'AED فعليًا' },
+      { label: 'مستحق (لم يُحصّل)', value: _fmtAED(k.outstanding), color: 'var(--color-warning)', sub: 'AED' },
+      { label: 'متأخر', value: _fmtAED(k.overdue_amount), color: 'var(--color-danger)', sub: `${k.overdue_count||0} عملية` },
+      { label: 'المصروفات', value: _fmtAED(k.expenses), color: 'var(--color-danger)', sub: 'AED' },
+      { label: 'صافي الربح', value: _fmtAED(k.net_profit), color: (k.net_profit>=0?'var(--color-success)':'var(--color-danger)'), sub: 'محصّل − مصروفات' },
+      { label: 'حجم الصفقات', value: _fmtAED(k.deal_volume), color: 'var(--color-primary)', sub: 'AED' },
+      { label: 'العائد على الإعلانات', value: (k.roi==null?'—':k.roi+'%'), color: 'var(--color-primary)', sub: `إنفاق ${_fmtAED(k.ad_spend)}` },
+    ]);
+    // ── Monthly bars ──
+    renderMonthlyBars(ov.monthly || []);
+    // ── By agent ──
+    const agents = (ov.by_agent || []).filter(a => a.deals > 0);
+    $('#solacc-agents').innerHTML = agents.length ? agents.map(a => {
+      const pct = a.commission > 0 ? Math.round(a.collected / a.commission * 100) : 0;
+      return `<div style="padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm);">${esc(a.name)}</span>
+          <span style="font-family: var(--font-mono); font-weight: var(--fw-bold); color: var(--color-accent);">${_fmtAED(a.commission)}</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; font-size: var(--fs-xs); color: var(--color-text-muted); margin-top: 3px;">
+          <span>${a.deals} صفقة · محصّل ${_fmtAED(a.collected)}</span><span>${pct}%</span>
+        </div>
+        <div style="height:5px; background: var(--color-divider); border-radius: 99px; margin-top: 5px; overflow:hidden;"><div style="height:100%; width:${pct}%; background: var(--color-success);"></div></div>
+      </div>`;
+    }).join('') : _emptyMsg('لا توجد عمولات بعد');
+    // ── By source ROI ──
+    const sources = ov.by_source || [];
+    $('#solacc-sources').innerHTML = sources.length ? sources.map(s => `
+      <div style="display:flex; justify-content:space-between; align-items:center; padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);">
+        <div><div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm);">${esc(s.source)}</div>
+        <div style="font-size: var(--fs-xs); color: var(--color-text-muted);">${s.deals} صفقة</div></div>
+        <span style="font-family: var(--font-mono); font-weight: var(--fw-bold); color: var(--color-accent);">${_fmtAED(s.commission)}</span>
+      </div>`).join('') : _emptyMsg('لا توجد بيانات');
+    // ── Expenses ──
+    const exps = (expData.expenses || []).slice(0, 8);
+    $('#solacc-expenses').innerHTML = exps.length ? exps.map(e => `
+      <div style="display:flex; justify-content:space-between; align-items:center; padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);">
+        <div><div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm);">${EXPENSE_CAT_LABELS[e.category]||e.category||'أخرى'}</div>
+        <div style="font-size: var(--fs-xs); color: var(--color-text-muted);">${e.expense_date||''} ${e.note?('· '+esc(e.note)):''}</div></div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-family: var(--font-mono); font-weight: var(--fw-bold); color: var(--color-danger);">-${_fmtAED(e.amount)}</span>
+          <button onclick="deleteExpense('${e.id}')" class="btn btn-danger-ghost btn-sm" style="padding:2px 7px;" title="حذف">🗑️</button>
+        </div>
+      </div>`).join('') : _emptyMsg('لا توجد مصروفات — اضغط «مصروف» للإضافة');
+    // ── Pending approvals ──
+    const pending = (txData.transactions || []).filter(t => t.status === 'pending');
     $('#solacc-pending').innerHTML = pending.length
-      ? pending.slice(0, 5).map(t => `
+      ? pending.slice(0, 6).map(t => `
         <div style="padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-warning);">
-          <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm);">${t.listings?.title || '—'}</div>
-          <div style="font-family: var(--font-mono); color: var(--color-warning); font-size: var(--fs-sm); margin-top: 2px;">${Number(t.amount||0).toLocaleString()} AED</div>
+          <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm);">${t.listings?.title || t.leads?.name || 'عملية'}</div>
+          <div style="font-family: var(--font-mono); color: var(--color-warning); font-size: var(--fs-sm); margin-top: 2px;">${_fmtAED(t.amount)} AED</div>
           <button onclick="approveTxn('${t.id}')" class="btn btn-success btn-sm w-full" style="margin-top: var(--space-2);">✅ موافقة</button>
         </div>`).join('')
       : _emptyMsg('لا توجد موافقات معلقة 🎉');
   } catch (e) {
     $('#solacc-kpis').innerHTML = `<div style="grid-column: 1/-1; color: var(--color-danger); padding: var(--space-4); text-align: center;">${e.message}</div>`;
   }
+}
+
+function renderMonthlyBars(monthly) {
+  const wrap = document.getElementById('solacc-monthly');
+  if (!wrap) return;
+  if (!monthly.length) { wrap.innerHTML = _emptyMsg('لا توجد بيانات شهرية بعد'); return; }
+  const max = Math.max(1, ...monthly.map(m => Math.max(m.revenue, m.collected, m.expenses)));
+  const bar = (v, color) => `<div title="${_fmtAED(v)}" style="flex:1; height:${Math.round(v/max*100)}%; min-height:2px; background:${color}; border-radius:4px 4px 0 0;"></div>`;
+  wrap.innerHTML = `
+    <div style="display:flex; gap:16px; margin-bottom:10px; font-size: var(--fs-xs); color: var(--color-text-muted); flex-wrap:wrap;">
+      <span>🟦 إيراد</span><span>🟩 محصّل</span><span>🟥 مصروفات</span>
+    </div>
+    <div style="display:flex; align-items:flex-end; gap:14px; height:180px;">
+      ${monthly.map(m => `
+        <div style="flex:1; display:flex; flex-direction:column; align-items:center; height:100%;">
+          <div style="flex:1; display:flex; align-items:flex-end; gap:3px; width:100%;">
+            ${bar(m.revenue, 'var(--color-primary)')}
+            ${bar(m.collected, 'var(--color-success)')}
+            ${bar(m.expenses, 'var(--color-danger)')}
+          </div>
+          <div style="font-size: 10px; color: var(--color-text-muted); margin-top:6px;">${m.month.slice(5)}/${m.month.slice(2,4)}</div>
+        </div>`).join('')}
+    </div>`;
+}
+
+// ── Expense modal ──
+function showExpenseModal() {
+  const d = document.getElementById('exp-date'); if (d && !d.value) d.value = new Date().toISOString().slice(0,10);
+  document.getElementById('expense-modal')?.classList.remove('hidden');
+}
+function hideExpenseModal() { document.getElementById('expense-modal')?.classList.add('hidden'); }
+async function submitExpense(ev) {
+  ev.preventDefault();
+  try {
+    await api('/api/expenses', { method: 'POST', body: {
+      category: $('#exp-category').value,
+      amount: parseFloat($('#exp-amount').value || '0'),
+      expense_date: $('#exp-date').value || null,
+      note: $('#exp-note').value || null,
+    }});
+    toast('✅ اتسجّل المصروف', 'success');
+    hideExpenseModal(); $('#expense-form').reset();
+    loadSolAccounts();
+  } catch (e) { toast(e.message, 'error'); }
+}
+async function deleteExpense(id) {
+  if (!confirm('حذف المصروف؟')) return;
+  try { await api('/api/expenses/' + id, { method: 'DELETE' }); toast('اتحذف', 'success'); loadSolAccounts(); }
+  catch (e) { toast(e.message, 'error'); }
+}
+async function exportAccountsCsv() {
+  try {
+    if (!accessToken && window.supabase && supabase.auth) {
+      const { data: { session } } = await supabase.auth.getSession(); if (session) accessToken = session.access_token;
+    }
+    const res = await fetch('/api/accounts/transactions.csv', { headers: { 'Authorization': 'Bearer ' + accessToken } });
+    if (!res.ok) throw new Error('export failed');
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'transactions.csv'; a.click();
+    URL.revokeObjectURL(a.href);
+  } catch (e) { toast('تعذّر التصدير', 'error'); }
 }
 
 async function loadSolIT() {
