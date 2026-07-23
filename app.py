@@ -1057,6 +1057,36 @@ def get_leads():
             query = query.eq('ad_campaign_id', ad_campaign_id)
         if source:
             query = query.eq('source', source)
+        # ── فلاتر Pixxi الإضافية ──
+        nationality = request.args.get('nationality')
+        if nationality:
+            query = query.eq('nationality', nationality)
+        property_type = request.args.get('property_type')
+        if property_type:
+            query = query.eq('property_type', property_type)
+        community = request.args.get('community')
+        if community:
+            query = query.ilike('preferred_location', f'%{community}%')
+        rooms = request.args.get('rooms')
+        if rooms:
+            query = query.eq('bedrooms', rooms)
+        phone_f = request.args.get('phone')
+        if phone_f:
+            query = query.ilike('phone_clean', f"%{re.sub(chr(92)+'D', '', phone_f)}%")
+        name_f = request.args.get('name')
+        if name_f:
+            query = query.ilike('name', f'%{name_f}%')
+        meta_form = request.args.get('meta_form')
+        if meta_form:
+            query = query.eq('facebook_form_id', meta_form)
+        budget_min = request.args.get('budget_min')
+        if budget_min:
+            with contextlib.suppress(TypeError, ValueError):
+                query = query.gte('budget', float(budget_min))
+        budget_max = request.args.get('budget_max')
+        if budget_max:
+            with contextlib.suppress(TypeError, ValueError):
+                query = query.lte('budget', float(budget_max))
         developer = request.args.get('developer')
         if developer:
             query = query.eq('developer', developer)
