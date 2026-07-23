@@ -944,6 +944,32 @@ p,span,div,a,li,td,th{line-height:1.55;}
         </div>
       </div>
 
+      <!-- Leads layout: agents side panel + main content -->
+      <style>
+        .leads-layout{display:flex;gap:16px;align-items:flex-start}
+        #lead-agents-panel{width:236px;flex-shrink:0;position:sticky;top:8px;max-height:calc(100vh - 130px);overflow-y:auto;padding:10px 8px}
+        .leads-main{flex:1;min-width:0}
+        .agent-item{display:flex;align-items:center;gap:9px;padding:8px 9px;border-radius:10px;cursor:pointer;transition:background .14s;border:1px solid transparent}
+        .agent-item:hover{background:var(--color-surface)}
+        .agent-item.active{background:var(--color-primary-soft);border-color:var(--color-primary)}
+        .agent-item .ag-av{flex-shrink:0;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:var(--fw-bold);font-size:14px;color:#0a0a0a}
+        .agent-item .ag-name{flex:1;min-width:0;font-size:var(--fs-sm);font-weight:var(--fw-medium);color:var(--color-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .agent-item .ag-count{flex-shrink:0;font-size:11px;font-weight:var(--fw-bold);color:var(--color-text-muted);background:var(--color-surface);border:1px solid var(--color-divider);border-radius:999px;padding:1px 8px}
+        .agent-item.active .ag-count{color:var(--color-primary);border-color:var(--color-primary)}
+        @media (max-width:900px){#lead-agents-panel{display:none}#lead-agents-toggle-wrap{display:block}}
+        @media (min-width:901px){#lead-agents-toggle-wrap{display:none}}
+      </style>
+      <div class="leads-layout">
+      <aside id="lead-agents-panel" class="card-v2">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 6px 8px;">
+          <span style="font-weight:var(--fw-bold);color:var(--color-text);font-size:var(--fs-sm);">👥 الموظفين</span>
+          <span id="lead-agents-count" style="font-size:11px;color:var(--color-text-dim);"></span>
+        </div>
+        <input id="lead-agents-search" class="input" style="width:100%;margin-bottom:8px;font-size:var(--fs-sm);" placeholder="🔍 دوّر على موظف..." oninput="renderAgentsPanel()" />
+        <div id="lead-agents-list"></div>
+      </aside>
+      <div class="leads-main">
+
       <!-- Pixxi tabs: All / Active / Deal / Pool -->
       <style>
         .lead-tab{cursor:pointer;padding:9px 20px;border-radius:12px 12px 0 0;border:1px solid var(--color-border);border-bottom:none;background:var(--color-surface);color:var(--color-text-muted);font-weight:var(--fw-semibold);font-size:var(--fs-sm);transition:all .15s;margin-bottom:-1px}
@@ -1150,6 +1176,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
           </button>
         </div>
       </div>
+      </div><!-- /.leads-main -->
+      </div><!-- /.leads-layout -->
     </section>
 
     <!-- ═══════════════════════════════════════════════════════════
@@ -4572,6 +4600,7 @@ async function populateAdvancedFilterDropdowns() {
 }
 function clearAdvancedFilters() {
   ['leads-filter-employee','leads-filter-project','leads-filter-campaign','leads-filter-source','leads-filter-quality','leads-filter-developer','leads-filter-offplan','leads-filter-date-from','leads-filter-date-to','leads-filter-property-type','leads-filter-rooms','leads-filter-nationality','leads-filter-community','leads-filter-meta-form','leads-filter-budget-min','leads-filter-budget-max'].forEach(id => { const el = $('#' + id); if (el) el.value = ''; });
+  selectedAgentId = ''; if (typeof renderAgentsPanel === 'function') renderAgentsPanel();
   leadsPage = 1; loadLeads();
 }
 ['leads-filter-employee','leads-filter-project','leads-filter-campaign','leads-filter-source','leads-filter-quality','leads-filter-developer','leads-filter-offplan','leads-filter-date-from','leads-filter-date-to','leads-filter-property-type','leads-filter-rooms'].forEach(id => {
@@ -4907,6 +4936,59 @@ async function ensureEmpNames() {
 }
 function empName(id) { return id ? ((EMP_NAMES && EMP_NAMES[id]) || id.slice(0, 8)) : '—'; }
 
+// ============================================================
+// Pixxi agents side panel (صفحة الليدز)
+// ============================================================
+let AGENTS_PANEL = null;      // كاش قائمة الموظفين
+let selectedAgentId = '';     // '' = الكل
+async function ensureAgentsPanel(force) {
+  if (AGENTS_PANEL && !force) return AGENTS_PANEL;
+  try {
+    const r = await api('/api/admin/employees');
+    AGENTS_PANEL = r.employees || [];
+  } catch (e) { AGENTS_PANEL = []; }
+  renderAgentsPanel();
+  return AGENTS_PANEL;
+}
+function renderAgentsPanel() {
+  const panel = document.getElementById('lead-agents-panel');
+  const wrap = document.getElementById('lead-agents-list');
+  if (!wrap || !panel) return;
+  if (!AGENTS_PANEL || !AGENTS_PANEL.length) { panel.style.display = 'none'; return; }
+  panel.style.display = '';
+  const q = (document.getElementById('lead-agents-search')?.value || '').trim().toLowerCase();
+  const list = AGENTS_PANEL.slice().sort((a, b) => (b.total_leads || 0) - (a.total_leads || 0))
+    .filter(e => !q || (e.full_name || e.email || '').toLowerCase().includes(q));
+  const cnt = document.getElementById('lead-agents-count'); if (cnt) cnt.textContent = AGENTS_PANEL.length + ' موظف';
+  let html = `<div class="agent-item ${selectedAgentId === '' ? 'active' : ''}" onclick="selectAgent('')">
+      <div class="ag-av" style="background:var(--color-primary);">∗</div>
+      <div class="ag-name">👥 كل الموظفين</div>
+    </div>`;
+  html += list.map(e => {
+    const name = e.full_name || e.email || '—';
+    const initial = (name.trim().charAt(0) || '؟').toUpperCase();
+    const active = selectedAgentId === e.id ? 'active' : '';
+    return `<div class="agent-item ${active}" onclick="selectAgent('${e.id}')" title="${esc(name)}">
+      <div class="ag-av" style="background:${e.avatar_color || '#D4A847'};">${esc(initial)}</div>
+      <div class="ag-name">${esc(name)}</div>
+      <div class="ag-count">${e.total_leads || 0}</div>
+    </div>`;
+  }).join('');
+  wrap.innerHTML = html;
+}
+function selectAgent(id) {
+  selectedAgentId = id;
+  const sel = document.getElementById('leads-filter-employee');
+  if (sel) { try { sel.value = id; } catch (e) {} }
+  renderAgentsPanel();
+  leadsPage = 1; loadLeads();
+}
+// لو غيّر الموظف من القائمة المنسدلة المتقدمة، نظبّط تحديد البانل
+(function(){
+  const el = document.getElementById('leads-filter-employee');
+  if (el) el.addEventListener('change', () => { selectedAgentId = el.value || ''; if (typeof renderAgentsPanel === 'function') renderAgentsPanel(); });
+})();
+
 let _mMode = 'leads', _mEmps = null, _mProjs = null;
 function setMSearch(m) {
   _mMode = m;
@@ -4961,6 +5043,7 @@ async function loadLeads() {
   selectedLeadIds.clear();
   updateLeadSelectionUI();
   ensureLeadFormLists();
+  ensureAgentsPanel();
 
   const status = $('#leads-status').value;
   const search = $('#leads-search').value.trim();
@@ -4968,7 +5051,7 @@ async function loadLeads() {
   if (status) qs.set('status', status);
   if (search) qs.set('search', search);
   if (typeof leadGroup !== 'undefined' && leadGroup) qs.set('group', leadGroup);
-  const advEmployee = $('#leads-filter-employee')?.value;
+  const advEmployee = ($('#leads-filter-employee')?.value) || ((typeof selectedAgentId !== 'undefined') ? selectedAgentId : '');
   const advProject = $('#leads-filter-project')?.value;
   const advCampaign = $('#leads-filter-campaign')?.value;
   const advSource = $('#leads-filter-source')?.value;
