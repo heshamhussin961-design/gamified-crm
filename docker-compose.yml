@@ -63,6 +63,7 @@ services:
       FILE_STORAGE_PATH: "/app/uploads"
       FILE_STORAGE_URL: "${FILE_STORAGE_URL:-/files}"
     volumes:
+      - ./firebase-credentials.json:/app/firebase-credentials.json:ro
       - /home/ubuntu/uploads:/app/uploads
     depends_on:
       postgres:

@@ -57,3 +57,4 @@ AlSaebExpo/.expo/
 .pytest_cache/
 .ruff_cache/
 pytest-cache-files-*/
+firebase-credentials.json
