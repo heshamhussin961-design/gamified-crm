@@ -944,6 +944,19 @@ p,span,div,a,li,td,th{line-height:1.55;}
         </div>
       </div>
 
+      <!-- Pixxi tabs: All / Active / Deal / Pool -->
+      <style>
+        .lead-tab{cursor:pointer;padding:9px 20px;border-radius:12px 12px 0 0;border:1px solid var(--color-border);border-bottom:none;background:var(--color-surface);color:var(--color-text-muted);font-weight:var(--fw-semibold);font-size:var(--fs-sm);transition:all .15s;margin-bottom:-1px}
+        .lead-tab:hover{color:var(--color-text)}
+        .lead-tab.active{background:var(--color-card);color:var(--color-primary);border-color:var(--color-border);border-bottom:2px solid var(--color-primary)}
+      </style>
+      <div class="flex items-center gap-1 flex-wrap" style="margin-bottom: var(--space-3); border-bottom: 1px solid var(--color-border); padding-bottom: 0;">
+        <button id="leadtab-all" class="lead-tab active" onclick="setLeadGroup('', this)">📋 الكل</button>
+        <button id="leadtab-active" class="lead-tab" onclick="setLeadGroup('active', this)">🔵 نشط</button>
+        <button id="leadtab-deal" class="lead-tab" onclick="setLeadGroup('deal', this)">🏆 صفقات</button>
+        <button id="leadtab-pool" class="lead-tab" onclick="setLeadGroup('pool', this)">📦 المخزن</button>
+      </div>
+
       <!-- Toolbar -->
       <style>.lead-quickchip{cursor:pointer;opacity:.65;transition:all .15s}.lead-quickchip:hover{opacity:.9}.lead-quickchip.active{opacity:1;background:var(--color-primary-soft);color:var(--color-primary);border-color:var(--color-primary)}</style>
       <div class="card-v2" style="padding: var(--space-3); margin-bottom: var(--space-4);">
@@ -963,6 +976,9 @@ p,span,div,a,li,td,th{line-height:1.55;}
             </button>
             <button id="leads-view-kanban-btn" class="view-toggle" onclick="setLeadsView('kanban')">
               <span>📊</span><span>كانبان</span>
+            </button>
+            <button id="leads-view-cards-btn" class="view-toggle" onclick="setLeadsView('cards')">
+              <span>🗂️</span><span>كروت</span>
             </button>
           </div>
           <!-- Leads Bulk Actions -->
@@ -1106,6 +1122,19 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <!-- KANBAN VIEW (hidden by default) -->
       <div id="leads-kanban-wrap" class="hidden">
         <div id="leads-kanban" class="kanban-board scrollbar-thin" style="grid-template-columns: repeat(7, minmax(260px, 1fr));"></div>
+      </div>
+
+      <!-- CARDS VIEW (Pixxi-style, hidden by default) -->
+      <style>
+        .lead-rowcard{display:flex;align-items:center;gap:var(--space-3);background:var(--color-card);border:1px solid var(--color-border);border-inline-start:4px solid var(--lc,var(--color-primary));border-radius:14px;padding:14px 16px;cursor:pointer;transition:box-shadow .15s,transform .1s,border-color .15s}
+        .lead-rowcard:hover{box-shadow:var(--shadow-soft,0 6px 20px rgba(0,0,0,.18));transform:translateY(-1px);border-color:var(--color-border-strong)}
+        .lead-rowcard .lc-avatar{flex-shrink:0;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:var(--fw-bold);font-size:18px;color:#0a0a0a}
+        .lead-rowcard .lc-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:var(--fs-xs);color:var(--color-text-muted)}
+        .lead-rowcard .lc-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:var(--fw-semibold);background:var(--color-surface);border:1px solid var(--color-divider)}
+        @media (max-width:760px){.lead-rowcard .lc-hidemobile{display:none}}
+      </style>
+      <div id="leads-cards-wrap" class="hidden">
+        <div id="leads-cards" style="display:grid;gap:12px;"></div>
       </div>
 
       <!-- Pagination -->
@@ -4557,16 +4586,87 @@ function clearAdvancedFilters() {
   });
 })();
 
-// View mode: 'table' or 'kanban'
+// Pixxi tabs: '', 'active', 'deal', 'pool'
+let leadGroup = '';
+function setLeadGroup(g, btn) {
+  leadGroup = g;
+  document.querySelectorAll('.lead-tab').forEach(t => t.classList.toggle('active', t === btn));
+  leadsPage = 1; loadLeads();
+}
+
+// View mode: 'table' | 'kanban' | 'cards'
 let leadsView = 'table';
 function setLeadsView(mode) {
   leadsView = mode;
   $('#leads-view-table-btn').classList.toggle('active', mode === 'table');
   $('#leads-view-kanban-btn').classList.toggle('active', mode === 'kanban');
+  const cardsBtn = $('#leads-view-cards-btn'); if (cardsBtn) cardsBtn.classList.toggle('active', mode === 'cards');
   $('#leads-table-wrap').classList.toggle('hidden', mode !== 'table');
   $('#leads-kanban-wrap').classList.toggle('hidden', mode !== 'kanban');
-  // Pagination only relevant in table view
-  $('#leads-pagination').style.display = mode === 'table' ? '' : 'none';
+  const cardsWrap = $('#leads-cards-wrap'); if (cardsWrap) cardsWrap.classList.toggle('hidden', mode !== 'cards');
+  // Pagination relevant in table + cards views (both server-paginated)
+  $('#leads-pagination').style.display = (mode === 'kanban') ? 'none' : '';
+}
+
+// Pixxi-style rich horizontal cards
+function renderLeadsCards(leads) {
+  const wrap = $('#leads-cards');
+  if (!wrap) return;
+  if (!leads.length) {
+    wrap.innerHTML = '<div style="padding: var(--space-6); text-align: center; color: var(--color-text-dim);">لا توجد نتائج</div>';
+    return;
+  }
+  const statusColors = {
+    new: '#3B82F6', contacted: '#22d3ee', interested: '#2563EB', no_answer: '#a78bfa',
+    meeting_set: '#2563EB', negotiation: '#fb923c', rejected: '#94a3b8',
+    closed_won: '#4ade80', closed_lost: '#f87171',
+  };
+  const srcIcon = { facebook: '📘', instagram: '📸', google: '🔍', tiktok: '🎵', snapchat: '👻', website: '🌐', referral: '🤝', whatsapp: '💬', manual: '✍️', excel_import: '📊' };
+  const _startRank = (leadsPage - 1) * LEADS_PER_PAGE;
+  wrap.innerHTML = leads.map((l, _i) => {
+    const rank = _startRank + _i + 1;
+    const color = statusColors[l.status] || 'var(--color-primary)';
+    const initial = (l.name || '?').trim().charAt(0).toUpperCase() || '؟';
+    const score = l.lead_score;
+    const sc = scoreColorFor(score);
+    const scoreLabel = score == null ? '—' : score;
+    const dateCell = l.created_at ? new Date(l.created_at).toLocaleDateString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit' }) : '';
+    const src = l.source || '';
+    const meta = [];
+    if (l.projects?.name) meta.push(`<span class="lc-badge">📁 ${esc(l.projects.name)}</span>`);
+    if (l.property_type) meta.push(`<span class="lc-badge">🏠 ${esc(l.property_type)}</span>`);
+    if (l.bedrooms) meta.push(`<span class="lc-badge">🛏️ ${esc(String(l.bedrooms))}</span>`);
+    if (l.budget) meta.push(`<span class="lc-badge">💰 ${Number(l.budget).toLocaleString()}</span>`);
+    if (l.nationality) meta.push(`<span class="lc-badge">🌍 ${esc(l.nationality)}</span>`);
+    if (src) meta.push(`<span class="lc-badge">${srcIcon[src] || '📥'} ${esc(src)}</span>`);
+    return `
+    <div class="lead-rowcard" style="--lc:${color};" onclick="openLeadDetail('${l.id}')">
+      <div style="flex-shrink:0;font-family:var(--font-heading);color:var(--color-text-dim);font-size:var(--fs-xs);min-width:26px;text-align:center;">${rank}</div>
+      <div class="lc-avatar" style="background:${color};">${initial}</div>
+      <div style="flex:1;min-width:0;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span style="font-weight:var(--fw-bold);color:var(--color-text);font-size:var(--fs-md);">${esc(l.name || '—')}</span>
+          <span class="chip status-${l.status}">${STATUS_LABELS[l.status] || l.status}</span>
+        </div>
+        <div class="lc-meta" style="margin-top:5px;">
+          <span style="font-family:var(--font-mono);color:var(--color-text-muted);">${esc(l.phone || '—')}</span>
+          ${meta.length ? '<span class="lc-hidemobile">·</span> ' + meta.join(' ') : ''}
+        </div>
+      </div>
+      <div class="lc-hidemobile" style="text-align:center;flex-shrink:0;">
+        <div style="font-size:10px;color:var(--color-text-dim);margin-bottom:3px;">التقييم</div>
+        <span style="display:inline-block;min-width:34px;padding:3px 9px;border-radius:999px;font-weight:var(--fw-bold);font-family:var(--font-heading);color:${sc};border:1px solid ${sc};">${scoreLabel}</span>
+      </div>
+      <div class="lc-hidemobile" style="text-align:end;flex-shrink:0;min-width:120px;">
+        <div style="font-size:var(--fs-xs);color:var(--color-text);font-weight:var(--fw-medium);">${empName(l.assigned_to)}</div>
+        <div style="font-size:10px;color:var(--color-text-dim);margin-top:2px;">${dateCell}</div>
+      </div>
+      <div onclick="event.stopPropagation()" style="flex-shrink:0;white-space:nowrap;">
+        <button onclick="openEditLead('${l.id}')" class="btn btn-ghost btn-sm" title="تعديل">✏️</button>
+        <button onclick="openReassign('${l.id}')" class="btn btn-ghost btn-sm" title="تحويل لموظف">↪️</button>
+      </div>
+    </div>`;
+  }).join('');
 }
 
 function scoreColorFor(score) {
@@ -4867,6 +4967,7 @@ async function loadLeads() {
   const qs = new URLSearchParams({ per_page: String(LEADS_PER_PAGE), page: String(leadsPage) });
   if (status) qs.set('status', status);
   if (search) qs.set('search', search);
+  if (typeof leadGroup !== 'undefined' && leadGroup) qs.set('group', leadGroup);
   const advEmployee = $('#leads-filter-employee')?.value;
   const advProject = $('#leads-filter-project')?.value;
   const advCampaign = $('#leads-filter-campaign')?.value;
@@ -4921,12 +5022,14 @@ async function loadLeads() {
     if (!leads.length) {
       renderLeadsTable([]);
       renderLeadsKanban([]);
+      renderLeadsCards([]);
       document.getElementById('leads-info').textContent = leadsPage > 1 ? 'نهاية النتائج' : '';
       if (leadsPage > 1) { leadsPage--; }
       return;
     }
     renderLeadsTable(leads);
     renderLeadsKanban(leads);
+    renderLeadsCards(leads);
   } catch (err) {
     body.innerHTML = `<tr><td colspan="7" style="padding: var(--space-6); text-align: center; color: var(--color-danger);">${err.message}</td></tr>`;
   }

@@ -1049,6 +1049,14 @@ def get_leads():
 
         if status:
             query = query.eq('status', status)
+        # ── تبويبات Pixxi: نشط / صفقة / مخزن ──
+        group = request.args.get('group')
+        if group == 'active':
+            query = query.not_.in_('status', ['closed_won', 'closed_lost', 'rejected'])
+        elif group == 'deal':
+            query = query.eq('status', 'closed_won')
+        elif group == 'pool' and is_admin:
+            query = query.is_('assigned_to', 'null')
         if quality:
             query = query.eq('quality', quality)
         if project_id:
