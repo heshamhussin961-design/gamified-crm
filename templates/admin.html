@@ -659,6 +659,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <button data-nav="dashboard" class="sidebar-link w-full"><i class="ti ti-layout-dashboard"></i><span data-i18n="nav_dashboard">لوحة التحكم</span></button>
       <button data-sec="sales" class="sidebar-link w-full"><i class="ti ti-briefcase"></i><span>المبيعات</span></button>
       <button data-sec="realestate" class="sidebar-link w-full"><i class="ti ti-building"></i><span>العقارات</span></button>
+      <button data-sec="accounts" class="sidebar-link w-full"><i class="ti ti-report-money"></i><span>الحسابات</span></button>
       <button data-sec="marketing" class="sidebar-link w-full"><i class="ti ti-speakerphone"></i><span>التسويق</span></button>
       <button data-sec="wa" class="sidebar-link w-full"><i class="ti ti-brand-whatsapp"></i><span>واتساب والبوت</span></button>
       <button data-sec="team" class="sidebar-link w-full"><i class="ti ti-users"></i><span>الفريق</span></button>
@@ -3893,11 +3894,14 @@ const NAV_TABS = {
     { v:'listings',     t:'العقارات',         i:'ti-home' },
     { v:'offplan',      t:'المشاريع',         i:'ti-building-skyscraper' },
     { v:'developers',   t:'دليل المطورين',    i:'ti-building-community' },
-    { v:'transactions', t:'العمليات',         i:'ti-cash' },
     { v:'external-sales', t:'سيلز خارجي', i:'ti-user-star' },
     { v:'archive',      t:'الأرشيف',          i:'ti-archive' },
     { v:'workflow',     t:'الموافقات',       i:'ti-checklist' },
     { v:'map',          t:'الخريطة',          i:'ti-map-2' },
+  ]},
+  accounts:   { label:'الحسابات', tabs:[
+    { v:'solutions',    t:'لوحة الحسابات',    i:'ti-report-money', sol:'accounts' },
+    { v:'transactions', t:'العمليات',          i:'ti-cash' },
   ]},
   marketing:  { label:'التسويق', tabs:[
     { v:'ads',          t:'الإعلانات',        i:'ti-speakerphone' },
@@ -3962,6 +3966,7 @@ function openSection(sec){
   if (!t) return;
   _activeSection = sec;
   if (t.int) window._intDefaultTab = t.int;
+  if (t.sol) window._solDefaultTab = t.sol;
   navigate(t.v);
 }
 $$('[data-sec]').forEach(btn => btn.addEventListener('click', () => openSection(btn.dataset.sec)));
@@ -3978,8 +3983,8 @@ function renderSectionUI(name){
   const tabs = sec ? allowedTabs(sec) : [];
   if (!sec || tabs.length < 2) { strip.classList.add('hidden'); strip.innerHTML = ''; return; }
   strip.innerHTML = tabs.map(t => {
-    const active = (t.v === name) && (!t.int || window._intDefaultTab === t.int);
-    return `<button type="button" class="tab-btn${active ? ' active' : ''}" data-go="${t.v}"${t.int ? ` data-int="${t.int}"` : ''}><i class="ti ${t.i}"></i><span>${t.t}</span></button>`;
+    const active = (t.v === name) && (!t.int || window._intDefaultTab === t.int) && (!t.sol || window._solDefaultTab === t.sol);
+    return `<button type="button" class="tab-btn${active ? ' active' : ''}" data-go="${t.v}"${t.int ? ` data-int="${t.int}"` : ''}${t.sol ? ` data-sol="${t.sol}"` : ''}><i class="ti ${t.i}"></i><span>${t.t}</span></button>`;
   }).join('');
   if (!strip.querySelector('.tab-btn.active')) {
     const fb = strip.querySelector(`.tab-btn[data-go="${name}"]`);
@@ -3988,6 +3993,7 @@ function renderSectionUI(name){
   strip.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => {
     _activeSection = sec;
     if (b.dataset.int) window._intDefaultTab = b.dataset.int;
+    if (b.dataset.sol) window._solDefaultTab = b.dataset.sol;
     navigate(b.dataset.go);
   }));
   strip.classList.remove('hidden');
