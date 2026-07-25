@@ -2544,7 +2544,10 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <button onclick="hidePR()" class="btn btn-ghost btn-sm">✕</button>
         </div>
         <div id="pr-locked" class="hidden" style="padding:var(--space-4);border-radius:10px;background:rgba(245,158,11,.12);border:1px solid var(--color-warning);color:var(--color-warning);font-size:var(--fs-sm);margin-bottom:var(--space-4);">
-          🔒 البيانات الحسّاسة (الراتب، أرقام الجواز والهوية، الحساب البنكي) للأدمن فقط.
+          🔒 الملف الشخصي متاح لصاحبه وللأدمن فقط.
+        </div>
+        <div id="pr-readonly" class="hidden" style="padding:var(--space-3) var(--space-4);border-radius:10px;background:rgba(37,99,235,.10);border:1px solid var(--color-primary);color:var(--color-primary);font-size:var(--fs-sm);margin-bottom:var(--space-4);">
+          👁️ ده ملفك — تقدر تشوف بياناتك كاملة، والتعديل بيتم عن طريق الإدارة.
         </div>
 
         <div class="flex items-center gap-2 flex-wrap" style="margin-bottom:var(--space-4);">
@@ -2629,7 +2632,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
 
           <!-- المستندات -->
           <div class="pr-panel hidden" data-pr="files">
-            <div class="flex items-center gap-2 flex-wrap" style="margin-bottom:var(--space-3);">
+            <div id="pr-upload-row" class="flex items-center gap-2 flex-wrap" style="margin-bottom:var(--space-3);">
               <select id="pr-doc-cat" class="select" style="max-width:170px;">
                 <option value="passport">🛂 جواز سفر</option>
                 <option value="emirates_id">🪪 هوية إماراتية</option>
@@ -5839,7 +5842,12 @@ async function loadLeadDetail(id) {
       $('#ld-call-btn').onclick = () => toast('لا يوجد رقم موبايل لهذا الليد', 'error');
     }
     $('#ld-edit-btn').onclick = () => openEditLead(id);
-    { const _k = $('#ld-kyc-btn'); if (_k) _k.onclick = () => openPR('lead', id, (lead.name || 'العميل')); }
+    { const _k = $('#ld-kyc-btn');
+      if (_k) {
+        // ملف العميل الشخصي — الأدمن فقط
+        _k.style.display = (currentRole() === 'admin') ? '' : 'none';
+        _k.onclick = () => openPR('lead', id, (lead.name || 'العميل'));
+      } }
 
     // Lock state
     if (lead.is_locked) {
@@ -6391,7 +6399,7 @@ async function loadTeam() {
         </div>
         <button onclick="toggleEmpMode('${m.id}', ${!m.professional_mode})" class="p-2 rounded-lg hover:bg-crm-primary/20 text-slate-500 hover:text-crm-primary transition cursor-pointer" title="${m.professional_mode ? 'وضع احترافي — اضغط للتبديل للعب' : 'وضع لعب — اضغط للتبديل لاحترافي'}">${m.professional_mode ? '💼' : '🎮'}</button>
         <button onclick="toggleLockEmployee('${m.id}', ${m.is_locked ? 'true' : 'false'}, '${(m.full_name||'').replace(/'/g,"\\'")}')" class="p-2 rounded-lg ${m.is_locked ? 'bg-red-500/20 text-red-400' : 'hover:bg-amber-500/20 text-slate-500 hover:text-amber-400'} transition cursor-pointer" title="${m.is_locked ? 'مقفول — اضغط لفتح الموظف' : 'اقفل دخول الموظف'}">${m.is_locked ? '🔒' : '🔓'}</button>
-        <button onclick="openPR('employee','${m.id}','${(m.full_name||'').replace(/'/g,"\\'")}')" class="p-2 rounded-lg hover:bg-emerald-500/20 text-slate-500 hover:text-emerald-400 transition cursor-pointer" title="الملف الشخصي والمستندات">🗂️</button>
+        ${(currentRole()==='admin' || String(m.id)===String(currentUser?.employee?.id || currentUser?.id)) ? `<button onclick="openPR('employee','${m.id}','${(m.full_name||'').replace(/'/g,"\\'")}')" class="p-2 rounded-lg hover:bg-emerald-500/20 text-slate-500 hover:text-emerald-400 transition cursor-pointer" title="الملف الشخصي والمستندات">🗂️</button>` : ''}
         <button onclick="openEditEmployee(${JSON.stringify(m).replace(/"/g,'&quot;')})" class="p-2 rounded-lg hover:bg-blue-500/20 text-slate-500 hover:text-blue-400 transition cursor-pointer" title="تعديل الموظف">✏️</button>
         <button onclick="deleteEmployee('${m.id}','${(m.full_name||'').replace(/'/g,"\\'")}')" class="p-2 rounded-lg hover:bg-red-500/20 text-slate-500 hover:text-red-400 transition cursor-pointer" title="حذف الموظف">🗑️</button>
       </div>`;
@@ -11326,18 +11334,22 @@ async function openPR(subjectType, subjectId, name){
       if (el.type === 'date') v = String(v).slice(0,10);
       el.value = v;
     });
-    // إخفاء الحقول الحسّاسة لغير الأدمن
-    $('#pr-locked').classList.toggle('hidden', _pr.isAdmin);
+    // الأدمن أو صاحب الملف يشوف كل حاجة؛ التعديل للأدمن بس
+    const seeAll = !!d.is_admin, canEdit = !!d.can_edit;
+    _pr.canEdit = canEdit;
+    $('#pr-locked').classList.toggle('hidden', seeAll);
+    $('#pr-readonly').classList.toggle('hidden', !(seeAll && !canEdit));
     document.querySelectorAll('#pr-modal .pr-sens').forEach(el => {
-      el.disabled = !_pr.isAdmin;
-      if (!_pr.isAdmin) { el.value = '••••••'; el.closest('div').style.opacity = '.5'; }
+      if (!seeAll) { el.value = '••••••'; el.closest('div').style.opacity = '.5'; }
       else el.closest('div').style.opacity = '';
     });
-    $('#pr-tab-fin').style.display = _pr.isAdmin ? '' : 'none';
-    document.querySelectorAll('#pr-modal input:not(.pr-sens), #pr-modal select, #pr-modal textarea').forEach(el => {
-      if (el.id && el.id.startsWith('pr-') && !['pr-doc-cat','pr-doc-file'].includes(el.id)) el.disabled = !d.can_edit;
+    $('#pr-tab-fin').style.display = seeAll ? '' : 'none';
+    // كل الحقول للقراءة إلا لو أدمن
+    document.querySelectorAll('#pr-modal input, #pr-modal select, #pr-modal textarea').forEach(el => {
+      if (el.id && el.id.startsWith('pr-') && !['pr-doc-cat','pr-doc-file'].includes(el.id)) el.disabled = !canEdit;
     });
-    $('#pr-actions').style.display = d.can_edit ? '' : 'none';
+    $('#pr-actions').style.display = canEdit ? '' : 'none';
+    { const u = $('#pr-upload-row'); if (u) u.style.display = canEdit ? '' : 'none'; }
     renderPRDocs(d.documents || []);
   } catch(e){ toast(e.message, 'error'); }
 }
@@ -11369,7 +11381,7 @@ function renderPRDocs(docs){
         <div style="font-size:11px;color:var(--color-text-muted);">${PR_DOC_LABELS[d.category]||d.category||''} · ${d.uploaded_at?new Date(d.uploaded_at).toLocaleDateString('ar-EG'):''}</div>
       </div>
       <a href="${esc(d.file_url)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">👁️</a>
-      ${_pr.isAdmin?`<button type="button" onclick="deletePRDoc('${d.id}')" class="btn btn-ghost btn-sm" style="color:var(--color-danger);">🗑️</button>`:''}
+      ${_pr.canEdit?`<button type="button" onclick="deletePRDoc('${d.id}')" class="btn btn-ghost btn-sm" style="color:var(--color-danger);">🗑️</button>`:''}
     </div>`).join('') : '<div style="padding:var(--space-4);text-align:center;color:var(--color-text-dim);font-size:var(--fs-sm);">لا توجد مستندات مرفوعة</div>';
 }
 async function uploadPRDoc(){

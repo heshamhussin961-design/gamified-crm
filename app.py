@@ -211,6 +211,19 @@ def haversine_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     return R * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
+# ─── فئات المستندات الشخصية الحسّاسة (لصاحبها وللأدمن فقط) ───
+_PERSONAL_DOC_CATS = {'passport', 'emirates_id', 'visa', 'salary_cert', 'contract', 'id'}
+
+
+def _is_admin_user():
+    """هل المستخدم الحالي أدمن؟"""
+    try:
+        r = db.table('employees').select('role').eq('id', request.user_id).single().execute()
+        return (r.data or {}).get('role') == 'admin'
+    except Exception:
+        return False
+
+
 # ─── Send email (fire-and-forget, silently fails if SMTP not configured) ───
 def send_email(to: str, subject: str, body_html: str) -> None:
     if not SMTP_HOST or not SMTP_USER:
@@ -3328,7 +3341,18 @@ def list_documents():
             q = q.eq('category', cat)
         limit = min(int(request.args.get('limit', 100)), 500)
         result = q.limit(limit).execute()
-        return jsonify({'documents': result.data or []})
+        rows = result.data or []
+
+        # 🔒 المستندات الشخصية (جواز/هوية/إقامة/شهادة راتب/عقد) — لصاحبها وللأدمن فقط
+        if not _is_admin_user():
+            uid = str(request.user_id)
+            rows = [
+                d for d in rows
+                if not (d.get('entity_type') in ('employee', 'lead')
+                        and d.get('category') in _PERSONAL_DOC_CATS
+                        and not (d.get('entity_type') == 'employee' and str(d.get('entity_id')) == uid))
+            ]
+        return jsonify({'documents': rows})
     except Exception as e:
         return error_response(str(e), 500)
 
@@ -3386,6 +3410,14 @@ def upload_document_meta():
                 'uploaded_by': request.user_id,
                 'metadata': body.get('metadata') or {},
             }
+        # 🔒 رفع مستند شخصي (جواز/هوية/إقامة/راتب/عقد) — الأدمن أو صاحبه فقط
+        if (record.get('entity_type') in ('employee', 'lead')
+                and record.get('category') in _PERSONAL_DOC_CATS
+                and not _is_admin_user()
+                and not (record.get('entity_type') == 'employee'
+                         and str(record.get('entity_id')) == str(request.user_id))):
+            return error_response('غير مصرّح برفع مستندات شخصية لغيرك', 403)
+
         r = db.table('documents').insert(record).execute()
         return success_response({'document': (r.data or [None])[0]}, 'تم رفع المستند')
     except ValueError as ve:
@@ -7252,34 +7284,28 @@ _PR_FIELDS = {
 }
 
 
-def _is_admin_user():
-    try:
-        r = db.table('employees').select('role').eq('id', request.user_id).single().execute()
-        return (r.data or {}).get('role') == 'admin'
-    except Exception:
-        return False
+def _pr_can_access(subject_type, subject_id):
+    """الأدمن وصاحب الملف بس.
 
+    - الأدمن: يشوف ويعدّل كل الملفات.
+    - صاحب الملف (الموظف نفسه): يشوف ملفه كامل بما فيه الحقول الحسّاسة
+      (دي بياناته هو) — لكن التعديل للأدمن فقط.
+    - ملفات العملاء: الأدمن بس (العميل نفسه مالوش حساب على السيستم).
+    أي حد تاني — بما فيهم المدير وموظف المبيعات المسؤول — ممنوع.
 
-def _pr_can_access(subject_type, subject_id, *, write=False):
-    """الأدمن يشوف/يعدّل كل حاجة. الموظف يشوف ملفه هو (بدون الحقول الحسّاسة).
-    ملفات العملاء: الأدمن أو الموظف المسؤول عن الليد."""
+    بترجّع: (allowed, see_sensitive, can_edit)
+    """
     if _is_admin_user():
-        return True, True  # (allowed, is_admin)
-    if write:
-        return False, False
-    if subject_type == 'employee':
-        return (str(subject_id) == str(request.user_id)), False
-    if subject_type == 'lead':
-        with contextlib.suppress(Exception):
-            ld = db.table('leads').select('assigned_to').eq(
-                'id', subject_id).single().execute().data or {}
-            return (str(ld.get('assigned_to')) == str(request.user_id)), False
-    return False, False
+        return True, True, True
+    is_owner = (subject_type == 'employee' and str(subject_id) == str(request.user_id))
+    if is_owner:
+        return True, True, False
+    return False, False, False
 
 
-def _pr_strip(rec, is_admin):
-    """يشيل الحقول الحسّاسة لغير الأدمن."""
-    if is_admin or not rec:
+def _pr_strip(rec, see_sensitive):
+    """يشيل الحقول الحسّاسة لو مش مسموح بيها."""
+    if see_sensitive or not rec:
         return rec
     return {k: v for k, v in rec.items() if k not in _PR_SENSITIVE}
 
@@ -7290,13 +7316,13 @@ def get_personal_record(subject_type, subject_id):
     """ملف شخصي (موظف أو عميل) + المستندات المرفوعة."""
     if subject_type not in ('employee', 'lead'):
         return error_response('نوع غير صحيح', 400)
-    allowed, is_admin = _pr_can_access(subject_type, subject_id)
+    allowed, see_sensitive, can_edit = _pr_can_access(subject_type, subject_id)
     if not allowed:
-        return error_response('غير مصرّح', 403)
+        return error_response('غير مصرّح — الملف الشخصي متاح لصاحبه وللأدمن فقط', 403)
     try:
         col = 'employee_id' if subject_type == 'employee' else 'lead_id'
         rows = db.table('personal_records').select('*').eq(col, subject_id).limit(1).execute().data or []
-        rec = _pr_strip(rows[0] if rows else None, is_admin)
+        rec = _pr_strip(rows[0] if rows else None, see_sensitive)
 
         docs = []
         with contextlib.suppress(Exception):
@@ -7306,7 +7332,7 @@ def get_personal_record(subject_type, subject_id):
                 'deleted_at', 'null').order('uploaded_at', desc=True).execute().data or []
 
         return success_response({'record': rec, 'documents': docs,
-                                 'is_admin': is_admin, 'can_edit': is_admin})
+                                 'is_admin': see_sensitive, 'can_edit': can_edit})
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
 
