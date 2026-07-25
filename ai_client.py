@@ -21,8 +21,17 @@ def _openai_key() -> str:
     return _get_key('OPENAI_API_KEY')
 
 
+def _anthropic_key() -> str:
+    return _get_key('ANTHROPIC_API_KEY')
+
+
 def _ai_model() -> str:
     return _get_key('AI_MODEL')
+
+
+# الموديلات الافتراضية — أقوى من gpt-4o-mini في العربي والفهم السياقي
+_DEFAULT_OPENAI_MODEL = 'gpt-4o'
+_DEFAULT_ANTHROPIC_MODEL = 'claude-sonnet-4-5'
 
 SYSTEM_PROMPT = """أنت مساعد مبيعات عربي خبير. هدفك مساعدة الموظف في إقناع العميل وإغلاق الصفقة.
 ردودك دايماً بالعربية، مختصرة (جملتين بحد أقصى للاقتراح)، وعملية.
@@ -220,15 +229,37 @@ def _fallback(lead: dict, messages: list = None) -> dict:
     }
 
 
+def _call_anthropic(lead: dict, messages: list) -> dict:
+    """تحليل الليد عبر Claude — نفس شكل الـ JSON المتوقّع."""
+    raw = generate_text(_build_user_prompt(lead, messages),
+                        max_tokens=700, system=SYSTEM_PROMPT)
+    if not raw:
+        raise RuntimeError('empty response')
+    data = json.loads(re.search(r'\{.*\}', raw, re.S).group(0))
+    return {
+        'suggestion': data.get('suggestion') or '',
+        'lead_score': int(data.get('lead_score') or 50),
+        'sentiment': data.get('sentiment') or 'neutral',
+        'recommended_action': data.get('recommended_action') or 'follow_up',
+        'recommended_template': data.get('recommended_template'),
+    }
+
+
 def analyze_lead(lead: dict, messages: list) -> dict:
     """
     Entry point. Picks the best available provider or returns a heuristic fallback.
+    الأولوية: Anthropic → OpenAI → heuristic.
     """
+    if _anthropic_key():
+        try:
+            return _call_anthropic(lead, messages)
+        except Exception as e:
+            logger.error('Anthropic lead analysis failed: %s', e, exc_info=True)
     if _openai_key():
         try:
             return _call_openai(lead, messages)
         except Exception as e:
-            logger.error("OpenAI lead analysis failed: %s", e, exc_info=True)
+            logger.error('OpenAI lead analysis failed: %s', e, exc_info=True)
     return _fallback(lead, messages)
 
 
@@ -366,24 +397,81 @@ def analyze_chat(name: str, phone: str, messages: list) -> dict:
     }
 
 
-def generate_text(prompt: str, max_tokens: int = 600) -> str:
+def generate_text(prompt: str, max_tokens: int = 1200, system: str = '') -> str:
     """
-    Free-form text generation (not lead-specific).
-    Used for weekly reports, summaries, etc.
-    Returns plain text string.
+    توليد نص حر (البوتات، التقارير، الملخصات).
+
+    الأولوية: ANTHROPIC_API_KEY → OPENAI_API_KEY → نص فاضي (المستدعي بيتعامل).
+    ⚠️ قبل كده كانت بتدعم OpenAI بس، فلو عندك مفتاح Anthropic بس كانت
+    بترجع '' والبوتات بتسقط على ردود جاهزة (وده اللي كان بيخليها غبية).
     """
+    # ── Anthropic (Claude) ──
+    if _anthropic_key():
+        try:
+            import anthropic
+            client = anthropic.Anthropic(api_key=_anthropic_key())
+            model_name = _ai_model()
+            model = model_name if (model_name and 'claude' in model_name.lower()) else _DEFAULT_ANTHROPIC_MODEL
+            base = {
+                'model': model,
+                'max_tokens': max_tokens,
+                'messages': [{'role': 'user', 'content': prompt}],
+            }
+            try:
+                kwargs = dict(base)
+                if system:
+                    # prompt caching على الـsystem عشان نوفّر تكلفة وزمن
+                    kwargs['system'] = [{
+                        'type': 'text', 'text': system,
+                        'cache_control': {'type': 'ephemeral'},
+                    }]
+                resp = client.messages.create(**kwargs)
+            except Exception:
+                # نسخ قديمة من المكتبة مابتقبلش system كقائمة/cache_control
+                kwargs = dict(base)
+                if system:
+                    kwargs['system'] = system
+                resp = client.messages.create(**kwargs)
+            parts = [b.text for b in resp.content if getattr(b, 'type', '') == 'text']
+            return ''.join(parts).strip()
+        except Exception as e:
+            logger.error('Anthropic text generation failed: %s', e, exc_info=True)
+
+    # ── OpenAI ──
     if _openai_key():
         try:
             import openai
             client = openai.OpenAI(api_key=_openai_key())
             model_name = _ai_model()
-            model = model_name if (model_name and ('gpt' in model_name.lower() or 'o1' in model_name.lower() or 'o3' in model_name.lower())) else 'gpt-4o-mini'
+            model = model_name if (model_name and any(
+                t in model_name.lower() for t in ('gpt', 'o1', 'o3', 'o4'))) else _DEFAULT_OPENAI_MODEL
+            msgs = ([{'role': 'system', 'content': system}] if system else []) + \
+                   [{'role': 'user', 'content': prompt}]
             resp = client.chat.completions.create(
-                model=model,
-                messages=[{'role': 'user', 'content': prompt}],
-                max_tokens=max_tokens,
+                model=model, messages=msgs, max_tokens=max_tokens,
             )
             return (resp.choices[0].message.content or '').strip()
         except Exception as e:
-            logger.error("OpenAI text generation failed: %s", e, exc_info=True)
+            logger.error('OpenAI text generation failed: %s', e, exc_info=True)
+
+    logger.warning('generate_text: مفيش مفتاح AI مضبوط — البوت هيرد ردود جاهزة')
     return ''  # caller handles empty string
+
+
+def ai_available() -> bool:
+    """هل فيه مزوّد AI مضبوط فعلاً؟ (للتشخيص والعرض في اللوحة)"""
+    return bool(_anthropic_key() or _openai_key())
+
+
+def ai_provider_info() -> dict:
+    """معلومات المزوّد النشط — للتشخيص."""
+    if _anthropic_key():
+        m = _ai_model()
+        return {'provider': 'anthropic', 'configured': True,
+                'model': m if (m and 'claude' in m.lower()) else _DEFAULT_ANTHROPIC_MODEL}
+    if _openai_key():
+        m = _ai_model()
+        return {'provider': 'openai', 'configured': True,
+                'model': m if (m and any(t in m.lower() for t in ('gpt', 'o1', 'o3', 'o4')))
+                else _DEFAULT_OPENAI_MODEL}
+    return {'provider': None, 'configured': False, 'model': None}

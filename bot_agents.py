@@ -324,10 +324,16 @@ def call_bot(bot_name: str, user_message: str, extra_context: str = '',
     # Build the prompt
     history_text = ''
     if conversation_history:
-        # Last 10 messages to keep prompt manageable
-        for msg in conversation_history[-20]:
-            role_label = 'العميل' if msg['role'] == 'user' else 'أنت'
-            history_text += f"{role_label}: {msg['content']}\n"
+        # آخر 20 رسالة عشان البرومبت ما يكبرش
+        # ⚠️ كان مكتوب [-20] بدل [-20:] — يعني كان بياخد عنصر واحد ويرمي
+        # TypeError، فالبوت كان بيفقد ذاكرة المحادثة بالكامل ويكرر أسئلته.
+        for msg in conversation_history[-20:]:
+            if not isinstance(msg, dict):
+                continue
+            role_label = 'العميل' if msg.get('role') == 'user' else 'أنت'
+            content = (msg.get('content') or '').strip()
+            if content:
+                history_text += f"{role_label}: {content}\n"
 
     data_text = ''
     if customer_data:
@@ -364,7 +370,7 @@ def call_bot(bot_name: str, user_message: str, extra_context: str = '',
         f"اكتب ردك (JSON فقط):"
     )
 
-    raw = generate_text(prompt, max_tokens=500) or ''
+    raw = generate_text(prompt, max_tokens=1200) or ''
     parsed = _extract_json(raw)
     if isinstance(parsed, dict) and parsed.get('reply'):
         parsed['reply'] = _humanize_guard(parsed['reply'], profile['name'])

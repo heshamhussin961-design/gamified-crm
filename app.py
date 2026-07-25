@@ -7289,6 +7289,29 @@ def accounts_ledger_overview():
         return error_response(f'خطأ: {str(e)}', 500)
 
 
+@app.route('/api/ai/status', methods=['GET'])
+@check_role(['admin'])
+def ai_status():
+    """تشخيص الذكاء الاصطناعي: هل فيه مفتاح؟ وهل الاستدعاء بيرجّع رد فعلاً؟"""
+    try:
+        info = ai_client.ai_provider_info()
+        out = {**info, 'live_test': None, 'error': None}
+        if info.get('configured') and request.args.get('test') == '1':
+            try:
+                r = ai_client.generate_text(
+                    'رد بكلمة واحدة فقط: تمام', max_tokens=20)
+                out['live_test'] = (r or '')[:120] or '(رد فاضي)'
+                out['working'] = bool(r)
+            except Exception as e:
+                out['error'] = str(e)[:200]
+                out['working'] = False
+        else:
+            out['working'] = None
+        return success_response(out)
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
 # ==================== LEAD POOL — أرشيف الليدز المشترك ====================
 
 @app.route('/api/lead-pool', methods=['GET'])
