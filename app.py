@@ -211,6 +211,36 @@ def haversine_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     return R * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
+# ─── محدّد معدّل بالـ IP للمسارات العامة (اللي مفيهاش تسجيل دخول) ───
+_ip_rate_bucket: dict[tuple, list] = {}
+_ip_rate_lock = threading.Lock()
+
+
+def _client_ip() -> str:
+    fwd = request.headers.get('X-Forwarded-For', '')
+    if fwd:
+        return fwd.split(',')[0].strip()
+    return request.remote_addr or 'unknown'
+
+
+def _ip_rate_ok(key: str, max_per_min: int = 30) -> bool:
+    """True لو الطلب مسموح. نافذة منزلقة دقيقة واحدة لكل IP."""
+    now = time.time()
+    bucket_key = (key, _client_ip())
+    with _ip_rate_lock:
+        hits = _ip_rate_bucket.setdefault(bucket_key, [])
+        cutoff = now - 60
+        hits[:] = [t for t in hits if t > cutoff]
+        if len(hits) >= max_per_min:
+            return False
+        hits.append(now)
+        # تنضيف دوري بسيط عشان الذاكرة ما تكبرش
+        if len(_ip_rate_bucket) > 5000:
+            for k in [k for k, v in _ip_rate_bucket.items() if not v or v[-1] < cutoff]:
+                _ip_rate_bucket.pop(k, None)
+    return True
+
+
 # ─── فئات المستندات الشخصية الحسّاسة (لصاحبها وللأدمن فقط) ───
 _PERSONAL_DOC_CATS = {'passport', 'emirates_id', 'visa', 'salary_cert', 'contract', 'id'}
 
@@ -571,18 +601,9 @@ def public_config():
         'vapid_public_key':  os.getenv('VAPID_PUBLIC_KEY', ''),
     })
 
-@app.route('/api/debug/stats')
-def debug_stats():
-    """Temporary public endpoint to verify the 602 leads ingestion."""
-    try:
-        counts = db.rpc('get_pipeline_stats').execute()
-        return jsonify({
-            'status': 'debug_success',
-            'pipeline': counts.data,
-            'note': 'This is a public debug endpoint. Remove in production.'
-        })
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+# ملحوظة أمان: /api/debug/stats اتشال — كان مسار عام بيكشف إحصائيات
+# المسار كله بدون تسجيل دخول (وكان مكتوب في وصفه "Remove in production").
+# لو محتاج نفس البيانات استخدم /api/kpi أو لوحة التحكم.
 
 
 # ==================== Auth & RBAC Middleware ====================
@@ -1770,11 +1791,17 @@ def import_leads_excel():
     LOCATION_ALIASES = {'location','city','المدينة','الموقع','المنطقة'}
     DEVELOPER_ALIASES = {'developer','المطور','المطوّر','مطور','developer name','المطوِّر','project','مشروع','المشروع','project name','بروجكت'}
     CAMPAIGN_ALIASES = {'campaign','الحملة','الحمله','الاعلان','الإعلان','ad','ad name','adname','campaign name','utm_campaign','utm','الكامبين','كامبين','اعلان'}
+    STATUS_ALIASES = {'status','lead status','stage','الحالة','الحاله','حالة','حالة العميل','المرحلة','المرحله','الاستاتوس'}
     SKIP_SHEET = re.compile(r'owner|employee|staff|dashboard|ملّ?اك|موظف|مالك|إحصائ|stats', re.I)
 
-    status_map = {'جديد':'new','new':'new','اتواصل':'contacted','contacted':'contacted','مهتم':'interested','interested':'interested',
-        'ميتنج':'meeting_set','meeting_set':'meeting_set','meeting':'meeting_set','تفاوض':'negotiation','negotiation':'negotiation',
-        'فاز':'closed_won','closed_won':'closed_won','won':'closed_won','خسارة':'closed_lost','closed_lost':'closed_lost','lost':'closed_lost'}
+    status_map = {'جديد':'new','new':'new','اتواصل':'contacted','contacted':'contacted','تم التواصل':'contacted',
+        'مهتم':'interested','interested':'interested',
+        'لم يرد':'no_answer','لم يرد على المكالمة':'no_answer','no answer':'no_answer','no_answer':'no_answer','مردش':'no_answer',
+        'غير مهتم':'rejected','rejected':'rejected','not interested':'rejected',
+        'ميتنج':'meeting_set','meeting_set':'meeting_set','meeting':'meeting_set','اجتماع':'meeting_set','اجتماع محدد':'meeting_set','موعد محدد':'meeting_set',
+        'تفاوض':'negotiation','negotiation':'negotiation',
+        'فاز':'closed_won','closed_won':'closed_won','won':'closed_won','تم البيع':'closed_won','مكسوب':'closed_won',
+        'خسارة':'closed_lost','closed_lost':'closed_lost','lost':'closed_lost','خساره':'closed_lost'}
 
     def _norm(h):
         return re.sub(r'\s+', ' ', str(h).strip().lower()) if h is not None else ''
@@ -1835,6 +1862,7 @@ def import_leads_excel():
             elif h in LOCATION_ALIASES and 'city' not in col_map.values(): col_map[i] = 'city'
             elif h in DEVELOPER_ALIASES and 'developer' not in col_map.values(): col_map[i] = 'developer'
             elif h in CAMPAIGN_ALIASES and 'campaign' not in col_map.values(): col_map[i] = 'campaign'
+            elif h in STATUS_ALIASES and 'status' not in col_map.values(): col_map[i] = 'status'
         if 'phone' not in col_map.values():
             ncols = max((len(r) for r in rows), default=0)
             best_col, best_hits = None, 0
@@ -7332,9 +7360,9 @@ def lead_pool_claim():
         for ld in claimed:
             with contextlib.suppress(Exception):
                 db.table('lead_status_history').insert({
-                    'lead_id': ld['id'], 'changed_by': request.user_id,
+                    'lead_id': ld['id'], 'employee_id': request.user_id,
                     'old_status': ld.get('status'), 'new_status': ld.get('status'),
-                    'note': 'اتسحب من أرشيف الليدز',
+                    'reason': 'اتسحب من أرشيف الليدز',
                 }).execute()
 
         msg = f'تم استلام {len(claimed)} ليد'
@@ -7871,6 +7899,8 @@ def public_offer_data(token):
 @app.route('/api/public/offer/<token>/respond', methods=['POST'])
 def public_offer_respond(token):
     """رد العميل على عقار معيّن داخل العرض (مهتم / مش مهتم)."""
+    if not _ip_rate_ok('offer_respond', max_per_min=30):
+        return error_response('طلبات كتير — استنى شوية', 429)
     try:
         body = request.get_json() or {}
         item_id = body.get('item_id')
@@ -12018,10 +12048,18 @@ if __name__ == '__main__':
 
 @app.route('/api/_clientlog', methods=['POST'])
 def _client_error_log():
+    """تسجيل أخطاء الواجهة. محدود بمعدّل بالـ IP + حجم ملف أقصى عشان محدش يملّي القرص."""
+    if not _ip_rate_ok('clientlog', max_per_min=20):
+        return ('', 429)
     try:
         import time as _t
         body = request.get_data(as_text=True) or ''
-        with open('/var/log/alsaeb-clienterr.log', 'a') as _f:
+        path = '/var/log/alsaeb-clienterr.log'
+        # لو الملف كبر عن 20 ميجا نفضّيه (log rotation بسيط)
+        with contextlib.suppress(Exception):
+            if os.path.exists(path) and os.path.getsize(path) > 20 * 1024 * 1024:
+                os.replace(path, path + '.1')
+        with open(path, 'a') as _f:
             _f.write(_t.strftime('%Y-%m-%d %H:%M:%S') + ' | ' + body[:2000] + '\n')
     except Exception:
         pass
