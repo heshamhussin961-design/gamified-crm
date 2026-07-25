@@ -1199,6 +1199,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <p id="ld-subtitle" style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">جاري التحميل...</p>
         </div>
         <div class="flex items-center gap-2" style="position: absolute; top: 0; right: 0;">
+          <button id="ld-kyc-btn" class="btn btn-secondary btn-sm" title="المستندات والبيانات الشخصية"><span>🗂️</span><span>الملف</span></button>
           <button id="ld-edit-btn" class="btn btn-secondary btn-sm"><span>✏️</span><span>تعديل</span></button>
           <button id="ld-wa-btn" class="btn btn-success btn-sm"><span>💬</span><span>WhatsApp</span></button>
           <button id="ld-call-btn" class="btn btn-secondary btn-sm"><span>📞</span><span>اتصال</span></button>
@@ -1782,6 +1783,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <button onclick="$('#employee-modal').classList.remove('hidden')" class="bg-crm-primary/10 text-crm-primary border border-crm-primary/20 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-crm-primary/20 transition-colors cursor-pointer">+ إضافة موظف</button>
         </div>
       </div>
+      <div id="expiring-docs" class="hidden" style="margin-bottom:var(--space-4);"></div>
       <div id="team-list" class="space-y-2"></div>
     </section>
 
@@ -2534,6 +2536,122 @@ p,span,div,a,li,td,th{line-height:1.55;}
       </div>
     </section>
 
+    <!-- ═══════════════ PERSONAL RECORD MODAL (الملف الشخصي والمستندات) ═══════════════ -->
+    <div id="pr-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" onclick="if(event.target===this)hidePR()">
+      <div class="modal-box card-v2" style="max-width:820px;width:100%;max-height:92vh;overflow-y:auto;padding:var(--space-5);" onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between gap-3" style="margin-bottom:var(--space-4);">
+          <h3 style="font-size:var(--fs-lg);font-weight:var(--fw-bold);margin:0;">🗂️ الملف الشخصي — <span id="pr-who">—</span></h3>
+          <button onclick="hidePR()" class="btn btn-ghost btn-sm">✕</button>
+        </div>
+        <div id="pr-locked" class="hidden" style="padding:var(--space-4);border-radius:10px;background:rgba(245,158,11,.12);border:1px solid var(--color-warning);color:var(--color-warning);font-size:var(--fs-sm);margin-bottom:var(--space-4);">
+          🔒 البيانات الحسّاسة (الراتب، أرقام الجواز والهوية، الحساب البنكي) للأدمن فقط.
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap" style="margin-bottom:var(--space-4);">
+          <button class="acc-chip active" onclick="setPRTab('info',this)">بيانات شخصية</button>
+          <button class="acc-chip" onclick="setPRTab('docs',this)">الجواز والهوية</button>
+          <button class="acc-chip" id="pr-tab-fin" onclick="setPRTab('fin',this)">مالية ووظيفية</button>
+          <button class="acc-chip" onclick="setPRTab('files',this)">📎 المستندات</button>
+        </div>
+
+        <form id="pr-form" onsubmit="savePR(event)">
+          <!-- بيانات شخصية -->
+          <div class="pr-panel" data-pr="info">
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="block text-sm mb-1">تاريخ الميلاد</label><input id="pr-date_of_birth" type="date" class="input w-full" /></div>
+              <div><label class="block text-sm mb-1">الجنسية</label><input id="pr-nationality" class="input w-full" /></div>
+              <div><label class="block text-sm mb-1">النوع</label><select id="pr-gender" class="select w-full"><option value="">—</option><option value="male">ذكر</option><option value="female">أنثى</option></select></div>
+              <div><label class="block text-sm mb-1">الحالة الاجتماعية</label><select id="pr-marital_status" class="select w-full"><option value="">—</option><option value="single">أعزب</option><option value="married">متزوج</option></select></div>
+              <div><label class="block text-sm mb-1">إيميل شخصي</label><input id="pr-personal_email" type="email" class="input w-full" /></div>
+              <div><label class="block text-sm mb-1">العنوان</label><input id="pr-address" class="input w-full" /></div>
+            </div>
+            <h4 style="font-size:var(--fs-sm);font-weight:var(--fw-bold);margin:var(--space-4) 0 var(--space-2);">🚨 جهة اتصال للطوارئ</h4>
+            <div class="grid grid-cols-3 gap-3">
+              <div><label class="block text-sm mb-1">الاسم</label><input id="pr-emergency_name" class="input w-full" /></div>
+              <div><label class="block text-sm mb-1">التليفون</label><input id="pr-emergency_phone" class="input w-full" /></div>
+              <div><label class="block text-sm mb-1">صلة القرابة</label><input id="pr-emergency_relation" class="input w-full" /></div>
+            </div>
+          </div>
+
+          <!-- الجواز والهوية -->
+          <div class="pr-panel hidden" data-pr="docs">
+            <h4 style="font-size:var(--fs-sm);font-weight:var(--fw-bold);margin:0 0 var(--space-2);">🛂 جواز السفر</h4>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="block text-sm mb-1">رقم الجواز</label><input id="pr-passport_no" class="input w-full pr-sens" /></div>
+              <div><label class="block text-sm mb-1">بلد الإصدار</label><input id="pr-passport_country" class="input w-full" /></div>
+              <div><label class="block text-sm mb-1">تاريخ الإصدار</label><input id="pr-passport_issue" type="date" class="input w-full" /></div>
+              <div><label class="block text-sm mb-1">تاريخ الانتهاء</label><input id="pr-passport_expiry" type="date" class="input w-full" /></div>
+            </div>
+            <h4 style="font-size:var(--fs-sm);font-weight:var(--fw-bold);margin:var(--space-4) 0 var(--space-2);">🪪 الهوية الإماراتية</h4>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="block text-sm mb-1">رقم الهوية</label><input id="pr-emirates_id_no" class="input w-full pr-sens" placeholder="784-XXXX-XXXXXXX-X" /></div>
+              <div><label class="block text-sm mb-1">تاريخ الانتهاء</label><input id="pr-emirates_id_expiry" type="date" class="input w-full" /></div>
+            </div>
+            <h4 style="font-size:var(--fs-sm);font-weight:var(--fw-bold);margin:var(--space-4) 0 var(--space-2);">📄 الإقامة وبطاقة العمل</h4>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="block text-sm mb-1">رقم الإقامة</label><input id="pr-visa_no" class="input w-full pr-sens" /></div>
+              <div><label class="block text-sm mb-1">نوع الإقامة</label><input id="pr-visa_type" class="input w-full" placeholder="عمل / استثمار" /></div>
+              <div><label class="block text-sm mb-1">انتهاء الإقامة</label><input id="pr-visa_expiry" type="date" class="input w-full" /></div>
+              <div><label class="block text-sm mb-1">رقم بطاقة العمل</label><input id="pr-labour_card_no" class="input w-full pr-sens" /></div>
+              <div><label class="block text-sm mb-1">انتهاء بطاقة العمل</label><input id="pr-labour_card_expiry" type="date" class="input w-full" /></div>
+            </div>
+          </div>
+
+          <!-- مالية ووظيفية -->
+          <div class="pr-panel hidden" data-pr="fin">
+            <div id="pr-emp-fin">
+              <h4 style="font-size:var(--fs-sm);font-weight:var(--fw-bold);margin:0 0 var(--space-2);">💼 بيانات وظيفية</h4>
+              <div class="grid grid-cols-3 gap-3">
+                <div><label class="block text-sm mb-1">تاريخ التعيين</label><input id="pr-hire_date" type="date" class="input w-full" /></div>
+                <div><label class="block text-sm mb-1">نوع العقد</label><input id="pr-contract_type" class="input w-full" placeholder="دائم / مؤقت" /></div>
+                <div><label class="block text-sm mb-1">انتهاء العقد</label><input id="pr-contract_expiry" type="date" class="input w-full" /></div>
+              </div>
+              <h4 style="font-size:var(--fs-sm);font-weight:var(--fw-bold);margin:var(--space-4) 0 var(--space-2);">💰 الراتب والحساب البنكي</h4>
+              <div class="grid grid-cols-3 gap-3">
+                <div><label class="block text-sm mb-1">الراتب الأساسي</label><input id="pr-basic_salary" type="number" step="0.01" class="input w-full pr-sens" /></div>
+                <div><label class="block text-sm mb-1">البدلات</label><input id="pr-allowances" type="number" step="0.01" class="input w-full pr-sens" /></div>
+                <div><label class="block text-sm mb-1">نسبة العمولة %</label><input id="pr-commission_pct" type="number" step="0.01" class="input w-full pr-sens" /></div>
+                <div><label class="block text-sm mb-1">البنك</label><input id="pr-bank_name" class="input w-full pr-sens" /></div>
+                <div><label class="block text-sm mb-1">IBAN</label><input id="pr-iban" class="input w-full pr-sens" /></div>
+                <div><label class="block text-sm mb-1">اسم صاحب الحساب</label><input id="pr-account_holder" class="input w-full pr-sens" /></div>
+              </div>
+            </div>
+            <div id="pr-lead-fin" class="hidden">
+              <h4 style="font-size:var(--fs-sm);font-weight:var(--fw-bold);margin:var(--space-4) 0 var(--space-2);">🏦 القدرة التمويلية</h4>
+              <div class="grid grid-cols-2 gap-3">
+                <div><label class="block text-sm mb-1">الدخل الشهري</label><input id="pr-monthly_income" type="number" step="0.01" class="input w-full pr-sens" /></div>
+                <div><label class="block text-sm mb-1">جهة العمل</label><input id="pr-employer_name" class="input w-full" /></div>
+              </div>
+              <div style="margin-top:var(--space-3);"><label class="block text-sm mb-1">ملاحظات ائتمانية</label><input id="pr-credit_note" class="input w-full pr-sens" /></div>
+            </div>
+            <div style="margin-top:var(--space-3);"><label class="block text-sm mb-1">ملاحظات</label><textarea id="pr-notes" class="input w-full" rows="2"></textarea></div>
+          </div>
+
+          <!-- المستندات -->
+          <div class="pr-panel hidden" data-pr="files">
+            <div class="flex items-center gap-2 flex-wrap" style="margin-bottom:var(--space-3);">
+              <select id="pr-doc-cat" class="select" style="max-width:170px;">
+                <option value="passport">🛂 جواز سفر</option>
+                <option value="emirates_id">🪪 هوية إماراتية</option>
+                <option value="visa">📄 إقامة</option>
+                <option value="contract">📝 عقد</option>
+                <option value="salary_cert">💰 شهادة راتب</option>
+                <option value="other">📎 أخرى</option>
+              </select>
+              <input id="pr-doc-file" type="file" class="input" style="flex:1;min-width:180px;" accept="image/*,application/pdf" />
+              <button type="button" onclick="uploadPRDoc()" class="btn btn-primary btn-sm">⬆ رفع</button>
+            </div>
+            <div id="pr-docs" class="space-y-2"></div>
+          </div>
+
+          <div class="flex gap-2" style="margin-top:var(--space-5);" id="pr-actions">
+            <button type="submit" class="btn btn-primary" style="flex:1;">حفظ الملف</button>
+            <button type="button" onclick="hidePR()" class="btn btn-ghost">إغلاق</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <!-- ═══════════════ OFFERS (عروض العقارات) ═══════════════ -->
     <section data-view="offers" class="view hidden">
       <style>
@@ -2677,6 +2795,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
               <button onclick="showMyProfileModal()" class="btn btn-secondary btn-sm" style="flex:1;">✏️ تعديل</button>
               <button onclick="showMyPasswordModal()" class="btn btn-ghost btn-sm" style="flex:1;">🔑 كلمة السر</button>
             </div>
+            <button onclick="openPR('employee', _myEmp.id, _myEmp.full_name||'')" class="btn btn-ghost btn-sm" style="width:100%;margin-top:8px;">🗂️ ملفي ومستنداتي</button>
           </div>
         </div>
 
@@ -5720,6 +5839,7 @@ async function loadLeadDetail(id) {
       $('#ld-call-btn').onclick = () => toast('لا يوجد رقم موبايل لهذا الليد', 'error');
     }
     $('#ld-edit-btn').onclick = () => openEditLead(id);
+    { const _k = $('#ld-kyc-btn'); if (_k) _k.onclick = () => openPR('lead', id, (lead.name || 'العميل')); }
 
     // Lock state
     if (lead.is_locked) {
@@ -6271,11 +6391,43 @@ async function loadTeam() {
         </div>
         <button onclick="toggleEmpMode('${m.id}', ${!m.professional_mode})" class="p-2 rounded-lg hover:bg-crm-primary/20 text-slate-500 hover:text-crm-primary transition cursor-pointer" title="${m.professional_mode ? 'وضع احترافي — اضغط للتبديل للعب' : 'وضع لعب — اضغط للتبديل لاحترافي'}">${m.professional_mode ? '💼' : '🎮'}</button>
         <button onclick="toggleLockEmployee('${m.id}', ${m.is_locked ? 'true' : 'false'}, '${(m.full_name||'').replace(/'/g,"\\'")}')" class="p-2 rounded-lg ${m.is_locked ? 'bg-red-500/20 text-red-400' : 'hover:bg-amber-500/20 text-slate-500 hover:text-amber-400'} transition cursor-pointer" title="${m.is_locked ? 'مقفول — اضغط لفتح الموظف' : 'اقفل دخول الموظف'}">${m.is_locked ? '🔒' : '🔓'}</button>
+        <button onclick="openPR('employee','${m.id}','${(m.full_name||'').replace(/'/g,"\\'")}')" class="p-2 rounded-lg hover:bg-emerald-500/20 text-slate-500 hover:text-emerald-400 transition cursor-pointer" title="الملف الشخصي والمستندات">🗂️</button>
         <button onclick="openEditEmployee(${JSON.stringify(m).replace(/"/g,'&quot;')})" class="p-2 rounded-lg hover:bg-blue-500/20 text-slate-500 hover:text-blue-400 transition cursor-pointer" title="تعديل الموظف">✏️</button>
         <button onclick="deleteEmployee('${m.id}','${(m.full_name||'').replace(/'/g,"\\'")}')" class="p-2 rounded-lg hover:bg-red-500/20 text-slate-500 hover:text-red-400 transition cursor-pointer" title="حذف الموظف">🗑️</button>
       </div>`;
     }).join('') : '<div class="text-center text-slate-500 py-8">لا يوجد موظفين. اضغط "+ إضافة موظف" لإضافة أول موظف.</div>';
+    loadExpiringDocs();
   } catch (err) { toast(err.message, 'error'); }
+}
+
+// تنبيه المستندات اللي قربت تنتهي (أدمن فقط)
+async function loadExpiringDocs(){
+  const box = document.getElementById('expiring-docs');
+  if (!box) return;
+  try {
+    const d = await api('/api/personal-records/expiring?days=30');
+    const list = d.expiring || [];
+    if (!list.length) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    const rows = list.slice(0, 12).map(x => {
+      const col = x.expired ? 'var(--color-danger)' : (x.days_left <= 7 ? 'var(--color-danger)' : 'var(--color-warning)');
+      const txt = x.expired ? `منتهي من ${Math.abs(x.days_left)} يوم` : `باقي ${x.days_left} يوم`;
+      return `<div style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;background:var(--color-surface);border:1px solid var(--color-divider);">
+        <span style="font-size:17px;">${x.icon}</span>
+        <div style="flex:1;min-width:0;">
+          <span style="font-weight:var(--fw-semibold);font-size:var(--fs-sm);">${esc(x.name)}</span>
+          <span style="color:var(--color-text-muted);font-size:var(--fs-xs);"> — ${esc(x.doc)}</span>
+        </div>
+        <span style="font-size:var(--fs-xs);color:var(--color-text-muted);">${x.expiry}</span>
+        <span style="color:${col};font-weight:var(--fw-bold);font-size:var(--fs-xs);white-space:nowrap;">${txt}</span>
+        <button onclick="openPR('${x.subject_type}','${x.subject_id}','${esc(x.name).replace(/'/g,"")}')" class="btn btn-ghost btn-sm">🗂️</button>
+      </div>`;
+    }).join('');
+    box.innerHTML = `<div class="card-v2" style="padding:var(--space-4);border-color:var(--color-warning);">
+      <h3 style="margin:0 0 var(--space-3);font-size:var(--fs-md);font-weight:var(--fw-bold);color:var(--color-warning);">
+        ⚠️ مستندات قربت تنتهي (${d.count})${d.expired_count?` — منها ${d.expired_count} منتهي بالفعل`:''}</h3>
+      <div class="space-y-2">${rows}</div></div>`;
+  } catch(e){ box.classList.add('hidden'); }
 }
 
 // Employee form submit
@@ -11141,6 +11293,117 @@ function renderMonthlyBars(monthly) {
 }
 
 // ── Expense modal ──
+// ============================================================
+// الملف الشخصي والمستندات (موظفين + عملاء)
+// ============================================================
+const PR_FIELDS = ['date_of_birth','nationality','gender','marital_status','address','personal_email',
+  'emergency_name','emergency_phone','emergency_relation',
+  'passport_no','passport_country','passport_issue','passport_expiry',
+  'emirates_id_no','emirates_id_expiry','visa_no','visa_type','visa_expiry',
+  'labour_card_no','labour_card_expiry','hire_date','contract_type','contract_expiry',
+  'basic_salary','allowances','commission_pct','bank_name','iban','account_holder',
+  'monthly_income','employer_name','credit_note','notes'];
+const PR_DOC_LABELS = { passport:'🛂 جواز سفر', emirates_id:'🪪 هوية إماراتية', visa:'📄 إقامة',
+  contract:'📝 عقد', salary_cert:'💰 شهادة راتب', other:'📎 أخرى' };
+const _pr = { type:null, id:null, isAdmin:false };
+
+async function openPR(subjectType, subjectId, name){
+  _pr.type = subjectType; _pr.id = subjectId;
+  $('#pr-who').textContent = name || '—';
+  $('#pr-lead-fin').classList.toggle('hidden', subjectType !== 'lead');
+  $('#pr-emp-fin').classList.toggle('hidden', subjectType !== 'employee');
+  PR_FIELDS.forEach(f => { const el = $('#pr-'+f); if (el) el.value = ''; });
+  setPRTab('info', document.querySelector('#pr-modal .acc-chip'));
+  document.getElementById('pr-modal')?.classList.remove('hidden');
+  try {
+    const d = await api(`/api/personal-records/${subjectType}/${subjectId}`);
+    _pr.isAdmin = !!d.is_admin;
+    const rec = d.record || {};
+    PR_FIELDS.forEach(f => {
+      const el = $('#pr-'+f); if (!el) return;
+      let v = rec[f];
+      if (v == null) { el.value = ''; return; }
+      if (el.type === 'date') v = String(v).slice(0,10);
+      el.value = v;
+    });
+    // إخفاء الحقول الحسّاسة لغير الأدمن
+    $('#pr-locked').classList.toggle('hidden', _pr.isAdmin);
+    document.querySelectorAll('#pr-modal .pr-sens').forEach(el => {
+      el.disabled = !_pr.isAdmin;
+      if (!_pr.isAdmin) { el.value = '••••••'; el.closest('div').style.opacity = '.5'; }
+      else el.closest('div').style.opacity = '';
+    });
+    $('#pr-tab-fin').style.display = _pr.isAdmin ? '' : 'none';
+    document.querySelectorAll('#pr-modal input:not(.pr-sens), #pr-modal select, #pr-modal textarea').forEach(el => {
+      if (el.id && el.id.startsWith('pr-') && !['pr-doc-cat','pr-doc-file'].includes(el.id)) el.disabled = !d.can_edit;
+    });
+    $('#pr-actions').style.display = d.can_edit ? '' : 'none';
+    renderPRDocs(d.documents || []);
+  } catch(e){ toast(e.message, 'error'); }
+}
+function hidePR(){ document.getElementById('pr-modal')?.classList.add('hidden'); }
+function setPRTab(tab, btn){
+  document.querySelectorAll('#pr-modal .acc-chip').forEach(b => b.classList.toggle('active', b === btn));
+  document.querySelectorAll('#pr-modal .pr-panel').forEach(p => p.classList.toggle('hidden', p.dataset.pr !== tab));
+}
+async function savePR(ev){
+  ev.preventDefault();
+  const body = {};
+  PR_FIELDS.forEach(f => {
+    const el = $('#pr-'+f);
+    if (el && !el.disabled) body[f] = el.value || null;
+  });
+  try {
+    await api(`/api/personal-records/${_pr.type}/${_pr.id}`, { method:'PUT', body });
+    toast('✅ اتحفظ الملف');
+  } catch(e){ toast(e.message, 'error'); }
+}
+function renderPRDocs(docs){
+  const wrap = $('#pr-docs');
+  if (!wrap) return;
+  wrap.innerHTML = docs.length ? docs.map(d => `
+    <div style="display:flex;align-items:center;gap:10px;padding:var(--space-3);border-radius:10px;background:var(--color-surface);border:1px solid var(--color-divider);">
+      <span style="font-size:20px;">${(PR_DOC_LABELS[d.category]||'📎').split(' ')[0]}</span>
+      <div style="flex:1;min-width:0;">
+        <div style="font-weight:var(--fw-semibold);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(d.title||d.file_name)}</div>
+        <div style="font-size:11px;color:var(--color-text-muted);">${PR_DOC_LABELS[d.category]||d.category||''} · ${d.uploaded_at?new Date(d.uploaded_at).toLocaleDateString('ar-EG'):''}</div>
+      </div>
+      <a href="${esc(d.file_url)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">👁️</a>
+      ${_pr.isAdmin?`<button type="button" onclick="deletePRDoc('${d.id}')" class="btn btn-ghost btn-sm" style="color:var(--color-danger);">🗑️</button>`:''}
+    </div>`).join('') : '<div style="padding:var(--space-4);text-align:center;color:var(--color-text-dim);font-size:var(--fs-sm);">لا توجد مستندات مرفوعة</div>';
+}
+async function uploadPRDoc(){
+  const f = $('#pr-doc-file').files?.[0];
+  if (!f) { toast('اختر ملف الأول', 'error'); return; }
+  const cat = $('#pr-doc-cat').value;
+  const fd = new FormData();
+  fd.append('file', f);
+  fd.append('title', (PR_DOC_LABELS[cat]||'مستند').replace(/^\S+\s/,'') + ' — ' + f.name);
+  fd.append('entity_type', _pr.type);
+  fd.append('entity_id', _pr.id);
+  fd.append('category', cat);
+  try {
+    if (!accessToken && window.supabase && supabase.auth) {
+      const { data:{session} } = await supabase.auth.getSession(); if (session) accessToken = session.access_token;
+    }
+    const res = await fetch('/api/documents', { method:'POST', headers:{ 'Authorization':'Bearer '+accessToken }, body: fd });
+    if (!res.ok) { const j = await res.json().catch(()=>({})); throw new Error(j.message||'فشل الرفع'); }
+    toast('✅ اترفع المستند');
+    $('#pr-doc-file').value = '';
+    const d = await api(`/api/personal-records/${_pr.type}/${_pr.id}`);
+    renderPRDocs(d.documents||[]);
+  } catch(e){ toast(e.message, 'error'); }
+}
+async function deletePRDoc(id){
+  if (!confirm('حذف المستند؟')) return;
+  try {
+    await api('/api/documents/'+id, { method:'DELETE' });
+    toast('اتحذف');
+    const d = await api(`/api/personal-records/${_pr.type}/${_pr.id}`);
+    renderPRDocs(d.documents||[]);
+  } catch(e){ toast(e.message, 'error'); }
+}
+
 // ============================================================
 // عروض العقارات (Sales Offers)
 // ============================================================

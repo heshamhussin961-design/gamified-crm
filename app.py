@@ -7230,6 +7230,158 @@ def accounts_ledger_overview():
         return error_response(f'خطأ: {str(e)}', 500)
 
 
+# ==================== PERSONAL RECORDS (الملفات الشخصية والمستندات) ====================
+
+# الحقول الحسّاسة — الأدمن بس يشوفها
+_PR_SENSITIVE = {
+    'passport_no', 'emirates_id_no', 'visa_no', 'labour_card_no',
+    'basic_salary', 'allowances', 'commission_pct',
+    'bank_name', 'iban', 'account_holder',
+    'monthly_income', 'credit_note',
+}
+
+_PR_FIELDS = {
+    'date_of_birth', 'nationality', 'gender', 'marital_status', 'address', 'personal_email',
+    'emergency_name', 'emergency_phone', 'emergency_relation',
+    'passport_no', 'passport_country', 'passport_issue', 'passport_expiry',
+    'emirates_id_no', 'emirates_id_expiry',
+    'visa_no', 'visa_type', 'visa_expiry', 'labour_card_no', 'labour_card_expiry',
+    'hire_date', 'contract_type', 'contract_expiry',
+    'basic_salary', 'allowances', 'commission_pct', 'bank_name', 'iban', 'account_holder',
+    'monthly_income', 'employer_name', 'credit_note', 'notes',
+}
+
+
+def _is_admin_user():
+    try:
+        r = db.table('employees').select('role').eq('id', request.user_id).single().execute()
+        return (r.data or {}).get('role') == 'admin'
+    except Exception:
+        return False
+
+
+def _pr_can_access(subject_type, subject_id, *, write=False):
+    """الأدمن يشوف/يعدّل كل حاجة. الموظف يشوف ملفه هو (بدون الحقول الحسّاسة).
+    ملفات العملاء: الأدمن أو الموظف المسؤول عن الليد."""
+    if _is_admin_user():
+        return True, True  # (allowed, is_admin)
+    if write:
+        return False, False
+    if subject_type == 'employee':
+        return (str(subject_id) == str(request.user_id)), False
+    if subject_type == 'lead':
+        with contextlib.suppress(Exception):
+            ld = db.table('leads').select('assigned_to').eq(
+                'id', subject_id).single().execute().data or {}
+            return (str(ld.get('assigned_to')) == str(request.user_id)), False
+    return False, False
+
+
+def _pr_strip(rec, is_admin):
+    """يشيل الحقول الحسّاسة لغير الأدمن."""
+    if is_admin or not rec:
+        return rec
+    return {k: v for k, v in rec.items() if k not in _PR_SENSITIVE}
+
+
+@app.route('/api/personal-records/<subject_type>/<subject_id>', methods=['GET'])
+@require_auth
+def get_personal_record(subject_type, subject_id):
+    """ملف شخصي (موظف أو عميل) + المستندات المرفوعة."""
+    if subject_type not in ('employee', 'lead'):
+        return error_response('نوع غير صحيح', 400)
+    allowed, is_admin = _pr_can_access(subject_type, subject_id)
+    if not allowed:
+        return error_response('غير مصرّح', 403)
+    try:
+        col = 'employee_id' if subject_type == 'employee' else 'lead_id'
+        rows = db.table('personal_records').select('*').eq(col, subject_id).limit(1).execute().data or []
+        rec = _pr_strip(rows[0] if rows else None, is_admin)
+
+        docs = []
+        with contextlib.suppress(Exception):
+            docs = db.table('documents').select(
+                'id, title, file_url, file_name, mime_type, file_size, category, uploaded_at'
+            ).eq('entity_type', subject_type).eq('entity_id', subject_id).is_(
+                'deleted_at', 'null').order('uploaded_at', desc=True).execute().data or []
+
+        return success_response({'record': rec, 'documents': docs,
+                                 'is_admin': is_admin, 'can_edit': is_admin})
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/personal-records/<subject_type>/<subject_id>', methods=['PUT'])
+@check_role(['admin'])
+@audit_log('personal_record_update', 'user')
+def upsert_personal_record(subject_type, subject_id):
+    """إنشاء/تحديث الملف الشخصي — الأدمن فقط."""
+    if subject_type not in ('employee', 'lead'):
+        return error_response('نوع غير صحيح', 400)
+    try:
+        body = request.get_json() or {}
+        col = 'employee_id' if subject_type == 'employee' else 'lead_id'
+        updates = {}
+        for k, v in body.items():
+            if k in _PR_FIELDS:
+                updates[k] = (v if v not in ('', None) else None)
+        updates['updated_at'] = datetime.utcnow().isoformat()
+
+        existing = db.table('personal_records').select('id').eq(col, subject_id).limit(1).execute().data or []
+        if existing:
+            db.table('personal_records').update(updates).eq('id', existing[0]['id']).execute()
+        else:
+            updates.update({'subject_type': subject_type, col: subject_id,
+                            'created_by': request.user_id})
+            db.table('personal_records').insert(updates).execute()
+        return success_response({}, 'تم الحفظ')
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/personal-records/expiring', methods=['GET'])
+@check_role(['admin'])
+def expiring_documents():
+    """المستندات اللي هتنتهي خلال X يوم (افتراضي 30) — أو منتهية بالفعل."""
+    try:
+        from datetime import date
+        days = int(request.args.get('days', 30))
+        today = date.today()
+        limit_date = (today + timedelta(days=days)).isoformat()
+        rows = db.table('personal_records').select(
+            '*, employees(full_name), leads(name)').limit(2000).execute().data or []
+        fields = [
+            ('passport_expiry', 'جواز السفر', '🛂'),
+            ('emirates_id_expiry', 'الهوية الإماراتية', '🪪'),
+            ('visa_expiry', 'الإقامة', '📄'),
+            ('labour_card_expiry', 'بطاقة العمل', '💼'),
+            ('contract_expiry', 'العقد', '📝'),
+        ]
+        out = []
+        for r in rows:
+            who = ((r.get('employees') or {}).get('full_name')
+                   or (r.get('leads') or {}).get('name') or '—')
+            for f, label, icon in fields:
+                d = r.get(f)
+                if not d:
+                    continue
+                ds = str(d)[:10]
+                if ds <= limit_date:
+                    left = (date.fromisoformat(ds) - today).days
+                    out.append({
+                        'subject_type': r.get('subject_type'),
+                        'subject_id': r.get('employee_id') or r.get('lead_id'),
+                        'name': who, 'doc': label, 'icon': icon,
+                        'expiry': ds, 'days_left': left,
+                        'expired': left < 0,
+                    })
+        out.sort(key=lambda x: x['days_left'])
+        return success_response({'expiring': out, 'count': len(out),
+                                 'expired_count': sum(1 for x in out if x['expired'])})
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
 # ==================== SALES OFFERS (عروض العقارات) ====================
 
 def _notify_employee(employee_id, title, message='', icon='🔔', metadata=None):
