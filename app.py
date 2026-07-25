@@ -7273,21 +7273,29 @@ def lead_pool_list():
         per_page = min(int(request.args.get('per_page', 50)), 200)
         search = (request.args.get('search') or '').strip()
 
-        q = db.table('leads').select(
-            'id, name, phone, email, status, source, quality, lead_score, budget, '
-            'property_type, bedrooms, preferred_location, nationality, notes, '
-            'created_at, released_at, released_by, projects(name)', count='exact'
-        ).is_('assigned_to', 'null').eq('is_active', True)
-
-        if search:
-            q = q.or_(f'name.ilike.%{search}%,phone.ilike.%{search}%,email.ilike.%{search}%')
-        for arg, col in (('status', 'status'), ('source', 'source'),
-                         ('quality', 'quality'), ('property_type', 'property_type')):
-            if request.args.get(arg):
-                q = q.eq(col, request.args[arg])
-
         start = (page - 1) * per_page
-        res = q.order('created_at', desc=True).range(start, start + per_page - 1).execute()
+
+        def _build(cols):
+            q = db.table('leads').select(cols, count='exact').is_(
+                'assigned_to', 'null').eq('is_active', True)
+            if search:
+                q = q.or_(f'name.ilike.%{search}%,phone.ilike.%{search}%,email.ilike.%{search}%')
+            for arg in ('status', 'source', 'quality'):
+                if request.args.get(arg):
+                    q = q.eq(arg, request.args[arg])
+            return q.order('created_at', desc=True).range(start, start + per_page - 1)
+
+        full = ('id, name, phone, email, status, source, quality, lead_score, budget, '
+                'property_type, bedrooms, preferred_location, nationality, notes, '
+                'created_at, released_at, released_by, projects(name)')
+        minimal = ('id, name, phone, email, status, source, quality, lead_score, '
+                   'notes, created_at, projects(name)')
+        try:
+            res = _build(full).execute()
+        except Exception:
+            # بعض الأعمدة الاختيارية ممكن تكون لسه مش مترحّلة — نرجع للأعمدة الأساسية
+            res = _build(minimal).execute()
+
         return success_response({
             'leads': res.data or [],
             'total': res.count if res.count is not None else len(res.data or []),
@@ -7374,11 +7382,19 @@ def lead_pool_mine():
     """الليدز اللي الموظف الحالي شايلها (عشان يرجّع منها للأرشيف)."""
     try:
         per_page = min(int(request.args.get('per_page', 100)), 300)
-        res = db.table('leads').select(
-            'id, name, phone, status, source, quality, lead_score, budget, '
-            'property_type, assigned_at, created_at, projects(name)', count='exact'
-        ).eq('assigned_to', request.user_id).eq('is_active', True).order(
-            'assigned_at', desc=True).limit(per_page).execute()
+
+        def _mine(cols, order_col):
+            return db.table('leads').select(cols, count='exact').eq(
+                'assigned_to', request.user_id).eq('is_active', True).order(
+                order_col, desc=True).limit(per_page)
+
+        try:
+            res = _mine('id, name, phone, status, source, quality, lead_score, budget, '
+                        'property_type, assigned_at, created_at, projects(name)',
+                        'assigned_at').execute()
+        except Exception:
+            res = _mine('id, name, phone, status, source, quality, lead_score, '
+                        'created_at, projects(name)', 'created_at').execute()
         return success_response({'leads': res.data or [],
                                  'total': res.count if res.count is not None else len(res.data or [])})
     except Exception as e:
