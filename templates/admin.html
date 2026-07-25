@@ -2536,6 +2536,82 @@ p,span,div,a,li,td,th{line-height:1.55;}
       </div>
     </section>
 
+    <!-- ═══════════════ LEAD POOL — أرشيف الليدز ═══════════════ -->
+    <section data-view="lead-pool" class="view hidden">
+      <style>
+        .lp-card{display:flex;align-items:center;gap:11px;background:var(--color-card);border:1px solid var(--color-border);border-inline-start:4px solid var(--lpc,var(--color-primary));border-radius:12px;padding:12px 14px;transition:.14s;cursor:pointer}
+        .lp-card:hover{border-color:var(--color-primary)}
+        .lp-card.sel{background:var(--color-primary-soft);border-color:var(--color-primary)}
+        .lp-av{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:bold;color:#0a0a0a;flex-shrink:0}
+        .lp-tag{display:inline-flex;gap:4px;padding:2px 9px;border-radius:999px;font-size:11px;background:var(--color-surface);border:1px solid var(--color-divider);color:var(--color-text-muted)}
+      </style>
+
+      <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom:var(--space-4);">
+        <div>
+          <h1 style="font-size:var(--fs-3xl);font-weight:var(--fw-extrabold);color:var(--color-text);margin:0;font-family:var(--font-heading);">📦 أرشيف الليدز</h1>
+          <p style="font-size:var(--fs-sm);color:var(--color-text-muted);margin-top:var(--space-1);">ليدز متاحة للكل — اختار اللي يعجبك واستلمه، ولو مش مناسب رجّعه للأرشيف</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap" style="margin-bottom:var(--space-4);">
+        <button class="acc-subtab active" onclick="setLPTab('pool',this)">📥 المتاح للكل</button>
+        <button class="acc-subtab" onclick="setLPTab('mine',this)">📤 اللي استلمته</button>
+      </div>
+
+      <!-- POOL -->
+      <div id="lp-pool" class="lp-panel">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="lp-kpis" style="margin-bottom:var(--space-4);"></div>
+        <div class="card-v2" style="padding:var(--space-3);margin-bottom:var(--space-4);">
+          <div class="flex items-center gap-2 flex-wrap">
+            <input id="lp-search" class="input" style="flex:1;min-width:170px;" placeholder="🔍 بحث بالاسم أو الموبايل..." />
+            <select id="lp-status" class="select" style="max-width:150px;">
+              <option value="">كل الحالات</option>
+              <option value="new">جديد</option><option value="contacted">تم التواصل</option>
+              <option value="interested">مهتم</option><option value="no_answer">لم يرد</option>
+              <option value="meeting_set">اجتماع محدد</option><option value="negotiation">تفاوض</option>
+            </select>
+            <select id="lp-source" class="select" style="max-width:140px;">
+              <option value="">كل المصادر</option>
+              <option value="facebook">Facebook</option><option value="instagram">Instagram</option>
+              <option value="google">Google</option><option value="tiktok">TikTok</option>
+              <option value="website">الموقع</option><option value="referral">إحالة</option>
+              <option value="manual">يدوي</option><option value="excel_import">استيراد</option>
+            </select>
+            <select id="lp-quality" class="select" style="max-width:130px;">
+              <option value="">كل الجودة</option>
+              <option value="hot">🔥 ساخن</option><option value="warm">🌤️ دافئ</option><option value="cold">❄️ بارد</option>
+            </select>
+            <button onclick="lpSelectAll()" class="btn btn-ghost btn-sm">تحديد الكل</button>
+          </div>
+        </div>
+
+        <div id="lp-bar" class="hidden" style="position:sticky;top:6px;z-index:6;margin-bottom:var(--space-3);">
+          <div class="card-v2" style="padding:var(--space-3);display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-color:var(--color-primary);">
+            <span style="font-weight:var(--fw-bold);color:var(--color-primary);">مختار <span id="lp-count">0</span> ليد</span>
+            <button onclick="lpClaim()" class="btn btn-primary btn-sm"><span>✅</span><span>استلام المحدد</span></button>
+            <button onclick="lpClear()" class="btn btn-ghost btn-sm">إلغاء التحديد</button>
+          </div>
+        </div>
+
+        <div id="lp-list" class="space-y-2"></div>
+        <div id="lp-pager" class="flex items-center justify-center gap-2 flex-wrap" style="margin-top:var(--space-4);"></div>
+      </div>
+
+      <!-- MINE -->
+      <div id="lp-mine" class="lp-panel hidden">
+        <div class="card-v2" style="padding:var(--space-3);margin-bottom:var(--space-4);">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span style="font-weight:var(--fw-bold);">الليدز اللي معايا: <span id="lpm-total" style="color:var(--color-primary);">0</span></span>
+            <div style="margin-inline-start:auto;display:flex;gap:8px;flex-wrap:wrap;">
+              <span id="lpm-selinfo" style="align-self:center;font-size:var(--fs-sm);color:var(--color-text-muted);"></span>
+              <button onclick="lpRelease()" class="btn btn-secondary btn-sm"><span>↩️</span><span>رجّع المحدد للأرشيف</span></button>
+            </div>
+          </div>
+        </div>
+        <div id="lpm-list" class="space-y-2"></div>
+      </div>
+    </section>
+
     <!-- ═══════════════ PERSONAL RECORD MODAL (الملف الشخصي والمستندات) ═══════════════ -->
     <div id="pr-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" onclick="if(event.target===this)hidePR()">
       <div class="modal-box card-v2" style="max-width:820px;width:100%;max-height:92vh;overflow-y:auto;padding:var(--space-5);" onclick="event.stopPropagation()">
@@ -4438,6 +4514,7 @@ const NAV_TABS = {
   sales:      { label:'المبيعات', tabs:[
     { v:'leads',        t:'الليدز',          i:'ti-target' },
     { v:'offers',       t:'العروض',           i:'ti-send' },
+    { v:'lead-pool',    t:'أرشيف الليدز',     i:'ti-archive' },
     { v:'distribute',   t:'توزيع الليدز',    i:'ti-rocket' },
     { v:'owners',       t:'الملّاك',          i:'ti-user' },
   ]},
@@ -4491,8 +4568,8 @@ VIEW_SECTION['att-monthly'] = 'team';
 // صلاحيات الأدوار — null = مفيش قيود (أدمن)
 const ROLE_ALLOW = {
   admin: null,
-  manager: new Set(['dashboard','my-account','leads','offers','distribute','workflow','lead-detail','listings','owners','offplan','developers','transactions','accounts','external-sales','map','ads','projects','whatsapp','integrations','bot-chats','team','attendance','att-monthly','leaderboard','partnerships','kpi','ai-report','emp-report']),
-  sales_agent: new Set(['dashboard','my-account','leads','offers','lead-detail','listings','owners','offplan','developers','transactions','external-sales','map','ads','projects','attendance','leaderboard','partnerships']),
+  manager: new Set(['dashboard','my-account','leads','offers','lead-pool','distribute','workflow','lead-detail','listings','owners','offplan','developers','transactions','accounts','external-sales','map','ads','projects','whatsapp','integrations','bot-chats','team','attendance','att-monthly','leaderboard','partnerships','kpi','ai-report','emp-report']),
+  sales_agent: new Set(['dashboard','my-account','leads','offers','lead-pool','lead-detail','listings','owners','offplan','developers','transactions','external-sales','map','ads','projects','attendance','leaderboard','partnerships']),
 };
 function currentRole(){ const e = (currentUser && (currentUser.employee || currentUser)) || {}; return e.role || 'admin'; }
 function roleAllows(view){ const s = ROLE_ALLOW[currentRole()]; return !s || s.has(view); }
@@ -4572,6 +4649,7 @@ function navigate(name, fromPopState) {
     transactions: loadTransactions,
     accounts: loadAccounts,
     offers: loadOffers,
+    'lead-pool': loadLeadPool,
     'my-account': loadMyAccount,
     projects: loadProjects,
     ads: loadAdCampaigns,
@@ -11301,6 +11379,174 @@ function renderMonthlyBars(monthly) {
 }
 
 // ── Expense modal ──
+// ============================================================
+// أرشيف الليدز (بنك ليدز مشترك)
+// ============================================================
+const LP_PER = 50;
+const _lp = { tab:'pool', page:1, sel:new Set(), mineSel:new Set(), t:null };
+
+function loadLeadPool(){
+  const btns = document.querySelectorAll('[data-view="lead-pool"] .acc-subtab');
+  setLPTab(_lp.tab || 'pool', btns[_lp.tab === 'mine' ? 1 : 0]);
+}
+function setLPTab(tab, btn){
+  _lp.tab = tab;
+  document.querySelectorAll('[data-view="lead-pool"] .acc-subtab').forEach(b => b.classList.toggle('active', b === btn));
+  document.getElementById('lp-pool')?.classList.toggle('hidden', tab !== 'pool');
+  document.getElementById('lp-mine')?.classList.toggle('hidden', tab !== 'mine');
+  if (tab === 'pool') loadLPPool(); else loadLPMine();
+}
+
+async function loadLPPool(){
+  const wrap = $('#lp-list'); if (!wrap) return;
+  wrap.innerHTML = '<div style="padding:var(--space-5);text-align:center;color:var(--color-text-dim);">جاري التحميل…</div>';
+  try {
+    const qs = new URLSearchParams({ page:String(_lp.page), per_page:String(LP_PER) });
+    const s = $('#lp-search')?.value.trim(); if (s) qs.set('search', s);
+    ['status','source','quality'].forEach(k => { const v = $('#lp-'+k)?.value; if (v) qs.set(k, v); });
+    const d = await api('/api/lead-pool?' + qs.toString());
+    const leads = d.leads || [], total = d.total ?? leads.length;
+
+    $('#lp-kpis').innerHTML = [
+      ['ليدز متاحة للكل', total, 'var(--color-primary)'],
+      ['🔥 ساخنة', leads.filter(l=>l.quality==='hot').length, 'var(--color-danger)'],
+      ['🆕 جديدة', leads.filter(l=>l.status==='new').length, 'var(--color-success)'],
+      ['في الصفحة', leads.length, 'var(--color-text-muted)'],
+    ].map(([l,v,c]) => `<div class="kpi-card"><div class="kpi-label">${l}</div><div class="kpi-value" style="color:${c};">${Number(v).toLocaleString()}</div></div>`).join('');
+
+    wrap.innerHTML = leads.length ? leads.map(l => lpCard(l)).join('')
+      : '<div class="card-v2" style="padding:var(--space-6);text-align:center;color:var(--color-text-dim);">مفيش ليدز متاحة في الأرشيف حاليًا 🎉</div>';
+    lpRenderPager(total);
+    lpSyncBar();
+  } catch(e){ wrap.innerHTML = `<div class="card-v2" style="padding:var(--space-5);color:var(--color-danger);text-align:center;">${e.message}</div>`; }
+}
+
+function lpCard(l, mine){
+  const colors = { new:'#3B82F6', contacted:'#22d3ee', interested:'#2563EB', no_answer:'#a78bfa',
+    meeting_set:'#2563EB', negotiation:'#fb923c', closed_won:'#4ade80', closed_lost:'#f87171' };
+  const col = colors[l.status] || 'var(--color-primary)';
+  const init = (l.name||'?').trim().charAt(0).toUpperCase() || '؟';
+  const sel = (mine ? _lp.mineSel : _lp.sel).has(l.id);
+  const tags = [];
+  if (l.quality) tags.push({hot:'🔥 ساخن',warm:'🌤️ دافئ',cold:'❄️ بارد'}[l.quality] || l.quality);
+  if (l.source) tags.push(l.source);
+  if (l.property_type) tags.push(l.property_type);
+  if (l.bedrooms) tags.push('🛏️ '+l.bedrooms);
+  if (l.budget) tags.push('💰 '+Number(l.budget).toLocaleString());
+  if (l.preferred_location) tags.push('📍 '+l.preferred_location);
+  const when = mine ? (l.assigned_at ? 'استلمته '+_ofAgo(l.assigned_at) : '')
+                    : (l.released_at ? 'رجع للأرشيف '+_ofAgo(l.released_at)
+                       : (l.created_at ? 'اتضاف '+_ofAgo(l.created_at) : ''));
+  return `<div class="lp-card ${sel?'sel':''}" style="--lpc:${col};" onclick="lpToggle('${l.id}',${mine?'true':'false'})">
+    <div style="font-size:18px;flex-shrink:0;">${sel?'✅':'⬜'}</div>
+    <div class="lp-av" style="background:${col};">${esc(init)}</div>
+    <div style="flex:1;min-width:0;">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span style="font-weight:var(--fw-bold);color:var(--color-text);">${esc(l.name||'—')}</span>
+        <span class="chip status-${l.status}">${STATUS_LABELS[l.status]||l.status||''}</span>
+        ${l.lead_score!=null?`<span style="font-size:11px;color:${scoreColorFor(l.lead_score)};font-weight:bold;">${l.lead_score}</span>`:''}
+      </div>
+      <div style="font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--color-text-muted);margin-top:2px;">${esc(l.phone||'')}</div>
+      ${tags.length?`<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;">${tags.map(t=>`<span class="lp-tag">${esc(String(t))}</span>`).join('')}</div>`:''}
+    </div>
+    <div style="text-align:end;flex-shrink:0;font-size:10px;color:var(--color-text-dim);white-space:nowrap;">${when}</div>
+    <button onclick="event.stopPropagation();openLeadDetail('${l.id}')" class="btn btn-ghost btn-sm" title="تفاصيل">👁️</button>
+  </div>`;
+}
+
+function lpToggle(id, mine){
+  const set = mine ? _lp.mineSel : _lp.sel;
+  set.has(id) ? set.delete(id) : set.add(id);
+  mine ? loadLPMineRender() : (lpSyncBar(), loadLPPoolRepaintOnly());
+}
+function loadLPPoolRepaintOnly(){
+  // إعادة رسم خفيفة للتحديد بدون طلب جديد
+  document.querySelectorAll('#lp-list .lp-card').forEach(card => {
+    const oc = card.getAttribute('onclick') || '';
+    const m = oc.match(/lpToggle\('([^']+)'/);
+    if (!m) return;
+    const on = _lp.sel.has(m[1]);
+    card.classList.toggle('sel', on);
+    const box = card.firstElementChild; if (box) box.textContent = on ? '✅' : '⬜';
+  });
+}
+function lpSyncBar(){
+  const n = _lp.sel.size;
+  $('#lp-count').textContent = n;
+  $('#lp-bar').classList.toggle('hidden', n === 0);
+}
+function lpClear(){ _lp.sel.clear(); lpSyncBar(); loadLPPoolRepaintOnly(); }
+function lpSelectAll(){
+  document.querySelectorAll('#lp-list .lp-card').forEach(card => {
+    const m = (card.getAttribute('onclick')||'').match(/lpToggle\('([^']+)'/);
+    if (m) _lp.sel.add(m[1]);
+  });
+  lpSyncBar(); loadLPPoolRepaintOnly();
+}
+function lpRenderPager(total){
+  const wrap = $('#lp-pager'); if (!wrap) return;
+  const pages = Math.max(1, Math.ceil(total / LP_PER));
+  if (pages <= 1) { wrap.innerHTML = ''; return; }
+  let h = `<button onclick="lpGo(${_lp.page-1})" class="btn btn-secondary btn-sm" ${_lp.page<=1?'disabled':''}>السابق</button>`;
+  h += `<span style="align-self:center;font-size:var(--fs-sm);color:var(--color-text-muted);">صفحة ${_lp.page} من ${pages}</span>`;
+  h += `<button onclick="lpGo(${_lp.page+1})" class="btn btn-secondary btn-sm" ${_lp.page>=pages?'disabled':''}>التالي</button>`;
+  wrap.innerHTML = h;
+}
+function lpGo(p){ if (p>=1) { _lp.page = p; _lp.sel.clear(); loadLPPool(); } }
+
+async function lpClaim(){
+  const ids = Array.from(_lp.sel);
+  if (!ids.length) return;
+  if (!confirm(`استلام ${ids.length} ليد؟ هيتشالوا من الأرشيف ويتحوّلوا لك.`)) return;
+  try {
+    const r = await api('/api/lead-pool/claim', { method:'POST', body:{ lead_ids: ids } });
+    toast(`✅ استلمت ${r.claimed} ليد${r.skipped?` — ${r.skipped} حد سبقك عليهم`:''}`, r.claimed?'ok':'error');
+    _lp.sel.clear();
+    loadLPPool();
+  } catch(e){ toast(e.message, 'error'); }
+}
+
+// ── اللي استلمته ──
+let _lpMine = [];
+async function loadLPMine(){
+  const wrap = $('#lpm-list'); if (!wrap) return;
+  wrap.innerHTML = '<div style="padding:var(--space-5);text-align:center;color:var(--color-text-dim);">جاري التحميل…</div>';
+  try {
+    const d = await api('/api/lead-pool/mine');
+    _lpMine = d.leads || [];
+    $('#lpm-total').textContent = d.total ?? _lpMine.length;
+    _lp.mineSel.clear();
+    loadLPMineRender();
+  } catch(e){ wrap.innerHTML = `<div class="card-v2" style="padding:var(--space-5);color:var(--color-danger);text-align:center;">${e.message}</div>`; }
+}
+function loadLPMineRender(){
+  const wrap = $('#lpm-list'); if (!wrap) return;
+  wrap.innerHTML = _lpMine.length ? _lpMine.map(l => lpCard(l, true)).join('')
+    : '<div class="card-v2" style="padding:var(--space-6);text-align:center;color:var(--color-text-dim);">مفيش ليدز معاك — خد من الأرشيف</div>';
+  const n = _lp.mineSel.size;
+  $('#lpm-selinfo').textContent = n ? `مختار ${n}` : '';
+}
+async function lpRelease(){
+  const ids = Array.from(_lp.mineSel);
+  if (!ids.length) { toast('اختار ليدز الأول', 'error'); return; }
+  if (!confirm(`إرجاع ${ids.length} ليد للأرشيف؟ هيبقوا متاحين لكل الموظفين.`)) return;
+  try {
+    const r = await api('/api/lead-pool/release', { method:'POST', body:{ lead_ids: ids } });
+    toast(`↩️ رجّعت ${r.released} ليد للأرشيف`);
+    loadLPMine();
+  } catch(e){ toast(e.message, 'error'); }
+}
+
+// بحث/فلاتر الأرشيف
+['lp-search','lp-status','lp-source','lp-quality'].forEach(id => {
+  const el = document.getElementById(id); if (!el) return;
+  const ev = el.tagName === 'SELECT' ? 'change' : 'input';
+  el.addEventListener(ev, () => {
+    clearTimeout(_lp.t);
+    _lp.t = setTimeout(() => { _lp.page = 1; _lp.sel.clear(); loadLPPool(); }, ev === 'input' ? 400 : 0);
+  });
+});
+
 // ============================================================
 // الملف الشخصي والمستندات (موظفين + عملاء)
 // ============================================================

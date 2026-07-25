@@ -2488,3 +2488,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_personal_lead ON personal_records(lead_id) 
 CREATE INDEX IF NOT EXISTS idx_personal_passport_exp ON personal_records(passport_expiry);
 CREATE INDEX IF NOT EXISTS idx_personal_eid_exp ON personal_records(emirates_id_expiry);
 CREATE INDEX IF NOT EXISTS idx_personal_visa_exp ON personal_records(visa_expiry);
+-- ============================================================
+-- أرشيف الليدز المشترك (Lead Pool)
+-- تتبّع مين رجّع الليد للأرشيف وإمتى.
+-- آمن لإعادة التشغيل (idempotent).
+-- ============================================================
+
+DO $$ BEGIN ALTER TABLE leads ADD COLUMN released_at timestamptz; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE leads ADD COLUMN released_by uuid REFERENCES employees(id) ON DELETE SET NULL; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+
+-- فهرس للأرشيف: الليدز غير المخصّصة والنشطة
+CREATE INDEX IF NOT EXISTS idx_leads_pool ON leads(created_at DESC) WHERE assigned_to IS NULL AND is_active = true;

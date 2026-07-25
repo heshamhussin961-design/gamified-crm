@@ -7262,6 +7262,129 @@ def accounts_ledger_overview():
         return error_response(f'خطأ: {str(e)}', 500)
 
 
+# ==================== LEAD POOL — أرشيف الليدز المشترك ====================
+
+@app.route('/api/lead-pool', methods=['GET'])
+@require_auth
+def lead_pool_list():
+    """الليدز المتاحة للجميع (غير مخصّصة لأي موظف). كل الموظفين يشوفوها."""
+    try:
+        page = max(int(request.args.get('page', 1)), 1)
+        per_page = min(int(request.args.get('per_page', 50)), 200)
+        search = (request.args.get('search') or '').strip()
+
+        q = db.table('leads').select(
+            'id, name, phone, email, status, source, quality, lead_score, budget, '
+            'property_type, bedrooms, preferred_location, nationality, notes, '
+            'created_at, released_at, released_by, projects(name)', count='exact'
+        ).is_('assigned_to', 'null').eq('is_active', True)
+
+        if search:
+            q = q.or_(f'name.ilike.%{search}%,phone.ilike.%{search}%,email.ilike.%{search}%')
+        for arg, col in (('status', 'status'), ('source', 'source'),
+                         ('quality', 'quality'), ('property_type', 'property_type')):
+            if request.args.get(arg):
+                q = q.eq(col, request.args[arg])
+
+        start = (page - 1) * per_page
+        res = q.order('created_at', desc=True).range(start, start + per_page - 1).execute()
+        return success_response({
+            'leads': res.data or [],
+            'total': res.count if res.count is not None else len(res.data or []),
+            'page': page, 'per_page': per_page,
+        })
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/lead-pool/claim', methods=['POST'])
+@require_auth
+@audit_log('claim_leads_from_pool', 'lead')
+def lead_pool_claim():
+    """الموظف يأخذ ليدز من الأرشيف — تخصيص ذرّي يمنع إن اتنين ياخدوا نفس الليد."""
+    try:
+        body = request.get_json() or {}
+        ids = body.get('lead_ids') or []
+        if not ids:
+            return error_response('اختر ليد واحد على الأقل', 400)
+        if len(ids) > 100:
+            return error_response('أقصى عدد 100 ليد في المرة الواحدة', 400)
+
+        now = datetime.utcnow().isoformat()
+        # الشرط `assigned_to is null` بيضمن إن اللي اتخصّص لحد تاني مش هيتاخد تاني
+        res = db.table('leads').update({
+            'assigned_to': request.user_id,
+            'assigned_at': now,
+            'released_at': None,
+            'released_by': None,
+        }).in_('id', ids).is_('assigned_to', 'null').eq('is_active', True).execute()
+
+        claimed = res.data or []
+        skipped = len(ids) - len(claimed)
+        for ld in claimed:
+            with contextlib.suppress(Exception):
+                db.table('lead_status_history').insert({
+                    'lead_id': ld['id'], 'changed_by': request.user_id,
+                    'old_status': ld.get('status'), 'new_status': ld.get('status'),
+                    'note': 'اتسحب من أرشيف الليدز',
+                }).execute()
+
+        msg = f'تم استلام {len(claimed)} ليد'
+        if skipped:
+            msg += f' — {skipped} كان محدش سبقك عليهم أو اتوزعوا بالفعل'
+        return success_response({'claimed': len(claimed), 'skipped': skipped,
+                                 'leads': claimed}, msg)
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/lead-pool/release', methods=['POST'])
+@require_auth
+@audit_log('release_leads_to_pool', 'lead')
+def lead_pool_release():
+    """إرجاع ليدز للأرشيف — الموظف يرجّع بتاعه هو، والأدمن/المدير يرجّع أي ليد."""
+    try:
+        body = request.get_json() or {}
+        ids = body.get('lead_ids') or []
+        if not ids:
+            return error_response('اختر ليد واحد على الأقل', 400)
+
+        role = (db.table('employees').select('role').eq(
+            'id', request.user_id).single().execute().data or {}).get('role')
+        now = datetime.utcnow().isoformat()
+
+        q = db.table('leads').update({
+            'assigned_to': None, 'assigned_at': None,
+            'released_at': now, 'released_by': request.user_id,
+        }).in_('id', ids)
+        if role not in ('admin', 'manager'):
+            q = q.eq('assigned_to', request.user_id)   # الموظف يرجّع بتاعه بس
+
+        res = q.execute()
+        released = res.data or []
+        return success_response({'released': len(released)},
+                                f'تم إرجاع {len(released)} ليد للأرشيف')
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/lead-pool/mine', methods=['GET'])
+@require_auth
+def lead_pool_mine():
+    """الليدز اللي الموظف الحالي شايلها (عشان يرجّع منها للأرشيف)."""
+    try:
+        per_page = min(int(request.args.get('per_page', 100)), 300)
+        res = db.table('leads').select(
+            'id, name, phone, status, source, quality, lead_score, budget, '
+            'property_type, assigned_at, created_at, projects(name)', count='exact'
+        ).eq('assigned_to', request.user_id).eq('is_active', True).order(
+            'assigned_at', desc=True).limit(per_page).execute()
+        return success_response({'leads': res.data or [],
+                                 'total': res.count if res.count is not None else len(res.data or [])})
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
 # ==================== PERSONAL RECORDS (الملفات الشخصية والمستندات) ====================
 
 # الحقول الحسّاسة — الأدمن بس يشوفها
