@@ -7299,15 +7299,28 @@ def list_offers():
         if request.args.get('lead_id'):
             q = q.eq('lead_id', request.args['lead_id'])
         rows = q.execute().data or []
-        counts = {}
+        stats = {}
         if rows:
             with contextlib.suppress(Exception):
-                for it in (db.table('offer_items').select('offer_id').in_(
+                for it in (db.table('offer_items').select(
+                        'offer_id, client_response, snapshot').in_(
                         'offer_id', [r['id'] for r in rows]).execute().data or []):
-                    counts[it['offer_id']] = counts.get(it['offer_id'], 0) + 1
+                    s = stats.setdefault(it['offer_id'],
+                                         {'total': 0, 'interested': 0, 'rejected': 0, 'titles': []})
+                    s['total'] += 1
+                    if it.get('client_response') == 'interested':
+                        s['interested'] += 1
+                        snap = it.get('snapshot') or {}
+                        s['titles'].append(snap.get('title') or snap.get('name') or 'عقار')
+                    elif it.get('client_response') == 'rejected':
+                        s['rejected'] += 1
         for r in rows:
+            s = stats.get(r['id'], {'total': 0, 'interested': 0, 'rejected': 0, 'titles': []})
             r['public_url'] = _offer_public_url(r['token'])
-            r['items_count'] = counts.get(r['id'], 0)
+            r['items_count'] = s['total']
+            r['interested_count'] = s['interested']
+            r['rejected_count'] = s['rejected']
+            r['interested_titles'] = s['titles'][:4]
         return success_response({'offers': rows})
     except Exception:
         return success_response({'offers': []})

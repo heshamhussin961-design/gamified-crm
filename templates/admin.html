@@ -2566,8 +2566,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
 
       <div class="card-v2" style="overflow-x:auto;">
         <table class="table-v2" style="min-width:860px;">
-          <thead><tr><th>التاريخ</th><th>العنوان</th><th>العميل</th><th>العقارات</th><th>الموظف</th><th>الحالة</th><th>المشاهدات</th><th></th></tr></thead>
-          <tbody id="of-body"><tr><td colspan="8" style="padding:var(--space-6);text-align:center;color:var(--color-text-dim);">جاري التحميل…</td></tr></tbody>
+          <thead><tr><th>التاريخ</th><th>العنوان</th><th>العميل</th><th>العقارات</th><th>الموظف</th><th>📍 حالة التتبع</th><th></th></tr></thead>
+          <tbody id="of-body"><tr><td colspan="7" style="padding:var(--space-6);text-align:center;color:var(--color-text-dim);">جاري التحميل…</td></tr></tbody>
         </table>
       </div>
 
@@ -11153,31 +11153,78 @@ async function loadOffers(){
     const d = await api('/api/offers' + qs);
     _of.list = d.offers || [];
     const all = _of.list;
+    const nSent = all.filter(o=>o.sent_at).length;
+    const nOpen = all.filter(o=>(o.view_count||0)>0).length;
+    const nResp = all.filter(o=>((o.interested_count||0)+(o.rejected_count||0))>0).length;
+    const nInterest = all.reduce((s,o)=>s+(o.interested_count||0),0);
+    const pct = (a,b) => b>0 ? Math.round(a/b*100)+'%' : '—';
     $('#of-kpis').innerHTML = [
-      ['إجمالي العروض', all.length, 'var(--color-primary)'],
-      ['اتفتحت', all.filter(o=>o.view_count>0).length, 'var(--color-warning)'],
-      ['رد عليها العميل', all.filter(o=>o.status==='responded').length, 'var(--color-success)'],
-      ['مسودات', all.filter(o=>o.status==='draft').length, 'var(--color-text-muted)'],
-    ].map(([l,v,c]) => `<div class="kpi-card"><div class="kpi-label">${l}</div><div class="kpi-value" style="color:${c};">${v}</div></div>`).join('');
+      ['العروض المُرسلة', nSent, 'var(--color-primary)', `${all.length} إجمالي`],
+      ['اتفتحت', nOpen, 'var(--color-warning)', `${pct(nOpen,nSent)} من المُرسل`],
+      ['رد عليها العميل', nResp, 'var(--color-success)', `${pct(nResp,nOpen)} من اللي اتفتح`],
+      ['عقارات مهتم بيها', nInterest, 'var(--color-success)', 'فرص ساخنة 🔥'],
+    ].map(([l,v,c,sub]) => `<div class="kpi-card"><div class="kpi-label">${l}</div><div class="kpi-value" style="color:${c};">${v}</div><div style="font-size:var(--fs-xs);color:var(--color-text-muted);">${sub}</div></div>`).join('');
 
-    $('#of-body').innerHTML = all.length ? all.map(o => {
-      const st = OFFER_STATUS[o.status] || OFFER_STATUS.draft;
-      return `<tr>
+    $('#of-body').innerHTML = all.length ? all.map(o => `<tr>
         <td style="font-size:var(--fs-xs);color:var(--color-text-muted);white-space:nowrap;">${o.created_at?new Date(o.created_at).toLocaleDateString('ar-EG'):'—'}</td>
         <td style="font-weight:var(--fw-semibold);font-size:var(--fs-sm);">${esc(o.title||'عرض')}</td>
         <td style="font-size:var(--fs-sm);">${esc(o.client_name || o.leads?.name || '—')}<div style="font-size:11px;color:var(--color-text-muted);font-family:var(--font-mono);">${esc(o.client_phone||'')}</div></td>
         <td style="text-align:center;">${o.items_count ?? '—'}</td>
         <td style="font-size:var(--fs-sm);">${esc(o.agents?.full_name || '—')}</td>
-        <td><span class="badge ${st[1]}">${st[0]}</span></td>
-        <td style="text-align:center;font-family:var(--font-mono);">${o.view_count||0}</td>
+        <td style="min-width:230px;">${offerTracking(o)}</td>
         <td style="white-space:nowrap;">
           <button onclick="openOfferSend('${o.id}','${esc(o.public_url||'')}')" class="btn btn-primary btn-sm" title="إرسال">📨</button>
           <button onclick="window.open('${esc(o.public_url||'')}','_blank')" class="btn btn-ghost btn-sm" title="معاينة">👁️</button>
           <button onclick="deleteOffer('${o.id}')" class="btn btn-ghost btn-sm" style="color:var(--color-danger);" title="حذف">🗑️</button>
-        </td></tr>`;
-    }).join('') : `<tr><td colspan="8" style="padding:var(--space-6);text-align:center;color:var(--color-text-dim);">لا توجد عروض — اضغط «عرض جديد»</td></tr>`;
+        </td></tr>`).join('') : `<tr><td colspan="7" style="padding:var(--space-6);text-align:center;color:var(--color-text-dim);">لا توجد عروض — اضغط «عرض جديد»</td></tr>`;
   } catch(e){ $('#of-body').innerHTML = `<tr><td colspan="8" style="color:var(--color-danger);text-align:center;padding:var(--space-4);">${e.message}</td></tr>`; }
 }
+// مؤشر تتبع العرض: اتبعت ← اتفتح ← رد
+function _ofAgo(iso){
+  if (!iso) return '';
+  const d = new Date(iso), m = Math.floor((Date.now()-d)/60000);
+  if (m < 1) return 'دلوقتي';
+  if (m < 60) return `من ${m} دقيقة`;
+  const h = Math.floor(m/60); if (h < 24) return `من ${h} ساعة`;
+  const dd = Math.floor(h/24); if (dd < 30) return `من ${dd} يوم`;
+  return d.toLocaleDateString('ar-EG');
+}
+function offerTracking(o){
+  const sent = !!o.sent_at, opened = (o.view_count||0) > 0, responded = (o.interested_count||0)+(o.rejected_count||0) > 0;
+  const step = (on, icon, label, when, color) => `
+    <div style="display:flex;flex-direction:column;align-items:center;gap:3px;min-width:56px;">
+      <div style="width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;
+        background:${on?color:'var(--color-surface)'};color:${on?'#fff':'var(--color-text-dim)'};
+        border:1px solid ${on?color:'var(--color-divider)'};">${icon}</div>
+      <div style="font-size:9px;color:${on?'var(--color-text)':'var(--color-text-dim)'};font-weight:${on?'700':'400'};">${label}</div>
+      <div style="font-size:8px;color:var(--color-text-dim);white-space:nowrap;">${on?when:'—'}</div>
+    </div>`;
+  const bar = (on) => `<div style="flex:1;height:2px;background:${on?'var(--color-success)':'var(--color-divider)'};margin-top:13px;min-width:10px;"></div>`;
+
+  let extra = '';
+  if (responded) {
+    const bits = [];
+    if (o.interested_count) bits.push(`<span style="color:var(--color-success);font-weight:700;">✅ ${o.interested_count} مهتم</span>`);
+    if (o.rejected_count) bits.push(`<span style="color:var(--color-danger);">❌ ${o.rejected_count}</span>`);
+    extra = `<div style="font-size:11px;margin-top:5px;">${bits.join(' · ')}
+      ${o.interested_titles?.length ? `<div style="color:var(--color-text-muted);font-size:10px;margin-top:2px;">${o.interested_titles.map(t=>esc(String(t).slice(0,28))).join('، ')}</div>` : ''}</div>`;
+  } else if (opened) {
+    extra = `<div style="font-size:11px;margin-top:5px;color:var(--color-warning);">👀 شاف العرض ${o.view_count} مرة — لسه مردّش</div>`;
+  } else if (sent) {
+    extra = `<div style="font-size:11px;margin-top:5px;color:var(--color-text-muted);">في انتظار فتح العميل${o.sent_via?` · ${esc(o.sent_via)}`:''}</div>`;
+  } else {
+    extra = `<div style="font-size:11px;margin-top:5px;color:var(--color-text-dim);">لسه متبعتش — اضغط 📨</div>`;
+  }
+
+  return `<div style="display:flex;align-items:flex-start;">
+      ${step(sent,'📤','اتبعت',_ofAgo(o.sent_at),'var(--color-primary)')}
+      ${bar(opened)}
+      ${step(opened,'👀','اتفتح',_ofAgo(o.first_viewed_at),'var(--color-warning)')}
+      ${bar(responded)}
+      ${step(responded,'✅','رد',_ofAgo(o.updated_at),'var(--color-success)')}
+    </div>${extra}`;
+}
+
 function setOfferFilter(f, btn){
   _of.filter = f;
   btn.parentElement.querySelectorAll('.acc-chip').forEach(b=>b.classList.toggle('active', b===btn));
