@@ -48,6 +48,8 @@
   .av{width:56px;height:56px;border-radius:50%;background:var(--navy);color:var(--gold);display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;overflow:hidden;flex-shrink:0}
   .av img{width:100%;height:100%;object-fit:cover}
   .agent-btns{display:flex;gap:8px;margin-inline-start:auto;flex-wrap:wrap}
+  .contact-lines{font-size:14px;color:var(--sub);display:grid;gap:3px}
+  .contact-lines a{text-decoration:none}
   .wa{background:#25D366;color:#fff;text-decoration:none;border-radius:9px;padding:9px 16px;font-weight:600;font-size:14px;display:inline-block}
   .call{background:var(--navy);color:#fff;text-decoration:none;border-radius:9px;padding:9px 16px;font-weight:600;font-size:14px;display:inline-block}
   .pdf{position:fixed;inset-block-end:18px;inset-inline-end:18px;background:var(--navy);color:#fff;border:0;border-radius:99px;padding:13px 22px;font-family:inherit;font-weight:700;font-size:14px;cursor:pointer;box-shadow:0 6px 20px rgba(13,17,38,.3);z-index:20}
@@ -87,15 +89,17 @@
       <tbody id="o-plan"></tbody></table>
     </div>
     <div class="card" id="o-agent-card" style="display:none">
-      <h3 style="margin:0 0 12px;font-size:16px">للاستفسار</h3>
+      <h3 style="margin:0 0 14px;font-size:16px">👤 مستشارك العقاري</h3>
       <div class="agent">
         <div class="av" id="a-av">A</div>
-        <div>
-          <div style="font-weight:700" id="a-name">—</div>
-          <div class="muted" id="a-contact"></div>
+        <div style="flex:1;min-width:180px">
+          <div style="font-weight:700;font-size:17px" id="a-name">—</div>
+          <div class="muted" id="a-job" style="margin-bottom:6px"></div>
+          <div id="a-contact" class="contact-lines"></div>
         </div>
         <div class="agent-btns" id="a-btns"></div>
       </div>
+      <div id="a-company" style="display:none;border-top:1px solid var(--line);margin-top:16px;padding-top:14px"></div>
     </div>
   </div>
 </div>
@@ -150,21 +154,47 @@ function render(){
       `<tr><td>${esc(p.label||'')}</td><td>${p.pct?p.pct+'%':'—'}</td><td>${p.amount?fmt(p.amount)+' د.إ':'—'}</td><td>${esc(p.due||'—')}</td></tr>`).join('');
   }
 
-  if(ag.full_name){
+  const co = DATA.company||{};
+  if(ag.full_name || co.name){
     document.getElementById('o-agent-card').style.display='';
-    document.getElementById('a-name').textContent = ag.full_name;
-    document.getElementById('a-contact').textContent = [ag.phone, ag.email].filter(Boolean).join(' · ');
+    document.getElementById('a-name').textContent = ag.full_name || co.name || '—';
+    document.getElementById('a-job').textContent =
+      [ag.job_title, ag.brn_number?('BRN: '+ag.brn_number):''].filter(Boolean).join(' · ');
+
+    const mail = ag.work_email || ag.email;
+    const lines=[];
+    if(ag.phone) lines.push(`<div>📱 <a href="tel:${esc(ag.phone)}" style="color:inherit">${esc(ag.phone)}</a></div>`);
+    if(ag.whatsapp && ag.whatsapp!==ag.phone) lines.push(`<div>💬 ${esc(ag.whatsapp)}</div>`);
+    if(mail) lines.push(`<div>✉️ <a href="mailto:${esc(mail)}" style="color:inherit">${esc(mail)}</a></div>`);
+    document.getElementById('a-contact').innerHTML = lines.join('');
+
     const av=document.getElementById('a-av');
     if(ag.avatar_url) av.innerHTML=`<img src="${esc(ag.avatar_url)}" alt="">`;
-    else av.textContent=(ag.full_name.trim()[0]||'A').toUpperCase();
+    else av.textContent=((ag.full_name||co.name||'A').trim()[0]||'A').toUpperCase();
+
+    const waNum = String(ag.whatsapp || ag.phone || co.phone || '').replace(/\D/g,'');
     let btns='';
-    if(ag.phone){
-      const p=String(ag.phone).replace(/\D/g,'');
-      btns += `<a class="wa" target="_blank" rel="noopener" href="https://wa.me/${p}?text=${encodeURIComponent('بخصوص العرض: '+(o.title||''))}">💬 واتساب</a>`;
-      btns += `<a class="call" href="tel:${esc(ag.phone)}">📞 اتصال</a>`;
-    }
+    if(waNum) btns += `<a class="wa" target="_blank" rel="noopener" href="https://wa.me/${waNum}?text=${encodeURIComponent('بخصوص العرض: '+(o.title||''))}">💬 واتساب</a>`;
+    if(ag.phone||co.phone) btns += `<a class="call" href="tel:${esc(ag.phone||co.phone)}">📞 اتصال</a>`;
+    if(mail) btns += `<a class="call" style="background:#475467" href="mailto:${esc(mail)}?subject=${encodeURIComponent('استفسار عن: '+(o.title||''))}">✉️ إيميل</a>`;
     document.getElementById('a-btns').innerHTML = btns;
+
+    if(co.name){
+      const c=[];
+      c.push(`<div style="font-weight:700;font-size:15px">🏢 ${esc(co.name)}</div>`);
+      const bits=[];
+      if(co.phone) bits.push('📞 '+esc(co.phone));
+      if(co.email) bits.push('✉️ '+esc(co.email));
+      if(co.address) bits.push('📍 '+esc(co.address));
+      if(co.license) bits.push('رخصة: '+esc(co.license));
+      if(bits.length) c.push(`<div class="muted" style="margin-top:5px">${bits.join(' · ')}</div>`);
+      if(co.website) c.push(`<div style="margin-top:5px"><a href="${esc(co.website)}" target="_blank" rel="noopener" style="color:var(--navy);font-size:14px">${esc(co.website)}</a></div>`);
+      const box=document.getElementById('a-company');
+      box.innerHTML=c.join(''); box.style.display='';
+    }
   }
+  if(co.name) document.querySelector('footer').textContent =
+    `${co.name} — هذا العرض للاطلاع ولا يُعد عقداً ملزماً`;
 }
 
 function card(it, o){

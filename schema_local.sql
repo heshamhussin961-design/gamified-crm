@@ -149,6 +149,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_outreach_phone_tpl ON bot_outreach(phone, t
 
 -- رقم واتساب الموظف (عشان البوت يبعتله إشعارات العملاء المحوّلين)
 ALTER TABLE employees ADD COLUMN IF NOT EXISTS whatsapp TEXT;
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS phone TEXT;
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS work_email TEXT;
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS job_title TEXT;
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS brn_number TEXT;
 
 -- سجل تحويل العملاء للموظفين + التذكير لحد ما الموظف يستلم (visibility للمدير)
 CREATE TABLE IF NOT EXISTS lead_handoffs (

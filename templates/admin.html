@@ -2667,6 +2667,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
               <span id="ma-role" class="badge badge-primary">—</span>
               <span id="ma-level" class="badge badge-warning">—</span>
             </div>
+            <div id="ma-contact" style="margin-top:var(--space-3);font-size:var(--fs-xs);color:var(--color-text-muted);line-height:1.9;"></div>
             <div style="display:flex;gap:12px;margin-top:var(--space-4);width:100%;">
               <div style="flex:1;text-align:center;"><div id="ma-xp" style="font-weight:var(--fw-bold);color:var(--color-accent);font-family:var(--font-heading);">0</div><div style="font-size:10px;color:var(--color-text-muted);">XP</div></div>
               <div style="flex:1;text-align:center;"><div id="ma-coins" style="font-weight:var(--fw-bold);color:var(--color-warning);font-family:var(--font-heading);">0</div><div style="font-size:10px;color:var(--color-text-muted);">عملات</div></div>
@@ -2714,6 +2715,14 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <h3 style="font-size:var(--fs-lg);font-weight:var(--fw-bold);margin:0 0 var(--space-4) 0;">✏️ تعديل بياناتي</h3>
           <form onsubmit="submitMyProfile(event)" class="space-y-3">
             <div><label class="block text-sm mb-1">الاسم</label><input id="ma-edit-name" class="input w-full" required /></div>
+            <div><label class="block text-sm mb-1">المسمى الوظيفي</label><input id="ma-edit-job" class="input w-full" placeholder="مستشار عقاري" /></div>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="block text-sm mb-1">الموبايل</label><input id="ma-edit-phone" class="input w-full" placeholder="+9715..." /></div>
+              <div><label class="block text-sm mb-1">واتساب</label><input id="ma-edit-wa" class="input w-full" placeholder="+9715..." /></div>
+            </div>
+            <div><label class="block text-sm mb-1">إيميل الشغل</label><input id="ma-edit-wmail" type="email" class="input w-full" placeholder="name@company.com" /></div>
+            <div><label class="block text-sm mb-1">رقم الرخصة (BRN)</label><input id="ma-edit-brn" class="input w-full" placeholder="12345" /></div>
+            <p style="font-size:var(--fs-xs);color:var(--color-text-muted);">البيانات دي بتظهر للعميل في عروض العقارات اللي بتبعتها.</p>
             <div>
               <label class="block text-sm mb-1">الصورة الشخصية (اختياري)</label>
               <input id="ma-edit-avatar" type="file" accept="image/*" class="input w-full" />
@@ -11310,9 +11319,17 @@ async function loadMyAccount(){
       api('/api/me/stats?days=' + days).catch(() => ({ stats:{} })),
     ]);
     const e = me.employee || {};
+    _myEmp = e;
     const name = e.full_name || e.email || '—';
     $('#ma-name').textContent = name;
     $('#ma-email').textContent = e.email || '—';
+    const ci = [];
+    if (e.job_title) ci.push(esc(e.job_title));
+    if (e.phone) ci.push('📱 ' + esc(e.phone));
+    if (e.work_email) ci.push('✉️ ' + esc(e.work_email));
+    if (e.brn_number) ci.push('BRN ' + esc(e.brn_number));
+    const ciEl = $('#ma-contact');
+    if (ciEl) ciEl.innerHTML = ci.length ? ci.join('<br>') : '<span style="color:var(--color-warning);">⚠️ اكمل بياناتك — بتظهر للعميل في العروض</span>';
     $('#ma-role').textContent = ROLE_LABELS_AR[e.role] || e.role || '—';
     $('#ma-level').textContent = 'المستوى ' + (e.level ?? 1) + (e.title ? ' · ' + e.title : '');
     $('#ma-xp').textContent = Number(e.total_xp||0).toLocaleString();
@@ -11394,8 +11411,15 @@ async function deleteMyTask(id){
 }
 
 // ── Profile / password modals ──
+let _myEmp = {};
 function showMyProfileModal(){
-  $('#ma-edit-name').value = $('#ma-name').textContent === '—' ? '' : $('#ma-name').textContent;
+  const e = _myEmp || {};
+  $('#ma-edit-name').value = e.full_name || '';
+  $('#ma-edit-job').value = e.job_title || '';
+  $('#ma-edit-phone').value = e.phone || '';
+  $('#ma-edit-wa').value = e.whatsapp || '';
+  $('#ma-edit-wmail').value = e.work_email || '';
+  $('#ma-edit-brn').value = e.brn_number || '';
   document.getElementById('my-profile-modal')?.classList.remove('hidden');
 }
 function hideMyProfileModal(){ document.getElementById('my-profile-modal')?.classList.add('hidden'); }
@@ -11424,7 +11448,14 @@ function _shrinkImage(file, max = 320){
 async function submitMyProfile(ev){
   ev.preventDefault();
   try {
-    const body = { full_name: $('#ma-edit-name').value.trim() };
+    const body = {
+      full_name: $('#ma-edit-name').value.trim(),
+      job_title: $('#ma-edit-job').value.trim(),
+      phone: $('#ma-edit-phone').value.trim(),
+      whatsapp: $('#ma-edit-wa').value.trim(),
+      work_email: $('#ma-edit-wmail').value.trim(),
+      brn_number: $('#ma-edit-brn').value.trim(),
+    };
     const f = $('#ma-edit-avatar').files && $('#ma-edit-avatar').files[0];
     if (f) body.avatar = await _shrinkImage(f);
     await api('/api/me/profile', { method:'PATCH', body });

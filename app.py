@@ -3197,6 +3197,14 @@ def update_my_profile():
                 return error_response('الاسم لازم يكون بين 2 و 80 حرف', 400)
             updates['full_name'] = full_name
 
+        # بيانات التواصل اللي بتظهر للعميل في العروض
+        for _f in ('phone', 'whatsapp', 'work_email', 'job_title', 'brn_number'):
+            if _f in body:
+                _v = (body.get(_f) or '').strip()
+                if len(_v) > 120:
+                    return error_response('قيمة طويلة جداً', 400)
+                updates[_f] = _v or None
+
         # الصورة الشخصية (data URL مضغوطة من المتصفح — بتتخزن في avatar_url)
         avatar = body.get('avatar')
         if avatar:
@@ -7242,6 +7250,18 @@ def _notify_employee(employee_id, title, message='', icon='🔔', metadata=None)
         send_push_to_employee(employee_id, title, message or '')
 
 
+def _company_info():
+    """بيانات الشركة اللي بتظهر في العروض — من .env مع قيم افتراضية."""
+    return {
+        'name': os.getenv('COMPANY_NAME', 'AL SAEB Real Estate'),
+        'phone': os.getenv('COMPANY_PHONE', ''),
+        'email': os.getenv('COMPANY_EMAIL', ''),
+        'address': os.getenv('COMPANY_ADDRESS', ''),
+        'website': os.getenv('COMPANY_WEBSITE', ''),
+        'license': os.getenv('COMPANY_LICENSE', ''),
+    }
+
+
 def _offer_public_url(token):
     base = os.getenv('PUBLIC_BASE_URL', '').rstrip('/') or request.host_url.rstrip('/')
     return f'{base}/offer/{token}'
@@ -7471,9 +7491,16 @@ def public_offer_data(token):
 
         agent = {}
         if o.get('agent_id'):
-            with contextlib.suppress(Exception):
-                agent = db.table('employees').select('full_name, phone, email, avatar_url').eq(
-                    'id', o['agent_id']).single().execute().data or {}
+            try:
+                agent = db.table('employees').select(
+                    'full_name, phone, whatsapp, email, work_email, job_title, brn_number, avatar_url'
+                ).eq('id', o['agent_id']).single().execute().data or {}
+            except Exception:
+                # fallback لو الأعمدة الجديدة لسه مش مترحّلة
+                with contextlib.suppress(Exception):
+                    agent = db.table('employees').select(
+                        'full_name, email, avatar_url').eq(
+                        'id', o['agent_id']).single().execute().data or {}
 
         # تتبّع الفتح — أول فتح يبعت إشعار للموظف
         now = datetime.utcnow().isoformat()
@@ -7505,6 +7532,7 @@ def public_offer_data(token):
                 'is_offplan': bool(it.get('offplan_id')),
             } for it in items],
             'agent': agent,
+            'company': _company_info(),
         })
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
