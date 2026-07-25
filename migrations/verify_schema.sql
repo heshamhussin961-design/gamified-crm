@@ -14,9 +14,10 @@ WITH required(t) AS (VALUES
   ('transactions'),('documents'),('quests'),('actions_log'),('activity_feed'),
   ('admin_audit_log'),('lead_status_history'),('notifications'),('attendance'),
   ('expenses'),('revenues'),('offers'),('offer_items'),('personal_records'),
-  ('partnerships'),('shared_leads'),('device_tokens'),('employee_badges'),
+  ('partnerships'),('shared_leads'),('device_tokens'),('lead_notes'),
   ('external_sales'),('developers'),('lead_return_log'),('ad_campaigns'),
-  ('wa_accounts'),('wa_messages'),('store_items'),('employee_purchases')
+  ('wa_accounts'),('wa_messages'),('store_items'),('employee_purchases'),
+  ('badges'),('user_badges')
 )
 SELECT r.t AS "الجدول",
        CASE WHEN c.table_name IS NULL THEN '❌ ناقص' ELSE '✅ موجود' END AS "الحالة"
@@ -34,7 +35,9 @@ WITH required(t, c) AS (VALUES
   ('leads','budget'),('leads','preferred_location'),('leads','utm_campaign'),
   ('leads','facebook_form_id'),('leads','phone_clean'),('leads','is_active'),
   ('leads','developer'),('leads','imported_from'),('leads','quality'),
-  ('leads','lead_score'),('leads','pinned_note'),
+  ('leads','lead_score'),
+  -- ملحوظة: pinned_note مش عمود — بيتحسب من lead_notes (is_pinned)
+  ('lead_notes','is_pinned'),('lead_notes','note_text'),
   ('employees','phone'),('employees','work_email'),('employees','job_title'),
   ('employees','brn_number'),('employees','whatsapp'),('employees','avatar_url'),
   ('employees','last_lead_assigned_at'),('employees','organization_id'),

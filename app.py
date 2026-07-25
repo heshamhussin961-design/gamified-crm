@@ -3551,15 +3551,14 @@ def admin_employee_profile(user_id):
             if a.get('action') == 'deal_closed':
                 daily[day]['deals'] += 1
 
-        # Badges earned (try; table may not exist)
+        # الشارات المكتسبة — الجدول الصحيح user_badges (كان employee_badges الغلط
+        # فالشارات كانت بترجع فاضية دايمًا في بروفايل الموظف)
         badges = []
-        try:
-            b = db.table('employee_badges').select(
-                '*, badges:badge_id(name, description, icon, tier)'
-            ).eq('employee_id', user_id).execute()
+        with contextlib.suppress(Exception):
+            b = db.table('user_badges').select(
+                'badge_id, earned_at, badges:badge_id(name, description, icon, tier)'
+            ).eq('user_id', user_id).execute()
             badges = b.data or []
-        except Exception:
-            pass
 
         # Active leads count
         active_leads = 0
