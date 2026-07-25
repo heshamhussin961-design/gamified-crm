@@ -229,16 +229,22 @@ def _fallback(lead: dict, messages: list = None) -> dict:
     }
 
 
-def _call_anthropic(lead: dict, messages: list) -> dict:
-    """تحليل الليد عبر Claude — نفس شكل الـ JSON المتوقّع."""
-    raw = generate_text(_build_user_prompt(lead, messages),
-                        max_tokens=700, system=SYSTEM_PROMPT)
+def _call_generic(lead: dict, messages: list) -> dict:
+    """تحليل الليد عبر generate_text (بـ JSON mode) — لأي مزوّد."""
+    raw = generate_text(_build_user_prompt(lead, messages), max_tokens=700,
+                        system=SYSTEM_PROMPT, json_mode=True, temperature=0.4)
     if not raw:
         raise RuntimeError('empty response')
-    data = json.loads(re.search(r'\{.*\}', raw, re.S).group(0))
+    m = re.search(r'\{.*\}', raw, re.S)
+    data = json.loads(m.group(0) if m else raw)
+    score = data.get('lead_score')
+    try:
+        score = max(0, min(100, int(score)))
+    except (TypeError, ValueError):
+        score = 50
     return {
         'suggestion': data.get('suggestion') or '',
-        'lead_score': int(data.get('lead_score') or 50),
+        'lead_score': score,
         'sentiment': data.get('sentiment') or 'neutral',
         'recommended_action': data.get('recommended_action') or 'follow_up',
         'recommended_template': data.get('recommended_template'),
@@ -247,19 +253,18 @@ def _call_anthropic(lead: dict, messages: list) -> dict:
 
 def analyze_lead(lead: dict, messages: list) -> dict:
     """
-    Entry point. Picks the best available provider or returns a heuristic fallback.
-    الأولوية: Anthropic → OpenAI → heuristic.
+    Entry point. الأولوية: OpenAI → Anthropic → heuristic fallback.
     """
-    if _anthropic_key():
-        try:
-            return _call_anthropic(lead, messages)
-        except Exception as e:
-            logger.error('Anthropic lead analysis failed: %s', e, exc_info=True)
     if _openai_key():
         try:
             return _call_openai(lead, messages)
         except Exception as e:
             logger.error('OpenAI lead analysis failed: %s', e, exc_info=True)
+    if _anthropic_key():
+        try:
+            return _call_generic(lead, messages)
+        except Exception as e:
+            logger.error('Anthropic lead analysis failed: %s', e, exc_info=True)
     return _fallback(lead, messages)
 
 
@@ -397,15 +402,46 @@ def analyze_chat(name: str, phone: str, messages: list) -> dict:
     }
 
 
-def generate_text(prompt: str, max_tokens: int = 1200, system: str = '') -> str:
+def generate_text(prompt: str, max_tokens: int = 1200, system: str = '',
+                  json_mode: bool = False, temperature: float = 0.7) -> str:
     """
     توليد نص حر (البوتات، التقارير، الملخصات).
 
-    الأولوية: ANTHROPIC_API_KEY → OPENAI_API_KEY → نص فاضي (المستدعي بيتعامل).
-    ⚠️ قبل كده كانت بتدعم OpenAI بس، فلو عندك مفتاح Anthropic بس كانت
-    بترجع '' والبوتات بتسقط على ردود جاهزة (وده اللي كان بيخليها غبية).
+    الأولوية: OPENAI_API_KEY → ANTHROPIC_API_KEY → نص فاضي.
+
+    json_mode=True: يفرض على الموديل يرجّع JSON صالح 100%.
+      مهم جداً للبوتات — قبل كده لو الموديل رد بنص عادي بدل JSON كان
+      الكود يفشل في التحليل ويسقط على ردود جاهزة محفوظة (وده اللي
+      كان بيخلّي البوت يبان غبي).
     """
-    # ── Anthropic (Claude) ──
+    # ── OpenAI (ChatGPT) — الأساسي ──
+    if _openai_key():
+        try:
+            import openai
+            client = openai.OpenAI(api_key=_openai_key())
+            model_name = _ai_model()
+            model = model_name if (model_name and any(
+                t in model_name.lower() for t in ('gpt', 'o1', 'o3', 'o4'))) else _DEFAULT_OPENAI_MODEL
+            msgs = ([{'role': 'system', 'content': system}] if system else []) + \
+                   [{'role': 'user', 'content': prompt}]
+            kwargs = {
+                'model': model, 'messages': msgs,
+                'max_tokens': max_tokens, 'temperature': temperature,
+            }
+            if json_mode:
+                kwargs['response_format'] = {'type': 'json_object'}
+            try:
+                resp = client.chat.completions.create(**kwargs)
+            except Exception:
+                # بعض الموديلات مابتقبلش response_format أو temperature
+                kwargs.pop('response_format', None)
+                kwargs.pop('temperature', None)
+                resp = client.chat.completions.create(**kwargs)
+            return (resp.choices[0].message.content or '').strip()
+        except Exception as e:
+            logger.error('OpenAI text generation failed: %s', e, exc_info=True)
+
+    # ── Anthropic (احتياطي لو مفيش مفتاح OpenAI) ──
     if _anthropic_key():
         try:
             import anthropic
@@ -437,41 +473,24 @@ def generate_text(prompt: str, max_tokens: int = 1200, system: str = '') -> str:
         except Exception as e:
             logger.error('Anthropic text generation failed: %s', e, exc_info=True)
 
-    # ── OpenAI ──
-    if _openai_key():
-        try:
-            import openai
-            client = openai.OpenAI(api_key=_openai_key())
-            model_name = _ai_model()
-            model = model_name if (model_name and any(
-                t in model_name.lower() for t in ('gpt', 'o1', 'o3', 'o4'))) else _DEFAULT_OPENAI_MODEL
-            msgs = ([{'role': 'system', 'content': system}] if system else []) + \
-                   [{'role': 'user', 'content': prompt}]
-            resp = client.chat.completions.create(
-                model=model, messages=msgs, max_tokens=max_tokens,
-            )
-            return (resp.choices[0].message.content or '').strip()
-        except Exception as e:
-            logger.error('OpenAI text generation failed: %s', e, exc_info=True)
-
     logger.warning('generate_text: مفيش مفتاح AI مضبوط — البوت هيرد ردود جاهزة')
     return ''  # caller handles empty string
 
 
 def ai_available() -> bool:
     """هل فيه مزوّد AI مضبوط فعلاً؟ (للتشخيص والعرض في اللوحة)"""
-    return bool(_anthropic_key() or _openai_key())
+    return bool(_openai_key() or _anthropic_key())
 
 
 def ai_provider_info() -> dict:
     """معلومات المزوّد النشط — للتشخيص."""
-    if _anthropic_key():
-        m = _ai_model()
-        return {'provider': 'anthropic', 'configured': True,
-                'model': m if (m and 'claude' in m.lower()) else _DEFAULT_ANTHROPIC_MODEL}
     if _openai_key():
         m = _ai_model()
         return {'provider': 'openai', 'configured': True,
                 'model': m if (m and any(t in m.lower() for t in ('gpt', 'o1', 'o3', 'o4')))
                 else _DEFAULT_OPENAI_MODEL}
+    if _anthropic_key():
+        m = _ai_model()
+        return {'provider': 'anthropic', 'configured': True,
+                'model': m if (m and 'claude' in m.lower()) else _DEFAULT_ANTHROPIC_MODEL}
     return {'provider': None, 'configured': False, 'model': None}

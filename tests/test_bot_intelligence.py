@@ -28,7 +28,7 @@ def test_history_never_crashes(monkeypatch, n):
     """أي طول للتاريخ لازم ما يرميش استثناء."""
     captured = {}
 
-    def fake_generate(prompt, max_tokens=1200, system=''):
+    def fake_generate(prompt, max_tokens=1200, system='', json_mode=False, temperature=0.7):
         captured['prompt'] = prompt
         return json.dumps({'reply': 'تمام', 'route': None})
 
@@ -43,7 +43,7 @@ def test_history_is_included_in_prompt(monkeypatch):
     """التاريخ لازم يوصل للبرومبت — ده جوهر الإصلاح."""
     captured = {}
 
-    def fake_generate(prompt, max_tokens=1200, system=''):
+    def fake_generate(prompt, max_tokens=1200, system='', json_mode=False, temperature=0.7):
         captured['prompt'] = prompt
         return json.dumps({'reply': 'ok'})
 
@@ -64,7 +64,7 @@ def test_history_capped_at_20(monkeypatch):
     """ناخد آخر 20 بس — البرومبت ما يكبرش."""
     captured = {}
 
-    def fake_generate(prompt, max_tokens=1200, system=''):
+    def fake_generate(prompt, max_tokens=1200, system='', json_mode=False, temperature=0.7):
         captured['prompt'] = prompt
         return json.dumps({'reply': 'ok'})
 
@@ -148,6 +148,77 @@ def test_openai_default_model_is_not_mini(monkeypatch):
     monkeypatch.setenv('OPENAI_API_KEY', 'k')
     monkeypatch.delenv('AI_MODEL', raising=False)
     assert ai_client.ai_provider_info()['model'] == 'gpt-4o'
+
+
+def _fake_openai(monkeypatch, capture):
+    """يزرع مكتبة openai مزيفة ويسجّل الـkwargs."""
+    class _Comp:
+        def create(self, **kw):
+            capture.update(kw)
+            msg = type('M', (), {'content': '{"reply":"من ChatGPT"}'})()
+            return type('R', (), {'choices': [type('C', (), {'message': msg})()]})()
+
+    class _Chat:
+        def __init__(self): self.completions = _Comp()
+
+    class _Client:
+        def __init__(self, **kw): self.chat = _Chat()
+
+    import sys
+    import types
+    mod = types.ModuleType('openai')
+    mod.OpenAI = _Client
+    monkeypatch.setitem(sys.modules, 'openai', mod)
+
+
+def test_openai_preferred_over_anthropic(monkeypatch):
+    """المطلوب ChatGPT — لازم يتقدّم على Anthropic لو الاتنين موجودين."""
+    monkeypatch.setenv('OPENAI_API_KEY', 'sk-test')
+    monkeypatch.setenv('ANTHROPIC_API_KEY', 'sk-ant')
+    monkeypatch.delenv('AI_MODEL', raising=False)
+    cap = {}
+    _fake_openai(monkeypatch, cap)
+    out = ai_client.generate_text('اختبار')
+    assert out == '{"reply":"من ChatGPT"}'
+    assert 'gpt' in cap['model'].lower()
+    assert ai_client.ai_provider_info()['provider'] == 'openai'
+
+
+def test_json_mode_is_requested(monkeypatch):
+    """json_mode لازم يبعت response_format — ده اللي يمنع الردود الغبية."""
+    monkeypatch.setenv('OPENAI_API_KEY', 'sk-test')
+    monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
+    cap = {}
+    _fake_openai(monkeypatch, cap)
+    ai_client.generate_text('x', json_mode=True)
+    assert cap.get('response_format') == {'type': 'json_object'}
+
+
+def test_system_message_sent_separately(monkeypatch):
+    """الشخصية لازم تروح كـ system message مش مكدّسة في رسالة المستخدم."""
+    monkeypatch.setenv('OPENAI_API_KEY', 'sk-test')
+    monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
+    cap = {}
+    _fake_openai(monkeypatch, cap)
+    ai_client.generate_text('رسالة', system='إنت خالد')
+    roles = [m['role'] for m in cap['messages']]
+    assert roles == ['system', 'user']
+    assert cap['messages'][0]['content'] == 'إنت خالد'
+
+
+def test_bot_uses_system_and_json_mode(monkeypatch):
+    """call_bot لازم يمرّر الشخصية كـsystem ويطلب JSON."""
+    cap = {}
+
+    def fake(prompt, max_tokens=1200, system='', json_mode=False, temperature=0.7):
+        cap.update(prompt=prompt, system=system, json_mode=json_mode)
+        return json.dumps({'reply': 'ok'})
+
+    monkeypatch.setattr(bot_agents, 'generate_text', fake)
+    bot_agents.call_bot('khaled', 'أهلاً')
+    assert cap['json_mode'] is True, 'json_mode مش مفعّل'
+    assert cap['system'], 'الشخصية مش رايحة كـ system'
+    assert 'خالد' in cap['system'] or 'AL SAEB' in cap['system']
 
 
 def test_bot_falls_back_gracefully_without_ai(monkeypatch):

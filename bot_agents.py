@@ -358,19 +358,24 @@ def call_bot(bot_name: str, user_message: str, extra_context: str = '',
         if mp:
             memory_text = f"\n**ملخص ذاكرة العميل:**\n" + " | ".join(mp) + "\n"
 
+    # الشخصية والقواعد تروح في system message لوحدها — الموديل بيلتزم بيها
+    # أكتر بكتير من إنها تبقى مكدّسة جوه رسالة المستخدم.
+    system_msg = f"{profile['system']}\n{HUMAN_GUARD}"
+
     prompt = (
-        f"{profile['system']}\n"
-        f"{HUMAN_GUARD}\n\n"
         f"{memory_text}"
         f"{data_text}"
         f"{(extra_context + chr(10)) if extra_context else ''}"
-        f"**المحادثة حتى الآن:**\n{history_text}\n"
+        f"**المحادثة حتى الآن:**\n{history_text or '(دي أول رسالة)'}\n"
         f"**الرسالة الجديدة من العميل:** {user_message}\n"
         f"{lang_note}\n"
         f"اكتب ردك (JSON فقط):"
     )
 
-    raw = generate_text(prompt, max_tokens=1200) or ''
+    # json_mode بيضمن إن الرد JSON صالح دايماً — بدونه لو الموديل رد بنص
+    # عادي كان الكود يفشل ويسقط على ردود جاهزة محفوظة.
+    raw = generate_text(prompt, max_tokens=1200, system=system_msg,
+                        json_mode=True, temperature=0.75) or ''
     parsed = _extract_json(raw)
     if isinstance(parsed, dict) and parsed.get('reply'):
         parsed['reply'] = _humanize_guard(parsed['reply'], profile['name'])

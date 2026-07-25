@@ -252,8 +252,11 @@ def test_khaled_chains_to_yusuf_same_turn(fake_supabase, monkeypatch):
     fake_supabase.set_table_default('bot_messages', [])
 
     def fake_gen(prompt, *a, **k):
+        # الشخصية بقت بتتبعت في system message (مش جوه الـprompt)،
+        # فبندوّر في الاتنين عشان نعرف أي بوت اللي بيتنادى.
+        blob = f"{k.get('system', '')}\n{prompt}"
         # Khaled's persona mentions "المدير العام"; Yusuf's mentions "مندوب مبيعات"
-        if 'مندوب مبيعات' in prompt:
+        if 'مندوب مبيعات' in blob:
             return '{"handoff": false, "reply": "أهلاً يا فندم، حضرتك بتدور على شقة في أي منطقة؟"}'
         return '{"route": "yusuf", "reply": "هوصّلك ليوسف."}'
 
