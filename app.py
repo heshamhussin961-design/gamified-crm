@@ -2609,6 +2609,17 @@ def create_quest():
         return error_response(f'خطأ: {str(e)}', 500)
 
 
+@app.route('/api/quests/<quest_id>', methods=['DELETE'])
+@require_auth
+def delete_quest(quest_id):
+    """حذف مهمة — الموظف يحذف مهامه هو بس."""
+    try:
+        db.table('quests').delete().eq('id', quest_id).eq('employee_id', request.user_id).execute()
+        return success_response({}, 'تم حذف المهمة')
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
 @app.route('/api/quests/<quest_id>/complete', methods=['POST'])
 @require_auth
 def complete_quest(quest_id):

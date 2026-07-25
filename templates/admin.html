@@ -657,6 +657,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
     <!-- [مرحلة0] سايدبار منحّف: زر واحد لكل قسم + تابات داخل الصفحة (يُبنى في JS: buildSidebar) -->
     <nav id="main-nav" class="flex-1 overflow-y-auto py-2 scrollbar-thin">
       <button data-nav="dashboard" class="sidebar-link w-full"><i class="ti ti-layout-dashboard"></i><span data-i18n="nav_dashboard">لوحة التحكم</span></button>
+      <button data-nav="my-account" class="sidebar-link w-full"><i class="ti ti-user-circle"></i><span>حسابي</span></button>
       <button data-sec="sales" class="sidebar-link w-full"><i class="ti ti-briefcase"></i><span>المبيعات</span></button>
       <button data-sec="realestate" class="sidebar-link w-full"><i class="ti ti-building"></i><span>العقارات</span></button>
       <button data-sec="accounts" class="sidebar-link w-full"><i class="ti ti-report-money"></i><span>الحسابات</span></button>
@@ -730,7 +731,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
 
         <!-- Profile -->
         <div class="flex items-center gap-2" style="padding-inline-start: var(--space-3); margin-inline-start: var(--space-2); border-inline-start: 1px solid var(--color-divider); height: 32px;">
-          <div class="avatar avatar-sm" id="me-avatar" title="الملف الشخصي">A</div>
+          <div class="avatar avatar-sm" id="me-avatar" title="الملف الشخصي" style="cursor:pointer;" onclick="navigate('my-account')">A</div>
           <div class="hidden md:flex" style="flex-direction: column; line-height: 1.15;">
             <span id="me-name" style="font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--color-text); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">—</span>
             <span id="me-email" style="font-size: 11px; color: var(--color-text-muted); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">—</span>
@@ -2533,6 +2534,112 @@ p,span,div,a,li,td,th{line-height:1.55;}
       </div>
     </section>
 
+    <!-- ═══════════════ MY ACCOUNT (الحساب الشخصي) ═══════════════ -->
+    <section data-view="my-account" class="view hidden">
+      <style>
+        .ma-stat{padding:var(--space-4);border-radius:12px;background:var(--color-surface);border:1px solid var(--color-divider);text-align:center}
+        .ma-stat .v{font-size:var(--fs-2xl);font-weight:var(--fw-extrabold);font-family:var(--font-heading)}
+        .ma-stat .l{font-size:var(--fs-xs);color:var(--color-text-muted);margin-top:3px}
+        .ma-task{display:flex;align-items:center;gap:10px;padding:var(--space-3);border-radius:10px;background:var(--color-surface);border:1px solid var(--color-divider)}
+        .ma-task.done{opacity:.55}
+        .ma-task.done .t{text-decoration:line-through}
+      </style>
+
+      <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom: var(--space-5);">
+        <div>
+          <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">👤 حسابي</h1>
+          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">بياناتك الشخصية، إحصائياتك، ومهامك</p>
+        </div>
+      </div>
+
+      <div class="grid lg:grid-cols-3 gap-5" style="margin-bottom: var(--space-5);">
+        <!-- Profile card -->
+        <div class="card-v2" style="padding: var(--space-5);">
+          <div style="display:flex;flex-direction:column;align-items:center;text-align:center;">
+            <div id="ma-avatar" style="width:88px;height:88px;border-radius:50%;background:var(--color-primary);color:#fff;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:var(--fw-extrabold);font-family:var(--font-heading);overflow:hidden;">A</div>
+            <div id="ma-name" style="font-size:var(--fs-xl);font-weight:var(--fw-bold);color:var(--color-text);margin-top:var(--space-3);">—</div>
+            <div id="ma-email" style="font-size:var(--fs-sm);color:var(--color-text-muted);">—</div>
+            <div style="margin-top:var(--space-2);display:flex;gap:6px;flex-wrap:wrap;justify-content:center;">
+              <span id="ma-role" class="badge badge-primary">—</span>
+              <span id="ma-level" class="badge badge-warning">—</span>
+            </div>
+            <div style="display:flex;gap:12px;margin-top:var(--space-4);width:100%;">
+              <div style="flex:1;text-align:center;"><div id="ma-xp" style="font-weight:var(--fw-bold);color:var(--color-accent);font-family:var(--font-heading);">0</div><div style="font-size:10px;color:var(--color-text-muted);">XP</div></div>
+              <div style="flex:1;text-align:center;"><div id="ma-coins" style="font-weight:var(--fw-bold);color:var(--color-warning);font-family:var(--font-heading);">0</div><div style="font-size:10px;color:var(--color-text-muted);">عملات</div></div>
+              <div style="flex:1;text-align:center;"><div id="ma-deals" style="font-weight:var(--fw-bold);color:var(--color-success);font-family:var(--font-heading);">0</div><div style="font-size:10px;color:var(--color-text-muted);">صفقات</div></div>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:var(--space-4);width:100%;">
+              <button onclick="showMyProfileModal()" class="btn btn-secondary btn-sm" style="flex:1;">✏️ تعديل</button>
+              <button onclick="showMyPasswordModal()" class="btn btn-ghost btn-sm" style="flex:1;">🔑 كلمة السر</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stats -->
+        <div class="card-v2" style="padding: var(--space-5); grid-column: span 2;">
+          <div class="flex items-center justify-between" style="margin-bottom: var(--space-4);">
+            <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin:0;">📊 نشاطي</h3>
+            <select id="ma-days" class="select" style="max-width:130px;" onchange="loadMyAccount()">
+              <option value="7">آخر 7 أيام</option><option value="30">آخر 30 يوم</option><option value="90">آخر 90 يوم</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="ma-stats"></div>
+        </div>
+      </div>
+
+      <!-- My tasks -->
+      <div class="card-v2" style="padding: var(--space-5);">
+        <div class="flex items-center justify-between gap-3 flex-wrap" style="margin-bottom: var(--space-4);">
+          <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin:0;">✅ مهامي</h3>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button id="ma-tab-pending" class="acc-chip active" onclick="setMyTaskTab('pending', this)">الحالية</button>
+            <button id="ma-tab-completed" class="acc-chip" onclick="setMyTaskTab('completed', this)">المكتملة</button>
+          </div>
+        </div>
+        <form onsubmit="addMyTask(event)" class="flex items-center gap-2 flex-wrap" style="margin-bottom: var(--space-4);">
+          <input id="ma-task-title" class="input" style="flex:1;min-width:200px;" placeholder="اكتب مهمة جديدة..." required />
+          <input id="ma-task-due" type="date" class="input" style="max-width:160px;" title="موعد التسليم" />
+          <button type="submit" class="btn btn-primary btn-sm"><span>➕</span><span>إضافة</span></button>
+        </form>
+        <div id="ma-tasks" class="space-y-2"></div>
+      </div>
+
+      <!-- Profile modal -->
+      <div id="my-profile-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" onclick="if(event.target===this)hideMyProfileModal()">
+        <div class="modal-box card-v2" style="max-width:420px;width:100%;padding:var(--space-5);" onclick="event.stopPropagation()">
+          <h3 style="font-size:var(--fs-lg);font-weight:var(--fw-bold);margin:0 0 var(--space-4) 0;">✏️ تعديل بياناتي</h3>
+          <form onsubmit="submitMyProfile(event)" class="space-y-3">
+            <div><label class="block text-sm mb-1">الاسم</label><input id="ma-edit-name" class="input w-full" required /></div>
+            <div>
+              <label class="block text-sm mb-1">الصورة الشخصية (اختياري)</label>
+              <input id="ma-edit-avatar" type="file" accept="image/*" class="input w-full" />
+              <p style="font-size:var(--fs-xs);color:var(--color-text-muted);margin-top:4px;">هتتصغّر تلقائيًا قبل الرفع.</p>
+            </div>
+            <div class="flex gap-2" style="margin-top:var(--space-4);">
+              <button type="submit" class="btn btn-primary" style="flex:1;">حفظ</button>
+              <button type="button" onclick="hideMyProfileModal()" class="btn btn-ghost">إلغاء</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Password modal -->
+      <div id="my-password-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" onclick="if(event.target===this)hideMyPasswordModal()">
+        <div class="modal-box card-v2" style="max-width:420px;width:100%;padding:var(--space-5);" onclick="event.stopPropagation()">
+          <h3 style="font-size:var(--fs-lg);font-weight:var(--fw-bold);margin:0 0 var(--space-4) 0;">🔑 تغيير كلمة السر</h3>
+          <form onsubmit="submitMyPassword(event)" class="space-y-3">
+            <div><label class="block text-sm mb-1">كلمة السر الجديدة</label><input id="ma-pw1" type="password" class="input w-full" minlength="8" required /></div>
+            <div><label class="block text-sm mb-1">تأكيد كلمة السر</label><input id="ma-pw2" type="password" class="input w-full" minlength="8" required /></div>
+            <p style="font-size:var(--fs-xs);color:var(--color-text-muted);">8 حروف على الأقل.</p>
+            <div class="flex gap-2" style="margin-top:var(--space-4);">
+              <button type="submit" class="btn btn-primary" style="flex:1;">حفظ</button>
+              <button type="button" onclick="hideMyPasswordModal()" class="btn btn-ghost">إلغاء</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
     <!-- ═══════════════ ACCOUNTS (لوحة حسابات احترافية 3 تابات) ═══════════════ -->
     <section data-view="accounts" class="view hidden">
       <style>
@@ -4148,8 +4255,8 @@ VIEW_SECTION['att-monthly'] = 'team';
 // صلاحيات الأدوار — null = مفيش قيود (أدمن)
 const ROLE_ALLOW = {
   admin: null,
-  manager: new Set(['dashboard','leads','distribute','workflow','lead-detail','listings','owners','offplan','developers','transactions','accounts','external-sales','map','ads','projects','whatsapp','integrations','bot-chats','team','attendance','att-monthly','leaderboard','partnerships','kpi','ai-report','emp-report']),
-  sales_agent: new Set(['dashboard','leads','lead-detail','listings','owners','offplan','developers','transactions','external-sales','map','ads','projects','attendance','leaderboard','partnerships']),
+  manager: new Set(['dashboard','my-account','leads','distribute','workflow','lead-detail','listings','owners','offplan','developers','transactions','accounts','external-sales','map','ads','projects','whatsapp','integrations','bot-chats','team','attendance','att-monthly','leaderboard','partnerships','kpi','ai-report','emp-report']),
+  sales_agent: new Set(['dashboard','my-account','leads','lead-detail','listings','owners','offplan','developers','transactions','external-sales','map','ads','projects','attendance','leaderboard','partnerships']),
 };
 function currentRole(){ const e = (currentUser && (currentUser.employee || currentUser)) || {}; return e.role || 'admin'; }
 function roleAllows(view){ const s = ROLE_ALLOW[currentRole()]; return !s || s.has(view); }
@@ -4228,6 +4335,7 @@ function navigate(name, fromPopState) {
     developers: loadDevelopers,
     transactions: loadTransactions,
     accounts: loadAccounts,
+    'my-account': loadMyAccount,
     projects: loadProjects,
     ads: loadAdCampaigns,
     team: loadTeam,
@@ -10918,6 +11026,156 @@ function renderMonthlyBars(monthly) {
 }
 
 // ── Expense modal ──
+// ============================================================
+// حسابي — الصفحة الشخصية (أدمن / مدير / موظف)
+// ============================================================
+const ROLE_LABELS_AR = { admin:'أدمن', manager:'مدير', sales_agent:'مندوب مبيعات', accountant:'محاسب', hr:'موارد بشرية' };
+let _myTaskTab = 'pending';
+
+async function loadMyAccount(){
+  try {
+    const days = $('#ma-days')?.value || '7';
+    const [me, st] = await Promise.all([
+      api('/api/me'),
+      api('/api/me/stats?days=' + days).catch(() => ({ stats:{} })),
+    ]);
+    const e = me.employee || {};
+    const name = e.full_name || e.email || '—';
+    $('#ma-name').textContent = name;
+    $('#ma-email').textContent = e.email || '—';
+    $('#ma-role').textContent = ROLE_LABELS_AR[e.role] || e.role || '—';
+    $('#ma-level').textContent = 'المستوى ' + (e.level ?? 1) + (e.title ? ' · ' + e.title : '');
+    $('#ma-xp').textContent = Number(e.total_xp||0).toLocaleString();
+    $('#ma-coins').textContent = Number(e.syb_coins||0).toLocaleString();
+    $('#ma-deals').textContent = Number(e.total_deals||0).toLocaleString();
+    const av = $('#ma-avatar');
+    if (e.avatar_url) av.innerHTML = `<img src="${esc(e.avatar_url)}" style="width:100%;height:100%;object-fit:cover;" alt="" />`;
+    else { av.textContent = (name.trim().charAt(0)||'؟').toUpperCase(); if (e.avatar_color) av.style.background = e.avatar_color; }
+
+    const s = st.stats || {};
+    $('#ma-stats').innerHTML = [
+      ['💬', s.messages_sent||0, 'رسائل'],
+      ['📞', s.calls_made||0, 'مكالمات'],
+      ['🤝', s.meetings_booked||0, 'اجتماعات'],
+      ['🏆', s.deals_closed||0, 'صفقات'],
+    ].map(([i,v,l]) => `<div class="ma-stat"><div style="font-size:20px;">${i}</div><div class="v" style="color:var(--color-primary);">${Number(v).toLocaleString()}</div><div class="l">${l}</div></div>`).join('');
+
+    loadMyTasks();
+  } catch (err) {
+    $('#ma-stats').innerHTML = `<div style="grid-column:1/-1;color:var(--color-danger);padding:var(--space-4);text-align:center;">${err.message}</div>`;
+  }
+}
+
+function setMyTaskTab(tab, btn){
+  _myTaskTab = tab;
+  document.querySelectorAll('#ma-tab-pending,#ma-tab-completed').forEach(b=>b.classList.toggle('active', b===btn));
+  loadMyTasks();
+}
+
+async function loadMyTasks(){
+  const wrap = $('#ma-tasks'); if (!wrap) return;
+  try {
+    const d = await api('/api/quests?status=' + _myTaskTab);
+    const tasks = d.quests || [];
+    if (!tasks.length) { wrap.innerHTML = _emptyMsg(_myTaskTab==='pending' ? 'مفيش مهام حالية 🎉' : 'مفيش مهام مكتملة'); return; }
+    wrap.innerHTML = tasks.map(t => {
+      const done = t.status === 'completed';
+      const due = t.due_at ? new Date(t.due_at) : null;
+      const overdue = due && !done && due < new Date();
+      const rewards = [];
+      if (t.xp_reward) rewards.push(`+${t.xp_reward} XP`);
+      if (t.coin_reward) rewards.push(`+${t.coin_reward} 🪙`);
+      return `<div class="ma-task ${done?'done':''}">
+        ${done ? '<span style="font-size:18px;">✅</span>'
+               : `<button onclick="completeMyTask('${t.id}')" title="إنهاء" style="width:22px;height:22px;border-radius:50%;border:2px solid var(--color-primary);background:transparent;cursor:pointer;flex-shrink:0;"></button>`}
+        <div style="flex:1;min-width:0;">
+          <div class="t" style="font-weight:var(--fw-semibold);color:var(--color-text);font-size:var(--fs-sm);">${esc(t.title||'مهمة')}</div>
+          <div style="font-size:var(--fs-xs);color:var(--color-text-muted);margin-top:2px;">
+            ${t.leads?.name ? '👤 '+esc(t.leads.name)+' · ' : ''}
+            ${due ? `<span style="color:${overdue?'var(--color-danger)':'inherit'};">📅 ${due.toLocaleDateString('ar-EG')}${overdue?' (متأخرة)':''}</span>` : ''}
+            ${rewards.length ? ' · '+rewards.join(' ') : ''}
+          </div>
+        </div>
+        <button onclick="deleteMyTask('${t.id}')" class="btn btn-ghost btn-sm" style="color:var(--color-danger);" title="حذف">🗑️</button>
+      </div>`;
+    }).join('');
+  } catch (e) { wrap.innerHTML = `<div style="color:var(--color-danger);padding:var(--space-3);">${e.message}</div>`; }
+}
+
+async function addMyTask(ev){
+  ev.preventDefault();
+  const title = $('#ma-task-title').value.trim(); if (!title) return;
+  const due = $('#ma-task-due').value;
+  try {
+    await api('/api/quests', { method:'POST', body: { title, ...(due ? { due_at: due } : {}) } });
+    $('#ma-task-title').value = ''; $('#ma-task-due').value = '';
+    toast('✅ اتضافت المهمة'); if (_myTaskTab !== 'pending') { _myTaskTab='pending'; document.getElementById('ma-tab-pending')?.classList.add('active'); document.getElementById('ma-tab-completed')?.classList.remove('active'); }
+    loadMyTasks();
+  } catch (e) { toast(e.message, 'error'); }
+}
+async function completeMyTask(id){
+  try { await api(`/api/quests/${id}/complete`, { method:'POST' }); toast('🎉 تمت المهمة'); loadMyAccount(); }
+  catch (e) { toast(e.message, 'error'); }
+}
+async function deleteMyTask(id){
+  if (!confirm('حذف المهمة؟')) return;
+  try { await api('/api/quests/'+id, { method:'DELETE' }); toast('اتحذفت'); loadMyTasks(); }
+  catch (e) { toast(e.message, 'error'); }
+}
+
+// ── Profile / password modals ──
+function showMyProfileModal(){
+  $('#ma-edit-name').value = $('#ma-name').textContent === '—' ? '' : $('#ma-name').textContent;
+  document.getElementById('my-profile-modal')?.classList.remove('hidden');
+}
+function hideMyProfileModal(){ document.getElementById('my-profile-modal')?.classList.add('hidden'); }
+
+// نصغّر الصورة في المتصفح قبل الرفع (الـ API بيقبل data URL أقل من 400KB)
+function _shrinkImage(file, max = 320){
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onerror = () => reject(new Error('تعذّر قراءة الصورة'));
+    fr.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('صورة غير صالحة'));
+      img.onload = () => {
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', 0.85));
+      };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+
+async function submitMyProfile(ev){
+  ev.preventDefault();
+  try {
+    const body = { full_name: $('#ma-edit-name').value.trim() };
+    const f = $('#ma-edit-avatar').files && $('#ma-edit-avatar').files[0];
+    if (f) body.avatar = await _shrinkImage(f);
+    await api('/api/me/profile', { method:'PATCH', body });
+    toast('✅ اتحدّثت بياناتك'); hideMyProfileModal();
+    $('#ma-edit-avatar').value = '';
+    loadMyAccount();
+  } catch (e) { toast(e.message, 'error'); }
+}
+function showMyPasswordModal(){ document.getElementById('my-password-modal')?.classList.remove('hidden'); }
+function hideMyPasswordModal(){ document.getElementById('my-password-modal')?.classList.add('hidden'); }
+async function submitMyPassword(ev){
+  ev.preventDefault();
+  const p1 = $('#ma-pw1').value, p2 = $('#ma-pw2').value;
+  if (p1 !== p2) { toast('كلمتا السر مش متطابقتين', 'error'); return; }
+  if (p1.length < 8) { toast('كلمة السر لازم 8 حروف على الأقل', 'error'); return; }
+  try {
+    await api('/api/auth/password/update', { method:'POST', body:{ new_password: p1 } });
+    toast('✅ اتغيّرت كلمة السر'); hideMyPasswordModal(); $('#ma-pw1').value=''; $('#ma-pw2').value='';
+  } catch (e) { toast(e.message, 'error'); }
+}
+
 // ============================================================
 // لوحة الحسابات الاحترافية (3 تابات)
 // ============================================================
