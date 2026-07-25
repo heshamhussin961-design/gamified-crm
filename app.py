@@ -20,6 +20,7 @@ import logging
 import math
 import os
 import re
+import secrets
 import smtplib
 import threading
 import time
@@ -7217,6 +7218,327 @@ def accounts_ledger_overview():
             'revenue_by_label': R['by_label'],
             'expense_by_label': E['by_label'],
         })
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+# ==================== SALES OFFERS (عروض العقارات) ====================
+
+def _notify_employee(employee_id, title, message='', icon='🔔', metadata=None):
+    """إشعار عام للموظف: صف في activity_feed + Web Push."""
+    if not employee_id:
+        return
+    with contextlib.suppress(Exception):
+        db.table('activity_feed').insert({
+            'employee_id': employee_id,
+            'event_type': 'offer',
+            'title': title,
+            'message': message or '',
+            'icon': icon,
+            'is_public': False,
+            'metadata': metadata or {},
+        }).execute()
+    with contextlib.suppress(Exception):
+        send_push_to_employee(employee_id, title, message or '')
+
+
+def _offer_public_url(token):
+    base = os.getenv('PUBLIC_BASE_URL', '').rstrip('/') or request.host_url.rstrip('/')
+    return f'{base}/offer/{token}'
+
+
+def _listing_snapshot(row):
+    """لقطة مختصرة من العقار عشان العرض ما يتأثرش لو العقار اتعدّل بعدين."""
+    keys = ('id', 'title', 'description', 'property_type', 'listing_type', 'price', 'currency',
+            'area_sqft', 'bedrooms', 'bathrooms', 'location', 'city', 'district', 'building_name',
+            'images', 'features', 'permit_number', 'reference_number', 'floor_number',
+            'parking_spots', 'furnished', 'view_type', 'lat', 'lng')
+    return {k: row.get(k) for k in keys if row.get(k) is not None}
+
+
+def _offplan_snapshot(row):
+    keys = ('id', 'name', 'developer', 'location', 'city', 'handover_date', 'price_from',
+            'price_to', 'description', 'images', 'brochure_url', 'payment_plan', 'amenities')
+    return {k: row.get(k) for k in keys if row.get(k) is not None}
+
+
+@app.route('/api/offers', methods=['GET'])
+@require_auth
+def list_offers():
+    """عروضي (أو كل العروض للأدمن/المدير)."""
+    try:
+        role = (db.table('employees').select('role').eq(
+            'id', request.user_id).single().execute().data or {}).get('role')
+        q = db.table('offers').select(
+            '*, leads(name, phone), agents:employees!offers_agent_id_fkey(full_name)'
+        ).order('created_at', desc=True).limit(300)
+        if role not in ('admin', 'manager'):
+            q = q.eq('agent_id', request.user_id)
+        if request.args.get('status'):
+            q = q.eq('status', request.args['status'])
+        if request.args.get('lead_id'):
+            q = q.eq('lead_id', request.args['lead_id'])
+        rows = q.execute().data or []
+        counts = {}
+        if rows:
+            with contextlib.suppress(Exception):
+                for it in (db.table('offer_items').select('offer_id').in_(
+                        'offer_id', [r['id'] for r in rows]).execute().data or []):
+                    counts[it['offer_id']] = counts.get(it['offer_id'], 0) + 1
+        for r in rows:
+            r['public_url'] = _offer_public_url(r['token'])
+            r['items_count'] = counts.get(r['id'], 0)
+        return success_response({'offers': rows})
+    except Exception:
+        return success_response({'offers': []})
+
+
+@app.route('/api/offers', methods=['POST'])
+@check_role(['admin', 'manager', 'sales_agent'])
+@audit_log('create_offer', 'offer')
+def create_offer():
+    """إنشاء عرض عقاري لمجموعة عقارات."""
+    try:
+        body = request.get_json() or {}
+        listing_ids = body.get('listing_ids') or []
+        offplan_ids = body.get('offplan_ids') or []
+        if not listing_ids and not offplan_ids:
+            return error_response('اختر عقار واحد على الأقل', 400)
+
+        client_name = body.get('client_name')
+        client_phone = body.get('client_phone')
+        client_email = body.get('client_email')
+        lead_id = body.get('lead_id')
+        if lead_id and not (client_name and client_phone):
+            with contextlib.suppress(Exception):
+                ld = db.table('leads').select('name, phone, email').eq(
+                    'id', lead_id).single().execute().data or {}
+                client_name = client_name or ld.get('name')
+                client_phone = client_phone or ld.get('phone')
+                client_email = client_email or ld.get('email')
+
+        token = secrets.token_urlsafe(12)
+        row = {
+            'token': token,
+            'title': body.get('title') or 'عرض عقاري',
+            'lead_id': lead_id,
+            'agent_id': request.user_id,
+            'client_name': client_name,
+            'client_phone': client_phone,
+            'client_email': client_email,
+            'note': body.get('note'),
+            'discount_pct': body.get('discount_pct') or 0,
+            'discount_note': body.get('discount_note'),
+            'payment_plan': body.get('payment_plan') or [],
+            'valid_until': body.get('valid_until'),
+            'status': 'draft',
+        }
+        row = {k: v for k, v in row.items() if v is not None}
+        offer = (db.table('offers').insert(row).execute().data or [{}])[0]
+        oid = offer.get('id')
+
+        items = []
+        order = 0
+        if listing_ids:
+            rows = db.table('listings').select('*').in_('id', listing_ids).execute().data or []
+            by_id = {r['id']: r for r in rows}
+            for lid in listing_ids:
+                r = by_id.get(lid)
+                if not r:
+                    continue
+                items.append({'offer_id': oid, 'listing_id': lid,
+                              'snapshot': _listing_snapshot(r), 'sort_order': order})
+                order += 1
+        if offplan_ids:
+            rows = db.table('offplan_projects').select('*').in_('id', offplan_ids).execute().data or []
+            by_id = {r['id']: r for r in rows}
+            for pid in offplan_ids:
+                r = by_id.get(pid)
+                if not r:
+                    continue
+                items.append({'offer_id': oid, 'offplan_id': pid,
+                              'snapshot': _offplan_snapshot(r), 'sort_order': order})
+                order += 1
+        if items:
+            db.table('offer_items').insert(items).execute()
+
+        offer['public_url'] = _offer_public_url(token)
+        return success_response({'offer': offer}, 'تم إنشاء العرض', 201)
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/offers/<offer_id>', methods=['GET'])
+@require_auth
+def get_offer(offer_id):
+    try:
+        o = db.table('offers').select(
+            '*, leads(name, phone), agents:employees!offers_agent_id_fkey(full_name, email)'
+        ).eq('id', offer_id).single().execute().data or {}
+        o['items'] = db.table('offer_items').select('*').eq(
+            'offer_id', offer_id).order('sort_order').execute().data or []
+        o['public_url'] = _offer_public_url(o.get('token', ''))
+        return success_response({'offer': o})
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 404)
+
+
+@app.route('/api/offers/<offer_id>', methods=['DELETE'])
+@check_role(['admin', 'manager', 'sales_agent'])
+@audit_log('delete_offer', 'offer')
+def delete_offer(offer_id):
+    try:
+        db.table('offers').delete().eq('id', offer_id).execute()
+        return success_response({}, 'تم حذف العرض')
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/offers/<offer_id>/send', methods=['POST'])
+@check_role(['admin', 'manager', 'sales_agent'])
+@audit_log('send_offer', 'offer')
+def send_offer(offer_id):
+    """إرسال العرض للعميل — واتساب و/أو إيميل. الرد بيرجّع اللينك للنسخ."""
+    try:
+        body = request.get_json() or {}
+        channels = body.get('channels') or ['link']
+        o = db.table('offers').select('*').eq('id', offer_id).single().execute().data or {}
+        if not o:
+            return error_response('العرض غير موجود', 404)
+        url = _offer_public_url(o['token'])
+        title = o.get('title') or 'عرض عقاري'
+        name = o.get('client_name') or ''
+        msg = f"مرحباً {name}\n\n{title}\n\nتقدر تشوف العرض من هنا:\n{url}"
+        if o.get('valid_until'):
+            msg += f"\n\n⏳ العرض ساري حتى {o['valid_until']}"
+
+        sent = []
+        if 'whatsapp' in channels and o.get('client_phone'):
+            phone = re.sub(r'\D', '', o['client_phone'])
+            ok = False
+            with contextlib.suppress(Exception):
+                acc = db.table('wa_accounts').select('id').eq(
+                    'status', 'connected').limit(1).execute().data
+                if acc:
+                    wa_gateway.send_message(acc[0]['id'], phone, msg)
+                    ok = True
+            if not ok:
+                with contextlib.suppress(Exception):
+                    r = whatsapp_client.send_text(phone, msg)
+                    ok = bool(r and r.get('ok'))
+            if ok:
+                sent.append('whatsapp')
+
+        if 'email' in channels and o.get('client_email'):
+            html = (f"<div dir='rtl' style='font-family:Tahoma,Arial'>"
+                    f"<p>مرحباً {name}</p><p>{title}</p>"
+                    f"<p><a href='{url}' style='background:#2563EB;color:#fff;padding:10px 18px;"
+                    f"border-radius:8px;text-decoration:none'>اعرض العقارات</a></p>"
+                    f"<p style='color:#666;font-size:12px'>{url}</p></div>")
+            send_email(o['client_email'], title, html)
+            sent.append('email')
+
+        db.table('offers').update({
+            'status': 'sent',
+            'sent_at': datetime.utcnow().isoformat(),
+            'sent_via': ','.join(sent) if sent else 'link',
+            'updated_at': datetime.utcnow().isoformat(),
+        }).eq('id', offer_id).execute()
+
+        return success_response({'sent': sent, 'public_url': url}, 'تم إرسال العرض')
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+# ── العام: صفحة العرض + بياناتها + رد العميل (بدون تسجيل دخول) ──
+@app.route('/offer/<token>')
+def public_offer_page(token):
+    return render_template('offer.html', token=token)
+
+
+@app.route('/api/public/offer/<token>', methods=['GET'])
+def public_offer_data(token):
+    """بيانات العرض للعميل — بدون توثيق، بالتوكن السري فقط."""
+    try:
+        from datetime import date
+        o = db.table('offers').select('*').eq('token', token).single().execute().data
+        if not o:
+            return error_response('العرض غير موجود', 404)
+
+        expired = bool(o.get('valid_until')) and str(o['valid_until']) < date.today().isoformat()
+        items = db.table('offer_items').select('*').eq(
+            'offer_id', o['id']).order('sort_order').execute().data or []
+
+        agent = {}
+        if o.get('agent_id'):
+            with contextlib.suppress(Exception):
+                agent = db.table('employees').select('full_name, phone, email, avatar_url').eq(
+                    'id', o['agent_id']).single().execute().data or {}
+
+        # تتبّع الفتح — أول فتح يبعت إشعار للموظف
+        now = datetime.utcnow().isoformat()
+        upd = {'last_viewed_at': now, 'view_count': (o.get('view_count') or 0) + 1}
+        if not o.get('first_viewed_at'):
+            upd['first_viewed_at'] = now
+            if o.get('status') in ('sent', 'draft'):
+                upd['status'] = 'viewed'
+            with contextlib.suppress(Exception):
+                _notify_employee(o['agent_id'],
+                                 'العميل فتح العرض 👀',
+                                 f"{o.get('client_name') or 'العميل'} فتح العرض: {o.get('title') or ''}")
+        with contextlib.suppress(Exception):
+            db.table('offers').update(upd).eq('id', o['id']).execute()
+
+        return success_response({
+            'offer': {
+                'title': o.get('title'), 'note': o.get('note'),
+                'client_name': o.get('client_name'),
+                'discount_pct': o.get('discount_pct'), 'discount_note': o.get('discount_note'),
+                'payment_plan': o.get('payment_plan') or [],
+                'valid_until': o.get('valid_until'), 'expired': expired,
+                'created_at': o.get('created_at'),
+            },
+            'items': [{
+                'id': it['id'], 'snapshot': it.get('snapshot') or {},
+                'custom_price': it.get('custom_price'),
+                'client_response': it.get('client_response'),
+                'is_offplan': bool(it.get('offplan_id')),
+            } for it in items],
+            'agent': agent,
+        })
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/public/offer/<token>/respond', methods=['POST'])
+def public_offer_respond(token):
+    """رد العميل على عقار معيّن داخل العرض (مهتم / مش مهتم)."""
+    try:
+        body = request.get_json() or {}
+        item_id = body.get('item_id')
+        resp = body.get('response')
+        if resp not in ('interested', 'rejected'):
+            return error_response('رد غير صالح', 400)
+        o = db.table('offers').select('id, agent_id, client_name, title').eq(
+            'token', token).single().execute().data
+        if not o:
+            return error_response('العرض غير موجود', 404)
+
+        db.table('offer_items').update({
+            'client_response': resp,
+            'responded_at': datetime.utcnow().isoformat(),
+            'client_comment': (body.get('comment') or None),
+        }).eq('id', item_id).eq('offer_id', o['id']).execute()
+
+        db.table('offers').update({
+            'status': 'responded', 'updated_at': datetime.utcnow().isoformat(),
+        }).eq('id', o['id']).execute()
+
+        with contextlib.suppress(Exception):
+            label = 'مهتم ✅' if resp == 'interested' else 'مش مهتم ❌'
+            _notify_employee(o['agent_id'], f'رد العميل على العرض: {label}',
+                             f"{o.get('client_name') or 'العميل'} — {o.get('title') or ''}")
+        return success_response({'ok': True}, 'تم تسجيل ردك')
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
 

@@ -2534,6 +2534,110 @@ p,span,div,a,li,td,th{line-height:1.55;}
       </div>
     </section>
 
+    <!-- ═══════════════ OFFERS (عروض العقارات) ═══════════════ -->
+    <section data-view="offers" class="view hidden">
+      <style>
+        .of-pick{display:flex;align-items:center;gap:10px;padding:9px;border-radius:10px;border:1px solid var(--color-divider);background:var(--color-surface);cursor:pointer;transition:.14s}
+        .of-pick:hover{border-color:var(--color-primary)}
+        .of-pick.sel{border-color:var(--color-primary);background:var(--color-primary-soft)}
+        .of-pick img{width:44px;height:44px;border-radius:8px;object-fit:cover;flex-shrink:0}
+        .of-noimg{width:44px;height:44px;border-radius:8px;background:var(--color-chip,#eee);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+      </style>
+
+      <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom: var(--space-5);">
+        <div>
+          <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">📤 عروض العقارات</h1>
+          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">اعمل عرض بمجموعة عقارات وابعته للعميل — واتابع فتحه ورده</p>
+        </div>
+        <button onclick="showOfferModal()" class="btn btn-primary btn-sm"><span>➕</span><span>عرض جديد</span></button>
+      </div>
+
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="of-kpis" style="margin-bottom: var(--space-4);"></div>
+
+      <div class="card-v2" style="padding: var(--space-3); margin-bottom: var(--space-4);">
+        <div class="flex items-center gap-2 flex-wrap">
+          <button class="acc-chip active" onclick="setOfferFilter('', this)">الكل</button>
+          <button class="acc-chip" onclick="setOfferFilter('sent', this)">مُرسل</button>
+          <button class="acc-chip" onclick="setOfferFilter('viewed', this)">اتفتح</button>
+          <button class="acc-chip" onclick="setOfferFilter('responded', this)">رد العميل</button>
+          <button class="acc-chip" onclick="setOfferFilter('draft', this)">مسودة</button>
+        </div>
+      </div>
+
+      <div class="card-v2" style="overflow-x:auto;">
+        <table class="table-v2" style="min-width:860px;">
+          <thead><tr><th>التاريخ</th><th>العنوان</th><th>العميل</th><th>العقارات</th><th>الموظف</th><th>الحالة</th><th>المشاهدات</th><th></th></tr></thead>
+          <tbody id="of-body"><tr><td colspan="8" style="padding:var(--space-6);text-align:center;color:var(--color-text-dim);">جاري التحميل…</td></tr></tbody>
+        </table>
+      </div>
+
+      <!-- Create offer modal -->
+      <div id="offer-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" onclick="if(event.target===this)hideOfferModal()">
+        <div class="modal-box card-v2" style="max-width:760px;width:100%;max-height:90vh;overflow-y:auto;padding:var(--space-5);" onclick="event.stopPropagation()">
+          <h3 style="font-size:var(--fs-lg);font-weight:var(--fw-bold);margin:0 0 var(--space-4) 0;">📤 عرض عقاري جديد</h3>
+          <form onsubmit="submitOffer(event)" class="space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="block text-sm mb-1">عنوان العرض</label><input id="of-title" class="input w-full" placeholder="عرض شقق مارينا" /></div>
+              <div><label class="block text-sm mb-1">العميل (ليد)</label>
+                <select id="of-lead" class="select w-full" onchange="offerLeadPicked()"><option value="">— اختر عميل —</option></select></div>
+            </div>
+            <div class="grid grid-cols-3 gap-3">
+              <div><label class="block text-sm mb-1">اسم العميل</label><input id="of-cname" class="input w-full" /></div>
+              <div><label class="block text-sm mb-1">موبايل</label><input id="of-cphone" class="input w-full" /></div>
+              <div><label class="block text-sm mb-1">إيميل</label><input id="of-cemail" type="email" class="input w-full" /></div>
+            </div>
+            <div><label class="block text-sm mb-1">رسالة للعميل (اختياري)</label><textarea id="of-note" class="input w-full" rows="2" placeholder="حضرتك طلبت شقق في المارينا، دي أفضل الاختيارات المتاحة..."></textarea></div>
+
+            <div>
+              <label class="block text-sm mb-1">اختر العقارات <span id="of-count" style="color:var(--color-primary);font-weight:bold;"></span></label>
+              <input id="of-search" class="input w-full" placeholder="🔍 دوّر على عقار..." oninput="renderOfferPicker()" style="margin-bottom:8px;" />
+              <div id="of-picker" style="max-height:230px;overflow-y:auto;display:grid;gap:6px;padding:4px;border:1px solid var(--color-divider);border-radius:10px;"></div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-3">
+              <div><label class="block text-sm mb-1">خصم %</label><input id="of-disc" type="number" min="0" max="100" step="0.5" class="input w-full" placeholder="0" /></div>
+              <div><label class="block text-sm mb-1">سبب الخصم</label><input id="of-discnote" class="input w-full" placeholder="عرض محدود" /></div>
+              <div><label class="block text-sm mb-1">ساري حتى</label><input id="of-valid" type="date" class="input w-full" /></div>
+            </div>
+
+            <div>
+              <label class="block text-sm mb-1">خطة السداد (اختياري)</label>
+              <div id="of-plan-rows" class="space-y-2"></div>
+              <button type="button" onclick="addPlanRow()" class="btn btn-ghost btn-sm" style="margin-top:6px;">➕ دفعة</button>
+            </div>
+
+            <div class="flex gap-2" style="margin-top:var(--space-4);">
+              <button type="submit" class="btn btn-primary" style="flex:1;">حفظ العرض</button>
+              <button type="button" onclick="hideOfferModal()" class="btn btn-ghost">إلغاء</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Send offer modal -->
+      <div id="offer-send-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" onclick="if(event.target===this)hideOfferSend()">
+        <div class="modal-box card-v2" style="max-width:480px;width:100%;padding:var(--space-5);" onclick="event.stopPropagation()">
+          <h3 style="font-size:var(--fs-lg);font-weight:var(--fw-bold);margin:0 0 var(--space-4) 0;">📨 إرسال العرض</h3>
+          <div style="background:var(--color-surface);border:1px solid var(--color-divider);border-radius:10px;padding:10px;margin-bottom:var(--space-3);">
+            <div style="font-size:var(--fs-xs);color:var(--color-text-muted);margin-bottom:4px;">لينك العرض</div>
+            <div style="display:flex;gap:6px;">
+              <input id="of-link" class="input" style="flex:1;font-size:12px;" readonly />
+              <button type="button" onclick="copyOfferLink()" class="btn btn-secondary btn-sm">نسخ</button>
+              <button type="button" onclick="window.open($('#of-link').value,'_blank')" class="btn btn-ghost btn-sm">فتح</button>
+            </div>
+          </div>
+          <div class="space-y-2" style="margin-bottom:var(--space-4);">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="of-ch-wa" checked /> <span>واتساب</span></label>
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="of-ch-email" /> <span>إيميل</span></label>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="doSendOffer()" class="btn btn-primary" style="flex:1;">إرسال</button>
+            <button onclick="hideOfferSend()" class="btn btn-ghost">إغلاق</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- ═══════════════ MY ACCOUNT (الحساب الشخصي) ═══════════════ -->
     <section data-view="my-account" class="view hidden">
       <style>
@@ -4202,6 +4306,7 @@ $$('[data-nav]').forEach(btn => {
 const NAV_TABS = {
   sales:      { label:'المبيعات', tabs:[
     { v:'leads',        t:'الليدز',          i:'ti-target' },
+    { v:'offers',       t:'العروض',           i:'ti-send' },
     { v:'distribute',   t:'توزيع الليدز',    i:'ti-rocket' },
     { v:'owners',       t:'الملّاك',          i:'ti-user' },
   ]},
@@ -4255,8 +4360,8 @@ VIEW_SECTION['att-monthly'] = 'team';
 // صلاحيات الأدوار — null = مفيش قيود (أدمن)
 const ROLE_ALLOW = {
   admin: null,
-  manager: new Set(['dashboard','my-account','leads','distribute','workflow','lead-detail','listings','owners','offplan','developers','transactions','accounts','external-sales','map','ads','projects','whatsapp','integrations','bot-chats','team','attendance','att-monthly','leaderboard','partnerships','kpi','ai-report','emp-report']),
-  sales_agent: new Set(['dashboard','my-account','leads','lead-detail','listings','owners','offplan','developers','transactions','external-sales','map','ads','projects','attendance','leaderboard','partnerships']),
+  manager: new Set(['dashboard','my-account','leads','offers','distribute','workflow','lead-detail','listings','owners','offplan','developers','transactions','accounts','external-sales','map','ads','projects','whatsapp','integrations','bot-chats','team','attendance','att-monthly','leaderboard','partnerships','kpi','ai-report','emp-report']),
+  sales_agent: new Set(['dashboard','my-account','leads','offers','lead-detail','listings','owners','offplan','developers','transactions','external-sales','map','ads','projects','attendance','leaderboard','partnerships']),
 };
 function currentRole(){ const e = (currentUser && (currentUser.employee || currentUser)) || {}; return e.role || 'admin'; }
 function roleAllows(view){ const s = ROLE_ALLOW[currentRole()]; return !s || s.has(view); }
@@ -4335,6 +4440,7 @@ function navigate(name, fromPopState) {
     developers: loadDevelopers,
     transactions: loadTransactions,
     accounts: loadAccounts,
+    offers: loadOffers,
     'my-account': loadMyAccount,
     projects: loadProjects,
     ads: loadAdCampaigns,
@@ -11026,6 +11132,170 @@ function renderMonthlyBars(monthly) {
 }
 
 // ── Expense modal ──
+// ============================================================
+// عروض العقارات (Sales Offers)
+// ============================================================
+const OFFER_STATUS = { draft:['مسودة','badge-muted'], sent:['مُرسل','badge-info'], viewed:['اتفتح 👀','badge-warning'], responded:['رد العميل ✅','badge-success'], expired:['منتهي','badge-muted'] };
+const _of = { filter:'', list:[], listings:[], picked:new Set(), sendId:null };
+
+async function loadOffers(){
+  try {
+    const qs = _of.filter ? ('?status=' + _of.filter) : '';
+    const d = await api('/api/offers' + qs);
+    _of.list = d.offers || [];
+    const all = _of.list;
+    $('#of-kpis').innerHTML = [
+      ['إجمالي العروض', all.length, 'var(--color-primary)'],
+      ['اتفتحت', all.filter(o=>o.view_count>0).length, 'var(--color-warning)'],
+      ['رد عليها العميل', all.filter(o=>o.status==='responded').length, 'var(--color-success)'],
+      ['مسودات', all.filter(o=>o.status==='draft').length, 'var(--color-text-muted)'],
+    ].map(([l,v,c]) => `<div class="kpi-card"><div class="kpi-label">${l}</div><div class="kpi-value" style="color:${c};">${v}</div></div>`).join('');
+
+    $('#of-body').innerHTML = all.length ? all.map(o => {
+      const st = OFFER_STATUS[o.status] || OFFER_STATUS.draft;
+      return `<tr>
+        <td style="font-size:var(--fs-xs);color:var(--color-text-muted);white-space:nowrap;">${o.created_at?new Date(o.created_at).toLocaleDateString('ar-EG'):'—'}</td>
+        <td style="font-weight:var(--fw-semibold);font-size:var(--fs-sm);">${esc(o.title||'عرض')}</td>
+        <td style="font-size:var(--fs-sm);">${esc(o.client_name || o.leads?.name || '—')}<div style="font-size:11px;color:var(--color-text-muted);font-family:var(--font-mono);">${esc(o.client_phone||'')}</div></td>
+        <td style="text-align:center;">${o.items_count ?? '—'}</td>
+        <td style="font-size:var(--fs-sm);">${esc(o.agents?.full_name || '—')}</td>
+        <td><span class="badge ${st[1]}">${st[0]}</span></td>
+        <td style="text-align:center;font-family:var(--font-mono);">${o.view_count||0}</td>
+        <td style="white-space:nowrap;">
+          <button onclick="openOfferSend('${o.id}','${esc(o.public_url||'')}')" class="btn btn-primary btn-sm" title="إرسال">📨</button>
+          <button onclick="window.open('${esc(o.public_url||'')}','_blank')" class="btn btn-ghost btn-sm" title="معاينة">👁️</button>
+          <button onclick="deleteOffer('${o.id}')" class="btn btn-ghost btn-sm" style="color:var(--color-danger);" title="حذف">🗑️</button>
+        </td></tr>`;
+    }).join('') : `<tr><td colspan="8" style="padding:var(--space-6);text-align:center;color:var(--color-text-dim);">لا توجد عروض — اضغط «عرض جديد»</td></tr>`;
+  } catch(e){ $('#of-body').innerHTML = `<tr><td colspan="8" style="color:var(--color-danger);text-align:center;padding:var(--space-4);">${e.message}</td></tr>`; }
+}
+function setOfferFilter(f, btn){
+  _of.filter = f;
+  btn.parentElement.querySelectorAll('.acc-chip').forEach(b=>b.classList.toggle('active', b===btn));
+  loadOffers();
+}
+async function deleteOffer(id){
+  if (!confirm('حذف العرض؟')) return;
+  try { await api('/api/offers/'+id, { method:'DELETE' }); toast('اتحذف'); loadOffers(); }
+  catch(e){ toast(e.message,'error'); }
+}
+
+// ── Create modal ──
+async function showOfferModal(){
+  _of.picked.clear();
+  ['of-title','of-cname','of-cphone','of-cemail','of-note','of-disc','of-discnote','of-valid','of-search'].forEach(id=>{ const el=$('#'+id); if(el) el.value=''; });
+  $('#of-plan-rows').innerHTML = '';
+  document.getElementById('offer-modal')?.classList.remove('hidden');
+  // العقارات المتاحة
+  try {
+    const d = await api('/api/listings?per_page=200');
+    _of.listings = (d.listings || d.data?.listings || []).filter(l => l.status==='available' || !l.status);
+  } catch(e){ _of.listings = []; }
+  renderOfferPicker();
+  // قائمة الليدز
+  try {
+    const sel = $('#of-lead');
+    if (sel && sel.options.length <= 1) {
+      const d = await api('/api/leads?per_page=200');
+      (d.leads||[]).forEach(l => sel.add(new Option(`${l.name||'—'} · ${l.phone||''}`, l.id)));
+      window._ofLeads = d.leads || [];
+    }
+  } catch(e){}
+}
+function hideOfferModal(){ document.getElementById('offer-modal')?.classList.add('hidden'); }
+function offerLeadPicked(){
+  const id = $('#of-lead').value;
+  const l = (window._ofLeads||[]).find(x=>x.id===id);
+  if (l) { $('#of-cname').value = l.name||''; $('#of-cphone').value = l.phone||''; $('#of-cemail').value = l.email||''; }
+}
+function renderOfferPicker(){
+  const q = ($('#of-search')?.value||'').trim().toLowerCase();
+  const list = _of.listings.filter(l => !q || `${l.title||''} ${l.location||''} ${l.district||''} ${l.reference_number||''}`.toLowerCase().includes(q));
+  $('#of-count').textContent = _of.picked.size ? `(${_of.picked.size} مختار)` : '';
+  $('#of-picker').innerHTML = list.length ? list.slice(0,80).map(l => {
+    const img = Array.isArray(l.images)&&l.images.length ? (typeof l.images[0]==='string'?l.images[0]:l.images[0].url) : null;
+    const sel = _of.picked.has(l.id);
+    return `<div class="of-pick ${sel?'sel':''}" onclick="toggleOfferPick('${l.id}')">
+      ${img?`<img src="${esc(img)}" alt="">`:'<div class="of-noimg">🏢</div>'}
+      <div style="flex:1;min-width:0;">
+        <div style="font-weight:var(--fw-semibold);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(l.title||'عقار')}</div>
+        <div style="font-size:11px;color:var(--color-text-muted);">${esc([l.district,l.location,l.city].filter(Boolean).join('، '))}</div>
+      </div>
+      <div style="font-family:var(--font-mono);font-weight:bold;font-size:var(--fs-sm);white-space:nowrap;">${l.price?Number(l.price).toLocaleString():'—'}</div>
+      <div style="font-size:18px;">${sel?'✅':'⬜'}</div>
+    </div>`;
+  }).join('') : `<div style="padding:var(--space-4);text-align:center;color:var(--color-text-dim);font-size:var(--fs-sm);">لا توجد عقارات</div>`;
+}
+function toggleOfferPick(id){
+  _of.picked.has(id) ? _of.picked.delete(id) : _of.picked.add(id);
+  renderOfferPicker();
+}
+function addPlanRow(){
+  const wrap = $('#of-plan-rows');
+  const div = document.createElement('div');
+  div.className = 'grid grid-cols-4 gap-2';
+  div.innerHTML = `<input class="input pl-label" placeholder="الدفعة (مقدم)" />
+    <input class="input pl-pct" type="number" min="0" max="100" placeholder="%" />
+    <input class="input pl-amt" type="number" min="0" placeholder="المبلغ" />
+    <div style="display:flex;gap:4px;"><input class="input pl-due" placeholder="الموعد" style="flex:1;" />
+    <button type="button" onclick="this.closest('.grid').remove()" class="btn btn-ghost btn-sm" style="color:var(--color-danger);">✕</button></div>`;
+  wrap.appendChild(div);
+}
+async function submitOffer(ev){
+  ev.preventDefault();
+  if (!_of.picked.size) { toast('اختر عقار واحد على الأقل', 'error'); return; }
+  const plan = Array.from(document.querySelectorAll('#of-plan-rows > .grid')).map(r => ({
+    label: r.querySelector('.pl-label').value || '',
+    pct: parseFloat(r.querySelector('.pl-pct').value) || null,
+    amount: parseFloat(r.querySelector('.pl-amt').value) || null,
+    due: r.querySelector('.pl-due').value || '',
+  })).filter(p => p.label || p.pct || p.amount);
+  const body = {
+    title: $('#of-title').value || 'عرض عقاري',
+    lead_id: $('#of-lead').value || null,
+    client_name: $('#of-cname').value || null,
+    client_phone: $('#of-cphone').value || null,
+    client_email: $('#of-cemail').value || null,
+    note: $('#of-note').value || null,
+    discount_pct: parseFloat($('#of-disc').value) || 0,
+    discount_note: $('#of-discnote').value || null,
+    valid_until: $('#of-valid').value || null,
+    payment_plan: plan,
+    listing_ids: Array.from(_of.picked),
+  };
+  try {
+    const r = await api('/api/offers', { method:'POST', body });
+    toast('✅ اتعمل العرض');
+    hideOfferModal(); loadOffers();
+    const o = r.offer || {};
+    if (o.id) openOfferSend(o.id, o.public_url || '');
+  } catch(e){ toast(e.message, 'error'); }
+}
+
+// ── Send modal ──
+function openOfferSend(id, url){
+  _of.sendId = id;
+  $('#of-link').value = url || '';
+  document.getElementById('offer-send-modal')?.classList.remove('hidden');
+}
+function hideOfferSend(){ document.getElementById('offer-send-modal')?.classList.add('hidden'); }
+function copyOfferLink(){
+  const el = $('#of-link');
+  el.select();
+  navigator.clipboard.writeText(el.value).then(()=>toast('✅ اتنسخ اللينك')).catch(()=>{ document.execCommand('copy'); toast('✅ اتنسخ'); });
+}
+async function doSendOffer(){
+  const ch = [];
+  if ($('#of-ch-wa').checked) ch.push('whatsapp');
+  if ($('#of-ch-email').checked) ch.push('email');
+  if (!ch.length) { toast('اختر طريقة إرسال، أو انسخ اللينك', 'error'); return; }
+  try {
+    const r = await api(`/api/offers/${_of.sendId}/send`, { method:'POST', body:{ channels: ch } });
+    toast(r.sent?.length ? ('✅ اتبعت عبر: ' + r.sent.join(', ')) : '⚠️ متبعتش — انسخ اللينك وابعته يدوي', r.sent?.length ? 'ok' : 'error');
+    hideOfferSend(); loadOffers();
+  } catch(e){ toast(e.message, 'error'); }
+}
+
 // ============================================================
 // حسابي — الصفحة الشخصية (أدمن / مدير / موظف)
 // ============================================================
