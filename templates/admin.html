@@ -12,8 +12,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css" />
 <!-- Phase 1: Pixxi-inspired design tokens (Gold/Black brand) -->
-<link rel="stylesheet" href="/static/css/tokens.css?v=sb3" />
-<link rel="stylesheet" href="/static/css/components.css?v=sb3" />
+<link rel="stylesheet" href="/static/css/tokens.css?v=pp1" />
+<link rel="stylesheet" href="/static/css/components.css?v=pp1" />
 <style id="ui-enhance">
 /* ============================================================
    AlSaeb CRM — UI Enhancement Layer (animations + perf)
@@ -1357,8 +1357,17 @@ p,span,div,a,li,td,th{line-height:1.55;}
       </div>
 
       <!-- Pagination -->
-      <div id="leads-pagination" class="flex items-center justify-center flex-wrap gap-3" style="margin-top: var(--space-4); position: sticky; bottom: 0; background: var(--color-bg); padding: var(--space-3) 0; z-index: 5;">
-        <div id="leads-info" style="font-size: var(--fs-sm); color: var(--color-text-muted); position: absolute; right: 0;"></div>
+      <div id="leads-pagination" class="flex items-center gap-3 flex-wrap" style="margin-top: var(--space-4); padding: var(--space-3) 0; justify-content: space-between;">
+        <div class="flex items-center gap-2 flex-wrap">
+          <label style="font-size: var(--fs-sm); color: var(--color-text-muted);">صفوف في الصفحة:</label>
+          <select id="leads-per-page" class="select" style="max-width: 96px;" onchange="setLeadsPerPage(this.value)">
+            <option value="25">25</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+            <option value="200">200</option>
+          </select>
+          <span id="leads-info" style="font-size: var(--fs-sm); color: var(--color-text-muted);"></span>
+        </div>
         <div class="flex items-center gap-2 flex-wrap">
           <button id="leads-prev" onclick="if(leadsPage>1){leadsPage--;loadLeads();}" class="btn btn-secondary btn-sm">
             <span>›</span><span>السابق</span>
@@ -5420,7 +5429,23 @@ $('#distribute-form').addEventListener('submit', async (e) => {
 // ============================================================
 let leadsDebounce = null;
 let leadsPage = 1;
-const LEADS_PER_PAGE = 25;
+// عدد الصفوف في الصفحة — قابل للتغيير من الواجهة ومحفوظ
+let LEADS_PER_PAGE = 25;
+(function(){
+  try {
+    const v = parseInt(localStorage.getItem('alsaeb_leads_per_page') || '25', 10);
+    if ([25, 50, 100, 200].includes(v)) LEADS_PER_PAGE = v;
+  } catch (e) {}
+})();
+function setLeadsPerPage(v){
+  const n = parseInt(v, 10);
+  if (![25, 50, 100, 200].includes(n)) return;
+  LEADS_PER_PAGE = n;
+  try { localStorage.setItem('alsaeb_leads_per_page', String(n)); } catch (e) {}
+  leadsPage = 1;
+  selectedLeadIds.clear();
+  loadLeads();
+}
 
 $('#leads-status').addEventListener('change', () => { leadsPage = 1; loadLeads(); });
 $('#leads-search').addEventListener('input', () => {
@@ -5916,6 +5941,8 @@ async function loadLeads() {
 
   const status = $('#leads-status').value;
   const search = $('#leads-search').value.trim();
+  { const _pp = document.getElementById('leads-per-page');
+    if (_pp && _pp.value !== String(LEADS_PER_PAGE)) _pp.value = String(LEADS_PER_PAGE); }
   const qs = new URLSearchParams({ per_page: String(LEADS_PER_PAGE), page: String(leadsPage) });
   if (status) qs.set('status', status);
   if (search) qs.set('search', search);
@@ -5969,7 +5996,8 @@ async function loadLeads() {
     renderLeadsPager(total, hasMore);
     const from = (leadsPage - 1) * LEADS_PER_PAGE + 1;
     const to = from + leads.length - 1;
-    document.getElementById('leads-info').textContent = leads.length ? (total ? `${from} - ${to} من ${total}` : `${from} - ${to}`) : '';
+    document.getElementById('leads-info').textContent = leads.length
+      ? (total ? `عرض ${from}–${to} من ${Number(total).toLocaleString()}` : `عرض ${from}–${to}`) : '';
 
     if (!leads.length) {
       renderLeadsTable([]);
