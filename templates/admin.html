@@ -5792,12 +5792,23 @@ function empName(id) { return id ? ((EMP_NAMES && EMP_NAMES[id]) || id.slice(0, 
 // Pixxi agents side panel (صفحة الليدز)
 // ============================================================
 let AGENTS_PANEL = null;      // كاش قائمة الموظفين
+let AGENTS_UNASSIGNED = 0;    // ليدز مش مخصّصة لحد
 let selectedAgentId = '';     // '' = الكل
 async function ensureAgentsPanel(force) {
   if (AGENTS_PANEL && !force) return AGENTS_PANEL;
   try {
-    const r = await api('/api/admin/employees');
-    AGENTS_PANEL = r.employees || [];
+    // employees.total_leads عمود مهجور (بيفضل 0 دايماً — محدش بيحدّثه)،
+    // فبناخد الأعداد الحقيقية من تقرير الموظفين اللي بيعدّ من جدول الليدز.
+    const [r, rep] = await Promise.all([
+      api('/api/admin/employees'),
+      api('/api/admin/employees/report').catch(() => ({ report: [] })),
+    ]);
+    const counts = {};
+    (rep.report || []).forEach(x => { counts[x.id] = x.total_leads || 0; });
+    AGENTS_UNASSIGNED = rep.unassigned || 0;
+    AGENTS_PANEL = (r.employees || []).map(e => ({
+      ...e, leads_count: counts[e.id] ?? 0,
+    }));
   } catch (e) { AGENTS_PANEL = []; }
   renderAgentsPanel();
   return AGENTS_PANEL;
@@ -5809,13 +5820,19 @@ function renderAgentsPanel() {
   if (!AGENTS_PANEL || !AGENTS_PANEL.length) { panel.style.display = 'none'; return; }
   panel.style.display = '';
   const q = (document.getElementById('lead-agents-search')?.value || '').trim().toLowerCase();
-  const list = AGENTS_PANEL.slice().sort((a, b) => (b.total_leads || 0) - (a.total_leads || 0))
+  const list = AGENTS_PANEL.slice().sort((a, b) => (b.leads_count || 0) - (a.leads_count || 0))
     .filter(e => !q || (e.full_name || e.email || '').toLowerCase().includes(q));
   const cnt = document.getElementById('lead-agents-count'); if (cnt) cnt.textContent = AGENTS_PANEL.length + ' موظف';
+  const totalAssigned = AGENTS_PANEL.reduce((s, e) => s + (e.leads_count || 0), 0);
   let html = `<div class="agent-item ${selectedAgentId === '' ? 'active' : ''}" onclick="selectAgent('')">
       <div class="ag-av" style="background:var(--color-primary);">∗</div>
       <div class="ag-name">👥 كل الموظفين</div>
-    </div>`;
+      <div class="ag-count">${Number(totalAssigned).toLocaleString()}</div>
+    </div>` + (AGENTS_UNASSIGNED ? `<div class="agent-item" onclick="navigate('lead-pool')" title="ليدز مش مخصّصة لحد — في أرشيف الليدز">
+      <div class="ag-av" style="background:var(--color-warning);">📦</div>
+      <div class="ag-name" style="color:var(--color-warning);">غير موزّعة</div>
+      <div class="ag-count" style="color:var(--color-warning);border-color:var(--color-warning);">${Number(AGENTS_UNASSIGNED).toLocaleString()}</div>
+    </div>` : '');
   html += list.map(e => {
     const name = e.full_name || e.email || '—';
     const initial = (name.trim().charAt(0) || '؟').toUpperCase();
@@ -5823,7 +5840,7 @@ function renderAgentsPanel() {
     return `<div class="agent-item ${active}" onclick="selectAgent('${e.id}')" title="${esc(name)}">
       <div class="ag-av" style="background:${e.avatar_color || '#D4A847'};">${esc(initial)}</div>
       <div class="ag-name">${esc(name)}</div>
-      <div class="ag-count">${e.total_leads || 0}</div>
+      <div class="ag-count">${Number(e.leads_count || 0).toLocaleString()}</div>
     </div>`;
   }).join('');
   wrap.innerHTML = html;
