@@ -113,8 +113,9 @@ def test_rate_limit_db_helper_allows_when_rpc_true(fake_supabase):
 
 def test_rate_limit_db_backend_calls_rpc(client, fake_supabase, monkeypatch):
     """Switching backend to 'db' should make the decorator route through check_rate_limit."""
-    import app
-    monkeypatch.setattr(app, 'RATE_LIMIT_BACKEND', 'db', raising=False)
+    # الديكوريتور اتنقل لـ core.py، فبنستبدل الإعداد في مكانه الجديد
+    import core
+    monkeypatch.setattr(core, 'RATE_LIMIT_BACKEND', 'db', raising=False)
     fake_supabase.set_rpc_response('check_rate_limit', True)
     fake_supabase.set_rpc_response('award_xp_and_coins', {'success': True})
     # Trigger any rate-limited endpoint — claim_map_milestone has @rate_limit
@@ -126,10 +127,10 @@ def test_rate_limit_db_backend_calls_rpc(client, fake_supabase, monkeypatch):
 
 
 def test_rate_limit_db_backend_returns_429_when_throttled(client, fake_supabase, monkeypatch):
-    import app
-    monkeypatch.setattr(app, 'RATE_LIMIT_BACKEND', 'db', raising=False)
+    import core
+    monkeypatch.setattr(core, 'RATE_LIMIT_BACKEND', 'db', raising=False)
     # Clear negative cache between tests to avoid bleed
-    monkeypatch.setattr(app, '_rate_throttle_cache', {}, raising=False)
+    monkeypatch.setattr(core, '_rate_throttle_cache', {}, raising=False)
     fake_supabase.set_rpc_response('check_rate_limit', False)
     res = client.post('/api/map/claim/1', headers=_auth())
     assert res.status_code == 429

@@ -1,0 +1,367 @@
+"""
+core.py — النواة المشتركة لـ AlSaeb CRM.
+
+فيها الحاجات اللي كل الوحدات محتاجاها:
+  • عملاء قاعدة البيانات (db / supabase) — عبر بروكسي يقرا من db_client وقت
+    الاستدعاء مش وقت الاستيراد، عشان الاختبارات تقدر تستبدلهم.
+  • مساعدات الرد: success_response / error_response
+  • ديكوريتورز الصلاحيات: require_auth / check_role / audit_log / rate_limit
+  • كاش التوثيق والأقفال
+
+الملف ده **مابيستوردش app.py** — عشان مايحصلش استيراد دائري.
+كل وحدة بتعمل: from core import db, success_response, require_auth, ...
+"""
+
+import contextlib
+import logging
+import os
+import threading
+import time
+from datetime import datetime
+from functools import wraps
+
+from flask import jsonify, request
+
+import db_client
+
+logger = logging.getLogger('alsaeb')
+
+
+# ─────────────────────────────────────────────────────────────
+# بروكسي قاعدة البيانات — بيوجّه وقت الاستدعاء مش وقت الاستيراد.
+# ده مهم عشان الاختبارات بتستبدل db_client.db وقت التشغيل، ولو
+# عملنا "from db_client import db" الربط هيتجمّد والاستبدال ما يشتغلش.
+# ─────────────────────────────────────────────────────────────
+class _ClientProxy:
+    def __init__(self, attr):
+        self._attr = attr
+
+    def _target(self):
+        return getattr(db_client, self._attr)
+
+    def table(self, *a, **k):
+        return self._target().table(*a, **k)
+
+    def rpc(self, *a, **k):
+        return self._target().rpc(*a, **k)
+
+    def __getattr__(self, name):
+        return getattr(self._target(), name)
+
+
+db = _ClientProxy('db')
+supabase = _ClientProxy('supabase_auth')
+supabase_auth = supabase
+
+# Rate-limit backend selection — 'memory' (per-worker, fast) or 'db' (authoritative)
+RATE_LIMIT_BACKEND = os.getenv('RATE_LIMIT_BACKEND', 'memory').strip().lower()
+
+# ==================== Auth & RBAC Middleware ====================
+
+# ──────────────── Auth + Rate Limit in-memory caches (Perf) ────────────────
+# JWT token verification cache: avoids a Supabase HTTP call on every request.
+# TTL is short (5 min) so revoked sessions don't linger long.
+_token_cache = {}             # token_str -> (user_id, user_obj, expires_at)
+_token_cache_lock = threading.Lock()
+_TOKEN_CACHE_TTL = 300        # 5 minutes
+_TOKEN_CACHE_MAX = 1000
+
+def _verify_token_cached(token):
+    """Verify Supabase JWT — uses local cache to avoid network calls per request."""
+    if not token:
+        return None
+    now_ts = time.time()
+    with _token_cache_lock:
+        entry = _token_cache.get(token)
+        if entry and entry[2] > now_ts:
+            return entry[0], entry[1]
+    try:
+        user = supabase.auth.get_user(token)
+        result = (user.user.id, user.user)
+    except Exception:
+        return None
+    with _token_cache_lock:
+        _token_cache[token] = (result[0], result[1], now_ts + _TOKEN_CACHE_TTL)
+        if len(_token_cache) > _TOKEN_CACHE_MAX:
+            # Drop expired entries
+            stale = [t for t, e in list(_token_cache.items()) if e[2] < now_ts]
+            for t in stale:
+                _token_cache.pop(t, None)
+    return result
+
+
+# Rate-limit cache: in-memory sliding window (60s)
+_rate_cache = {}              # (user_id, endpoint_key) -> [timestamps]
+_rate_cache_lock = threading.Lock()
+
+# Per-user response cache (for frequently-polled GET endpoints like /api/me, leaderboard)
+_resp_cache = {}              # key -> (payload, expires_at)
+_resp_cache_lock = threading.Lock()
+
+
+def cached_response(ttl=15):
+    """Caches the JSON response of a GET endpoint per user for `ttl` seconds.
+    Use only for safe (idempotent) endpoints whose data tolerates a small staleness."""
+    def decorator(f):
+        @wraps(f)
+        def decorated(*args, **kwargs):
+            uid = getattr(request, 'user_id', None) or 'anon'
+            cache_key = (uid, request.path, request.query_string.decode('utf-8', 'ignore'))
+            now_ts = time.time()
+            with _resp_cache_lock:
+                entry = _resp_cache.get(cache_key)
+                if entry and entry[1] > now_ts:
+                    cached_payload, _ = entry
+                    # Return a fresh Response so headers can still be modified
+                    resp = jsonify(cached_payload[0])
+                    resp.status_code = cached_payload[1]
+                    return resp
+            result = f(*args, **kwargs)
+            # Extract data + status from Flask response
+            try:
+                if isinstance(result, tuple):
+                    body_resp, status = result
+                else:
+                    body_resp, status = result, 200
+                payload_json = body_resp.get_json() if hasattr(body_resp, 'get_json') else None
+                if payload_json is not None and status < 400:
+                    with _resp_cache_lock:
+                        _resp_cache[cache_key] = ((payload_json, status), now_ts + ttl)
+                        if len(_resp_cache) > 2000:
+                            stale = [k for k, e in list(_resp_cache.items()) if e[1] < now_ts]
+                            for k in stale:
+                                _resp_cache.pop(k, None)
+            except Exception:
+                pass
+            return result
+        return decorated
+    return decorator
+
+
+def invalidate_user_cache(user_id):
+    """Drop cached responses for a user (call after mutations)."""
+    if not user_id:
+        return
+    with _resp_cache_lock:
+        for k in list(_resp_cache.keys()):
+            if k[0] == user_id:
+                _resp_cache.pop(k, None)
+
+
+# Lock-check cache so we don't query the DB on every request
+_locked_cache = {}  # user_id -> (is_locked, expires_at)
+_locked_cache_lock = threading.Lock()
+_LOCKED_CACHE_TTL = 30  # 30s — short so unlock takes effect quickly
+
+
+def _is_user_locked(user_id):
+    if not user_id:
+        return False
+    now_ts = time.time()
+    with _locked_cache_lock:
+        entry = _locked_cache.get(user_id)
+        if entry and entry[1] > now_ts:
+            return entry[0]
+    try:
+        r = db.table('employees').select('is_locked').eq('id', user_id).single().execute()
+        locked = bool((r.data or {}).get('is_locked'))
+    except Exception:
+        locked = False
+    with _locked_cache_lock:
+        _locked_cache[user_id] = (locked, now_ts + _LOCKED_CACHE_TTL)
+    return locked
+
+
+def _invalidate_lock_cache(user_id):
+    with _locked_cache_lock:
+        _locked_cache.pop(user_id, None)
+
+
+def require_auth(f):
+    """Verifies the JWT token and attaches user to request context (cached)."""
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        token = request.headers.get('Authorization', '').replace('Bearer ', '')
+        if not token:
+            return error_response('No token provided', 401)
+        result = _verify_token_cached(token)
+        if not result:
+            return error_response('انتهت صلاحية الجلسة — سجل دخول مرة تانية', 401)
+        # Block locked employees from accessing anything except their /api/me
+        if _is_user_locked(result[0]):
+            return error_response('حسابك مقفول — تواصل مع الأدمن لفتحه', 403)
+        request.user_id = result[0]
+        request.user = result[1]
+        # Update last_seen_at (cheap — only every ~60s to avoid DB hammering)
+        global _last_seen_throttle
+        try:
+            now_ts = time.time()
+            last = _last_seen_throttle.get(result[0], 0)
+            if now_ts - last > 60:
+                _last_seen_throttle[result[0]] = now_ts
+                # Fire and forget — non-blocking
+                threading.Thread(target=_update_last_seen, args=(result[0],), daemon=True).start()
+        except Exception:
+            pass
+        return f(*args, **kwargs)
+    return decorated
+
+
+_last_seen_throttle = {}
+
+def _update_last_seen(user_id):
+    with contextlib.suppress(Exception):
+        db.table('employees').update({
+            'last_seen_at': datetime.utcnow().isoformat()
+        }).eq('id', user_id).execute()
+
+
+def check_role(roles):
+    """Enforces specific roles for access control."""
+    def decorator(f):
+        @wraps(f)
+        @require_auth
+        def decorated(*args, **kwargs):
+            emp = db.table('employees').select('role').eq('id', request.user_id).single().execute()
+            if not emp.data or emp.data['role'] not in roles:
+                return error_response('غير مصرّح لك بالوصول لهذه الصفحة', 403)
+            return f(*args, **kwargs)
+        return decorated
+    return decorator
+
+
+def audit_log(action_name, target_type=None):
+    """Decorator يسجل أكشنز الأدمن في admin_audit_log. يتطبق بعد @check_role."""
+    def decorator(f):
+        @wraps(f)
+        def decorated(*args, **kwargs):
+            response = f(*args, **kwargs)
+            try:
+                target_id = kwargs.get('project_id') or kwargs.get('team_id') \
+                    or kwargs.get('comp_id') or kwargs.get('lead_id') \
+                    or kwargs.get('user_id') or kwargs.get('app_id') \
+                    or kwargs.get('ad_id') or kwargs.get('conv_id')
+                db.table('admin_audit_log').insert({
+                    'admin_id':    getattr(request, 'user_id', None),
+                    'action':      action_name,
+                    'target_type': target_type,
+                    'target_id':   target_id,
+                    'ip_address':  request.headers.get('X-Forwarded-For', request.remote_addr),
+                    'user_agent':  request.headers.get('User-Agent', '')[:500],
+                    'details': {
+                        'method': request.method,
+                        'path':   request.path,
+                        'body':   (request.get_json(silent=True) or {}),
+                    },
+                }).execute()
+            except Exception:
+                pass  # audit failure shouldn't break the request
+            return response
+        return decorated
+    return decorator
+
+
+# Rate-limit backend selection — 'memory' (per-worker, fast, dev) or 'db' (shared, prod-safe).
+# In multi-worker deployments (gunicorn -w N) memory backend allows up to N× the configured
+# rate before throttling kicks in. Set RATE_LIMIT_BACKEND=db in production.
+RATE_LIMIT_BACKEND = os.getenv('RATE_LIMIT_BACKEND', 'memory').lower()
+
+# Negative cache: if a user/endpoint was throttled in the last 30s, refuse without DB lookup.
+_rate_throttle_cache = {}        # (uid, endpoint_key) -> retry_at_ts
+_rate_throttle_lock  = threading.Lock()
+_RATE_THROTTLE_TTL   = 30
+
+
+def _rate_limit_db(uid, endpoint_key, max_per_min):
+    """Authoritative DB-backed rate-limit via check_rate_limit RPC.
+    Returns True if the request is allowed, False if it should be 429'd.
+    Fails OPEN (returns True) on DB error to avoid taking the app down with the DB.
+    """
+    try:
+        res = db.rpc('check_rate_limit', {
+            'p_employee_id': uid,
+            'p_endpoint':    endpoint_key,
+            'p_max_per_min': max_per_min,
+        }).execute()
+        return bool(res.data)
+    except Exception as e:
+        logger.warning('rate_limit DB check failed (fail-open): %s', e)
+        return True
+
+
+def rate_limit(endpoint_key, max_per_min=60):
+    """Sliding-window rate limiter.
+    Backend chosen by RATE_LIMIT_BACKEND env var:
+      - 'memory' (default): per-worker in-memory; fast but lets up to N× through
+                            on a multi-worker deployment.
+      - 'db':               authoritative across workers via check_rate_limit RPC.
+    """
+    def decorator(f):
+        @wraps(f)
+        @require_auth
+        def decorated(*args, **kwargs):
+            uid = getattr(request, 'user_id', None)
+            if not uid:
+                return f(*args, **kwargs)
+
+            if RATE_LIMIT_BACKEND == 'db':
+                # Negative-cache: skip DB if recently throttled
+                cache_key = (uid, endpoint_key)
+                now_ts = time.time()
+                with _rate_throttle_lock:
+                    retry_at = _rate_throttle_cache.get(cache_key)
+                if retry_at and retry_at > now_ts:
+                    return error_response('Rate limit exceeded', 429)
+                allowed = _rate_limit_db(uid, endpoint_key, max_per_min)
+                if not allowed:
+                    with _rate_throttle_lock:
+                        _rate_throttle_cache[cache_key] = now_ts + _RATE_THROTTLE_TTL
+                        # Light GC
+                        if len(_rate_throttle_cache) > 5000:
+                            for k, v in list(_rate_throttle_cache.items()):
+                                if v < now_ts:
+                                    _rate_throttle_cache.pop(k, None)
+                    return error_response('Rate limit exceeded', 429)
+                return f(*args, **kwargs)
+
+            # Default: per-worker in-memory sliding window (no DB call per request).
+            now_ts = time.time()
+            key = (uid, endpoint_key)
+            with _rate_cache_lock:
+                hits = _rate_cache.get(key, [])
+                hits = [t for t in hits if t > now_ts - 60]
+                if len(hits) >= max_per_min:
+                    return error_response('Rate limit exceeded', 429)
+                hits.append(now_ts)
+                _rate_cache[key] = hits
+                # Light cleanup
+                if len(_rate_cache) > 5000:
+                    cutoff = now_ts - 60
+                    for k in list(_rate_cache.keys()):
+                        if not _rate_cache[k] or _rate_cache[k][-1] < cutoff:
+                            _rate_cache.pop(k, None)
+            return f(*args, **kwargs)
+        return decorated
+    return decorator
+
+
+# ==================== Common Response Helpers ====================
+
+def success_response(data, message="Success", status=200):
+    return jsonify({
+        'status': 'success',
+        'message': message,
+        'data': data,
+        'timestamp': datetime.utcnow().isoformat()
+    }), status
+
+def error_response(message, status=400):
+    return jsonify({
+        'status': 'error',
+        'message': message,
+        'timestamp': datetime.utcnow().isoformat()
+    }), status
+
+
+
+# ==================== XP Configuration ====================
