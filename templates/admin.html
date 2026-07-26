@@ -12,8 +12,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css" />
 <!-- Phase 1: Pixxi-inspired design tokens (Gold/Black brand) -->
-<link rel="stylesheet" href="/static/css/tokens.css?v=unify1" />
-<link rel="stylesheet" href="/static/css/components.css?v=unify1" />
+<link rel="stylesheet" href="/static/css/tokens.css?v=unify2" />
+<link rel="stylesheet" href="/static/css/components.css?v=unify2" />
 <style id="ui-enhance">
 /* ============================================================
    AlSaeb CRM — UI Enhancement Layer (animations + perf)
@@ -79,7 +79,8 @@ tbody tr:nth-child(n+13){animation-delay:178ms}
 <script>
 // Apply saved theme BEFORE first paint to avoid flash
 (function() {
-  const saved = localStorage.getItem('alsaeb_theme') || 'light';
+  // الوضع الداكن هو الافتراضي — كان 'light' فالسيستم كان بيفتح أبيض دايماً
+  const saved = localStorage.getItem('alsaeb_theme') || 'dark';
   document.documentElement.setAttribute('data-theme', saved);
 })();
 function toggleTheme() {
@@ -89,17 +90,27 @@ function toggleTheme() {
   localStorage.setItem('alsaeb_theme', next);
   const icon = document.getElementById('theme-icon');
   const label = document.getElementById('theme-label');
-  if (icon) icon.className = 'ti ' + (next === 'dark' ? 'ti-moon' : 'ti-sun');
+  const btn = document.getElementById('theme-toggle-btn');
+  // الأيقونة بتوضّح اللي هيحصل لو دوست تاني
+  if (icon) icon.className = 'ti ' + (next === 'dark' ? 'ti-sun' : 'ti-moon');
   if (label) label.textContent = next === 'dark' ? 'الوضع الداكن' : 'الوضع الفاتح';
+  if (btn) btn.title = next === 'dark' ? 'التحويل للوضع الفاتح' : 'التحويل للوضع الداكن';
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', next === 'dark' ? '#0a0a0a' : '#ffffff');
+  // الرسوم البيانية محتاجة تتعاد رسمها بألوان الثيم الجديد
+  if (typeof loadAccOverview === 'function' && !document.getElementById('acc-overview')?.classList.contains('hidden')) {
+    try { loadAccOverview(); } catch (e) {}
+  }
 }
 document.addEventListener('DOMContentLoaded', () => {
-  const t = document.documentElement.getAttribute('data-theme') || 'light';
+  const t = document.documentElement.getAttribute('data-theme') || 'dark';
   const icon = document.getElementById('theme-icon');
   const label = document.getElementById('theme-label');
-  if (icon) icon.className = 'ti ' + (t === 'dark' ? 'ti-moon' : 'ti-sun');
+  const btn = document.getElementById('theme-toggle-btn');
+  // الأيقونة توضّح اللي هيحصل لو دوست: في الداكن نوريه شمس (يروح للفاتح)
+  if (icon) icon.className = 'ti ' + (t === 'dark' ? 'ti-sun' : 'ti-moon');
   if (label) label.textContent = t === 'dark' ? 'الوضع الداكن' : 'الوضع الفاتح';
+  if (btn) btn.title = t === 'dark' ? 'التحويل للوضع الفاتح' : 'التحويل للوضع الداكن';
 });
 </script>
 <script>
@@ -746,7 +757,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
     </header>
 
     <!-- MAIN CONTENT -->
-    <main class="flex-1 p-3 md:p-6 overflow-x-hidden min-w-0">
+    <main class="flex-1 p-3 md:p-4 overflow-x-hidden min-w-0">
     <!-- [مرحلة0] شريط التابات داخل الصفحة (يُملأ في JS: renderSectionUI) — v2 -->
     <div id="tab-strip" class="tab-strip hidden"></div>
 
@@ -954,7 +965,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <!-- Leads layout: agents side panel + main content -->
       <style>
         .leads-layout{display:flex;gap:16px;align-items:flex-start}
-        #lead-agents-panel{width:236px;flex-shrink:0;position:sticky;top:8px;max-height:calc(100vh - 130px);overflow-y:auto;padding:10px 8px}
+        #lead-agents-panel{width:208px;flex-shrink:0;position:sticky;top:8px;max-height:calc(100vh - 130px);overflow-y:auto;padding:10px 8px}
         .leads-main{flex:1;min-width:0}
         .agent-item{display:flex;align-items:center;gap:9px;padding:8px 9px;border-radius:10px;cursor:pointer;transition:background .14s;border:1px solid transparent}
         .agent-item:hover{background:var(--color-surface)}
@@ -1116,7 +1127,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
 @media (max-width:1400px){ #leads-table-wrap th:nth-child(5),#leads-table-wrap td:nth-child(5),#leads-table-wrap th:nth-child(7),#leads-table-wrap td:nth-child(7),#leads-table-wrap th:nth-child(13),#leads-table-wrap td:nth-child(13){display:none}}
 /* الشاشات الأصغر: نخفّي كمان المصدر + التاريخ */
 @media (max-width:1150px){ #leads-table-wrap th:nth-child(6),#leads-table-wrap td:nth-child(6),#leads-table-wrap th:nth-child(12),#leads-table-wrap td:nth-child(12){display:none}}
-#leads-table-wrap{max-height:calc(100vh - 290px);overflow:auto;scroll-behavior:smooth;border-radius:14px}
+#leads-table-wrap{max-height:calc(100vh - 235px);overflow:auto;scroll-behavior:smooth;border-radius:14px}
 #leads-table-wrap thead th{position:sticky;top:0;z-index:3;background:var(--color-card);box-shadow:0 1px 0 var(--color-border)}
 #leads-body tr{transition:background-color .14s ease}
 #leads-body tr:nth-child(even){background:rgba(148,163,184,.035)}
@@ -2369,7 +2380,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
 
       <!-- TABLE VIEW -->
       <style id="owners-ux">
-#owners-table-wrap{max-height:calc(100vh - 290px);overflow:auto;scroll-behavior:smooth;border-radius:14px}
+#owners-table-wrap{max-height:calc(100vh - 235px);overflow:auto;scroll-behavior:smooth;border-radius:14px}
 #owners-table-wrap thead th{position:sticky;top:0;z-index:3;background:var(--color-card);box-shadow:0 1px 0 var(--color-border)}
 #owners-body tr{transition:background-color .14s ease}
 #owners-body tr:nth-child(even){background:rgba(148,163,184,.035)}

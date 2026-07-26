@@ -111,10 +111,11 @@
   --lh-relaxed:1.7;
 
   /* ─── Layout (Pixxi structure) ─── */
-  --sidebar-width:        250px;
+  /* القايمة اتقلّت من 250 لـ216 عشان مساحة الشغل تكبر. */
+  --sidebar-width:        216px;
   --sidebar-width-collapsed: 64px;
   --topbar-height:        56px;
-  --container-max:        1400px;
+  --container-max:        1760px;   /* معرّف للتوافق — مفيش حاوية بتستخدمه حالياً */
   --content-padding:      var(--space-6);
 
   /* ─── Motion ─── */
