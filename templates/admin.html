@@ -12,8 +12,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css" />
 <!-- Phase 1: Pixxi-inspired design tokens (Gold/Black brand) -->
-<link rel="stylesheet" href="/static/css/tokens.css?v=sb1" />
-<link rel="stylesheet" href="/static/css/components.css?v=sb1" />
+<link rel="stylesheet" href="/static/css/tokens.css?v=sb2" />
+<link rel="stylesheet" href="/static/css/components.css?v=sb2" />
 <style id="ui-enhance">
 /* ============================================================
    AlSaeb CRM — UI Enhancement Layer (animations + perf)
@@ -107,9 +107,11 @@ function _sbApply(collapsed) {
   document.documentElement.setAttribute('data-sidebar', collapsed ? 'collapsed' : 'expanded');
   const ic = document.getElementById('sb-collapse-icon');
   const bt = document.getElementById('sb-collapse-btn');
+  const lb = document.getElementById('sb-collapse-label');
   // السهم بيشاور على اللي هيحصل — والواجهة RTL فالاتجاه معكوس
-  if (ic) ic.className = 'ti ' + (collapsed ? 'ti-chevron-left' : 'ti-chevron-right');
+  if (ic) ic.className = 'ti ' + (collapsed ? 'ti-chevrons-left' : 'ti-chevrons-right');
   if (bt) bt.title = collapsed ? 'فتح القايمة' : 'طي القايمة';
+  if (lb) lb.textContent = collapsed ? 'فتح القايمة' : 'طي القايمة';
   // نحمّل التلميحات من نص كل عنصر عشان تظهر وهي مطويّة
   document.querySelectorAll('#main-nav .sidebar-link').forEach(a => {
     if (!a.dataset.tip) {
@@ -498,17 +500,68 @@ tailwind.config = {
 [data-sidebar="collapsed"] #sidebar .sidebar-link{justify-content:center;padding-inline:0!important;}
 [data-sidebar="collapsed"] #sidebar .sidebar-link i{font-size:19px;}
 [data-sidebar="collapsed"] #sidebar-head{padding-inline:0!important;justify-content:center;gap:0;}
-[data-sidebar="collapsed"] #sidebar-head img{width:32px;height:32px;}
-[data-sidebar="collapsed"] #sb-collapse-btn{position:absolute;top:8px;inset-inline-end:6px;width:22px;height:22px;}
-[data-sidebar="collapsed"] #sidebar-head{position:relative;}
+[data-sidebar="collapsed"] #sidebar-head img{width:34px;height:34px;}
 /* تلميح باسم القسم لما القايمة مطويّة */
 [data-sidebar="collapsed"] #sidebar .sidebar-link{position:relative;}
 [data-sidebar="collapsed"] #sidebar .sidebar-link:hover::after{
-  content:attr(data-tip);position:absolute;inset-inline-end:calc(100% + 8px);top:50%;transform:translateY(-50%);
+  content:attr(data-tip);position:absolute;inset-inline-end:calc(100% + 10px);top:50%;transform:translateY(-50%);
   background:var(--color-card);color:var(--color-text);border:1px solid var(--color-border,var(--color-divider));
-  padding:5px 10px;border-radius:8px;font-size:13px;white-space:nowrap;z-index:60;
-  box-shadow:0 6px 18px rgba(0,0,0,.28);pointer-events:none;}
-#sb-collapse-btn:hover{background:var(--color-primary-soft)!important;color:var(--color-primary)!important;border-color:var(--color-primary)!important;}
+  padding:6px 11px;border-radius:8px;font-size:13px;font-weight:500;white-space:nowrap;z-index:60;
+  box-shadow:0 6px 18px rgba(0,0,0,.32);pointer-events:none;animation:sbTip .16s ease both;}
+@keyframes sbTip{from{opacity:0;transform:translateY(-50%) translateX(4px)}to{opacity:1;transform:translateY(-50%)}}
+#sb-collapse-btn:hover{color:var(--color-primary)!important;background:var(--color-primary-soft)!important;}
+#sb-collapse-icon{transition:transform .22s cubic-bezier(.4,0,.2,1);}
+
+/* ═══════════════════════════════════════════════════════════════
+   تثبيت الصفحة — القايمة والشريط العلوي ثابتين، المحتوى بس هو اللي
+   بيتمرّر. كده الصفحة مابتهتزّش ومابتنزلش لتحت وانت بتتنقل.
+   ═══════════════════════════════════════════════════════════════ */
+@media (min-width: 768px) {
+  #app-view{height:100vh;overflow:hidden;}
+  #sidebar{height:100vh;position:sticky;top:0;flex-shrink:0;overflow-y:auto;overscroll-behavior:contain;}
+  #app-view > .flex-1{height:100vh;overflow:hidden;display:flex;flex-direction:column;}
+  #app-view > .flex-1 > header{position:sticky;top:0;z-index:30;flex-shrink:0;
+    backdrop-filter:saturate(180%) blur(10px);-webkit-backdrop-filter:saturate(180%) blur(10px);}
+  #app-view main{flex:1;overflow-y:auto;overscroll-behavior:contain;scroll-behavior:smooth;}
+  /* شريط تمرير أنحف وأهدى للمحتوى */
+  #app-view main::-webkit-scrollbar{width:9px;}
+  #app-view main::-webkit-scrollbar-thumb{background:var(--color-border-strong);border-radius:8px;}
+  #app-view main::-webkit-scrollbar-thumb:hover{background:var(--color-text-dim);}
+  #app-view main::-webkit-scrollbar-track{background:transparent;}
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   حركات الواجهة — هادية وسريعة (مش مبهرجة)
+   ═══════════════════════════════════════════════════════════════ */
+@keyframes uiFadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes uiFadeIn{from{opacity:0}to{opacity:1}}
+@keyframes uiPop{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+
+/* دخول الصفحة */
+.view:not(.hidden){animation:uiFadeUp .26s cubic-bezier(.22,.61,.36,1) both;}
+/* الكروت تظهر بالتتابع */
+.kpi-card{animation:uiFadeUp .34s cubic-bezier(.22,.61,.36,1) both;}
+#dash-quick-stats > *:nth-child(1),.grid > .kpi-card:nth-child(1){animation-delay:.03s}
+.grid > .kpi-card:nth-child(2){animation-delay:.07s}
+.grid > .kpi-card:nth-child(3){animation-delay:.11s}
+.grid > .kpi-card:nth-child(4){animation-delay:.15s}
+.grid > .kpi-card:nth-child(5){animation-delay:.19s}
+.grid > .kpi-card:nth-child(6){animation-delay:.23s}
+/* عناصر القوايم */
+.lead-rowcard,.lp-card,.ma-task,.agent-item{animation:uiFadeUp .3s cubic-bezier(.22,.61,.36,1) both;}
+/* المودالات */
+[id$="-modal"]:not(.hidden) > div,.modal-box{animation:uiPop .2s cubic-bezier(.2,.8,.2,1) both;}
+/* الأزرار والكروت: ردّ فعل عند اللمس */
+.btn:active:not(:disabled){transform:scale(.97);}
+.sidebar-link{transition:background-color .16s ease,color .16s ease,padding .2s ease;}
+.acc-subtab,.acc-chip,.lead-tab,.view-toggle{transition:all .16s cubic-bezier(.22,.61,.36,1);}
+/* التبويبات النشطة */
+.acc-subtab.active,.lead-tab.active{animation:uiFadeIn .2s ease both;}
+/* احترام تعطيل الحركة من نظام التشغيل */
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;
+    transition-duration:.01ms!important;scroll-behavior:auto!important;}
+}
 
 /* ═══ الوضع الداكن: كلاسات Tailwind الرمادية ═══
    دي كانت مغطّاة بقواعد الوضع الفاتح. لما حصرناها على الفاتح رجعت
@@ -649,7 +702,19 @@ table td{font-size:15.5px!important;}
 .ld-tab,.view-toggle,.tab{font-size:15.5px!important;}
 p,span,div,a,li,td,th{line-height:1.55;}
 </style>
-<style>#leads-body td, .table-v2 td { font-size: 16px !important; color: #0f172a !important; font-weight: 600; } #leads-body td .chip { font-size: 13px !important; }</style>
+<style>
+/* كان مكتوب color:#0f172a!important (كحلي غامق) على كل الجداول، فالنص كان
+   مختفي تمامًا في الوضع الداكن. بقى بياخد من التوكن فيشتغل في الثيمين. */
+#leads-body td, .table-v2 td { font-size: 16px !important; color: var(--color-text) !important; font-weight: 600; }
+#leads-body td .chip { font-size: 13px !important; }
+/* بيانات العميل: الاسم والموبايل أبيض واضح، والباقي أهدى شوية */
+#leads-body td:nth-child(3), #leads-body td:nth-child(4),
+#leads-body td:nth-child(3) *, #leads-body td:nth-child(4) * { color: var(--color-text) !important; }
+[data-theme="dark"] #leads-body td:nth-child(3),
+[data-theme="dark"] #leads-body td:nth-child(4),
+[data-theme="dark"] #leads-body td:nth-child(3) *,
+[data-theme="dark"] #leads-body td:nth-child(4) * { color: #ffffff !important; }
+</style>
 <style id="ltr-phones">
   table td, .card, .card-v2, .lead-phone, td, .chip { unicode-bidi: plaintext; }
   a[href^="tel:"], a[href^="https://wa.me"], a[href*="wa.me"], [style*="font-mono"], .font-mono { direction: ltr !important; unicode-bidi: plaintext !important; }
@@ -764,11 +829,6 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <div class="font-bold font-heading" style="color: var(--color-text); font-size: var(--fs-md);">AL SAEB</div>
         <div style="color: var(--color-primary); font-size: 11px; letter-spacing: 0.04em;">CRM Admin</div>
       </div>
-      <button id="sb-collapse-btn" onclick="toggleSidebarCollapse()" title="طي القايمة"
-              aria-label="طي القايمة الجانبية"
-              style="margin-inline-start:auto;flex-shrink:0;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border:1px solid var(--color-divider);background:transparent;color:var(--color-text-muted);border-radius:8px;cursor:pointer;transition:all .15s;">
-        <i id="sb-collapse-icon" class="ti ti-chevron-right" style="font-size:16px;"></i>
-      </button>
     </div>
 
     <!-- Nav -->
@@ -786,9 +846,15 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <button data-sec="settings" class="sidebar-link w-full"><i class="ti ti-settings"></i><span>الإعدادات</span></button>
     </nav>
 
-    <!-- Sidebar footer: only logout (lang/theme/profile moved to top bar) -->
+    <!-- Sidebar footer: زرار الطي + خروج -->
     <div class="px-3 py-3 flex-shrink-0" style="border-top: 1px solid var(--color-divider);">
-      <button id="logout-btn" class="sidebar-link w-full" style="color: var(--color-text-dim);">
+      <button id="sb-collapse-btn" onclick="toggleSidebarCollapse()" class="sidebar-link w-full"
+              title="طي القايمة" aria-label="طي القايمة الجانبية"
+              data-tip="طي / فتح القايمة" style="color: var(--color-text-muted);">
+        <i id="sb-collapse-icon" class="ti ti-chevrons-right"></i>
+        <span id="sb-collapse-label">طي القايمة</span>
+      </button>
+      <button id="logout-btn" class="sidebar-link w-full" data-tip="خروج" style="color: var(--color-text-dim);">
         <i class="ti ti-logout"></i> <span data-i18n="logout">خروج</span>
       </button>
     </div>
@@ -1229,7 +1295,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
 @media (max-width:1400px){ #leads-table-wrap th:nth-child(5),#leads-table-wrap td:nth-child(5),#leads-table-wrap th:nth-child(7),#leads-table-wrap td:nth-child(7),#leads-table-wrap th:nth-child(13),#leads-table-wrap td:nth-child(13){display:none}}
 /* الشاشات الأصغر: نخفّي كمان المصدر + التاريخ */
 @media (max-width:1150px){ #leads-table-wrap th:nth-child(6),#leads-table-wrap td:nth-child(6),#leads-table-wrap th:nth-child(12),#leads-table-wrap td:nth-child(12){display:none}}
-#leads-table-wrap{max-height:calc(100vh - 235px);overflow:auto;scroll-behavior:smooth;border-radius:14px}
+#leads-table-wrap{overflow-x:auto;scroll-behavior:smooth;border-radius:14px}
 #leads-table-wrap thead th{position:sticky;top:0;z-index:3;background:var(--color-card);box-shadow:0 1px 0 var(--color-border)}
 #leads-body tr{transition:background-color .14s ease}
 #leads-body tr:nth-child(even){background:rgba(148,163,184,.035)}
@@ -2485,7 +2551,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
 
       <!-- TABLE VIEW -->
       <style id="owners-ux">
-#owners-table-wrap{max-height:calc(100vh - 235px);overflow:auto;scroll-behavior:smooth;border-radius:14px}
+#owners-table-wrap{overflow-x:auto;scroll-behavior:smooth;border-radius:14px}
 #owners-table-wrap thead th{position:sticky;top:0;z-index:3;background:var(--color-card);box-shadow:0 1px 0 var(--color-border)}
 #owners-body tr{transition:background-color .14s ease}
 #owners-body tr:nth-child(even){background:rgba(148,163,184,.035)}
