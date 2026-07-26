@@ -12,8 +12,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css" />
 <!-- Phase 1: Pixxi-inspired design tokens (Gold/Black brand) -->
-<link rel="stylesheet" href="/static/css/tokens.css?v=dark2" />
-<link rel="stylesheet" href="/static/css/components.css?v=dark2" />
+<link rel="stylesheet" href="/static/css/tokens.css?v=sb1" />
+<link rel="stylesheet" href="/static/css/components.css?v=sb1" />
 <style id="ui-enhance">
 /* ============================================================
    AlSaeb CRM — UI Enhancement Layer (animations + perf)
@@ -102,7 +102,36 @@ function toggleTheme() {
     try { loadAccOverview(); } catch (e) {}
   }
 }
+/* ─── طي القايمة الجانبية (محفوظ) ─── */
+function _sbApply(collapsed) {
+  document.documentElement.setAttribute('data-sidebar', collapsed ? 'collapsed' : 'expanded');
+  const ic = document.getElementById('sb-collapse-icon');
+  const bt = document.getElementById('sb-collapse-btn');
+  // السهم بيشاور على اللي هيحصل — والواجهة RTL فالاتجاه معكوس
+  if (ic) ic.className = 'ti ' + (collapsed ? 'ti-chevron-left' : 'ti-chevron-right');
+  if (bt) bt.title = collapsed ? 'فتح القايمة' : 'طي القايمة';
+  // نحمّل التلميحات من نص كل عنصر عشان تظهر وهي مطويّة
+  document.querySelectorAll('#main-nav .sidebar-link').forEach(a => {
+    if (!a.dataset.tip) {
+      const sp = a.querySelector('span');
+      if (sp) a.dataset.tip = sp.textContent.trim();
+    }
+  });
+}
+function toggleSidebarCollapse() {
+  const now = document.documentElement.getAttribute('data-sidebar') === 'collapsed';
+  const next = !now;
+  try { localStorage.setItem('alsaeb_sidebar', next ? 'collapsed' : 'expanded'); } catch (e) {}
+  _sbApply(next);
+}
+(function(){
+  let v = 'expanded';
+  try { v = localStorage.getItem('alsaeb_sidebar') || 'expanded'; } catch (e) {}
+  document.documentElement.setAttribute('data-sidebar', v);
+})();
+
 document.addEventListener('DOMContentLoaded', () => {
+  _sbApply(document.documentElement.getAttribute('data-sidebar') === 'collapsed');
   const t = document.documentElement.getAttribute('data-theme') || 'dark';
   const icon = document.getElementById('theme-icon');
   const label = document.getElementById('theme-label');
@@ -458,6 +487,29 @@ tailwind.config = {
   /* --color-accent كان ذهبي فحلقة التقييم كانت بتطلع صفرا وسط ثيم أزرق */
   --color-accent:#60A5FA;--accent:#60A5FA;
 }
+/* ═══════════════════════════════════════════════════════════════
+   طي القايمة الجانبية — أيقونات بس، مع تلميح عند الوقوف
+   ═══════════════════════════════════════════════════════════════ */
+#sidebar{transition:width .22s cubic-bezier(.4,0,.2,1);}
+[data-sidebar="collapsed"] #sidebar{width:var(--sidebar-width-collapsed)!important;}
+[data-sidebar="collapsed"] #sidebar .sb-label,
+[data-sidebar="collapsed"] #sidebar .sidebar-link span,
+[data-sidebar="collapsed"] #sidebar .sidebar-section span{display:none!important;}
+[data-sidebar="collapsed"] #sidebar .sidebar-link{justify-content:center;padding-inline:0!important;}
+[data-sidebar="collapsed"] #sidebar .sidebar-link i{font-size:19px;}
+[data-sidebar="collapsed"] #sidebar-head{padding-inline:0!important;justify-content:center;gap:0;}
+[data-sidebar="collapsed"] #sidebar-head img{width:32px;height:32px;}
+[data-sidebar="collapsed"] #sb-collapse-btn{position:absolute;top:8px;inset-inline-end:6px;width:22px;height:22px;}
+[data-sidebar="collapsed"] #sidebar-head{position:relative;}
+/* تلميح باسم القسم لما القايمة مطويّة */
+[data-sidebar="collapsed"] #sidebar .sidebar-link{position:relative;}
+[data-sidebar="collapsed"] #sidebar .sidebar-link:hover::after{
+  content:attr(data-tip);position:absolute;inset-inline-end:calc(100% + 8px);top:50%;transform:translateY(-50%);
+  background:var(--color-card);color:var(--color-text);border:1px solid var(--color-border,var(--color-divider));
+  padding:5px 10px;border-radius:8px;font-size:13px;white-space:nowrap;z-index:60;
+  box-shadow:0 6px 18px rgba(0,0,0,.28);pointer-events:none;}
+#sb-collapse-btn:hover{background:var(--color-primary-soft)!important;color:var(--color-primary)!important;border-color:var(--color-primary)!important;}
+
 /* ═══ الوضع الداكن: كلاسات Tailwind الرمادية ═══
    دي كانت مغطّاة بقواعد الوضع الفاتح. لما حصرناها على الفاتح رجعت
    لقيمها الأصلية الغامقة (slate-600 = #475569) وبقت غير مقروءة على
@@ -704,14 +756,19 @@ p,span,div,a,li,td,th{line-height:1.55;}
   <aside id="sidebar" class="hidden md:flex flex-col fixed md:static inset-y-0 right-0 z-40 shadow-2xl md:shadow-none scrollbar-thin"
          style="width: var(--sidebar-width); background: var(--color-surface); border-inline-start: 1px solid var(--color-divider);">
 
-    <!-- Logo -->
-    <div class="flex items-center gap-3 px-5 py-4 flex-shrink-0" style="border-bottom: 1px solid var(--color-divider);">
-      <img src="/static/logo.png" alt="AL SAEB" class="w-10 h-10 rounded-lg object-contain"
+    <!-- Logo + زرار طي القايمة -->
+    <div class="flex items-center gap-3 px-5 py-4 flex-shrink-0" id="sidebar-head" style="border-bottom: 1px solid var(--color-divider);">
+      <img src="/static/logo.png" alt="AL SAEB" class="w-10 h-10 rounded-lg object-contain flex-shrink-0"
            style="background: rgba(37,99,235,0.08); padding: 4px; filter: drop-shadow(0 0 8px rgba(37,99,235,0.25));"/>
-      <div>
+      <div class="sb-label" style="min-width:0;">
         <div class="font-bold font-heading" style="color: var(--color-text); font-size: var(--fs-md);">AL SAEB</div>
         <div style="color: var(--color-primary); font-size: 11px; letter-spacing: 0.04em;">CRM Admin</div>
       </div>
+      <button id="sb-collapse-btn" onclick="toggleSidebarCollapse()" title="طي القايمة"
+              aria-label="طي القايمة الجانبية"
+              style="margin-inline-start:auto;flex-shrink:0;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border:1px solid var(--color-divider);background:transparent;color:var(--color-text-muted);border-radius:8px;cursor:pointer;transition:all .15s;">
+        <i id="sb-collapse-icon" class="ti ti-chevron-right" style="font-size:16px;"></i>
+      </button>
     </div>
 
     <!-- Nav -->
