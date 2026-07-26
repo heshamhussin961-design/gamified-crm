@@ -13,16 +13,23 @@ core.py — النواة المشتركة لـ AlSaeb CRM.
 """
 
 import contextlib
+import hashlib
+import hmac
+import json
 import logging
 import os
+import smtplib
 import threading
 import time
 from datetime import datetime
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
 from functools import wraps
 
 from flask import jsonify, request
 
 import db_client
+import firebase_client
 
 logger = logging.getLogger('alsaeb')
 
@@ -365,3 +372,138 @@ def error_response(message, status=400):
 
 
 # ==================== XP Configuration ====================
+
+
+# ─────────────────────────────────────────────────────────────
+# بنية تحتية مشتركة: إيميل، ويب هوك، إشعارات، حد معدّل بالـIP.
+# اتنقلت من app.py عشان الوحدات تقدر تستخدمها من غير استيراد دائري.
+# ─────────────────────────────────────────────────────────────
+SMTP_HOST = os.getenv('SMTP_HOST', '')
+SMTP_PORT = int(os.getenv('SMTP_PORT', '587'))
+SMTP_USER = os.getenv('SMTP_USER', '')
+SMTP_PASS = os.getenv('SMTP_PASS', '')
+SMTP_FROM = os.getenv('SMTP_FROM', SMTP_USER)
+
+# ─── Send email (fire-and-forget, silently fails if SMTP not configured) ───
+def send_email(to: str, subject: str, body_html: str) -> None:
+    if not SMTP_HOST or not SMTP_USER:
+        return
+
+    def _send():
+        with contextlib.suppress(Exception):
+            msg = MIMEMultipart('alternative')
+            msg['Subject'] = subject
+            msg['From'] = SMTP_FROM
+            msg['To'] = to
+            msg.attach(MIMEText(body_html, 'html', 'utf-8'))
+            with smtplib.SMTP(SMTP_HOST, SMTP_PORT) as srv:
+                srv.ehlo()
+                srv.starttls()
+                srv.login(SMTP_USER, SMTP_PASS)
+                srv.sendmail(SMTP_FROM, [to], msg.as_string())
+
+    threading.Thread(target=_send, daemon=True).start()
+
+
+# ─── Fire outbound webhooks for an event (fire-and-forget) ───
+
+
+def fire_webhooks(event: str, payload: dict) -> None:
+    def _fire():
+        with contextlib.suppress(Exception):
+            import requests as req_lib
+            rows = db.table('webhooks').select('url,secret').eq(
+                'is_active', True
+            ).execute().data or []
+            for wh in rows:
+                events_row = wh.get('events') or []
+                if event not in events_row and '*' not in events_row:
+                    continue
+                body = json.dumps({'event': event, 'data': payload, 'ts': datetime.utcnow().isoformat()})
+                headers = {'Content-Type': 'application/json'}
+                if wh.get('secret'):
+                    sig = hmac.new(wh['secret'].encode(), body.encode(), hashlib.sha256).hexdigest()
+                    headers['X-AlSaeb-Signature'] = f'sha256={sig}'
+                req_lib.post(wh['url'], data=body, headers=headers, timeout=5)
+
+    threading.Thread(target=_fire, daemon=True).start()
+
+
+_ip_rate_bucket: dict[tuple, list] = {}
+_ip_rate_lock = threading.Lock()
+
+
+def _client_ip() -> str:
+    fwd = request.headers.get('X-Forwarded-For', '')
+    if fwd:
+        return fwd.split(',')[0].strip()
+    return request.remote_addr or 'unknown'
+
+
+def _ip_rate_ok(key: str, max_per_min: int = 30) -> bool:
+    """True لو الطلب مسموح. نافذة منزلقة دقيقة واحدة لكل IP."""
+    now = time.time()
+    bucket_key = (key, _client_ip())
+    with _ip_rate_lock:
+        hits = _ip_rate_bucket.setdefault(bucket_key, [])
+        cutoff = now - 60
+        hits[:] = [t for t in hits if t > cutoff]
+        if len(hits) >= max_per_min:
+            return False
+        hits.append(now)
+        # تنضيف دوري بسيط عشان الذاكرة ما تكبرش
+        if len(_ip_rate_bucket) > 5000:
+            for k in [k for k, v in _ip_rate_bucket.items() if not v or v[-1] < cutoff]:
+                _ip_rate_bucket.pop(k, None)
+    return True
+
+
+# ─── فئات المستندات الشخصية الحسّاسة (لصاحبها وللأدمن فقط) ───
+_PERSONAL_DOC_CATS = {'passport', 'emirates_id', 'visa', 'salary_cert', 'contract', 'id'}
+
+
+def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/agent'):
+    """ابعت Push Notification لموظف محدد (كل أجهزته)."""
+    vapid_private = os.getenv('VAPID_PRIVATE_KEY', '')
+    vapid_email = os.getenv('VAPID_EMAIL', 'mailto:admin@al-saeb-crm.online')
+
+    def _send():
+        try:
+            subs = db.table('push_subscriptions').select('*').eq(
+                'employee_id', employee_id).execute()
+            for row in (subs.data or []):
+                platform = row.get('platform') or 'web'
+                if platform in ('android', 'ios'):
+                    device_token = row.get('device_token')
+                    if device_token:
+                        firebase_client.send_fcm_push(
+                            device_token=device_token,
+                            title=title,
+                            body=body,
+                            data={'url': url}
+                        )
+                else:  # web push
+                    if not vapid_private:
+                        continue
+                    sub_info = row.get('subscription')
+                    if not sub_info:
+                        continue
+                    if isinstance(sub_info, str):
+                        sub_info = json.loads(sub_info)
+                    try:
+                        from pywebpush import WebPushException, webpush
+                        webpush(
+                            subscription_info=sub_info,
+                            data=json.dumps({'title': title, 'body': body, 'url': url}),
+                            vapid_private_key=vapid_private,
+                            vapid_claims={'sub': vapid_email},
+                            timeout=10,
+                        )
+                    except WebPushException:
+                        # Subscription expired — clean up
+                        with contextlib.suppress(Exception):
+                            db.table('push_subscriptions').delete().eq(
+                                'id', row['id']).execute()
+        except Exception:
+            pass
+    threading.Thread(target=_send, daemon=True).start()

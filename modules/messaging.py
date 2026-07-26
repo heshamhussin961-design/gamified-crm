@@ -1,0 +1,863 @@
+"""
+modules/messaging.py — اتفصلت من app.py.
+
+الأقسام المنقولة:
+  • WHATSAPP INBOUND WEBHOOK
+  • BOT FOLLOW-UPS & ANALYTICS
+  • WHATSAPP via QR (Baileys gateway)
+  • SMS NOTIFICATIONS
+
+مفيش أي تغيير في السلوك — نفس المسارات ونفس الردود.
+"""
+
+from datetime import datetime
+import contextlib
+import os
+
+from flask import Blueprint, request
+
+import hashlib
+import hmac
+
+import ai_client
+import sms_client
+import wa_gateway
+import whatsapp_client
+from core import (
+    logger,
+    send_push_to_employee,
+    fire_webhooks,
+    db,
+    supabase,
+    success_response,
+    error_response,
+    require_auth,
+    check_role,
+    audit_log,
+    rate_limit,
+)
+
+bp = Blueprint('messaging', __name__)
+
+# إعدادات ودوال خاصة بالمراسلة (اتنقلت من app.py — مكانها الطبيعي هنا)
+FB_VERIFY_TOKEN = os.getenv('FB_VERIFY_TOKEN', 'alsaeb_crm_verify')
+WHATSAPP_APP_SECRET = os.getenv('WHATSAPP_APP_SECRET', '')
+
+def verify_whatsapp_signature(raw_body: bytes, signature_header: str) -> bool:
+    """
+    تحقق من صحة توقيع Meta على الـ webhook.
+    Meta بتبعت X-Hub-Signature-256: sha256=<hex>
+    """
+    if not WHATSAPP_APP_SECRET or not signature_header:
+        return False
+    try:
+        prefix, hex_sig = signature_header.split('=', 1)
+    except ValueError:
+        return False
+    if prefix != 'sha256':
+        return False
+    expected = hmac.new(
+        WHATSAPP_APP_SECRET.encode('utf-8'),
+        raw_body,
+        hashlib.sha256,
+    ).hexdigest()
+    return hmac.compare_digest(expected, hex_sig)
+
+
+# (audit_log + rate_limit moved up near check_role for import-time availability)
+
+# ==================== WHATSAPP INBOUND WEBHOOK ====================
+
+def _is_bot_conversation_active(phone: str) -> bool:
+    """Check if there's an active bot conversation (not yet handed off) for this phone."""
+    try:
+        r = db.table('bot_conversations').select('state').eq(
+            'whatsapp_number', phone
+        ).order('created_at', desc=True).limit(1).execute()
+        if not r.data:
+            return False
+        return (r.data[0].get('state') or '') == 'active'
+    except Exception:
+        return False
+
+
+def _auto_create_lead_from_whatsapp(phone_clean: str, msg: dict) -> dict | None:
+    """
+    إنشاء ليد جديد تلقائي لما رقم مش موجود يبعت رسالة واتساب.
+    بيكتشف لو جاي من إعلان (Click-to-WhatsApp) ويربطه بالحملة.
+    """
+    try:
+        referral = msg.get('referral') or {}
+        profile_name = msg.get('profile_name') or None
+
+        # تحديد المصدر والحملة
+        source = 'whatsapp'
+        ad_campaign_id = None
+        utm_source = None
+        utm_medium = None
+        utm_campaign = None
+        quality = 'warm'  # جاي من واتساب = مهتم
+
+        # لو جاي من إعلان (Click-to-WhatsApp ad)
+        if referral.get('source_type') == 'ad' or referral.get('source_id'):
+            source = 'instagram_click_to_whatsapp'
+            utm_source = 'instagram'
+            utm_medium = 'paid'
+            utm_campaign = referral.get('headline') or referral.get('body') or None
+            quality = 'hot'  # جاي من إعلان وبادر بالتواصل = ساخن
+
+            # حاول تلاقي الحملة من platform_campaign_id أو من الاسم
+            source_id = referral.get('source_id', '')
+            if source_id:
+                camp = db.table('ad_campaigns').select('id').eq(
+                    'platform_campaign_id', source_id
+                ).limit(1).execute()
+                if camp.data:
+                    ad_campaign_id = camp.data[0]['id']
+
+            # لو ما لقيناش بالـ ID، جرب بالـ headline
+            if not ad_campaign_id and referral.get('headline'):
+                camp = db.table('ad_campaigns').select('id').ilike(
+                    'name', f"%{referral['headline'][:50]}%"
+                ).limit(1).execute()
+                if camp.data:
+                    ad_campaign_id = camp.data[0]['id']
+
+            # لو لسه ما لقيناش، جرب أي حملة Instagram نشطة
+            if not ad_campaign_id:
+                camp = db.table('ad_campaigns').select('id').eq(
+                    'platform', 'instagram'
+                ).eq('status', 'active').order('created_at', desc=True).limit(1).execute()
+                if camp.data:
+                    ad_campaign_id = camp.data[0]['id']
+
+        # إنشاء الليد
+        row = {
+            'phone': phone_clean,
+            'phone_clean': phone_clean,
+            'name': profile_name,
+            'source': source,
+            'status': 'new',
+            'quality': quality,
+            'ad_campaign_id': ad_campaign_id,
+            'utm_source': utm_source,
+            'utm_medium': utm_medium,
+            'utm_campaign': utm_campaign,
+            'imported_from': 'whatsapp_auto',
+            'last_contact_at': datetime.utcnow().isoformat(),
+            'contact_count': 0,
+        }
+
+        result = db.table('leads').insert(row).execute()
+        if not result.data:
+            return None
+
+        new_lead = result.data[0]
+
+        # تحديث عداد الحملة لو مربوط
+        if ad_campaign_id:
+            db.table('ad_campaigns').update({
+                'webhook_leads_count': db.table('ad_campaigns').select(
+                    'webhook_leads_count'
+                ).eq('id', ad_campaign_id).single().execute().data.get('webhook_leads_count', 0) + 1,
+                'updated_at': datetime.utcnow().isoformat(),
+            }).eq('id', ad_campaign_id).execute()
+
+        # التوزيع التلقائي — round-robin على الإيجنت النشطين
+        from app import _auto_assign_lead  # استيراد متأخر
+        _auto_assign_lead(new_lead['id'])
+
+        # Outbound webhook
+        fire_webhooks('lead.created', new_lead)
+
+        return new_lead
+    except Exception:
+        return None
+
+
+@bp.route('/api/webhooks/whatsapp', methods=['POST'])
+def whatsapp_inbound():
+    """
+    يستقبل الرسايل الجاية من WhatsApp Business API.
+    بيربطها بالليد عن طريق phone_clean.
+    لو الرقم مش موجود — بينشئ ليد جديد تلقائي.
+    لو جاي من إعلان (Click-to-WhatsApp) — بيربطه بالحملة.
+    محمي بـ HMAC signature verification (Meta standard).
+    """
+    # 🔐 تحقق من التوقيع قبل أي حاجة
+    if WHATSAPP_APP_SECRET:
+        sig = request.headers.get('X-Hub-Signature-256', '')
+        if not verify_whatsapp_signature(request.get_data(), sig):
+            return error_response('Invalid signature', 401)
+
+    try:
+        payload = request.json or {}
+        # يدعم صيغة Meta الأصلية (entry[].changes[]) والصيغة المبسطة
+        if 'entry' in payload:
+            msgs = whatsapp_client.parse_webhook(payload)
+        else:
+            msgs = [{
+                'from':         (payload.get('from') or '').lstrip('+'),
+                'text':         payload.get('text'),
+                'message_id':   payload.get('message_id'),
+                'type':         payload.get('type', 'text'),
+                'profile_name': payload.get('profile_name'),
+                'referral':     payload.get('referral'),
+            }]
+
+        processed = 0
+        new_leads = 0
+        for m in msgs:
+            from_phone = (m.get('from') or '').strip()
+            text = m.get('text') or ''
+            if not from_phone:
+                continue
+
+            is_new = False
+            lead = db.table('leads').select(
+                'id, assigned_to, contact_count'
+            ).eq('phone_clean', from_phone).eq('is_active', True).limit(1).execute()
+
+            # ===== AUTO-CREATE LEAD لو الرقم مش موجود =====
+            if not lead.data:
+                new_lead = _auto_create_lead_from_whatsapp(from_phone, m)
+                if not new_lead:
+                    continue
+                lead_data = [new_lead]
+                new_leads += 1
+                is_new = True
+            else:
+                lead_data = lead.data
+
+            target = lead_data[0]
+
+            db.table('whatsapp_messages').insert({
+                'lead_id':       target['id'],
+                'employee_id':   target.get('assigned_to'),
+                'direction':     'inbound',
+                'message_text':  text,
+                'message_type':  m.get('type', 'text'),
+                'wa_message_id': m.get('message_id'),
+                'wa_status':     'received',
+            }).execute()
+
+            db.table('leads').update({
+                'last_contact_at': datetime.utcnow().isoformat(),
+                'contact_count':   (target.get('contact_count') or 0) + 1,
+            }).eq('id', target['id']).execute()
+
+            # mark as read in Meta
+            whatsapp_client.mark_as_read(m.get('message_id'))
+
+            # 🤖 BOT HANDLING — لو الليد جديد أو مفيش موظف مكلف بيه أو لسه البوت بيتعامل معاه
+            try:
+                from bot_agents import handle_incoming_message
+                bot_active = _is_bot_conversation_active(from_phone)
+                if (not target.get('assigned_to')) or is_new or bot_active:
+                    bot_media = None
+                    if m.get('media_id') and m.get('type') in ('image', 'document', 'audio'):
+                        bot_media = {
+                            'media_id': m.get('media_id'),
+                            'type': m.get('type'),
+                            'mime_type': m.get('mime_type'),
+                        }
+                    bot_result = handle_incoming_message(supabase, from_phone, text, bot_media, m.get('referral'))
+                    if bot_result.get('reply'):
+                        whatsapp_client.send_text(from_phone, bot_result['reply'])
+                    # send brochure/document if the bot requested it
+                    out_media = bot_result.get('media')
+                    if out_media and out_media.get('url'):
+                        whatsapp_client.send_document(
+                            from_phone, out_media['url'],
+                            out_media.get('filename'), out_media.get('caption'),
+                        )
+                    # If bot handed off, assign the lead to the chosen human
+                    if bot_result.get('handoff_to') and target.get('id'):
+                        db.table('leads').update({
+                            'assigned_to': bot_result['handoff_to'],
+                        }).eq('id', target['id']).execute()
+                        target['assigned_to'] = bot_result['handoff_to']
+                    # Send notification to the human about the handoff
+                    notify = bot_result.get('notify')
+                    if notify and notify.get('employee_id'):
+                        send_push_to_employee(
+                            notify['employee_id'],
+                            notify.get('title', 'إشعار جديد'),
+                            notify.get('body', ''),
+                            f"/agent#lead-{target['id']}" if target.get('id') else '/agent',
+                        )
+            except Exception as bot_err:
+                logger.error('Bot handler error: %s', bot_err, exc_info=True)
+
+            # 🎮 XP للموظف لأن العميل رد عليه
+            if target.get('assigned_to'):
+                from app import XP_CONFIG  # استيراد متأخر: منطق مجال في app.py
+                xp_config = XP_CONFIG['whatsapp_received']
+                db.rpc('award_xp_and_coins', {
+                    'p_employee_id': target['assigned_to'],
+                    'p_xp':          xp_config['xp'],
+                    'p_coins':       xp_config['coins'],
+                    'p_reason':      'العميل رد على رسالة',
+                    'p_ref_type':    'action',
+                }).execute()
+                db.table('actions_log').insert({
+                    'employee_id': target['assigned_to'],
+                    'lead_id':     target['id'],
+                    'action':      'whatsapp_received',
+                    'xp_earned':   xp_config['xp'],
+                }).execute()
+            processed += 1
+
+            # 📱 Push Notification للموظف
+            if target.get('assigned_to'):
+                send_push_to_employee(
+                    target['assigned_to'],
+                    f"📩 رسالة من {target.get('name') or from_phone}",
+                    text[:100] if text else 'رسالة جديدة',
+                    f"/agent#lead-{target['id']}",
+                )
+
+            # Outbound webhook event
+            fire_webhooks('whatsapp.inbound', {
+                'lead_id': target['id'], 'from': from_phone,
+                'text': text, 'is_new_lead': is_new,
+            })
+
+        return success_response({
+            'processed': processed,
+            'new_leads_created': new_leads,
+        }, 'Webhook handled')
+    except Exception as e:
+        return error_response(f"Webhook Error: {str(e)}", 500)
+
+
+# Meta GET verification (initial webhook setup)
+@bp.route('/api/webhooks/whatsapp', methods=['GET'])
+def whatsapp_verify():
+    """Meta بيبعت GET request أول مرة للتحقق من الـ webhook."""
+    verify_token = os.getenv('WHATSAPP_VERIFY_TOKEN', '') or FB_VERIFY_TOKEN
+    mode = request.args.get('hub.mode')
+    token = request.args.get('hub.verify_token')
+    challenge = request.args.get('hub.challenge')
+    if mode == 'subscribe' and token == verify_token and verify_token:
+        return challenge or '', 200
+    return 'forbidden', 403
+
+
+# ==================== BOT FOLLOW-UPS & ANALYTICS ====================
+
+@bp.route('/api/bot/followups/run', methods=['POST'])
+def bot_run_followups():
+    """يشغّل المتابعة التلقائية لمحادثات البوت الساكتة + إعادة تفعيل الـ handoffs المعلّقة.
+    محمي بـ CRON_SECRET (header: X-Cron-Secret) عشان يتنده من جدول/كرون.
+    """
+    secret = os.getenv('CRON_SECRET', '')
+    if secret and request.headers.get('X-Cron-Secret', '') != secret:
+        return error_response('forbidden', 403)
+    try:
+        from bot_agents import reactivate_stale_handoffs, run_followups
+        idle = int(request.args.get('idle_hours', 24))
+        sent = 0
+        for item in run_followups(supabase, idle_hours=idle):
+            if item.get('phone') and item.get('message'):
+                whatsapp_client.send_text(item['phone'], item['message'])
+                sent += 1
+        reactivated = 0
+        for item in reactivate_stale_handoffs(supabase):
+            reactivated += 1
+            if item.get('employee_id'):
+                send_push_to_employee(
+                    item['employee_id'], '⏰ عميل مستني رد',
+                    'فيه عميل اتحوّل لك من فترة ومردتش — رجّعناه للبوت مؤقتاً.', '/agent',
+                )
+        return success_response({'followups_sent': sent, 'reactivated': reactivated})
+    except Exception as e:
+        return error_response(f'followups error: {str(e)}', 500)
+
+
+@bp.route('/api/bot/analytics', methods=['GET'])
+@check_role(['admin'])
+def bot_get_analytics():
+    """إحصائيات أداء البوت (للأدمن)."""
+    try:
+        from bot_agents import bot_analytics
+        return success_response(bot_analytics(supabase))
+    except Exception as e:
+        return error_response(f'analytics error: {str(e)}', 500)
+
+
+@bp.route('/api/escalations/run', methods=['POST'])
+def escalations_run():
+    """يبعت/يفكّر الموظفين بالعملاء المحوّلين (كل 30 دقيقة، ودفعة الصبح بعد الهدوء).
+    محمي بـ CRON_SECRET. send عبر الـ QR gateway."""
+    secret = os.getenv('CRON_SECRET', '')
+    if secret and request.headers.get('X-Cron-Secret', '') != secret:
+        return error_response('forbidden', 403)
+    try:
+        import escalation
+        return success_response(escalation.run_escalations(supabase, wa_gateway.send_message))
+    except Exception as e:
+        return error_response(f'escalations error: {str(e)}', 500)
+
+
+@bp.route('/api/my/handoffs', methods=['GET'])
+@require_auth
+def my_handoffs():
+    """تحويلات/محادثات البوت الخاصة بالموظف الحالي فقط (للأيجنت)."""
+    try:
+        r = db.table('lead_handoffs').select(
+            'id, customer_name, customer_phone, status, summary, recommended_action, created_at'
+        ).eq('employee_id', request.user_id).order('created_at', desc=True).limit(100).execute()
+        return success_response({'handoffs': r.data or []})
+    except Exception:
+        return success_response({'handoffs': []})
+
+
+@bp.route('/api/handoffs', methods=['GET'])
+@check_role(['admin', 'manager'])
+def list_handoffs():
+    """سجل تحويل العملاء للموظفين + حالتها (للمدير)."""
+    try:
+        q = db.table('lead_handoffs').select('*').order('created_at', desc=True).limit(200)
+        status = request.args.get('status')
+        if status:
+            q = q.eq('status', status)
+        rows = q.execute()
+        return success_response({'handoffs': rows.data or []})
+    except Exception:
+        return success_response({'handoffs': []})
+
+
+@bp.route('/api/handoffs/stats', methods=['GET'])
+@check_role(['admin', 'manager'])
+def handoffs_stats():
+    """لكل موظف: مين معاه، كام عميل، كام اتصال/رسالة/متابعة (للمدير)."""
+    try:
+        import escalation
+        return success_response({'employees': escalation.employee_stats(supabase)})
+    except Exception as e:
+        return error_response(f'stats error: {str(e)}', 500)
+
+
+@bp.route('/api/bot/outreach/harvest', methods=['POST'])
+@check_role(['admin'])
+def bot_outreach_harvest():
+    """يحصد كل الأرقام المعروفة ويضمن إنها موجودة كـ leads (للأدمن)."""
+    try:
+        import outreach
+        return success_response(outreach.harvest_numbers(supabase))
+    except Exception as e:
+        return error_response(f'harvest error: {str(e)}', 500)
+
+
+@bp.route('/api/bot/outreach/run', methods=['POST'])
+def bot_outreach_run():
+    """يبعت قالب التواصل الجماعي على باتش (resumable). شغّلها يومياً لحد ما تخلّص.
+    محمي بـ CRON_SECRET (X-Cron-Secret) أو دور admin.
+    Body/Query: template (اسم القالب المعتمد), language (افتراضي ar), daily_cap.
+    """
+    secret = os.getenv('CRON_SECRET', '')
+    if secret and request.headers.get('X-Cron-Secret', '') != secret and not getattr(request, 'user_id', None):
+        return error_response('forbidden', 403)
+    try:
+        import outreach
+        body = request.get_json(silent=True) or {}
+        template = body.get('template') or request.args.get('template') or os.getenv('OUTREACH_TEMPLATE', '')
+        language = body.get('language') or 'ar'
+        daily_cap = int(body.get('daily_cap') or request.args.get('daily_cap') or 1000)
+        if not template:
+            return error_response('template مطلوب — لازم قالب معتمد من Meta', 400)
+
+        def _send(phone, tpl, lang, variables):
+            return whatsapp_client.send_template(phone, tpl, lang, variables)
+
+        result = outreach.run_bulk_outreach(supabase, _send, template, language, daily_cap)
+        return success_response(result)
+    except Exception as e:
+        return error_response(f'outreach error: {str(e)}', 500)
+
+
+# ==================== WHATSAPP via QR (Baileys gateway) ====================
+# Multi-account WhatsApp linked by QR. A separate Node gateway holds the live
+# sockets; these endpoints manage accounts and bridge messages in/out.
+
+def _verify_gateway_secret() -> bool:
+    secret = os.getenv('WA_GATEWAY_SECRET', '')
+    return bool(secret) and request.headers.get('X-Gateway-Secret') == secret
+
+
+def _wa_upsert_chat(account_id, chat_jid, name=None, phone=None, is_group=False):
+    """Find or create a wa_chats row; returns its id (or None)."""
+    try:
+        existing = db.table('wa_chats').select('id').eq(
+            'account_id', account_id
+        ).eq('chat_jid', chat_jid).limit(1).execute()
+        if existing.data:
+            chat_id = existing.data[0]['id']
+            db.table('wa_chats').update({
+                'name': name, 'phone': phone,
+                'last_message_at': datetime.utcnow().isoformat(),
+            }).eq('id', chat_id).execute()
+            return chat_id
+        created = db.table('wa_chats').insert({
+            'account_id': account_id, 'chat_jid': chat_jid, 'name': name,
+            'phone': phone, 'is_group': is_group,
+            'last_message_at': datetime.utcnow().isoformat(),
+        }).execute()
+        return (created.data or [{}])[0].get('id')
+    except Exception as e:
+        logger.error('wa_upsert_chat failed: %s', e)
+        return None
+
+
+def _wa_ensure_lead(phone, name=None):
+    """Create a lead for a WhatsApp number if it doesn't exist (dedupe by phone)."""
+    if not phone:
+        return None
+    try:
+        clean = phone.lstrip('+').replace(' ', '')
+        existing = db.table('leads').select('id').eq('phone_clean', clean).limit(1).execute()
+        if existing.data:
+            return existing.data[0]['id']
+        created = db.table('leads').insert({
+            'name': name or 'عميل واتساب', 'phone': phone, 'phone_clean': clean,
+            'source': 'whatsapp_qr', 'status': 'new', 'quality': 'cold',
+        }).execute()
+        return (created.data or [{}])[0].get('id')
+    except Exception:
+        return None
+
+
+def _wa_analyze_chats(account_id, chats):
+    """Run AI analysis over a batch of chats and store summary/score on wa_chats."""
+    for ch in chats or []:
+        try:
+            res = ai_client.analyze_chat(ch.get('name'), ch.get('phone'), ch.get('messages') or [])
+            db.table('wa_chats').update({
+                'ai_summary': res.get('summary'), 'ai_score': res.get('score'),
+                'ai_status': res.get('status'),
+            }).eq('account_id', account_id).eq('chat_jid', ch.get('jid')).execute()
+        except Exception:
+            continue
+
+
+# ---- Admin: account management ----
+
+@bp.route('/api/wa/accounts', methods=['POST'])
+@check_role(['admin'])
+@audit_log('wa_account_create', 'wa_account')
+def wa_create_account():
+    """إنشاء حساب واتساب جديد وبدء الربط (يطلّع QR)."""
+    data = request.json or {}
+    label = (data.get('label') or '').strip()
+    if not label:
+        return error_response('اسم الحساب مطلوب', 400)
+    try:
+        row = db.table('wa_accounts').insert({
+            'label': label, 'team_id': data.get('team_id'),
+            'status': 'connecting', 'provider': data.get('provider', 'baileys'),
+            'created_by': request.user_id,
+        }).execute()
+        acc = (row.data or [{}])[0]
+        wa_gateway.start_session(acc.get('id'))  # graceful if gateway down
+        return success_response(acc, 'تم إنشاء الحساب — امسح الـ QR للربط')
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
+@bp.route('/api/wa/accounts', methods=['GET'])
+@check_role(['admin', 'manager'])
+def wa_list_accounts():
+    """كل حسابات الواتساب + حالتها."""
+    try:
+        rows = db.table('wa_accounts').select(
+            'id, label, phone, status, provider, team_id, last_seen, created_at'
+        ).order('created_at', desc=True).execute()
+        return success_response({'accounts': rows.data or []})
+    except Exception:
+        return success_response({'accounts': []})
+
+
+@bp.route('/api/wa/accounts/<account_id>/qr', methods=['GET'])
+@check_role(['admin', 'manager'])
+def wa_account_qr(account_id):
+    """يجيب الـ QR الحالي للحساب من الـ gateway."""
+    return success_response(wa_gateway.get_qr(account_id))
+
+
+@bp.route('/api/wa/accounts/<account_id>/logout', methods=['POST'])
+@check_role(['admin'])
+@audit_log('wa_account_logout', 'wa_account')
+def wa_account_logout(account_id):
+    wa_gateway.logout(account_id)
+    with contextlib.suppress(Exception):
+        db.table('wa_accounts').update({'status': 'disconnected'}).eq('id', account_id).execute()
+    return success_response({}, 'تم فصل الحساب')
+
+
+@bp.route('/api/wa/accounts/<account_id>/reconnect', methods=['POST'])
+@check_role(['admin'])
+@audit_log('wa_account_reconnect', 'wa_account')
+def wa_account_reconnect(account_id):
+    """إعادة الاتصال بحساب مفصول — يبدأ جلسة جديدة فيطلّع QR للمسح."""
+    wa_gateway.start_session(account_id)  # graceful لو الـ gateway مش متاح
+    with contextlib.suppress(Exception):
+        db.table('wa_accounts').update({'status': 'connecting'}).eq('id', account_id).execute()
+    return success_response({}, 'جاري إعادة الاتصال — امسح الـ QR')
+
+
+@bp.route('/api/wa/accounts/<account_id>', methods=['DELETE'])
+@check_role(['admin'])
+@audit_log('wa_account_delete', 'wa_account')
+def wa_account_delete(account_id):
+    wa_gateway.logout(account_id)
+    with contextlib.suppress(Exception):
+        db.table('wa_accounts').delete().eq('id', account_id).execute()
+    return success_response({}, 'تم حذف الحساب')
+
+
+@bp.route('/api/wa/accounts/<account_id>/chats', methods=['GET'])
+@check_role(['admin', 'manager'])
+def wa_account_chats(account_id):
+    """محادثات حساب معيّن."""
+    try:
+        rows = db.table('wa_chats').select('*').eq(
+            'account_id', account_id
+        ).order('last_message_at', desc=True).limit(500).execute()
+        return success_response({'chats': rows.data or []})
+    except Exception:
+        return success_response({'chats': []})
+
+
+@bp.route('/api/wa/chats/<chat_id>/messages', methods=['GET'])
+@check_role(['admin', 'manager'])
+def wa_chat_messages(chat_id):
+    try:
+        rows = db.table('wa_messages').select('*').eq(
+            'chat_id', chat_id
+        ).order('ts', desc=False).limit(300).execute()
+        return success_response({'messages': rows.data or []})
+    except Exception:
+        return success_response({'messages': []})
+
+
+@bp.route('/api/wa/conversations', methods=['GET'])
+@check_role(['admin', 'manager'])
+def wa_all_conversations():
+    """كل المحادثات عبر كل الحسابات."""
+    try:
+        rows = db.table('wa_chats').select(
+            '*, wa_accounts(label)'
+        ).order('last_message_at', desc=True).limit(500).execute()
+        return success_response({'conversations': rows.data or []})
+    except Exception:
+        return success_response({'conversations': []})
+
+
+@bp.route('/api/wa/send', methods=['POST'])
+@check_role(['admin', 'manager', 'sales_agent'])
+def wa_send_message():
+    """إرسال رسالة يدوية من موظف عبر حساب مربوط."""
+    data = request.json or {}
+    account_id = data.get('account_id')
+    to = data.get('to')
+    text = (data.get('text') or '').strip()
+    if not account_id or not to or not text:
+        return error_response('account_id و to و text مطلوبين', 400)
+    res = wa_gateway.send_message(account_id, to, text)
+    with contextlib.suppress(Exception):
+        chat_id = _wa_upsert_chat(account_id, to, phone=to)
+        db.table('wa_messages').insert({
+            'account_id': account_id, 'chat_id': chat_id, 'direction': 'outbound',
+            'body': text, 'type': 'text',
+        }).execute()
+    return success_response(res)
+
+
+# ---- Internal: called by the Node gateway (secret-protected) ----
+
+@bp.route('/api/wa/gateway/status', methods=['POST'])
+def wa_gateway_status():
+    if not _verify_gateway_secret():
+        return error_response('unauthorized', 401)
+    data = request.json or {}
+    acc_id = data.get('account_id')
+    if not acc_id:
+        return error_response('account_id required', 400)
+    # تجاهل أي account_id مش UUID صالح (زي testqr) عشان مايضربش الداتابيز بـ 400
+    import uuid as _uuid
+    try:
+        _uuid.UUID(str(acc_id))
+    except (ValueError, AttributeError, TypeError):
+        return success_response({'skipped': True})
+    upd = {'status': data.get('status', 'connecting')}
+    if data.get('phone'):
+        upd['phone'] = data['phone']
+    if data.get('status') == 'connected':
+        upd['last_seen'] = datetime.utcnow().isoformat()
+    with contextlib.suppress(Exception):
+        db.table('wa_accounts').update(upd).eq('id', acc_id).execute()
+    return success_response({})
+
+
+@bp.route('/api/wa/gateway/inbound', methods=['POST'])
+def wa_gateway_inbound():
+    if not _verify_gateway_secret():
+        return error_response('unauthorized', 401)
+    data = request.json or {}
+    acc_id = data.get('account_id')
+    chat_jid = data.get('chat_jid')
+    from_phone = (data.get('from') or '').lstrip('+')
+    body = data.get('body') or ''
+    if not acc_id or not chat_jid:
+        return error_response('account_id and chat_jid required', 400)
+
+    # 🛡️ Idempotency: البوابة ممكن تسلّم نفس الرسالة أكتر من مرة (retry/reconnect)
+    # فلو الـ wa_msg_id ده اتعالج قبل كده، نتجاهله عشان مايتبعتش رد مكرر.
+    _wmid = data.get('wa_msg_id')
+    if _wmid:
+        with contextlib.suppress(Exception):
+            _seen = db.table('wa_messages').select('id').eq(
+                'wa_msg_id', _wmid).eq('direction', 'inbound').limit(1).execute()
+            if _seen.data:
+                return success_response({'duplicate': True})
+
+    chat_id = _wa_upsert_chat(acc_id, chat_jid, data.get('name'), from_phone,
+                              bool(data.get('is_group')))
+    with contextlib.suppress(Exception):
+        db.table('wa_messages').insert({
+            'account_id': acc_id, 'chat_id': chat_id, 'direction': 'inbound',
+            'body': body, 'type': data.get('type', 'text'),
+            'media_url': data.get('media_url'), 'wa_msg_id': data.get('wa_msg_id'),
+        }).execute()
+
+    # ── استلام الموظف: "خلاص بقى معايا" → نوقف التذكير ونبعتله العميل اللي بعده ──
+    if not data.get('is_group') and from_phone:
+        with contextlib.suppress(Exception):
+            import escalation
+            ack = escalation.acknowledge(supabase, from_phone, body)
+            if ack.get('acked', 0) > 0:
+                wa_gateway.send_message(acc_id, chat_jid,
+                                        'تمام يا فندم، وقفنا التذكير ✅ شكراً على المتابعة.')
+                # ابعت العميل اللي بعده فوراً لو فيه
+                escalation.send_next_pending(supabase, ack.get('employee_id'), wa_gateway.send_message)
+                return success_response({'chat_id': chat_id, 'employee_ack': True})
+
+    # route to the bots (skip groups)
+    replied = False
+    if not data.get('is_group') and from_phone:
+        try:
+            from bot_agents import handle_incoming_message
+            media = None
+            if data.get('media_id') and data.get('type') in ('image', 'document', 'audio'):
+                media = {
+                    'media_id': data.get('media_id'),
+                    'type': data.get('type'),
+                    'mime_type': data.get('mime_type'),
+                    'media_url': data.get('media_url')
+                }
+            bot_result = handle_incoming_message(supabase, from_phone, body, media)
+            reply = bot_result.get('reply')
+            if reply:
+                wa_gateway.send_message(acc_id, chat_jid, reply)
+                replied = True
+                with contextlib.suppress(Exception):
+                    db.table('wa_messages').insert({
+                        'account_id': acc_id, 'chat_id': chat_id, 'direction': 'outbound',
+                        'body': reply, 'type': 'text',
+                    }).execute()
+            # ── لو حصل تحويل لموظف، نسجّله ونبعت للموظف على الواتساب ──
+            notify = bot_result.get('notify') or {}
+            if notify.get('type') in ('sales_handoff', 'hr_handoff'):
+                _create_escalation_from_bot(acc_id, from_phone, chat_jid, bot_result)
+            elif notify.get('type') == 'manager_escalation':
+                with contextlib.suppress(Exception):
+                    import escalation
+                    _cust_name = None
+                    _lr = db.table('leads').select('name').eq(
+                        'phone_clean', from_phone).eq('is_active', True).limit(1).execute()
+                    if _lr.data:
+                        _cust_name = _lr.data[0].get('name')
+                    escalation.notify_management(
+                        supabase, wa_gateway.send_message, account_id=acc_id,
+                        customer_phone=from_phone, customer_name=_cust_name,
+                        complaint_text=notify.get('complaint', ''))
+        except Exception as e:
+            logger.error('wa inbound bot routing failed: %s', e)
+
+    return success_response({'chat_id': chat_id, 'replied': replied})
+
+
+def _create_escalation_from_bot(account_id, customer_phone, chat_jid, bot_result):
+    """ينشئ تحويل ويبعت أول إشعار للموظف على الواتساب (مع نصيحة الذكاء)."""
+    try:
+        import escalation
+        notify = bot_result.get('notify') or {}
+        employee_id = notify.get('employee_id') or bot_result.get('handoff_to')
+        summary = notify.get('body') or ''
+        customer_name, lead_id, score, ai_action = None, None, 50, 'follow_up'
+        with contextlib.suppress(Exception):
+            lead = db.table('leads').select('id, name, status').eq(
+                'phone_clean', customer_phone).eq('is_active', True).limit(1).execute()
+            if lead.data:
+                lead_id = lead.data[0]['id']
+                customer_name = lead.data[0].get('name')
+                res = ai_client.analyze_lead(
+                    {'phone': customer_phone, 'name': customer_name,
+                     'status': lead.data[0].get('status', 'interested')}, [])
+                score = res.get('lead_score', 50)
+                ai_action = res.get('recommended_action')
+        rec = escalation.recommend_action(score, ai_action)
+        h = escalation.create_handoff(
+            supabase, lead_id=lead_id, employee_id=employee_id,
+            customer_phone=customer_phone, customer_name=customer_name, summary=summary,
+            recommended_action=rec, ai_score=score, account_id=account_id, chat_jid=chat_jid)
+        if h:
+            escalation.send_first_notification(supabase, h, wa_gateway.send_message)
+    except Exception as e:
+        logger.error('escalation creation failed: %s', e)
+
+
+@bp.route('/api/wa/gateway/history', methods=['POST'])
+def wa_gateway_history():
+    """يستقبل قائمة الشاتات عند ربط الحساب → يخزّن + ينشئ leads + يحلّل."""
+    if not _verify_gateway_secret():
+        return error_response('unauthorized', 401)
+    data = request.json or {}
+    acc_id = data.get('account_id')
+    chats = data.get('chats') or []
+    if not acc_id:
+        return error_response('account_id required', 400)
+    stored = 0
+    for ch in chats:
+        cid = _wa_upsert_chat(acc_id, ch.get('jid'), ch.get('name'),
+                              ch.get('phone'), bool(ch.get('is_group')))
+        if cid:
+            lead_id = _wa_ensure_lead(ch.get('phone'), ch.get('name'))
+            if lead_id:
+                with contextlib.suppress(Exception):
+                    db.table('wa_chats').update({'lead_id': lead_id}).eq('id', cid).execute()
+            stored += 1
+    # analyze (inline — heuristic fallback is instant; real AI batched by gateway)
+    _wa_analyze_chats(acc_id, chats)
+    return success_response({'stored': stored, 'total': len(chats)})
+
+
+# ==================== SMS NOTIFICATIONS ====================
+
+@bp.route('/api/notifications/sms', methods=['POST'])
+@check_role(['admin', 'manager', 'sales_agent'])
+@rate_limit('sms_send', max_per_min=20)
+def send_sms_notification():
+    """إرسال SMS لرقم (للأرقام اللي مش على واتساب). يفشل بأمان لو مفيش إعدادات."""
+    data = request.json or {}
+    to = (data.get('to') or '').strip()
+    body = (data.get('body') or '').strip()
+    if not to or not body:
+        return error_response('to و body مطلوبين', 400)
+    res = sms_client.send_sms(to, body)
+    if res.get('skipped'):
+        return error_response('SMS غير مفعّل — ظبّط مفاتيح Twilio', 503)
+    if not res.get('ok'):
+        return error_response(f"فشل الإرسال: {res.get('error')}", 502)
+    return success_response(res, 'تم إرسال الرسالة')
