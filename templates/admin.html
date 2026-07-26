@@ -12,8 +12,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css" />
 <!-- Phase 1: Pixxi-inspired design tokens (Gold/Black brand) -->
-<link rel="stylesheet" href="/static/css/tokens.css?v=clean3" />
-<link rel="stylesheet" href="/static/css/components.css?v=clean3" />
+<link rel="stylesheet" href="/static/css/tokens.css?v=unify1" />
+<link rel="stylesheet" href="/static/css/components.css?v=unify1" />
 <style id="ui-enhance">
 /* ============================================================
    AlSaeb CRM — UI Enhancement Layer (animations + perf)
@@ -273,16 +273,21 @@ tailwind.config = {
   [data-theme="light"] tbody td { padding-top: 12px; padding-bottom: 12px; }
   [data-theme="light"] .btn-primary { box-shadow: 0 1px 2px rgba(30,58,138,0.25); }
   [data-theme="light"] .btn-primary:hover:not(:disabled) { box-shadow: 0 2px 6px rgba(30,58,138,0.30); }
-  /* Cleaner status chips: flat soft fill, no harsh ring */
-  [data-theme="light"] .chip, [data-theme="light"] [class*="status-"] { border: none !important; font-weight: 600; border-radius: 7px; }
-  [data-theme="light"] .status-new         { background: rgba(37,99,235,0.14) !important; color: #8a6d1f !important; }
-  [data-theme="light"] .status-contacted   { background: rgba(6,182,212,0.12) !important; color: #0e7490 !important; }
-  [data-theme="light"] .status-interested  { background: rgba(37,99,235,0.13) !important; color: #92600c !important; }
-  [data-theme="light"] .status-meeting_set { background: rgba(37,99,235,0.14) !important; color: #8a6d1f !important; }
-  [data-theme="light"] .status-negotiation { background: rgba(249,115,22,0.12) !important; color: #9a3d12 !important; }
-  [data-theme="light"] .status-closed_won  { background: rgba(34,197,94,0.13) !important; color: #15803d !important; }
-  [data-theme="light"] .status-closed_lost { background: rgba(239,68,68,0.12) !important; color: #b91c1c !important; }
-  [data-theme="light"] .status-rejected    { background: rgba(148,163,184,0.15) !important; color: #475569 !important; }
+  /* شارات الحالة في الوضع النهاري — نغيّر التوكنز بس، والشكل والقواعد
+     مصدرها الوحيد components.css. كان هنا 8 قواعد !important بألوان
+     متضاربة (الحالة "جديد" خلفية زرقاء ونص بنّي) وبقت درجات متناسقة. */
+  [data-theme="light"] {
+    --st-new:        #1D4ED8;  --st-new-bg:        rgba(37, 99, 235, 0.10);
+    --st-contacted:  #0E7490;  --st-contacted-bg:  rgba(6, 182, 212, 0.10);
+    --st-interested: #0F766E;  --st-interested-bg: rgba(20, 184, 166, 0.10);
+    --st-meeting:    #C2410C;  --st-meeting-bg:    rgba(234, 88, 12, 0.10);
+    --st-negotiation:#B45309;  --st-negotiation-bg:rgba(217, 119, 6, 0.11);
+    --st-won:        #15803D;  --st-won-bg:        rgba(34, 197, 94, 0.11);
+    --st-lost:       #B91C1C;  --st-lost-bg:       rgba(239, 68, 68, 0.10);
+    --st-noanswer:   #6D28D9;  --st-noanswer-bg:   rgba(124, 58, 237, 0.10);
+    --st-rejected:   #475569;  --st-rejected-bg:   rgba(148, 163, 184, 0.13);
+  }
+  [data-theme="light"] .chip[class*="status-"] { border-radius: 8px; }
 
   h1, h2, h3 { font-family: 'Inter', 'IBM Plex Sans Arabic', sans-serif; font-weight: 700; }
 
@@ -541,13 +546,13 @@ p,span,div,a,li,td,th{line-height:1.55;}
   table td, .card, .card-v2, .lead-phone, td, .chip { unicode-bidi: plaintext; }
   a[href^="tel:"], a[href^="https://wa.me"], a[href*="wa.me"], [style*="font-mono"], .font-mono { direction: ltr !important; unicode-bidi: plaintext !important; }
 </style>
-<link rel="stylesheet" href="/static/css/redesign-sales.css?v=2" />
+<link rel="stylesheet" href="/static/css/redesign-sales.css?v=3" />
 <script src="/static/js/redesign-sales.js?v=3" defer></script>
 <script src="/static/js/context-menu.js?v=1" defer></script>
 <script src="/static/js/quick-actions.js?v=1" defer></script>
 <link rel="stylesheet" href="/static/css/redesign-distribute.css?v=1" />
 <script src="/static/js/distribute.js?v=1" defer></script>
-<link rel="stylesheet" href="/static/css/redesign-dashboard.css?v=1" />
+<link rel="stylesheet" href="/static/css/redesign-dashboard.css?v=2" />
 <script src="/static/js/dashboard.js?v=1" defer></script>
 <link rel="stylesheet" href="/static/css/redesign-global.css?v=1" />
 <script src="/static/js/polish.js?v=1" defer></script>

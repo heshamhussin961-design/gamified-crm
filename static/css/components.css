@@ -243,6 +243,55 @@ html[dir="rtl"] .select {
 .chip-v2 { padding: 4px var(--space-3); border-radius: var(--radius-sm); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
 
 /* ═══════════════════════════════════════════════════════════════
+   شارات حالة الليد — مصدر واحد لكل الصفحات (لا تكرّرها في ملف صفحة)
+   الشكل والألوان بيجوا من التوكنز في tokens.css.
+   بتشتغل على أي عنصر معاه .status-* في أي مكان — بما فيها الصفحات
+   الجديدة (أرشيف الليدز، العروض، الحسابات).
+   ═══════════════════════════════════════════════════════════════ */
+[class*="status-"].chip,
+.chip[class*="status-"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 1;
+  padding: 5px 12px;
+  border-radius: var(--radius-full, 999px);
+  font-size: 12px;
+  font-weight: var(--fw-bold, 700);
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.chip[class*="status-"]::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: 0 0 auto;
+}
+
+.status-new        { background: var(--st-new-bg);        color: var(--st-new);        border-color: var(--st-new-bg); }
+.status-contacted  { background: var(--st-contacted-bg);  color: var(--st-contacted);  border-color: var(--st-contacted-bg); }
+.status-interested { background: var(--st-interested-bg); color: var(--st-interested); border-color: var(--st-interested-bg); }
+.status-meeting_set{ background: var(--st-meeting-bg);    color: var(--st-meeting);    border-color: var(--st-meeting-bg); }
+.status-negotiation{ background: var(--st-negotiation-bg);color: var(--st-negotiation);border-color: var(--st-negotiation-bg); }
+.status-closed_won { background: var(--st-won-bg);        color: var(--st-won);        border-color: var(--st-won-bg); }
+.status-closed_lost{ background: var(--st-lost-bg);       color: var(--st-lost);       border-color: var(--st-lost-bg); }
+.status-no_answer  { background: var(--st-noanswer-bg);   color: var(--st-noanswer);   border-color: var(--st-noanswer-bg); }
+.status-rejected   { background: var(--st-rejected-bg);   color: var(--st-rejected);   border-color: var(--st-rejected-bg); }
+
+/* ═══════════════════════════════════════════════════════════════
+   توحيد أسطح الكروت — كل أنظمة الكروت القديمة تبقى بنفس الشكل
+   (.card من النظام القديم، .kpi-card، .modal-box) عشان مايبقاش
+   في 3 أشكال مختلفة على نفس الشاشة.
+   ═══════════════════════════════════════════════════════════════ */
+.card, .kpi-card, .modal-box {
+  background: var(--color-card);
+  border: 1px solid var(--color-border, var(--color-divider));
+  border-radius: var(--radius-lg, 16px);
+}
+
+/* ═══════════════════════════════════════════════════════════════
    TABLE
    ═══════════════════════════════════════════════════════════════ */
 .table-v2 {

@@ -12,15 +12,6 @@
 #leads-body tr:nth-child(1){animation-delay:.02s}#leads-body tr:nth-child(2){animation-delay:.05s}#leads-body tr:nth-child(3){animation-delay:.08s}#leads-body tr:nth-child(4){animation-delay:.11s}#leads-body tr:nth-child(5){animation-delay:.14s}#leads-body tr:nth-child(6){animation-delay:.17s}#leads-body tr:nth-child(7){animation-delay:.20s}#leads-body tr:nth-child(8){animation-delay:.23s}#leads-body tr:nth-child(9){animation-delay:.26s}#leads-body tr:nth-child(10){animation-delay:.29s}#leads-body tr:nth-child(11){animation-delay:.32s}#leads-body tr:nth-child(12){animation-delay:.35s}#leads-body tr:nth-child(13){animation-delay:.38s}#leads-body tr:nth-child(14){animation-delay:.41s}
 #leads-body .chip,#leads-kanban .chip,#leads-body [class*="status-"],#leads-kanban [class*="status-"]{ border-radius:999px!important; padding:6px 13px!important; font-weight:700!important; font-size:12.5px!important; display:inline-flex!important; align-items:center; gap:7px; line-height:1!important; border:1px solid transparent!important; }
 #leads-body .chip::before,#leads-kanban .chip::before{ content:""; width:7px; height:7px; border-radius:50%; background:currentColor; flex:0 0 auto; }
-#leads-body .status-new,#leads-kanban .status-new{ background:rgba(37,99,235,.12)!important; color:#1D4ED8!important; border-color:rgba(37,99,235,.22)!important; }
-#leads-body .status-contacted,#leads-kanban .status-contacted{ background:rgba(124,58,237,.12)!important; color:#6D28D9!important; border-color:rgba(124,58,237,.22)!important; }
-#leads-body .status-interested,#leads-kanban .status-interested{ background:rgba(8,145,178,.12)!important; color:#0E7490!important; border-color:rgba(8,145,178,.22)!important; }
-#leads-body .status-meeting_set,#leads-kanban .status-meeting_set{ background:rgba(234,88,12,.12)!important; color:#C2410C!important; border-color:rgba(234,88,12,.22)!important; }
-#leads-body .status-negotiation,#leads-kanban .status-negotiation{ background:rgba(217,119,6,.14)!important; color:#B45309!important; border-color:rgba(217,119,6,.24)!important; }
-#leads-body .status-closed_won,#leads-kanban .status-closed_won{ background:rgba(16,185,129,.14)!important; color:#047857!important; border-color:rgba(16,185,129,.26)!important; }
-#leads-body .status-closed_lost,#leads-kanban .status-closed_lost{ background:rgba(225,29,72,.12)!important; color:#BE123C!important; border-color:rgba(225,29,72,.22)!important; }
-#leads-body .status-no_answer,#leads-kanban .status-no_answer{ background:rgba(100,116,139,.14)!important; color:#475569!important; border-color:rgba(100,116,139,.24)!important; }
-#leads-body .status-rejected,#leads-kanban .status-rejected{ background:rgba(225,29,72,.09)!important; color:#9F1239!important; border-color:rgba(225,29,72,.18)!important; }
 #leads-body tr td:last-child .btn{ opacity:.5; transition:opacity .15s,transform .15s var(--rd-ease); }
 #leads-body tr:hover td:last-child .btn{ opacity:1; }
 #leads-body tr td:last-child .btn:hover{ transform:translateY(-1px); }

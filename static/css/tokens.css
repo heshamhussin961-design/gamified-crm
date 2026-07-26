@@ -38,6 +38,20 @@
   --color-info:    #38bdf8;
   --color-info-soft:    rgba(56, 189, 248, 0.10);
 
+  /* ─── حالات الليد: مصدر واحد لكل الصفحات ───
+     كانت الألوان دي مكرّرة ومربوطة بصفحات معيّنة في redesign-dashboard.css
+     و redesign-sales.css، فالصفحات الجديدة (أرشيف الليدز، العروض، الحسابات)
+     كانت شاراتها بلا لون. دلوقتي التعريف هنا والاستخدام عام في components.css. */
+  --st-new:        #3B82F6;  --st-new-bg:        rgba(59, 130, 246, 0.13);
+  --st-contacted:  #22d3ee;  --st-contacted-bg:  rgba(34, 211, 238, 0.13);
+  --st-interested: #2DD4BF;  --st-interested-bg: rgba(45, 212, 191, 0.13);
+  --st-meeting:    #FB923C;  --st-meeting-bg:    rgba(251, 146, 60, 0.13);
+  --st-negotiation:#FBBF24;  --st-negotiation-bg:rgba(251, 191, 36, 0.14);
+  --st-won:        #4ADE80;  --st-won-bg:        rgba(74, 222, 128, 0.14);
+  --st-lost:       #F87171;  --st-lost-bg:       rgba(248, 113, 113, 0.13);
+  --st-noanswer:   #A78BFA;  --st-noanswer-bg:   rgba(167, 139, 250, 0.14);
+  --st-rejected:   #94A3B8;  --st-rejected-bg:   rgba(148, 163, 184, 0.13);
+
   /* ─── Spacing scale (4px base — Pixxi) ─── */
   --space-1:  4px;
   --space-2:  8px;
