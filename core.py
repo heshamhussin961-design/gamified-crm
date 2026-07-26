@@ -507,3 +507,58 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
         except Exception:
             pass
     threading.Thread(target=_send, daemon=True).start()
+
+
+# ─── طبقة الـXP المشتركة (اتنقلت من app.py: بيستخدمها app والوحدات) ───
+XP_CONFIG = {
+    'whatsapp_sent':     {'xp': 10,  'coins': 0},
+    'whatsapp_received': {'xp': 50,  'coins': 0},
+    'call_made':         {'xp': 15,  'coins': 0},
+    'call_received':     {'xp': 30,  'coins': 0},
+    'meeting_booked':    {'xp': 200, 'coins': 20},
+    'deal_closed':       {'xp': 500, 'coins': 50},
+    'note_added':        {'xp': 5,   'coins': 0},
+    'lead_upgraded':     {'xp': 25,  'coins': 5},
+    'ai_hint_used':      {'xp': 2,   'coins': 0},
+}
+
+
+def get_power_hour_multiplier():
+    """Check all active Power Hours / CEO Visits and return the highest XP multiplier (or 1.0)."""
+    try:
+        now = datetime.utcnow().isoformat()
+        res = db.table('power_hours').select('multiplier, type') \
+            .eq('is_active', True).gte('ends_at', now).execute()
+        if res.data:
+            return max(float(r.get('multiplier', 1)) for r in res.data)
+    except Exception:
+        pass
+    return 1.0
+
+
+SKILL_EFFECT_FOR_ACTION = {
+    'call_made':     'call_xp_mult',
+    'deal_closed':   'deal_xp_mult',
+    'whatsapp_sent': 'message_xp_mult',
+}
+
+
+def get_skill_xp_multiplier(employee_id, action):
+    """XP multiplier from unlocked skills for an action (1.0 if none)."""
+    effect_key = SKILL_EFFECT_FOR_ACTION.get(action)
+    if not effect_key or not employee_id:
+        return 1.0
+    try:
+        rows = db.table('employee_skills').select(
+            'skill_nodes(effect)'
+        ).eq('employee_id', employee_id).execute()
+        best = 1.0
+        for r in (rows.data or []):
+            node = r.get('skill_nodes') or {}
+            eff = (node.get('effect') if isinstance(node, dict) else None) or {}
+            val = eff.get(effect_key)
+            if val:
+                best = max(best, float(val))
+        return best
+    except Exception:
+        return 1.0

@@ -179,12 +179,13 @@ def test_claim_branch_accepts_all_four_keys(client, fake_supabase):
 
 def test_server_values_match_milestone_dict():
     """Sanity check: the MAP_MILESTONES dict mirrors what the map UI expects."""
+    from modules import gamification  # الثوابت اتنقلت لوحدة اللعبة
     import app
     # Indices contiguous from 0..9
-    for i, m in enumerate(app.MAP_MILESTONES):
+    for i, m in enumerate(gamification.MAP_MILESTONES):
         assert m['idx'] == i
     # Last milestone is Burj Khalifa (the legend tier)
-    top = app.MAP_MILESTONES[-1]
+    top = gamification.MAP_MILESTONES[-1]
     assert top['key'] == 'burj_khalifa'
     assert top['xp_req'] == 15000
     assert top['reward_xp'] == 2000
@@ -192,5 +193,6 @@ def test_server_values_match_milestone_dict():
 
 
 def test_branch_keys_constant_is_complete():
+    from modules import gamification  # الثوابت اتنقلت لوحدة اللعبة
     import app
-    assert set(app.MAP_BRANCH_KEYS) == {'calls', 'whatsapp', 'meetings', 'big_deals'}
+    assert set(gamification.MAP_BRANCH_KEYS) == {'calls', 'whatsapp', 'meetings', 'big_deals'}

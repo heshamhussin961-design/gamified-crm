@@ -24,6 +24,7 @@ import sms_client
 import wa_gateway
 import whatsapp_client
 from core import (
+    XP_CONFIG,
     logger,
     send_push_to_employee,
     fire_webhooks,
@@ -291,7 +292,6 @@ def whatsapp_inbound():
 
             # 🎮 XP للموظف لأن العميل رد عليه
             if target.get('assigned_to'):
-                from app import XP_CONFIG  # استيراد متأخر: منطق مجال في app.py
                 xp_config = XP_CONFIG['whatsapp_received']
                 db.rpc('award_xp_and_coins', {
                     'p_employee_id': target['assigned_to'],
