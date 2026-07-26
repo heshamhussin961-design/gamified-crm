@@ -12,8 +12,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css" />
 <!-- Phase 1: Pixxi-inspired design tokens (Gold/Black brand) -->
-<link rel="stylesheet" href="/static/css/tokens.css?v=pp1" />
-<link rel="stylesheet" href="/static/css/components.css?v=pp1" />
+<link rel="stylesheet" href="/static/css/tokens.css?v=emp1" />
+<link rel="stylesheet" href="/static/css/components.css?v=emp1" />
 <style id="ui-enhance">
 /* ============================================================
    AlSaeb CRM — UI Enhancement Layer (animations + perf)
@@ -1202,7 +1202,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
           </div>
           <!-- Leads Bulk Actions -->
           <div id="leads-selection-actions" class="hidden flex items-center gap-2 flex-wrap">
-            <select id="leads-bulk-emp" class="select" style="max-width:150px" onfocus="if(this.options.length<=1){const src=document.getElementById('leads-filter-employee'); if(src){this.innerHTML=src.innerHTML; if(this.options[0])this.options[0].text='— اختر موظف —';}}"><option value="">— اختر موظف —</option></select>
+            <select id="leads-bulk-emp" class="select" style="max-width:170px"><option value="">— اختر موظف —</option></select>
             <button onclick="bulkAssignLeads()" class="btn btn-secondary btn-sm"><span>👤</span><span>إسناد المحدد</span></button>
             <select id="leads-bulk-status" class="select" style="max-width:140px">
               <option value="">— تغيير الحالة —</option>
@@ -5368,14 +5368,8 @@ async function loadDistribute() {
       '<option value="">— كل الحملات —</option>' +
       projects.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
   } catch (err) { toast(err.message, 'error'); }
-  // املأ قائمة الموظفين للتوزيع اليدوي
-  try {
-    const t = await api('/api/admin/employees');
-    const emps = t.employees || [];
-    const sel = $('#distr-emp');
-    if (sel) sel.innerHTML = '<option value="">— اختر الموظف —</option>' +
-      emps.map(e => `<option value="${e.id}">${e.full_name || e.email}</option>`).join('');
-  } catch (e) { /* تجاهل */ }
+  // املأ قائمة الموظفين للتوزيع اليدوي (نفس المصدر الموحّد)
+  await fillEmployeeSelect('#distr-emp', '— اختر الموظف —');
 }
 
 $('#dist-range-form')?.addEventListener('submit', async (e) => {
@@ -5460,11 +5454,49 @@ function toggleAdvancedFilters() {
   btn.querySelector('span').textContent = isHidden ? '🔻' : '🔺';
   if (!isHidden) populateAdvancedFilterDropdowns();
 }
+/* ═══════════════════════════════════════════════════════════════
+   قائمة الموظفين — مصدر واحد لكل القوائم المنسدلة.
+   كان الإسناد الجماعي بينسخ خياراته من فلتر البحث المتقدم، والفلتر
+   ده مابيتملّاش إلا لما تفتح "بحث متقدم" — فالقايمة كانت تطلع فاضية.
+   بنستخدم /api/employees/names لأنه متاح لكل الموظفين (مش الأدمن بس).
+   ═══════════════════════════════════════════════════════════════ */
+let _EMP_OPTIONS = null;
+async function getEmployeeOptions(force) {
+  if (_EMP_OPTIONS && !force) return _EMP_OPTIONS;
+  let list = [];
+  try {
+    const d = await api('/api/employees/names');
+    list = d.employees || [];
+  } catch (e) {
+    try {   // احتياطي للأدمن
+      const d2 = await api('/api/admin/employees');
+      list = d2.employees || [];
+    } catch (e2) { list = []; }
+  }
+  _EMP_OPTIONS = list
+    .filter(m => m && m.id)
+    .map(m => ({ id: m.id, name: m.full_name || m.email || m.id.slice(0, 8) }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  return _EMP_OPTIONS;
+}
+/** يملّي أي <select> بأسماء الموظفين. placeholder = نص الخيار الأول */
+async function fillEmployeeSelect(sel, placeholder) {
+  const el = (typeof sel === 'string') ? document.querySelector(sel) : sel;
+  if (!el) return;
+  const emps = await getEmployeeOptions();
+  const cur = el.value;
+  el.innerHTML = `<option value="">${placeholder || '— اختر موظف —'}</option>` +
+    emps.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
+  if (cur) el.value = cur;
+  if (!emps.length) {
+    el.innerHTML = `<option value="">لا يوجد موظفين</option>`;
+  }
+}
+
 async function populateAdvancedFilterDropdowns() {
   try {
-    await ensureEmpNames();
+    await fillEmployeeSelect('#leads-filter-employee', 'كل الموظفين');
     const empSel = $('#leads-filter-employee');
-    if (empSel.options.length <= 1 && EMP_NAMES) { Object.entries(EMP_NAMES).forEach(([id, name]) => { empSel.add(new Option(name, id)); }); }
     const projSel = $('#leads-filter-project');
     if (projSel.options.length <= 1) { try { const pd = await api('/api/projects'); (pd.projects || []).forEach(p => projSel.add(new Option(p.name, p.id))); } catch (e) {} }
     const campSel = $('#leads-filter-campaign');
@@ -5607,6 +5639,9 @@ function updateLeadSelectionUI() {
   if (count > 0) {
     actionsDiv.classList.remove('hidden');
     countSpan.textContent = count;
+    // نملّي قايمة الموظفين أول ما شريط الإجراءات يظهر (مرة واحدة)
+    const be = document.getElementById('leads-bulk-emp');
+    if (be && be.options.length <= 1) fillEmployeeSelect(be, '— اختر موظف —');
   } else {
     actionsDiv.classList.add('hidden');
   }
@@ -6322,12 +6357,7 @@ let reassignLeadId = null;
 async function openReassign(leadId) {
   reassignLeadId = leadId;
   $('#ra-lead-id').textContent = leadId.slice(0, 8) + '…';
-  try {
-    const data = await api('/api/employees/names');
-    const members = data.employees || [];
-    $('#ra-employee').innerHTML = '<option value="">— اختر موظف —</option>' +
-      members.map(m => `<option value="${m.id}">${m.full_name}</option>`).join('');
-  } catch {}
+  await fillEmployeeSelect('#ra-employee', '— اختر موظف —');
   $('#reassign-modal').classList.remove('hidden');
 }
 function hideReassign() { $('#reassign-modal').classList.add('hidden'); reassignLeadId = null; }
