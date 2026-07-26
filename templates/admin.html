@@ -3039,8 +3039,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
               <button class="acc-chip" data-lstatus="pending" onclick="setLedgerStatus('expense','pending',this)">معلّق</button>
               <button class="acc-chip" data-lstatus="cancelled" onclick="setLedgerStatus('expense','cancelled',this)">ملغي</button>
             </div>
-            <input id="exp-search" class="input" style="flex:1;min-width:160px;" placeholder="🔍 بحث" oninput="renderExpensesTable()" />
-            <select id="exp-cat-filter" class="select" style="max-width:150px;" onchange="renderExpensesTable()"><option value="">كل الفئات</option></select>
+            <input id="exp-search" class="input" style="flex:1;min-width:160px;" placeholder="🔍 بحث" oninput="_acc.expPage=1;renderExpensesTable()" />
+            <select id="exp-cat-filter" class="select" style="max-width:150px;" onchange="_acc.expPage=1;renderExpensesTable()"><option value="">كل الفئات</option></select>
             <input id="exp-month-filter" type="month" class="input" style="max-width:150px;" onchange="loadAccExpenses()" />
             <button onclick="showExpenseModal()" class="btn btn-primary btn-sm"><span>➕</span><span>إضافة مصروف</span></button>
             <button onclick="exportLedgerPdf('expense')" class="btn btn-secondary btn-sm">PDF ⬇</button>
@@ -3067,8 +3067,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
               <button class="acc-chip" data-lstatus="pending" onclick="setLedgerStatus('revenue','pending',this)">معلّق</button>
               <button class="acc-chip" data-lstatus="cancelled" onclick="setLedgerStatus('revenue','cancelled',this)">ملغي</button>
             </div>
-            <input id="rev-search" class="input" style="flex:1;min-width:160px;" placeholder="🔍 بحث" oninput="renderRevenueTable()" />
-            <select id="rev-cat-filter" class="select" style="max-width:150px;" onchange="renderRevenueTable()"><option value="">كل الفئات</option></select>
+            <input id="rev-search" class="input" style="flex:1;min-width:160px;" placeholder="🔍 بحث" oninput="_acc.revPage=1;renderRevenueTable()" />
+            <select id="rev-cat-filter" class="select" style="max-width:150px;" onchange="_acc.revPage=1;renderRevenueTable()"><option value="">كل الفئات</option></select>
             <input id="rev-month-filter" type="month" class="input" style="max-width:150px;" onchange="loadAccRevenue()" />
             <button onclick="showRevenueModal()" class="btn btn-primary btn-sm"><span>➕</span><span>إضافة إيراد</span></button>
             <button onclick="exportLedgerPdf('revenue')" class="btn btn-secondary btn-sm">PDF ⬇</button>
@@ -3097,7 +3097,9 @@ p,span,div,a,li,td,th{line-height:1.55;}
                 <option value="commissions">عمولات</option><option value="subscriptions">اشتراكات</option>
                 <option value="utilities">فواتير/مرافق</option><option value="transport">مواصلات</option>
                 <option value="hospitality">ضيافة</option><option value="government">رسوم حكومية</option>
-                <option value="office">مصاريف مكتب</option><option value="other" selected>أخرى</option>
+                <option value="office">مصاريف مكتب</option>
+                <option value="maintenance">صيانة</option><option value="misc">متنوع</option>
+                <option value="other" selected>أخرى</option>
               </select></div>
             <div><label class="block text-sm mb-1">المبلغ (AED)</label><input id="exp-amount" type="number" min="0" step="0.01" required class="input w-full" placeholder="0.00" /></div>
             <div class="grid grid-cols-2 gap-3">
@@ -12064,21 +12066,34 @@ async function submitMyPassword(ev){
 // ============================================================
 // لوحة الحسابات الاحترافية (3 تابات)
 // ============================================================
+// [اسم, لون, أيقونة] — الأيقونات والفئات الناقصة اتنقلوا من وحدة الحسابات الديمو
 const ACC_CAT = {
   // مصروفات
-  salary:['رواتب','#3B82F6'], rent:['إيجار','#8B5CF6'], marketing:['تسويق','#EC4899'],
-  ads:['إعلانات','#F59E0B'], commissions:['عمولات','#F59E0B'], subscriptions:['اشتراكات','#06B6D4'],
-  utilities:['فواتير','#EF4444'], transport:['مواصلات','#10B981'], hospitality:['ضيافة','#A855F7'],
-  government:['رسوم حكومية','#64748B'], office:['مكتب','#0EA5E9'], other:['أخرى','#94A3B8'],
+  salary:['رواتب','#3B82F6','👥'], rent:['إيجار','#8B5CF6','🏢'], marketing:['تسويق','#EC4899','📣'],
+  ads:['إعلانات','#F59E0B','📢'], commissions:['عمولات','#F59E0B','💰'], subscriptions:['اشتراكات','#06B6D4','🖥️'],
+  utilities:['فواتير','#EF4444','💡'], transport:['مواصلات','#10B981','🚗'], hospitality:['ضيافة','#A855F7','☕'],
+  government:['رسوم حكومية','#64748B','🏛️'], office:['مكتب','#0EA5E9','🗄️'],
+  maintenance:['صيانة','#F97316','🔧'], misc:['متنوع','#F43F5E','📦'], other:['أخرى','#94A3B8','➕'],
   // إيرادات
-  sale_commission:['عمولة بيع','#22C55E'], rent_commission:['عمولة إيجار','#3B82F6'],
-  management_fee:['رسوم إدارة','#F59E0B'],
+  sale_commission:['عمولة بيع','#22C55E','🏠'], rent_commission:['عمولة إيجار','#0D9488','🔑'],
+  management_fee:['رسوم إدارة','#F59E0B','📋'],
 };
 const PAY_METHODS = { bank_transfer:'تحويل بنكي', card:'بطاقة', cash:'نقدي', cheque:'شيك', direct_debit:'خصم مباشر' };
 const LEDGER_STATUS = { paid:['مدفوع','badge-success'], pending:['معلّق','badge-warning'], cancelled:['ملغي','badge-muted'] };
 const catLabel = (c) => (ACC_CAT[c] ? ACC_CAT[c][0] : (c || 'أخرى'));
 const catColor = (c) => (ACC_CAT[c] ? ACC_CAT[c][1] : '#94A3B8');
-const _acc = { tab:'overview', expData:null, revData:null, expStatus:'', revStatus:'', editExp:null, editRev:null };
+const catIcon  = (c) => (ACC_CAT[c] && ACC_CAT[c][2] ? ACC_CAT[c][2] : '•');
+const ACC_PER_PAGE = 15;
+// تاريخ بصيغة مقروءة: "8 يوليو 2026"
+const _AR_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+function accDate(iso){
+  if (!iso) return '—';
+  const p = String(iso).slice(0,10).split('-');
+  if (p.length < 3) return iso;
+  return `${+p[2]} ${_AR_MONTHS[+p[1]-1] || p[1]} ${p[0]}`;
+}
+const _acc = { tab:'overview', expData:null, revData:null, expStatus:'', revStatus:'',
+               editExp:null, editRev:null, expPage:1, revPage:1 };
 
 function setAccTab(tab){
   _acc.tab = tab;
@@ -12193,16 +12208,26 @@ function _ledgerRows(rows, kind, dateKey){
   const q = ($('#'+(kind==='expense'?'exp':'rev')+'-search')?.value||'').trim().toLowerCase();
   const cat = $('#'+(kind==='expense'?'exp':'rev')+'-cat-filter')?.value || '';
   let list = rows.filter(r => !cat || r.category===cat);
-  if (q) list = list.filter(r => ((r.label||'')+' '+(catLabel(r.category))+' '+(r.note||'')).toLowerCase().includes(q));
+  // البحث بيشمل البند والفئة والملاحظة واسم اللي أضافه
+  if (q) list = list.filter(r => ((r.label||'')+' '+(catLabel(r.category))+' '+(r.note||'')
+      +' '+((r.creators&&r.creators.full_name)||'')).toLowerCase().includes(q));
   const tone = kind==='expense' ? 'var(--color-danger)' : 'var(--color-success)';
   const sign = kind==='expense' ? '-' : '';
-  const body = list.length ? list.map(r => {
+
+  // ترقيم الصفحات — 15 في الصفحة عشان القوايم الطويلة ما تتقلش
+  const pageKey = kind==='expense' ? 'expPage' : 'revPage';
+  const pages = Math.max(1, Math.ceil(list.length / ACC_PER_PAGE));
+  if (_acc[pageKey] > pages) _acc[pageKey] = pages;
+  const page = _acc[pageKey];
+  const shown_rows = list.slice((page-1)*ACC_PER_PAGE, page*ACC_PER_PAGE);
+
+  const body = shown_rows.length ? shown_rows.map(r => {
     const st = LEDGER_STATUS[r.status||'paid'] || LEDGER_STATUS.paid;
     const who = (r.creators && r.creators.full_name) || '—';
     return `<tr>
-      <td style="font-size:var(--fs-xs);color:var(--color-text-muted);white-space:nowrap;">${r[dateKey] ? new Date(r[dateKey]).toLocaleDateString('ar-EG',{year:'numeric',month:'long',day:'numeric'}) : '—'}</td>
+      <td style="font-size:var(--fs-xs);color:var(--color-text-muted);white-space:nowrap;">${accDate(r[dateKey])}</td>
       <td style="font-weight:var(--fw-semibold);font-size:var(--fs-sm);">${esc(r.label||'—')}</td>
-      <td style="font-size:var(--fs-sm);"><span class="acc-cat-dot" style="background:${catColor(r.category)};"></span>${catLabel(r.category)}</td>
+      <td style="font-size:var(--fs-sm);white-space:nowrap;"><span style="margin-inline-end:5px;">${catIcon(r.category)}</span><span class="acc-cat-dot" style="background:${catColor(r.category)};"></span>${catLabel(r.category)}</td>
       <td style="font-size:var(--fs-sm);color:var(--color-text-muted);">${PAY_METHODS[r.payment_method]||'—'}</td>
       <td style="font-size:var(--fs-sm);">${esc(who)}</td>
       <td><span class="badge ${st[1]}">${st[0]}</span></td>
@@ -12213,19 +12238,39 @@ function _ledgerRows(rows, kind, dateKey){
       </td></tr>`;
   }).join('') : `<tr><td colspan="8" style="padding:var(--space-6);text-align:center;color:var(--color-text-dim);">لا توجد نتائج</td></tr>`;
   const shown = list.reduce((s,r)=> s + (r.status!=='cancelled'? Number(r.amount||0):0), 0);
-  return { body, shown, count:list.length };
+  return { body, shown, count:list.length, page, pages };
 }
+function _accPager(kind, page, pages){
+  if (pages <= 1) return '';
+  const fn = kind==='expense' ? 'accGoExp' : 'accGoRev';
+  return `<div style="display:flex;align-items:center;gap:8px;">
+    <button onclick="${fn}(${page-1})" class="btn btn-secondary btn-sm" ${page<=1?'disabled':''}>السابق</button>
+    <span style="font-size:var(--fs-sm);color:var(--color-text-muted);">صفحة ${page} من ${pages}</span>
+    <button onclick="${fn}(${page+1})" class="btn btn-secondary btn-sm" ${page>=pages?'disabled':''}>التالي</button>
+  </div>`;
+}
+function accGoExp(p){ if (p>=1) { _acc.expPage = p; renderExpensesTable(); } }
+function accGoRev(p){ if (p>=1) { _acc.revPage = p; renderRevenueTable(); } }
+
 function renderExpensesTable(){
   if (!_acc.expData) return;
   const r = _ledgerRows(_acc.expData.expenses||[], 'expense', 'expense_date');
   $('#acc-exp-body').innerHTML = r.body;
-  $('#acc-exp-footer').innerHTML = `إجمالي المعروض: <span style="color:var(--color-danger);">${_fmtAED(r.shown)} د.إ</span> · ${r.count} عملية`;
+  $('#acc-exp-footer').innerHTML =
+    `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <span>إجمالي المعروض: <span style="color:var(--color-danger);">${_fmtAED(r.shown)} د.إ</span> · ${r.count} عملية</span>
+      ${_accPager('expense', r.page, r.pages)}
+    </div>`;
 }
 function renderRevenueTable(){
   if (!_acc.revData) return;
   const r = _ledgerRows(_acc.revData.revenues||[], 'revenue', 'entry_date');
   $('#acc-rev-body').innerHTML = r.body;
-  $('#acc-rev-footer').innerHTML = `إجمالي المعروض: <span style="color:var(--color-success);">${_fmtAED(r.shown)} د.إ</span> · ${r.count} عملية`;
+  $('#acc-rev-footer').innerHTML =
+    `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <span>إجمالي المعروض: <span style="color:var(--color-success);">${_fmtAED(r.shown)} د.إ</span> · ${r.count} عملية</span>
+      ${_accPager('revenue', r.page, r.pages)}
+    </div>`;
 }
 
 // ── Expense modal (add/edit) ──
@@ -12302,28 +12347,81 @@ async function deleteRevenue(id){
   catch(e){ toast(e.message, 'error'); }
 }
 
-// ── Export (client-side CSV + print PDF) ──
-function _ledgerExportRows(kind){
+// ── التصدير: Excel و PDF حقيقيين عبر AlSaebXlsx / AlSaebPDF (exports-pro.js)
+//    (كان CSV خام + طباعة المتصفح — اتنقل من وحدة الحسابات الديمو)
+const ACC_HEADS = ['التاريخ','البند','الفئة','الدفع','أضيف بواسطة','الحالة','المبلغ'];
+
+/** الصفوف بعد تطبيق نفس فلاتر الشاشة — نصدّر اللي المستخدم شايفه فعلاً */
+function _ledgerExportRows(kind, forPdf){
   const d = kind==='expense' ? _acc.expData : _acc.revData;
-  const rows = kind==='expense' ? (d?.expenses||[]) : (d?.revenues||[]);
+  const all = kind==='expense' ? (d?.expenses||[]) : (d?.revenues||[]);
   const dk = kind==='expense' ? 'expense_date' : 'entry_date';
-  return rows.map(r => [ (r[dk]||'').slice(0,10), r.label||'', catLabel(r.category), PAY_METHODS[r.payment_method]||'', (r.creators&&r.creators.full_name)||'', (LEDGER_STATUS[r.status||'paid']||['',''])[0], r.amount||0 ]);
+  const pre = kind==='expense' ? 'exp' : 'rev';
+  const q = ($('#'+pre+'-search')?.value||'').trim().toLowerCase();
+  const cat = $('#'+pre+'-cat-filter')?.value || '';
+  let rows = all.filter(r => !cat || r.category===cat);
+  if (q) rows = rows.filter(r => ((r.label||'')+' '+catLabel(r.category)+' '+(r.note||'')
+      +' '+((r.creators&&r.creators.full_name)||'')).toLowerCase().includes(q));
+  const out = rows.map(r => [
+    accDate(r[dk]), r.label||'—', catLabel(r.category),
+    PAY_METHODS[r.payment_method]||'—', (r.creators&&r.creators.full_name)||'—',
+    (LEDGER_STATUS[r.status||'paid']||['',''])[0],
+    forPdf ? (_fmtAED(r.amount)+' د.إ') : Number(r.amount||0),
+  ]);
+  const total = rows.reduce((s,r)=> s + (r.status!=='cancelled' ? Number(r.amount||0) : 0), 0);
+  return { rows: out, total, count: rows.length };
 }
-function exportLedgerCsv(kind){
-  let rows, name;
-  if (kind==='overview'){ // نصدّر الاتنين
-    const e = _ledgerExportRows('expense').map(r=>['مصروف',...r]);
-    const v = _ledgerExportRows('revenue').map(r=>['إيراد',...r]);
-    rows = [['النوع','التاريخ','البند','الفئة','الدفع','أضيف بواسطة','الحالة','المبلغ'], ...v, ...e]; name='accounts';
+
+function exportLedgerCsv(kind){   // Excel
+  if (kind === 'overview') return _exportOverviewFile('xlsx');
+  const { rows, total, count } = _ledgerExportRows(kind, false);
+  if (!count) { toast('لا توجد بيانات للتصدير', 'error'); return; }
+  const title = kind==='expense' ? 'المصروفات' : 'الإيرادات';
+  if (window.AlSaebXlsx) {
+    AlSaebXlsx(`accounts_${kind}.xlsx`, title, ACC_HEADS, rows, [16,30,16,14,16,10,14]);
   } else {
-    rows = [['التاريخ','البند','الفئة','الدفع','أضيف بواسطة','الحالة','المبلغ'], ...(_ledgerExportRows(kind))];
-    name = kind==='expense'?'expenses':'revenues';
+    const csv = '﻿' + [ACC_HEADS, ...rows].map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+    const b = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+    const a = document.createElement('a'); a.href=URL.createObjectURL(b); a.download=kind+'.csv'; a.click(); URL.revokeObjectURL(a.href);
   }
-  const csv = '﻿' + rows.map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
-  const blob = new Blob([csv], { type:'text/csv;charset=utf-8;' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name+'.csv'; a.click(); URL.revokeObjectURL(a.href);
+  toast(`✅ اتصدّر ${count} سجل — الإجمالي ${_fmtAED(total)} د.إ`);
 }
-function exportLedgerPdf(kind){ window.print(); }
+
+function exportLedgerPdf(kind){
+  if (kind === 'overview') return _exportOverviewFile('pdf');
+  const { rows, total, count } = _ledgerExportRows(kind, true);
+  if (!count) { toast('لا توجد بيانات للتصدير', 'error'); return; }
+  const title = kind==='expense' ? 'تقرير المصروفات' : 'تقرير الإيرادات';
+  if (window.AlSaebPDF) {
+    AlSaebPDF(title, '', ACC_HEADS, rows, [`الإجمالي: ${_fmtAED(total)} د.إ`, `عدد السجلات: ${count}`]);
+  } else { window.print(); }
+}
+
+/** ملخص النظرة العامة: إجماليات + تفصيل حسب البند للاتنين */
+function _exportOverviewFile(kind){
+  const E = _ledgerExportRows('expense', false), R = _ledgerExportRows('revenue', false);
+  const net = R.total - E.total;
+  const byCat = (which) => {
+    const d = which==='expense' ? _acc.expData : _acc.revData;
+    const m = (d && d.by_category) || {};
+    return Object.entries(m).sort((a,b)=>b[1]-a[1]);
+  };
+  const H = ['البند','القيمة'];
+  const rows = [
+    ['إجمالي الإيرادات', _fmtAED(R.total)+' د.إ'],
+    ['إجمالي المصروفات', _fmtAED(E.total)+' د.إ'],
+    ['صافي الربح',       _fmtAED(net)+' د.إ'],
+    ['', ''], ['الإيرادات حسب الفئة', ''],
+    ...byCat('revenue').map(([c,v]) => ['   '+catLabel(c), _fmtAED(v)+' د.إ']),
+    ['', ''], ['المصروفات حسب الفئة', ''],
+    ...byCat('expense').map(([c,v]) => ['   '+catLabel(c), _fmtAED(v)+' د.إ']),
+  ];
+  const title = 'ملخص الحسابات';
+  if (kind === 'xlsx' && window.AlSaebXlsx) AlSaebXlsx('accounts_summary.xlsx', title, H, rows, [34,22]);
+  else if (window.AlSaebPDF) AlSaebPDF(title, '', H, rows, [`صافي الربح: ${_fmtAED(net)} د.إ`]);
+  else window.print();
+}
+
 function exportAccountsCsv(){ exportLedgerCsv('overview'); }  // توافق مع اللوحة القديمة
 
 async function loadSolIT() {
@@ -12887,5 +12985,9 @@ main { position: relative !important; }
 <script src="/static/js/i18n.js?v=10"></script>
 <script src="/static/js/xlsx.min.js?v=1"></script>
 <script src="/static/js/exports-pro.js?v=2"></script>
-<script src="/static/js/accounting-demo.js?v=6"></script>
+<!-- accounting-demo.js اتشال: كان بيضيف زرار "الحسابات" تاني في القايمة
+     وبيعرض بيانات وهمية من localStorage. كل مميزاته (أيقونات الفئات،
+     فئتي صيانة/متنوع، ترقيم الصفحات، تصدير Excel/PDF الحقيقي، صيغة
+     التاريخ العربية، والبحث في اسم مَن أضاف) اتنقلوا لقسم الحسابات
+     الحقيقي اللي بيقرا من قاعدة البيانات. -->
 </body>
