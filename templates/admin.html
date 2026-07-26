@@ -12,8 +12,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css" />
 <!-- Phase 1: Pixxi-inspired design tokens (Gold/Black brand) -->
-<link rel="stylesheet" href="/static/css/tokens.css?v=dark1" />
-<link rel="stylesheet" href="/static/css/components.css?v=dark1" />
+<link rel="stylesheet" href="/static/css/tokens.css?v=dark2" />
+<link rel="stylesheet" href="/static/css/components.css?v=dark2" />
 <style id="ui-enhance">
 /* ============================================================
    AlSaeb CRM — UI Enhancement Layer (animations + perf)
@@ -454,8 +454,41 @@ tailwind.config = {
   --color-primary:#3B82F6;--color-primary-hover:#2563EB;--color-primary-active:#1D4ED8;
   --color-primary-soft:rgba(59,130,246,.14);--color-primary-ring:rgba(59,130,246,.32);
   --color-primary-600:#2563EB;--color-primary-700:#1D4ED8;
-  --primary:#3B82F6;--secondary:#1D4ED8;--accent:#60A5FA;
+  --primary:#3B82F6;--secondary:#1D4ED8;
+  /* --color-accent كان ذهبي فحلقة التقييم كانت بتطلع صفرا وسط ثيم أزرق */
+  --color-accent:#60A5FA;--accent:#60A5FA;
 }
+/* ═══ الوضع الداكن: كلاسات Tailwind الرمادية ═══
+   دي كانت مغطّاة بقواعد الوضع الفاتح. لما حصرناها على الفاتح رجعت
+   لقيمها الأصلية الغامقة (slate-600 = #475569) وبقت غير مقروءة على
+   خلفية سودة. هنا نرفع درجتها لتكون واضحة في الداكن. */
+[data-theme="dark"] .text-slate-900,
+[data-theme="dark"] .text-slate-800,
+[data-theme="dark"] .text-slate-700,
+[data-theme="dark"] .text-black,
+[data-theme="dark"] .text-gray-900,
+[data-theme="dark"] .text-gray-800{color:#e8e8e8!important;}
+[data-theme="dark"] .text-slate-600,
+[data-theme="dark"] .text-gray-600{color:#c9c9c9!important;}
+[data-theme="dark"] .text-slate-500,
+[data-theme="dark"] .text-gray-500{color:#a8a8a8!important;}
+[data-theme="dark"] .text-slate-400,
+[data-theme="dark"] .text-gray-400{color:#9a9a9a!important;}
+[data-theme="dark"] .text-slate-300{color:#c0c0c0!important;}
+[data-theme="dark"] .text-slate-200,
+[data-theme="dark"] .text-slate-100,
+[data-theme="dark"] .text-white{color:#f0f0f0!important;}
+/* خلفيات Tailwind الفاتحة (لو استُخدمت) */
+[data-theme="dark"] .bg-white,
+[data-theme="dark"] .bg-slate-50,
+[data-theme="dark"] .bg-slate-100,
+[data-theme="dark"] .bg-gray-50,
+[data-theme="dark"] .bg-gray-100{background-color:var(--color-card)!important;}
+/* حدود فاتحة */
+[data-theme="dark"] [class*="border-slate-2"],
+[data-theme="dark"] [class*="border-slate-3"],
+[data-theme="dark"] [class*="border-gray-2"],
+[data-theme="dark"] [class*="border-gray-3"]{border-color:var(--color-divider)!important;}
 [data-theme="light"] html,[data-theme="light"] body{background:#F7F8FB!important;color:#111827!important;font-family:'Inter','Cairo','IBM Plex Sans Arabic',sans-serif!important;}
 [data-theme="light"] .bg-crm-bg{background:#F7F8FB!important;}
 [data-theme="light"] .text-slate-100,[data-theme="light"] .text-slate-200,[data-theme="light"] .text-white{color:#111827!important;}
@@ -2267,6 +2300,9 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <div id="bh-listings">
         <style>
           #bh-listings{--l-card:#fff;--l-ink:#1f2937;--l-muted:#6b7280;--l-line:#e6e8eb;--l-brand:#1d4ed8;--l-soft:#eaf1ff;--l-orange:#e08a3c;background:#f5f6f8;border-radius:16px;padding:18px;font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:var(--l-ink)}
+          /* الوضع الداكن: نغيّر متغيرات القسم بس — الباقي بياخد منها تلقائي */
+          [data-theme="dark"] #bh-listings{--l-card:#1a1a1a;--l-ink:#e8e8e8;--l-muted:#a0a0a0;--l-line:rgba(255,255,255,.10);--l-brand:#3B82F6;--l-soft:rgba(59,130,246,.14);background:#141414}
+          [data-theme="dark"] #bh-listings .bh-back{background:var(--l-card)!important;color:var(--l-ink)!important;border-color:var(--l-line)!important}
           #bh-listings .bh-hidden{display:none!important}
           #bh-listings .ic{font-style:normal}
           #bh-listings .bh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:20px}
@@ -2444,6 +2480,24 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <style>
           #bh-offplan{--bh-card:#fff;--bh-ink:#1f2937;--bh-muted:#6b7280;--bh-line:#e6e8eb;--bh-brand:#1d4ed8;--bh-soft:#eaf1ff;--bh-orange:#e08a3c;--bh-tan:#c9a06a;
             background:#f5f6f8;color:var(--bh-ink);border-radius:16px;padding:22px 24px;font-family:"Segoe UI",Tahoma,Arial,sans-serif;min-height:70vh}
+          /* الوضع الداكن: نغيّر متغيرات القسم بس */
+          [data-theme="dark"] #bh-offplan{--bh-card:#1a1a1a;--bh-ink:#e8e8e8;--bh-muted:#a0a0a0;--bh-line:rgba(255,255,255,.10);--bh-brand:#3B82F6;--bh-soft:rgba(59,130,246,.14);background:#141414}
+          [data-theme="dark"] #bh-offplan .bh-back,
+          [data-theme="dark"] #bh-offplan .bh-vbtn,
+          [data-theme="dark"] #bh-offplan .bh-sel{background:var(--bh-card)!important;color:var(--bh-ink)!important;border-color:var(--bh-line)!important}
+          [data-theme="dark"] #bh-offplan .bh-sel option{background:var(--bh-card);color:var(--bh-ink)}
+          /* أي عنصر جوه القسمين خلفيته بيضاء ثابتة — نحوّله لسطح داكن.
+             (bh-fdrop, bh-amen-item, bh-utable, obDots, obNext ...) */
+          [data-theme="dark"] #bh-offplan .bh-fdrop,
+          [data-theme="dark"] #bh-offplan .bh-fdrop:hover,
+          [data-theme="dark"] #bh-offplan .bh-amen-item,
+          [data-theme="dark"] #bh-offplan .bh-utable,
+          [data-theme="dark"] #bh-offplan .bh-utable th,
+          [data-theme="dark"] #bh-offplan .bh-utable td,
+          [data-theme="dark"] #bh-listings .bh-fdrop{background:var(--bh-card,#1a1a1a)!important;color:var(--bh-ink,#e8e8e8)!important;border-color:var(--bh-line,rgba(255,255,255,.10))!important}
+          [data-theme="dark"] #bh-offplan .bh-amen-item .ai{background:rgba(59,130,246,.16)!important;color:#93C5FD!important}
+          [data-theme="dark"] #obNext{background:var(--color-primary)!important;color:#fff!important}
+          [data-theme="dark"] #obDots span.active{background:var(--color-primary)!important}
           #bh-offplan .bh-hidden{display:none!important}
           #bh-offplan .ic{font-style:normal}
           #bh-offplan .bh-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
