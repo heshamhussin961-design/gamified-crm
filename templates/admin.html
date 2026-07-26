@@ -12,8 +12,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css" />
 <!-- Phase 1: Pixxi-inspired design tokens (Gold/Black brand) -->
-<link rel="stylesheet" href="/static/css/tokens.css?v=sb2" />
-<link rel="stylesheet" href="/static/css/components.css?v=sb2" />
+<link rel="stylesheet" href="/static/css/tokens.css?v=sb3" />
+<link rel="stylesheet" href="/static/css/components.css?v=sb3" />
 <style id="ui-enhance">
 /* ============================================================
    AlSaeb CRM — UI Enhancement Layer (animations + perf)
@@ -492,7 +492,11 @@ tailwind.config = {
 /* ═══════════════════════════════════════════════════════════════
    طي القايمة الجانبية — أيقونات بس، مع تلميح عند الوقوف
    ═══════════════════════════════════════════════════════════════ */
-#sidebar{transition:width .22s cubic-bezier(.4,0,.2,1);}
+#sidebar{transition:width .22s cubic-bezier(.4,0,.2,1);overflow-x:hidden!important;}
+#main-nav{overflow-x:hidden!important;}
+/* عناصر القايمة مايتجاوزوش العرض فمايطلعش شريط أفقي */
+#sidebar .sidebar-link{max-width:100%;overflow:hidden;}
+#sidebar .sidebar-link span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
 [data-sidebar="collapsed"] #sidebar{width:var(--sidebar-width-collapsed)!important;}
 [data-sidebar="collapsed"] #sidebar .sb-label,
 [data-sidebar="collapsed"] #sidebar .sidebar-link span,
@@ -519,6 +523,9 @@ tailwind.config = {
 @media (min-width: 768px) {
   #app-view{height:100vh;overflow:hidden;}
   #sidebar{height:100vh;position:sticky;top:0;flex-shrink:0;overflow-y:auto;overscroll-behavior:contain;}
+  /* ممنوع أي تمرير أفقي في القايمة — كان بيطلع شريط رمادي تحت */
+  #sidebar,#main-nav{overflow-x:hidden!important;}
+  #sidebar *{max-width:100%;}
   #app-view > .flex-1{height:100vh;overflow:hidden;display:flex;flex-direction:column;}
   #app-view > .flex-1 > header{position:sticky;top:0;z-index:30;flex-shrink:0;
     backdrop-filter:saturate(180%) blur(10px);-webkit-backdrop-filter:saturate(180%) blur(10px);}
