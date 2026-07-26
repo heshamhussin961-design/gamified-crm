@@ -2,6 +2,46 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## How Hussein wants work done (read this first)
+
+**1. Consult the skills library before building.** Hussein maintains a skills
+collection at `C:\Users\hussi\OneDrive\Desktop\skills claude` (mounted in the
+sandbox as `/sessions/<session>/mnt/skills claude/`). Before starting a task,
+look up the skill that matches it and follow its approach — don't invent a
+method when a vetted one exists. Search by topic; never scan all ~2,800 skills.
+
+| Task | Where to look |
+|---|---|
+| Writing / changing features, TDD, code review, debugging, architecture | `skills-main/skills/engineering/` (`implement`, `tdd`, `code-review`, `diagnosing-bugs`, `codebase-design`, `triage`) |
+| Security work | `Anthropic-Cybersecurity-Skills-main/skills/` |
+| UI / UX / visual design | `ui-ux-pro-max-skill-main/` |
+| Anything else | `agentic-awesome-skills-main/skills/` (~1,900; has `skills_index.json` + `CATALOG.md` — search these, don't list the folder) |
+
+**2. "مش اكتر" — stop at what was asked.** This is Hussein's strongest
+preference, stated repeatedly. Deliver the best version of *the requested
+thing* and stop. No extra features, no speculative abstractions, no
+gold-plating, no "while I was in there I also…". If something adjacent looks
+worth doing, mention it in one line and let him decide.
+
+**3. Aim for consistency, not perfection.** He wants a uniform standard across
+the system rather than a few over-hardened corners next to weak ones. He
+described the security target as "65%" — solid and even everywhere, not
+obsessive. Apply the same idea to UI: one consistent look across all pages
+beats one beautiful page.
+
+**4. Verify before you claim.** Never report a bug, vulnerability, or missing
+piece without confirming it first. Check external files and helper decorators
+before concluding something is broken — `require_permission` wraps
+`require_auth`, and `toggleLang` lives in `static/i18n.js`, not `admin.html`.
+Two false alarms have already come from scanning one file in isolation.
+
+**5. Deploy flow is manual and ordered.** The sandbox cannot push (no GitHub
+credentials) and migrations only reach the server after deploy. Always give
+the steps in this order: `git push` from Windows → `bash /root/deploy.sh` on
+the server → run the SQL migration → `docker restart alsaeb-postgrest`. Note
+when a step is not needed. Git index locks on the Windows mount can't be
+deleted from the sandbox — rename them (`mv`) instead.
+
 ## Project
 
 AlSaeb CRM (a.k.a. "Lead Hunter") — Flask backend with **dual-database architecture** (Supabase for auth + local PostgreSQL via PostgREST for all CRM data) that turns sales-team CRM actions (WhatsApp, calls, meetings, deals) into an RPG with XP, levels, coins, quests, store, leaderboard, and competitions. Four browser UIs are served from `templates/` (admin SPA, agent PWA, **3D open-world city game**, cyberpunk city map); there is **no frontend build step** — everything is vanilla JS + Tailwind CDN + Supabase JS SDK + **Three.js (ES-module open-world engine under `static/game/`)**. Status and roadmap live in `PROJECT_PLAN.md` (mostly Arabic).
