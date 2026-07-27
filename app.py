@@ -2577,7 +2577,11 @@ def upload_document_meta():
             entity_type = request.form.get('entity_type', 'general')
             if entity_type not in ('employee', 'lead', 'transaction', 'property', 'contract', 'general'):
                 return error_response('entity_type غير صحيح', 400)
-            file_info = storage_local.save_file(f, category='documents')
+            try:
+                file_info = storage_local.save_file(f, category='documents')
+            except storage_local.UnsafeFileType as e:
+                # رسالة واضحة للمستخدم بدل 500 مبهم
+                return error_response(str(e), 400)
             record = {
                 'title': title[:200],
                 'description': (request.form.get('description') or '')[:1000] or None,
@@ -8240,9 +8244,26 @@ import os as _os
 _storage_path = _os.path.abspath(_os.getenv('FILE_STORAGE_PATH', 'uploads'))
 _files_url = _os.getenv('FILE_STORAGE_URL', '/files').rstrip('/')
 
+_INLINE_SAFE = ('.jpg', '.jpeg', '.png', '.webp', '.gif', '.pdf')
+
+
 @app.route(_files_url + '/<path:relpath>')
 def serve_uploaded_file(relpath):
-    return send_from_directory(_storage_path, relpath)
+    """
+    تقديم الملفات المرفوعة.
+
+    الرفع بقى مفلتر بالامتداد (storage_local)، بس الملفات اللي
+    اترفعت **قبل** الفلترة لسه موجودة على القرص. فبنجبر تحميلها
+    بدل عرضها، ماعدا الصور والـPDF. كده أي HTML قديم بينزل كملف
+    مش بيتنفّذ في المتصفح.
+    """
+    resp = send_from_directory(_storage_path, relpath)
+    if not relpath.lower().endswith(_INLINE_SAFE):
+        resp.headers['Content-Disposition'] = 'attachment'
+    # يمنع المتصفح من تخمين النوع وتنفيذ الملف كـHTML
+    resp.headers['X-Content-Type-Options'] = 'nosniff'
+    resp.headers['Content-Security-Policy'] = "default-src 'none'; sandbox"
+    return resp
 
 if __name__ == '__main__':
     # In dev, serve uploaded files via Flask (production: served by Nginx).

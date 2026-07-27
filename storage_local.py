@@ -43,6 +43,64 @@ MAX_SIZES = {
     'misc': 10 * 1024 * 1024,         # 10MB
 }
 
+# ─────────────────────────────────────────────────────────────
+#  الامتدادات المسموحة لكل فئة
+# ─────────────────────────────────────────────────────────────
+#  من غير القايمة دي أي موظف يقدر يرفع .html أو .svg — والملف
+#  بيتقدّم من نفس دومين النظام، يعني XSS مخزّن بيسرق جلسات كل
+#  اللي يفتحوه. الـ.svg خطر بالذات لأنه بيقبل <script> جوّاه
+#  وبيتقدّم كصورة.
+#
+#  الفلترة هنا عن قصد — دي النقطة الوحيدة اللي كل الرفع بيعدّي
+#  منها، فمستحيل مسار جديد ينسى الفحص.
+
+_DOCS = {'.pdf', '.doc', '.docx', '.xls', '.xlsx', '.xlsm', '.csv',
+         '.txt', '.ppt', '.pptx', '.zip', '.rar'}
+_IMAGES = {'.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic'}
+
+ALLOWED_EXTENSIONS = {
+    'documents': _DOCS | _IMAGES,
+    'avatars':   _IMAGES,
+    'listings':  _IMAGES | {'.pdf'},
+    'brochures': {'.pdf'} | _IMAGES,
+    'imports':   {'.xlsx', '.xlsm', '.xls', '.csv'},
+    'misc':      _DOCS | _IMAGES,
+}
+
+# ممنوعة في كل الفئات مهما كانت الإعدادات — تنفيذ كود أو HTML
+BLOCKED_EXTENSIONS = {
+    '.html', '.htm', '.xhtml', '.svg', '.xml', '.js', '.mjs', '.php',
+    '.phtml', '.py', '.rb', '.sh', '.bash', '.exe', '.dll', '.bat',
+    '.cmd', '.com', '.jar', '.jsp', '.asp', '.aspx', '.cgi', '.pl',
+    '.htaccess', '.swf',
+}
+
+
+class UnsafeFileType(ValueError):
+    """امتداد مرفوض — الرسالة بتتعرض للمستخدم."""
+
+
+def _check_extension(filename, category):
+    """
+    بيرمي UnsafeFileType لو الامتداد مرفوض.
+
+    بيفحص **كل** الامتدادات مش الأخير بس: ملف اسمه
+    `x.php.jpg` ممكن يتنفّذ على بعض إعدادات الخوادم.
+    """
+    name = (filename or '').lower()
+    parts = ['.' + p for p in name.split('.')[1:]]
+    if not parts:
+        raise UnsafeFileType('الملف لازم يكون ليه امتداد')
+    for p in parts:
+        if p in BLOCKED_EXTENSIONS:
+            raise UnsafeFileType(f'نوع الملف {p} ممنوع لأسباب أمنية')
+    allowed = ALLOWED_EXTENSIONS.get(category, _DOCS | _IMAGES)
+    if parts[-1] not in allowed:
+        raise UnsafeFileType(
+            f'نوع الملف {parts[-1]} غير مسموح هنا. المسموح: '
+            + '، '.join(sorted(allowed))
+        )
+
 
 def init_storage():
     """Create storage directories if they don't exist."""
@@ -69,9 +127,13 @@ def save_file(file_obj, category: str = 'misc', custom_name: str = None) -> dict
     if category not in CATEGORIES:
         category = 'misc'
 
+    # الفحص قبل أي كتابة على القرص
+    _check_extension(file_obj.filename, category)
+
     original_name = secure_filename(file_obj.filename or 'unnamed')
     if custom_name:
         original_name = secure_filename(custom_name)
+        _check_extension(original_name, category)
 
     # Prefix with UUID to avoid collisions
     unique_name = f"{uuid.uuid4().hex[:12]}_{original_name}"
