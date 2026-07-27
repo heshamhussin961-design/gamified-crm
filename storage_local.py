@@ -17,6 +17,7 @@ URL pattern: FILE_STORAGE_URL/<category>/<filename>
 
 import logging
 import os
+import re
 import uuid
 from pathlib import Path
 from dotenv import load_dotenv
@@ -80,6 +81,30 @@ class UnsafeFileType(ValueError):
     """امتداد مرفوض — الرسالة بتتعرض للمستخدم."""
 
 
+def _safe_name(filename):
+    """
+    اسم ملف آمن **مع الحفاظ على الامتداد**.
+
+    ⚠️ `secure_filename` لوحدها بتمسح الحروف غير اللاتينية، فاسم زي
+    `الهوية.pdf` بيبقى `pdf` — من غير نقطة ولا امتداد. والملف بعد
+    كده بيتقدّم من غير نوع، فالمتصفح بيفتح صفحة بيضا بدل ما يعرضه.
+    عشان كده بنفصل الامتداد ونركّبه تاني بعد التنظيف.
+    """
+    name = filename or 'unnamed'
+    ext = ''
+    if '.' in name:
+        base, _, ext = name.rpartition('.')
+        ext = '.' + re.sub(r'[^A-Za-z0-9]', '', ext).lower()[:10]
+    else:
+        base = name
+
+    clean = secure_filename(base)
+    # الاسم كله عربي؟ التنظيف بيرجّع فاضي — نستخدم بديل مفهوم
+    if not clean:
+        clean = 'file'
+    return (clean[:80] + ext) if ext else clean[:80]
+
+
 def _check_extension(filename, category):
     """
     بيرمي UnsafeFileType لو الامتداد مرفوض.
@@ -130,10 +155,10 @@ def save_file(file_obj, category: str = 'misc', custom_name: str = None) -> dict
     # الفحص قبل أي كتابة على القرص
     _check_extension(file_obj.filename, category)
 
-    original_name = secure_filename(file_obj.filename or 'unnamed')
+    original_name = _safe_name(file_obj.filename or 'unnamed')
     if custom_name:
-        original_name = secure_filename(custom_name)
-        _check_extension(original_name, category)
+        _check_extension(custom_name, category)
+        original_name = _safe_name(custom_name)
 
     # Prefix with UUID to avoid collisions
     unique_name = f"{uuid.uuid4().hex[:12]}_{original_name}"

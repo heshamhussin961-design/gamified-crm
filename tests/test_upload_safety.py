@@ -89,3 +89,26 @@ def test_save_file_rejects_before_touching_disk(tmp_path, monkeypatch):
 
     written = list(tmp_path.rglob('*.svg'))
     assert not written, 'الملف الخطر اتكتب على القرص قبل الرفض'
+
+
+# ═══════════ الامتداد لازم يفضل ═══════════
+
+def test_arabic_filename_keeps_its_extension():
+    """
+    `secure_filename` لوحدها بتمسح الحروف العربية، فـ`الهوية.pdf`
+    كان بيتحفظ باسم `pdf` — من غير امتداد. والملف بعد كده بيتقدّم
+    من غير نوع فالمتصفح بيفتح صفحة بيضا.
+    """
+    assert storage_local._safe_name('الهوية.pdf').endswith('.pdf')
+    assert storage_local._safe_name('جواز سفر.jpg').endswith('.jpg')
+    assert storage_local._safe_name('صورة.PNG').endswith('.png')
+
+
+def test_latin_filename_is_preserved():
+    assert storage_local._safe_name('id_card.pdf') == 'id_card.pdf'
+
+
+def test_extension_is_sanitised():
+    """امتداد فيه محارف غريبة يتنضّف مش يتساب."""
+    out = storage_local._safe_name('x.p<>df')
+    assert out.endswith('.pdf'), out

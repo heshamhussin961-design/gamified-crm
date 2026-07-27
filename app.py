@@ -13,6 +13,7 @@ Run:
 import contextlib
 import hashlib
 import hmac
+import mimetypes
 import time
 import io
 import json
@@ -8338,11 +8339,25 @@ def serve_uploaded_file(relpath):
             return error_response('رابط غير صالح', 403)
 
     resp = send_from_directory(_storage_path, relpath)
-    if not relpath.lower().endswith(_INLINE_SAFE):
+
+    low = relpath.lower()
+    if low.endswith(_INLINE_SAFE):
+        # الصور والـPDF تتعرض في المتصفح — ده اللي المستخدم متوقعه
+        resp.headers['Content-Disposition'] = 'inline'
+    else:
+        # أي حاجة تانية تتحمّل: ملف HTML قديم مايتنفّذش في المتصفح
         resp.headers['Content-Disposition'] = 'attachment'
-    # يمنع المتصفح من تخمين النوع وتنفيذ الملف كـHTML
+
+    # nosniff بيمنع تخمين النوع — بس ده بيخلي الملف اللي نوعه غلط
+    # يفضل أبيض. فبنصلّح النوع من الامتداد بدل ما نسيبه octet-stream.
+    guessed = mimetypes.guess_type(relpath)[0]
+    if guessed:
+        resp.headers['Content-Type'] = guessed
+
     resp.headers['X-Content-Type-Options'] = 'nosniff'
-    resp.headers['Content-Security-Policy'] = "default-src 'none'; sandbox"
+    # sandbox كان بيمنع عرض الـPDF جوه المتصفح — بنشيله ونكتفي
+    # بمنع السكربتات، وده كافي للصور والـPDF
+    resp.headers['Content-Security-Policy'] = "default-src 'none'; img-src 'self'; object-src 'self'"
     resp.headers['Cache-Control'] = 'private, max-age=300'
     return resp
 
