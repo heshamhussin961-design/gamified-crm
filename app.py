@@ -13,6 +13,7 @@ Run:
 import contextlib
 import hashlib
 import hmac
+import time
 import io
 import json
 import logging
@@ -2557,6 +2558,11 @@ def list_documents():
                         and d.get('category') in _PERSONAL_DOC_CATS
                         and not (d.get('entity_type') == 'employee' and str(d.get('entity_id')) == uid))
             ]
+        # التوقيع بيتحط **بعد** الفلترة — اللي اتشال من القائمة
+        # مابياخدش رابط صالح، فمايقدرش يفتح الملف حتى لو خمّن المسار
+        for d in rows:
+            if d.get('file_url'):
+                d['file_url'] = sign_file_url(d['file_url'])
         return jsonify({'documents': rows})
     except Exception as e:
         return error_response(str(e), 500)
@@ -5630,6 +5636,11 @@ def get_personal_record(subject_type, subject_id):
             ).eq('entity_type', subject_type).eq('entity_id', subject_id).is_(
                 'deleted_at', 'null').order('uploaded_at', desc=True).execute().data or []
 
+        # التوقيع بعد _pr_can_access — اللي مش مصرّحله وصل 403 خلاص
+        for d in docs:
+            if d.get('file_url'):
+                d['file_url'] = sign_file_url(d['file_url'])
+
         return success_response({'record': rec, 'documents': docs,
                                  'is_admin': see_sensitive, 'can_edit': can_edit})
     except Exception as e:
@@ -8246,23 +8257,78 @@ _files_url = _os.getenv('FILE_STORAGE_URL', '/files').rstrip('/')
 
 _INLINE_SAFE = ('.jpg', '.jpeg', '.png', '.webp', '.gif', '.pdf')
 
+# ─────────────────────────────────────────────────────────────
+#  روابط موقّعة للمستندات
+# ─────────────────────────────────────────────────────────────
+#  المشكلة: /api/documents بيفلتر المستندات الشخصية صح (الجواز
+#  والهوية والراتب لصاحبها وللأدمن بس) — بس **الملف نفسه** كان
+#  مفتوح. أي حد يعرف الرابط بيتخطى الفلتر كله.
+#
+#  ليه توقيع مش توثيق عادي؟ المتصفح مابيبعتش هيدر Authorization
+#  مع <img src> ولا مع فتح رابط في تاب جديد. فالتوقيع بيتحط في
+#  الرابط نفسه وقت ما القائمة بترجع — والقائمة هي اللي بتفحص
+#  الصلاحية أصلاً.
+#
+#  الصور والبروشورات (avatars/listings/brochures) مفتوحة زي ما
+#  هي — مش بيانات حساسة وبتتعرض في <img> في كل مكان.
+
+_SIGNED_PREFIXES = ('documents/',)
+_SIGN_TTL = 3600          # ساعة
+
+_FILE_SIGN_KEY = (
+    os.getenv('FILE_SIGN_KEY')
+    or os.getenv('SUPABASE_SERVICE_KEY', '')
+    or 'dev-only-insecure'
+).encode()
+
+
+def _file_sig(relpath, exp):
+    return hmac.new(
+        _FILE_SIGN_KEY, f'{relpath}:{exp}'.encode(), hashlib.sha256
+    ).hexdigest()[:32]
+
+
+def sign_file_url(file_url, ttl=_SIGN_TTL):
+    """بيضيف توقيع للرابط لو الملف من فئة محمية."""
+    if not file_url or '?' in file_url:
+        return file_url
+    rel = file_url.split(_files_url + '/', 1)[-1].lstrip('/')
+    if not rel.startswith(_SIGNED_PREFIXES):
+        return file_url
+    exp = int(time.time()) + ttl
+    return f'{file_url}?exp={exp}&sig={_file_sig(rel, exp)}'
+
 
 @app.route(_files_url + '/<path:relpath>')
 def serve_uploaded_file(relpath):
     """
     تقديم الملفات المرفوعة.
 
+    الفئات المحمية محتاجة توقيع صالح. الباقي مفتوح (صور وبروشورات).
+
     الرفع بقى مفلتر بالامتداد (storage_local)، بس الملفات اللي
     اترفعت **قبل** الفلترة لسه موجودة على القرص. فبنجبر تحميلها
-    بدل عرضها، ماعدا الصور والـPDF. كده أي HTML قديم بينزل كملف
+    بدل عرضها، ماعدا الصور والـPDF — كده أي HTML قديم بينزل كملف
     مش بيتنفّذ في المتصفح.
     """
+    if relpath.startswith(_SIGNED_PREFIXES):
+        try:
+            exp = int(request.args.get('exp', 0))
+        except ValueError:
+            exp = 0
+        sig = request.args.get('sig', '')
+        if exp < time.time():
+            return error_response('انتهت صلاحية الرابط — افتح المستند من النظام', 403)
+        if not hmac.compare_digest(sig, _file_sig(relpath, exp)):
+            return error_response('رابط غير صالح', 403)
+
     resp = send_from_directory(_storage_path, relpath)
     if not relpath.lower().endswith(_INLINE_SAFE):
         resp.headers['Content-Disposition'] = 'attachment'
     # يمنع المتصفح من تخمين النوع وتنفيذ الملف كـHTML
     resp.headers['X-Content-Type-Options'] = 'nosniff'
     resp.headers['Content-Security-Policy'] = "default-src 'none'; sandbox"
+    resp.headers['Cache-Control'] = 'private, max-age=300'
     return resp
 
 if __name__ == '__main__':
