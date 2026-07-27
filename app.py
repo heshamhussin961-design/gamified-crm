@@ -2607,7 +2607,9 @@ def upload_document_meta():
                 'file_size': file_info['file_size'],
                 'mime_type': file_info['mime_type'],
                 'entity_type': entity_type,
-                'entity_id': request.form.get('entity_id'),
+                # النص الفاضي بيكسر عمود UUID في القاعدة والخطأ بيطلع
+                # "فشل الرفع" من غير سبب. لازم NULL مش ''.
+                'entity_id': (request.form.get('entity_id') or '').strip() or None,
                 'category': (request.form.get('category') or 'other')[:50],
                 'tags': json.loads(request.form.get('tags', '[]')),
                 'uploaded_by': request.user_id,

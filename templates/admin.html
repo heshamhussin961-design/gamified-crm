@@ -7278,9 +7278,11 @@ document.getElementById('upload-doc-form')?.addEventListener('submit', async (e)
     fd.append('entity_type', document.getElementById('up-entity-type').value);
     fd.append('entity_id', document.getElementById('up-entity-id').value.trim() || '');
     fd.append('category', document.getElementById('up-category').value);
+    // كان مكتوب `token` وهو متغير مش موجود — فالرفع كان بيقع بـ
+    // ReferenceError قبل ما يبعت أي حاجة. الاسم الصح accessToken.
     const upResp = await fetch('/api/documents', {
       method: 'POST', body: fd,
-      headers: { 'Authorization': 'Bearer ' + token },
+      headers: { 'Authorization': 'Bearer ' + accessToken },
     });
     if (!upResp.ok) { const e = await upResp.json().catch(()=>({})); throw new Error(e.message || 'فشل الرفع'); }
     progressEl.textContent = '✅ تم الرفع.';
@@ -11947,22 +11949,51 @@ async function uploadPRDoc(){
   const f = $('#pr-doc-file').files?.[0];
   if (!f) { toast('اختر ملف الأول', 'error'); return; }
   const cat = $('#pr-doc-cat').value;
+
+  // من غير الفحص ده الرفع كان بيبعت entity_id فاضي، والملف بيتخزّن
+  // من غير ما يترّبط بحد — فبيختفي ومحدش يعرف السبب.
+  const owner = _pr.id || (_myEmp && _myEmp.id);
+  const ownerType = _pr.type || 'employee';
+  if (!owner) {
+    toast('مش عارف الملف ده بتاع مين — اقفل النافذة وافتحها تاني', 'error');
+    return;
+  }
+
   const fd = new FormData();
   fd.append('file', f);
   fd.append('title', (PR_DOC_LABELS[cat]||'مستند').replace(/^\S+\s/,'') + ' — ' + f.name);
-  fd.append('entity_type', _pr.type);
-  fd.append('entity_id', _pr.id);
+  fd.append('entity_type', ownerType);
+  fd.append('entity_id', owner);
   fd.append('category', cat);
   try {
     if (!accessToken && window.supabase && supabase.auth) {
       const { data:{session} } = await supabase.auth.getSession(); if (session) accessToken = session.access_token;
     }
     const res = await fetch('/api/documents', { method:'POST', headers:{ 'Authorization':'Bearer '+accessToken }, body: fd });
-    if (!res.ok) { const j = await res.json().catch(()=>({})); throw new Error(j.message||'فشل الرفع'); }
+    if (!res.ok) {
+      // الرسالة العامة "فشل الرفع" كانت بتخفي السبب الحقيقي
+      // (نوع ملف مرفوض، حجم كبير، جلسة منتهية...) فمحدش يعرف
+      // يتصرف. بنطلّع اللي السيرفر بيقوله بالظبط.
+      const txt = await res.text().catch(() => '');
+      let msg = '';
+      try { msg = (JSON.parse(txt).message) || ''; } catch (_) {}
+      if (!msg) {
+        msg = res.status === 401 ? 'الجلسة انتهت — اعمل تسجيل دخول تاني'
+            : res.status === 403 ? 'مالكش صلاحية ترفع هنا'
+            : res.status === 413 ? 'الملف كبير أوي (الحد ١٠ ميجا)'
+            : `فشل الرفع (${res.status})`;
+      }
+      console.error('[upload] فشل', res.status, txt.slice(0, 300));
+      throw new Error(msg);
+    }
     toast('✅ اترفع المستند');
     $('#pr-doc-file').value = '';
-    const d = await api(`/api/personal-records/${_pr.type}/${_pr.id}`);
+    const d = await api(`/api/personal-records/${ownerType}/${owner}`);
     renderPRDocs(d.documents||[]);
+    // تحديث كارت "حسابي" فورًا لو ده ملفك انت
+    if (ownerType === 'employee' && _myEmp && owner === _myEmp.id) {
+      loadMyPersonalCard(_myEmp.id);
+    }
   } catch(e){ toast(e.message, 'error'); }
 }
 async function deletePRDoc(id){
