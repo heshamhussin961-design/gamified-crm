@@ -132,3 +132,44 @@ def test_single_tenant_mode_stays_unfiltered(client, fake_supabase):
     """
     core.db.table('leads').select('*').execute()
     assert 'organization_id' not in _last_call(fake_supabase)['filters']
+
+
+# ═══════════ ترتيب الديكوريتور ═══════════
+
+def test_auth_resolves_tenant_before_any_scoped_query(client, fake_supabase, monkeypatch):
+    """
+    require_auth بيستعلم عن employees (فحص القفل). لو ده حصل قبل
+    ما الشركة تتحدد، البروكسي بيرمي TenantContextMissing ومحدش
+    يقدر يدخل النظام خالص.
+
+    الباج ده وصل الإنتاج فعلاً: إصلاح غلاف الاستعلامات هو اللي
+    كشف إن الترتيب مقلوب من الأصل.
+    """
+    monkeypatch.setattr(core, 'MULTI_TENANT', True, raising=False)
+    core.clear_tenant()
+    core._org_cache.clear()
+
+    seen = []
+    real_locked = core._is_user_locked
+
+    def spy(uid):
+        # وقت فحص القفل لازم تكون الشركة اتحددت خلاص
+        seen.append(core.get_tenant())
+        return False
+
+    monkeypatch.setattr(core, '_is_user_locked', spy)
+    monkeypatch.setattr(core, '_org_for_user', lambda _uid: 'org-A')
+
+    @core.require_auth
+    def handler():
+        return 'ok'
+
+    with client.application.test_request_context(
+        '/x', headers={'Authorization': 'Bearer t'}
+    ):
+        handler()
+
+    assert seen and seen[0] == 'org-A', \
+        'فحص القفل اتنفّذ قبل تحديد الشركة — محدش هيقدر يدخل'
+    core.clear_tenant()
+    core._is_user_locked = real_locked

@@ -350,11 +350,11 @@ def require_auth(f):
         result = _verify_token_cached(token)
         if not result:
             return error_response('انتهت صلاحية الجلسة — سجل دخول مرة تانية', 401)
-        # Block locked employees from accessing anything except their /api/me
-        if _is_user_locked(result[0]):
-            return error_response('حسابك مقفول — تواصل مع الأدمن لفتحه', 403)
-        request.user_id = result[0]
-        request.user = result[1]
+        # ⚠️ الترتيب هنا مهم. الشركة لازم تتحدد **قبل** أي استعلام
+        # بيعدّي من البروكسي، وإلا بيرمي TenantContextMissing.
+        # `_is_user_locked` بيستعلم عن employees، فلو اتنادى الأول
+        # مفيش حد يقدر يدخل النظام أصلاً.
+        #
         # الشركة بتتحدد من سجل الموظف — مش من أي حاجة جاية من العميل.
         # لو جت من الطلب، أي حد يقدر يقرا بيانات شركة تانية بتغيير رقم.
         if MULTI_TENANT:
@@ -362,6 +362,11 @@ def require_auth(f):
             if not org:
                 return error_response('حسابك مش مربوط بشركة', 403)
             set_tenant(org)
+        # Block locked employees from accessing anything except their /api/me
+        if _is_user_locked(result[0]):
+            return error_response('حسابك مقفول — تواصل مع الأدمن لفتحه', 403)
+        request.user_id = result[0]
+        request.user = result[1]
         # Update last_seen_at (cheap — only every ~60s to avoid DB hammering)
         global _last_seen_throttle
         try:
