@@ -248,6 +248,30 @@ def add_security_headers(response):
     if request.is_secure:
         response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
 
+    # ── Content-Security-Policy ──
+    # النطاقات دي مستخرجة من اللي الواجهات بتحمّل منه فعلاً
+    # (Tailwind، Supabase، Leaflet، الخطوط، بلاطات الخرائط).
+    # 'unsafe-inline' و'unsafe-eval' مطلوبين لأن مفيش خطوة بناء:
+    # Tailwind CDN بيولّد ستايل وقت التشغيل، والواجهات فيها
+    # سكربتات ومعالجات inline. شيلهم لما يبقى فيه build step.
+    if not request.path.startswith(('/static/', '/api/')):
+        response.headers['Content-Security-Policy'] = '; '.join([
+            "default-src 'self'",
+            "script-src 'self' 'unsafe-inline' 'unsafe-eval' "
+            "https://cdn.tailwindcss.com https://cdn.jsdelivr.net "
+            "https://cdnjs.cloudflare.com https://unpkg.com",
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com "
+            "https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com",
+            "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com",
+            "img-src 'self' data: blob: https:",
+            "connect-src 'self' https://*.supabase.co wss://*.supabase.co "
+            "https://ipapi.co https://hooks.zapier.com",
+            "frame-ancestors 'self'",
+            "base-uri 'self'",
+            "form-action 'self'",
+            "object-src 'none'",
+        ])
+
     # Disable cache for static files to force browsers to get the latest JS code
     if request.path.startswith('/static/'):
         response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
@@ -638,6 +662,7 @@ def _render_template_vars(text, lead):
 # ==================== LEADS ENDPOINTS ====================
 
 @app.route('/api/leads', methods=['GET'])
+@rate_limit('leads_list', max_per_min=90)
 @require_auth
 def get_leads():
     """جيب الليدز — الموظف يشوف بتوعه، الأدمن والمانيجر يشوفوا الكل"""
@@ -1309,6 +1334,7 @@ def admin_delete_lead(lead_id):
 
 
 @app.route('/api/leads/delete-multiple', methods=['POST'])
+@rate_limit('leads_bulk_delete', max_per_min=10)
 @check_role(['admin', 'manager'])
 @audit_log('leads_bulk_delete', target_type='lead')
 def admin_delete_multiple_leads():
@@ -1355,6 +1381,7 @@ def link_lead_to_ad(lead_id):
 
 
 @app.route('/api/leads/import', methods=['POST'])
+@rate_limit('leads_import', max_per_min=6)
 @check_role(['admin', 'manager'])
 @audit_log('leads_import')
 def import_leads_excel():
@@ -1592,6 +1619,7 @@ def leads_template():
 
 
 @app.route('/api/leads/assign-range', methods=['POST'])
+@rate_limit('leads_assign_range', max_per_min=10)
 @check_role(['admin', 'manager'])
 @audit_log('leads_assign_range', target_type='lead')
 def assign_leads_range():
@@ -2984,6 +3012,7 @@ def admin_online_users():
 
 
 @app.route('/api/ai/coach', methods=['GET'])
+@rate_limit('ai_coach', max_per_min=20)
 @require_auth
 def ai_coach_tip():
     """نصيحة سريعة من AI بناء على بيانات الموظف الحالية (للعبة 3D)."""
@@ -3050,6 +3079,7 @@ def ai_coach_tip():
 
 
 @app.route('/api/ai/npc-chat', methods=['POST'])
+@rate_limit('ai_npc', max_per_min=30)
 @require_auth
 def ai_npc_chat():
     """محادثة مع زميل افتراضي (NPC) باستخدام OpenAI."""
@@ -4553,6 +4583,11 @@ def my_permissions():
 @app.route('/api/auth/password/reset-request', methods=['POST'])
 def password_reset_request():
     """Kicks off Supabase's email-reset flow. Always returns success to avoid email enumeration."""
+    # بالـIP مش بالمستخدم — المسار ده مفتوح عن قصد، ومن غير حد
+    # أقصى أي حد يقدر يقصف موظف بإيميلات إعادة تعيين
+    if not _ip_rate_ok('pwreset', max_per_min=5):
+        return error_response('Too many requests', 429)
+
     data = request.json or {}
     email = (data.get('email') or '').strip().lower()
     if not email:
@@ -5309,38 +5344,59 @@ def generate_pf_xml(listings):
     return xml_str
 
 
-@app.route('/api/feeds/propertyfinder', methods=['GET'])
-def feed_propertyfinder():
-    """Property Finder XML Feed."""
+FEED_TOKEN = os.getenv('FEED_TOKEN', '')
+
+
+def _feed_denied():
+    """
+    تغذيات البوابات بترجّع كل الإعلانات ومعاها أسماء وإيميلات
+    الموظفين. من غير توكن أي حد يقدر يسحب مخزونك وفريقك كامل.
+
+    التحقق فاشل-مغلق عن قصد: لو FEED_TOKEN مش متظبط، التغذية
+    بتتقفل بدل ما تفضل مكشوفة.
+    """
+    if not FEED_TOKEN:
+        logger.error('FEED_TOKEN مش متظبط — تغذيات البوابات مقفولة')
+        return Response('<error>feed disabled</error>', status=503,
+                        mimetype='application/xml')
+    token = request.args.get('token', '')
+    if not hmac.compare_digest(token, FEED_TOKEN):
+        return Response('<error>forbidden</error>', status=403,
+                        mimetype='application/xml')
+    if not _ip_rate_ok('feeds', max_per_min=12):
+        return Response('<error>too many requests</error>', status=429,
+                        mimetype='application/xml')
+    return None
+
+
+def _render_listings_feed():
+    """الاتنين بيستخدموا نفس المولّد — الفرق في الاسم بس."""
+    denied = _feed_denied()
+    if denied is not None:
+        return denied
     try:
         data = db.table('listings')\
             .select('*, agents:employees!listings_agent_id_fkey(full_name, email)')\
             .eq('status', 'available')\
             .execute()
+        return Response(generate_pf_xml(data.data or []), mimetype='application/xml')
+    except Exception:
+        # التفاصيل تروح للّوج مش للعميل — كانت بتسرّب بنية القاعدة
+        logger.exception('feed generation failed')
+        return Response('<error>feed unavailable</error>', status=500,
+                        mimetype='application/xml')
 
-        listings = data.data or []
-        xml_content = generate_pf_xml(listings)
 
-        return Response(xml_content, mimetype='application/xml')
-    except Exception as e:
-        return Response(f"<error>{str(e)}</error>", status=500, mimetype='application/xml')
+@app.route('/api/feeds/propertyfinder', methods=['GET'])
+def feed_propertyfinder():
+    """Property Finder XML Feed. محتاج ?token=FEED_TOKEN"""
+    return _render_listings_feed()
 
 
 @app.route('/api/feeds/bayut', methods=['GET'])
 def feed_bayut():
-    """Bayut XML Feed."""
-    try:
-        data = db.table('listings')\
-            .select('*, agents:employees!listings_agent_id_fkey(full_name, email)')\
-            .eq('status', 'available')\
-            .execute()
-
-        listings = data.data or []
-        xml_content = generate_pf_xml(listings)
-
-        return Response(xml_content, mimetype='application/xml')
-    except Exception as e:
-        return Response(f"<error>{str(e)}</error>", status=500, mimetype='application/xml')
+    """Bayut XML Feed. محتاج ?token=FEED_TOKEN"""
+    return _render_listings_feed()
 
 
 # ==================== OWNERS ====================
