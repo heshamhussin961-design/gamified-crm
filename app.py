@@ -262,7 +262,12 @@ def add_security_headers(response):
             "https://cdnjs.cloudflare.com https://unpkg.com",
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com "
             "https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com",
-            "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com",
+            # jsdelivr لازم يبقى هنا كمان مش في style-src بس: ملف
+            # CSS بتاع Tabler بيجيب الـ.woff2 من نفس المصدر، وإغفاله
+            # بيحوّل كل الأيقونات لمربعات فاضية.
+            # شغّل tools/check_csp.py قبل أي تعديل على السطر ده.
+            "font-src 'self' data: https://fonts.gstatic.com "
+            "https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com",
             "img-src 'self' data: blob: https:",
             "connect-src 'self' https://*.supabase.co wss://*.supabase.co "
             "https://ipapi.co https://hooks.zapier.com",
