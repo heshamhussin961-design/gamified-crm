@@ -47,6 +47,9 @@ firebase-key.json
 *.bak*
 backups/
 *.sql
+# ملفات الهجرة استثناء: لازم توصل السيرفر. من غير السطر ده
+# بتفضل تُنسى وقت النشر وتفتكر إنها اترفعت.
+!migrations/*.sql
 behomes_data.json
 
 *.bak.*
