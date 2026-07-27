@@ -274,6 +274,8 @@ def add_security_headers(response):
             "connect-src 'self' https://*.supabase.co wss://*.supabase.co "
             "https://ipapi.co https://hooks.zapier.com",
             "frame-ancestors 'self'",
+            # عارض الملفات بيعرض الـPDF في iframe من نفس الدومين
+            "frame-src 'self' blob:",
             "base-uri 'self'",
             "form-action 'self'",
             "object-src 'none'",
@@ -8271,6 +8273,38 @@ _files_url = _os.getenv('FILE_STORAGE_URL', '/files').rstrip('/')
 
 _INLINE_SAFE = ('.jpg', '.jpeg', '.png', '.webp', '.gif', '.pdf')
 
+# البصمة الأولى لكل نوع — بتتقرا من أول بايتات الملف
+_MAGIC = (
+    (b'%PDF',              'application/pdf'),
+    (b'\xff\xd8\xff',      'image/jpeg'),
+    (b'\x89PNG\r\n\x1a\n', 'image/png'),
+    (b'GIF87a',            'image/gif'),
+    (b'GIF89a',            'image/gif'),
+)
+
+
+def _sniff_type(relpath):
+    """
+    نوع الملف من محتواه — للملفات اللي اتحفظت من غير امتداد.
+
+    اسم عربي زي `الهوية.pdf` كان بيتحوّل لـ`pdf` بعد التنظيف
+    (secure_filename بتمسح غير اللاتيني)، فالملف بقى بلا امتداد
+    والمتصفح بيفتح صفحة بيضا. الاتصلح في الرفع الجديد، بس ده
+    بينقذ اللي اترفع قبل كده.
+    """
+    try:
+        full = os.path.join(_storage_path, relpath)
+        with open(full, 'rb') as fh:
+            head = fh.read(16)
+    except OSError:
+        return None
+    for sig, mime in _MAGIC:
+        if head.startswith(sig):
+            return mime
+    if head[8:12] == b'WEBP':
+        return 'image/webp'
+    return None
+
 # ─────────────────────────────────────────────────────────────
 #  روابط موقّعة للمستندات
 # ─────────────────────────────────────────────────────────────
@@ -8348,11 +8382,14 @@ def serve_uploaded_file(relpath):
         # أي حاجة تانية تتحمّل: ملف HTML قديم مايتنفّذش في المتصفح
         resp.headers['Content-Disposition'] = 'attachment'
 
-    # nosniff بيمنع تخمين النوع — بس ده بيخلي الملف اللي نوعه غلط
-    # يفضل أبيض. فبنصلّح النوع من الامتداد بدل ما نسيبه octet-stream.
-    guessed = mimetypes.guess_type(relpath)[0]
+    # نوع الملف: من الامتداد أولاً، ولو مفيش امتداد نقرا أول بايتات
+    # من الملف. ده ضروري للملفات اللي اترفعت قبل إصلاح الامتداد —
+    # اسمها بقى زي `abc_pdf` من غير نقطة، والمتصفح مش عارف يعرضها.
+    guessed = mimetypes.guess_type(relpath)[0] or _sniff_type(relpath)
     if guessed:
         resp.headers['Content-Type'] = guessed
+        if guessed.startswith('image/') or guessed == 'application/pdf':
+            resp.headers['Content-Disposition'] = 'inline'
 
     resp.headers['X-Content-Type-Options'] = 'nosniff'
     # sandbox كان بيمنع عرض الـPDF جوه المتصفح — بنشيله ونكتفي
