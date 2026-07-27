@@ -39,6 +39,144 @@ logger = logging.getLogger('alsaeb')
 # ده مهم عشان الاختبارات بتستبدل db_client.db وقت التشغيل، ولو
 # عملنا "from db_client import db" الربط هيتجمّد والاستبدال ما يشتغلش.
 # ─────────────────────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════
+#  عزل المستأجرين
+# ═══════════════════════════════════════════════════════════════
+#
+#  المشكلة: ٥٣٥ استعلام في النظام. لو واحد بس نسي فلتر الشركة،
+#  شركة تشوف ليدز شركة تانية — وده في العقارات معناه المنافس
+#  شاف قائمة عملائك.
+#
+#  الحل مش إننا نراجع ٥٣٥ سطر ونتأكد إنهم صح. الحل إننا نحط
+#  الفلتر في المكان الوحيد اللي كلهم بيعدّوا منه — البروكسي ده —
+#  بحيث يبقى **مستحيل** تنسى، مش "حاول متنساش".
+#
+#  الوضع مطفي افتراضيًا (MULTI_TENANT=0) عشان النشر الحالي
+#  ميتأثرش. يتفعّل بعد الهجرة.
+
+MULTI_TENANT = os.getenv('MULTI_TENANT', '0').strip() in ('1', 'true', 'yes')
+
+TENANT_COLUMN = 'organization_id'   # الاسم الموجود في schema_local.sql
+
+# جداول مشتركة بين كل الشركات — لو اتفلترت هتبقى فاضية للجميع
+GLOBAL_TABLES = frozenset({
+    'organizations', 'skill_nodes', 'badges', 'store_items',
+    'quest_templates', 'stripe_events', 'levels', 'titles',
+    'permissions', 'role_permissions', 'dld_transactions', 'dld_area_stats',
+})
+
+_tenant = threading.local()
+
+
+class TenantContextMissing(RuntimeError):
+    """
+    اتعمل استعلام من غير ما نعرف الشركة.
+
+    بنرمي استثناء بدل ما نرجّع بيانات غير مفلترة: الفشل الصاخب
+    أرحم من تسريب صامت.
+    """
+
+
+def set_tenant(org_id):
+    _tenant.org_id = org_id
+
+
+def get_tenant():
+    # اسم الخاصية داخلي — عمود القاعدة اسمه TENANT_COLUMN
+    return getattr(_tenant, 'org_id', None)
+
+
+def clear_tenant():
+    _tenant.org_id = None
+
+
+_org_cache = {}          # user_id -> (org_id, expires_at)
+_org_cache_lock = threading.Lock()
+_ORG_CACHE_TTL = 300
+
+
+def _org_for_user(user_id):
+    """
+    شركة المستخدم من سجل الموظف، بكاش ٥ دقايق.
+
+    الجدول ده مشترك (مش متفلتر) عشان البيضة والفرخة: محتاجين
+    نعرف الشركة عشان نفلتر، فمينفعش الاستعلام ده يتفلتر.
+    """
+    now_ts = time.time()
+    with _org_cache_lock:
+        hit = _org_cache.get(user_id)
+        if hit and hit[1] > now_ts:
+            return hit[0]
+    org = None
+    with contextlib.suppress(Exception):
+        res = db_client.db.table('employees').select(
+            TENANT_COLUMN).eq('id', user_id).limit(1).execute()
+        if res.data:
+            org = res.data[0].get(TENANT_COLUMN)
+    with _org_cache_lock:
+        _org_cache[user_id] = (org, now_ts + _ORG_CACHE_TTL)
+        if len(_org_cache) > 2000:
+            for k, v in list(_org_cache.items()):
+                if v[1] < now_ts:
+                    _org_cache.pop(k, None)
+    return org
+
+
+class _ScopedQuery:
+    """
+    بيلفّ باني استعلامات PostgREST ويضمن إن فلتر الشركة موجود.
+
+    ليه لفّ بدل ما نضيف .eq وقت البناء؟ عشان الفلتر لازم يتحط
+    وقت execute() — كده مفيش نداء لاحق لـ.eq() يقدر يشيله أو
+    يغيّره (شوف اختبار test_explicit_org_id_cannot_be_overridden).
+    """
+
+    __slots__ = ('_q', '_org', '_write')
+
+    def __init__(self, q, org_id):
+        object.__setattr__(self, '_q', q)
+        object.__setattr__(self, '_org', org_id)
+        object.__setattr__(self, '_write', None)
+
+    def _wrap(self, result):
+        # الباني بيرجّع نفسه من كل ميثود — نفضل ملفوفين
+        if result is object.__getattribute__(self, '_q'):
+            return self
+        return result
+
+    def __getattr__(self, name):
+        q = object.__getattribute__(self, '_q')
+        org = object.__getattribute__(self, '_org')
+        attr = getattr(q, name)
+        if not callable(attr):
+            return attr
+
+        def call(*a, **k):
+            # الكتابة بتتختم بالشركة قبل ما تروح للقاعدة
+            if name in ('insert', 'upsert') and a:
+                a = (_stamp(a[0], org),) + a[1:]
+            # نتجاهل أي محاولة لتمرير organization_id يدويًا — السياق هو المرجع
+            if name == 'eq' and a and a[0] == TENANT_COLUMN:
+                return self
+            return self._wrap(attr(*a, **k))
+
+        return call
+
+    def execute(self, *a, **k):
+        q = object.__getattribute__(self, '_q')
+        org = object.__getattribute__(self, '_org')
+        return q.eq(TENANT_COLUMN, org).execute(*a, **k)
+
+
+def _stamp(payload, org_id):
+    """بيحط org_id على صف أو قائمة صفوف."""
+    if isinstance(payload, list):
+        return [{**row, TENANT_COLUMN: org_id} for row in payload]
+    if isinstance(payload, dict):
+        return {**payload, TENANT_COLUMN: org_id}
+    return payload
+
+
 class _ClientProxy:
     def __init__(self, attr):
         self._attr = attr
@@ -46,8 +184,16 @@ class _ClientProxy:
     def _target(self):
         return getattr(db_client, self._attr)
 
-    def table(self, *a, **k):
-        return self._target().table(*a, **k)
+    def table(self, name, *a, **k):
+        q = self._target().table(name, *a, **k)
+        if not MULTI_TENANT or name in GLOBAL_TABLES:
+            return q
+        org = get_tenant()
+        if not org:
+            raise TenantContextMissing(
+                f"استعلام على '{name}' من غير سياق شركة"
+            )
+        return _ScopedQuery(q, org)
 
     def rpc(self, *a, **k):
         return self._target().rpc(*a, **k)
@@ -199,6 +345,13 @@ def require_auth(f):
             return error_response('حسابك مقفول — تواصل مع الأدمن لفتحه', 403)
         request.user_id = result[0]
         request.user = result[1]
+        # الشركة بتتحدد من سجل الموظف — مش من أي حاجة جاية من العميل.
+        # لو جت من الطلب، أي حد يقدر يقرا بيانات شركة تانية بتغيير رقم.
+        if MULTI_TENANT:
+            org = _org_for_user(result[0])
+            if not org:
+                return error_response('حسابك مش مربوط بشركة', 403)
+            set_tenant(org)
         # Update last_seen_at (cheap — only every ~60s to avoid DB hammering)
         global _last_seen_throttle
         try:
