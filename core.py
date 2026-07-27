@@ -139,9 +139,19 @@ class _ScopedQuery:
         object.__setattr__(self, '_write', None)
 
     def _wrap(self, result):
-        # الباني بيرجّع نفسه من كل ميثود — نفضل ملفوفين
+        """
+        كل حاجة بترجّع باني لازم تفضل ملفوفة.
+
+        ⚠️ الافتراض إن الباني بيرجّع `self` **غلط**: postgrest-py
+        بترجّع كائن جديد من .select() و.insert() وغيرهم. لو لفّينا
+        بشرط الهوية بس، السلسلة بتهرب بعد أول نداء والفلتر ما
+        بيتحطش — من غير أي خطأ ظاهر.
+        """
         if result is object.__getattribute__(self, '_q'):
             return self
+        # الباني بيتعرف بإن عنده execute — الردود النهائية مالهاش
+        if hasattr(result, 'execute'):
+            return _ScopedQuery(result, object.__getattribute__(self, '_org'))
         return result
 
     def __getattr__(self, name):

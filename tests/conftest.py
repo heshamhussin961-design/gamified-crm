@@ -21,11 +21,21 @@ class _Chain:
         self._data = None
         self._filters = {}
 
-    def select(self, *_a, **_k): return self
-    def insert(self, data):      self._data = data; self._op = 'insert'; return self
-    def update(self, data):      self._data = data; self._op = 'update'; return self
-    def delete(self):            self._op = 'delete'; return self
-    def upsert(self, data, **_k): self._data = data; self._op = 'upsert'; return self
+    # ⚠️ postgrest-py بترجّع **كائن جديد** من الميثودز دي، مش self.
+    # الـFake كان بيرجّع self، فأخفى باج حقيقي في غلاف عزل
+    # المستأجرين: السلسلة كانت بتهرب من الغلاف بعد أول نداء.
+    # لازم يفضل مطابق للمكتبة الحقيقية.
+    def _fork(self, op=None, data=None):
+        c = _Chain(self._store, op or self._op)
+        c._data = self._data if data is None else data
+        c._filters = dict(self._filters)
+        return c
+
+    def select(self, *_a, **_k): return self._fork()
+    def insert(self, data):      return self._fork('insert', data)
+    def update(self, data):      return self._fork('update', data)
+    def delete(self):            return self._fork('delete')
+    def upsert(self, data, **_k): return self._fork('upsert', data)
 
     def eq(self, field, val):     self._filters[field] = val; return self
     def neq(self, *_, **__):      return self
