@@ -4385,8 +4385,9 @@ p,span,div,a,li,td,th{line-height:1.55;}
         </div>
       </div>
       <div>
-        <label class="block text-xs mb-1 text-slate-400">ID المرتبط (اختياري)</label>
-        <input id="up-entity-id" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" placeholder="UUID للموظف/الليد/العقار..."/>
+        <label class="block text-xs mb-1 text-slate-400">ID المرتبط (اختياري — سيبها فاضية لو مش متأكد)</label>
+        <input id="up-entity-id" dir="ltr" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" placeholder="123e4567-e89b-12d3-a456-426614174000"/>
+        <p class="text-[11px] text-slate-500 mt-1">رقم UUID بتاع الموظف/الليد/العقار بس — مش اسم ولا كلام.</p>
       </div>
       <div>
         <label class="block text-xs mb-1 text-slate-400">الوصف</label>
@@ -7276,7 +7277,15 @@ document.getElementById('upload-doc-form')?.addEventListener('submit', async (e)
     fd.append('title', document.getElementById('up-title').value.trim());
     fd.append('description', document.getElementById('up-desc').value.trim() || '');
     fd.append('entity_type', document.getElementById('up-entity-type').value);
-    fd.append('entity_id', document.getElementById('up-entity-id').value.trim() || '');
+    // خانة اختيارية بتتخزّن في عمود UUID. لو المستخدم كتب فيها كلام
+    // عادي، PostgreSQL بيرجّع 22P02 وهو خطأ مالوش أي معنى ليه.
+    const entityId = document.getElementById('up-entity-id').value.trim();
+    if (entityId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(entityId)) {
+      toast('خانة "ID المرتبط" لازم تكون UUID أو تسيبها فاضية', 'error');
+      document.getElementById('up-entity-id').focus();
+      return;
+    }
+    fd.append('entity_id', entityId);
     fd.append('category', document.getElementById('up-category').value);
     // كان مكتوب `token` وهو متغير مش موجود — فالرفع كان بيقع بـ
     // ReferenceError قبل ما يبعت أي حاجة. الاسم الصح accessToken.

@@ -112,3 +112,33 @@ def test_extension_is_sanitised():
     """امتداد فيه محارف غريبة يتنضّف مش يتساب."""
     out = storage_local._safe_name('x.p<>df')
     assert out.endswith('.pdf'), out
+
+
+# ═══════════ خانة "ID المرتبط" ═══════════
+#
+# الخانة اختيارية وبتتخزّن في عمود UUID. من غير فحص، أي نص عادي
+# بيوصل لـPostgreSQL وبيرجّع `22P02: invalid input syntax for type
+# uuid` — رسالة مالهاش أي معنى للمستخدم. الباج ده وصل الإنتاج فعلاً.
+
+def test_empty_entity_id_becomes_null():
+    """الفاضي لازم يبقى NULL مش '' — النص الفاضي بيكسر عمود UUID."""
+    import app
+    assert app._clean_uuid('') is None
+    assert app._clean_uuid(None) is None
+    assert app._clean_uuid('   ') is None
+
+
+def test_valid_uuid_passes():
+    import app
+    assert app._clean_uuid('123E4567-E89B-12D3-A456-426614174000') == \
+        '123e4567-e89b-12d3-a456-426614174000'
+
+
+def test_arbitrary_text_is_refused_with_clear_message():
+    """كلام عربي أو أي نص تاني: خطأ مفهوم مش رسالة PostgreSQL خام."""
+    import app
+    import pytest as _pt
+    for bad in ('بليبللي', 'ahmed', '123', '123e4567-e89b-12d3-a456'):
+        with _pt.raises(ValueError) as e:
+            app._clean_uuid(bad)
+        assert 'UUID' in str(e.value)

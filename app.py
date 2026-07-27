@@ -2582,6 +2582,32 @@ def list_documents():
         return error_response(str(e), 500)
 
 
+_UUID_RE = re.compile(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
+    r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+)
+
+
+def _clean_uuid(raw):
+    """
+    خانة اختيارية بتتخزّن في عمود UUID.
+
+    من غير الفحص ده أي نص (فاضي أو كلام عادي) بيوصل لـPostgreSQL
+    وبيرجّع خطأ خام `22P02: invalid input syntax for type uuid`
+    مالوش أي معنى للمستخدم. الفاضي → NULL، والغلط → ValueError
+    برسالة عربية واضحة.
+    """
+    val = (raw or '').strip()
+    if not val:
+        return None
+    if not _UUID_RE.match(val):
+        raise ValueError(
+            'خانة "ID المرتبط" لازم تكون UUID (زي '
+            '123e4567-e89b-12d3-a456-426614174000) أو سيبها فاضية'
+        )
+    return val.lower()
+
+
 @app.route('/api/documents', methods=['POST'])
 @require_auth
 def upload_document_meta():
@@ -2598,6 +2624,11 @@ def upload_document_meta():
             if entity_type not in ('employee', 'lead', 'transaction', 'property', 'contract', 'general'):
                 return error_response('entity_type غير صحيح', 400)
             try:
+                entity_id = _clean_uuid(request.form.get('entity_id'))
+            except ValueError as e:
+                # قبل الحفظ على القرص — مفيش ملف يتيم لو الإدخال غلط
+                return error_response(str(e), 400)
+            try:
                 file_info = storage_local.save_file(f, category='documents')
             except storage_local.UnsafeFileType as e:
                 # رسالة واضحة للمستخدم بدل 500 مبهم
@@ -2610,9 +2641,7 @@ def upload_document_meta():
                 'file_size': file_info['file_size'],
                 'mime_type': file_info['mime_type'],
                 'entity_type': entity_type,
-                # النص الفاضي بيكسر عمود UUID في القاعدة والخطأ بيطلع
-                # "فشل الرفع" من غير سبب. لازم NULL مش ''.
-                'entity_id': (request.form.get('entity_id') or '').strip() or None,
+                'entity_id': entity_id,
                 'category': (request.form.get('category') or 'other')[:50],
                 'tags': json.loads(request.form.get('tags', '[]')),
                 'uploaded_by': request.user_id,
@@ -2627,6 +2656,10 @@ def upload_document_meta():
                     return error_response(f'الحقل {k} مطلوب', 400)
             if body['entity_type'] not in ('employee', 'lead', 'transaction', 'property', 'contract', 'general'):
                 return error_response('entity_type غير صحيح', 400)
+            try:
+                entity_id = _clean_uuid(body.get('entity_id'))
+            except ValueError as e:
+                return error_response(str(e), 400)
             record = {
                 'title': body['title'][:200],
                 'description': (body.get('description') or '')[:1000] or None,
@@ -2635,7 +2668,7 @@ def upload_document_meta():
                 'file_size': body.get('file_size'),
                 'mime_type': (body.get('mime_type') or '')[:100] or None,
                 'entity_type': body['entity_type'],
-                'entity_id': body.get('entity_id'),
+                'entity_id': entity_id,
                 'category': (body.get('category') or 'other')[:50],
                 'tags': body.get('tags') or [],
                 'uploaded_by': request.user_id,
