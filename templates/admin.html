@@ -3102,9 +3102,11 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <div id="ma-personal-wrap" class="hidden" style="margin-top:var(--space-4);padding-top:var(--space-4);border-top:1px solid var(--color-divider);">
             <div style="display:flex;align-items:center;gap:6px;margin-bottom:var(--space-3);">
               <span style="font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--color-text);">🔒 بياناتي الشخصية</span>
-              <span style="font-size:10px;color:var(--color-text-muted);">— بتظهر ليك انت بس</span>
             </div>
             <div id="ma-personal" style="display:grid;gap:8px;font-size:var(--fs-xs);"></div>
+            <button id="ma-docs-btn" class="btn btn-ghost btn-sm hidden"
+                    onclick="openPR('employee', _myEmp.id, _myEmp.full_name||'', 'docs')"
+                    style="width:100%;margin-top:var(--space-3);">📎 مستنداتي</button>
           </div>
         </div>
 
@@ -11859,13 +11861,18 @@ const PR_DOC_LABELS = { passport:'🛂 جواز سفر', emirates_id:'🪪 هو�
   contract:'📝 عقد', salary_cert:'💰 شهادة راتب', other:'📎 أخرى' };
 const _pr = { type:null, id:null, isAdmin:false };
 
-async function openPR(subjectType, subjectId, name){
+// initialTab اختياري — بيخلي زرار "مستنداتي" يفتح على تاب المستندات
+// مباشرة بدل ما المستخدم يدوّر عليه.
+async function openPR(subjectType, subjectId, name, initialTab){
   _pr.type = subjectType; _pr.id = subjectId;
   $('#pr-who').textContent = name || '—';
   $('#pr-lead-fin').classList.toggle('hidden', subjectType !== 'lead');
   $('#pr-emp-fin').classList.toggle('hidden', subjectType !== 'employee');
   PR_FIELDS.forEach(f => { const el = $('#pr-'+f); if (el) el.value = ''; });
-  setPRTab('info', document.querySelector('#pr-modal .acc-chip'));
+  const tab = initialTab || 'info';
+  const tabBtn = document.querySelector(`#pr-modal .acc-chip[onclick*="'${tab}'"]`)
+              || document.querySelector('#pr-modal .acc-chip');
+  setPRTab(tab, tabBtn);
   document.getElementById('pr-modal')?.classList.remove('hidden');
   try {
     const d = await api(`/api/personal-records/${subjectType}/${subjectId}`);
@@ -12224,18 +12231,20 @@ async function loadMyPersonalCard(empId){
         </div>`;
       });
 
-    const nDocs = (d.documents || []).length;
-    if (nDocs) {
-      rows.push(`<div style="display:flex;justify-content:space-between;gap:8px;">
-        <span style="color:var(--color-text-muted);">📎 مستنداتي</span>
-        <span style="color:var(--color-text);">${nDocs}</span>
-      </div>`);
-    }
-
     host.innerHTML = rows.length
       ? rows.join('')
       : `<div style="color:var(--color-text-muted);">لسه مدخلتش بياناتك —
          دوس <b>🗂️ ملفي ومستنداتي</b> فوق.</div>`;
+
+    // المستندات: زرار بيفتح تاب المستندات على طول بدل ما يوري رقم ساكت
+    const docs = d.documents || [];
+    const btn = $('#ma-docs-btn');
+    if (btn) {
+      btn.innerHTML = docs.length
+        ? `📎 مستنداتي <span class="badge badge-primary" style="margin-inline-start:6px;">${docs.length}</span>`
+        : '📎 ارفع مستنداتك';
+      btn.classList.remove('hidden');
+    }
     wrap.classList.remove('hidden');
   } catch (e) {
     // الملف الشخصي مش متاح (صلاحيات أو مفيش سجل) — نخفي القسم بدل ما نطلّع خطأ
