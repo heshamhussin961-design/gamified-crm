@@ -3097,6 +3097,15 @@ p,span,div,a,li,td,th{line-height:1.55;}
             </div>
             <button onclick="openPR('employee', _myEmp.id, _myEmp.full_name||'')" class="btn btn-ghost btn-sm" style="width:100%;margin-top:8px;">🗂️ ملفي ومستنداتي</button>
           </div>
+
+          <!-- بياناتي الشخصية — بتتقرا من الملف الشخصي وبتبان لصاحبها بس -->
+          <div id="ma-personal-wrap" class="hidden" style="margin-top:var(--space-4);padding-top:var(--space-4);border-top:1px solid var(--color-divider);">
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:var(--space-3);">
+              <span style="font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--color-text);">🔒 بياناتي الشخصية</span>
+              <span style="font-size:10px;color:var(--color-text-muted);">— بتظهر ليك انت بس</span>
+            </div>
+            <div id="ma-personal" style="display:grid;gap:8px;font-size:var(--fs-xs);"></div>
+          </div>
         </div>
 
         <!-- Stats -->
@@ -11904,6 +11913,10 @@ async function savePR(ev){
     await api(`/api/personal-records/${_pr.type}/${_pr.id}`, { method:'PUT', body });
     toast('✅ اتحفظ الملف');
     hidePR();          // كانت ناقصة — النافذة كانت بتفضل مفتوحة بعد الحفظ
+    // تحديث كارت "حسابي" فورًا لو انت بتعدّل ملفك انت
+    if (_pr.type === 'employee' && _myEmp && _pr.id === _myEmp.id) {
+      loadMyPersonalCard(_myEmp.id);
+    }
   } catch(e){ toast(e.message, 'error'); }
 }
 function renderPRDocs(docs){
@@ -12169,6 +12182,67 @@ async function doSendOffer(){
 const ROLE_LABELS_AR = { admin:'أدمن', manager:'مدير', sales_agent:'مندوب مبيعات', accountant:'محاسب', hr:'موارد بشرية' };
 let _myTaskTab = 'pending';
 
+// بيانات الملف الشخصي في كارت "حسابي".
+// المصدر هو نفس /api/personal-records اللي بيفرض "لصاحبه وللأدمن بس"،
+// فمفيش تسريب: لو حد فتح حسابه بيشوف بتاعه هو.
+// الرواتب والحسابات البنكية مستبعدة عن قصد — مش لازمة في نظرة سريعة.
+const MY_PERSONAL_VIEW = [
+  ['personal_email',    '✉️', 'إيميل شخصي'],
+  ['nationality',       '🌍', 'الجنسية'],
+  ['date_of_birth',     '🎂', 'تاريخ الميلاد'],
+  ['marital_status',    '💍', 'الحالة الاجتماعية'],
+  ['address',           '📍', 'العنوان'],
+  ['passport_no',       '🛂', 'رقم الجواز'],
+  ['passport_expiry',   '📅', 'انتهاء الجواز'],
+  ['emirates_id_no',    '🆔', 'الهوية الإماراتية'],
+  ['emirates_id_expiry','📅', 'انتهاء الهوية'],
+  ['visa_expiry',       '📅', 'انتهاء الإقامة'],
+  ['emergency_name',    '🚨', 'جهة الطوارئ'],
+  ['emergency_phone',   '📞', 'تليفون الطوارئ'],
+];
+
+const MY_PERSONAL_LABELS = {
+  gender: { male:'ذكر', female:'أنثى' },
+  marital_status: { single:'أعزب', married:'متزوج', divorced:'مطلق', widowed:'أرمل' },
+};
+
+async function loadMyPersonalCard(empId){
+  const wrap = $('#ma-personal-wrap');
+  const host = $('#ma-personal');
+  if (!wrap || !host || !empId) return;
+  try {
+    const d = await api(`/api/personal-records/employee/${empId}`);
+    const rec = d.record || {};
+    const rows = MY_PERSONAL_VIEW
+      .filter(([k]) => rec[k])
+      .map(([k, icon, label]) => {
+        const raw = rec[k];
+        const val = (MY_PERSONAL_LABELS[k] && MY_PERSONAL_LABELS[k][raw]) || raw;
+        return `<div style="display:flex;justify-content:space-between;gap:8px;">
+          <span style="color:var(--color-text-muted);white-space:nowrap;">${icon} ${esc(label)}</span>
+          <span style="color:var(--color-text);text-align:end;word-break:break-word;">${esc(String(val))}</span>
+        </div>`;
+      });
+
+    const nDocs = (d.documents || []).length;
+    if (nDocs) {
+      rows.push(`<div style="display:flex;justify-content:space-between;gap:8px;">
+        <span style="color:var(--color-text-muted);">📎 مستنداتي</span>
+        <span style="color:var(--color-text);">${nDocs}</span>
+      </div>`);
+    }
+
+    host.innerHTML = rows.length
+      ? rows.join('')
+      : `<div style="color:var(--color-text-muted);">لسه مدخلتش بياناتك —
+         دوس <b>🗂️ ملفي ومستنداتي</b> فوق.</div>`;
+    wrap.classList.remove('hidden');
+  } catch (e) {
+    // الملف الشخصي مش متاح (صلاحيات أو مفيش سجل) — نخفي القسم بدل ما نطلّع خطأ
+    wrap.classList.add('hidden');
+  }
+}
+
 async function loadMyAccount(){
   try {
     const days = $('#ma-days')?.value || '7';
@@ -12196,6 +12270,8 @@ async function loadMyAccount(){
     const av = $('#ma-avatar');
     if (e.avatar_url) av.innerHTML = `<img src="${esc(e.avatar_url)}" style="width:100%;height:100%;object-fit:cover;" alt="" />`;
     else { av.textContent = (name.trim().charAt(0)||'؟').toUpperCase(); if (e.avatar_color) av.style.background = e.avatar_color; }
+
+    loadMyPersonalCard(e.id);
 
     const s = st.stats || {};
     $('#ma-stats').innerHTML = [
