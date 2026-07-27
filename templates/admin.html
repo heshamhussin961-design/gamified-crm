@@ -11903,6 +11903,7 @@ async function savePR(ev){
   try {
     await api(`/api/personal-records/${_pr.type}/${_pr.id}`, { method:'PUT', body });
     toast('✅ اتحفظ الملف');
+    hidePR();          // كانت ناقصة — النافذة كانت بتفضل مفتوحة بعد الحفظ
   } catch(e){ toast(e.message, 'error'); }
 }
 function renderPRDocs(docs){

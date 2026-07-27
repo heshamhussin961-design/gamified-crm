@@ -8284,7 +8284,9 @@ _INLINE_SAFE = ('.jpg', '.jpeg', '.png', '.webp', '.gif', '.pdf')
 #  هي — مش بيانات حساسة وبتتعرض في <img> في كل مكان.
 
 _SIGNED_PREFIXES = ('documents/',)
-_SIGN_TTL = 3600          # ساعة
+# ٨ ساعات = يوم شغل. أقصر من كده والموظف اللي ساب الصفحة
+# مفتوحة بيلاقي الروابط بايظة من غير ما يفهم السبب.
+_SIGN_TTL = 8 * 3600
 
 _FILE_SIGN_KEY = (
     os.getenv('FILE_SIGN_KEY')
