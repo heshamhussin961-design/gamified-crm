@@ -4991,7 +4991,7 @@ async function loadOnlineUsers() {
       return `<div style="display:inline-flex; align-items:center; gap:var(--space-2); padding:4px var(--space-2); border-radius:var(--radius-full); background:var(--color-surface); border:1px solid var(--color-divider); font-size:var(--fs-xs);">
         ${dot}
         <div style="width:20px; height:20px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; font-size:10px; font-weight:var(--fw-bold); background:${color};">${initial}</div>
-        <span style="color:var(--color-text); font-weight:var(--fw-medium);">${u.full_name || u.email || '—'}</span>
+        <span style="color:var(--color-text); font-weight:var(--fw-medium);">${esc(u.full_name || u.email || '—')}</span>
         ${lockBadge}
         <span style="color:var(--color-text-dim); font-size:10px;">· ${ago}</span>
       </div>`;
@@ -5062,7 +5062,7 @@ async function loadDashboard() {
         <div style="display: flex; align-items: center; gap: var(--space-3);">
           <div style="font-size: var(--fs-xl);">${['🥇','🥈','🥉'][i] || '🎖'}</div>
           <div>
-            <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm);">${h.full_name}</div>
+            <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm);">${esc(h.full_name)}</div>
             <div style="font-size: var(--fs-xs); color: var(--color-text-muted);">Level ${h.level} · ${h.total_deals || 0} صفقة</div>
           </div>
         </div>
@@ -5148,7 +5148,7 @@ async function loadDashboard() {
              onmouseover="this.style.borderColor='var(--color-primary-ring)'" onmouseout="this.style.borderColor='var(--color-divider)'">
           <div style="font-size: var(--fs-lg); line-height: 1; padding-top: 2px;">${e.icon || '📌'}</div>
           <div style="flex: 1; min-width: 0;">
-            <div style="font-size: var(--fs-sm); color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${e.title}</div>
+            <div style="font-size: var(--fs-sm); color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(e.title)}</div>
             <div style="font-size: 10px; color: var(--color-text-dim); margin-top: 2px;">${new Date(e.created_at).toLocaleString('ar-EG')}</div>
           </div>
         </div>`).join('') : '<div style="text-align:center; padding: var(--space-6); color: var(--color-text-dim); font-size: var(--fs-sm);">لا توجد أحداث</div>';
@@ -5316,7 +5316,7 @@ function subscribeRealtime() {
         (payload) => {
           const ev = payload.new;
           if (ev.event_type === 'deal_closed') {
-            toast(`🎉 ${ev.title}`);
+            toast(`🎉 ${esc(ev.title)}`);
             // nudge trend chart
             if (dealsChart) {
               const last = dealsChart.data.datasets[0].data;
@@ -5324,7 +5324,7 @@ function subscribeRealtime() {
               dealsChart.update('none');
             }
           } else if (ev.event_type === 'level_up') {
-            toast(`⬆️ ${ev.title}`);
+            toast(`⬆️ ${esc(ev.title)}`);
           }
           // refresh feed if visible, and dashboard recent feed
           const feedVisible = !document.querySelector('[data-view="feed"]').classList.contains('hidden');
@@ -5337,7 +5337,7 @@ function subscribeRealtime() {
                 <div class="flex items-start gap-2 p-2 rounded-lg bg-crm-surface/30 border border-slate-700/15">
                   <div class="text-lg mt-0.5">${e.icon || '📌'}</div>
                   <div class="flex-1 min-w-0">
-                    <div class="text-sm text-slate-300 truncate">${e.title}</div>
+                    <div class="text-sm text-slate-300 truncate">${esc(e.title)}</div>
                     <div class="text-[10px] text-sky-400/30">${new Date(e.created_at).toLocaleString('ar-EG')}</div>
                   </div>
                 </div>`).join('') : '';
@@ -5366,7 +5366,7 @@ async function loadDistribute() {
     const projects = data.projects || [];
     $('#dist-project').innerHTML =
       '<option value="">— كل الحملات —</option>' +
-      projects.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+      projects.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
   } catch (err) { toast(err.message, 'error'); }
   // املأ قائمة الموظفين للتوزيع اليدوي (نفس المصدر الموحّد)
   await fillEmployeeSelect('#distr-emp', '— اختر الموظف —');
@@ -5391,7 +5391,7 @@ $('#dist-range-form')?.addEventListener('submit', async (e) => {
       <div class="font-bold text-emerald-300">✅ تم تخصيص ${data.assigned} ليد (من ${data.from} إلى ${data.to})</div></div>`;
     if (typeof loadLeads === 'function') loadLeads();
   } catch (err) {
-    box.innerHTML = `<div class="text-crm-danger">❌ ${err.message}</div>`;
+    box.innerHTML = `<div class="text-crm-danger">❌ ${esc(err.message)}</div>`;
   }
 });
 
@@ -5414,7 +5414,7 @@ $('#distribute-form').addEventListener('submit', async (e) => {
         <pre class="text-xs text-slate-300 overflow-x-auto">${JSON.stringify(data, null, 2)}</pre>
       </div>`;
   } catch (err) {
-    resultBox.innerHTML = `<div class="text-crm-danger">❌ ${err.message}</div>`;
+    resultBox.innerHTML = `<div class="text-crm-danger">❌ ${esc(err.message)}</div>`;
   }
 });
 
@@ -5754,8 +5754,8 @@ function renderLeadsTable(leads) {
     const color = scoreColorFor(score);
     const scoreLabel = score == null ? '—' : score;
     const nameCell = l.email
-      ? `<div style="font-weight: var(--fw-semibold);">${l.name || '—'}</div><div style="font-size: 11px; color: var(--color-text-dim);">${l.email}</div>`
-      : `<div style="font-weight: var(--fw-medium);">${l.name || '—'}</div>`;
+      ? `<div style="font-weight: var(--fw-semibold);">${esc(l.name || '—')}</div><div style="font-size: 11px; color: var(--color-text-dim);">${esc(l.email)}</div>`
+      : `<div style="font-weight: var(--fw-medium);">${esc(l.name || '—')}</div>`;
     const isChecked = selectedLeadIds.has(l.id) ? 'checked' : '';
     const rank = _startRank + _i + 1;
     const dateCell = l.created_at
@@ -5769,7 +5769,7 @@ function renderLeadsTable(leads) {
       <td onclick="event.stopPropagation()"><input type="checkbox" data-id="${l.id}" class="lead-checkbox accent-amber-500 cursor-pointer" ${isChecked} onchange="updateLeadSelectionState()" /></td>
       <td style="font-family: var(--font-heading); color: var(--color-text-dim); font-size: var(--fs-xs);">${rank}</td>
       <td>${nameCell}</td>
-      <td style="font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--color-text-muted);">${l.phone || '—'}</td>
+      <td style="font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--color-text-muted);">${esc(l.phone || '—')}</td>
       <td style="color: var(--color-text-muted); font-size: var(--fs-sm);">${l.projects?.name || '—'}</td>
       <td style="color: var(--color-text-muted); font-size: var(--fs-xs);">${l.utm_campaign || l.source_detail || l.source || '—'}</td>
       <td style="color: var(--color-text-muted); font-size: var(--fs-xs);">${l.developer || '—'}</td>
@@ -5811,13 +5811,13 @@ function renderLeadsKanban(leads) {
           <div class="kanban-card" onclick="openLeadDetail('${l.id}')">
             <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2);">
               <div style="flex: 1; min-width: 0;">
-                <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${l.name || '—'}</div>
-                ${l.email ? `<div style="font-size: 10px; color: var(--color-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${l.email}</div>` : ''}
+                <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${esc(l.name || '—')}</div>
+                ${l.email ? `<div style="font-size: 10px; color: var(--color-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${esc(l.email)}</div>` : ''}
               </div>
               <div style="flex-shrink: 0; padding: 2px 8px; border-radius: var(--radius-full); background: ${sc}1a; color: ${sc}; font-size: 11px; font-weight: var(--fw-bold);">${scoreLabel}</div>
             </div>
-            ${l.phone ? `<div style="font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--color-text-muted); margin-bottom: var(--space-2);">${l.phone}</div>` : ''}
-            ${l.projects?.name ? `<div style="font-size: 11px; color: var(--color-text-muted);">📁 ${l.projects.name}</div>` : ''}
+            ${l.phone ? `<div style="font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--color-text-muted); margin-bottom: var(--space-2);">${esc(l.phone)}</div>` : ''}
+            ${l.projects?.name ? `<div style="font-size: 11px; color: var(--color-text-muted);">📁 ${esc(l.projects.name)}</div>` : ''}
           </div>`;
         }).join('')
       : `<div class="kanban-empty">لا يوجد ليدز</div>`;
@@ -6046,7 +6046,7 @@ async function loadLeads() {
     renderLeadsKanban(leads);
     renderLeadsCards(leads);
   } catch (err) {
-    body.innerHTML = `<tr><td colspan="7" style="padding: var(--space-6); text-align: center; color: var(--color-danger);">${err.message}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="7" style="padding: var(--space-6); text-align: center; color: var(--color-danger);">${esc(err.message)}</td></tr>`;
   }
 }
 
@@ -6103,7 +6103,7 @@ function renderLeadHandlers(handlers) {
       <div style="display:flex; align-items:center; gap:var(--space-3); min-width:0;">
         <div class="avatar" style="width:34px;height:34px;font-size:var(--fs-sm);">${(h.name||'?').charAt(0)}</div>
         <div style="min-width:0;">
-          <div style="font-weight:var(--fw-semibold); color:var(--color-text); font-size:var(--fs-sm);">${h.name || '—'}</div>
+          <div style="font-weight:var(--fw-semibold); color:var(--color-text); font-size:var(--fs-sm);">${esc(h.name || '—')}</div>
           <div style="font-size:var(--fs-xs); color:var(--color-text-muted);">${h.role || ''}${when ? ' · ' + when : ''}</div>
         </div>
       </div>
@@ -6208,7 +6208,7 @@ async function loadLeadDetail(id) {
     if (lead.phone) {
       const wa = String(lead.phone).replace(/\D/g, '');
       $('#ld-wa-btn').onclick = () => window.open(`https://wa.me/${wa}`, '_blank');
-      $('#ld-call-btn').onclick = () => window.open(`tel:${lead.phone}`, '_blank');
+      $('#ld-call-btn').onclick = () => window.open(`tel:${esc(lead.phone)}`, '_blank');
     } else {
       $('#ld-wa-btn').onclick = () => toast('لا يوجد رقم موبايل لهذا الليد', 'error');
       $('#ld-call-btn').onclick = () => toast('لا يوجد رقم موبايل لهذا الليد', 'error');
@@ -6249,7 +6249,7 @@ async function loadLeadDetail(id) {
     notes.forEach(n => timeline.push({
       type: 'note',
       icon: n.is_pinned ? '📌' : '📝',
-      title: 'ملاحظة' + (n.employees?.full_name ? ` · ${n.employees.full_name}` : ''),
+      title: 'ملاحظة' + (n.employees?.full_name ? ` · ${esc(n.employees.full_name)}` : ''),
       text: n.note_text || '',
       at: n.created_at,
     }));
@@ -6260,16 +6260,16 @@ async function loadLeadDetail(id) {
       <div class="timeline-item">
         <div class="timeline-icon">${t.icon}</div>
         <div class="timeline-body">
-          <div class="timeline-title">${t.title}</div>
+          <div class="timeline-title">${esc(t.title)}</div>
           <div class="timeline-meta">${new Date(t.at).toLocaleString('ar-EG')}</div>
-          ${t.text ? `<div class="timeline-text">${t.text}</div>` : ''}
+          ${t.text ? `<div class="timeline-text">${esc(t.text)}</div>` : ''}
         </div>
       </div>`).join('') :
       '<div style="text-align: center; padding: var(--space-6); color: var(--color-text-dim); font-size: var(--fs-sm);">لا توجد أنشطة بعد. ابدأ التواصل مع الليد!</div>';
 
   } catch (err) {
     $('#ld-subtitle').textContent = 'فشل التحميل: ' + err.message;
-    $('#ld-timeline').innerHTML = `<div style="text-align:center; padding: var(--space-6); color: var(--color-danger);">${err.message}</div>`;
+    $('#ld-timeline').innerHTML = `<div style="text-align:center; padding: var(--space-6); color: var(--color-danger);">${esc(err.message)}</div>`;
   }
 }
 
@@ -6423,7 +6423,7 @@ async function loadAudit() {
         <td class="p-3 text-xs text-slate-500/40 font-mono">${e.ip_address || '—'}</td>
       </tr>`).join('');
   } catch (err) {
-    body.innerHTML = `<tr><td colspan="5" class="p-6 text-center text-crm-danger">${err.message}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="5" class="p-6 text-center text-crm-danger">${esc(err.message)}</td></tr>`;
   }
 }
 
@@ -6547,7 +6547,7 @@ function renderProjectsList() {
   const df = $('#projects-filter-date-from')?.value || '';
   const dt = $('#projects-filter-date-to')?.value || '';
   const list = (_projectsCache || []).filter(p => {
-    if (q && !(`${p.name || ''} ${p.slug || ''}`.toLowerCase().includes(q))) return false;
+    if (q && !(`${esc(p.name || '')} ${p.slug || ''}`.toLowerCase().includes(q))) return false;
     if (df && p.created_at && new Date(p.created_at) < new Date(df)) return false;
     if (dt && p.created_at && new Date(p.created_at) > new Date(dt + 'T23:59:59')) return false;
     return true;
@@ -6667,8 +6667,8 @@ async function toggleEmpLeads(empId, rowEl) {
     const lbl = (s) => (typeof STATUS_LABELS !== 'undefined' && STATUS_LABELS[s]) || s;
     const rows = leads.map((l, i) => `<tr class="border-t border-slate-700/20">
         <td class="p-2 text-slate-500">${i + 1}</td>
-        <td class="p-2 text-slate-200 text-right">${l.name || '—'}</td>
-        <td class="p-2 font-mono text-xs">${l.phone || '—'}</td>
+        <td class="p-2 text-slate-200 text-right">${esc(l.name || '—')}</td>
+        <td class="p-2 font-mono text-xs">${esc(l.phone || '—')}</td>
         <td class="p-2">${lbl(l.status)}</td>
         <td class="p-2 text-xs">${l.developer || '—'}</td>
         <td class="p-2 text-xs">${l.source || '—'}</td>
@@ -6697,7 +6697,7 @@ async function loadEmployeesReport() {
     if (!rep.length) { body.innerHTML = '<tr><td colspan="11" class="p-6 text-center text-slate-500">لا توجد بيانات</td></tr>'; return; }
     body.innerHTML = rep.map(r => `
       <tr class="border-t border-slate-700/30 hover:bg-crm-surface/40" style="cursor:pointer" onclick="toggleEmpLeads('${r.id}', this)">
-        <td class="p-3 font-semibold text-slate-200 text-right">${r.name}</td>
+        <td class="p-3 font-semibold text-slate-200 text-right">${esc(r.name)}</td>
         <td class="p-3 text-center font-bold text-crm-primary">${r.total_leads}</td>
         <td class="p-3 text-center">${st(r,'new')}</td>
         <td class="p-3 text-center">${st(r,'interested')}</td>
@@ -6710,7 +6710,7 @@ async function loadEmployeesReport() {
         <td class="p-3 text-center">${r.deals || 0}</td>
       </tr>`).join('');
   } catch (e) {
-    body.innerHTML = `<tr><td colspan="11" class="p-6 text-center text-crm-danger">${e.message}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="11" class="p-6 text-center text-crm-danger">${esc(e.message)}</td></tr>`;
   }
 }
 
@@ -6755,8 +6755,8 @@ async function loadTeam() {
       <div class="card rounded-xl p-4 flex items-center gap-4 cursor-pointer" onclick="if(!event.target.closest('button')) openEmployeeProfile('${m.id}')">
         <div class="w-11 h-11 rounded-full flex items-center justify-center text-white font-bold text-lg" style="background:${color}; box-shadow:0 0 12px ${color}44">${initial}</div>
         <div class="flex-1 min-w-0">
-          <div class="font-semibold truncate text-slate-200">${statusDot} ${m.full_name || '—'}</div>
-          <div class="text-xs text-slate-500">${m.email || ''} · ${m.title || 'مبتدئ'} · Level ${m.level || 1}</div>
+          <div class="font-semibold truncate text-slate-200">${statusDot} ${esc(m.full_name || '—')}</div>
+          <div class="text-xs text-slate-500">${esc(m.email || '')} · ${esc(m.title || 'مبتدئ')} · Level ${m.level || 1}</div>
           <div class="mt-1">${roleBadge}</div>
         </div>
         <div class="grid grid-cols-3 gap-3 text-center text-sm">
@@ -6978,7 +6978,7 @@ async function loadBotChats() {
           <div style="width:36px;height:36px;border-radius:50%;background:${bot.color}22;border:1px solid ${bot.color}44;display:flex;align-items:center;justify-content:center;font-size:18px">${bot.icon}</div>
           <div class="flex-1 min-w-0">
             <div class="font-bold text-slate-100 truncate">${esc(c.customer_name || c.whatsapp_number)}</div>
-            <div class="text-[10px] text-slate-500">${esc(c.whatsapp_number)} · مع ${bot.name}</div>
+            <div class="text-[10px] text-slate-500">${esc(c.whatsapp_number)} · مع ${esc(bot.name)}</div>
           </div>
           <span class="text-[10px] px-2 py-0.5 rounded-full" style="background:rgba(37,99,235,0.15);color:#2563EB">${stateLabel[c.state] || c.state}</span>
           <button onclick="event.stopPropagation(); resetBotChat('${c.id}')" class="text-amber-400 hover:text-amber-300 p-1 rounded transition-colors cursor-pointer" title="تصفير المحادثة (لاختبار جديد)">🔄</button>
@@ -7816,8 +7816,8 @@ async function loadAdminAttendance() {
           <div class="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold" style="background:${color}; box-shadow:0 0 10px ${color}44">${initial}</div>${dot}
         </div>
         <div class="flex-1 min-w-0">
-          <div class="font-semibold text-slate-200">${emp.full_name || '—'} ${lateBadge}</div>
-          <div class="text-xs text-slate-500">${emp.email || ''} · ${emp.role || ''}</div>
+          <div class="font-semibold text-slate-200">${esc(emp.full_name || '—')} ${lateBadge}</div>
+          <div class="text-xs text-slate-500">${esc(emp.email || '')} · ${emp.role || ''}</div>
           <div class="mt-1 flex items-center gap-2">${locBadge}</div>
           <div class="mt-2 h-1.5 rounded-full bg-slate-700/40 overflow-hidden" title="${hrsNum.toFixed(1)} / 8"><div style="width:${barPct}%;height:100%;background:${edge}"></div></div>
         </div>
@@ -8065,7 +8065,7 @@ async function loadLeaderboard() {
       <div class="card rounded-xl p-4 flex items-center gap-4">
         <div class="text-2xl w-10 text-center font-heading">${['🥇','🥈','🥉'][i] || `#${i+1}`}</div>
         <div class="flex-1">
-          <div class="font-semibold text-slate-200">${emp.full_name || '—'}</div>
+          <div class="font-semibold text-slate-200">${esc(emp.full_name || '—')}</div>
           <div class="text-xs text-slate-500">Level ${emp.level || 1} · ${emp.team || 'بدون فريق'}</div>
         </div>
         <div class="text-left">
@@ -8094,8 +8094,8 @@ async function fetchFeed() {
       <div class="card rounded-lg p-3 flex items-start gap-3">
         <div class="text-2xl">${e.icon || '📌'}</div>
         <div class="flex-1">
-          <div class="font-medium">${e.title}</div>
-          <div class="text-xs text-slate-500">${e.message || ''}</div>
+          <div class="font-medium">${esc(e.title)}</div>
+          <div class="text-xs text-slate-500">${esc(e.message || '')}</div>
         </div>
         <div class="text-xs text-slate-500/40 whitespace-nowrap">${new Date(e.created_at).toLocaleString('ar-EG')}</div>
       </div>`).join('') : '<div class="text-slate-500/40">لسه مفيش أحداث.</div>';
@@ -8145,7 +8145,7 @@ function renderListingsTable(listings) {
   if (!listings.length) { body.innerHTML = '<tr><td colspan="8" style="padding: var(--space-6); text-align: center; color: var(--color-text-dim);">لا توجد عقارات</td></tr>'; return; }
   body.innerHTML = listings.map(l => `
     <tr>
-      <td><div style="font-weight: var(--fw-semibold);">${l.title}</div><div style="font-size: 11px; color: var(--color-text-dim); font-family: var(--font-mono);">${l.reference_number || ''}</div></td>
+      <td><div style="font-weight: var(--fw-semibold);">${esc(l.title)}</div><div style="font-size: 11px; color: var(--color-text-dim); font-family: var(--font-mono);">${l.reference_number || ''}</div></td>
       <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${l.property_type || '—'} · ${l.listing_type === 'sale' ? 'بيع' : 'إيجار'}</td>
       <td style="font-family: var(--font-mono); color: var(--color-primary); font-weight: var(--fw-bold);">${money(l.price)}</td>
       <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${l.location || '—'}</td>
@@ -8185,7 +8185,7 @@ function renderListingsGrid(listings) {
       </div>
       <div class="bh-body">
         <div class="bh-price">${(Number(l.price||0)/(AED_PER[curSel()]||1)).toLocaleString(undefined,{maximumFractionDigits:0})} <small>${curSel()}</small></div>
-        <div class="bh-title">${l.title||'—'}</div>
+        <div class="bh-title">${esc(l.title||'—')}</div>
         <div class="bh-specs"><span>📍 ${l.location||'—'}</span>${specs}</div>
       </div>
     </div>`;
@@ -8244,7 +8244,7 @@ function openListingDetail(i){
   $('#lst-detail').innerHTML=`
     <div class="bh-back" onclick="closeListingDetail()">‹ رجوع للعقارات</div>
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap">
-      <div><div class="bh-dtitle">${l.title||'—'}</div>
+      <div><div class="bh-dtitle">${esc(l.title||'—')}</div>
         <div style="display:flex;gap:8px;margin-top:9px"><span class="bh-pill" style="background:var(--l-brand)">${l.listing_type==='sale'?'بيع':'إيجار'}</span><span class="bh-pill" style="background:${SC[l.status]||'#6b7280'}">${sl}</span></div>
       </div>
       <button class="bh-back" style="margin:0" onclick="editListing('${l.id}')">✏️ تعديل</button>
@@ -8264,7 +8264,7 @@ function openListingDetail(i){
         ${_lstGal.length?`<div class="bh-thumbs">${thumbs}</div>`:''}
       </div>
     </div>
-    <div id="lstsec-desc" class="bh-sec"><h2>الوصف</h2><div class="bh-about">${l.description||'لا يوجد وصف.'}</div></div>
+    <div id="lstsec-desc" class="bh-sec"><h2>الوصف</h2><div class="bh-about">${esc(l.description||'لا يوجد وصف.')}</div></div>
     <div id="lstsec-feat" class="bh-sec"><h2>السمات</h2><div class="bh-amen">${featHtml}</div></div>
     <div id="lstsec-map" class="bh-sec"><h2>📍 موقع العقار</h2><div id="lst-detail-map" style="height:380px;width:100%;border-radius:12px;overflow:hidden;border:1px solid var(--color-border);background:var(--color-surface)"></div>${l.location?`<div class="bh-about" style="margin-top:8px">📍 ${l.location}${l.city?' · '+l.city:''}</div>`:''}</div>
     <div id="lstsec-media" class="bh-sec"><h2>الوسائط</h2>${mediaHtml}</div>`;
@@ -8327,8 +8327,8 @@ async function loadListings() {
     window._listingsAll = data.listings || [];
     applyListingFilters();
   } catch (err) {
-    body.innerHTML = `<tr><td colspan="9" style="padding: var(--space-6); text-align: center; color: var(--color-danger);">${err.message}</td></tr>`;
-    $('#listings-grid').innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: var(--space-6); color: var(--color-danger);">${err.message}</div>`;
+    body.innerHTML = `<tr><td colspan="9" style="padding: var(--space-6); text-align: center; color: var(--color-danger);">${esc(err.message)}</td></tr>`;
+    $('#listings-grid').innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: var(--space-6); color: var(--color-danger);">${esc(err.message)}</div>`;
   }
 }
 
@@ -8424,7 +8424,7 @@ async function loadOwnerOptions(selectId) {
     const data = await api('/api/owners');
     const owners = data.owners || [];
     const sel = document.getElementById(selectId);
-    sel.innerHTML = '<option value="">— اختر المالك —</option>' + owners.map(o => `<option value="${o.id}">${o.name} - ${o.phone||''}</option>`).join('');
+    sel.innerHTML = '<option value="">— اختر المالك —</option>' + owners.map(o => `<option value="${o.id}">${esc(o.name)} - ${esc(o.phone||'')}</option>`).join('');
   } catch {}
 }
 
@@ -8495,14 +8495,14 @@ async function loadOwners() {
     if (!owners.length) { body.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-slate-500/40">لا يوجد ملاك</td></tr>'; return; }
     body.innerHTML = owners.map(o => `
       <tr class="border-t border-slate-700/30 hover:bg-crm-surface/40">
-        <td class="p-3 font-medium"><span onclick="viewOwner((window._ownersCache||[]).find(x=>String(x.id)===String('${o.id}')))" class="cursor-pointer text-crm-primary hover:underline" title="عرض التفاصيل">${o.name}</span></td>
-        <td class="p-3 font-mono text-xs">${o.phone || '—'}</td>
-        <td class="p-3 text-xs text-slate-500">${o.email || '—'}</td>
+        <td class="p-3 font-medium"><span onclick="viewOwner((window._ownersCache||[]).find(x=>String(x.id)===String('${o.id}')))" class="cursor-pointer text-crm-primary hover:underline" title="عرض التفاصيل">${esc(o.name)}</span></td>
+        <td class="p-3 font-mono text-xs">${esc(o.phone || '—')}</td>
+        <td class="p-3 text-xs text-slate-500">${esc(o.email || '—')}</td>
         <td class="p-3"><span class="chip bg-crm-primary/10 text-crm-primary border border-crm-primary/20">${o.type === 'company' ? 'شركة' : 'فرد'}</span></td>
         <td class="p-3 text-center font-bold text-crm-primary">${o.listings_count || 0}</td>
         <td class="p-3 flex gap-1"><button onclick="editOwner('${o.id}')" class="text-xs text-crm-primary hover:text-indigo-300" title="تعديل">✏️</button><button onclick="deleteOwner('${o.id}')" class="text-xs text-red-400 hover:text-red-300" title="حذف">🗑️</button></td>
       </tr>`).join('');
-  } catch (err) { body.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-crm-danger">${err.message}</td></tr>`; }
+  } catch (err) { body.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-crm-danger">${esc(err.message)}</td></tr>`; }
 }
 
 // ===== OWNERS PRO (leads-style) =====
@@ -8723,7 +8723,7 @@ async function uploadLeadExcel() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.message || 'خطأ في الاستيراد');
 
-    let html = `<div class="text-crm-primary font-bold mb-1">✅ ${data.message}</div>`;
+    let html = `<div class="text-crm-primary font-bold mb-1">✅ ${esc(data.message)}</div>`;
     html += `<div>تم إضافة: <span class="text-crm-primary font-bold">${data.data?.created || 0}</span> ليد</div>`;
     if (data.data?.duplicates) html += `<div>مكرر: <span class="text-amber-400">${data.data.duplicates}</span></div>`;
     if (data.data?.skipped) html += `<div>تم تخطي: <span class="text-slate-400">${data.data.skipped}</span> صف فاضي</div>`;
@@ -8736,7 +8736,7 @@ async function uploadLeadExcel() {
     toast(`✅ تم استيراد ${data.data?.created || 0} ليد`);
     loadLeads();
   } catch (err) {
-    resultDiv.innerHTML = `<div class="text-crm-danger">❌ ${err.message}</div>`;
+    resultDiv.innerHTML = `<div class="text-crm-danger">❌ ${esc(err.message)}</div>`;
     resultDiv.classList.remove('hidden');
     toast(err.message, 'error');
   } finally {
@@ -8765,7 +8765,7 @@ async function uploadOwnerExcel() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.message || 'خطأ في الاستيراد');
 
-    let html = `<div class="text-emerald-400 font-bold mb-1">✅ ${data.message}</div>`;
+    let html = `<div class="text-emerald-400 font-bold mb-1">✅ ${esc(data.message)}</div>`;
     html += `<div>تم إضافة: <span class="text-emerald-400 font-bold">${data.data?.created || 0}</span></div>`;
     if (data.data?.skipped) html += `<div>تم تخطي: <span class="text-amber-400">${data.data.skipped}</span> صف فاضي</div>`;
     if (data.data?.errors?.length) {
@@ -8777,7 +8777,7 @@ async function uploadOwnerExcel() {
     toast(`✅ تم استيراد ${data.data?.created || 0} مالك`);
     loadOwners();
   } catch (err) {
-    resultDiv.innerHTML = `<div class="text-crm-danger">❌ ${err.message}</div>`;
+    resultDiv.innerHTML = `<div class="text-crm-danger">❌ ${esc(err.message)}</div>`;
     resultDiv.classList.remove('hidden');
     toast(err.message, 'error');
   } finally {
@@ -8817,7 +8817,7 @@ async function loadDevelopers() {
     const data = await api('/api/developers');
     window._devCache = data.developers || [];
     renderDevelopers();
-  } catch (err) { c.innerHTML = `<div class="col-span-full text-center text-crm-danger">${err.message}</div>`; }
+  } catch (err) { c.innerHTML = `<div class="col-span-full text-center text-crm-danger">${esc(err.message)}</div>`; }
 }
 
 function renderDevelopers() {
@@ -8832,10 +8832,10 @@ function renderDevelopers() {
       <div style="height:64px;display:flex;align-items:center;justify-content:center;background:#fff;border-radius:8px;margin-bottom:10px;padding:6px">
         ${d.logo_url ? `<img src="${d.logo_url}" style="max-height:52px;max-width:100%;object-fit:contain" onerror="this.style.display='none'"/>` : `<span style="color:#888">${d.name}</span>`}
       </div>
-      <div class="font-bold text-slate-200 text-center">${d.name}</div>
+      <div class="font-bold text-slate-200 text-center">${esc(d.name)}</div>
       <div class="text-xs text-slate-500 mt-2 space-y-1">
-        ${d.phone ? `<div>📞 <span dir="ltr">${d.phone}</span></div>` : ''}
-        ${d.email ? `<div>✉️ <span dir="ltr">${d.email}</span></div>` : ''}
+        ${d.phone ? `<div>📞 <span dir="ltr">${esc(d.phone)}</span></div>` : ''}
+        ${d.email ? `<div>✉️ <span dir="ltr">${esc(d.email)}</span></div>` : ''}
         ${d.website ? `<div>🌐 <a href="${d.website}" target="_blank" onclick="event.stopPropagation()" class="text-crm-primary hover:underline">الموقع</a></div>` : ''}
       </div>
       <button onclick="event.stopPropagation();viewDeveloperProjects('${nm}')" class="btn btn-secondary btn-sm mt-3">🏗️ مشاريعه</button>
@@ -8877,7 +8877,7 @@ async function loadOffplan() {
       sel.value = cur;
     }
     renderOffplanCards();
-  } catch (err) { container.innerHTML = `<div class="col-span-full text-center text-crm-danger">${err.message}</div>`; }
+  } catch (err) { container.innerHTML = `<div class="col-span-full text-center text-crm-danger">${esc(err.message)}</div>`; }
 }
 
 function renderOffplanCards() {
@@ -8891,7 +8891,7 @@ function renderOffplanCards() {
       <div class="card rounded-xl p-5" style="cursor:pointer" onclick="openOffplanDetail(${i})">
         ${(p.images && p.images.length) ? `<img src="${p.images[0]}" style="width:100%;height:140px;object-fit:cover;border-radius:10px;margin-bottom:10px" />` : ''}
         <div class="flex items-center justify-between mb-3">
-          <h3 class="font-bold text-slate-200">${p.name}</h3>
+          <h3 class="font-bold text-slate-200">${esc(p.name)}</h3>
           <span class="chip bg-${statusColors[p.status]||'sky-500'}/12 text-${statusColors[p.status]||'sky-500'} border border-${statusColors[p.status]||'sky-500'}/25">${statusLabels[p.status]||p.status}</span>
         </div>
         <div class="text-xs text-slate-500 space-y-1">
@@ -8924,7 +8924,7 @@ async function loadOffplan(){
     window._offplanCache = projects;
     bhFillFilters(projects);
     bhFilter();
-  }catch(err){ container.innerHTML = `<div class="bh-empty">${err.message}</div>`; }
+  }catch(err){ container.innerHTML = `<div class="bh-empty">${esc(err.message)}</div>`; }
 }
 
 function bhFillFilters(projects){
@@ -8942,7 +8942,7 @@ function bhFilter(){
   const city=g('bh-f-city'), dev=g('bh-f-dev'), st=g('bh-f-status'), pr=g('bh-f-price');
   let lo=0,hi=Infinity; if(pr){const a=pr.split('-');lo=+a[0];hi=+a[1];}
   const shown=all.filter(p=>{
-    if(q && !(`${p.name||''} ${p.developer||''} ${p.location||''} ${p.city||''}`).toLowerCase().includes(q)) return false;
+    if(q && !(`${esc(p.name||'')} ${p.developer||''} ${p.location||''} ${p.city||''}`).toLowerCase().includes(q)) return false;
     if(city && p.city!==city) return false;
     if(dev && p.developer!==dev) return false;
     if(st && p.status!==st) return false;
@@ -8969,7 +8969,7 @@ function bhRenderCards(projects){
         ${p.handover_date?`<span class="bh-handover">${bhQuarter(p.handover_date)}</span>`:''}
       </div>
       <div class="bh-body">
-        <div class="bh-title">${p.name||'—'}</div>
+        <div class="bh-title">${esc(p.name||'—')}</div>
         <div class="bh-loc"><span class="ic">📍</span> ${p.location||p.city||'—'}${p.developer?' · '+p.developer:''}</div>
         <div class="bh-price">${p.price_from?'من '+Number(p.price_from).toLocaleString()+' <small>AED</small>':'السعر عند الطلب'}</div>
       </div>
@@ -9022,7 +9022,7 @@ function bhShowDetail(p){
     <div class="bh-dtop">
       <div style="display:flex;gap:14px;align-items:flex-start">
         <div class="bh-back" onclick="closeOffplanDetail()">‹</div>
-        <div><div class="bh-dtitle">${p.name || '—'}</div>
+        <div><div class="bh-dtitle">${esc(p.name || '—')}</div>
           <div style="display:flex;gap:8px;margin-top:9px"><span class="bh-pill bh-pill-off">Off-plan</span><span class="bh-pill bh-pill-hot">${BH_STATUS[p.status] || 'مشروع'}</span></div>
         </div>
       </div>
@@ -9046,7 +9046,7 @@ function bhShowDetail(p){
         ${_bhGal.length ? `<div class="bh-thumbs">${thumbs}</div>` : ''}
       </div>
     </div>
-    <div id="bhsec-about" class="bh-sec"><h2>عن</h2><div class="bh-about">${p.description || 'لا يوجد وصف للمشروع.'}</div></div>
+    <div id="bhsec-about" class="bh-sec"><h2>عن</h2><div class="bh-about">${esc(p.description || 'لا يوجد وصف للمشروع.')}</div></div>
     <div id="bhsec-amen" class="bh-sec"><h2>سمات</h2><div class="bh-amen">${amenHtml}</div></div>
     <div id="bhsec-map" class="bh-sec"><h2>📍 موقع المشروع</h2><div id="bh-detail-map" style="height:380px;width:100%;border-radius:12px;overflow:hidden;border:1px solid var(--color-border);background:var(--color-surface)"></div>${p.location ? `<div class="bh-about" style="margin-top:8px">📍 ${p.location}${p.city ? ' · ' + p.city : ''}</div>` : ''}</div>
     <div id="bhsec-files" class="bh-sec"><h2>الملفات</h2>${brochure}</div>
@@ -9285,7 +9285,7 @@ async function loadTransactions() {
       </tr>`;
     }).join('');
   } catch (err) {
-    body.innerHTML = `<tr><td colspan="9" style="padding: var(--space-6); text-align: center; color: var(--color-danger);">${err.message}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="9" style="padding: var(--space-6); text-align: center; color: var(--color-danger);">${esc(err.message)}</td></tr>`;
   }
 }
 
@@ -9538,7 +9538,7 @@ async function loadRotation() {
     container.innerHTML = rules.length ? rules.map(r => `
       <div class="card rounded-xl p-4 flex items-center gap-4">
         <div class="flex-1">
-          <div class="font-bold text-slate-200">${r.name}</div>
+          <div class="font-bold text-slate-200">${esc(r.name)}</div>
           <div class="text-xs text-slate-500">${methodLabels[r.method]||r.method} · ${(r.agents||[]).length} وكيل</div>
         </div>
         <label class="flex items-center gap-2 cursor-pointer">
@@ -9547,7 +9547,7 @@ async function loadRotation() {
         </label>
         <button onclick="deleteRotation('${r.id}')" class="text-xs text-crm-danger hover:text-pink-300">🗑️</button>
       </div>`).join('') : '<div class="text-center text-slate-500/40 py-8">لا توجد قواعد تدوير</div>';
-  } catch (err) { container.innerHTML = `<div class="text-center text-crm-danger">${err.message}</div>`; }
+  } catch (err) { container.innerHTML = `<div class="text-center text-crm-danger">${esc(err.message)}</div>`; }
 }
 
 function showRotationModal() {
@@ -9563,7 +9563,7 @@ async function loadRotationAgents() {
     $('#rot-agents').innerHTML = members.map(m => `
       <label class="flex items-center gap-2 bg-crm-surface/50 rounded-lg p-2 cursor-pointer">
         <input type="checkbox" value="${m.id}" class="rot-agent-cb accent-blue-500" checked />
-        <span class="text-sm text-slate-300">${m.full_name}</span>
+        <span class="text-sm text-slate-300">${esc(m.full_name)}</span>
       </label>`).join('');
   } catch {}
 }
@@ -9619,7 +9619,7 @@ async function loadWorkflow() {
           </div>
           <span class="text-xs text-slate-500">${new Date(w.created_at).toLocaleString('ar-EG')}</span>
         </div>
-        <div class="text-sm text-sky-300">${w.notes || 'بدون ملاحظات'}</div>
+        <div class="text-sm text-sky-300">${esc(w.notes || 'بدون ملاحظات')}</div>
         <div class="text-xs text-slate-500 mt-1">طلب: ${w.requester?.full_name || '—'}</div>
         ${w.status === 'pending' ? `
           <div class="flex gap-2 mt-3">
@@ -9627,7 +9627,7 @@ async function loadWorkflow() {
             <button onclick="rejectWorkflow('${w.id}')" class="text-xs bg-crm-danger/10 border border-crm-danger/30 text-crm-danger px-3 py-1 rounded-lg hover:bg-crm-danger/20">❌ رفض</button>
           </div>` : ''}
       </div>`).join('') : '<div class="text-center text-slate-500/40 py-8">لا توجد طلبات موافقة</div>';
-  } catch (err) { container.innerHTML = `<div class="text-center text-crm-danger">${err.message}</div>`; }
+  } catch (err) { container.innerHTML = `<div class="text-center text-crm-danger">${esc(err.message)}</div>`; }
 }
 
 async function approveWorkflow(id) {
@@ -9936,7 +9936,7 @@ function buildListingPopup(l, color, real){
     <div style="font-family:Cairo,sans-serif; min-width:240px; color:#e0e7ff">
       ${lImg}
       <span style="background:#D4A847;color:#000;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600">عقار</span>
-      <div style="font-weight:700; font-size:15px; margin:6px 0 4px; color:#D4A847">${l.title||'—'}</div>
+      <div style="font-weight:700; font-size:15px; margin:6px 0 4px; color:#D4A847">${esc(l.title||'—')}</div>
       <div style="font-size:12px; color:#94a3b8; line-height:1.8">
         ${_typeIcons[l.property_type]||'🏠'} ${l.property_type} · ${l.listing_type === 'sale' ? 'بيع' : 'إيجار'}<br>
         💰 <strong style="color:#22c55e">${Number(l.price||0).toLocaleString()} AED</strong><br>
@@ -10096,7 +10096,7 @@ function renderMapSelection(items){
   const rows = items.map(it => `
     <div class="flex items-center justify-between gap-3 py-2 border-b border-slate-700/30">
       <div class="min-w-0">
-        <div class="font-semibold text-slate-200 truncate">${it.kind==='offplan'?'🏗️':'🏠'} ${it.title}</div>
+        <div class="font-semibold text-slate-200 truncate">${it.kind==='offplan'?'🏗️':'🏠'} ${esc(it.title)}</div>
         <div class="text-xs text-slate-500 truncate">📍 ${it.loc} · ${it.status||''}${it.real?'':' · <span style=\"color:#f59e0b\">موقع تقريبي</span>'}</div>
       </div>
       <button onclick="${it.kind==='offplan'?'mapOpenOffplan':'mapOpenListing'}('${it.id}')" class="bg-crm-primary/15 text-crm-primary border border-crm-primary/30 rounded-lg px-3 py-1 text-xs font-semibold whitespace-nowrap cursor-pointer">فتح ›</button>
@@ -10134,7 +10134,7 @@ async function loadCustomFields(entity) {
         </div>
         <button onclick="deleteCustomField('${f.id}')" class="text-xs text-crm-danger hover:text-pink-300">🗑️</button>
       </div>`).join('') : '<div class="text-center text-slate-500/40 py-4">لا توجد حقول مخصصة لهذا النوع</div>';
-  } catch (err) { container.innerHTML = `<div class="text-center text-crm-danger">${err.message}</div>`; }
+  } catch (err) { container.innerHTML = `<div class="text-center text-crm-danger">${esc(err.message)}</div>`; }
 }
 
 function showCustomFieldModal() { $('#customfield-modal').classList.remove('hidden'); $('#cf-entity').value = currentCFEntity; }
@@ -10194,11 +10194,11 @@ async function loadDatabase() {
     container.innerHTML = tables.length ? tables.map(t => `
       <div class="card rounded-xl p-4">
         <div class="font-bold text-crm-primary text-sm">${TABLE_AR[t.name] || t.name}</div>
-        <div class="text-xs text-slate-500 font-mono mt-1">${t.name}</div>
+        <div class="text-xs text-slate-500 font-mono mt-1">${esc(t.name)}</div>
         <div class="text-2xl font-bold text-crm-primary font-heading mt-2">${(t.count||0).toLocaleString()}</div>
         <div class="text-xs text-slate-500">سجل</div>
       </div>`).join('') : '<div class="col-span-full text-center text-slate-500/40 py-8">لا توجد بيانات</div>';
-  } catch (err) { container.innerHTML = `<div class="col-span-full text-center text-crm-danger">${err.message}</div>`; }
+  } catch (err) { container.innerHTML = `<div class="col-span-full text-center text-crm-danger">${esc(err.message)}</div>`; }
 }
 
 async function dbAction(action) {
@@ -10321,7 +10321,7 @@ function renderWaChat(c) {
   const score = (c.ai_score != null) ? `<span class="badge badge-info">${c.ai_score}</span>` : '';
   const when = (c.last_message_at || '').slice(0, 16).replace('T', ' ');
   return `<div class="bg-crm-surface border border-slate-700/40 rounded-lg p-3">
-    <div class="flex items-center justify-between"><div class="font-medium text-slate-200">${c.name || c.phone || '—'} ${score}</div>
+    <div class="flex items-center justify-between"><div class="font-medium text-slate-200">${esc(c.name || c.phone || '—')} ${score}</div>
     <div class="text-xs text-slate-500">${when}</div></div>
     ${c.ai_summary ? `<div class="text-xs text-slate-400 mt-1">🤖 ${c.ai_summary}</div>` : ''}</div>`;
 }
@@ -10345,7 +10345,7 @@ async function loadAllWaConversations() {
       <div class="space-y-2">${convs.map(c => {
         const acc = (c.wa_accounts && c.wa_accounts.label) || '';
         return `<div class="bg-crm-surface border border-slate-700/40 rounded-lg p-3">
-          <div class="flex items-center justify-between"><div class="font-medium text-slate-200">${c.name || c.phone || '—'}</div>
+          <div class="flex items-center justify-between"><div class="font-medium text-slate-200">${esc(c.name || c.phone || '—')}</div>
           <span class="text-xs text-crm-primary">${acc}</span></div>
           ${c.ai_summary ? `<div class="text-xs text-slate-400 mt-1">🤖 ${c.ai_summary}</div>` : ''}</div>`;
       }).join('') || '<div class="text-slate-500 text-sm">لا توجد محادثات</div>'}</div></div>`;
@@ -10396,11 +10396,11 @@ async function loadGameEvents() {
       const mvp = hl.daily_mvp || {};
       html += `<div class="flex items-center gap-2 p-2 bg-blue-500/10 border border-blue-500/20 rounded-lg mb-2">
         <span>🏆</span><span class="text-blue-400">Last Highlights: ${hl.highlight_date}</span>
-        <span class="text-xs text-slate-500 mr-auto">MVP: ${mvp.name || '—'}</span>
+        <span class="text-xs text-slate-500 mr-auto">MVP: ${esc(mvp.name || '—')}</span>
       </div>`;
     }
     el.innerHTML = html || '<div class="text-slate-500">لا توجد أحداث نشطة</div>';
-  } catch (err) { el.innerHTML = `<div class="text-red-400">${err.message}</div>`; }
+  } catch (err) { el.innerHTML = `<div class="text-red-400">${esc(err.message)}</div>`; }
 }
 
 async function spawnHotLead() {
@@ -10449,7 +10449,7 @@ async function loadSeasonsAdmin() {
     const rows = (data && data.seasons) || [];
     const list = document.getElementById('season-admin-list');
     if (list) list.innerHTML = rows.length
-      ? rows.map(s => `<div>📅 ${s.name} — ${s.is_active ? 'نشِط ✅' : 'متوقف'} (ينتهي ${(s.ends_at || '').slice(0, 10)})</div>`).join('')
+      ? rows.map(s => `<div>📅 ${esc(s.name)} — ${s.is_active ? 'نشِط ✅' : 'متوقف'} (ينتهي ${(s.ends_at || '').slice(0, 10)})</div>`).join('')
       : 'لا توجد مواسم بعد';
   } catch (e) { /* silent */ }
 }
@@ -10475,10 +10475,10 @@ async function generateHighlights() {
     el.innerHTML = `
       <div class="p-2 bg-blue-500/10 border border-blue-500/20 rounded-lg">
         <div class="font-bold text-blue-400 mb-1">Today's Highlights</div>
-        <div>🏆 نجم اليوم: <span class="text-white">${mvp.name || '—'}</span></div>
-        <div>💰 أفضل بائع: <span class="text-white">${dealer.name || '—'}</span> (${dealer.value || 0})</div>
-        <div>📞 أكثر المكالمات: <span class="text-white">${calls.name || '—'}</span> (${calls.count || 0})</div>
-        <div>📈 الأكثر تحسّناً: <span class="text-white">${improved.name || '—'}</span> (+${improved.xp_gained || 0} XP)</div>
+        <div>🏆 نجم اليوم: <span class="text-white">${esc(mvp.name || '—')}</span></div>
+        <div>💰 أفضل بائع: <span class="text-white">${esc(dealer.name || '—')}</span> (${dealer.value || 0})</div>
+        <div>📞 أكثر المكالمات: <span class="text-white">${esc(calls.name || '—')}</span> (${calls.count || 0})</div>
+        <div>📈 الأكثر تحسّناً: <span class="text-white">${esc(improved.name || '—')}</span> (+${improved.xp_gained || 0} XP)</div>
       </div>`;
     toast('🏆 Daily highlights generated!');
     loadGameEvents();
@@ -10671,7 +10671,7 @@ async function loadMonthlyAttendance() {
           <td class="py-2 pr-2">
             <div class="flex items-center gap-2">
               <div class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold" style="background:${r.avatar_color}22;color:${r.avatar_color}">${(r.full_name||'?')[0]}</div>
-              <div><div class="font-medium text-slate-200">${r.full_name||'—'}</div><div class="text-xs text-slate-500">${r.role||''}</div></div>
+              <div><div class="font-medium text-slate-200">${esc(r.full_name||'—')}</div><div class="text-xs text-slate-500">${r.role||''}</div></div>
             </div>
           </td>
           <td class="text-center py-2 text-green-400 font-bold">${r.days_present}</td>
@@ -10685,7 +10685,7 @@ async function loadMonthlyAttendance() {
         </tr>`).join('')}
       </tbody>
     </table>`;
-  } catch (e) { container.innerHTML = `<div class="text-crm-danger text-sm text-center py-8">${e.message}</div>`; }
+  } catch (e) { container.innerHTML = `<div class="text-crm-danger text-sm text-center py-8">${esc(e.message)}</div>`; }
 }
 
 async function exportMonthlyPDF() {
@@ -10758,7 +10758,7 @@ async function loadWebhooks() {
           <button onclick="deleteWebhook('${w.id}')" class="text-[11px] bg-red-500/10 text-crm-danger border border-crm-danger/20 px-2 py-1 rounded hover:bg-red-500/20 transition">حذف</button>
         </div>
       </div>`).join('');
-  } catch (e) { container.innerHTML = `<div class="text-crm-danger text-sm">${e.message}</div>`; }
+  } catch (e) { container.innerHTML = `<div class="text-crm-danger text-sm">${esc(e.message)}</div>`; }
 }
 
 function showWebhookForm() { document.getElementById('webhook-form').classList.toggle('hidden'); }
@@ -10924,7 +10924,7 @@ async function loadAdCampaigns() {
       const projData = await api('/api/projects');
       const projects = projData.projects || [];
       const sel = $('#ad-project');
-      if (sel) sel.innerHTML = '<option value="">— بدون —</option>' + projects.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+      if (sel) sel.innerHTML = '<option value="">— بدون —</option>' + projects.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
     } catch {}
 
     const data = await api('/api/admin/ads?' + qs.toString());
@@ -10957,7 +10957,7 @@ async function loadAdCampaigns() {
       <tr class="border-t border-slate-700/30 hover:bg-crm-surface/40">
         <td class="p-3" onclick="event.stopPropagation()"><input type="checkbox" data-id="${c.id}" class="ad-checkbox accent-amber-500 cursor-pointer" ${isChecked} onchange="updateAdSelectionState()" /></td>
         <td class="p-3">
-          <div class="font-semibold text-slate-200">${c.name}</div>
+          <div class="font-semibold text-slate-200">${esc(c.name)}</div>
           ${c.platform_campaign_id ? `<div class="text-[10px] text-slate-500 font-mono">${c.platform_campaign_id}</div>` : ''}
         </td>
         <td class="p-3"><span class="text-base">${icon}</span> <span class="text-xs text-slate-400">${plat}</span></td>
@@ -10978,7 +10978,7 @@ async function loadAdCampaigns() {
       </tr>`;
     }).join('');
   } catch (err) {
-    body.innerHTML = `<tr><td colspan="10" class="p-6 text-center text-red-400">${err.message}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="10" class="p-6 text-center text-red-400">${esc(err.message)}</td></tr>`;
   }
 }
 
@@ -11246,7 +11246,7 @@ async function generateAIReport() {
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
               <span class="text-lg">${['🥇','🥈','🥉','4️⃣','5️⃣'][i]||'•'}</span>
-              <span class="text-sm text-slate-200">${p.name||'—'}</span>
+              <span class="text-sm text-slate-200">${esc(p.name||'—')}</span>
             </div>
             <span class="font-bold text-crm-primary text-sm">${p.xp?.toLocaleString()} XP</span>
           </div>`).join('')}
@@ -11260,7 +11260,7 @@ async function generateAIReport() {
       </div>` : '<div class="card rounded-xl p-4 text-slate-500 text-sm text-center">لا يوجد AI API Key — الـ fallback text فقط</div>'}`;
   } catch (e) {
     loading.classList.add('hidden');
-    content.innerHTML = `<div class="text-crm-danger text-sm text-center py-8">${e.message}</div>`;
+    content.innerHTML = `<div class="text-crm-danger text-sm text-center py-8">${esc(e.message)}</div>`;
   }
 }
 
@@ -11433,7 +11433,7 @@ async function loadSolManagement() {
           <div style="display:flex; align-items:center; gap: var(--space-3);">
             <div style="font-size: var(--fs-xl);">${['🥇','🥈','🥉'][i] || '🎖'}</div>
             <div>
-              <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm);">${h.full_name}</div>
+              <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm);">${esc(h.full_name)}</div>
               <div style="font-size: var(--fs-xs); color: var(--color-text-muted);">Level ${h.level} · ${h.total_deals || 0} صفقة</div>
             </div>
           </div>
@@ -11456,7 +11456,7 @@ async function loadSolManagement() {
       </div>`;
     }).join('');
   } catch (e) {
-    $('#solm-kpis').innerHTML = `<div style="grid-column: 1/-1; color: var(--color-danger); padding: var(--space-4); text-align: center;">${e.message}</div>`;
+    $('#solm-kpis').innerHTML = `<div style="grid-column: 1/-1; color: var(--color-danger); padding: var(--space-4); text-align: center;">${esc(e.message)}</div>`;
   }
 }
 
@@ -11476,8 +11476,8 @@ async function loadSolSales() {
       ? leads.map(l => `
         <div onclick="openLeadDetail('${l.id}')" style="cursor:pointer; display:flex; align-items:center; justify-content:space-between; padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);">
           <div>
-            <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm);">${l.name || '—'}</div>
-            <div style="font-size: var(--fs-xs); color: var(--color-text-muted); font-family: var(--font-mono);">${l.phone || '—'}</div>
+            <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm);">${esc(l.name || '—')}</div>
+            <div style="font-size: var(--fs-xs); color: var(--color-text-muted); font-family: var(--font-mono);">${esc(l.phone || '—')}</div>
           </div>
           <span class="chip status-${l.status}">${STATUS_LABELS[l.status] || l.status}</span>
         </div>`).join('')
@@ -11491,13 +11491,13 @@ async function loadSolSales() {
         <div onclick="openLeadDetail('${l.id}')" style="cursor:pointer; display:flex; align-items:center; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);">
           <div style="font-size: var(--fs-xl);">📅</div>
           <div style="flex: 1;">
-            <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm);">${l.name || '—'}</div>
-            <div style="font-size: var(--fs-xs); color: var(--color-text-muted);">${l.phone || '—'} · ${l.projects?.name || ''}</div>
+            <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm);">${esc(l.name || '—')}</div>
+            <div style="font-size: var(--fs-xs); color: var(--color-text-muted);">${esc(l.phone || '—')} · ${l.projects?.name || ''}</div>
           </div>
         </div>`).join('')
       : _emptyMsg('لا توجد اجتماعات محددة');
   } catch (e) {
-    $('#sols-kpis').innerHTML = `<div style="grid-column: 1/-1; color: var(--color-danger); padding: var(--space-4); text-align: center;">${e.message}</div>`;
+    $('#sols-kpis').innerHTML = `<div style="grid-column: 1/-1; color: var(--color-danger); padding: var(--space-4); text-align: center;">${esc(e.message)}</div>`;
   }
 }
 
@@ -11536,14 +11536,14 @@ async function loadSolMarketing() {
       ? campaigns.map(c => `
         <div style="display:flex; align-items:center; justify-content:space-between; padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);">
           <div>
-            <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm);">${c.name}</div>
+            <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm);">${esc(c.name)}</div>
             <div style="font-size: var(--fs-xs); color: var(--color-text-muted);">${c.total || 0} ليد · ${c.won || 0} صفقة</div>
           </div>
           <span class="badge badge-primary">${c.total > 0 ? Math.round((c.won||0) / c.total * 100) : 0}% تحويل</span>
         </div>`).join('')
       : _emptyMsg('لا توجد حملات بعد');
   } catch (e) {
-    $('#solmk-kpis').innerHTML = `<div style="grid-column: 1/-1; color: var(--color-danger); padding: var(--space-4); text-align: center;">${e.message}</div>`;
+    $('#solmk-kpis').innerHTML = `<div style="grid-column: 1/-1; color: var(--color-danger); padding: var(--space-4); text-align: center;">${esc(e.message)}</div>`;
   }
 }
 
@@ -11567,7 +11567,7 @@ async function loadSolAdmin() {
         </div>`).join('')
       : _emptyMsg('لا يوجد أعضاء بعد');
   } catch (e) {
-    $('#sola-kpis').innerHTML = `<div style="grid-column: 1/-1; color: var(--color-danger); padding: var(--space-4); text-align: center;">${e.message}</div>`;
+    $('#sola-kpis').innerHTML = `<div style="grid-column: 1/-1; color: var(--color-danger); padding: var(--space-4); text-align: center;">${esc(e.message)}</div>`;
   }
 }
 
@@ -11640,7 +11640,7 @@ async function loadSolAccounts() {
         </div>`).join('')
       : _emptyMsg('لا توجد موافقات معلقة 🎉');
   } catch (e) {
-    $('#solacc-kpis').innerHTML = `<div style="grid-column: 1/-1; color: var(--color-danger); padding: var(--space-4); text-align: center;">${e.message}</div>`;
+    $('#solacc-kpis').innerHTML = `<div style="grid-column: 1/-1; color: var(--color-danger); padding: var(--space-4); text-align: center;">${esc(e.message)}</div>`;
   }
 }
 
@@ -11707,7 +11707,7 @@ async function loadLPPool(){
       : '<div class="card-v2" style="padding:var(--space-6);text-align:center;color:var(--color-text-dim);">مفيش ليدز متاحة في الأرشيف حاليًا 🎉</div>';
     lpRenderPager(total);
     lpSyncBar();
-  } catch(e){ wrap.innerHTML = `<div class="card-v2" style="padding:var(--space-5);color:var(--color-danger);text-align:center;">${e.message}</div>`; }
+  } catch(e){ wrap.innerHTML = `<div class="card-v2" style="padding:var(--space-5);color:var(--color-danger);text-align:center;">${esc(e.message)}</div>`; }
 }
 
 function lpCard(l, mine){
@@ -11806,7 +11806,7 @@ async function loadLPMine(){
     $('#lpm-total').textContent = d.total ?? _lpMine.length;
     _lp.mineSel.clear();
     loadLPMineRender();
-  } catch(e){ wrap.innerHTML = `<div class="card-v2" style="padding:var(--space-5);color:var(--color-danger);text-align:center;">${e.message}</div>`; }
+  } catch(e){ wrap.innerHTML = `<div class="card-v2" style="padding:var(--space-5);color:var(--color-danger);text-align:center;">${esc(e.message)}</div>`; }
 }
 function loadLPMineRender(){
   const wrap = $('#lpm-list'); if (!wrap) return;
@@ -11987,7 +11987,7 @@ async function loadOffers(){
           <button onclick="window.open('${esc(o.public_url||'')}','_blank')" class="btn btn-ghost btn-sm" title="معاينة">👁️</button>
           <button onclick="deleteOffer('${o.id}')" class="btn btn-ghost btn-sm" style="color:var(--color-danger);" title="حذف">🗑️</button>
         </td></tr>`).join('') : `<tr><td colspan="7" style="padding:var(--space-6);text-align:center;color:var(--color-text-dim);">لا توجد عروض — اضغط «عرض جديد»</td></tr>`;
-  } catch(e){ $('#of-body').innerHTML = `<tr><td colspan="8" style="color:var(--color-danger);text-align:center;padding:var(--space-4);">${e.message}</td></tr>`; }
+  } catch(e){ $('#of-body').innerHTML = `<tr><td colspan="8" style="color:var(--color-danger);text-align:center;padding:var(--space-4);">${esc(e.message)}</td></tr>`; }
 }
 // مؤشر تتبع العرض: اتبعت ← اتفتح ← رد
 function _ofAgo(iso){
@@ -12063,7 +12063,7 @@ async function showOfferModal(){
     const sel = $('#of-lead');
     if (sel && sel.options.length <= 1) {
       const d = await api('/api/leads?per_page=200');
-      (d.leads||[]).forEach(l => sel.add(new Option(`${l.name||'—'} · ${l.phone||''}`, l.id)));
+      (d.leads||[]).forEach(l => sel.add(new Option(`${esc(l.name||'—')} · ${esc(l.phone||'')}`, l.id)));
       window._ofLeads = d.leads || [];
     }
   } catch(e){}
@@ -12076,7 +12076,7 @@ function offerLeadPicked(){
 }
 function renderOfferPicker(){
   const q = ($('#of-search')?.value||'').trim().toLowerCase();
-  const list = _of.listings.filter(l => !q || `${l.title||''} ${l.location||''} ${l.district||''} ${l.reference_number||''}`.toLowerCase().includes(q));
+  const list = _of.listings.filter(l => !q || `${esc(l.title||'')} ${l.location||''} ${l.district||''} ${l.reference_number||''}`.toLowerCase().includes(q));
   $('#of-count').textContent = _of.picked.size ? `(${_of.picked.size} مختار)` : '';
   $('#of-picker').innerHTML = list.length ? list.slice(0,80).map(l => {
     const img = Array.isArray(l.images)&&l.images.length ? (typeof l.images[0]==='string'?l.images[0]:l.images[0].url) : null;
@@ -12206,7 +12206,7 @@ async function loadMyAccount(){
 
     loadMyTasks();
   } catch (err) {
-    $('#ma-stats').innerHTML = `<div style="grid-column:1/-1;color:var(--color-danger);padding:var(--space-4);text-align:center;">${err.message}</div>`;
+    $('#ma-stats').innerHTML = `<div style="grid-column:1/-1;color:var(--color-danger);padding:var(--space-4);text-align:center;">${esc(err.message)}</div>`;
   }
 }
 
@@ -12243,7 +12243,7 @@ async function loadMyTasks(){
         <button onclick="deleteMyTask('${t.id}')" class="btn btn-ghost btn-sm" style="color:var(--color-danger);" title="حذف">🗑️</button>
       </div>`;
     }).join('');
-  } catch (e) { wrap.innerHTML = `<div style="color:var(--color-danger);padding:var(--space-3);">${e.message}</div>`; }
+  } catch (e) { wrap.innerHTML = `<div style="color:var(--color-danger);padding:var(--space-3);">${esc(e.message)}</div>`; }
 }
 
 async function addMyTask(ev){
@@ -12447,7 +12447,7 @@ async function loadAccExpenses(){
     $('#acc-exp-kpis').innerHTML = _ledgerKpis(d, 'مصروف');
     _fillCatFilter('#exp-cat-filter', d.by_category);
     renderExpensesTable();
-  } catch(e){ $('#acc-exp-body').innerHTML = `<tr><td colspan="8" style="color:var(--color-danger);text-align:center;padding:var(--space-4);">${e.message}</td></tr>`; }
+  } catch(e){ $('#acc-exp-body').innerHTML = `<tr><td colspan="8" style="color:var(--color-danger);text-align:center;padding:var(--space-4);">${esc(e.message)}</td></tr>`; }
 }
 async function loadAccRevenue(){
   try {
@@ -12459,7 +12459,7 @@ async function loadAccRevenue(){
     $('#acc-rev-kpis').innerHTML = _ledgerKpis(d, 'إيراد');
     _fillCatFilter('#rev-cat-filter', d.by_category);
     renderRevenueTable();
-  } catch(e){ $('#acc-rev-body').innerHTML = `<tr><td colspan="8" style="color:var(--color-danger);text-align:center;padding:var(--space-4);">${e.message}</td></tr>`; }
+  } catch(e){ $('#acc-rev-body').innerHTML = `<tr><td colspan="8" style="color:var(--color-danger);text-align:center;padding:var(--space-4);">${esc(e.message)}</td></tr>`; }
 }
 function _ledgerKpis(d, word){
   return [
@@ -12714,11 +12714,11 @@ async function loadSolIT() {
       { name: '📡 القنوات اللحظية', status: 'مفتوحة', ok: true },
     ].map(s => `
       <div style="display:flex; align-items:center; justify-content:space-between; padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);">
-        <span style="font-size: var(--fs-sm); color: var(--color-text);">${s.name}</span>
+        <span style="font-size: var(--fs-sm); color: var(--color-text);">${esc(s.name)}</span>
         <span class="badge ${s.ok ? 'badge-success' : 'badge-danger'}">${s.ok ? '●' : '○'} ${s.status}</span>
       </div>`).join('');
   } catch (e) {
-    $('#solit-kpis').innerHTML = `<div style="grid-column: 1/-1; color: var(--color-danger); padding: var(--space-4); text-align: center;">${e.message}</div>`;
+    $('#solit-kpis').innerHTML = `<div style="grid-column: 1/-1; color: var(--color-danger); padding: var(--space-4); text-align: center;">${esc(e.message)}</div>`;
   }
 }
 
@@ -12811,7 +12811,7 @@ function renderIntegrationPage(key) {
       <div class="flex items-start gap-4">
         <div style="width: 64px; height: 64px; border-radius: var(--radius-xl); background: ${cfg.color}1a; color: ${cfg.color}; display:flex; align-items:center; justify-content:center; font-size: 36px; border: 1px solid ${cfg.color}33;">${cfg.icon}</div>
         <div>
-          <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">${cfg.name}</h1>
+          <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">${esc(cfg.name)}</h1>
           <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1); max-width: 560px;">${cfg.desc}</p>
         </div>
       </div>

@@ -405,6 +405,33 @@ def check_role(roles):
     return decorator
 
 
+# حقول ممنوع تتخزن نص صريح في سجل التدقيق.
+# من غير الإخفاء ده، أي تغيير باسورد بيخلي كلمة السر مكتوبة في
+# admin_audit_log — وده سجل بيتقرا من الأدمن وبيتصدّر في التقارير.
+_SECRET_FIELDS = (
+    'password', 'passwd', 'pwd', 'secret', 'token', 'api_key', 'apikey',
+    'authorization', 'auth', 'credential', 'private_key', 'access_token',
+    'refresh_token', 'client_secret', 'otp', 'pin', 'card', 'cvv', 'iban',
+)
+
+
+def _redact(obj, _depth=0):
+    """بيستبدل قيم الحقول الحسّاسة بعلامة، مع الحفاظ على الشكل."""
+    if _depth > 6:
+        return '***'
+    if isinstance(obj, dict):
+        out = {}
+        for k, v in obj.items():
+            if any(s in str(k).lower() for s in _SECRET_FIELDS):
+                out[k] = '***REDACTED***'
+            else:
+                out[k] = _redact(v, _depth + 1)
+        return out
+    if isinstance(obj, list):
+        return [_redact(v, _depth + 1) for v in obj[:50]]
+    return obj
+
+
 def audit_log(action_name, target_type=None):
     """Decorator يسجل أكشنز الأدمن في admin_audit_log. يتطبق بعد @check_role."""
     def decorator(f):
@@ -426,7 +453,7 @@ def audit_log(action_name, target_type=None):
                     'details': {
                         'method': request.method,
                         'path':   request.path,
-                        'body':   (request.get_json(silent=True) or {}),
+                        'body':   _redact(request.get_json(silent=True) or {}),
                     },
                 }).execute()
             except Exception:
@@ -436,10 +463,12 @@ def audit_log(action_name, target_type=None):
     return decorator
 
 
-# Rate-limit backend selection — 'memory' (per-worker, fast, dev) or 'db' (shared, prod-safe).
-# In multi-worker deployments (gunicorn -w N) memory backend allows up to N× the configured
-# rate before throttling kicks in. Set RATE_LIMIT_BACKEND=db in production.
-RATE_LIMIT_BACKEND = os.getenv('RATE_LIMIT_BACKEND', 'memory').lower()
+# ملحوظة: RATE_LIMIT_BACKEND متعرّف فوق (سطر ~220). كان متكرر هنا
+# وبيدهس الأول — بقايا من نقل النواة. التعريف الواحد أعلاه هو المرجع.
+#
+# 'memory' (لكل عامل، سريع، للتطوير) أو 'db' (مشترك، للإنتاج).
+# مع gunicorn -w 4، وضع memory بيسمح بأربع أضعاف الحد قبل ما يمنع.
+# لازم RATE_LIMIT_BACKEND=db في الإنتاج.
 
 # Negative cache: if a user/endpoint was throttled in the last 30s, refuse without DB lookup.
 _rate_throttle_cache = {}        # (uid, endpoint_key) -> retry_at_ts

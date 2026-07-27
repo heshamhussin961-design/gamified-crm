@@ -733,7 +733,7 @@ function drawPeers(){
       s+=`<g transform="translate(${ox.toFixed(0)},${oy.toFixed(0)})">
         <circle r="14" fill="#5b9bd5" stroke="#fff" stroke-width="1.5"/>
         <text y="5" text-anchor="middle" font-size="12" font-weight="800" fill="#fff">${pr.initials}</text>
-        <title>${pr.name}</title>
+        <title>${esc(pr.name)}</title>
       </g>`;
     });
   });
@@ -943,7 +943,7 @@ async function loadSeason(){
     const nm=document.getElementById('season-name'); if(nm) nm.textContent=season.name||'';
     const my=d.my_score; const info=document.getElementById('season-info');
     if(info) info.innerHTML=(my?`نقاطك: ⚡ ${my.season_xp||0} XP · 🪙 ${my.season_coins||0}`:'شارك بالشغل وابدأ تجمع نقاط الموسم!')+(season.ends_at?`<div style="font-size:11px;color:#888;margin-top:3px">ينتهي: ${String(season.ends_at).slice(0,10)}</div>`:'');
-    const board=(d.leaderboard||[]).slice(0,5).map((r,i)=>{ const emp=r.employees||{}; return `<div style="display:flex;justify-content:space-between;padding:5px 8px;border-bottom:1px solid rgba(212,168,71,.12);font-size:12px"><span><b style="color:#D4A847">${i+1}</b> ${emp.name||'—'}</span><span style="color:#cbd5e1">⚡ ${r.season_xp||0}</span></div>`; }).join('');
+    const board=(d.leaderboard||[]).slice(0,5).map((r,i)=>{ const emp=r.employees||{}; return `<div style="display:flex;justify-content:space-between;padding:5px 8px;border-bottom:1px solid rgba(212,168,71,.12);font-size:12px"><span><b style="color:#D4A847">${i+1}</b> ${esc(emp.name||'—')}</span><span style="color:#cbd5e1">⚡ ${r.season_xp||0}</span></div>`; }).join('');
     const bx=document.getElementById('season-board'); if(bx) bx.innerHTML=board;
   }catch(e){ console.error('season load failed',e); }
 }
@@ -962,7 +962,7 @@ async function loadSkillsTree(){
         else if(s.can_unlock) cta=`<button class="claim-btn" onclick="unlockMapSkill('${s.key}',this)">فتح · 🪙${s.coin_cost}</button>`;
         else if(!s.prereq_ok) cta='<span style="font-size:11px;color:#888">يتطلب مهارة سابقة 🔒</span>';
         else cta=`<span style="font-size:11px;color:#888">🪙${s.coin_cost} · ${s.xp_required} XP</span>`;
-        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid rgba(212,168,71,.2);border-radius:10px;margin:6px 0"><div style="display:flex;align-items:center;gap:8px"><span style="font-size:20px">${s.icon||'✨'}</span><div><div style="font-weight:700;font-size:13px">${s.name}</div><div style="font-size:11px;color:#999">${s.description||''}</div></div></div><div>${cta}</div></div>`;
+        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid rgba(212,168,71,.2);border-radius:10px;margin:6px 0"><div style="display:flex;align-items:center;gap:8px"><span style="font-size:20px">${s.icon||'✨'}</span><div><div style="font-weight:700;font-size:13px">${esc(s.name)}</div><div style="font-size:11px;color:#999">${esc(s.description||'')}</div></div></div><div>${cta}</div></div>`;
       }).join('');
       return `<div style="margin-bottom:10px"><div style="font-size:12px;font-weight:700;color:#D4A847;margin:6px 0">${SKILL_BRANCH_LABEL[br]||br}</div>${nodes}</div>`;
     }).join('')||'<div style="color:#888;font-size:13px;text-align:center;padding:12px">لا توجد مهارات بعد</div>';

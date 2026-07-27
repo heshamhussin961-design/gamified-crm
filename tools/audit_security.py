@@ -125,10 +125,34 @@ def main():
                re.search(r'(SELECT|INSERT|UPDATE|DELETE)\s.*%\s*\(', ln, re.I):
                 sqli.append(f'{rel}:{i+1}')
 
+    # ── XSS: بيانات مستخدمين بتتحقن في innerHTML من غير هروب ──
+    RISKY_FIELDS = ('full_name', 'client_name', 'profile_name', 'name', 'notes',
+                    'note', 'message', 'text', 'title', 'description', 'email',
+                    'phone', 'address', 'company', 'reason', 'comment')
+    xss_safe = xss_bad = 0
+    tpl_dir = os.path.join(ROOT, 'templates')
+    if os.path.isdir(tpl_dir):
+        for fn in os.listdir(tpl_dir):
+            if not fn.endswith('.html'):
+                continue
+            for ln in open(os.path.join(tpl_dir, fn), encoding='utf-8', errors='replace'):
+                for expr in re.findall(r'\$\{([^{}]*)\}', ln):
+                    if not any(re.search(r'\b' + f + r'\b', expr) for f in RISKY_FIELDS):
+                        continue
+                    if 'esc(' in expr or 'escapeHtml' in expr or 'textContent' in ln:
+                        xss_safe += 1
+                    else:
+                        xss_bad += 1
+    xss_total = xss_safe + xss_bad
+    xss_pct = xss_safe * 100 // max(xss_total, 1)
+
     # ── تقرير ──
     total = len(R)
     print('=' * 62)
-    print('  فحص أمني — AlSaeb CRM · إطار OWASP API Top 10 (2023)')
+    print('  فحص أمني جزئي — AlSaeb CRM')
+    print('  ⚠️  تغطية محدودة: 7 فئات بس. مش بيقيس رفع الملفات،')
+    print('     ولا الحاويات، ولا CI، ولا محتوى سجلات التدقيق.')
+    print('     الرقم تحت مش "نسبة أمان النظام".')
     print('=' * 62)
     print(f'\nمسارات مفحوصة: {total}\n')
 
@@ -158,6 +182,10 @@ def main():
     sec('API2', 'أسرار مكتوبة في الكود',
         not secrets, secrets[:8])
 
+    sec('—   ', 'هروب XSS في القوالب',
+        xss_pct >= 90,
+        [f'{xss_safe}/{xss_total} تعبير فيه بيانات مستخدم متغلّف بـesc() ({xss_pct}%)'])
+
     sec('—   ', 'حقن SQL',
         not sqli, sqli[:8] if sqli else ['PostgREST بيعمل تحضير للاستعلامات'])
 
@@ -169,10 +197,11 @@ def main():
     score -= len(misconfig) * 5
     score -= min(25, len(secrets) * 12)
     score -= min(20, len(sqli) * 5)
+    score -= 0 if xss_pct >= 90 else min(20, (90 - xss_pct) // 4)
     score = max(0, score)
 
     print('\n' + '=' * 62)
-    print(f'  النتيجة التقديرية: {score}%')
+    print(f'  تغطية الفئات المفحوصة: {score}%  (مش نسبة أمان النظام)')
     print('=' * 62)
     return 0 if score >= 65 else 1
 

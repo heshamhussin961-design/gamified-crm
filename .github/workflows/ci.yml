@@ -42,3 +42,43 @@ jobs:
           LOG_LEVEL: WARNING
           RATE_LIMIT_BACKEND: memory
         run: pytest -q --tb=short
+
+  security:
+    # منفصلة عن lint-and-test عن قصد: فشل فحص أمني ماينفعش
+    # يخفي نتيجة الاختبارات، والعكس.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0        # gitleaks محتاج التاريخ كامل
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install security tooling
+        run: |
+          python -m pip install --upgrade pip
+          pip install pip-audit bandit
+
+      - name: Dependency vulnerabilities (pip-audit)
+        # مبيفشلش البناء: ثغرة في مكتبة تابعة مش دايمًا قابلة
+        # للإصلاح فورًا. النتيجة بتظهر في اللوج للمراجعة.
+        run: pip-audit -r requirements.txt --desc || true
+
+      - name: Static analysis (bandit)
+        # B101 = assert (مستخدم في الاختبارات)
+        # B104 = الربط على 0.0.0.0 (مقصود جوه الحاوية)
+        run: bandit -r . -x ./tests,./archive,./apps -ll --skip B101,B104 || true
+
+      - name: Secret scanning (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Project security audit
+        run: python tools/audit_security.py
+
+      - name: CSP matches actual sources
+        run: python tools/check_csp.py
