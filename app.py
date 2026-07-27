@@ -2558,6 +2558,17 @@ def list_documents():
                         and d.get('category') in _PERSONAL_DOC_CATS
                         and not (d.get('entity_type') == 'employee' and str(d.get('entity_id')) == uid))
             ]
+
+        # 🔒 المستندات الشخصية تظهر في صفحة الملف الشخصي بس — حتى للأدمن.
+        # المكتبة العامة بتتفتح جنب صور العقارات وفي اجتماعات وعلى شاشة
+        # مشاركة؛ جواز موظف مالوش لازمة يبان هناك. الوصول ليها من
+        # /api/personal-records اللي بيطلب entity_id صريح.
+        if not (eid and et in ('employee', 'lead')):
+            rows = [
+                d for d in rows
+                if not (d.get('entity_type') in ('employee', 'lead')
+                        and d.get('category') in _PERSONAL_DOC_CATS)
+            ]
         # التوقيع بيتحط **بعد** الفلترة — اللي اتشال من القائمة
         # مابياخدش رابط صالح، فمايقدرش يفتح الملف حتى لو خمّن المسار
         for d in rows:

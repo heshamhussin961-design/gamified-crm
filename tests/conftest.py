@@ -44,6 +44,10 @@ class _Chain:
     def lt(self, *_, **__):       return self
     def lte(self, *_, **__):      return self
     def in_(self, *_, **__):      return self
+    def is_(self, *_, **__):      return self
+    def not_(self, *_, **__):     return self
+    def like(self, *_, **__):     return self
+    def ilike(self, *_, **__):    return self
     def or_(self, *_, **__):      return self
     def order(self, *_, **__):    return self
     def limit(self, *_, **__):    return self

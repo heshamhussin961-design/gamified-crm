@@ -88,3 +88,35 @@ def test_sign_file_url_only_signs_protected_categories():
 def test_sign_file_url_is_safe_on_empty_input():
     assert app_mod.sign_file_url('') == ''
     assert app_mod.sign_file_url(None) is None
+
+
+# ═══════════ المستندات الشخصية مش في المكتبة العامة ═══════════
+
+def test_personal_docs_hidden_from_general_library(client, admin_supabase, fake_supabase):
+    """
+    المكتبة العامة (بدون entity_id) بتتفتح جنب صور العقارات وفي
+    اجتماعات وعلى شاشة مشاركة. جواز موظف مالوش لازمة يبان هناك —
+    حتى للأدمن.
+    """
+    fake_supabase.set_table_default('documents', [
+        {'id': '1', 'entity_type': 'employee', 'entity_id': 'e1',
+         'category': 'passport', 'file_url': '/files/documents/p.jpg'},
+        {'id': '2', 'entity_type': 'property', 'entity_id': 'p1',
+         'category': 'listings', 'file_url': '/files/listings/x.jpg'},
+    ])
+    r = client.get('/api/documents', headers={'Authorization': 'Bearer t'})
+    cats = [d['category'] for d in r.get_json()['documents']]
+    assert 'passport' not in cats, 'الجواز ظهر في المكتبة العامة'
+    assert 'listings' in cats, 'صور العقارات المفروض تفضل ظاهرة'
+
+
+def test_personal_docs_visible_on_the_profile_page(client, admin_supabase, fake_supabase):
+    """نفس المستند لازم يبان لما نطلبه بالموظف صراحة."""
+    fake_supabase.set_table_default('documents', [
+        {'id': '1', 'entity_type': 'employee', 'entity_id': 'e1',
+         'category': 'passport', 'file_url': '/files/documents/p.jpg'},
+    ])
+    r = client.get('/api/documents?entity_type=employee&entity_id=e1',
+                   headers={'Authorization': 'Bearer t'})
+    cats = [d['category'] for d in r.get_json()['documents']]
+    assert 'passport' in cats, 'الجواز اختفى من صفحة صاحبه'
