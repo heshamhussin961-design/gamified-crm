@@ -3104,9 +3104,12 @@ p,span,div,a,li,td,th{line-height:1.55;}
               <span style="font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--color-text);">🔒 بياناتي الشخصية</span>
             </div>
             <div id="ma-personal" style="display:grid;gap:8px;font-size:var(--fs-xs);"></div>
-            <button id="ma-docs-btn" class="btn btn-ghost btn-sm hidden"
-                    onclick="openPR('employee', _myEmp.id, _myEmp.full_name||'', 'docs')"
-                    style="width:100%;margin-top:var(--space-3);">📎 مستنداتي</button>
+
+            <!-- ملفاتي المرفوعة — معروضة هنا مباشرة، مش زرار بيودّي لمكان تاني -->
+            <div id="ma-docs-wrap" class="hidden" style="margin-top:var(--space-4);">
+              <div style="font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--color-text);margin-bottom:var(--space-2);">📎 ملفاتي</div>
+              <div id="ma-docs" style="display:grid;gap:6px;font-size:var(--fs-xs);"></div>
+            </div>
           </div>
         </div>
 
@@ -12236,14 +12239,25 @@ async function loadMyPersonalCard(empId){
       : `<div style="color:var(--color-text-muted);">لسه مدخلتش بياناتك —
          دوس <b>🗂️ ملفي ومستنداتي</b> فوق.</div>`;
 
-    // المستندات: زرار بيفتح تاب المستندات على طول بدل ما يوري رقم ساكت
+    // الملفات معروضة هنا مباشرة — الروابط موقّعة من السيرفر فبتفتح على طول
     const docs = d.documents || [];
-    const btn = $('#ma-docs-btn');
-    if (btn) {
-      btn.innerHTML = docs.length
-        ? `📎 مستنداتي <span class="badge badge-primary" style="margin-inline-start:6px;">${docs.length}</span>`
-        : '📎 ارفع مستنداتك';
-      btn.classList.remove('hidden');
+    const dw = $('#ma-docs-wrap');
+    const dh = $('#ma-docs');
+    if (dw && dh) {
+      if (docs.length) {
+        dh.innerHTML = docs.map(doc => `
+          <a href="${esc(doc.file_url)}" target="_blank" rel="noopener"
+             style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;
+                    background:var(--color-surface);border:1px solid var(--color-divider);
+                    color:var(--color-text);text-decoration:none;">
+            <span>${(PR_DOC_LABELS[doc.category]||'📎').split(' ')[0]}</span>
+            <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(doc.title||doc.file_name||'مستند')}</span>
+            <span style="color:var(--color-text-muted);">↗</span>
+          </a>`).join('');
+        dw.classList.remove('hidden');
+      } else {
+        dw.classList.add('hidden');
+      }
     }
     wrap.classList.remove('hidden');
   } catch (e) {
