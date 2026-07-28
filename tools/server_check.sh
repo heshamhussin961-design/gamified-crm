@@ -71,10 +71,11 @@ check_url() {
     bad "$label → $code (المتوقّع $want)"
   fi
 }
-check_url "https://$DOMAIN/healthz"    200 "الصحة  /healthz"
+check_url "https://$DOMAIN/api/health"  200 "الصحة  /api/health"
 check_url "https://$DOMAIN/api/config" 200 "الإعداد /api/config"
 check_url "https://$DOMAIN/admin"      200 "الإدارة /admin"
-check_url "https://$DOMAIN/agent"      200 "الوكيل  /agent"
+# /agent اتأرشف والنظام اتوحّد — التحويل لـ/admin هو السلوك الصح
+check_url "https://$DOMAIN/agent"      302 "الوكيل  /agent → /admin"
 # مسار محمي لازم يرفض من غير توكن — لو ٢٠٠ يبقى تسريب
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://$DOMAIN/api/leads" || echo 000)
 if [ "$code" = "401" ] || [ "$code" = "403" ]; then
@@ -221,7 +222,14 @@ rlb=$(envq RATE_LIMIT_BACKEND)
   || warn "RATE_LIMIT_BACKEND=${rlb:-memory} — مع 4 عمّال gunicorn الحد الفعلي بيبقى ×4"
 mt=$(envq MULTI_TENANT)
 ok "MULTI_TENANT=${mt:-0} (مطفي = شركة واحدة، وده الوضع الحالي المقصود)"
-[ "$(envq FLASK_DEBUG)" = "1" ] && bad "🔓 FLASK_DEBUG=1 في الإنتاج!" || ok "الديباج مطفي"
+# FLASK_DEBUG بيتقرا جوّه `if __name__ == '__main__'` بس، والحاوية
+# بتشغّل gunicorn — يعني `app.run()` عمره ما بيتنفّذ والديبَجر مش
+# شغّال. بس سيبها =1 خطر لو حد شغّل `python app.py` يدوي يوم.
+if [ "$(envq FLASK_DEBUG)" = "1" ]; then
+  warn "FLASK_DEBUG=1 — مش مفعّل مع gunicorn، بس الأنضف تشيلها من .env"
+else
+  ok "الديباج مطفي"
+fi
 
 # ═══════════ النتيجة ═══════════
 echo
