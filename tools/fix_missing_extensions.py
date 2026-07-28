@@ -84,14 +84,28 @@ def main():
 
     print(f'لقيت {len(broken)} ملف من غير امتداد في {STORAGE}\n')
 
-    # الصفوف اللي بتشاور على الملفات دي
+    # الصفوف اللي بتشاور على الملفات دي.
+    #
+    # ⚠️ لازم `import db_client` مش `from db_client import db`:
+    # `db` بيبتدي None وبيتعيّن جوّه init_clients() كمتغير عام،
+    # فاستيراد الاسم بيثبّت الـNone القديم.
+    import db_client
     rows_by_url = {}
     try:
-        from db_client import db
-        res = db.table('documents').select('id,file_url,file_name,title').execute()
+        if db_client.db is None:
+            db_client.init_clients()
+        res = db_client.db.table('documents') \
+            .select('id,file_url,file_name,title').execute()
         rows_by_url = {r['file_url']: r for r in (res.data or []) if r.get('file_url')}
+        print(f'قريت {len(rows_by_url)} مستند من القاعدة.\n')
     except Exception as e:
-        print(f'⚠️  مش قادر أقرا جدول المستندات ({e}) — هصلّح الأقراص بس')
+        # ⛔ التنفيذ من غير القاعدة بيكسر الروابط: الملف بيتغيّر اسمه
+        # والصف بيفضل يشاور على الاسم القديم. المعاينة مسموحة، التنفيذ لأ.
+        print(f'❌ مش قادر أقرا جدول المستندات: {e}')
+        if args.apply:
+            print('   التنفيذ متوقّف — من غير القاعدة الروابط هتتكسر.')
+            return 1
+        print('   المعاينة تحت مش دقيقة: مش عارف أنهي ملف مربوط بمستند.\n')
 
     fixed = skipped = 0
     for rel, full, ext in broken:
@@ -120,7 +134,7 @@ def main():
         if row:
             try:
                 fname = (row.get('file_name') or os.path.basename(full))
-                db.table('documents').update({
+                db_client.db.table('documents').update({
                     'file_url': old_url + ext,
                     'file_name': fname if fname.endswith(ext) else fname + ext,
                 }).eq('id', row['id']).execute()
