@@ -21,6 +21,7 @@ import logging
 import math
 import os
 import re
+import secrets
 import threading
 from datetime import datetime, timedelta
 from functools import wraps
@@ -28,6 +29,7 @@ from functools import wraps
 from flask import (
     Flask,
     Response,
+    g,
     jsonify,
     render_template,
     request,
@@ -841,10 +843,74 @@ def _partner_can_access_lead(lead_id, user_id, owner_id):
         return False
 
 
+# ═══════════════════════════════════════════════════════════════════
+#  حارس الليد — فحص الملكية على مستوى الكائن (OWASP API1 / BOLA)
+# ═══════════════════════════════════════════════════════════════════
+#  @require_auth بيجاوب على سؤال "إنت مين؟" بس. الحارس ده بيجاوب
+#  على "الليد ده بتاعك؟" — وده اللي كان ناقص.
+#
+#  الكود كان معتمد على RLS في القاعدة (شوف التعليق القديم في
+#  get_lead_history)، لكن schema_local.sql مفيهوش أي policy مفعّلة
+#  و PostgREST شغّال بدور مالك الجداول. يعني مفيش أي طبقة تانية.
+#
+#  القاعدة نفسها اللي في change_lead_status بالظبط — متكرّرة كانت
+#  في مسارين بس، دلوقتي بقت دالة واحدة كل المسارات بتناديها.
+
+def _my_role():
+    """دور المستخدم الحالي — بيتقرا مرة واحدة لكل طلب."""
+    role = getattr(g, '_alsaeb_role', None)
+    if role is None:
+        try:
+            emp = db.table('employees').select('role').eq(
+                'id', request.user_id).single().execute()
+            role = (emp.data or {}).get('role') or ''
+        except Exception:
+            role = ''
+        g._alsaeb_role = role
+    return role
+
+
+def lead_guard(lead_id):
+    """
+    بيرجّع None لو المستخدم مسموح له بالليد، أو رد خطأ جاهز لو لأ.
+
+    الاستخدام في أول المسار:
+        blocked = lead_guard(lead_id)
+        if blocked:
+            return blocked
+
+    مسموح لـ: الأدمن والمانيجر (كل الليدز) · صاحب الليد · الشريك
+    بشراكة نشطة. الباقي 403.
+
+    بيفشل **مغلق**: أي خطأ في القراءة = ممنوع، مش مسموح. الليد
+    فيه بيانات عميل (تليفون وميزانية) فالفشل المفتوح هنا يساوي
+    تسريب.
+    """
+    if _my_role() in ('admin', 'manager'):
+        return None
+    try:
+        owner = db.table('leads').select('assigned_to').eq(
+            'id', lead_id).single().execute()
+    except Exception:
+        return error_response('الليد غير موجود', 404)
+    if not owner.data:
+        return error_response('الليد غير موجود', 404)
+
+    owner_id = owner.data.get('assigned_to')
+    if owner_id and owner_id == request.user_id:
+        return None
+    if _partner_can_access_lead(lead_id, request.user_id, owner_id):
+        return None
+    return error_response('الليد ده مش متاح ليك — اطلب من الأدمن يعيّنه لك', 403)
+
+
 @app.route('/api/leads/<lead_id>', methods=['GET'])
 @require_auth
 def get_lead(lead_id):
     """تفاصيل ليد واحد مع تاريخ التواصل"""
+    blocked = lead_guard(lead_id)
+    if blocked:
+        return blocked
     try:
         lead = db.table('leads').select(
             '*, projects(name, slug)'
@@ -1261,6 +1327,9 @@ def create_lead():
 @audit_log('lead_update', target_type='lead')
 def admin_update_lead(lead_id):
     """تحديث بيانات ليد (أدمن/مانيجر/إيجنت)."""
+    blocked = lead_guard(lead_id)
+    if blocked:
+        return blocked
     try:
         body = request.get_json() or {}
         allowed = [
@@ -1270,6 +1339,14 @@ def admin_update_lead(lead_id):
         updates = {k: body[k] for k in allowed if k in body}
         if not updates:
             return error_response('لا توجد بيانات للتحديث', 400)
+
+        # إعادة التعيين للأدمن والمانيجر بس. من غير السطر ده الموظف
+        # يبعت {"assigned_to": "<id بتاعه>"} على ليد شريكه وياخده —
+        # والعمولة والـXP معاه. التحويل بين الموظفين ليه مسار خاص
+        # (/api/leads/<id>/transfer) فيه سجل وموافقة.
+        if 'assigned_to' in updates and _my_role() not in ('admin', 'manager'):
+            return error_response(
+                'إعادة تعيين الليد للأدمن أو المانيجر — استخدم طلب التحويل', 403)
 
         if 'phone' in updates and updates['phone']:
             import re
@@ -1957,6 +2034,9 @@ def get_ml_model_status():
 @require_auth
 def score_lead_ml_endpoint(lead_id):
     """إعادة حساب تقييم الليد الحالي بـ ML وتحديثه في قاعدة البيانات"""
+    blocked = lead_guard(lead_id)
+    if blocked:
+        return blocked
     try:
         score = score_lead_ml(lead_id)
         if score is None:
@@ -2747,7 +2827,16 @@ def employees_lead_report():
 @require_auth
 @cached_response(ttl=20)
 def admin_employee_profile(user_id):
-    """بروفايل تفصيلي لموظف — بيانات أساسية + إحصائيات + شارات + آخر النشاطات."""
+    """بروفايل تفصيلي لموظف — بيانات أساسية + إحصائيات + شارات + آخر النشاطات.
+
+    المسار اسمه admin بس كان محميّ بـ@require_auth بس — أي موظف كان
+    يقدر يقرا بروفايل أي زميل (آخر ليداته وإيميله ونشاطه). الواجهة
+    مابتفتحوش غير من شاشات الأدمن والمدير، فالتقييد مش بيغيّر أي
+    استخدام قايم. الموظف لسه بيشوف بروفايله هو.
+    (الكاش per-user — شوف cached_response — فالرفض مابيتخزّنش لغيره.)
+    """
+    if _my_role() not in ('admin', 'manager') and str(user_id) != str(request.user_id):
+        return error_response('البروفايل ده مش متاح ليك', 403)
     try:
         # Basic employee info
         emp = db.table('employees').select(
@@ -3970,6 +4059,9 @@ def admin_stats_advanced():
 @rate_limit('lead_lock', max_per_min=60)
 def lock_lead(lead_id):
     """احجز ليد عشان محدش تاني يفتحه في نفس الوقت."""
+    blocked = lead_guard(lead_id)
+    if blocked:
+        return blocked
     data = request.json or {}
     minutes = int(data.get('duration_minutes', 15))
     try:
@@ -4075,6 +4167,9 @@ def bulk_return_leads():
 @require_auth
 def list_lead_notes(lead_id):
     """كل الملاحظات المرتبطة بالليد."""
+    blocked = lead_guard(lead_id)
+    if blocked:
+        return blocked
     try:
         result = db.table('lead_notes').select(
             '*, employees(full_name, avatar_url)'
@@ -4205,8 +4300,14 @@ def delete_lead_note(note_id):
 def get_lead_history(lead_id):
     """
     تاريخ كامل لليد: تحويلات الحالة + آخر الأكشنز + الملاحظات.
-    بنعتمد على RLS في Supabase للتحقق من الصلاحية.
+
+    التعليق القديم هنا كان بيقول "بنعتمد على RLS في Supabase" —
+    ده كان غلط في وضع الـdual-DB: schema_local.sql مفيهوش policies
+    مفعّلة. الفحص بقى في lead_guard صراحةً.
     """
+    blocked = lead_guard(lead_id)
+    if blocked:
+        return blocked
     try:
         statuses = db.table('lead_status_history').select(
             '*, employees(full_name)'
@@ -6125,8 +6226,14 @@ def delete_custom_field(field_id):
 
 
 @app.route('/api/custom-fields/values/<entity_id>', methods=['GET'])
-@require_auth
+@check_role(['admin', 'manager'])
 def get_custom_field_values(entity_id):
+    """قيم الحقول المخصصة لكيان.
+
+    كان `@require_auth` بس — أي موظف يقرا ويكتب قيم أي كيان بأي ID.
+    الحقول المخصصة بتتظبط من لوحة الأدمن، ومفيش أي واجهة (لا الويب
+    ولا الموبايل) بتنادي المسار ده، فالتقييد مالوش أثر على الاستخدام.
+    """
     try:
         data = db.table('custom_field_values').select('*, custom_fields(*)').eq('entity_id', entity_id).execute()
         return success_response({'values': data.data})
@@ -6135,7 +6242,8 @@ def get_custom_field_values(entity_id):
 
 
 @app.route('/api/custom-fields/values/<entity_id>', methods=['POST'])
-@require_auth
+@check_role(['admin', 'manager'])
+@audit_log('custom_field_values_set')
 def set_custom_field_values(entity_id):
     try:
         body = request.get_json()
@@ -8098,6 +8206,9 @@ def send_email_notification():
 @require_auth
 def lead_emails(lead_id):
     """سجل المراسلات بالإيميل لليد."""
+    blocked = lead_guard(lead_id)
+    if blocked:
+        return blocked
     try:
         rows = db.table('email_log').select('*').eq(
             'lead_id', lead_id
@@ -8354,15 +8465,36 @@ def _sniff_type(relpath):
 #  هي — مش بيانات حساسة وبتتعرض في <img> في كل مكان.
 
 _SIGNED_PREFIXES = ('documents/',)
-# ٨ ساعات = يوم شغل. أقصر من كده والموظف اللي ساب الصفحة
-# مفتوحة بيلاقي الروابط بايظة من غير ما يفهم السبب.
-_SIGN_TTL = 8 * 3600
 
-_FILE_SIGN_KEY = (
+# كانت ٨ ساعات. المشكلة إن الرابط الموقّع بيشتغل مع أي حد يحصل
+# عليه — سجل المتصفح، سكرين شوت في جروب، لوج بروكسي — فمدة
+# الصلاحية هي فعليًا نافذة التسريب. ساعتين بتغطي جلسة شغل عادية
+# (الروابط بتتولّد كل مرة الصفحة تتفتح)، ولو خلصت الرسالة واضحة
+# وبتقول اعمل تحديث. القيمة قابلة للضبط لو طلعت قصيرة عمليًا.
+_SIGN_TTL = _env_num('FILE_SIGN_TTL_SECONDS', 2 * 3600, int)
+
+# مفتاح التوقيع. الترتيب: مفتاح مخصص → مفتاح الخدمة كاحتياطي.
+# مفيش قيمة افتراضية ثابتة: مفتاح مكتوب في الكود معناه إن أي حد
+# يقرا الريبو يزوّر توقيع لأي مستند. لو الاتنين ناقصين والنظام
+# في وضع الإنتاج، الإقلاع بيقف — أحسن من نظام شغّال بحماية وهمية.
+_FILE_SIGN_KEY_RAW = (
     os.getenv('FILE_SIGN_KEY')
     or os.getenv('SUPABASE_SERVICE_KEY', '')
-    or 'dev-only-insecure'
-).encode()
+).strip()
+
+if not _FILE_SIGN_KEY_RAW:
+    if os.getenv('FLASK_ENV', '').lower() == 'production':
+        raise RuntimeError(
+            'FILE_SIGN_KEY مطلوب في الإنتاج — من غيره روابط المستندات '
+            'الشخصية مش محميّة. ولّد واحد: python -c "import secrets;'
+            'print(secrets.token_hex(32))"'
+        )
+    # خارج الإنتاج: مفتاح عشوائي لكل تشغيل. الروابط بتبطل بعد
+    # إعادة التشغيل، وده مقبول في التطوير ومابيسربش حاجة.
+    _FILE_SIGN_KEY_RAW = secrets.token_hex(32)
+    logger.warning('FILE_SIGN_KEY مش مضبوط — اتولّد مفتاح مؤقت لهذه الجلسة')
+
+_FILE_SIGN_KEY = _FILE_SIGN_KEY_RAW.encode()
 
 
 def _file_sig(relpath, exp):
@@ -8372,14 +8504,20 @@ def _file_sig(relpath, exp):
 
 
 def sign_file_url(file_url, ttl=_SIGN_TTL):
-    """بيضيف توقيع للرابط لو الملف من فئة محمية."""
-    if not file_url or '?' in file_url:
+    """بيضيف توقيع للرابط لو الملف من فئة محمية.
+
+    الرابط اللي فيه `?` كان بيترجع زي ما هو من غير توقيع — يعني أي
+    مستند اتخزّن رابطه بـquery كان بيتقدّم مكشوف. دلوقتي بنشيل
+    الـquery القديم ونوقّع المسار النضيف.
+    """
+    if not file_url:
         return file_url
-    rel = file_url.split(_files_url + '/', 1)[-1].lstrip('/')
+    base = file_url.split('?', 1)[0]
+    rel = base.split(_files_url + '/', 1)[-1].lstrip('/')
     if not rel.startswith(_SIGNED_PREFIXES):
         return file_url
     exp = int(time.time()) + ttl
-    return f'{file_url}?exp={exp}&sig={_file_sig(rel, exp)}'
+    return f'{base}?exp={exp}&sig={_file_sig(rel, exp)}'
 
 
 @app.route(_files_url + '/<path:relpath>')

@@ -1,0 +1,145 @@
+"""
+اختبارات حارس الليد (lead_guard) — OWASP API1: BOLA.
+
+الخلل اللي الاختبارات دي بتقفله: `@require_auth` كان بيتأكد إن
+اللي بيطلب مسجّل دخول بس، من غير ما يسأل الليد ده بتاع مين. أي
+موظف كان يقدر يقرا بيانات أي عميل (تليفون وميزانية) بـID، وأهم
+من كده يبعت PATCH بـassigned_to ويحوّل الليد لنفسه.
+
+كل اختبار هنا بيتأكد من ناحيتين: الممنوع اتمنع فعلاً، **و**
+المسموح لسه شغّال (عشان الحماية ماتكسرش الاستخدام العادي).
+"""
+
+import json
+
+OTHER = 'another-employee-id'
+ME = 'test-user-id'
+
+
+def _auth():
+    return {'Authorization': 'Bearer fake-token'}
+
+
+def _own_lead(fake, **extra):
+    fake.set_table_default('leads', {'id': 'L1', 'assigned_to': ME, **extra})
+
+
+def _others_lead(fake, **extra):
+    fake.set_table_default('leads', {'id': 'L1', 'assigned_to': OTHER, **extra})
+
+
+# ══════════════════════════════════════════════════════════════
+#  قراءة الليد
+# ══════════════════════════════════════════════════════════════
+
+def test_agent_cannot_read_another_agents_lead(client, fake_supabase):
+    _others_lead(fake_supabase, name='عميل مش بتاعي', phone='0500000000')
+    res = client.get('/api/leads/L1', headers=_auth())
+    assert res.status_code == 403
+
+
+def test_agent_can_read_own_lead(client, fake_supabase):
+    _own_lead(fake_supabase, name='عميلي', status='new')
+    res = client.get('/api/leads/L1', headers=_auth())
+    assert res.status_code == 200
+
+
+def test_admin_can_read_any_lead(client, admin_supabase):
+    admin_supabase.set_table_default('leads', {'id': 'L1', 'assigned_to': OTHER})
+    res = client.get('/api/leads/L1', headers=_auth())
+    assert res.status_code == 200
+
+
+# ══════════════════════════════════════════════════════════════
+#  التعديل + سرقة الليد
+# ══════════════════════════════════════════════════════════════
+
+def test_agent_cannot_patch_another_agents_lead(client, fake_supabase):
+    _others_lead(fake_supabase)
+    res = client.patch(
+        '/api/leads/L1',
+        data=json.dumps({'name': 'اتغيّر'}),
+        content_type='application/json',
+        headers=_auth(),
+    )
+    assert res.status_code == 403
+
+
+def test_agent_cannot_reassign_lead_to_self(client, fake_supabase):
+    """السيناريو الأصلي: الموظف بيحوّل ليده لنفسه وياخد العمولة."""
+    _own_lead(fake_supabase)
+    res = client.patch(
+        '/api/leads/L1',
+        data=json.dumps({'assigned_to': ME}),
+        content_type='application/json',
+        headers=_auth(),
+    )
+    assert res.status_code == 403
+    # ومحصلش أي تحديث فعلي — الرفض قبل ما يوصل للجدول
+    assert not [c for c in fake_supabase.calls() if c.get('op') == 'update']
+
+
+# ملحوظة على الاختبارين الجايين: بنتأكد إن الطلب **عدّى الحارس**
+# ووصل للتحديث فعلاً، مش إنه رجّع 200. السبب إن FakeSupabase
+# بيرجّع dict من update بينما الكود بيقرا result.data[0]، فأي
+# تحديث ناجح بيرجّع 500 من الفيكستشر — سلوك قديم مش علاقة له
+# بالصلاحيات. المهم هنا: مفيش 403، وفيه update على جدول leads.
+
+def test_agent_can_still_edit_own_lead_fields(client, fake_supabase):
+    _own_lead(fake_supabase)
+    res = client.patch(
+        '/api/leads/L1',
+        data=json.dumps({'budget': 500000}),
+        content_type='application/json',
+        headers=_auth(),
+    )
+    assert res.status_code != 403
+    assert any(c.get('op') == 'update' and 'budget' in (c.get('data') or {})
+               for c in fake_supabase.calls())
+
+
+def test_admin_can_reassign(client, admin_supabase):
+    admin_supabase.set_table_default('leads', {'id': 'L1', 'assigned_to': OTHER})
+    res = client.patch(
+        '/api/leads/L1',
+        data=json.dumps({'assigned_to': ME}),
+        content_type='application/json',
+        headers=_auth(),
+    )
+    assert res.status_code != 403
+    assert any(c.get('op') == 'update' and (c.get('data') or {}).get('assigned_to') == ME
+               for c in admin_supabase.calls())
+
+
+# ══════════════════════════════════════════════════════════════
+#  المسارات الفرعية — نفس البيانات من باب تاني
+# ══════════════════════════════════════════════════════════════
+
+def test_subresources_blocked_for_another_agents_lead(client, fake_supabase):
+    """الملاحظات والتاريخ والإيميلات فيها نفس بيانات العميل."""
+    _others_lead(fake_supabase)
+    for path in ('/api/leads/L1/notes', '/api/leads/L1/history', '/api/leads/L1/emails'):
+        res = client.get(path, headers=_auth())
+        assert res.status_code == 403, f'{path} رجّع {res.status_code} بدل 403'
+
+
+def test_lock_blocked_for_another_agents_lead(client, fake_supabase):
+    _others_lead(fake_supabase)
+    res = client.post('/api/leads/L1/lock', json={}, headers=_auth())
+    assert res.status_code == 403
+
+
+# ══════════════════════════════════════════════════════════════
+#  بروفايل الموظف
+# ══════════════════════════════════════════════════════════════
+
+def test_agent_cannot_read_another_employees_profile(client, fake_supabase):
+    fake_supabase.set_table_default('employees', {'role': 'sales_agent', 'id': ME})
+    res = client.get(f'/api/admin/employees/{OTHER}/profile', headers=_auth())
+    assert res.status_code == 403
+
+
+def test_agent_can_read_own_profile(client, fake_supabase):
+    fake_supabase.set_table_default('employees', {'role': 'sales_agent', 'id': ME})
+    res = client.get(f'/api/admin/employees/{ME}/profile', headers=_auth())
+    assert res.status_code == 200

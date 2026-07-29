@@ -53,7 +53,10 @@ def test_get_leads_pagination_default(client, admin_supabase):
 
 
 def test_get_lead_detail_returns_actions_and_messages(client, fake_supabase):
-    fake_supabase.set_table_default('leads', {'id': 'L1', 'name': 'Test', 'status': 'new'})
+    # الليد لازم يكون متعيّن للمستخدم — lead_guard بيرفض ليد غيره
+    fake_supabase.set_table_default('leads', {
+        'id': 'L1', 'name': 'Test', 'status': 'new', 'assigned_to': 'test-user-id',
+    })
     res = client.get('/api/leads/L1', headers=_auth())
     assert res.status_code == 200
     body = res.get_json()
@@ -148,6 +151,7 @@ def test_update_lead_status_logs_action_row(client, fake_supabase):
 # ══════════════════════════════════════════════════════════════
 
 def test_lock_lead_calls_acquire_rpc(client, fake_supabase):
+    fake_supabase.set_table_default('leads', {'id': 'L1', 'assigned_to': 'test-user-id'})
     fake_supabase.set_rpc_response('acquire_lead_lock', {
         'success': True, 'lead_id': 'L1', 'expires_at': '2099-01-01T00:00:00Z',
     })

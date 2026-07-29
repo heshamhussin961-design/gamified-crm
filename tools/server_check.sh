@@ -84,14 +84,11 @@ else
   bad "🔓 /api/leads رجّع $code من غير توكن — لازم 401"
 fi
 
-# مستند محمي من غير توقيع لازم يترفض
-code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 \
-       "https://$DOMAIN/files/documents/nonexistent.pdf" || echo 000)
-if [ "$code" = "403" ] || [ "$code" = "404" ]; then
-  ok "الملفات الشخصية من غير توقيع → $code"
-else
-  bad "🔓 ملف مستند اتقدّم بـ$code من غير توقيع"
-fi
+# ملحوظة: فحص توقيع المستندات اتنقل للقسم ٦ (الملفات المرفوعة).
+# كان بيجرّب مسار وهمي (nonexistent.pdf) — وده بيرجع 404 من nginx
+# حتى لو التوقيع متخطّى تماماً، يعني الفحص كان بينجح وهو مش شايف
+# حاجة. لازم ملف **موجود فعلاً**، وأسماء الملفات في القاعدة، والقاعدة
+# مابتتفتحش غير بعدين.
 
 # ═══════════ ٣. الشهادة ═══════════
 hdr "٣. شهادة SSL"
@@ -168,6 +165,31 @@ else
     [ "$miss" -gt 0 ] \
       && warn "$miss مستند في القاعدة ملفه مش موجود على القرص" \
       || ok "كل المستندات ملفاتها موجودة"
+
+    # ── فحص التوقيع على مستند **موجود فعلاً** ──
+    # الفحص ده هو اللي بيكشف لو nginx بيقدّم /files/documents/ من
+    # القرص من غير ما يعدّي على فلاسك. لازم ملف موجود: المسار
+    # الوهمي بيرجع 404 من nginx وبيخلّي الفحص ينجح وهو أعمى.
+    real=$($PSQL "select file_url from documents
+                  where file_url like '/files/documents/%' limit 1" 2>/dev/null | head -1)
+    if [ -z "$real" ]; then
+      warn "مفيش مستندات شخصية في القاعدة — فحص التوقيع اتخطّى"
+    else
+      rel="${real#/files/}"
+      if ! docker exec alsaeb-crm test -f "$UPD/$rel" 2>/dev/null; then
+        warn "أول مستند ملفه مش على القرص — فحص التوقيع اتخطّى"
+      else
+        code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 \
+               "https://$DOMAIN$real" || echo 000)
+        if [ "$code" = "403" ]; then
+          ok "مستند موجود من غير توقيع → 403"
+        elif [ "$code" = "200" ]; then
+          bad "🔓 مستند شخصي اتقدّم 200 من غير توقيع — nginx بيتخطى فلاسك. طبّق nginx-files.conf"
+        else
+          warn "مستند من غير توقيع رجّع $code (متوقع 403)"
+        fi
+      fi
+    fi
   fi
 fi
 
