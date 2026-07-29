@@ -1,21 +1,65 @@
-# Security Policy
+# سياسة الأمان — AlSaeb CRM
 
-## Supported Versions
+## الإبلاغ عن ثغرة
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+ابعت على **heshamhussin961@gmail.com** بعنوان يبدأ بـ`[SECURITY]`.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+متفتحش issue عامة على GitHub لثغرة أمنية. الريبو خاص، بس الـissues
+بتوصل لكل حد عنده وصول، والثغرة المفتوحة بتبقى معروفة قبل ما تتقفل.
 
-## Reporting a Vulnerability
+في الرسالة حاول تحط: المسار المتأثر، خطوات إعادة الإنتاج، وإيه اللي
+قدرت توصله فعلاً. لقطة شاشة أو طلب `curl` بيوفّروا وقت كتير.
 
-Use this section to tell people how to report a vulnerability.
+الرد المتوقع خلال **٧٢ ساعة**. الثغرات اللي بتكشف بيانات عملاء أو
+مستندات شخصية بتتعامل كأولوية قصوى.
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+## اللي بيتعامل كثغرة
+
+- الوصول لبيانات ليد أو موظف من غير صلاحية (BOLA / IDOR)
+- تخطي فحص الدور على مسار إداري
+- الوصول لمستند شخصي (جواز/هوية/عقد) من غير توقيع صالح
+- حقن سكربت (XSS) في أي واجهة
+- تسريب مفتاح خدمة أو سر في الرد أو في الريبو
+- تخطي التوثيق أو انتحال هوية مستخدم تاني
+
+## اللي مش بيتعامل كثغرة
+
+- نتايج ماسحات آلية من غير إثبات استغلال فعلي
+- `unsafe-inline` و`unsafe-eval` في الـCSP — دي مقيّدة معروفة لأن
+  مفيش خطوة بناء (Tailwind CDN بيولّد ستايل وقت التشغيل). الحل
+  الحقيقي هو build step، مش تعديل الهيدر.
+- هجمات محتاجة وصول فعلي للسيرفر أو لجهاز مستخدم مسجّل دخول
+- انعدام rate limit على مسار قراءة عادي
+
+## الطبقات الحالية
+
+| الطبقة | الحالة |
+|---|---|
+| التوثيق | JWT من Supabase، `@require_auth` على كل مسار بيانات |
+| الصلاحيات على الدور | `@check_role` / `@require_permission` |
+| الصلاحيات على الكائن | `lead_guard` — الليد لصاحبه أو الأدمن أو شريك نشط |
+| المستندات الشخصية | روابط موقّعة HMAC، صلاحية محدودة، nginx بيمرّرها لفلاسك |
+| رفع الملفات | قايمة امتدادات مسموحة + قايمة منع + حد حجم لكل فئة |
+| CSRF | هيدر مطلوب على كل طلب بيغيّر حالة |
+| سجل التدقيق | `admin_audit_log` مع تنقية الحقول الحسّاسة |
+| تحديد المعدل | `@rate_limit` على المسارات الحساسة (استخدم `RATE_LIMIT_BACKEND=db` في الإنتاج) |
+
+## قبل كل نشر
+
+```bash
+python tools/audit_security.py          # فحص جزئي للكود
+python tools/check_csp.py               # الـCSP مطابق للمصادر الفعلية
+bash  tools/server_check.sh             # فحص النظام الشغّال (على السيرفر)
+```
+
+وفي CI: `pip-audit` و`bandit` و`gitleaks` بيشتغلوا على كل push.
+
+## متغيّرات بيئة مطلوبة للأمان
+
+| المتغيّر | لو ناقص |
+|---|---|
+| `FILE_SIGN_KEY` | السيرفر مش هيقوم في الإنتاج — روابط المستندات مش محميّة من غيره |
+| `POSTGREST_JWT_SECRET` | حاوية PostgREST مش هتقوم |
+| `LOCAL_PG_PASSWORD` | الحاويات مش هتقوم |
+| `CRON_SECRET` | مسارات المهام المجدولة بترفض الطلبات |
+| `RATE_LIMIT_BACKEND=db` | الحد بيبقى لكل عامل — يسمح بأربع أضعاف مع 4 workers |

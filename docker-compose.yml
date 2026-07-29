@@ -34,10 +34,17 @@ services:
     environment:
       PGRST_DB_URI: "postgres://alsaeb:${LOCAL_PG_PASSWORD:?set LOCAL_PG_PASSWORD in .env}@postgres:5432/alsaeb"
       PGRST_DB_SCHEMAS: "public"
+      # ⚠️ الدور ده هو مالك الجداول. مقبول **بس** لأن المنفذ
+      # مربوط على 127.0.0.1 فوق، يعني PostgREST مش متاح من النت
+      # وفلاسك بس اللي بيوصله. لو اتفتح للشبكة يوم من الأيام لازم
+      # دور web_anon محدود بـGRANT صريح على كل جدول — مش الخطوة
+      # دي لوحدها، لأن مفيش RLS في schema_local.sql.
       PGRST_DB_ANON_ROLE: "alsaeb"
       PGRST_SERVER_PORT: "3000"
-      # No JWT auth — PostgREST is internal only (behind Flask)
-      PGRST_JWT_SECRET: "${POSTGREST_JWT_SECRET:-super-secret-jwt-key-for-local-postgrest}"
+      # مفيش JWT مستخدم فعليًا (فلاسك هو اللي بيوثّق) — بس السر
+      # لازم ييجي من البيئة. القيمة الثابتة اللي كانت هنا كانت
+      # مكتوبة في الريبو، يعني معروفة لأي حد يقراه.
+      PGRST_JWT_SECRET: "${POSTGREST_JWT_SECRET:?set POSTGREST_JWT_SECRET in .env}"
       PGRST_DB_MAX_ROWS: "10000"
     depends_on:
       postgres:

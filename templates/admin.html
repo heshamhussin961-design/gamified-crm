@@ -5785,7 +5785,7 @@ function renderLeadsTable(leads) {
       <td style="font-family: var(--font-heading); color: var(--color-text-dim); font-size: var(--fs-xs);">${rank}</td>
       <td>${nameCell}</td>
       <td style="font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--color-text-muted);">${esc(l.phone || '—')}</td>
-      <td style="color: var(--color-text-muted); font-size: var(--fs-sm);">${l.projects?.name || '—'}</td>
+      <td style="color: var(--color-text-muted); font-size: var(--fs-sm);">${esc(l.projects?.name || '—')}</td>
       <td style="color: var(--color-text-muted); font-size: var(--fs-xs);">${l.utm_campaign || l.source_detail || l.source || '—'}</td>
       <td style="color: var(--color-text-muted); font-size: var(--fs-xs);">${l.developer || '—'}</td>
       <td><span class="chip status-${l.status}">${STATUS_LABELS[l.status] || l.status}</span></td>
@@ -5962,7 +5962,7 @@ async function runMSearch() {
     const list = _mEmps.filter(e => !q || ((e.full_name||'')+' '+(e.email||'')).toLowerCase().includes(ql));
     res.innerHTML = list.length ? '<div class="space-y-2">' + list.map(e =>
       `<div onclick="openEmployeeProfile('${e.id}')" class="card rounded-xl p-3 flex items-center gap-3 cursor-pointer hover:bg-crm-surface/50">
-        <div class="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold" style="background:${e.avatar_color||'#2563EB'}">${(e.full_name||e.email||'?')[0].toUpperCase()}</div>
+        <div class="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold" style="background:${e.avatar_color||'#2563EB'}">${esc((e.full_name||e.email||'?')[0].toUpperCase())}</div>
         <div class="flex-1 min-w-0"><div class="font-semibold text-slate-200">${esc(e.full_name||'—')}</div><div class="text-xs text-slate-500">${esc(e.email||'')} · ${esc(e.role||'agent')}</div></div>
         <div class="text-crm-primary text-sm font-bold">عرض الصفحة ←</div>
       </div>`).join('') + '</div>' : '<div class="text-slate-500 text-center py-4">مفيش موظفين بالاسم ده</div>';
@@ -6116,7 +6116,7 @@ function renderLeadHandlers(handlers) {
     const col = viaColor[h.via] || 'var(--color-text-muted)';
     return `<div style="display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); padding:var(--space-3); border-radius:var(--radius-md); background:var(--color-bg); border:1px solid var(--color-divider);">
       <div style="display:flex; align-items:center; gap:var(--space-3); min-width:0;">
-        <div class="avatar" style="width:34px;height:34px;font-size:var(--fs-sm);">${(h.name||'?').charAt(0)}</div>
+        <div class="avatar" style="width:34px;height:34px;font-size:var(--fs-sm);">${esc((h.name||'?').charAt(0))}</div>
         <div style="min-width:0;">
           <div style="font-weight:var(--fw-semibold); color:var(--color-text); font-size:var(--fs-sm);">${esc(h.name || '—')}</div>
           <div style="font-size:var(--fs-xs); color:var(--color-text-muted);">${h.role || ''}${when ? ' · ' + when : ''}</div>
@@ -6432,7 +6432,7 @@ async function loadAudit() {
     body.innerHTML = entries.map(e => `
       <tr class="border-t border-slate-700/30 hover:bg-crm-surface/40 cursor-pointer" ondblclick="viewOwner(window._ownersCache.find(x=>x.id==='${o.id}'))">
         <td class="p-3 text-xs text-slate-500 whitespace-nowrap">${new Date(e.created_at).toLocaleString('ar-EG')}</td>
-        <td class="p-3">${e.admin?.full_name || '—'}</td>
+        <td class="p-3">${esc(e.admin?.full_name || '—')}</td>
         <td class="p-3"><span class="chip status-new">${e.action}</span></td>
         <td class="p-3 text-xs">${e.target_type || ''} ${e.target_id ? e.target_id.slice(0,8) : ''}</td>
         <td class="p-3 text-xs text-slate-500/40 font-mono">${e.ip_address || '—'}</td>
@@ -6582,7 +6582,7 @@ function renderProjectsList() {
                   class="text-xs bg-crm-surface border border-slate-700/40 hover:border-crm-primary/30 px-3 py-1.5 rounded text-crm-primary transition-all cursor-pointer">
             📊 إحصائيات
           </button>
-          <button onclick="openEditProject('${p.id}', '${p.name.replace(/'/g, "\\'")}', '${p.slug}')"
+          <button onclick="openEditProject('${p.id}', ${jsArg(p.name)}, '${p.slug}')"
                   class="text-xs bg-crm-surface border border-slate-700/40 hover:border-amber-500/30 px-3 py-1.5 rounded text-amber-400 transition-all cursor-pointer">
             ✏️ تعديل
           </button>
@@ -6696,7 +6696,7 @@ async function toggleEmpLeads(empId, rowEl) {
           <th class="p-2">الحالة</th><th class="p-2">المطور</th><th class="p-2">المصدر</th><th class="p-2">تاريخ التوزيع</th>
         </tr></thead><tbody>${rows}</tbody></table></div>`;
   } catch (e) {
-    tr.querySelector('td').innerHTML = `<div class="text-crm-danger p-2">${e.message}</div>`;
+    tr.querySelector('td').innerHTML = `<div class="text-crm-danger p-2">${esc(e.message)}</div>`;
   }
 }
 
@@ -6780,10 +6780,10 @@ async function loadTeam() {
           <div><div class="text-yellow-400 font-bold font-heading">${(m.syb_coins||0).toLocaleString()}</div><div class="text-[10px] text-slate-500">عملات</div></div>
         </div>
         <button onclick="toggleEmpMode('${m.id}', ${!m.professional_mode})" class="p-2 rounded-lg hover:bg-crm-primary/20 text-slate-500 hover:text-crm-primary transition cursor-pointer" title="${m.professional_mode ? 'وضع احترافي — اضغط للتبديل للعب' : 'وضع لعب — اضغط للتبديل لاحترافي'}">${m.professional_mode ? '💼' : '🎮'}</button>
-        <button onclick="toggleLockEmployee('${m.id}', ${m.is_locked ? 'true' : 'false'}, '${(m.full_name||'').replace(/'/g,"\\'")}')" class="p-2 rounded-lg ${m.is_locked ? 'bg-red-500/20 text-red-400' : 'hover:bg-amber-500/20 text-slate-500 hover:text-amber-400'} transition cursor-pointer" title="${m.is_locked ? 'مقفول — اضغط لفتح الموظف' : 'اقفل دخول الموظف'}">${m.is_locked ? '🔒' : '🔓'}</button>
-        ${(currentRole()==='admin' || String(m.id)===String(currentUser?.employee?.id || currentUser?.id)) ? `<button onclick="openPR('employee','${m.id}','${(m.full_name||'').replace(/'/g,"\\'")}')" class="p-2 rounded-lg hover:bg-emerald-500/20 text-slate-500 hover:text-emerald-400 transition cursor-pointer" title="الملف الشخصي والمستندات">🗂️</button>` : ''}
+        <button onclick="toggleLockEmployee('${m.id}', ${m.is_locked ? 'true' : 'false'}, ${jsArg(m.full_name)})" class="p-2 rounded-lg ${m.is_locked ? 'bg-red-500/20 text-red-400' : 'hover:bg-amber-500/20 text-slate-500 hover:text-amber-400'} transition cursor-pointer" title="${m.is_locked ? 'مقفول — اضغط لفتح الموظف' : 'اقفل دخول الموظف'}">${m.is_locked ? '🔒' : '🔓'}</button>
+        ${(currentRole()==='admin' || String(m.id)===String(currentUser?.employee?.id || currentUser?.id)) ? `<button onclick="openPR('employee','${m.id}',${jsArg(m.full_name)})" class="p-2 rounded-lg hover:bg-emerald-500/20 text-slate-500 hover:text-emerald-400 transition cursor-pointer" title="الملف الشخصي والمستندات">🗂️</button>` : ''}
         <button onclick="openEditEmployee(${JSON.stringify(m).replace(/"/g,'&quot;')})" class="p-2 rounded-lg hover:bg-blue-500/20 text-slate-500 hover:text-blue-400 transition cursor-pointer" title="تعديل الموظف">✏️</button>
-        <button onclick="deleteEmployee('${m.id}','${(m.full_name||'').replace(/'/g,"\\'")}')" class="p-2 rounded-lg hover:bg-red-500/20 text-slate-500 hover:text-red-400 transition cursor-pointer" title="حذف الموظف">🗑️</button>
+        <button onclick="deleteEmployee('${m.id}',${jsArg(m.full_name)})" class="p-2 rounded-lg hover:bg-red-500/20 text-slate-500 hover:text-red-400 transition cursor-pointer" title="حذف الموظف">🗑️</button>
       </div>`;
     }).join('') : '<div class="text-center text-slate-500 py-8">لا يوجد موظفين. اضغط "+ إضافة موظف" لإضافة أول موظف.</div>';
     loadExpiringDocs();
@@ -7445,7 +7445,7 @@ async function openEmployeeProfile(empId) {
       <div class="card rounded-xl p-4 mb-5">
         <div class="flex items-center justify-between mb-3">
           <h3 class="font-bold text-amber-400 text-sm">↩️ سجل إرجاع الليدز (${returns.length})</h3>
-          <button onclick="returnEmpLeads('${e.id}', '${(e.full_name||'').replace(/'/g,'')}')" class="text-[11px] px-2 py-1 rounded bg-red-500/15 text-red-400 hover:bg-red-500/25">↩️ إرجاع كل ليدزه</button>
+          <button onclick="returnEmpLeads('${e.id}', ${jsArg(e.full_name)})" class="text-[11px] px-2 py-1 rounded bg-red-500/15 text-red-400 hover:bg-red-500/25">↩️ إرجاع كل ليدزه</button>
         </div>
         ${returns.length ? `<div class="space-y-1 max-h-40 overflow-y-auto">${returns.map(rt=>`
           <div class="text-xs bg-slate-800/30 rounded-lg p-2 flex justify-between">
@@ -7489,6 +7489,25 @@ async function openEmployeeProfile(empId) {
 
 function esc(s) {
   const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML;
+}
+
+// نص آمن جوّه خاصية onclick في HTML مبني بالنص.
+//
+// النمط اللي كان مستخدم — '${name.replace(/'/g,"\\'")}' — بيهرّب
+// الشرطة العليا بس. اسم موظف فيه علامة تنصيص مزدوجة (")
+// بيقفل خاصية onclick="..." بدري ويخلّي باقي الاسم HTML، يعني
+// أي حد يقدر يحط سكربت في اسمه.
+//
+// JSON.stringify بيعمل هروب لجافاسكربت (وبيحط التنصيص بنفسه)،
+// وesc بيعمل هروب لـHTML عشان الـ" ماتكسرش الخاصية. المتصفح
+// بيفك ترميز HTML الأول وبعدين يفسّر جافاسكربت، فالترتيب ده صح.
+//
+// ⚠️ الاستعمال **من غير** علامات تنصيص حواليه:
+//     onclick="fn(${jsArg(name)})"
+// ولو بتحط القيمة بـsetAttribute استخدم JSON.stringify لوحده —
+// القيمة ساعتها مابتعديش على مفسّر HTML أصلاً.
+function jsArg(s) {
+  return esc(JSON.stringify(String(s ?? '')));
 }
 
 // ─── Manual Lead Entry ───
@@ -7650,7 +7669,7 @@ async function toggleLockEmployee(id, isCurrentlyLocked, name) {
     if (btn) {
       btn.disabled = false;
       btn.setAttribute('onclick',
-        `toggleLockEmployee('${id}', ${willLock ? 'true' : 'false'}, '${(name || '').replace(/'/g, "\\'")}')`);
+        `toggleLockEmployee('${id}', ${willLock ? 'true' : 'false'}, ${JSON.stringify(String(name ?? ''))})`);
     }
   } catch (err) {
     // Revert on error
@@ -7836,7 +7855,7 @@ async function loadAdminAttendance() {
       const locBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${loc.c}">${loc.t}</span>`;
       const dot = working ? '<span style="position:absolute;bottom:-1px;left:-1px;width:11px;height:11px;border-radius:50%;background:#22c55e;border:2px solid #0b1020"></span>' : '';
       return `
-      <div onclick="viewEmployeeAttendance('${r.employee_id}','${(emp.full_name||'').replace(/'/g,"\\'")}')" class="card rounded-xl p-4 flex items-center gap-4 cursor-pointer hover:bg-crm-surface/40 transition" style="border-right:4px solid ${edge}">
+      <div onclick="viewEmployeeAttendance('${r.employee_id}',${jsArg(emp.full_name)})" class="card rounded-xl p-4 flex items-center gap-4 cursor-pointer hover:bg-crm-surface/40 transition" style="border-right:4px solid ${edge}">
         <div style="position:relative" class="shrink-0">
           <div class="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold" style="background:${color}; box-shadow:0 0 10px ${color}44">${initial}</div>${dot}
         </div>
@@ -8174,9 +8193,9 @@ function renderListingsTable(listings) {
       <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${l.property_type || '—'} · ${l.listing_type === 'sale' ? 'بيع' : 'إيجار'}</td>
       <td style="font-family: var(--font-mono); color: var(--color-primary); font-weight: var(--fw-bold);">${money(l.price)}</td>
       <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${l.location || '—'}</td>
-      <td style="font-size: var(--fs-xs);">${l.owner_id ? `<span onclick="openOwnerDetail('${l.owner_id}')" style="cursor:pointer;color:var(--color-primary);text-decoration:underline">${l.owners?.name || 'المالك'}</span>` : '—'}</td>
+      <td style="font-size: var(--fs-xs);">${l.owner_id ? `<span onclick="openOwnerDetail('${l.owner_id}')" style="cursor:pointer;color:var(--color-primary);text-decoration:underline">${esc(l.owners?.name || 'المالك')}</span>` : '—'}</td>
       <td><span class="badge ${LISTING_STATUS_BADGE[l.status] || 'badge-muted'}">${LISTING_STATUS_LABELS[l.status] || l.status}</span></td>
-      <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${l.agents?.full_name || '—'}</td>
+      <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${esc(l.agents?.full_name || '—')}</td>
       <td><button onclick="editListing('${l.id}')" class="btn btn-ghost btn-sm" title="تعديل">✏️</button><button onclick="deleteListing('${l.id}')" class="btn btn-ghost btn-sm" title="حذف" style="color:var(--color-danger)">🗑️</button></td>
     </tr>`).join('');
 }
@@ -8855,7 +8874,7 @@ function renderDevelopers() {
     return `
     <div class="card rounded-xl p-4 flex flex-col" style="cursor:pointer" onclick="viewDeveloperProjects('${nm}')">
       <div style="height:64px;display:flex;align-items:center;justify-content:center;background:#fff;border-radius:8px;margin-bottom:10px;padding:6px">
-        ${d.logo_url ? `<img src="${d.logo_url}" style="max-height:52px;max-width:100%;object-fit:contain" onerror="this.style.display='none'"/>` : `<span style="color:#888">${d.name}</span>`}
+        ${d.logo_url ? `<img src="${esc(d.logo_url)}" style="max-height:52px;max-width:100%;object-fit:contain" onerror="this.style.display='none'"/>` : `<span style="color:#888">${esc(d.name)}</span>`}
       </div>
       <div class="font-bold text-slate-200 text-center">${esc(d.name)}</div>
       <div class="text-xs text-slate-500 mt-2 space-y-1">
@@ -9294,9 +9313,9 @@ async function loadTransactions() {
       return `
       <tr onclick="viewTransaction('${t.id}')" style="cursor:pointer">
         <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${new Date(t.created_at).toLocaleDateString('ar-EG')}</td>
-        <td><div style="font-weight: var(--fw-semibold); font-size: var(--fs-sm);">${t.listings?.title || '—'}</div></td>
-        <td style="font-size: var(--fs-sm);" onclick="event.stopPropagation()">${t.owner_id ? `<span onclick="openOwnerDetail('${t.owner_id}')" style="cursor:pointer;color:var(--color-primary);text-decoration:underline">${t.owners?.name || 'المالك'}</span>` : '—'}</td>
-        <td style="font-size: var(--fs-sm);">${t.leads?.name || '—'}</td>
+        <td><div style="font-weight: var(--fw-semibold); font-size: var(--fs-sm);">${esc(t.listings?.title || '—')}</div></td>
+        <td style="font-size: var(--fs-sm);" onclick="event.stopPropagation()">${t.owner_id ? `<span onclick="openOwnerDetail('${t.owner_id}')" style="cursor:pointer;color:var(--color-primary);text-decoration:underline">${esc(t.owners?.name || 'المالك')}</span>` : '—'}</td>
+        <td style="font-size: var(--fs-sm);">${esc(t.leads?.name || '—')}</td>
         <td><span class="badge ${typeBadge}">${typeLabel}</span></td>
         <td style="text-align: end; font-family: var(--font-mono); font-weight: var(--fw-bold); color: var(--color-text);">${Number(t.amount||0).toLocaleString()}</td>
         <td style="text-align: end; font-family: var(--font-mono); color: var(--color-success); font-weight: var(--fw-semibold);">${Number(t.commission_amount||0).toLocaleString()}</td>
@@ -9645,7 +9664,7 @@ async function loadWorkflow() {
           <span class="text-xs text-slate-500">${new Date(w.created_at).toLocaleString('ar-EG')}</span>
         </div>
         <div class="text-sm text-sky-300">${esc(w.notes || 'بدون ملاحظات')}</div>
-        <div class="text-xs text-slate-500 mt-1">طلب: ${w.requester?.full_name || '—'}</div>
+        <div class="text-xs text-slate-500 mt-1">طلب: ${esc(w.requester?.full_name || '—')}</div>
         ${w.status === 'pending' ? `
           <div class="flex gap-2 mt-3">
             <button onclick="approveWorkflow('${w.id}')" class="text-xs bg-crm-success/15 border border-crm-success/30 text-crm-success px-3 py-1 rounded-lg hover:bg-crm-success/25">✅ موافقة</button>
@@ -10218,7 +10237,7 @@ async function loadDatabase() {
     const tables = data.tables || [];
     container.innerHTML = tables.length ? tables.map(t => `
       <div class="card rounded-xl p-4">
-        <div class="font-bold text-crm-primary text-sm">${TABLE_AR[t.name] || t.name}</div>
+        <div class="font-bold text-crm-primary text-sm">${esc(TABLE_AR[t.name] || t.name)}</div>
         <div class="text-xs text-slate-500 font-mono mt-1">${esc(t.name)}</div>
         <div class="text-2xl font-bold text-crm-primary font-heading mt-2">${(t.count||0).toLocaleString()}</div>
         <div class="text-xs text-slate-500">سجل</div>
@@ -10263,7 +10282,7 @@ function renderWaAccount(a) {
       <div class="font-bold text-slate-200">${a.label || '—'}</div>
       <span class="badge ${a.status === 'connected' ? 'badge-success' : 'badge-info'}">${WA_STATUS[a.status] || a.status}</span>
     </div>
-    <div class="text-xs text-slate-400 mb-2">${a.phone ? '📞 ' + a.phone : '—'}</div>
+    <div class="text-xs text-slate-400 mb-2">${a.phone ? '📞 ' + esc(a.phone) : '—'}</div>
     <div id="wa-qr-${a.id}" class="mb-2"></div>
     <div class="flex gap-2 flex-wrap">
       <button onclick="loadWaChats('${a.id}','${safe}')" class="btn btn-secondary btn-sm">المحادثات</button>
@@ -10695,7 +10714,7 @@ async function loadMonthlyAttendance() {
         <tr class="border-b border-slate-800/30 hover:bg-slate-800/20">
           <td class="py-2 pr-2">
             <div class="flex items-center gap-2">
-              <div class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold" style="background:${r.avatar_color}22;color:${r.avatar_color}">${(r.full_name||'?')[0]}</div>
+              <div class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold" style="background:${r.avatar_color}22;color:${r.avatar_color}">${esc((r.full_name||'?')[0])}</div>
               <div><div class="font-medium text-slate-200">${esc(r.full_name||'—')}</div><div class="text-xs text-slate-500">${r.role||''}</div></div>
             </div>
           </td>
@@ -10986,7 +11005,7 @@ async function loadAdCampaigns() {
           ${c.platform_campaign_id ? `<div class="text-[10px] text-slate-500 font-mono">${c.platform_campaign_id}</div>` : ''}
         </td>
         <td class="p-3"><span class="text-base">${icon}</span> <span class="text-xs text-slate-400">${plat}</span></td>
-        <td class="p-3 text-slate-500 text-xs">${c.projects?.name || '—'}</td>
+        <td class="p-3 text-slate-500 text-xs">${esc(c.projects?.name || '—')}</td>
         <td class="p-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-${stColor}-500/10 text-${stColor}-400 border border-${stColor}-500/20">${stLabel}</span></td>
         <td class="p-3 text-xs font-mono">${budget}</td>
         <td class="p-3 text-xs font-mono text-red-400">${spent}</td>
@@ -10995,7 +11014,7 @@ async function loadAdCampaigns() {
         <td class="p-3">
           <div class="flex gap-1">
             <button onclick="editAdCampaign('${c.id}')" class="text-[10px] text-crm-primary hover:text-indigo-300 cursor-pointer">تعديل</button>
-            <button onclick="showWebhookModal('${c.id}','${c.name.replace(/'/g,"\\&#39;")}')" class="text-[10px] text-cyan-400 hover:text-cyan-300 cursor-pointer">🔗</button>
+            <button onclick="showWebhookModal('${c.id}',${jsArg(c.name)})" class="text-[10px] text-cyan-400 hover:text-cyan-300 cursor-pointer">🔗</button>
             <button onclick="updateAdStats('${c.id}')" class="text-[10px] text-amber-400 hover:text-amber-300 cursor-pointer">📊</button>
             <button onclick="deleteAdCampaign('${c.id}')" class="text-[10px] text-red-400 hover:text-red-300 cursor-pointer">حذف</button>
           </div>
@@ -11517,7 +11536,7 @@ async function loadSolSales() {
           <div style="font-size: var(--fs-xl);">📅</div>
           <div style="flex: 1;">
             <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm);">${esc(l.name || '—')}</div>
-            <div style="font-size: var(--fs-xs); color: var(--color-text-muted);">${esc(l.phone || '—')} · ${l.projects?.name || ''}</div>
+            <div style="font-size: var(--fs-xs); color: var(--color-text-muted);">${esc(l.phone || '—')} · ${esc(l.projects?.name || '')}</div>
           </div>
         </div>`).join('')
       : _emptyMsg('لا توجد اجتماعات محددة');
@@ -11659,7 +11678,7 @@ async function loadSolAccounts() {
     $('#solacc-pending').innerHTML = pending.length
       ? pending.slice(0, 6).map(t => `
         <div style="padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-warning);">
-          <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm);">${t.listings?.title || t.leads?.name || 'عملية'}</div>
+          <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm);">${esc(t.listings?.title || t.leads?.name || 'عملية')}</div>
           <div style="font-family: var(--font-mono); color: var(--color-warning); font-size: var(--fs-sm); margin-top: 2px;">${_fmtAED(t.amount)} AED</div>
           <button onclick="approveTxn('${t.id}')" class="btn btn-success btn-sm w-full" style="margin-top: var(--space-2);">✅ موافقة</button>
         </div>`).join('')
@@ -12589,7 +12608,7 @@ async function loadAccOverview(){
     document.getElementById('acc-ov-rev-labels').innerHTML = revLabels.length ? revLabels.map(x => labelRow(x, 'var(--color-success)', k.revenue_total)).join('') : _emptyMsg('لا توجد إيرادات');
     document.getElementById('acc-ov-exp-labels').innerHTML = expLabels.length ? expLabels.map(x => labelRow(x, 'var(--color-danger)', k.expense_total)).join('') : _emptyMsg('لا توجد مصروفات');
   } catch (e) {
-    document.getElementById('acc-ov-kpis').innerHTML = `<div style="grid-column:1/-1;color:var(--color-danger);padding:var(--space-4);text-align:center;">${e.message}</div>`;
+    document.getElementById('acc-ov-kpis').innerHTML = `<div style="grid-column:1/-1;color:var(--color-danger);padding:var(--space-4);text-align:center;">${esc(e.message)}</div>`;
   }
 }
 function renderAccDonut(byCat){

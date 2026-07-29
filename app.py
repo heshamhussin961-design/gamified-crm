@@ -1854,6 +1854,7 @@ def return_employee_leads(employee_id):
 
 @app.route('/api/leads/bulk-assign', methods=['POST'])
 @check_role(['admin'])
+@rate_limit('bulk_assign', max_per_min=10)
 @audit_log('bulk_assign', target_type='lead')
 def bulk_assign_leads():
     """
@@ -1927,6 +1928,7 @@ def score_lead_ml(lead_id):
 
 @app.route('/api/admin/ml/train', methods=['POST'])
 @check_role(['admin'])
+@rate_limit('ml_train', max_per_min=2)
 @audit_log('ml_model_train')
 def train_ml_model():
     """تدريب موديل الـ ML على بيانات الليدز الفائزة والخاسرة"""
@@ -2690,6 +2692,7 @@ def _clean_uuid(raw):
 
 @app.route('/api/documents', methods=['POST'])
 @require_auth
+@rate_limit('doc_upload', max_per_min=20)
 def upload_document_meta():
     """تسجيل مستند جديد. يقبل JSON (file_url جاهز) أو multipart/form-data (رفع فعلي)."""
     try:
@@ -2772,6 +2775,7 @@ def upload_document_meta():
 
 @app.route('/api/documents/<doc_id>', methods=['DELETE'])
 @check_role(['admin', 'manager'])
+@rate_limit('doc_delete', max_per_min=20)
 @audit_log('document_deleted', 'document')
 def delete_document(doc_id):
     """حذف مستند (soft delete)."""
@@ -3790,6 +3794,7 @@ def get_lead_score_distribution():
 
 @app.route('/api/admin/import', methods=['POST'])
 @check_role(['admin'])
+@rate_limit('admin_import', max_per_min=5)
 @audit_log('import_leads', 'leads')
 def import_leads():
     """استيراد ليدز من ملف إكسل (Admin فقط).
@@ -3864,6 +3869,7 @@ def import_leads():
 
 @app.route('/api/admin/import/numbers', methods=['POST'])
 @check_role(['admin'])
+@rate_limit('import_numbers', max_per_min=5)
 @audit_log('import_numbers', 'leads')
 def import_numbers_excel():
     """رفع أرقام واتساب من ملف Excel (Admin) — للتواصل الجماعي.
@@ -4770,6 +4776,7 @@ def password_reset_request():
 
 @app.route('/api/auth/password/update', methods=['POST'])
 @require_auth
+@rate_limit('pw_update', max_per_min=5)
 def password_update():
     data = request.json or {}
     new_password = data.get('new_password') or ''
@@ -4797,6 +4804,7 @@ def _log_mfa(event, factor_type=None):
 
 @app.route('/api/auth/mfa/enroll', methods=['POST'])
 @require_auth
+@rate_limit('mfa_enroll', max_per_min=5)
 def mfa_enroll():
     """Returns TOTP secret + QR code URL. Caller then verifies with /mfa/verify."""
     try:
@@ -4812,6 +4820,7 @@ def mfa_enroll():
 
 @app.route('/api/auth/mfa/challenge', methods=['POST'])
 @require_auth
+@rate_limit('mfa_challenge', max_per_min=10)
 def mfa_challenge():
     body = request.json or {}
     factor_id = body.get('factor_id')
@@ -4827,6 +4836,7 @@ def mfa_challenge():
 
 @app.route('/api/auth/mfa/verify', methods=['POST'])
 @require_auth
+@rate_limit('mfa_verify', max_per_min=6)
 def mfa_verify():
     body = request.json or {}
     factor_id    = body.get('factor_id')
@@ -4847,6 +4857,7 @@ def mfa_verify():
 
 @app.route('/api/auth/mfa/unenroll', methods=['POST'])
 @require_auth
+@rate_limit('mfa_unenroll', max_per_min=5)
 def mfa_unenroll():
     body = request.json or {}
     factor_id = body.get('factor_id')
@@ -5368,6 +5379,7 @@ def scrape_listing_from_url(url):
 
 @app.route('/api/listings/import-url', methods=['POST'])
 @check_role(['admin', 'manager', 'sales_agent'])
+@rate_limit('listing_import_url', max_per_min=10)
 def import_listing_from_url():
     """Import property listing from a public URL."""
     try:
@@ -5623,6 +5635,7 @@ def lead_pool_list():
 
 @app.route('/api/lead-pool/claim', methods=['POST'])
 @require_auth
+@rate_limit('pool_claim', max_per_min=30)
 @audit_log('claim_leads_from_pool', 'lead')
 def lead_pool_claim():
     """الموظف يأخذ ليدز من الأرشيف — تخصيص ذرّي يمنع إن اتنين ياخدوا نفس الليد."""
@@ -6010,6 +6023,7 @@ def delete_rotation_rule(rule_id):
 
 @app.route('/api/rotation/assign', methods=['POST'])
 @check_role(['admin', 'manager'])
+@rate_limit('rotation_assign', max_per_min=10)
 def rotation_assign_lead():
     """Auto-assign a lead using active rotation rules."""
     try:
@@ -6332,6 +6346,7 @@ def spawn_hot_lead():
 
 @app.route('/api/hot-leads/claim', methods=['POST'])
 @require_auth
+@rate_limit('hotlead_claim', max_per_min=30)
 def claim_hot_lead():
     """Player claims the active Hot Lead. Race-condition safe via RPC."""
     data = request.json or {}
@@ -6388,6 +6403,7 @@ def get_active_hot_leads():
 
 @app.route('/api/high-five/send', methods=['POST'])
 @require_auth
+@rate_limit('high_five', max_per_min=20)
 def send_high_five():
     """Send a High Five to another player. Both get +5 XP. 5-min cooldown per pair."""
     data = request.json or {}
@@ -6511,6 +6527,7 @@ def partnership_my():
 
 @app.route('/api/partnerships/invite', methods=['POST'])
 @require_auth
+@rate_limit('partner_invite', max_per_min=10)
 def partnership_invite():
     """دعوة موظف لشراكة. body: partner_id, requester_share, partner_share, share_all"""
     data = request.json or {}
@@ -8036,6 +8053,11 @@ def generic_webhook_lead(campaign_id):
       "project_id": "uuid"              (اختياري)
     }
     """
+    # المسار ده مفتوح على النت وبيقبل مفتاح في الـquery — يعني
+    # قابل للتخمين بالتكرار، ولكل محاولة استعلام على القاعدة.
+    # @rate_limit مابينفعش هنا لأنه بيتطلّب تسجيل دخول، فالحد بالـIP.
+    if not _ip_rate_ok('webhook_lead', max_per_min=60):
+        return jsonify({'error': 'Too many requests'}), 429
     try:
         # Auth by webhook key
         key = request.args.get('key', '')
