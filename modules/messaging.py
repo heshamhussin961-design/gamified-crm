@@ -36,6 +36,8 @@ from core import (
     check_role,
     audit_log,
     rate_limit,
+    require_permission,
+    _my_role,
 )
 
 bp = Blueprint('messaging', __name__)
@@ -616,6 +618,180 @@ def wa_account_delete(account_id):
     return success_response({}, 'تم حذف الحساب')
 
 
+@bp.route('/api/wa/my/chats', methods=['GET'])
+@check_role(['admin', 'manager', 'sales_agent'])
+def wa_my_chats():
+    """
+    صندوق وارد المندوب — محادثات عملائه هو بس.
+
+    كان الوصول للمحادثات أدمن ومدير فقط، يعني المندوب بيدّي واتساب
+    موبايله للنظام وماياخدش منه فايدة. الأداة اللي بتراقب بس الناس
+    بتقاومها؛ اللي بتشيل شغل بيستخدموها. ده اللي بيخلّي الربط مكسب
+    للمندوب مش عبء.
+    """
+    if _my_role() in ('admin', 'manager'):
+        lead_ids = None          # بيشوفوا الكل زي الأول
+    else:
+        lead_ids = _wa_my_lead_ids()
+        if not lead_ids:
+            return success_response({'chats': []})
+    try:
+        q = db.table('wa_chats').select('*').eq('is_group', False)
+        if lead_ids is not None:
+            q = q.in_('lead_id', lead_ids)
+        rows = q.order('last_message_at', desc=True).limit(300).execute()
+        return success_response({'chats': rows.data or []})
+    except Exception:
+        return success_response({'chats': []})
+
+
+# ══════════════════════════════════════════════════════════════════
+#  الحجز التحقيقي
+# ══════════════════════════════════════════════════════════════════
+
+@bp.route('/api/wa/holds', methods=['POST'])
+@require_permission('wa.hold.manage')
+@audit_log('wa_hold_start', 'employee')
+def wa_hold_start():
+    """
+    بدء حجز تحقيقي على حساب واتساب.
+
+    Body: {"account_id": "...", "subject_id": "...", "reason": "..."}
+
+    من لحظة التفعيل، **كل** محادثات الحساب تتسجّل — مش محادثات
+    العملاء بس. السبب مطلوب مكتوب: هو اللي بيفرّق بين تحقيق في
+    واقعة محددة وبين تجسّس عام، وهو الفرق اللي بيحدد لو الدليل
+    هيقف قدام محامي ولا لأ.
+    """
+    b = request.get_json() or {}
+    account_id, subject_id = b.get('account_id'), b.get('subject_id')
+    reason = (b.get('reason') or '').strip()
+    if not account_id or not subject_id:
+        return error_response('account_id و subject_id مطلوبين', 400)
+    if len(reason) < 10:
+        return error_response('اكتب سبب واضح للحجز (10 حروف على الأقل)', 400)
+    try:
+        res = db.table('wa_holds').insert({
+            'account_id': account_id, 'subject_id': subject_id,
+            'reason': reason, 'started_by': request.user_id, 'active': True,
+        }).execute()
+    except Exception as e:
+        return error_response(f'تعذّر بدء الحجز (يمكن فيه حجز نشط بالفعل): {e}', 409)
+    _wa_log_access('hold_start', subject_id=subject_id, reason=reason)
+    return success_response({'hold': (res.data or [{}])[0] if res.data else {}},
+                            'الحجز اتفعّل — التسجيل الكامل شغّال من دلوقتي')
+
+
+@bp.route('/api/wa/holds/<hold_id>', methods=['DELETE'])
+@require_permission('wa.hold.manage')
+@audit_log('wa_hold_end', 'employee')
+def wa_hold_end(hold_id):
+    """إنهاء الحجز — الحساب يرجع لتسجيل محادثات العملاء بس."""
+    try:
+        res = db.table('wa_holds').update({
+            'active': False, 'ended_by': request.user_id,
+            'ended_at': datetime.utcnow().isoformat(),
+        }).eq('id', hold_id).eq('active', True).execute()
+        if not res.data:
+            return error_response('مفيش حجز نشط بالمعرّف ده', 404)
+    except Exception as e:
+        return error_response(f'تعذّر الإنهاء: {e}', 500)
+    _wa_log_access('hold_end', subject_id=(res.data[0] or {}).get('subject_id'))
+    return success_response({}, 'الحجز اتقفل')
+
+
+@bp.route('/api/wa/holds', methods=['GET'])
+@require_permission('wa.hold.manage')
+def wa_hold_list():
+    try:
+        rows = db.table('wa_holds').select('*').order(
+            'started_at', desc=True).limit(100).execute()
+        return success_response({'holds': rows.data or []})
+    except Exception:
+        return success_response({'holds': []})
+
+
+# ══════════════════════════════════════════════════════════════════
+#  التصدير كدليل
+# ══════════════════════════════════════════════════════════════════
+
+@bp.route('/api/wa/chats/<chat_id>/export', methods=['POST'])
+@require_permission('wa.investigate')
+@audit_log('wa_chat_export', 'wa_chat')
+def wa_chat_export(chat_id):
+    """
+    تصدير محادثة كاملة بسلسلة الهاش — للاستخدام كدليل.
+
+    Body: {"reason": "..."}  (مطلوب)
+
+    بيرجّع كل رسالة ومعاها `wa_msg_id` (المعرّف الأصلي من واتساب،
+    مش رقم من عندنا) والتوقيت وبصمة السلسلة، **وحالة التحقق**:
+    لو حد عدّل أو مسح رسالة في النص، السلسلة بتتكسر عند النقطة دي
+    والتصدير بيقولها صراحةً بدل ما يخفيها.
+
+    تصدير بيقول "فيه كسر في السلسلة عند الرسالة ٤٧" أصدق — وأقوى —
+    من تصدير بيدّعي إن كله سليم.
+    """
+    reason = ((request.get_json() or {}).get('reason') or '').strip()
+    if len(reason) < 10:
+        return error_response('اكتب سبب التصدير (10 حروف على الأقل)', 400)
+
+    try:
+        chat = db.table('wa_chats').select('*').eq('id', chat_id).single().execute()
+        if not chat.data:
+            return error_response('المحادثة غير موجودة', 404)
+        rows = db.table('wa_messages').select('*').eq(
+            'chat_id', chat_id).order('ts', desc=False).limit(5000).execute()
+    except Exception as e:
+        return error_response(f'تعذّر التصدير: {e}', 500)
+
+    msgs = rows.data or []
+    broken_at, prev = None, None
+    for i, m in enumerate(msgs):
+        expected = _wa_row_hash(prev, m.get('wa_msg_id'), m.get('direction'),
+                                m.get('body'), m.get('ts'))
+        if m.get('row_hash') and m['row_hash'] != expected and broken_at is None:
+            broken_at = i + 1
+        prev = m.get('row_hash')
+
+    _wa_log_access('export', chat_id=chat_id, reason=reason)
+
+    return success_response({
+        'chat': chat.data,
+        'messages': msgs,
+        'message_count': len(msgs),
+        'exported_by': request.user_id,
+        'exported_at': datetime.utcnow().isoformat(),
+        'reason': reason,
+        'integrity': {
+            'verified': broken_at is None,
+            'broken_at_message': broken_at,
+            'note': ('السلسلة سليمة — مفيش تعديل بعد التخزين'
+                     if broken_at is None else
+                     f'⚠️ السلسلة مكسورة عند الرسالة رقم {broken_at} — '
+                     'يعني اتعدّلت أو اتمسحت رسالة قبلها'),
+        },
+    })
+
+
+@bp.route('/api/wa/access-log', methods=['GET'])
+@require_permission('wa.investigate')
+def wa_access_log():
+    """مين وصل لمحادثات مين. بيحميك إنت الأول."""
+    try:
+        rows = db.table('wa_access_log').select(
+            '*, employees!wa_access_log_actor_id_fkey(full_name)'
+        ).order('created_at', desc=True).limit(200).execute()
+        return success_response({'entries': rows.data or []})
+    except Exception:
+        try:
+            rows = db.table('wa_access_log').select('*').order(
+                'created_at', desc=True).limit(200).execute()
+            return success_response({'entries': rows.data or []})
+        except Exception:
+            return success_response({'entries': []})
+
+
 @bp.route('/api/wa/accounts/<account_id>/bot', methods=['POST'])
 @check_role(['admin'])
 @audit_log('wa_account_bot_toggle', 'wa_account')
@@ -732,6 +908,31 @@ def wa_gateway_status():
     return success_response({})
 
 
+# ═══════════════════════════════════════════════════════════════════
+#  سلسلة الهاش — كشف العبث على الرسايل المخزّنة
+# ═══════════════════════════════════════════════════════════════════
+#  بصمة كل رسالة بتشمل بصمة اللي قبلها في نفس المحادثة. لو حد عدّل
+#  أو مسح رسالة في النص، السلسلة بتتكسر عند النقطة دي وبتبان في
+#  التحقق. دي مش حماية من الحذف — دي إثبات إن اللي موجود ماتعدلش.
+#
+#  من غيرها، أي شات تطلّعه من قاعدة بيانات إنت الأدمن عليها بيترد
+#  عليه بـ«إنت كاتبه بإيدك».
+
+def _wa_last_hash(chat_id):
+    try:
+        r = db.table('wa_messages').select('row_hash').eq(
+            'chat_id', chat_id).order('ts', desc=True).limit(1).execute()
+        return (r.data or [{}])[0].get('row_hash') if r.data else None
+    except Exception:
+        return None
+
+
+def _wa_row_hash(prev_hash, wa_msg_id, direction, body, ts):
+    payload = '|'.join([prev_hash or 'GENESIS', str(wa_msg_id or ''),
+                        direction, body or '', str(ts or '')])
+    return hashlib.sha256(payload.encode('utf-8')).hexdigest()
+
+
 def _wa_bot_enabled(account_id):
     """
     هل البوت مسموح له يرد على الحساب ده؟
@@ -753,6 +954,41 @@ def _wa_bot_enabled(account_id):
     except Exception as e:
         logger.warning('wa: تعذّر قراءة bot_enabled للحساب %s: %s', account_id, e)
         return False
+
+
+def _wa_account_on_hold(account_id):
+    """هل الحساب ده تحت حجز تحقيقي نشط؟ (بيفشل مغلق = مفيش حجز)"""
+    if not account_id:
+        return False
+    try:
+        r = db.table('wa_holds').select('id').eq(
+            'account_id', account_id).eq('active', True).limit(1).execute()
+        return bool(r.data)
+    except Exception:
+        return False
+
+
+def _wa_log_access(action, chat_id=None, subject_id=None, reason=None):
+    """سجل مين وصل لإيه. بيحمي المحقّق زي ما بيحمي المتحقَّق معاه."""
+    with contextlib.suppress(Exception):
+        db.table('wa_access_log').insert({
+            'actor_id': getattr(request, 'user_id', None),
+            'action': action,
+            'chat_id': chat_id,
+            'subject_id': subject_id,
+            'reason': reason,
+            'ip_address': request.headers.get('X-Forwarded-For', request.remote_addr),
+        }).execute()
+
+
+def _wa_my_lead_ids():
+    """الليدز المتعيّنة للمستخدم الحالي — أساس صندوق وارد المندوب."""
+    try:
+        r = db.table('leads').select('id').eq(
+            'assigned_to', request.user_id).eq('is_active', True).limit(2000).execute()
+        return [x['id'] for x in (r.data or [])]
+    except Exception:
+        return []
 
 
 def _wa_is_customer(phone):
@@ -801,7 +1037,8 @@ def wa_gateway_inbound():
     is_customer = _wa_is_customer(from_phone)
 
     # رسالة صادرة لرقم مش عميل = كلام شخصي. نخرج من غير ما نلمسها.
-    if direction == 'outbound' and not is_customer:
+    # الاستثناء الوحيد: الحساب تحت حجز تحقيقي.
+    if direction == 'outbound' and not is_customer and not _wa_account_on_hold(acc_id):
         return success_response({'skipped': 'not_a_customer'})
 
     # 🛡️ Idempotency: البوابة ممكن تسلّم نفس الرسالة أكتر من مرة (retry/reconnect)
@@ -820,14 +1057,22 @@ def wa_gateway_inbound():
     def _store_message():
         """تخزين الرسالة — بتتنادى مرة واحدة بس (مرة أولى أو بعد ما يبقى عميل)."""
         with contextlib.suppress(Exception):
+            ts = datetime.utcnow().isoformat()
+            prev = _wa_last_hash(chat_id)
             db.table('wa_messages').insert({
                 'account_id': acc_id, 'chat_id': chat_id, 'direction': direction,
                 'body': body, 'type': data.get('type', 'text'),
                 'media_url': data.get('media_url'), 'wa_msg_id': data.get('wa_msg_id'),
+                'ts': ts,
+                'prev_hash': prev,
+                'row_hash': _wa_row_hash(prev, data.get('wa_msg_id'),
+                                         direction, body, ts),
             }).execute()
 
+    # الحجز التحقيقي بيتخطى فلتر "العملاء بس": الحساب المحجوز
+    # بيتسجّل كامل. ده استثناء مؤقت ومبرّر ومسجّل — مش الوضع الطبيعي.
     stored = False
-    if is_customer:
+    if is_customer or _wa_account_on_hold(acc_id):
         _store_message()
         stored = True
 

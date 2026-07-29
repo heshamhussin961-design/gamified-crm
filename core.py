@@ -759,3 +759,51 @@ def get_skill_xp_multiplier(employee_id, action):
         return best
     except Exception:
         return 1.0
+
+
+# ═══════════════════════════════════════════════════════════════════
+#  الصلاحيات المسمّاة (role → permission)
+# ═══════════════════════════════════════════════════════════════════
+#  اتنقلت من app.py لـcore عشان الموديولات (modules/*.py) تقدر
+#  تستخدمها. استيرادها من app.py مباشرةً بيعمل دورة استيراد لأن
+#  app.py هو اللي بيسجّل الـblueprints.
+
+def _my_role():
+    """دور المستخدم الحالي — بيتقرا مرة واحدة لكل طلب."""
+    from flask import g
+    role = getattr(g, '_alsaeb_role', None)
+    if role is None:
+        try:
+            emp = db.table('employees').select('role').eq(
+                'id', request.user_id).single().execute()
+            role = (emp.data or {}).get('role') or ''
+        except Exception:
+            role = ''
+        g._alsaeb_role = role
+    return role
+
+
+def has_permission(user_id: str, perm_code: str) -> bool:
+    """Check role→permission via the role_permissions table."""
+    try:
+        emp = db.table('employees').select('role').eq('id', user_id).single().execute()
+        role = (emp.data or {}).get('role')
+        if not role:
+            return False
+        row = db.rpc('has_permission', {'p_role': role, 'p_permission': perm_code}).execute()
+        return bool(row.data)
+    except Exception:
+        return False
+
+
+def require_permission(perm_code):
+    """Decorator: 403 unless the caller's role holds the named permission."""
+    def decorator(f):
+        @wraps(f)
+        @require_auth
+        def wrapped(*args, **kwargs):
+            if not has_permission(request.user_id, perm_code):
+                return error_response(f'Missing permission: {perm_code}', 403)
+            return f(*args, **kwargs)
+        return wrapped
+    return decorator

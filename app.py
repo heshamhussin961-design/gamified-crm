@@ -24,12 +24,10 @@ import re
 import secrets
 import threading
 from datetime import datetime, timedelta
-from functools import wraps
 
 from flask import (
     Flask,
     Response,
-    g,
     jsonify,
     render_template,
     request,
@@ -570,6 +568,7 @@ from core import (  # noqa: E402
     # بنية تحتية مشتركة اتنقلت للنواة كمان
     send_email, fire_webhooks, send_push_to_employee, _ip_rate_ok, _client_ip,  # noqa: F401
     _PERSONAL_DOC_CATS,
+    _my_role, has_permission, require_permission,  # noqa: F401
     XP_CONFIG, get_power_hour_multiplier, get_skill_xp_multiplier,
     # الأسماء اللي تحت مستوردة عن قصد وإن كانت مش مستخدمة في app.py نفسه:
     # الاختبارات بتوصلها عن طريق app.<name> (الكاشات بتتنضّف بين الاختبارات،
@@ -855,20 +854,6 @@ def _partner_can_access_lead(lead_id, user_id, owner_id):
 #
 #  القاعدة نفسها اللي في change_lead_status بالظبط — متكرّرة كانت
 #  في مسارين بس، دلوقتي بقت دالة واحدة كل المسارات بتناديها.
-
-def _my_role():
-    """دور المستخدم الحالي — بيتقرا مرة واحدة لكل طلب."""
-    role = getattr(g, '_alsaeb_role', None)
-    if role is None:
-        try:
-            emp = db.table('employees').select('role').eq(
-                'id', request.user_id).single().execute()
-            role = (emp.data or {}).get('role') or ''
-        except Exception:
-            role = ''
-        g._alsaeb_role = role
-    return role
-
 
 def lead_guard(lead_id):
     """
@@ -4738,30 +4723,9 @@ def my_notifications():
 
 # ---------- 9.0  permission helpers ----------------------------------
 
-def has_permission(user_id: str, perm_code: str) -> bool:
-    """Check role→permission via the role_permissions table."""
-    try:
-        emp = db.table('employees').select('role').eq('id', user_id).single().execute()
-        role = (emp.data or {}).get('role')
-        if not role:
-            return False
-        row = db.rpc('has_permission', {'p_role': role, 'p_permission': perm_code}).execute()
-        return bool(row.data)
-    except Exception:
-        return False
-
-
-def require_permission(perm_code):
-    """Decorator: 403 unless the caller's role holds the named permission."""
-    def decorator(f):
-        @wraps(f)
-        @require_auth
-        def wrapped(*args, **kwargs):
-            if not has_permission(request.user_id, perm_code):
-                return error_response(f'Missing permission: {perm_code}', 403)
-            return f(*args, **kwargs)
-        return wrapped
-    return decorator
+# has_permission / require_permission / _my_role اتنقلوا لـcore.py
+# عشان الموديولات تستخدمهم من غير دورة استيراد. متعرّفين هنا
+# بالاستيراد فوق — الاستعمال في app.py زي ما هو.
 
 
 @app.route('/api/me/permissions', methods=['GET'])
