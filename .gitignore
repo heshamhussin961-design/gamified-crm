@@ -61,3 +61,6 @@ AlSaebExpo/.expo/
 .ruff_cache/
 pytest-cache-files-*/
 firebase-credentials.json
+
+# مفتاح رفع جوجل بلاي — سر، ميدخلش git أبدًا
+apps/mobile/play-service-account.json
