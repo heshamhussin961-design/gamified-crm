@@ -200,11 +200,19 @@ async function startSession(accountId) {
     }
   });
 
-  // Live inbound messages
+  // Live messages — both directions
+  //
+  // كان بيتخطى `fromMe`، يعني رد الموظف مكانش بيتسجّل خالص وكان
+  // عندك نص المحادثة بس. الاتجاه بيتبعت لفلاسك، **وفلاسك** هو اللي
+  // بيقرر يخزّن ولا لأ حسب إن كان الرقم عميل مسجّل — عشان محادثات
+  // الموظف الشخصية ماتتخزّنش. القرار مركزي هناك لأن الجيتواي
+  // مايعرفش مين عميل ومين لأ.
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (type !== 'notify') return;
     for (const m of messages) {
-      if (!m.message || (m.key && m.key.fromMe)) continue;
+      if (!m.message) continue;
+      const fromMe = !!(m.key && m.key.fromMe);
+      const direction = fromMe ? 'outbound' : 'inbound';
       const jid = (m.key && m.key.remoteJid) || '';
       const isGroup = jid.endsWith('@g.us');
       
@@ -237,7 +245,11 @@ async function startSession(accountId) {
       await flask('/api/wa/gateway/inbound', {
         account_id: accountId,
         chat_jid: jid,
+        // `from` هو **الطرف التاني** في الحالتين — رقم العميل. في
+        // الرسالة الصادرة الـremoteJid هو المستقبِل، وده اللي عايزينه
+        // عشان نطابقه بجدول الليدز.
         from: jid.split('@')[0],
+        direction,
         name: m.pushName || '',
         body: extractText(m),
         type: mtype,

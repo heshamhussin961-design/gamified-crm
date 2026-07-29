@@ -700,8 +700,38 @@ def wa_gateway_status():
     return success_response({})
 
 
+def _wa_is_customer(phone):
+    """هل الرقم ده عميل مسجّل عندنا؟"""
+    if not phone:
+        return False
+    try:
+        r = db.table('leads').select('id').eq(
+            'phone_clean', phone).eq('is_active', True).limit(1).execute()
+        return bool(r.data)
+    except Exception as e:
+        logger.warning('wa: تعذّر التحقق إن %s عميل: %s', phone, e)
+        # نفشل **مغلق**: لو مش متأكدين، مانخزّنش. تسجيل محادثة
+        # شخصية بالغلط أسوأ من ضياع رسالة عميل.
+        return False
+
+
 @bp.route('/api/wa/gateway/inbound', methods=['POST'])
 def wa_gateway_inbound():
+    """
+    استقبال رسالة من بوابة الواتساب — **صادرة أو واردة**.
+
+    ⚠️ قاعدة التخزين: محادثات العملاء بس.
+
+    ربط الجيتواي بيوصّلنا واتساب الموظف كله — بما فيه كلامه مع أهله
+    وأصحابه. تخزين ده مسؤولية قانونية وكسر ثقة، فبنطابق الرقم بجدول
+    `leads` الأول:
+
+      • رقم عميل  → بيتخزّن بالاتجاهين (كلام العميل وكلام الموظف)
+      • رقم مش عميل، **واردة**  → مابيتخزّنش دلوقتي، بس بيعدّي على
+        البوت (يمكن يكون عميل جديد بيكلّمنا لأول مرة). لو البوت
+        عمله ليد، بنخزّن الرسالة بعدها — فأول رسالة مابتضيعش.
+      • رقم مش عميل، **صادرة** → بتتجاهل تماماً. دي محادثة شخصية.
+    """
     if not _verify_gateway_secret():
         return error_response('unauthorized', 401)
     data = request.json or {}
@@ -709,8 +739,15 @@ def wa_gateway_inbound():
     chat_jid = data.get('chat_jid')
     from_phone = (data.get('from') or '').lstrip('+')
     body = data.get('body') or ''
+    direction = 'outbound' if data.get('direction') == 'outbound' else 'inbound'
     if not acc_id or not chat_jid:
         return error_response('account_id and chat_jid required', 400)
+
+    is_customer = _wa_is_customer(from_phone)
+
+    # رسالة صادرة لرقم مش عميل = كلام شخصي. نخرج من غير ما نلمسها.
+    if direction == 'outbound' and not is_customer:
+        return success_response({'skipped': 'not_a_customer'})
 
     # 🛡️ Idempotency: البوابة ممكن تسلّم نفس الرسالة أكتر من مرة (retry/reconnect)
     # فلو الـ wa_msg_id ده اتعالج قبل كده، نتجاهله عشان مايتبعتش رد مكرر.
@@ -724,12 +761,26 @@ def wa_gateway_inbound():
 
     chat_id = _wa_upsert_chat(acc_id, chat_jid, data.get('name'), from_phone,
                               bool(data.get('is_group')))
-    with contextlib.suppress(Exception):
-        db.table('wa_messages').insert({
-            'account_id': acc_id, 'chat_id': chat_id, 'direction': 'inbound',
-            'body': body, 'type': data.get('type', 'text'),
-            'media_url': data.get('media_url'), 'wa_msg_id': data.get('wa_msg_id'),
-        }).execute()
+
+    def _store_message():
+        """تخزين الرسالة — بتتنادى مرة واحدة بس (مرة أولى أو بعد ما يبقى عميل)."""
+        with contextlib.suppress(Exception):
+            db.table('wa_messages').insert({
+                'account_id': acc_id, 'chat_id': chat_id, 'direction': direction,
+                'body': body, 'type': data.get('type', 'text'),
+                'media_url': data.get('media_url'), 'wa_msg_id': data.get('wa_msg_id'),
+            }).execute()
+
+    stored = False
+    if is_customer:
+        _store_message()
+        stored = True
+
+    # رسالة الموظف الصادرة لعميل: اتخزّنت خلاص. مالهاش دعوة بالبوت
+    # ولا بالتصعيد — دول للرسايل الجاية من العميل.
+    if direction == 'outbound':
+        return success_response({'chat_id': chat_id, 'stored': stored,
+                                 'direction': 'outbound'})
 
     # ── استلام الموظف: "خلاص بقى معايا" → نوقف التذكير ونبعتله العميل اللي بعده ──
     if not data.get('is_group') and from_phone:
@@ -785,7 +836,14 @@ def wa_gateway_inbound():
         except Exception as e:
             logger.error('wa inbound bot routing failed: %s', e)
 
-    return success_response({'chat_id': chat_id, 'replied': replied})
+    # الرقم مكانش عميل لما الرسالة وصلت — نشوف بقى عميل بعد ما البوت
+    # اشتغل. لو أيوه، يبقى دي أول رسالة من عميل جديد ولازم تتخزّن؛
+    # هي غالباً أهم رسالة في المحادثة كلها ("عايز شقة في التجمع").
+    if not stored and not data.get('is_group') and _wa_is_customer(from_phone):
+        _store_message()
+        stored = True
+
+    return success_response({'chat_id': chat_id, 'replied': replied, 'stored': stored})
 
 
 def _create_escalation_from_bot(account_id, customer_phone, chat_jid, bot_result):
