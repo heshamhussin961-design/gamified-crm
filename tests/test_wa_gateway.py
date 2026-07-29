@@ -91,6 +91,11 @@ def test_gateway_status_with_secret(client, fake_supabase, monkeypatch):
 
 
 def test_gateway_inbound_stores_and_routes(client, fake_supabase, monkeypatch):
+    # التوجيه للبوت بقى مشروط بـ wa_accounts.bot_enabled — الحساب
+    # المطفي بيسجّل بس. الاختبار ده بيغطي الحساب **المشغّل**؛
+    # وضع المراقبة له اختباراته في test_wa_observe_mode.py.
+    import modules.messaging as messaging
+    monkeypatch.setattr(messaging, '_wa_bot_enabled', lambda *_a, **_k: True)
     monkeypatch.setenv('WA_GATEWAY_SECRET', 's3cr3t')
     fake_supabase.set_table_default('wa_chats', [])
     fake_supabase.set_table_default('bot_conversations', [{

@@ -616,6 +616,38 @@ def wa_account_delete(account_id):
     return success_response({}, 'تم حذف الحساب')
 
 
+@bp.route('/api/wa/accounts/<account_id>/bot', methods=['POST'])
+@check_role(['admin'])
+@audit_log('wa_account_bot_toggle', 'wa_account')
+def wa_account_toggle_bot(account_id):
+    """
+    تشغيل/إطفاء البوت على حساب واتساب.
+
+    Body: {"enabled": true|false}
+
+    مطفي = مراقبة وتسجيل بس. الرسايل بتتخزّن عادي، بس البوت
+    مايردّش ومفيش تصعيد تلقائي. ده الوضع المناسب لأرقام المندوبين
+    اللي بيتابعوا عملاءهم بنفسهم.
+
+    التغيير بيتسجّل في admin_audit_log — مين شغّل البوت على أنهي
+    رقم وإمتى سؤال هيتسأل يوم ما البوت يرد رد غلط.
+    """
+    body = request.get_json() or {}
+    if 'enabled' not in body:
+        return error_response('enabled مطلوب (true أو false)', 400)
+    enabled = bool(body['enabled'])
+    try:
+        res = db.table('wa_accounts').update(
+            {'bot_enabled': enabled}).eq('id', account_id).execute()
+        if not res.data:
+            return error_response('الحساب غير موجود', 404)
+    except Exception as e:
+        return error_response(f'تعذّر التحديث: {e}', 500)
+    return success_response(
+        {'account_id': account_id, 'bot_enabled': enabled},
+        'البوت اشتغل على الحساب ✅' if enabled else 'الحساب بقى مراقبة بس 👁️')
+
+
 @bp.route('/api/wa/accounts/<account_id>/chats', methods=['GET'])
 @check_role(['admin', 'manager'])
 def wa_account_chats(account_id):
@@ -700,6 +732,29 @@ def wa_gateway_status():
     return success_response({})
 
 
+def _wa_bot_enabled(account_id):
+    """
+    هل البوت مسموح له يرد على الحساب ده؟
+
+    الحساب اللي `bot_enabled = false` وضعه «مراقبة»: الرسايل بتتسجّل
+    عادي، بس مفيش رد تلقائي ولا تصعيد. ده الوضع الصح لأرقام المندوبين
+    الشخصية — التسجيل مطلوب، والبوت اللي يرد بدل المندوب على عميله
+    كارثة.
+
+    بيفشل **مغلق**: أي خطأ = البوت ساكت. رد غلط من بوت على عميل
+    أغلى من رد متأخر من إنسان.
+    """
+    if not account_id:
+        return False
+    try:
+        r = db.table('wa_accounts').select('bot_enabled').eq(
+            'id', account_id).single().execute()
+        return bool((r.data or {}).get('bot_enabled'))
+    except Exception as e:
+        logger.warning('wa: تعذّر قراءة bot_enabled للحساب %s: %s', account_id, e)
+        return False
+
+
 def _wa_is_customer(phone):
     """هل الرقم ده عميل مسجّل عندنا؟"""
     if not phone:
@@ -781,6 +836,13 @@ def wa_gateway_inbound():
     if direction == 'outbound':
         return success_response({'chat_id': chat_id, 'stored': stored,
                                  'direction': 'outbound'})
+
+    # ── وضع المراقبة ──
+    # الحساب المطفي بوته: سجّلنا الرسالة فوق وخلاص. مفيش رد ولا
+    # تصعيد ولا أي حاجة تظهر للعميل. الحساب ده بيتفرّج بس.
+    if not _wa_bot_enabled(acc_id):
+        return success_response({'chat_id': chat_id, 'stored': stored,
+                                 'bot': 'observe_only'})
 
     # ── استلام الموظف: "خلاص بقى معايا" → نوقف التذكير ونبعتله العميل اللي بعده ──
     if not data.get('is_group') and from_phone:

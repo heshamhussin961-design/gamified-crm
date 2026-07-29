@@ -2258,8 +2258,13 @@ CREATE TABLE IF NOT EXISTS wa_accounts (
     session     JSONB,                               -- encrypted creds (set by gateway)
     last_seen   TIMESTAMPTZ,
     created_by  UUID REFERENCES employees(id) ON DELETE SET NULL,
-    created_at  TIMESTAMPTZ DEFAULT now()
+    created_at  TIMESTAMPTZ DEFAULT now(),
+    -- false = الحساب للمراقبة والتسجيل بس، البوت مايردّش عليه.
+    -- الافتراضي مطفي عن قصد: رقم متربط جديد مايبدأش يرد على الناس
+    -- من غير قرار صريح منك.
+    bot_enabled BOOLEAN NOT NULL DEFAULT false
 );
+ALTER TABLE wa_accounts ADD COLUMN IF NOT EXISTS bot_enabled BOOLEAN NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS idx_wa_accounts_team   ON wa_accounts(team_id);
 CREATE INDEX IF NOT EXISTS idx_wa_accounts_status ON wa_accounts(status);
 
