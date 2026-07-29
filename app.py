@@ -1864,7 +1864,37 @@ def bulk_assign_leads():
     try:
         data = request.json or {}
         project_id = data.get('project_id')
-        limit = data.get('limit', 1000) # الافتراضي توزيع 1000 ليد
+        limit = int(data.get('limit', 1000))  # الافتراضي توزيع 1000 ليد
+
+        # ── سقف الليدز المفتوحة ──
+        # من غير الحد ده، توزيعة واحدة بتحطّ ألف ليد على تسع موظفين
+        # (١١١ للواحد فوق اللي معاهم أصلاً) والنتيجة كومة محدش بيفتحها.
+        #
+        # بنحسب الطاقة المتاحة الفعلية = مجموع (السقف − المفتوح حاليًا)
+        # لكل مندوب نشط، وبنقصّ الـlimit عليها.
+        #
+        # ⚠️ تقريب مش ضمان: الـRPC بيوزّع بالتساوي (round-robin) ومابيبصّش
+        # على حمل كل واحد، فالمندوب المحمّل ممكن يعدّي سقفه شوية. الحد
+        # ده بيمنع الإغراق الجماعي، مش بيضبط كل حالة على حدة. الضبط
+        # الدقيق محتاج تعديل الـRPC نفسه.
+        if not data.get('override_cap'):
+            try:
+                agents = db.table('employees').select('id').eq(
+                    'role', 'sales_agent').eq('is_active', True).execute().data or []
+            except Exception:
+                agents = []
+            if agents:
+                counts = [_open_leads_count(a['id']) for a in agents]
+                if any(c < 0 for c in counts):
+                    return error_response('تعذّر حساب أحمال المندوبين — حاول تاني', 503)
+                capacity = sum(max(LEAD_OPEN_CAP - c, 0) for c in counts)
+                if capacity <= 0:
+                    return error_response(
+                        f'كل المندوبين واصلين السقف ({LEAD_OPEN_CAP} ليد مفتوح). '
+                        f'استنى لما يقفلوا اللي معاهم، أو ابعت override_cap=true '
+                        f'لو التوزيع ده مقصود.', 409)
+                if limit > capacity:
+                    limit = capacity
 
         # تنفيذ التوزيع بطلب واحد فقط لقاعدة البيانات
         result = db.rpc('distribute_leads_to_agents', {
@@ -5592,6 +5622,57 @@ def app_version():
 
 # ==================== LEAD POOL — أرشيف الليدز المشترك ====================
 
+# ═══════════════════════════════════════════════════════════════════
+#  قانون سقف الليدز المفتوحة
+# ═══════════════════════════════════════════════════════════════════
+#  الأرقام اللي القانون ده اتبنى عليها (يوليو ٢٠٢٦):
+#    ٩,٦٢٩ ليد — منهم ٩,١٥٥ (٩٥٪) ملهمش صاحب
+#    ٩ موظفين نشطين، ٥٣ ليد للواحد في المتوسط
+#    ٣٧ تواصل حقيقي مع عميل في شهرين
+#
+#  التوزيع الجماعي (كله مرة واحدة) بيدّي ١,٠١٧ ليد للموظف — كومة
+#  مستحيلة، والنتيجة إن حد مابيفتحهاش أصلاً. والعكس (سيبها في البول)
+#  بيخلّي الليد ملوش صاحب، وليد ملوش صاحب محدش بيكلّمه.
+#
+#  القانون: الموظف بياخد دفعة، ومايقدرش ياخد دفعة جديدة غير لما
+#  يقفل أو يحرّك اللي معاه. السقف بيخلق ضغط طبيعي على **التحريك**
+#  مش على الاستلام.
+#
+#  "مفتوح" = متعيّن ليك ولسه في حالة شغّالة. المقفول (نجح/فشل/مرفوض)
+#  مابيتحسبش، فالموظف اللي بيقفل بيفضّي مكان لنفسه.
+
+LEAD_TERMINAL_STATUSES = ['closed_won', 'closed_lost', 'rejected']
+LEAD_OPEN_CAP = _env_num('LEAD_OPEN_CAP', 100, int)
+
+
+def _open_leads_count(user_id):
+    """عدد الليدز المفتوحة المتعيّنة للموظف. -1 لو الحساب فشل."""
+    try:
+        res = db.table('leads').select('id', count='exact').eq(
+            'assigned_to', user_id
+        ).eq('is_active', True).not_.in_(
+            'status', LEAD_TERMINAL_STATUSES
+        ).limit(1).execute()
+        return res.count if res.count is not None else len(res.data or [])
+    except Exception as e:
+        logger.warning('فشل حساب الليدز المفتوحة لـ%s: %s', user_id, e)
+        return -1
+
+
+@app.route('/api/lead-pool/capacity', methods=['GET'])
+@require_auth
+def lead_pool_capacity():
+    """كام ليد مفتوح معايا وكام لسه أقدر آخد — الواجهة بتستخدمه قبل الاستلام."""
+    open_now = _open_leads_count(request.user_id)
+    if open_now < 0:
+        return error_response('تعذّر حساب رصيدك — حاول تاني', 503)
+    return success_response({
+        'open': open_now,
+        'cap': LEAD_OPEN_CAP,
+        'remaining': max(LEAD_OPEN_CAP - open_now, 0),
+    })
+
+
 @app.route('/api/lead-pool', methods=['GET'])
 @require_auth
 def lead_pool_list():
@@ -5646,6 +5727,22 @@ def lead_pool_claim():
             return error_response('اختر ليد واحد على الأقل', 400)
         if len(ids) > 100:
             return error_response('أقصى عدد 100 ليد في المرة الواحدة', 400)
+
+        # ── سقف الليدز المفتوحة ──
+        # الرسالة بتقول الأرقام بالظبط عشان الموظف يفهم إنه محتاج
+        # يحرّك اللي معاه، مش إن النظام باظ.
+        open_now = _open_leads_count(request.user_id)
+        if open_now < 0:
+            return error_response('تعذّر حساب رصيدك دلوقتي — حاول تاني', 503)
+        remaining = LEAD_OPEN_CAP - open_now
+        if remaining <= 0:
+            return error_response(
+                f'معاك {open_now} ليد مفتوح والسقف {LEAD_OPEN_CAP}. '
+                f'اقفل أو حرّك اللي معاك الأول وبعدين خد جداد.', 409)
+        if len(ids) > remaining:
+            return error_response(
+                f'معاك {open_now} ليد مفتوح — تقدر تاخد {remaining} بس '
+                f'(السقف {LEAD_OPEN_CAP}). اختار {remaining} أو أقل.', 409)
 
         now = datetime.utcnow().isoformat()
         # الشرط `assigned_to is null` بيضمن إن اللي اتخصّص لحد تاني مش هيتاخد تاني

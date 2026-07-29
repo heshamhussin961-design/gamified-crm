@@ -20,6 +20,7 @@ class _Chain:
         self._op = op
         self._data = None
         self._filters = {}
+        self._single = False
 
     # ⚠️ postgrest-py بترجّع **كائن جديد** من الميثودز دي، مش self.
     # الـFake كان بيرجّع self، فأخفى باج حقيقي في غلاف عزل
@@ -29,6 +30,7 @@ class _Chain:
         c = _Chain(self._store, op or self._op)
         c._data = self._data if data is None else data
         c._filters = dict(self._filters)
+        c._single = self._single
         return c
 
     def select(self, *_a, **_k): return self._fork()
@@ -45,14 +47,21 @@ class _Chain:
     def lte(self, *_, **__):      return self
     def in_(self, *_, **__):      return self
     def is_(self, *_, **__):      return self
-    def not_(self, *_, **__):     return self
+
+    # postgrest-py بيستخدم `not_` كـ**خاصية** مش دالة:
+    #     query.not_.in_('status', [...])
+    # لما كانت دالة هنا، أي كود بيستخدم النمط الصح كان بينفجر في
+    # الاختبارات بـAttributeError. كل استخدامات المشروع خاصية،
+    # فالتحويل ده بيقرّب الفيك من المكتبة الحقيقية.
+    @property
+    def not_(self):               return self
     def like(self, *_, **__):     return self
     def ilike(self, *_, **__):    return self
     def or_(self, *_, **__):      return self
     def order(self, *_, **__):    return self
     def limit(self, *_, **__):    return self
     def range(self, *_, **__):    return self
-    def single(self):             return self
+    def single(self):             self._single = True; return self
 
     def execute(self):
         self._store['calls'].append({
@@ -68,7 +77,17 @@ class _Chain:
             else:
                 result = {'data': self._data if self._op in ('insert', 'update') else None}
         self._store['_next_key'] = None
-        return types.SimpleNamespace(data=result.get('data'), count=result.get('count'))
+
+        data = result.get('data')
+        count = result.get('count')
+        # postgrest-py: .single() بترجّع صف واحد (كائن) مش قايمة.
+        # من غير ده، جدول واحد مايقدرش يخدم استعلامين — واحد بـsingle()
+        # للدور وواحد بقايمة للمندوبين — وهي حالة حقيقية في التوزيع.
+        if self._single and isinstance(data, list):
+            data = data[0] if data else None
+        elif count is None and isinstance(data, list):
+            count = len(data)
+        return types.SimpleNamespace(data=data, count=count)
 
 
 class _RpcChain:
