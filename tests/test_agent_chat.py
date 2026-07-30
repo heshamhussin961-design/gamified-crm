@@ -76,9 +76,21 @@ def test_status_gaps_have_reasons(fake_supabase):
 # ══════════════════════════════════════════════════════════════
 
 def test_self_assessment_admits_no_model():
+    """من غير مفتاح: بيقول إنه بقواعد ثابتة، مايدّعيش قدرة مش عنده."""
     txt = agent_brain.self_assessment(has_llm=False)
     assert 'مفيش عندي موديل لغوي' in txt
     assert 'قواعد ثابتة' in txt
+
+
+def test_self_assessment_with_model_still_admits_limits():
+    """
+    مع الموديل: بيقول إنه شغّال، **وبرضه محدود** — سحابي ومشترك
+    ومش متخصّص في سوقه. الثقة مش نفي الحدود.
+    """
+    txt = agent_brain.self_assessment(has_llm=True)
+    assert 'موديل لغوي شغّال' in txt
+    assert 'سحابي' in txt
+    assert 'بره السيرفر' in txt
 
 
 def test_self_assessment_explains_the_upgrade_honestly():
@@ -268,3 +280,85 @@ def test_normal_questions_not_falsely_flagged(fake_supabase):
     _empty(fake_supabase)
     assert agent_brain.answer(fake_supabase, 'مين شغال؟')['topic'] != 'price'
     assert agent_brain.answer(fake_supabase, 'النظام خلص؟')['topic'] != 'price'
+
+
+# ══════════════════════════════════════════════════════════════
+#  الموديل اللغوي — والحرس اللي فوقه
+# ══════════════════════════════════════════════════════════════
+#  المبدأ: الموديل بياخد **الأسئلة الحرة بس**. حرس الفلوس وحالة
+#  النظام والاقتراحات كلهم في الكود وبيتنفّذوا قبله. أي موديل ممكن
+#  يتلفّ عليه بالكلام؛ شرط في `if` مايتلفّش عليه.
+
+def test_llm_handles_free_form_questions(fake_supabase, monkeypatch):
+    """السؤال الحر بيروح للموديل بدل «مش فاهم»."""
+    _empty(fake_supabase)
+    monkeypatch.setattr(agent_brain, 'llm_answer',
+                        lambda *_a, **_k: 'يا كبير، الدنيا ماشية كده 👌')
+    r = agent_brain.answer(fake_supabase, 'طمّني على الشغل النهاردة',
+                           has_llm=True)
+    assert r['topic'] == 'free'
+    assert 'كبير' in r['text']
+
+
+def test_price_guard_runs_before_the_model(fake_supabase, monkeypatch):
+    """
+    ⚠️ أهم اختبار في الملف: لو الموديل شغّال، سؤال الفلوس **مايوصلهوش
+    أصلاً**. الحرس في الكود قبل النداء.
+    """
+    _empty(fake_supabase)
+    called = []
+    monkeypatch.setattr(agent_brain, 'llm_answer',
+                        lambda *a, **k: called.append(1) or 'الشقة بـ٢ مليون')
+    r = agent_brain.answer(fake_supabase, 'الشقة بكام؟', has_llm=True)
+    assert r['topic'] == 'price'
+    assert not called, 'الموديل مالهوش لازمة يشوف سؤال فلوس'
+    assert not any(ch.isdigit() for ch in r['text'])
+
+
+def test_status_guard_runs_before_the_model(fake_supabase, monkeypatch):
+    """«النظام خلص؟» رده ثابت من الكود — مش متروك للموديل."""
+    _empty(fake_supabase)
+    monkeypatch.setattr(agent_brain, 'llm_answer',
+                        lambda *_a, **_k: 'مش عارف بصراحة')
+    r = agent_brain.answer(fake_supabase, 'النظام خلص؟', has_llm=True)
+    assert r['topic'] == 'status'
+    assert 'خلص وشغّال' in r['text']
+
+
+def test_model_output_with_money_is_replaced(fake_supabase, monkeypatch):
+    """
+    لو الموديل خرج رقم فلوس رغم البرومبت (بسؤال مش واضح إنه فلوس)،
+    المخرَج نفسه بيتفحص والرد بيتحوّل لحسين. حرس على الاتجاهين.
+    """
+    _empty(fake_supabase)
+    monkeypatch.setattr('ai_client.generate_text',
+                        lambda *a, **k: 'العمولة بتاعتك ١٥٠٠٠ جنيه')
+    out = agent_brain.llm_answer(fake_supabase, 'الوضع عامل ايه')
+    assert 'حسين' in out
+    assert not any(ch.isdigit() for ch in out)
+
+
+def test_falls_back_when_model_returns_nothing(fake_supabase, monkeypatch):
+    """موديل وقع أو رجّع فاضي → نقول مش فاهم، مش نخرّف."""
+    _empty(fake_supabase)
+    monkeypatch.setattr(agent_brain, 'llm_answer', lambda *_a, **_k: None)
+    r = agent_brain.answer(fake_supabase, 'كلام مش مفهوم خالص',
+                           has_llm=True)
+    assert r['topic'] is None
+    assert 'مش فاهم' in r['text']
+
+
+def test_facts_block_carries_real_numbers(fake_supabase):
+    """الأرقام بتتحطّ في البرومبت عشان الموديل مايخترعش."""
+    fake_supabase.set_table_default('leads', [{'id': 'a'}, {'id': 'b'}])
+    fake_supabase.set_table_default('actions_log', [])
+    fake_supabase.set_table_default('employees', [])
+    block = agent_brain._facts_block(fake_supabase, 'owner')
+    assert 'إجمالي الليدز' in block and 'owner' in block
+
+
+def test_system_prompt_forbids_money_and_bot_talk():
+    p = agent_brain._OMAR_SYSTEM
+    assert 'ممنوع تتكلم في أي فلوس' in p
+    assert 'حسين' in p
+    assert 'ممنوع تخترع أرقام' in p
