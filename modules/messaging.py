@@ -780,7 +780,10 @@ def wa_access_log():
     """مين وصل لمحادثات مين. بيحميك إنت الأول."""
     try:
         rows = db.table('wa_access_log').select(
-            '*, employees!wa_access_log_actor_id_fkey(full_name)'
+            # تحديد العلاقة بالعمود مش باسم القيد — أقل عرضة للكسر.
+            # (wa_access_log فيه actor_id و subject_id، والتاني من غير FK،
+            #  بس التحديد الصريح بيحمينا لو اتضاف FK عليه بعدين.)
+            '*, employees!actor_id(full_name)'
         ).order('created_at', desc=True).limit(200).execute()
         return success_response({'entries': rows.data or []})
     except Exception:

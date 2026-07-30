@@ -5908,8 +5908,19 @@ def expiring_documents():
         days = int(request.args.get('days', 30))
         today = date.today()
         limit_date = (today + timedelta(days=days)).isoformat()
-        rows = db.table('personal_records').select(
-            '*, employees(full_name), leads(name)').limit(2000).execute().data or []
+        # ⚠️ `employees(full_name)` لوحدها **غامضة**: الجدول فيه علاقتين
+        # بـemployees — `employee_id` (صاحب الملف) و`created_by` (مين
+        # أنشأه). PostgREST مش بيخمّن، بيرمي خطأ والمسار كان بيرجّع 500
+        # على طول. `!employee_id` بيحدد العلاقة المقصودة صراحةً.
+        try:
+            rows = db.table('personal_records').select(
+                '*, employees!employee_id(full_name), leads(name)'
+            ).limit(2000).execute().data or []
+        except Exception as e:
+            # لو صيغة التحديد مش مدعومة في نسخة PostgREST، نجيب الصفوف
+            # من غير أسماء بدل ما الشاشة تقع بالكامل.
+            logger.warning('expiring: تعذّر الربط بالأسماء (%s) — بنكمل من غيرها', e)
+            rows = db.table('personal_records').select('*').limit(2000).execute().data or []
         fields = [
             ('passport_expiry', 'جواز السفر', '🛂'),
             ('emirates_id_expiry', 'الهوية الإماراتية', '🪪'),
