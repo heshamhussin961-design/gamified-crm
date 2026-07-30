@@ -391,14 +391,32 @@ def _update_last_seen(user_id):
         }).eq('id', user_id).execute()
 
 
+# دور `owner` أعلى من `admin` — عنده كل حاجة الأدمن عنده، زائد
+# الصلاحيات الحساسة (زي wa.investigate) اللي **مش** بتتدّي للأدمن.
+#
+# من غير السطر ده، تحويل حسابك لـowner كان هيقفل في وشك كل مسار
+# مكتوب فيه @check_role(['admin']) — وهي عشرات المسارات. الترقية
+# كانت هتبقى تخفيض.
+ROLE_ALIASES = {'owner': {'admin'}}
+
+
 def check_role(roles):
-    """Enforces specific roles for access control."""
+    """
+    Enforces specific roles for access control.
+
+    الدور بيتقارن بنفسه وبالأدوار اللي بيرثها (شوف ROLE_ALIASES).
+    يعني `owner` بيعدّي من أي فحص مكتوب لـ`admin`.
+    """
     def decorator(f):
         @wraps(f)
         @require_auth
         def decorated(*args, **kwargs):
             emp = db.table('employees').select('role').eq('id', request.user_id).single().execute()
-            if not emp.data or emp.data['role'] not in roles:
+            role = (emp.data or {}).get('role')
+            if not role:
+                return error_response('غير مصرّح لك بالوصول لهذه الصفحة', 403)
+            effective = {role} | ROLE_ALIASES.get(role, set())
+            if not effective & set(roles):
                 return error_response('غير مصرّح لك بالوصول لهذه الصفحة', 403)
             return f(*args, **kwargs)
         return decorated

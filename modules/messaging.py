@@ -629,7 +629,7 @@ def wa_my_chats():
     بتقاومها؛ اللي بتشيل شغل بيستخدموها. ده اللي بيخلّي الربط مكسب
     للمندوب مش عبء.
     """
-    if _my_role() in ('admin', 'manager'):
+    if _my_role() in ('admin', 'manager', 'owner'):
         lead_ids = None          # بيشوفوا الكل زي الأول
     else:
         lead_ids = _wa_my_lead_ids()

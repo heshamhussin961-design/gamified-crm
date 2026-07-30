@@ -95,7 +95,7 @@ def list_offers():
         q = db.table('offers').select(
             '*, leads(name, phone), agents:employees!offers_agent_id_fkey(full_name)'
         ).order('created_at', desc=True).limit(300)
-        if role not in ('admin', 'manager'):
+        if role not in ('admin', 'manager', 'owner'):
             q = q.eq('agent_id', request.user_id)
         if request.args.get('status'):
             q = q.eq('status', request.args['status'])

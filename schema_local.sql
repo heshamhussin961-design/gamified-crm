@@ -25,6 +25,9 @@ DO $$ BEGIN CREATE TYPE action_type AS ENUM ('call_made', 'whatsapp_sent', 'deal
 -- [Removed: service_all policy block — not needed for local DB]
 
 DO $$ BEGIN BEGIN ALTER TYPE user_role ADD VALUE IF NOT EXISTS 'manager'; EXCEPTION WHEN OTHERS THEN NULL; END; EXCEPTION WHEN OTHERS THEN NULL; END$$;
+-- owner = أعلى من admin. بياخد كل صلاحيات الأدمن (عبر core.ROLE_ALIASES)
+-- زائد الصلاحيات الحساسة اللي مش بتتدّي لكل أدمن (wa.investigate).
+DO $$ BEGIN BEGIN ALTER TYPE user_role ADD VALUE IF NOT EXISTS 'owner'; EXCEPTION WHEN OTHERS THEN NULL; END; EXCEPTION WHEN OTHERS THEN NULL; END$$;
 
 -- =====================================================================
 -- CORE TABLES

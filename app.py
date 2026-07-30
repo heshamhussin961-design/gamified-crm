@@ -212,7 +212,7 @@ def _is_admin_user():
     """هل المستخدم الحالي أدمن؟"""
     try:
         r = db.table('employees').select('role').eq('id', request.user_id).single().execute()
-        return (r.data or {}).get('role') == 'admin'
+        return (r.data or {}).get('role') in ('admin', 'owner')
     except Exception:
         return False
 
@@ -691,7 +691,7 @@ def get_leads():
 
         # تحقق من الدور — الأدمن والمانيجر يشوفوا كل الليدز
         emp = db.table('employees').select('role').eq('id', request.user_id).single().execute()
-        is_admin = emp.data and emp.data.get('role') in ('admin', 'manager')
+        is_admin = emp.data and emp.data.get('role') in ('admin', 'manager', 'owner')
 
         query = db.table('leads').select(
             '*, projects(name, slug)', count='exact'
@@ -871,7 +871,7 @@ def lead_guard(lead_id):
     فيه بيانات عميل (تليفون وميزانية) فالفشل المفتوح هنا يساوي
     تسريب.
     """
-    if _my_role() in ('admin', 'manager'):
+    if _my_role() in ('admin', 'manager', 'owner'):
         return None
     try:
         owner = db.table('leads').select('assigned_to').eq(
@@ -1036,7 +1036,7 @@ def update_lead_status(lead_id):
                 role = (emp.data or {}).get('role')
             except Exception:
                 role = None
-            if role not in ('admin', 'manager') and not _partner_can_access_lead(lead_id, request.user_id, owner.data.get('assigned_to')):
+            if role not in ('admin', 'manager', 'owner') and not _partner_can_access_lead(lead_id, request.user_id, owner.data.get('assigned_to')):
                 return error_response('الليد ده مش متعيّن ليك — اطلب من الأدمن يعيّنه لك الأول', 403)
 
         # لو الحالة زي ما هي — مفيش حاجة تتعمل (بدل ما الـ RPC يرفضها بـ invalid_transition)
@@ -1137,7 +1137,7 @@ def set_lead_followup(lead_id):
                 role = (emp.data or {}).get('role')
             except Exception:
                 role = None
-            if role not in ('admin', 'manager'):
+            if role not in ('admin', 'manager', 'owner'):
                 return error_response('الليد ده مش متعيّن ليك', 403)
 
         if not days:
@@ -1174,7 +1174,7 @@ def followup_sweep():
             auth = request.headers.get('Authorization', '').replace('Bearer ', '')
             user = supabase.auth.get_user(auth)
             emp = db.table('employees').select('role').eq('id', user.user.id).single().execute()
-            authorized = (emp.data or {}).get('role') == 'admin'
+            authorized = (emp.data or {}).get('role') in ('admin', 'owner')
         except Exception:
             authorized = False
     if not authorized:
@@ -1284,7 +1284,7 @@ def create_lead():
             'name': body.get('name') or None,
             'email': body.get('email') or None,
             'project_id': body.get('project_id') or None,
-            'assigned_to': ((body.get('assigned_to') or request.user_id) if (db.table('employees').select('role').eq('id', request.user_id).single().execute().data or {}).get('role') in ('admin', 'manager') else request.user_id),
+            'assigned_to': ((body.get('assigned_to') or request.user_id) if (db.table('employees').select('role').eq('id', request.user_id).single().execute().data or {}).get('role') in ('admin', 'manager', 'owner') else request.user_id),
             'source': body.get('source') or 'manual',
             'quality': body.get('quality', 'unknown'),
             'ad_campaign_id': body.get('ad_campaign_id') or None,
@@ -1329,7 +1329,7 @@ def admin_update_lead(lead_id):
         # يبعت {"assigned_to": "<id بتاعه>"} على ليد شريكه وياخده —
         # والعمولة والـXP معاه. التحويل بين الموظفين ليه مسار خاص
         # (/api/leads/<id>/transfer) فيه سجل وموافقة.
-        if 'assigned_to' in updates and _my_role() not in ('admin', 'manager'):
+        if 'assigned_to' in updates and _my_role() not in ('admin', 'manager', 'owner'):
             return error_response(
                 'إعادة تعيين الليد للأدمن أو المانيجر — استخدم طلب التحويل', 403)
 
@@ -1740,7 +1740,7 @@ def my_transfer_leads():
         return error_response('محدّدش أي ليد', 400)
     try:
         _e = db.table('employees').select('role').eq('id', request.user_id).single().execute()
-        is_admin = (_e.data or {}).get('role') in ('admin', 'manager')
+        is_admin = (_e.data or {}).get('role') in ('admin', 'manager', 'owner')
     except Exception:
         is_admin = False
     rows = db.table('leads').select('id, assigned_to, name, phone').in_('id', lead_ids).execute().data or []
@@ -2854,7 +2854,7 @@ def admin_employee_profile(user_id):
     استخدام قايم. الموظف لسه بيشوف بروفايله هو.
     (الكاش per-user — شوف cached_response — فالرفض مابيتخزّنش لغيره.)
     """
-    if _my_role() not in ('admin', 'manager') and str(user_id) != str(request.user_id):
+    if _my_role() not in ('admin', 'manager', 'owner') and str(user_id) != str(request.user_id):
         return error_response('البروفايل ده مش متاح ليك', 403)
     try:
         # Basic employee info
@@ -4146,7 +4146,7 @@ def bulk_return_leads():
 
     try:
         emp = db.table('employees').select('role, full_name').eq('id', request.user_id).single().execute()
-        is_admin = emp.data and emp.data.get('role') in ('admin', 'manager')
+        is_admin = emp.data and emp.data.get('role') in ('admin', 'manager', 'owner')
         emp_name = emp.data.get('full_name', '?') if emp.data else '?'
 
         returned = 0
@@ -4221,7 +4221,7 @@ def add_lead_note(lead_id):
             return error_response('Lead not found', 404)
         if owner.data['assigned_to'] != request.user_id:
             _me = db.table('employees').select('role').eq('id', request.user_id).single().execute()
-            if not (_me.data and _me.data.get('role') in ('admin', 'manager')) and not _partner_can_access_lead(lead_id, request.user_id, owner.data.get('assigned_to')):
+            if not (_me.data and _me.data.get('role') in ('admin', 'manager', 'owner')) and not _partner_can_access_lead(lead_id, request.user_id, owner.data.get('assigned_to')):
                 return error_response('Access denied', 403)
 
         inserted = db.table('lead_notes').insert({
@@ -4287,7 +4287,7 @@ def update_lead_note(note_id):
             ).single().execute()
             my_role = (_emp.data or {}).get('role')
         q = db.table('lead_notes').update(updates).eq('id', note_id)
-        if my_role not in ('admin', 'manager'):
+        if my_role not in ('admin', 'manager', 'owner'):
             q = q.eq('employee_id', request.user_id)
         result = q.execute()
         if not result.data:
@@ -4304,7 +4304,7 @@ def delete_lead_note(note_id):
     try:
         _me = db.table('employees').select('role').eq('id', request.user_id).single().execute()
         _q = db.table('lead_notes').delete().eq('id', note_id)
-        if not (_me.data and _me.data.get('role') in ('admin', 'manager')):
+        if not (_me.data and _me.data.get('role') in ('admin', 'manager', 'owner')):
             _q = _q.eq('employee_id', request.user_id)
         result = _q.execute()
         if not result.data:
@@ -5755,7 +5755,7 @@ def lead_pool_release():
             'assigned_to': None, 'assigned_at': None,
             'released_at': now, 'released_by': request.user_id,
         }).in_('id', ids)
-        if role not in ('admin', 'manager'):
+        if role not in ('admin', 'manager', 'owner'):
             q = q.eq('assigned_to', request.user_id)   # الموظف يرجّع بتاعه بس
 
         res = q.execute()
@@ -8705,7 +8705,7 @@ def transfer_lead_secure(lead_id):
         if not cur.data:
             return error_response('الليد غير موجود', 404)
         role = (db.table('employees').select('role').eq('id', request.user_id).single().execute().data or {}).get('role')
-        if role not in ('admin', 'manager') and cur.data.get('assigned_to') != request.user_id:
+        if role not in ('admin', 'manager', 'owner') and cur.data.get('assigned_to') != request.user_id:
             return error_response('مش مسموح — الليد ده مش مسند ليك', 403)
         tgt = db.table('employees').select('id, full_name').eq('id', to_agent).single().execute()
         if not tgt.data:

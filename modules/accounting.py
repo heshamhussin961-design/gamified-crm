@@ -36,7 +36,7 @@ def _is_accountant():
     try:
         _e = db.table('employees').select('email, role').eq('id', request.user_id).single().execute()
         d = _e.data or {}
-        return ((d.get('email') or '').lower() == ACCOUNTING_EMAIL) or (d.get('role') == 'admin')
+        return ((d.get('email') or '').lower() == ACCOUNTING_EMAIL) or (d.get('role') in ('admin', 'owner'))
     except Exception:
         return False
 
@@ -46,7 +46,7 @@ def _can_view_accounts():
     try:
         _e = db.table('employees').select('email, role').eq('id', request.user_id).single().execute()
         d = _e.data or {}
-        return (d.get('role') in ('admin', 'manager')) or ((d.get('email') or '').lower() == ACCOUNTING_EMAIL)
+        return (d.get('role') in ('admin', 'manager', 'owner')) or ((d.get('email') or '').lower() == ACCOUNTING_EMAIL)
     except Exception:
         return False
 
