@@ -1037,6 +1037,19 @@ def _wa_my_lead_ids():
         return []
 
 
+def _wa_lead_id(phone):
+    """معرّف الليد المطابق للرقم — أو None."""
+    if not phone:
+        return None
+    try:
+        r = db.table('leads').select('id').eq(
+            'phone_clean', phone).eq('is_active', True).limit(1).execute()
+        return (r.data or [{}])[0].get('id') if r.data else None
+    except Exception as e:
+        logger.warning('wa: تعذّر البحث عن ليد للرقم %s: %s', phone, e)
+        return None
+
+
 def _wa_is_customer(phone):
     """هل الرقم ده عميل مسجّل عندنا؟"""
     if not phone:
@@ -1101,9 +1114,23 @@ def wa_gateway_inbound():
                               bool(data.get('is_group')))
 
     def _store_message():
-        """تخزين الرسالة — بتتنادى مرة واحدة بس (مرة أولى أو بعد ما يبقى عميل)."""
+        """
+        تخزين الرسالة في **الجدولين**:
+
+          • `wa_messages`      — صندوق المحادثات + سلسلة الهاش (دليل)
+          • `whatsapp_messages` — تايملاين الليد في الـCRM
+
+        ليه الاتنين؟ الجيتواي كان بيكتب في `wa_messages` بس، وهي مش
+        مربوطة بليد. فالنتيجة:
+          - صفحة الليد مابتوريش محادثته
+          - `ai_client.analyze_lead(lead, messages)` بيحلّل لاشيء
+          - خصيصة «الرسائل الواردة» في الموديل وزنها 0.000
+          - كاشف «العميل رد ومحدش ردّ عليه» أعمى
+
+        نقطة كتابة واحدة للاتنين أحسن من قارئ بيحاول يوفّق بينهم.
+        """
+        ts = datetime.utcnow().isoformat()
         with contextlib.suppress(Exception):
-            ts = datetime.utcnow().isoformat()
             prev = _wa_last_hash(chat_id)
             db.table('wa_messages').insert({
                 'account_id': acc_id, 'chat_id': chat_id, 'direction': direction,
@@ -1114,6 +1141,25 @@ def wa_gateway_inbound():
                 'row_hash': _wa_row_hash(prev, data.get('wa_msg_id'),
                                          direction, body, ts),
             }).execute()
+
+        # الجدول المربوط بالليد — بيتكتب لو الرقم ليد معروف
+        lead_id = _wa_lead_id(from_phone)
+        if not lead_id:
+            return
+        with contextlib.suppress(Exception):
+            db.table('whatsapp_messages').insert({
+                'lead_id': lead_id,
+                'direction': direction,
+                'message_text': body,
+                'message_type': data.get('type', 'text'),
+                'media_url': data.get('media_url'),
+                'wa_message_id': data.get('wa_msg_id'),
+                'created_at': ts,
+            }).execute()
+        # اربط المحادثة بالليد كمان — عشان صفحة الليد تلاقيها
+        with contextlib.suppress(Exception):
+            db.table('wa_chats').update({'lead_id': lead_id}).eq(
+                'id', chat_id).is_('lead_id', 'null').execute()
 
     # الحجز التحقيقي بيتخطى فلتر "العملاء بس": الحساب المحجوز
     # بيتسجّل كامل. ده استثناء مؤقت ومبرّر ومسجّل — مش الوضع الطبيعي.
