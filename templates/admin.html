@@ -4663,7 +4663,10 @@ async function loadMe() {
     const res = await api('/api/me');
     currentUser = res.employee || res.data?.employee || res;
     const emp = currentUser.employee || currentUser;
-    if (!['admin', 'manager', 'sales_agent'].includes(emp.role)) {
+    // owner لازم يكون هنا. الباك إند بيعرفه (core.ROLE_ALIASES) بس
+    // الواجهة كانت بتقارن بقايمة مكتوبة بالنص — فبتعمل signOut لأي
+    // دور جديد وترمي المستخدم بره وهو مصرّح له فعلاً.
+    if (!['owner', 'admin', 'manager', 'sales_agent'].includes(emp.role)) {
       toast('❌ حساب غير مصرّح له', 'error');
       clearSessionBackup();
       await supabase.auth.signOut();
@@ -4694,24 +4697,61 @@ async function loadMe() {
 // ============================================================
 // API HELPER
 // ============================================================
-async function api(path, opts = {}) {
-  if (!accessToken && window.supabase && supabase.auth) {
-    try { const { data: { session } } = await supabase.auth.getSession(); if (session) accessToken = session.access_token; } catch (e) {}
+// جلب التوكن الحالي — من المتغيّر أو من جلسة Supabase.
+async function _freshToken() {
+  if (window.supabase && supabase.auth) {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session && session.access_token) {
+        accessToken = session.access_token;
+        return accessToken;
+      }
+    } catch (e) {}
   }
-  const res = await fetch(path, {
+  return accessToken || null;
+}
+
+async function api(path, opts = {}) {
+  if (!accessToken) await _freshToken();
+
+  // ⚠️ من غير الفحص ده، `'Bearer ' + null` بيبعت الكلمة "Bearer null"
+  // حرفيًا. Supabase بترد عليها 403، والسيرفر بيرجّع 401، وboot()
+  // بيفهمها إنك مش مسجّل ويرجّعك لشاشة الدخول — **وإنت داخل فعلاً**.
+  // ده كان بيعمل لوب: تسجّل دخول، نداء واحد يسبق التوكن، تترمي بره.
+  // الفشل بصوت واضح هنا أحسن من طلب مضمون فشله.
+  if (!accessToken) {
+    const err = new Error('الجلسة لسه بتتحمّل — حاول تاني');
+    err.code = 'NO_SESSION';
+    throw err;
+  }
+
+  const send = (token) => fetch(path, {
     ...opts,
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': 'Bearer ' + accessToken,
+      'Authorization': 'Bearer ' + token,
       ...(opts.headers || {}),
     },
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
+
+  let res = await send(accessToken);
+
+  // 401 = التوكن باظ أو انتهى. نجدّده ونجرّب **مرة واحدة** بس.
+  // من غير الحد ده بيبقى لوب لا نهائي على السيرفر.
+  if (res.status === 401 && !opts._retried) {
+    accessToken = null;
+    const fresh = await _freshToken();
+    if (fresh) res = await send(fresh);
+  }
+
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
     let _m = body.message || body.error || `HTTP ${res.status}`;
     if (typeof _m !== 'string') _m = (_m && _m.message) ? _m.message : JSON.stringify(_m);
-    throw new Error(_m);
+    const err = new Error(_m);
+    err.status = res.status;
+    throw err;
   }
   return body.data ?? body;
 }
@@ -4809,7 +4849,11 @@ const ROLE_ALLOW = {
   manager: new Set(['dashboard','my-account','leads','offers','lead-pool','distribute','workflow','lead-detail','listings','owners','offplan','developers','transactions','accounts','external-sales','map','ads','projects','whatsapp','integrations','bot-chats','team','attendance','att-monthly','leaderboard','partnerships','kpi','ai-report','emp-report']),
   sales_agent: new Set(['dashboard','my-account','leads','offers','lead-pool','lead-detail','listings','owners','offplan','developers','transactions','external-sales','map','ads','projects','attendance','leaderboard','partnerships']),
 };
-function currentRole(){ const e = (currentUser && (currentUser.employee || currentUser)) || {}; return e.role || 'admin'; }
+function currentRoleRaw(){ const e = (currentUser && (currentUser.employee || currentUser)) || {}; return e.role || 'admin'; }
+// owner = أدمن + صلاحيات حسّاسة زيادة. الواجهة مالهاش شاشات خاصة
+// بالـowner لسه، فبنعامله كأدمن — نفس ROLE_ALIASES في core.py.
+// من غير التطبيع ده كل `role === 'admin'` في الصفحة بتفشل معاه.
+function currentRole(){ const r = currentRoleRaw(); return r === 'owner' ? 'admin' : r; }
 function roleAllows(view){ const s = ROLE_ALLOW[currentRole()]; return !s || s.has(view); }
 function allowedTabs(sec){ return (NAV_TABS[sec] ? NAV_TABS[sec].tabs : []).filter(t => roleAllows(t.v)); }
 
