@@ -683,6 +683,24 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
     vapid_email = os.getenv('VAPID_EMAIL', 'mailto:admin@al-saeb-crm.online')
 
     def _send():
+        # ── تطبيق الأندرويد ──
+        # ⚠️ التطبيق بيسجّل توكن FCM في جدول `device_tokens` (عن طريق
+        # /api/me/push-token)، والدالة دي كانت بتقرا من
+        # `push_subscriptions` بس. يعني أي حد نزّل التطبيق كان بيسجّل
+        # جهازه في جدول **ماحدش بيقراه** — الإشعار مابيتبعتش خالص،
+        # ومابيفشلش كمان عشان يبان. جدولين لنفس الغرض، والمرسل شايف
+        # واحد بس.
+        try:
+            for row in (db.table('device_tokens').select(
+                    'token, platform').eq(
+                    'employee_id', employee_id).execute().data or []):
+                if row.get('token'):
+                    firebase_client.send_fcm_push(
+                        device_token=row['token'], title=title, body=body,
+                        data={'url': url})
+        except Exception:
+            pass
+
         try:
             subs = db.table('push_subscriptions').select('*').eq(
                 'employee_id', employee_id).execute()
