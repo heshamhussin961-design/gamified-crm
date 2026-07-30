@@ -84,20 +84,45 @@ def test_self_assessment_admits_no_model():
 
 def test_self_assessment_with_model_still_admits_limits():
     """
-    مع الموديل: بيقول إنه شغّال، **وبرضه محدود** — سحابي ومشترك
-    ومش متخصّص في سوقه. الثقة مش نفي الحدود.
+    مع الموديل: بيقول إنه شغّال، **وبرضه محدود** — سحابي، يعني
+    الكلام بيخرج بره السيرفر والتكلفة بتزيد. الثقة مش نفي الحدود.
     """
     txt = agent_brain.self_assessment(has_llm=True)
     assert 'موديل لغوي شغّال' in txt
     assert 'سحابي' in txt
-    assert 'بره السيرفر' in txt
+    assert 'بره سيرفرك' in txt
 
 
 def test_self_assessment_explains_the_upgrade_honestly():
-    """بيشرح الفرق — والخصوصية جزء منه مش شعار."""
+    """بيشرح الفرق — والخصوصية والتكلفة هما المكسب، مكتوبين بالاسم."""
     txt = agent_brain.self_assessment(has_llm=False)
     assert 'سيرفرك' in txt
-    assert 'يخرج بره' in txt
+    assert 'مابتخرجش' in txt
+    assert 'التكلفة تبقى ثابتة' in txt
+
+
+def test_self_assessment_never_promises_more_intelligence():
+    """
+    ⚠️ ده أهم اختبار في الملف.
+
+    النص القديم كان بيوحي إن موديل محلي هيخلّي عمر **أذكى** — وده
+    غالباً غلط: الموديل المحلي أصغر، فالفهم اللغوي ممكن يقل. لو صاحب
+    الشركة دفع في سيرفر بناءً على الوعد ده، هيطلع بنتيجة أسوأ من اللي
+    عنده. الاختبار ده بيقفل الباب ده.
+    """
+    for has_llm in (True, False):
+        txt = agent_brain.self_assessment(has_llm=has_llm)
+        # لازم يقول صراحة إن المحلي ممكن يبقى أقل، والقرار مش للذكاء
+        assert 'أقل' in txt
+        assert 'مش عشان أبقى أذكى' in txt
+        # ولازم يقول إن التكلفة الحقيقية مش صفر
+        assert 'رام أكبر' in txt
+
+
+def test_self_assessment_points_at_data_as_the_real_win():
+    """المكسب الحقيقي في الذكاء = بيانات أكتر، مش سيرفر أكبر."""
+    txt = agent_brain.self_assessment(has_llm=True)
+    assert 'بياناتك أكتر' in txt
 
 
 def test_self_assessment_never_claims_supremacy():
@@ -362,3 +387,50 @@ def test_system_prompt_forbids_money_and_bot_talk():
     assert 'ممنوع تتكلم في أي فلوس' in p
     assert 'حسين' in p
     assert 'ممنوع تخترع أرقام' in p
+
+
+# ══════════════════════════════════════════════════════════════
+#  ٧. حرس الفلوس — يهدّي من غير ما يحكم على رقم
+# ══════════════════════════════════════════════════════════════
+
+def test_price_guard_does_not_fire_on_lead_counts():
+    """«كام ليد عندي؟» مش سؤال فلوس. الحرس اللي بيولّع على الفاضي بيتتجاهل."""
+    for q in ('كام ليد عندي؟', 'عندي كام مندوب؟', 'الف ليد اتوزعوا امتى؟'):
+        assert not agent_brain.is_price_question(q), q
+
+
+def test_price_guard_respects_explicit_denial():
+    """«أنا مش بسألك على فلوس» — نفي صريح، مايتردّش عليه برد الفلوس."""
+    assert not agent_brain.is_price_question(
+        'طيب انا مش بسألك على فلوس، انت شايف ايه؟')
+
+
+def test_price_guard_still_fires_on_real_price_questions():
+    for q in ('العقار ده بكام؟', 'ايه العمولة بتاعتي؟', 'التكلفة كام دولار؟'):
+        assert agent_brain.is_price_question(q), q
+
+
+def test_worried_reply_is_reassuring_not_a_wall():
+    """اللي قلقان بيتهدّي — مش بيتصد بنفس الرد الجاف."""
+    txt = agent_brain.price_deflection(worried=True)
+    assert 'مفيش حاجة تقلق' in txt
+    assert 'كلّم حسين' in txt
+
+
+def test_omar_never_validates_a_quoted_price():
+    """
+    ⚠️ أهم اختبار في حرس الفلوس.
+
+    لو حد سأل «قالولي ٧٠٠٠ دولار، ده بتمن التكلفة؟» — عمر **ممنوع**
+    يقول أه ولا لأ. هو مايشوفش حسابات الشركة، فأي طمأنة على رقم
+    بعينه بتبقى كلام مش متأكد منه — ولو طلعت غلط يبقى النظام كدب
+    على حد في فلوسه، وده أسوأ من إنه يقول «مش بابي».
+    """
+    txt = agent_brain.price_deflection(worried=True)
+    for verdict in ('بتمن التكلفة', 'السعر عادل', 'بالعكس ده كويس',
+                    'الرقم ده مظبوط', 'ده سعر ممتاز'):
+        assert verdict not in txt, verdict
+    # والنفي لازم يبقى صريح: مش هقولك غالي ولا رخيص
+    assert 'مش هقولك' in txt
+    # ولازم يقول صراحة إنه مايشوفش الحسابات
+    assert 'مابشوفش' in txt
