@@ -2378,6 +2378,49 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <div id="feed-list" class="space-y-2"></div>
     </section>
 
+    <!-- ═══════ شات الوكيل (عمر) ═══════ -->
+    <section data-view="agent-chat" class="view hidden">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+        <!-- الشات -->
+        <div class="lg:col-span-2 space-y-4">
+          <div class="flex items-center gap-3 mb-2">
+            <div class="w-11 h-11 rounded-full flex items-center justify-center text-xl"
+                 style="background:linear-gradient(135deg,#7c3aed,#2563EB)">🧠</div>
+            <div>
+              <h2 class="text-2xl font-bold text-crm-primary font-heading">عمر</h2>
+              <div id="agent-sub" class="text-xs text-slate-500">وكيل الصائب</div>
+            </div>
+          </div>
+
+          <div id="agent-messages"
+               class="card rounded-xl p-4 space-y-3 overflow-y-auto"
+               style="min-height:340px;max-height:52vh"></div>
+
+          <div id="agent-quick" class="flex flex-wrap gap-2"></div>
+
+          <div class="flex gap-2">
+            <input id="agent-input" type="text" placeholder="اسأل عمر..."
+                   class="flex-1 bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm text-slate-200"
+                   onkeydown="if(event.key==='Enter')sendToAgent()">
+            <button onclick="sendToAgent()"
+                    class="bg-gradient-to-r from-purple-600 to-blue-600 text-white px-5 py-2 rounded-lg text-sm font-bold hover:opacity-90 transition cursor-pointer">ابعت</button>
+          </div>
+        </div>
+
+        <!-- السرد الحي -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-crm-primary font-heading text-sm">📡 عمر بيحكي</h3>
+            <button onclick="loadAgentFeed()" class="text-xs text-slate-500 hover:text-slate-300 cursor-pointer">تحديث ⟳</button>
+          </div>
+          <div id="agent-feed" class="card rounded-xl p-3 space-y-2 overflow-y-auto text-xs"
+               style="max-height:70vh"></div>
+        </div>
+
+      </div>
+    </section>
+
     <!-- ═══════ LISTINGS ═══════ -->
     <section data-view="listings" class="view hidden">
 
@@ -4829,6 +4872,7 @@ const NAV_TABS = {
   reports:    { label:'التقارير', tabs:[
     { v:'kpi',          t:'مؤشرات الأداء',     i:'ti-chart-line' },
     { v:'ai-report',    t:'تقرير AI',          i:'ti-robot' },
+    { v:'agent-chat',   t:'شات الوكيل',        i:'ti-message-chatbot' },
   ]},
   settings:   { label:'الإعدادات', tabs:[
     { v:'integrations', t:'المنصّات',          i:'ti-plug', int:'propertyfinder' },
@@ -4848,8 +4892,8 @@ VIEW_SECTION['att-monthly'] = 'team';
 // صلاحيات الأدوار — null = مفيش قيود (أدمن)
 const ROLE_ALLOW = {
   admin: null,
-  manager: new Set(['dashboard','my-account','leads','offers','lead-pool','distribute','workflow','lead-detail','listings','owners','offplan','developers','transactions','accounts','external-sales','map','ads','projects','whatsapp','integrations','bot-chats','team','attendance','att-monthly','leaderboard','partnerships','kpi','ai-report','emp-report']),
-  sales_agent: new Set(['dashboard','my-account','leads','offers','lead-pool','lead-detail','listings','owners','offplan','developers','transactions','external-sales','map','ads','projects','attendance','leaderboard','partnerships']),
+  manager: new Set(['dashboard','my-account','leads','offers','lead-pool','distribute','workflow','lead-detail','listings','owners','offplan','developers','transactions','accounts','external-sales','map','ads','projects','whatsapp','integrations','bot-chats','team','attendance','att-monthly','leaderboard','partnerships','kpi','ai-report','emp-report','agent-chat']),
+  sales_agent: new Set(['dashboard','my-account','leads','offers','lead-pool','lead-detail','listings','owners','offplan','developers','transactions','external-sales','map','ads','projects','attendance','leaderboard','partnerships','agent-chat']),
 };
 function currentRoleRaw(){ const e = (currentUser && (currentUser.employee || currentUser)) || {}; return e.role || 'admin'; }
 // owner = أدمن + صلاحيات حسّاسة زيادة. الواجهة مالهاش شاشات خاصة
@@ -4944,6 +4988,7 @@ function navigate(name, fromPopState) {
     partnerships: loadPartnerships,
     webhooks: loadWebhooks,
     'ai-report': loadAIReportTab,
+    'agent-chat': loadAgentChat,
     leaderboard: loadLeaderboard,
     feed: loadFeed,
     audit: loadAudit,
@@ -11370,6 +11415,134 @@ async function generateAIReport() {
 // ============================================================
 // MACHINE LEARNING LEAD SCORING SYSTEM (V4)
 // ============================================================
+// ============================================================
+// شات الوكيل (عمر)
+// ============================================================
+// عمر بيشتغل بهوية اللي بيكلّمه — المسارات محميّة بنفس الديكوريترز،
+// فالمندوب يشوف حركاته هو بس والأونر يشوف كل حاجة. مفيش صلاحيات
+// خاصة للوكيل: لو كان عنده، أي حد يكلّمه كان بقى قادر على كل حاجة.
+
+function _agentBubble(who, html, tone) {
+  const mine = who === 'me';
+  const bg = mine ? 'background:var(--color-primary-soft)'
+                  : 'background:var(--color-surface)';
+  const border = tone === 'urgent' ? 'border:1px solid rgba(239,68,68,.35)' : '';
+  return `<div class="flex ${mine ? 'justify-end' : 'justify-start'}">
+    <div class="rounded-xl px-3 py-2 text-sm leading-relaxed"
+         style="max-width:85%;${bg};${border}">${html}</div>
+  </div>`;
+}
+
+// تحويل مبسّط لـ**عريض** و\n — النص كله متغلّف بـesc() قبل كده
+function _agentFmt(text) {
+  return esc(text)
+    .replace(/\*\*(.+?)\*\*/g, '<strong class="text-crm-primary">$1</strong>')
+    .replace(/\n/g, '<br>');
+}
+
+function _renderSuggestions(list) {
+  if (!list || !list.length) return '';
+  return list.map(s => {
+    if (!s.action) return '';
+    const urgent = s.urgency === 'عالية';
+    return `<div class="card rounded-lg p-3 mt-2" style="${urgent ? 'border:1px solid rgba(239,68,68,.35)' : ''}">
+      <div class="text-sm text-slate-300 mb-2">${_agentFmt(s.text)}</div>
+      <button onclick="agentAct('${esc(s.key)}', this)"
+              class="text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer
+                     ${urgent ? 'bg-red-500/20 text-red-300' : 'bg-crm-primary/20 text-crm-primary'}">
+        ${esc(s.action)}
+      </button>
+    </div>`;
+  }).join('');
+}
+
+function _agentSay(html, tone) {
+  const box = document.getElementById('agent-messages');
+  if (!box) return;
+  box.insertAdjacentHTML('beforeend', _agentBubble('omar', html, tone));
+  box.scrollTop = box.scrollHeight;
+}
+
+async function loadAgentChat() {
+  const box = document.getElementById('agent-messages');
+  if (!box) return;
+  box.innerHTML = '<div class="text-slate-500 text-sm text-center py-6">🧠 عمر بيجهّز نفسه…</div>';
+  try {
+    const d = await api('/api/agent/briefing');
+    const b = d?.data ?? d ?? {};
+    box.innerHTML = '';
+    _agentSay(_agentFmt(b.opener || 'أهلاً 👋') + _renderSuggestions(b.suggestions));
+
+    const sub = document.getElementById('agent-sub');
+    if (sub) sub.textContent = b.has_llm
+      ? 'وكيل الصائب · موديل لغوي متاح'
+      : 'وكيل الصائب · شغّال بقواعد ثابتة (مفيش موديل لغوي)';
+
+    const q = document.getElementById('agent-quick');
+    if (q) q.innerHTML = (b.quick_questions || []).map(t =>
+      `<button onclick="sendToAgent(${jsArg(t)})"
+        class="text-xs px-3 py-1.5 rounded-full bg-crm-surface border border-slate-700/40 text-slate-300 hover:border-crm-primary/40 cursor-pointer">${esc(t)}</button>`
+    ).join('');
+  } catch (e) {
+    box.innerHTML = `<div class="text-crm-danger text-sm text-center py-6">${esc(e.message)}</div>`;
+  }
+  loadAgentFeed();
+}
+
+async function sendToAgent(preset) {
+  const input = document.getElementById('agent-input');
+  const msg = (preset ?? input?.value ?? '').trim();
+  if (!msg) return;
+  if (input && !preset) input.value = '';
+
+  const box = document.getElementById('agent-messages');
+  box.insertAdjacentHTML('beforeend', _agentBubble('me', esc(msg)));
+  box.scrollTop = box.scrollHeight;
+
+  try {
+    const d = await api('/api/agent/chat', { method: 'POST', body: { message: msg } });
+    const r = d?.data ?? d ?? {};
+    _agentSay(_agentFmt(r.reply || '…') + _renderSuggestions(r.suggestions));
+  } catch (e) {
+    _agentSay(`<span class="text-crm-danger">${esc(e.message)}</span>`);
+  }
+}
+
+async function agentAct(key, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'بنفّذ…'; }
+  try {
+    const d = await api('/api/agent/act', { method: 'POST', body: { key } });
+    const r = d?.data ?? d ?? {};
+    _agentSay(_agentFmt('✅ ' + (r.message || 'تم')));
+    if (r.inactive?.length) {
+      _agentSay(_agentFmt(r.inactive.map(x =>
+        `• ${x.name || '—'} — ${x.open_leads} ليد مفتوح وصفر حركة`).join('\n')));
+    }
+    if (btn) btn.textContent = 'اتعمل ✓';
+    loadAgentFeed();
+  } catch (e) {
+    _agentSay(`<span class="text-crm-danger">مانفّذش: ${esc(e.message)}</span>`);
+    if (btn) { btn.disabled = false; btn.textContent = 'جرّب تاني'; }
+  }
+}
+
+async function loadAgentFeed() {
+  const box = document.getElementById('agent-feed');
+  if (!box) return;
+  try {
+    const d = await api('/api/agent/feed?limit=40');
+    const rows = (d?.data ?? d ?? {}).feed || [];
+    box.innerHTML = rows.length ? rows.map(f => `
+      <div class="pb-2 border-b border-slate-800/60 last:border-0">
+        <div class="text-slate-300">${esc(f.text)}</div>
+        <div class="text-[10px] text-slate-600 mt-0.5">${f.at ? new Date(f.at).toLocaleString('ar-EG') : ''}</div>
+      </div>`).join('')
+      : '<div class="text-slate-500 text-center py-6">مفيش حركة لسه.</div>';
+  } catch (e) {
+    box.innerHTML = `<div class="text-crm-danger text-xs">${esc(e.message)}</div>`;
+  }
+}
+
 async function loadAIReportTab() {
   const content = document.getElementById('ai-report-content');
   if (content) {

@@ -583,8 +583,10 @@ from modules.accounting import bp as accounting_bp  # noqa: E402
 from modules.messaging import bp as messaging_bp  # noqa: E402
 from modules.gamification import bp as gamification_bp  # noqa: E402
 from modules.offers import bp as offers_bp  # noqa: E402
+from modules.agent_chat import bp as agent_chat_bp  # noqa: E402
 
-for _bp in (accounting_bp, offers_bp, messaging_bp, gamification_bp):
+for _bp in (accounting_bp, offers_bp, messaging_bp, gamification_bp,
+            agent_chat_bp):
     app.register_blueprint(_bp)
 
 

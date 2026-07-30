@@ -1,0 +1,200 @@
+"""
+modules/agent_chat.py — مسارات شات الوكيل (عمر).
+
+**نموذج الصلاحيات — أهم حاجة في الملف ده:**
+
+عمر **مالوش صلاحيات خاصة**. كل مسار هنا محميّ بنفس الديكوريترز
+العادية، وبيشتغل بهوية `request.user_id`. يعني:
+
+  • الأونر يكلّمه → يشوف كل حاجة ويقدر ينفّذ
+  • المندوب يكلّمه → يشوف ليداته هو بس
+
+لو عمر اتدّى «كل الصلاحيات»، أي حد يقدر يكلّمه كان هيبقى قادر على كل
+حاجة — وده باب خلفي حول `lead_guard` و`check_role` و`wa.investigate`.
+الوكيل مش استثناء من نظام الصلاحيات، هو مستخدم زي أي حد.
+
+**والتنفيذ بتأكيد:** عمر بيقترح، والمستخدم يبعت `POST /api/agent/act`
+بمفتاح الاقتراح. الفعل بيتسجّل في `admin_audit_log` **باسم اللي وافق**
+مش باسم عمر — عشان يبان مين قرّر.
+"""
+
+import contextlib
+import os
+
+from flask import Blueprint, request
+
+import agent_brain
+from core import (
+    _my_role,
+    audit_log,
+    check_role,
+    db,
+    error_response,
+    logger,
+    rate_limit,
+    require_auth,
+    success_response,
+)
+
+bp = Blueprint('agent_chat', __name__)
+
+
+def _has_llm():
+    """هل فيه موديل لغوي متاح فعلاً؟ (يحدّد نبرة عمر عن نفسه)"""
+    return bool(os.getenv('ANTHROPIC_API_KEY') or os.getenv('OPENAI_API_KEY'))
+
+
+# ═══════════════════════════════════════════════════════════════
+#  السرد
+# ═══════════════════════════════════════════════════════════════
+
+@bp.route('/api/agent/feed', methods=['GET'])
+@require_auth
+def agent_feed():
+    """
+    سرد آخر الحركات بالعامية.
+
+    المندوب يشوف حركاته هو بس — نفس منطق `lead_guard`: الوكيل
+    مايكشفش نشاط الزمايل لحد مش مصرّح له.
+    """
+    try:
+        limit = min(int(request.args.get('limit', 40)), 100)
+    except (TypeError, ValueError):
+        limit = 40
+
+    feed = agent_brain.build_feed(db, limit=limit)
+    if _my_role() not in ('admin', 'manager', 'owner'):
+        feed = [f for f in feed if f.get('employee_id') == request.user_id]
+    return success_response({'feed': feed, 'agent': agent_brain.AGENT_NAME})
+
+
+# ═══════════════════════════════════════════════════════════════
+#  الشات
+# ═══════════════════════════════════════════════════════════════
+
+@bp.route('/api/agent/chat', methods=['POST'])
+@rate_limit('agent_chat', max_per_min=30)
+def agent_chat():
+    """اسأل عمر. بيرد من بيانات حقيقية، وبيقول «مش فاهم» لو مش فاهم."""
+    body = request.get_json() or {}
+    q = (body.get('message') or '').strip()
+    if not q:
+        return error_response('اكتب سؤالك', 400)
+    if len(q) > 500:
+        return error_response('السؤال طويل — اختصره شوية', 400)
+
+    res = agent_brain.answer(db, q, role=_my_role(), has_llm=_has_llm())
+    return success_response({
+        'agent': agent_brain.AGENT_NAME,
+        'reply': res['text'],
+        'suggestions': res['suggestions'],
+        'topic': res['topic'],
+    })
+
+
+@bp.route('/api/agent/briefing', methods=['GET'])
+@require_auth
+def agent_briefing():
+    """
+    افتتاحية عمر — أول حاجة تشوفها لما تفتح الصفحة.
+
+    ده اللي بيفتح الموضوع من نفسه: بيقول الحالة والاقتراحات من غير
+    ما تسأل.
+    """
+    role = _my_role()
+    sug = agent_brain.suggestions(db, role)
+    urgent = [s for s in sug if s.get('urgency') == 'عالية']
+
+    if urgent:
+        opener = (f'أهلاً بيك 👋 عندي حاجة **مستعجلة** الأول:\n\n'
+                  f"{urgent[0]['text']}")
+    elif sug and sug[0]['key'] != 'none':
+        opener = 'أهلاً 👋 مفيش حاجة بتولّع، بس عندي كلمتين تستاهلوا:'
+    else:
+        opener = ('أهلاً 👋 كله ماشي. مفيش عميل مستني ولا ليد ساكت. '
+                  'اسألني «نعمل إيه؟» في أي وقت.')
+
+    return success_response({
+        'agent': agent_brain.AGENT_NAME,
+        'opener': opener,
+        'suggestions': sug,
+        'has_llm': _has_llm(),
+        'quick_questions': ['النظام خلص؟', 'إنت قد إيه؟', 'نعمل إيه؟',
+                            'الليدز عاملة إيه؟', 'مين شغّال؟'],
+    })
+
+
+# ═══════════════════════════════════════════════════════════════
+#  التنفيذ — بتأكيد صريح
+# ═══════════════════════════════════════════════════════════════
+
+@bp.route('/api/agent/act', methods=['POST'])
+@check_role(['admin', 'manager', 'owner'])
+@audit_log('agent_action')
+@rate_limit('agent_act', max_per_min=10)
+def agent_act():
+    """
+    تنفيذ اقتراح بعد موافقة صريحة.
+
+    Body: {"key": "reclaim_leads"}
+
+    ⚠️ الفعل بيتسجّل في `admin_audit_log` باسم **اللي وافق** — عمر
+    بيقترح، والمستخدم بيقرر. لو حصل خلاف بعدين، السجل بيقول مين
+    دوس مش مين اقترح.
+    """
+    key = ((request.get_json() or {}).get('key') or '').strip()
+    if not key:
+        return error_response('مفيش اقتراح محدّد', 400)
+
+    try:
+        import lead_watchdog
+        if key == 'reclaim_leads':
+            done = lead_watchdog.reclaim_untouched_leads(db)
+            return success_response(
+                {'reclaimed': len(done)},
+                f'تمام، رجّعت {len(done)} ليد للبول ✅')
+
+        if key == 'notify_unanswered':
+            from core import send_push_to_employee
+            stuck = lead_watchdog.find_unanswered_customers(db)
+            sent = 0
+            for it in stuck:
+                if not it.get('employee_id'):
+                    continue
+                with contextlib.suppress(Exception):
+                    send_push_to_employee(
+                        it['employee_id'], '⏰ عميل مستني رد',
+                        f"العميل «{it['name']}» بعتلك ومحدش ردّ عليه.",
+                        '/admin#leads')
+                    sent += 1
+            return success_response({'notified': sent},
+                                    f'نبّهت {sent} مندوب ✅')
+
+        if key == 'inactive_report':
+            rows = lead_watchdog.find_inactive_employees(db)
+            return success_response({'inactive': rows},
+                                    f'{len(rows)} مندوب واقف')
+
+        if key == 'distribute_batch':
+            agents = db.table('employees').select('id').eq(
+                'role', 'sales_agent').eq('is_active', True).execute().data or []
+            if not agents:
+                return error_response('مفيش مندوبين نشطين', 400)
+            limit = 50 * len(agents)
+            res = db.rpc('distribute_leads_to_agents',
+                         {'p_project_id': None, 'p_limit': limit}).execute()
+            n = (res.data or {}).get('leads_assigned', 0)
+            return success_response({'assigned': n},
+                                    f'وزّعت {n} ليد على {len(agents)} مندوب ✅')
+
+        return error_response(f'مش عارف الاقتراح ده: {key}', 400)
+    except Exception as e:
+        logger.exception('agent_act %s failed: %s', key, e)
+        return error_response(f'الفعل مانفّذش: {e}', 500)
+
+
+@bp.route('/api/agent/status', methods=['GET'])
+@check_role(['admin', 'manager', 'owner'])
+def agent_status():
+    """حالة النظام بالأرقام + الناقص بالاسم."""
+    return success_response(agent_brain.system_status(db))
