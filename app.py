@@ -4733,7 +4733,9 @@ def my_notifications():
 def my_permissions():
     try:
         emp = db.table('employees').select('role').eq('id', request.user_id).single().execute()
-        role = (emp.data or {}).get('role', 'agent')
+        # الافتراضي كان 'agent' — قيمة مش موجودة في user_role، فكان
+        # بيرجّع صلاحيات فاضية بدل صلاحيات المندوب.
+        role = (emp.data or {}).get('role') or 'sales_agent'
         perms = db.table('role_permissions').select('permission').eq('role', role).execute()
         return success_response({
             'role': role,
@@ -6237,7 +6239,8 @@ def get_kpi():
 
         # Team performance
         try:
-            team = db.table('employees').select('full_name, total_deals, total_xp').eq('role', 'agent').order('total_deals', desc=True).limit(10).execute()
+            # نفس باج الدور: 'agent' مش قيمة صالحة — الودجت كان فاضي دايماً
+            team = db.table('employees').select('full_name, total_deals, total_xp').eq('role', 'sales_agent').order('total_deals', desc=True).limit(10).execute()
             team_performance = [{'name': t['full_name'], 'deals': t.get('total_deals', 0)} for t in (team.data or [])]
         except Exception:
             team_performance = []
@@ -7948,11 +7951,23 @@ FB_APP_SECRET = os.getenv('FB_APP_SECRET', '')
 
 
 def _auto_assign_lead(lead_id):
-    """Round-robin assign a webhook lead to the next available agent."""
+    """
+    Round-robin assign a webhook lead to the next available agent.
+
+    ⚠️ الدور هنا كان مكتوب 'agent' والقيمة الصح في user_role هي
+    'sales_agent'. الاستعلام كان بيرجّع فاضي **دايماً**، فمفيش ليد
+    جاي من ويبهوك أو واتساب كان بيتعيّن لحد — و`except: pass` كان
+    بيبلع السكات. دي كانت السبب الأساسي لتكوّم الليدز بلا أصحاب.
+    """
     try:
         agents = db.table('employees').select('id').eq(
-            'role', 'agent'
+            'role', 'sales_agent'
         ).eq('is_active', True).order('last_lead_assigned_at', desc=False).limit(1).execute()
+        if not agents.data:
+            # مفيش مندوبين نشطين — الليد بيفضل في البول. بنسجّلها
+            # عشان الحالة دي ماتفضلش صامتة تاني.
+            logger.warning('auto-assign: مفيش مندوب نشط — الليد %s سابته في البول', lead_id)
+            return
         if agents.data:
             agent_id = agents.data[0]['id']
             db.table('leads').update({
@@ -7962,8 +7977,10 @@ def _auto_assign_lead(lead_id):
             db.table('employees').update({
                 'last_lead_assigned_at': datetime.utcnow().isoformat(),
             }).eq('id', agent_id).execute()
-    except Exception:
-        pass  # auto-assign failure shouldn't block lead creation
+    except Exception as e:
+        # مابيوقفش إنشاء الليد — بس بيتسجّل. الصمت التام هنا خلّى
+        # باج الدور يعدّي شهور من غير ما حد يلاحظ.
+        logger.warning('auto-assign فشل لليد %s: %s', lead_id, e)
 
 
 @app.route('/webhook/facebook', methods=['GET'])
