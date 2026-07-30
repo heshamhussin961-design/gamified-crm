@@ -301,6 +301,29 @@ def _msg_unanswered(item):
             f"الرد السريع هو الفرق بين صفقة وعميل ضايع.")
 
 
+def owner_alert(inactive):
+    """
+    نص التنبيه اللي بيروح **للأونر والمديرين** لما يبقى فيه مندوبين
+    واقفين — مش للمندوب نفسه.
+
+    ليه ده منفصل عن `alerts`: تنبيهات `alerts` بتروح لصاحب الليد عشان
+    يتحرّك. ده تنبيه **إداري** — معناه إن فيه ناس ماسكة شغل ومش
+    شغّالة فيه، والقرار ده مش قرار المندوب.
+
+    بيرجّع None لو مفيش حد واقف — عشان الـcaller مايبعتش رسالة فاضية.
+    """
+    if not inactive:
+        return None
+    n = len(inactive)
+    names = '، '.join(x.get('name') or 'مندوب' for x in inactive[:4])
+    if n > 4:
+        names += f' و{n - 4} غيرهم'
+    leads = sum(x.get('open_leads') or 0 for x in inactive)
+    days = inactive[0].get('days', 7)
+    return (f'{n} مندوب ماسكين {leads} ليد وصفر حركة من {days} أيام: '
+            f'{names}. افتح السيستم وشوفهم.')
+
+
 def run_watchdog(db, dry_run=False):
     """
     التشغيل الكامل. بيرجّع تنبيهات الـcaller يبعتها — نفس نمط
@@ -352,6 +375,7 @@ def run_watchdog(db, dry_run=False):
         'alerts': capped,
         'reclaimed': reclaimed,
         'inactive': inactive,
+        'owner_alert': owner_alert(inactive),
         'counts': {
             'unanswered': len(unanswered),
             'idle': len(idle),

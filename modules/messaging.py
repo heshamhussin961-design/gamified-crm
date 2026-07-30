@@ -387,6 +387,12 @@ def bot_run_followups():
                         '🐕 متابعة مطلوبة' if a['kind'] == 'idle' else '⏰ عميل مستني رد',
                         a['message'], '/admin#leads',
                     )
+            # تنبيه الإدارة: مين واقف.
+            # ده كان ناقص — الحارس كان بيحسب الواقفين ويسجّلهم في اللوج
+            # وخلاص، فالأونر مايعرفش غير لما يفتح التقرير بإيده. والحاجة
+            # اللي محتاجة تدخّل بشري هي دي بالذات.
+            if wd.get('owner_alert'):
+                _notify_owners_once_a_day(wd['owner_alert'])
             watchdog = wd['counts']
         except Exception as e:
             logger.error('watchdog failed: %s', e)
@@ -395,6 +401,60 @@ def bot_run_followups():
                                  'watchdog': watchdog})
     except Exception as e:
         return error_response(f'followups error: {str(e)}', 500)
+
+
+_INACTIVE_EVENT = 'watchdog_inactive'
+
+
+def _notify_owners_once_a_day(message):
+    """
+    تنبيه الأونر والمديرين إن فيه مندوبين واقفين — **مرة واحدة في اليوم**.
+
+    ⚠️ القفل في قاعدة البيانات مش في الذاكرة عن قصد. الكرون بيجري كل
+    ساعة، وجونيكورن شغّال ٤ workers — يعني قفل بمتغيّر في الذاكرة كان
+    هيبعت لحد ٤ رسايل في الساعة، ٩٦ في اليوم. التنبيه اللي بيزنّ بيتقفل،
+    وساعتها بيبقى كأنه مش موجود.
+
+    الفحص بيدوّر على صف النهاردة في `activity_feed` — نفس الجدول اللي
+    بيتكتب فيه التنبيه، فمفيش جدول جديد ولا migration.
+    """
+    try:
+        owners = db.table('employees').select('id').in_(
+            'role', ['admin', 'manager', 'owner']).eq(
+            'is_active', True).execute().data or []
+    except Exception as e:
+        logger.warning('watchdog owners lookup: %s', e)
+        return 0
+    if not owners:
+        return 0
+
+    today = datetime.utcnow().date().isoformat()
+    try:
+        seen = db.table('activity_feed').select('id').eq(
+            'event_type', _INACTIVE_EVENT).gte(
+            'created_at', today).limit(1).execute().data or []
+        if seen:
+            return 0  # اتبعت النهاردة خلاص
+    except Exception as e:
+        # فشل الفحص = مانبعتش. رسالة ضايعة أهون من ٩٦ رسالة مكررة
+        # تخلّي الأونر يقفل الإشعارات ويفوّت اللي بعدها.
+        logger.warning('watchdog dedupe check failed, skipping: %s', e)
+        return 0
+
+    with contextlib.suppress(Exception):
+        db.table('activity_feed').insert([
+            {'employee_id': o['id'], 'event_type': _INACTIVE_EVENT,
+             'title': 'مندوبين واقفين', 'message': message,
+             'icon': '😴', 'is_public': False} for o in owners]).execute()
+
+    sent = 0
+    for o in owners:
+        with contextlib.suppress(Exception):
+            send_push_to_employee(o['id'], '😴 مندوبين واقفين',
+                                  message, '/admin#team')
+            sent += 1
+    logger.info('watchdog: تنبيه الواقفين اتبعت لـ%d من الإدارة', sent)
+    return sent
 
 
 @bp.route('/api/watchdog/report', methods=['GET'])

@@ -171,3 +171,44 @@ def test_unassigned_leads_produce_no_alerts(fake_supabase):
     ])
     res = wd.run_watchdog(fake_supabase, dry_run=True)
     assert res['alerts'] == []
+
+
+# ══════════════════════════════════════════════════════════════
+#  تنبيه الإدارة — مين واقف
+# ══════════════════════════════════════════════════════════════
+
+def test_owner_alert_none_when_everyone_works():
+    """مفيش حد واقف = مفيش رسالة. مانبعتش تنبيه فاضي."""
+    assert wd.owner_alert([]) is None
+
+
+def test_owner_alert_names_them_and_counts_leads():
+    """
+    التنبيه بيقول العدد والأسماء وكام ليد متعلّق — لأن «فيه ناس واقفة»
+    لوحدها مش معلومة يتصرّف عليها حد.
+    """
+    msg = wd.owner_alert([
+        {'employee_id': 'a', 'name': 'ريم', 'open_leads': 300, 'days': 7},
+        {'employee_id': 'b', 'name': 'سارة', 'open_leads': 120, 'days': 7},
+    ])
+    assert '2 مندوب' in msg
+    assert 'ريم' in msg and 'سارة' in msg
+    assert '420' in msg
+    assert 'افتح السيستم' in msg
+
+
+def test_owner_alert_truncates_long_lists():
+    """١١ مندوب مايتحطوش بالاسم في إشعار موبايل."""
+    msg = wd.owner_alert([
+        {'employee_id': str(i), 'name': f'مندوب{i}', 'open_leads': 20, 'days': 7}
+        for i in range(11)])
+    assert 'و7 غيرهم' in msg
+    assert 'مندوب10' not in msg
+
+
+def test_run_watchdog_exposes_owner_alert(fake_supabase):
+    """المفتاح موجود دايماً في النتيجة — الـcaller مايفحصش وجوده."""
+    fake_supabase.set_table_default('leads', [])
+    fake_supabase.set_table_default('employees', [])
+    fake_supabase.set_table_default('actions_log', [])
+    assert 'owner_alert' in wd.run_watchdog(fake_supabase, dry_run=True)
