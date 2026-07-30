@@ -6,6 +6,10 @@
 <title>AL SAEB CRM — الإدارة</title>
 <link rel="icon" type="image/png" href="/static/logo.png" />
 <link rel="apple-touch-icon" href="/static/logo.png" />
+<!-- المانيفست مطلوب عشان iOS: الآيفون مابيسمحش بـweb push من المتصفح،
+     لازم الصفحة تتضاف للشاشة الرئيسية الأول (iOS 16.4+). -->
+<link rel="manifest" href="/static/manifest.json" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="theme-color" content="#2563EB" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -4731,12 +4735,61 @@ async function loadMe() {
     if (xpEl) xpEl.textContent = ((emp.total_xp || 0).toLocaleString()) + ' XP';
     showApp();
     try { applyRoleGating(); } catch (e) {}
+    try { initPush(); } catch (e) {}
     var _h = (location.hash || '').replace('#', '').split('/')[0];
     navigate(_h && document.querySelector('[data-view="' + _h + '"]') ? _h : 'dashboard');
   } catch (err) {
     console.error(err);
     showLogin();
   }
+}
+
+// ============================================================
+// PUSH NOTIFICATIONS — تسجيل الجهاز
+// ============================================================
+// الكود ده كان في agent.html، واتمسح معاها. الباك إند
+// (/api/push/subscribe) والـservice worker (static/sw.js) فضلوا
+// شغّالين — بس مفيش حد بيسجّل الجهاز، فجدول push_subscriptions
+// فاضي وكل إشعار في النظام بيتبعت في الفاضي من غير ما يفشل.
+//
+// ⚠️ مابنطلبش الإذن أول ما الصفحة تفتح. المتصفح بيحرق الطلب لو
+// اترفض مرة، ومابيسألش تاني بسهولة. فبنطلبه بس لو المستخدم لسه
+// ماردّش (default) — واللي رفض بيرجّعه من إعدادات المتصفح.
+
+async function initPush() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+  if (Notification.permission === 'denied') return;
+
+  const reg = await navigator.serviceWorker.register('/static/sw.js');
+  await navigator.serviceWorker.ready;
+
+  if (Notification.permission === 'default') {
+    if (await Notification.requestPermission() !== 'granted') return;
+  }
+
+  // المفتاح العام بييجي من السيرفر — مش مكتوب في الواجهة
+  const cfg = await (await fetch('/api/config')).json();
+  const key = (cfg.data || cfg).vapid_public_key;
+  if (!key) { console.warn('push: مفيش VAPID_PUBLIC_KEY'); return; }
+
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) {
+    sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: _urlB64ToUint8(key),
+    });
+  }
+  await api('/api/push/subscribe', {
+    method: 'POST',
+    body: JSON.stringify({ platform: 'web', subscription: sub.toJSON() }),
+  });
+  console.log('push: الجهاز اتسجّل');
+}
+
+function _urlB64ToUint8(b64) {
+  const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
 }
 
 // ============================================================
