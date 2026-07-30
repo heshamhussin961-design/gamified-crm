@@ -16,7 +16,9 @@ def test_ml_status_endpoint_empty(client, admin_supabase):
     assert data['data']['accuracy'] == 0.0
 
 def test_ml_train_endpoint_too_few_samples(client, admin_supabase):
-    # Return 2 leads (needs at least 4)
+    # صفين بس — قليل على الوضعين (القفل والتفاعل). الرسالة اتغيّرت
+    # لما التدريب بقى بيرجع للتفاعل لو مفيش صفقات مقفولة كفاية،
+    # فبقت بتقول الأرقام الفعلية بدل نص عام.
     admin_supabase.set_table_default('leads', [
         {'id': '1', 'status': 'closed_won', 'contact_count': 5},
         {'id': '2', 'status': 'closed_lost', 'contact_count': 0}
@@ -25,7 +27,7 @@ def test_ml_train_endpoint_too_few_samples(client, admin_supabase):
     headers = {'Authorization': 'Bearer fake-token'}
     resp = client.post('/api/admin/ml/train', json={'epochs': 10}, headers=headers)
     assert resp.status_code == 400
-    assert 'غير كافي لتدريب الموديل' in resp.json['message']
+    assert 'غير كافي' in resp.json['message']
 
 def test_ml_train_endpoint_success(client, admin_supabase):
     mock_leads = [

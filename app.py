@@ -1946,14 +1946,47 @@ def score_lead_ml(lead_id):
 @rate_limit('ml_train', max_per_min=2)
 @audit_log('ml_model_train')
 def train_ml_model():
-    """تدريب موديل الـ ML على بيانات الليدز الفائزة والخاسرة"""
-    try:
-        # Fetch all closed won and closed lost leads
-        leads_res = db.table('leads').select('*').or_('status.eq.closed_won,status.eq.closed_lost').execute()
-        leads = leads_res.data or []
+    """
+    تدريب موديل الـ ML على بيانات الليدز.
 
-        if len(leads) < 4:
-            return error_response('عدد الليدز المغلقة (فوز أو خسارة) غير كافي لتدريب الموديل (يحتاج 4 على الأقل)', 400)
+    ⚠️ كان بيطلب ليدز `closed_won` أو `closed_lost` **بس**. والواقع
+    (يوليو ٢٠٢٦): صفر من الاتنين. فالتدريب كان بيرجع «العدد غير كافي»
+    كل مرة، والموديل فضل أوزانه أصفار — يعني `sigmoid(0) = 0.5` لكل
+    ليد، وده اللي خلّى ٦١٠ ليد يتقيّموا بقيمتين مختلفتين بس.
+
+    الحل: لو مفيش صفقات مقفولة، ندرّب على **التفاعل** بدل القفل —
+    الليد اللي تحرّك من `new` (اتصل/اهتم/حجز) مقابل اللي اترفض أو
+    مردّش. عندك ١٤٠ إيجابي و٨٤ سلبي، وده كفاية لـ٨ خصائص.
+
+    والمهم: الرد بيقول **الموديل بيتوقّع إيه** بالظبط، عشان محدش
+    يفهم «٨٠٪» إنها احتمال قفل وهي احتمال تفاعل.
+    """
+    ENGAGED = ('contacted', 'interested', 'meeting_set', 'negotiation', 'closed_won')
+    NOT_ENGAGED = ('rejected', 'no_answer', 'closed_lost')
+    try:
+        # المحاولة الأولى: الصفقات المقفولة — أدق هدف لو متوفر
+        leads_res = db.table('leads').select('*').or_(
+            'status.eq.closed_won,status.eq.closed_lost').execute()
+        leads = leads_res.data or []
+        label_mode = 'closing'
+        positive_statuses = ('closed_won',)
+
+        won = sum(1 for ld in leads if ld.get('status') == 'closed_won')
+        lost = len(leads) - won
+        # محتاجين الفئتين موجودتين — تدريب على فئة واحدة بلا معنى
+        if len(leads) < 4 or won == 0 or lost == 0:
+            leads_res = db.table('leads').select('*').in_(
+                'status', list(ENGAGED) + list(NOT_ENGAGED)
+            ).limit(5000).execute()
+            leads = leads_res.data or []
+            label_mode = 'engagement'
+            positive_statuses = ENGAGED
+            pos = sum(1 for ld in leads if ld.get('status') in ENGAGED)
+            neg = len(leads) - pos
+            if pos < 10 or neg < 10:
+                return error_response(
+                    f'بيانات التدريب غير كافية: {pos} ليد متفاعل و{neg} غير متفاعل. '
+                    f'محتاجين ١٠ من كل نوع على الأقل.', 400)
 
         lead_ids = [ld['id'] for ld in leads]
 
@@ -1984,8 +2017,7 @@ def train_ml_model():
             counts = msg_counts.get(lid, {'inbound': 0, 'outbound': 0})
             features = ml_scoring.extract_features(lead, counts['inbound'], counts['outbound'])
             X.append(features)
-            target = 1 if lead['status'] == 'closed_won' else 0
-            y.append(target)
+            y.append(1 if lead.get('status') in positive_statuses else 0)
 
         # Train model
         classifier = ml_scoring.LogisticRegressionClassifier()
@@ -2004,6 +2036,12 @@ def train_ml_model():
         model_data["f1_score"] = metrics["f1_score"]
         model_data["samples"] = metrics["samples"]
         model_data["trained_at"] = metrics["trained_at"]
+        # الموديل بيتوقّع إيه بالظبط — لازم يتخزّن مع الأوزان.
+        # من غيره حد يقرا "٨٠٪" ويفهمها احتمال قفل صفقة وهي احتمال
+        # تفاعل. الرقم بلا تسمية أخطر من مفيش رقم.
+        model_data["label_mode"] = label_mode
+        model_data["predicts"] = ('احتمال إتمام الصفقة' if label_mode == 'closing'
+                                  else 'احتمال تفاعل العميل (مش قفل الصفقة)')
 
         # Check if store_items configuration row exists
         existing = db.table('store_items').select('id').eq('item_type', 'system_config').eq('name', 'ml_model_weights').execute()
@@ -2021,7 +2059,11 @@ def train_ml_model():
                 'is_available': False
             }).execute()
 
-        return success_response(metrics, 'تم تدريب وتحديث موديل تقييم الليدز بنجاح ✅')
+        metrics['label_mode'] = label_mode
+        metrics['predicts'] = model_data['predicts']
+        note = ('' if label_mode == 'closing' else
+                ' (مفيش صفقات مقفولة كفاية — الموديل اتدرّب على التفاعل)')
+        return success_response(metrics, f'تم تدريب موديل تقييم الليدز ✅{note}')
     except Exception as e:
         logger.exception("Failed to train ML model: %s", e)
         return error_response(f"Training Error: {str(e)}", 500)

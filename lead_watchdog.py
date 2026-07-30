@@ -1,0 +1,362 @@
+"""
+🐕 حارس الليدز — المتابعة والتحليل على جدول `leads`
+====================================================
+
+**المشكلة اللي الملف ده اتعمل لها:**
+
+منظومة المتابعة الموجودة (`bot_agents.run_followups`،
+`reactivate_stale_handoffs`، `escalation.run_escalations`) بتراقب
+`bot_conversations` و`handoffs` — يعني **مسار البوت على الواتساب بس**.
+
+الكرون بيشتغل كل ساعة بأمانة، بيلاقي محادثات بوت قليلة، بيتصرف فيها،
+ويسيب جدول `leads` كله بره مجال نظره. النتيجة الفعلية (يوليو ٢٠٢٦):
+
+    ٩,٤٨٩ ليد حالتهم `new` من شهرين — صفر مراقبة
+    ٦١٠ ليد بس عليهم تقييم، وبقيمتين مختلفتين بس
+
+الملف ده بيسدّ الفراغ: نفس فكرة `run_followups` بالظبط، بس على
+`leads`، وبيرجّع **تنبيهات** الـcaller يبعتها (نفس نمط الملفات
+التانية — الدالة مابتبعتش بنفسها عشان تبقى قابلة للاختبار).
+
+**مفيش أي موديل لغوي هنا.** الذكاء في التوقيت والانتباه:
+مين سكت، ومين رد ومحدش ردّ عليه، ومين قرّب يقفل وسايبينه.
+"""
+
+import contextlib
+import logging
+import os
+from datetime import datetime, timedelta
+
+logger = logging.getLogger(__name__)
+
+# ═══════════════════════════════════════════════════════════════
+#  الإعدادات — كلها من البيئة عشان تتظبط من غير نشر
+# ═══════════════════════════════════════════════════════════════
+
+
+def _num(name, default):
+    raw = (os.getenv(name) or '').split('#', 1)[0].strip()
+    try:
+        return int(raw) if raw else default
+    except ValueError:
+        return default
+
+
+# ليد متعيّن ومحدش لمسه — تنبيه للموظف
+IDLE_DAYS = _num('WATCHDOG_IDLE_DAYS', 3)
+# ليد وصل مرحلة متقدمة وواقف — أولوية أعلى، المدة أقصر
+HOT_IDLE_DAYS = _num('WATCHDOG_HOT_IDLE_DAYS', 2)
+# ليد `new` متعيّن وماتحرّكش — يرجع للبول
+RECLAIM_DAYS = _num('WATCHDOG_RECLAIM_DAYS', 7)
+# أقصى عدد تنبيهات في التشغيل الواحد — حماية من إغراق الفريق
+MAX_ALERTS = _num('WATCHDOG_MAX_ALERTS', 40)
+
+# الحالات اللي معناها «العميل مهتم» — دي أغلى حاجة عندك وأولى بالانتباه
+HOT_STATUSES = ('interested', 'meeting_set', 'negotiation')
+TERMINAL_STATUSES = ('closed_won', 'closed_lost', 'rejected')
+
+
+def _iso(days_ago):
+    return (datetime.utcnow() - timedelta(days=days_ago)).isoformat()
+
+
+def _last_touch(lead):
+    """آخر لمسة حقيقية للليد — تواصل، أو تغيير حالة، أو التعيين."""
+    return (lead.get('last_contact_at')
+            or lead.get('last_status_change')
+            or lead.get('assigned_at')
+            or lead.get('created_at'))
+
+
+def _days_since(ts):
+    if not ts:
+        return 9999
+    try:
+        clean = str(ts).replace('Z', '').split('+')[0]
+        return (datetime.utcnow() - datetime.fromisoformat(clean)).days
+    except Exception:
+        return 9999
+
+
+# ═══════════════════════════════════════════════════════════════
+#  ١. ليدز ساكتة عند موظف
+# ═══════════════════════════════════════════════════════════════
+
+def find_idle_leads(db, idle_days=None, hot_idle_days=None, limit=500):
+    """
+    ليدز متعيّنة ومحدش لمسها.
+
+    الليد في مرحلة متقدمة (`interested` وما بعدها) بياخد مدة أقصر —
+    عميل قال "مهتم" وسايبينه أسبوع أغلى بكتير من ليد `new`.
+
+    بيرجّع قايمة مرتّبة بالأولوية (الأهم الأول).
+    """
+    idle_days = IDLE_DAYS if idle_days is None else idle_days
+    hot_idle_days = HOT_IDLE_DAYS if hot_idle_days is None else hot_idle_days
+
+    try:
+        rows = db.table('leads').select(
+            'id, name, phone, status, assigned_to, assigned_at, '
+            'last_contact_at, last_status_change, created_at, lead_score'
+        ).eq('is_active', True).not_.is_(
+            'assigned_to', 'null'
+        ).not_.in_('status', list(TERMINAL_STATUSES)).limit(limit).execute().data or []
+    except Exception as e:
+        logger.error('watchdog: تعذّر جلب الليدز: %s', e)
+        return []
+
+    out = []
+    for ld in rows:
+        status = ld.get('status') or 'new'
+        is_hot = status in HOT_STATUSES
+        threshold = hot_idle_days if is_hot else idle_days
+        days = _days_since(_last_touch(ld))
+        if days < threshold:
+            continue
+        out.append({
+            'lead_id': ld['id'],
+            'employee_id': ld.get('assigned_to'),
+            'name': ld.get('name') or 'عميل',
+            'phone': ld.get('phone'),
+            'status': status,
+            'days_idle': days,
+            'is_hot': is_hot,
+            # الأولوية: المرحلة المتقدمة أولاً، وبعدها الأطول سكوتاً
+            'priority': (100 if is_hot else 0) + min(days, 90),
+        })
+
+    out.sort(key=lambda x: x['priority'], reverse=True)
+    return out
+
+
+# ═══════════════════════════════════════════════════════════════
+#  ٢. العميل رد ومحدش ردّ عليه — أخطر حالة
+# ═══════════════════════════════════════════════════════════════
+
+def find_unanswered_customers(db, hours=6, limit=200):
+    """
+    عميل بعت رسالة وآخر حاجة في المحادثة **منه** مش من الموظف.
+
+    دي أغلى حالة في الملف كله: العميل بادر، والنافذة بتتقفل بسرعة.
+    بنقارن آخر رسالة واردة بآخر رسالة صادرة لنفس الليد.
+    """
+    cutoff = (datetime.utcnow() - timedelta(hours=hours)).isoformat()
+    try:
+        msgs = db.table('whatsapp_messages').select(
+            'lead_id, direction, created_at'
+        ).order('created_at', desc=True).limit(2000).execute().data or []
+    except Exception as e:
+        logger.warning('watchdog: تعذّر قراءة الرسايل: %s', e)
+        return []
+
+    # آخر وارد وآخر صادر لكل ليد
+    last_in, last_out = {}, {}
+    for m in msgs:
+        lid = m.get('lead_id')
+        if not lid:
+            continue
+        bucket = last_in if m.get('direction') == 'inbound' else last_out
+        if lid not in bucket:
+            bucket[lid] = m.get('created_at')
+
+    stuck = []
+    for lid, in_ts in last_in.items():
+        out_ts = last_out.get(lid)
+        # العميل آخر واحد اتكلم، والرسالة أقدم من الحد
+        if (out_ts is None or str(out_ts) < str(in_ts)) and str(in_ts) < cutoff:
+            stuck.append({'lead_id': lid, 'last_inbound_at': in_ts})
+        if len(stuck) >= limit:
+            break
+
+    if not stuck:
+        return []
+
+    # نجيب بيانات الليدز دي مرة واحدة
+    ids = [s['lead_id'] for s in stuck]
+    try:
+        leads = db.table('leads').select(
+            'id, name, phone, status, assigned_to'
+        ).in_('id', ids).eq('is_active', True).execute().data or []
+    except Exception:
+        return []
+
+    by_id = {ld['id']: ld for ld in leads}
+    out = []
+    for s in stuck:
+        ld = by_id.get(s['lead_id'])
+        if not ld or ld.get('status') in TERMINAL_STATUSES:
+            continue
+        out.append({
+            'lead_id': ld['id'],
+            'employee_id': ld.get('assigned_to'),
+            'name': ld.get('name') or 'عميل',
+            'phone': ld.get('phone'),
+            'status': ld.get('status'),
+            'last_inbound_at': s['last_inbound_at'],
+        })
+    return out
+
+
+# ═══════════════════════════════════════════════════════════════
+#  ٣. استرجاع الليدز الميتة للبول
+# ═══════════════════════════════════════════════════════════════
+
+def reclaim_untouched_leads(db, days=None, limit=200, dry_run=False):
+    """
+    ليد متعيّن، لسه `new`، ومحدش لمسه من `days` يوم → يرجع للبول.
+
+    دي أهم حتة في الحارس: بدل ما الليد يموت في إيد موظف مشغول،
+    يرجع ويقدر حد تاني يشتغل عليه. وده كمان بيفضّي رصيد الموظف
+    تحت السقف فيقدر ياخد جداد.
+
+    `dry_run=True` بيرجّع اللي **هيرجع** من غير ما يعمل حاجة —
+    استخدمه أول مرة قبل ما تشغّله بجد.
+    """
+    days = RECLAIM_DAYS if days is None else days
+    try:
+        rows = db.table('leads').select(
+            'id, name, assigned_to, assigned_at, last_contact_at, created_at'
+        ).eq('is_active', True).eq('status', 'new').not_.is_(
+            'assigned_to', 'null'
+        ).limit(limit).execute().data or []
+    except Exception as e:
+        logger.error('watchdog: تعذّر جلب ليدز الاسترجاع: %s', e)
+        return []
+
+    victims = [ld for ld in rows if _days_since(_last_touch(ld)) >= days]
+    if dry_run or not victims:
+        return [{'lead_id': v['id'], 'employee_id': v.get('assigned_to'),
+                 'days_idle': _days_since(_last_touch(v))} for v in victims]
+
+    now = datetime.utcnow().isoformat()
+    done = []
+    for v in victims:
+        with contextlib.suppress(Exception):
+            db.table('leads').update({
+                'assigned_to': None,
+                'released_at': now,
+                'released_by': None,      # النظام، مش موظف
+            }).eq('id', v['id']).eq('status', 'new').execute()
+            # الأثر مهم: لازم يبان مين رجّعه وليه
+            db.table('lead_status_history').insert({
+                'lead_id': v['id'],
+                'employee_id': v.get('assigned_to'),
+                'old_status': 'new', 'new_status': 'new',
+                'reason': f'رجع للبول تلقائيًا — {_days_since(_last_touch(v))} يوم بلا حركة',
+            }).execute()
+            done.append({'lead_id': v['id'], 'employee_id': v.get('assigned_to'),
+                         'days_idle': _days_since(_last_touch(v))})
+    return done
+
+
+# ═══════════════════════════════════════════════════════════════
+#  ٤. موظف واقف
+# ═══════════════════════════════════════════════════════════════
+
+def find_inactive_employees(db, days=7, min_open_leads=10):
+    """
+    موظف معاه ليدز مفتوحة وصفر أكشن في آخر `days`.
+
+    ده تنبيه للمدير مش للموظف — الرقم بيتكلم لوحده.
+    """
+    try:
+        emps = db.table('employees').select('id, full_name').eq(
+            'role', 'sales_agent').eq('is_active', True).execute().data or []
+    except Exception:
+        return []
+
+    since = _iso(days)
+    out = []
+    for e in emps:
+        try:
+            open_cnt = db.table('leads').select('id', count='exact').eq(
+                'assigned_to', e['id']).eq('is_active', True).not_.in_(
+                'status', list(TERMINAL_STATUSES)).limit(1).execute()
+            open_leads = open_cnt.count or 0
+            if open_leads < min_open_leads:
+                continue
+            acts = db.table('actions_log').select('id', count='exact').eq(
+                'employee_id', e['id']).gte('created_at', since).limit(1).execute()
+            if (acts.count or 0) == 0:
+                out.append({'employee_id': e['id'], 'name': e.get('full_name'),
+                            'open_leads': open_leads, 'days': days})
+        except Exception:
+            continue
+    return out
+
+
+# ═══════════════════════════════════════════════════════════════
+#  المُشغّل
+# ═══════════════════════════════════════════════════════════════
+
+def _msg_idle(item):
+    tag = '🔥 ' if item['is_hot'] else ''
+    return (f"{tag}تنبيه: العميل «{item['name']}» ({item['status']}) "
+            f"بقاله {item['days_idle']} يوم بلا أي تواصل. "
+            f"{'ده عميل مهتم — النافذة بتتقفل.' if item['is_hot'] else 'تابع معاه أو رجّعه للبول.'}")
+
+
+def _msg_unanswered(item):
+    return (f"⏰ العميل «{item['name']}» بعتلك رسالة ومحدش ردّ عليه. "
+            f"الرد السريع هو الفرق بين صفقة وعميل ضايع.")
+
+
+def run_watchdog(db, dry_run=False):
+    """
+    التشغيل الكامل. بيرجّع تنبيهات الـcaller يبعتها — نفس نمط
+    `run_followups` (الدالة مابتبعتش بنفسها عشان تبقى قابلة للاختبار).
+
+    Returns:
+        {
+          'alerts':   [{'employee_id', 'message', 'lead_id', 'kind'}],
+          'reclaimed': [...],
+          'inactive':  [...],
+          'counts':    {...},
+        }
+    """
+    alerts = []
+
+    # الأخطر الأول: عميل رد ومحدش ردّ عليه
+    unanswered = find_unanswered_customers(db)
+    for it in unanswered:
+        if not it.get('employee_id'):
+            continue
+        alerts.append({'employee_id': it['employee_id'], 'lead_id': it['lead_id'],
+                       'kind': 'unanswered', 'message': _msg_unanswered(it)})
+
+    # وبعدها الساكت — والمهتم قبل الجديد
+    idle = find_idle_leads(db)
+    for it in idle:
+        if not it.get('employee_id'):
+            continue
+        alerts.append({'employee_id': it['employee_id'], 'lead_id': it['lead_id'],
+                       'kind': 'idle', 'message': _msg_idle(it)})
+
+    # حد أقصى — تنبيه واحد لكل ليد، وسقف عام
+    seen, capped = set(), []
+    for a in alerts:
+        if a['lead_id'] in seen:
+            continue
+        seen.add(a['lead_id'])
+        capped.append(a)
+        if len(capped) >= MAX_ALERTS:
+            break
+
+    reclaimed = reclaim_untouched_leads(db, dry_run=dry_run)
+    inactive = find_inactive_employees(db)
+
+    logger.info('watchdog: %d تنبيه · %d رجعوا للبول · %d موظف واقف',
+                len(capped), len(reclaimed), len(inactive))
+
+    return {
+        'alerts': capped,
+        'reclaimed': reclaimed,
+        'inactive': inactive,
+        'counts': {
+            'unanswered': len(unanswered),
+            'idle': len(idle),
+            'alerts_sent': len(capped),
+            'reclaimed': len(reclaimed),
+            'inactive_employees': len(inactive),
+        },
+    }

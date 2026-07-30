@@ -372,9 +372,52 @@ def bot_run_followups():
                     item['employee_id'], '⏰ عميل مستني رد',
                     'فيه عميل اتحوّل لك من فترة ومردتش — رجّعناه للبوت مؤقتاً.', '/agent',
                 )
-        return success_response({'followups_sent': sent, 'reactivated': reactivated})
+        # ── حارس الليدز ──
+        # المتابعة فوق بتراقب `bot_conversations` بس. الحارس ده بيراقب
+        # `leads` — الجدول اللي فيه شغل الشركة، واللي كان بره مجال نظر
+        # كل الكرونات. بيتنده من نفس المسار عشان مايحتاجش كرون جديد.
+        watchdog = {}
+        try:
+            import lead_watchdog
+            wd = lead_watchdog.run_watchdog(db)
+            for a in wd['alerts']:
+                with contextlib.suppress(Exception):
+                    send_push_to_employee(
+                        a['employee_id'],
+                        '🐕 متابعة مطلوبة' if a['kind'] == 'idle' else '⏰ عميل مستني رد',
+                        a['message'], '/admin#leads',
+                    )
+            watchdog = wd['counts']
+        except Exception as e:
+            logger.error('watchdog failed: %s', e)
+
+        return success_response({'followups_sent': sent, 'reactivated': reactivated,
+                                 'watchdog': watchdog})
     except Exception as e:
         return error_response(f'followups error: {str(e)}', 500)
+
+
+@bp.route('/api/watchdog/report', methods=['GET'])
+@check_role(['admin', 'manager'])
+def watchdog_report():
+    """
+    تقرير الحارس من غير ما يبعت أي تنبيه ولا يرجّع أي ليد.
+
+    ده اللي تفتحه الصبح: مين سكت، مين مستني رد، ومين واقف.
+    `dry_run` بيخلّي الاسترجاع يعرض بس ومايطبّقش.
+    """
+    try:
+        import lead_watchdog
+        wd = lead_watchdog.run_watchdog(db, dry_run=True)
+        return success_response({
+            'counts': wd['counts'],
+            'unanswered': lead_watchdog.find_unanswered_customers(db)[:20],
+            'idle': lead_watchdog.find_idle_leads(db)[:20],
+            'would_reclaim': wd['reclaimed'][:20],
+            'inactive_employees': wd['inactive'],
+        })
+    except Exception as e:
+        return error_response(f'watchdog report error: {e}', 500)
 
 
 @bp.route('/api/bot/analytics', methods=['GET'])
