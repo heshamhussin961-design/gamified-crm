@@ -7713,10 +7713,16 @@ def weekly_ai_report():
             'ai_report': ai_report,
             'generated_at': datetime.utcnow().isoformat(),
         })
-    except Exception:
+    except Exception as e:
+        # الـexcept كان صامت تماماً — التقرير بيطلع فاضي والسبب مجهول.
+        # ده مقبول للواجهة (أحسن من شاشة خطأ) بس **لازم يتسجّل**،
+        # وبيرجّع الفترة المطلوبة مش 7 ثابتة عشان الرقم مايكدبش.
+        logger.exception('weekly report failed: %s', e)
         return success_response({
-            'stats': {'period_days': 7, 'total_actions': 0, 'action_breakdown': {}, 'top_performers': [], 'total_xp_awarded': 0},
+            'stats': {'period_days': locals().get('days', 7), 'total_actions': 0,
+                      'action_breakdown': {}, 'top_performers': [], 'total_xp_awarded': 0},
             'ai_report': '',
+            'error': 'تعذّر توليد التقرير — شوف اللوج',
             'generated_at': datetime.utcnow().isoformat(),
         })
 

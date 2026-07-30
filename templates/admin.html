@@ -11327,13 +11327,18 @@ async function generateAIReport() {
   content.innerHTML = '';
   try {
     const res = await api(`/api/admin/reports/weekly?days=${days}`);
-    const d = res.data;
-    const s = d.stats;
+    // ⚠️ `api()` بترجّع `body.data ?? body` — يعني بتفك التغليف خلاص.
+    // الكود كان بيفك تغليف تاني (`res.data`) فالنتيجة undefined ثم
+    // «Cannot read properties of undefined (reading 'stats')». الباج
+    // ده كان مستنّي أول مرة حد يدوس على «توليد التقرير».
+    // `?? res` بيشيل الاعتماد على الشكل — بيشتغل مع الاتنين.
+    const d = res?.data ?? res ?? {};
+    const s = d.stats || {};
     loading.classList.add('hidden');
     content.innerHTML = `
       <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        <div class="card rounded-xl p-4 text-center"><div class="text-2xl font-bold text-crm-primary font-heading">${s.total_actions}</div><div class="text-xs text-slate-500 mt-1">إجمالي الإجراءات</div></div>
-        <div class="card rounded-xl p-4 text-center"><div class="text-2xl font-bold text-crm-success font-heading">${s.total_xp_awarded?.toLocaleString()}</div><div class="text-xs text-slate-500 mt-1">XP تم منحه</div></div>
+        <div class="card rounded-xl p-4 text-center"><div class="text-2xl font-bold text-crm-primary font-heading">${s.total_actions ?? 0}</div><div class="text-xs text-slate-500 mt-1">إجمالي الإجراءات</div></div>
+        <div class="card rounded-xl p-4 text-center"><div class="text-2xl font-bold text-crm-success font-heading">${(s.total_xp_awarded ?? 0).toLocaleString()}</div><div class="text-xs text-slate-500 mt-1">XP تم منحه</div></div>
         <div class="card rounded-xl p-4 text-center"><div class="text-2xl font-bold text-amber-400 font-heading">${s.action_breakdown?.deal_closed||0}</div><div class="text-xs text-slate-500 mt-1">صفقة مغلقة</div></div>
         <div class="card rounded-xl p-4 text-center"><div class="text-2xl font-bold text-purple-400 font-heading">${s.action_breakdown?.whatsapp_sent||0}</div><div class="text-xs text-slate-500 mt-1">رسالة واتساب</div></div>
       </div>
@@ -11346,15 +11351,15 @@ async function generateAIReport() {
               <span class="text-lg">${['🥇','🥈','🥉','4️⃣','5️⃣'][i]||'•'}</span>
               <span class="text-sm text-slate-200">${esc(p.name||'—')}</span>
             </div>
-            <span class="font-bold text-crm-primary text-sm">${p.xp?.toLocaleString()} XP</span>
+            <span class="font-bold text-crm-primary text-sm">${(p.xp ?? 0).toLocaleString()} XP</span>
           </div>`).join('')}
         </div>
       </div>` : ''}
       ${d.ai_report ? `
       <div class="card rounded-xl p-5 border border-purple-500/20">
         <div class="flex items-center gap-2 mb-3"><span class="text-xl">🤖</span><h3 class="font-bold text-purple-400 font-heading">تحليل الـ AI</h3></div>
-        <p class="text-sm text-slate-300 leading-relaxed whitespace-pre-line">${d.ai_report}</p>
-        <div class="text-[10px] text-slate-600 mt-3">تم التوليد: ${new Date(d.generated_at).toLocaleString('ar-EG')}</div>
+        <p class="text-sm text-slate-300 leading-relaxed whitespace-pre-line">${esc(d.ai_report)}</p>
+        <div class="text-[10px] text-slate-600 mt-3">تم التوليد: ${d.generated_at ? new Date(d.generated_at).toLocaleString('ar-EG') : '—'}</div>
       </div>` : '<div class="card rounded-xl p-4 text-slate-500 text-sm text-center">لا يوجد AI API Key — الـ fallback text فقط</div>'}`;
   } catch (e) {
     loading.classList.add('hidden');
