@@ -7647,10 +7647,16 @@ def test_webhook(wh_id):
 def weekly_ai_report():
     """تقرير AI أسبوعي لأداء الفريق"""
     try:
-        days = int(request.args.get('days', 7))
+        # الفترة من الواجهة: ١ (يومي) لحد ٣٦٥. الحدود عشان `days=0`
+        # يخلّي التقرير فاضي، و`days=99999` يقرا الجدول كله.
+        try:
+            days = int(request.args.get('days', 7))
+        except (TypeError, ValueError):
+            days = 7
+        days = max(1, min(days, 365))
         since = (datetime.utcnow() - timedelta(days=days)).isoformat()
 
-        # جمع إحصائيات الأسبوع
+        # جمع إحصائيات الفترة
         actions = db.table('actions_log').select(
             'action,xp_earned,coins_earned,employee_id'
         ).gte('created_at', since).execute()

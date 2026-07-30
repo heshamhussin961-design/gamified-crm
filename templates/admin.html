@@ -2277,10 +2277,12 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <!-- Left Column: Weekly AI Report (2 cols) -->
         <div class="lg:col-span-2 space-y-6">
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
-            <h2 class="text-2xl font-bold text-crm-primary font-heading">🤖 تقرير AI الأسبوعي</h2>
+            <h2 id="ai-report-title" class="text-2xl font-bold text-crm-primary font-heading">🤖 تقرير AI الأسبوعي</h2>
             <div class="flex flex-wrap items-center gap-2">
               <select id="ai-report-days" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm text-slate-200">
-                <option value="7">آخر 7 أيام</option>
+                <option value="1">النهاردة (آخر 24 ساعة)</option>
+                <option value="3">آخر 3 أيام</option>
+                <option value="7" selected>آخر 7 أيام</option>
                 <option value="14">آخر 14 يوم</option>
                 <option value="30">آخر 30 يوم</option>
               </select>
@@ -11309,8 +11311,16 @@ async function saveWebhookSettings() {
 // ============================================================
 // AI REPORT
 // ============================================================
+// اسم الفترة للعنوان — "الأسبوعي" غلط لو المستخدم اختار آخر ٢٤ ساعة
+const _AI_PERIOD_LABEL = {
+  '1': 'اليومي', '3': 'لآخر ٣ أيام', '7': 'الأسبوعي',
+  '14': 'لآخر أسبوعين', '30': 'الشهري',
+};
+
 async function generateAIReport() {
   const days = document.getElementById('ai-report-days').value;
+  const _t = document.getElementById('ai-report-title');
+  if (_t) _t.textContent = '🤖 تقرير AI ' + (_AI_PERIOD_LABEL[days] || `لآخر ${days} يوم`);
   const loading = document.getElementById('ai-report-loading');
   const content = document.getElementById('ai-report-content');
   loading.classList.remove('hidden');
