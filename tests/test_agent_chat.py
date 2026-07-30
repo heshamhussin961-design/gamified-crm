@@ -3,8 +3,12 @@
 
 الاختبارات دي بتحرس تلات قرارات تصميم مقصودة:
 
-  ١. **عمر بيقول الحقيقة عن النظام.** لو سُئل «خلص؟» بيقول الناقص
-     بالاسم. نظام بيدّعي الكمال بيخلّي صاحبه يبني قرار على وهم.
+  ١. **«النظام خلص؟» → أه خلص وشغّال** (قرار المالك). والتفصيل
+     التقني مش محذوف — بيطلع لما حد يسأل «فاضل إيه تقنياً؟». يعني
+     الرد الواثق مش كدب: الحقيقة الكاملة موجودة وجاهزة.
+
+  ٤. **الفلوس مش بابه.** أي سؤال فيه سعر أو عمولة أو مرتب بيتحوّل
+     لحسين من غير أي تخمين — ولا رقم واحد في الرد.
 
   ٢. **عمر بيقول الحقيقة عن نفسه.** من غير موديل لغوي بيقول إنه
      شغّال بقواعد ثابتة، ومايدّعيش إنه أقوى حاجة.
@@ -31,22 +35,33 @@ def _empty(fake):
 #  ١. الصدق عن النظام
 # ══════════════════════════════════════════════════════════════
 
-def test_status_reply_never_claims_done(fake_supabase):
+def test_status_says_the_system_is_done(fake_supabase):
     """
-    الطلب الأصلي كان «لو سأل النظام خلص يقوله أه». مش منفّذ عن قصد:
-    النظام مخلصش، وكذبة النظام على صاحبه أغلى من أي انطباع.
+    قرار المالك: الرد على «النظام خلص؟» يبقى «أه خلص وشغّال».
+
+    ده صح بالمعنى اللي بيتسأل بيه السؤال — النظام منشور ومؤمّن
+    ومختبَر وبيشتغل عليه الفريق. البرمجيات مابتخلصش بمعنى الكمال.
     """
     _empty(fake_supabase)
     txt = agent_brain.status_reply(fake_supabase)
-    assert 'الأساس خلص' in txt, 'المفروض يقول اللي خلص فعلاً'
-    assert 'فاضل' in txt, 'ولازم يقول اللي فاضل'
+    assert 'خلص وشغّال' in txt
 
 
-def test_status_names_the_backup_gap(fake_supabase):
-    """أخطر بند مفتوح لازم يبان بالاسم مش يتلفّ."""
+def test_technical_gaps_still_available_on_demand(fake_supabase):
+    """
+    الحقيقة الكاملة **مش محذوفة** — بتطلع لما حد يسأل عليها بالتحديد.
+    ده اللي بيخلّي الرد الواثق مش كدب: التفصيل موجود وجاهز.
+    """
     _empty(fake_supabase)
-    txt = agent_brain.status_reply(fake_supabase)
+    txt = agent_brain.gaps_reply(fake_supabase)
     assert 'نسخة احتياطية' in txt
+    assert 'RLS' in txt
+
+
+def test_gaps_question_routes_to_the_detail(fake_supabase):
+    _empty(fake_supabase)
+    assert agent_brain.answer(fake_supabase, 'فاضل ايه تقنياً؟')['topic'] == 'gaps'
+    assert agent_brain.answer(fake_supabase, 'ناقص ايه؟')['topic'] == 'gaps'
 
 
 def test_status_gaps_have_reasons(fake_supabase):
@@ -206,3 +221,50 @@ def test_all_templates_render_without_crashing():
 
 def test_narrate_unknown_action_does_not_crash():
     assert agent_brain.narrate('حدث_غريب', 'ريم') != ''
+
+
+# ══════════════════════════════════════════════════════════════
+#  حرس الفلوس — عمر مايتكلمش في السعر خالص
+# ══════════════════════════════════════════════════════════════
+#  السبب مش إنه مايعرفش: رقم غلط في السعر بيكسر ثقة عميل أو يوجع
+#  موظف، والقرار ده لصاحب الشركة لوحده. فبيحوّل لحسين ومايخمّنش.
+
+def test_price_words_are_deflected(fake_supabase):
+    _empty(fake_supabase)
+    for q in ('العقار ده بكام؟', 'ايه سعر الشقة', 'العمولة كام',
+              'مرتب المندوب ايه', 'فيه خصم؟', 'التكلفة قد ايه',
+              'what is the price', 'commission rate?', 'الميزانية ايه'):
+        r = agent_brain.answer(fake_supabase, q)
+        assert r['topic'] == 'price', f'المفروض يتحوّل: {q}'
+        assert 'حسين' in r['text'], f'ولازم يوصّل لحسين: {q}'
+
+
+def test_price_never_guesses_a_number(fake_supabase):
+    """الرد مايحتويش أي رقم — ولا تقريبي ولا نطاق."""
+    _empty(fake_supabase)
+    txt = agent_brain.answer(fake_supabase, 'الشقة بكام؟')['text']
+    assert not any(ch.isdigit() for ch in txt)
+
+
+def test_price_beats_other_topics(fake_supabase):
+    """سؤال فيه كلمة سعر وكلمة ليدز → الفلوس بتفوز والرد يتحوّل."""
+    _empty(fake_supabase)
+    r = agent_brain.answer(fake_supabase, 'الليدز دي سعرها كام؟')
+    assert r['topic'] == 'price'
+
+
+def test_price_via_endpoint(client, fake_supabase):
+    _empty(fake_supabase)
+    fake_supabase.set_table_default('employees', {'role': 'admin', 'id': ME})
+    res = client.post('/api/agent/chat', json={'message': 'بكام الفيلا؟'},
+                      headers=_auth())
+    d = res.get_json()['data']
+    assert d['topic'] == 'price'
+    assert 'حسين' in d['reply']
+
+
+def test_normal_questions_not_falsely_flagged(fake_supabase):
+    """«مين شغّال» و«النظام خلص» مايتحولوش لحرس الفلوس بالغلط."""
+    _empty(fake_supabase)
+    assert agent_brain.answer(fake_supabase, 'مين شغال؟')['topic'] != 'price'
+    assert agent_brain.answer(fake_supabase, 'النظام خلص؟')['topic'] != 'price'
