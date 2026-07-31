@@ -394,6 +394,8 @@ def bot_run_followups():
             if wd.get('owner_alert'):
                 _notify_owners_once_a_day(wd['owner_alert'])
             watchdog = wd['counts']
+            with contextlib.suppress(Exception):
+                watchdog['targets'] = _run_target_escalation()
         except Exception as e:
             logger.error('watchdog failed: %s', e)
 
@@ -460,6 +462,95 @@ def _notify_owners_once_a_day(message):
     logger.info('watchdog: تنبيه الواقفين اتحاول لـ%d من الإدارة '
                 '(التسليم مش مضمون — شوف لوج فايربيز)', sent)
     return sent
+
+
+_TARGET_EVENT = 'target_escalation'
+
+
+def _run_target_escalation():
+    """
+    سلّم الحدود: تنبيه → وقف ليدز → سحب.
+
+    بيتنده من نفس مسار الكرون. **مرة واحدة في اليوم** بنفس منطق قفل
+    `activity_feed` بتاع تنبيه الواقفين — الكرون بيجري كل ساعة، ورسالة
+    «إنت تحت الحد» كل ساعة بتتقفل في نص يوم وتبقى كأنها مش موجودة.
+    """
+    import sales_targets
+    today = datetime.utcnow().date().isoformat()
+    try:
+        seen = db.table('activity_feed').select('id').eq(
+            'event_type', _TARGET_EVENT).gte(
+            'created_at', today).limit(1).execute().data or []
+        if seen:
+            return {'skipped': 'اتبعت النهاردة'}
+    except Exception as e:
+        logger.warning('target dedupe failed, skipping: %s', e)
+        return {'skipped': 'فشل الفحص'}
+
+    res = sales_targets.evaluate(db)
+    target = res['target']['target']
+    if not res['agents']:
+        return {'target': target, 'flagged': 0}
+
+    # سجل القفل مرة واحدة
+    with contextlib.suppress(Exception):
+        db.table('activity_feed').insert([{
+            'employee_id': res['agents'][0]['employee_id'],
+            'event_type': _TARGET_EVENT, 'title': 'تقييم الحدود',
+            'message': f"{len(res['agents'])} تحت الحد ({target}/يوم)",
+            'icon': '🎯', 'is_public': False}]).execute()
+
+    owner_lines, reclaimed = [], 0
+    for item in res['agents']:
+        to_agent, to_owner = sales_targets.messages_for(item, target)
+        # التنفيذ مقفول = مافيش رسالة للمندوب ولا سحب. الأونر بس
+        # بيشوف الأرقام. (sales_targets.ENFORCE — TARGETS_ENFORCE=1)
+        if sales_targets.ENFORCE:
+            with contextlib.suppress(Exception):
+                send_push_to_employee(item['employee_id'], '🎯 الحد اليومي',
+                                      to_agent, '/admin#leads')
+        owner_lines.append(to_owner or f"{item['name']}: "
+                           f"{item['days_below']} يوم تحت الحد")
+        # مرحلة السحب: بنستخدم نفس دالة الحارس — الليدز الساكتة بس،
+        # مش كل ليدز المندوب. اللي بيشتغل على ليد مش بيتسحب منه.
+        if item['stage'] == 'reclaim' and sales_targets.ENFORCE:
+            with contextlib.suppress(Exception):
+                import lead_watchdog
+                reclaimed += len(lead_watchdog.reclaim_untouched_leads(db))
+
+    if owner_lines:
+        mode = '' if sales_targets.ENFORCE else ' — عرض فقط، لسه مش مفعّل'
+        _notify_owners(f'🎯 الحد اليومي ({target} حركة){mode}:\n'
+                       + '\n'.join(owner_lines[:6]))
+    return {'target': target, 'flagged': len(res['agents']),
+            'reclaimed': reclaimed, 'enforcing': sales_targets.ENFORCE}
+
+
+def _notify_owners(message):
+    """push للأونر والمديرين — من غير قفل يومي (الـcaller بيقفل)."""
+    try:
+        owners = db.table('employees').select('id').in_(
+            'role', ['admin', 'manager', 'owner']).eq(
+            'is_active', True).execute().data or []
+    except Exception:
+        return 0
+    for o in owners:
+        with contextlib.suppress(Exception):
+            send_push_to_employee(o['id'], '🎯 تقرير الحدود',
+                                  message, '/admin#team')
+    return len(owners)
+
+
+@bp.route('/api/targets/preview', methods=['GET'])
+@check_role(['admin', 'manager', 'owner'])
+def targets_preview():
+    """
+    شوف الأرقام **قبل** ما تشتغل — مين هيتنبّه ومين هيتوقف.
+
+    مسار قراءة بحت: مابيبعتش ولا بيسحب ولا بيغيّر حاجة.
+    """
+    import sales_targets
+    return success_response(sales_targets.evaluate(db))
 
 
 @bp.route('/api/watchdog/report', methods=['GET'])

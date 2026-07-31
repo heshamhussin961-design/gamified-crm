@@ -8062,9 +8062,25 @@ def _auto_assign_lead(lead_id):
     بيبلع السكات. دي كانت السبب الأساسي لتكوّم الليدز بلا أصحاب.
     """
     try:
+        # بناخد كذا مرشّح مش واحد، عشان لو الأول موقوف (تحت الحد
+        # اليومي) نعدّي للي بعده. لو أخدنا واحد بس وطلع موقوف، الليد
+        # كان هيفضل في البول من غير سبب.
         agents = db.table('employees').select('id').eq(
             'role', 'sales_agent'
-        ).eq('is_active', True).order('last_lead_assigned_at', desc=False).limit(1).execute()
+        ).eq('is_active', True).order(
+            'last_lead_assigned_at', desc=False).limit(10).execute()
+
+        if agents.data:
+            import sales_targets
+            available = [a for a in agents.data
+                         if not sales_targets.is_on_hold(db, a['id'])]
+            # لو الكل موقوف، بنوزّع عادي بدل ما الليد يضيع. الوقف
+            # هدفه يضغط على الواقف، مش يوقف شغل الشركة.
+            if available:
+                agents.data = available
+            else:
+                logger.warning('auto-assign: كل المندوبين موقوفين — '
+                               'وزّعنا عادي عشان الليد %s مايضيعش', lead_id)
         if not agents.data:
             # مفيش مندوبين نشطين — الليد بيفضل في البول. بنسجّلها
             # عشان الحالة دي ماتفضلش صامتة تاني.

@@ -1,0 +1,266 @@
+"""
+🎯 حدود المندوبين — هدف يومي محسوب من بيانات الشركة نفسها.
+
+**ليه الهدف محسوب مش مكتوب:**
+الكويستات الحالية بتطلب ٢٠ رسالة + ١٠ مكالمات + صفقة **كل يوم**. مفيش
+حد بيوصلها، وهدف محدش بيوصله بيتجاهل بعد أسبوع — وساعتها النظام كله
+يبقى ديكور. الرقم هنا بيتحسب من متوسط اللي الفريق بيعمله فعلاً، فبيفضل
+واقعي لوحده لما الشركة تكبر أو تصغر.
+
+**تلات قرارات في الحساب تستاهل الشرح:**
+
+١. **الوسيط مش المتوسط.** مندوبة واحدة عندك بتعمل ٨٦٪ من النشاط. لو
+   حسبنا بالمتوسط، هي لوحدها هترفع الهدف على الكل ويبقى مستحيل.
+
+٢. **الواقفين مايدخلوش الحساب.** لو حسبنا الصفر بتوعهم، الوسيط ينزل
+   لصفر والهدف يبقى صفر — ونظام هدفه صفر مابيكشفش حد.
+
+٣. **نص الوسيط مش الوسيط.** الحد الأدنى معناه «أقل حاجة مقبولة»، مش
+   «المتوسط». اللي بيشتغل عادي لازم يعدّي من غير ما يحس، والحد يكشف
+   الواقف تماماً بس.
+
+**والمكالمة مابتتحسبش من غير نتيجة مسجّلة** — من غير ده أي حد يدوس ١٠
+مرات على زرار الاتصال ويعدّي.
+"""
+
+import logging
+import os
+from datetime import datetime, timedelta
+
+logger = logging.getLogger(__name__)
+
+# أقل وأكبر قيمة ممكنة للهدف — حراسة على الحساب نفسه.
+# لو البيانات طلعت غريبة (يوم أجازة، عطل في التسجيل)، الهدف مايطلعش
+# صفر ولا رقم خيالي.
+MIN_FLOOR = int(os.getenv('TARGET_MIN_FLOOR', 3))
+MIN_CEILING = int(os.getenv('TARGET_MIN_CEILING', 25))
+
+# سلّم التصعيد — بالأيام المتتالية تحت الحد
+STAGE_WARN = int(os.getenv('TARGET_STAGE_WARN', 1))     # تنبيه للمندوب
+STAGE_HOLD = int(os.getenv('TARGET_STAGE_HOLD', 2))     # وقف ليدز جديدة
+STAGE_RECLAIM = int(os.getenv('TARGET_STAGE_RECLAIM', 3))  # سحب + تبليغك
+
+WORK_DAYS = 14  # نافذة حساب الأساس
+
+# ⚠️ التنفيذ **مقفول افتراضياً**.
+# النظام ده بيبعت رسايل لموظفين حقيقيين وبيسحب منهم ليدز. لو اشتغل
+# أول ما يتنشر، الفريق هيصحى على رسايل عتاب من غير ما حد كلّمهم —
+# ودي طريقة مضمونة إن الحد يتقابل بعناد بدل ما يتقبل.
+#
+# الوضع الافتراضي: بيحسب وبيبلّغ **الأونر بس**، مايلمسش حد تاني.
+# لما تبص على /api/targets/preview وتوافق على الأرقام، حط
+# TARGETS_ENFORCE=1 في .env.
+ENFORCE = os.getenv('TARGETS_ENFORCE', '0') == '1'
+
+
+def _day_start(days_ago=0):
+    d = datetime.utcnow() - timedelta(days=days_ago)
+    return d.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def _median(nums):
+    s = sorted(nums)
+    n = len(s)
+    if not n:
+        return 0
+    mid = n // 2
+    return s[mid] if n % 2 else (s[mid - 1] + s[mid]) / 2
+
+
+# ═══════════════════════════════════════════════════════════════
+#  الأكشنات اللي بتتحسب
+# ═══════════════════════════════════════════════════════════════
+
+COUNTED_ACTIONS = {'call_made', 'whatsapp_sent', 'meeting_booked', 'deal_closed'}
+
+
+def _counts(row):
+    """
+    هل السطر ده يتحسب؟
+
+    المكالمة **لازم** يكون معاها نتيجة مسجّلة. قرار مقصود: من غير كده
+    الحد بيتحوّل لعداد ضغطات زرار — أي حد يدوس ١٠ مرات ويعدّي، والرقم
+    اللي بتبني عليه قرار يبقى كدب.
+    """
+    action = row.get('action')
+    if action not in COUNTED_ACTIONS:
+        return False
+    if action == 'call_made':
+        return bool((row.get('details') or {}).get('outcome'))
+    return True
+
+
+# ═══════════════════════════════════════════════════════════════
+#  حساب الأساس
+# ═══════════════════════════════════════════════════════════════
+
+def compute_daily_baseline(db, days=WORK_DAYS):
+    """
+    الهدف اليومي محسوب من أداء الفريق الفعلي.
+
+    بيرجّع:
+      {'target', 'median_active', 'active_agents', 'sample_days', 'source'}
+    """
+    since = _day_start(days).isoformat()
+    try:
+        rows = db.table('actions_log').select(
+            'employee_id, action, created_at, details'
+        ).gte('created_at', since).limit(20000).execute().data or []
+    except Exception as e:
+        logger.warning('baseline: %s', e)
+        return {'target': MIN_FLOOR, 'median_active': 0, 'active_agents': 0,
+                'sample_days': days, 'source': 'fallback'}
+
+    # عدد الأكشنات المحسوبة لكل موظف
+    per_agent = {}
+    for r in rows:
+        if not _counts(r):
+            continue
+        eid = r.get('employee_id')
+        if eid:
+            per_agent[eid] = per_agent.get(eid, 0) + 1
+
+    # المعدّل اليومي لكل موظف **شغّال** (اللي عمل حاجة أصلاً)
+    daily = [c / days for c in per_agent.values() if c > 0]
+    if not daily:
+        return {'target': MIN_FLOOR, 'median_active': 0, 'active_agents': 0,
+                'sample_days': days, 'source': 'no_activity'}
+
+    med = _median(daily)
+    target = int(round(med * 0.5))
+    target = max(MIN_FLOOR, min(target, MIN_CEILING))
+
+    return {
+        'target': target,
+        'median_active': round(med, 1),
+        'active_agents': len(daily),
+        'sample_days': days,
+        'source': 'computed',
+    }
+
+
+# ═══════════════════════════════════════════════════════════════
+#  التقييم
+# ═══════════════════════════════════════════════════════════════
+
+def agent_days_below(db, employee_id, target, look_back=7):
+    """
+    كام يوم **متتالي** المندوب تحت الهدف، من امبارح ورا.
+
+    ⚠️ النهاردة مابيتحسبش — اليوم لسه مامشيش، ومحاسبة حد الساعة ١٠
+    الصبح على إنه ماوصلش هدف اليوم كله ظلم واضح.
+
+    والجُمعة بتتشال: يوم أجازة رسمي في مصر، وعدّه غياب بيخلّي كل الفريق
+    يقع في التصعيد كل أسبوع.
+    """
+    try:
+        rows = db.table('actions_log').select(
+            'action, created_at, details'
+        ).eq('employee_id', employee_id).gte(
+            'created_at', _day_start(look_back + 1).isoformat()
+        ).limit(5000).execute().data or []
+    except Exception as e:
+        logger.warning('days_below %s: %s', employee_id, e)
+        return 0
+
+    by_day = {}
+    for r in rows:
+        if not _counts(r):
+            continue
+        ts = (r.get('created_at') or '')[:10]
+        by_day[ts] = by_day.get(ts, 0) + 1
+
+    streak = 0
+    for i in range(1, look_back + 1):
+        d = _day_start(i)
+        if d.weekday() == 4:  # الجمعة
+            continue
+        if by_day.get(d.strftime('%Y-%m-%d'), 0) >= target:
+            break
+        streak += 1
+    return streak
+
+
+def stage_for(days_below):
+    """المرحلة من عدد الأيام. None يعني كله تمام."""
+    if days_below >= STAGE_RECLAIM:
+        return 'reclaim'
+    if days_below >= STAGE_HOLD:
+        return 'hold'
+    if days_below >= STAGE_WARN:
+        return 'warn'
+    return None
+
+
+def evaluate(db):
+    """
+    تقييم كل المندوبين النشطين.
+
+    بيرجّع: {'target': {...}, 'agents': [{employee_id, name, days_below,
+             stage, open_leads}]}
+    """
+    base = compute_daily_baseline(db)
+    target = base['target']
+    try:
+        agents = db.table('employees').select('id, full_name').eq(
+            'role', 'sales_agent').eq('is_active', True).execute().data or []
+    except Exception as e:
+        logger.warning('evaluate agents: %s', e)
+        return {'target': base, 'agents': []}
+
+    out = []
+    for a in agents:
+        below = agent_days_below(db, a['id'], target)
+        st = stage_for(below)
+        if not st:
+            continue
+        out.append({
+            'employee_id': a['id'],
+            'name': a.get('full_name') or 'مندوب',
+            'days_below': below,
+            'stage': st,
+        })
+    out.sort(key=lambda x: -x['days_below'])
+    return {'target': base, 'agents': out}
+
+
+# ═══════════════════════════════════════════════════════════════
+#  التنفيذ
+# ═══════════════════════════════════════════════════════════════
+
+def is_on_hold(db, employee_id):
+    """
+    هل المندوب موقوف عن استلام ليدز جديدة؟
+
+    بيفشل **مفتوح** عن قصد: لو الحساب وقع، المندوب بياخد ليدز عادي.
+    العكس (نفشل مقفول) معناه إن عطل في الاستعلام بيوقف توزيع الليدز
+    على الشركة كلها — والضرر ده أكبر بكتير من إن واقف ياخد ليد زيادة.
+    """
+    if not ENFORCE:
+        return False
+    try:
+        base = compute_daily_baseline(db)
+        below = agent_days_below(db, employee_id, base['target'])
+        return stage_for(below) in ('hold', 'reclaim')
+    except Exception as e:
+        logger.warning('is_on_hold %s: %s', employee_id, e)
+        return False
+
+
+def messages_for(item, target):
+    """رسالتين: واحدة للمندوب وواحدة للإدارة."""
+    n, name = item['days_below'], item['name']
+    if item['stage'] == 'warn':
+        return (
+            f'⚠️ إمبارح ماوصلتش الحد ({target} حركة). '
+            f'النهاردة لسه قدامك — ابدأ بالليدز اللي مستنية رد.',
+            None)
+    if item['stage'] == 'hold':
+        return (
+            f'⏸️ {n} يوم تحت الحد. مش هتاخد ليدز جديدة لحد ما تشتغل '
+            f'على اللي معاك.',
+            f'{name}: {n} يوم تحت الحد — اتوقف عن استلام ليدز جديدة.')
+    return (
+        f'🔄 {n} يوم تحت الحد. الليدز الساكتة اللي معاك رجعت للبول '
+        f'عشان حد تاني يشتغل عليها.',
+        f'{name}: {n} يوم تحت الحد — الليدز الساكتة اترجعت للبول.')
