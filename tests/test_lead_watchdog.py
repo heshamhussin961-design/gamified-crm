@@ -212,3 +212,42 @@ def test_run_watchdog_exposes_owner_alert(fake_supabase):
     fake_supabase.set_table_default('employees', [])
     fake_supabase.set_table_default('actions_log', [])
     assert 'owner_alert' in wd.run_watchdog(fake_supabase, dry_run=True)
+
+
+# ══════════════════════════════════════════════════════════════
+#  نتايج المكالمات
+# ══════════════════════════════════════════════════════════════
+
+def test_call_summary_counts_by_outcome(fake_supabase):
+    fake_supabase.set_table_default('actions_log', [
+        {'details': {'outcome': 'answered'}},
+        {'details': {'outcome': 'answered'}},
+        {'details': {'outcome': 'no_answer'}},
+    ])
+    s = wd.call_outcome_summary(fake_supabase)
+    assert s['total'] == 3
+    assert s['by_outcome']['answered'] == 2
+    assert s['answer_rate'] == 66.7
+
+
+def test_call_summary_excludes_unlogged_from_rate(fake_supabase):
+    """
+    المكالمات اللي مالهاش نتيجة مابتدخلش في النسبة.
+
+    لو دخلت، الفريق هيبان كأنه بيفشل بينما المشكلة إن حد نسي يسجّل.
+    رقم بيتّهم الناس غلط أسوأ من إنه مايبانش.
+    """
+    fake_supabase.set_table_default('actions_log', [
+        {'details': {'outcome': 'answered'}},
+        {'details': {}},
+        {'details': {}},
+    ])
+    s = wd.call_outcome_summary(fake_supabase)
+    assert s['total'] == 3
+    assert s['by_outcome']['غير مسجّل'] == 2
+    assert s['answer_rate'] == 100.0
+
+
+def test_call_summary_handles_no_calls(fake_supabase):
+    fake_supabase.set_table_default('actions_log', [])
+    assert wd.call_outcome_summary(fake_supabase)['answer_rate'] is None

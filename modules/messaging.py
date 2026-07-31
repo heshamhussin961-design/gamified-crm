@@ -480,6 +480,7 @@ def watchdog_report():
             'idle': lead_watchdog.find_idle_leads(db)[:20],
             'would_reclaim': wd['reclaimed'][:20],
             'inactive_employees': wd['inactive'],
+            'calls': lead_watchdog.call_outcome_summary(db),
         })
     except Exception as e:
         return error_response(f'watchdog report error: {e}', 500)

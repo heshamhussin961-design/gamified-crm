@@ -2212,6 +2212,21 @@ def send_whatsapp():
     })
 
 
+# نتايج المكالمة المسموح بيها.
+# القايمة مقفولة عن قصد: من غيرها أي نص بيتخزّن في `details`، وبعد شهر
+# يبقى عندك «answered» و«رد» و«تم الرد» و«ANSWERED» كلهم لنفس الحاجة —
+# ووقتها مفيش تقرير ولا موديل يقدر يعدّهم.
+CALL_OUTCOMES = {
+    'answered':    'ردّ',
+    'no_answer':   'مردّش',
+    'busy':        'مشغول',
+    'voicemail':   'بريد صوتي',
+    'callback':    'طلب اتصال تاني',
+    'wrong_number': 'رقم غلط',
+    'not_interested': 'مش مهتم',
+}
+
+
 @app.route('/api/actions/call', methods=['POST'])
 @rate_limit('call_log', max_per_min=60)
 def log_call():
@@ -2220,7 +2235,16 @@ def log_call():
     lead_id = data.get('lead_id')
     duration = data.get('duration_seconds', 0)
     notes = data.get('notes')
-    outcome = data.get('outcome')  # answered, no_answer, voicemail, callback
+    outcome = data.get('outcome')
+    follow_up_at = data.get('follow_up_at')  # ISO date — للمتابعة
+
+    # النتيجة **مطلوبة** ولازم تكون من القايمة.
+    # كانت اختيارية وبتتقبل أي نص — والتطبيق كان بيبعت 'answered' مثبّتة
+    # في الكود على كل مكالمة. يعني الجدول كان مليان نتايج مش حقيقية،
+    # وده أسوأ من إنها تكون فاضية: البيانات الفاضية بتبان، والغلط بيتصدّق.
+    if outcome not in CALL_OUTCOMES:
+        return error_response(
+            'النتيجة مطلوبة، وواحدة من: ' + '، '.join(CALL_OUTCOMES), 400)
 
     # 🎮 XP حسب نتيجة المكالمة (with Power Hour multiplier)
     xp_config = XP_CONFIG['call_made'].copy()
@@ -2241,6 +2265,8 @@ def log_call():
             'details': {
                 'duration_seconds': duration,
                 'outcome': outcome,
+                'outcome_label': CALL_OUTCOMES[outcome],
+                'follow_up_at': follow_up_at,
                 'notes': notes
             }
         }).execute()
@@ -2261,14 +2287,34 @@ def log_call():
             'p_delta':       1,
         }).execute()
 
+        # موعد المتابعة — لو المندوب حدّده، يتحطّ على الليد نفسه
+        # عشان الحارس يشوفه. من غير ده «كلّمني بكرة» بتضيع في ملاحظة.
+        if lead_id and follow_up_at:
+            with contextlib.suppress(Exception):
+                db.table('leads').update(
+                    {'next_follow_up': follow_up_at}).eq('id', lead_id).execute()
+
         # Trigger ML scoring in background thread
         if lead_id:
             threading.Thread(target=score_lead_ml, args=(lead_id,), daemon=True).start()
-    except Exception:
-        pass
+    except Exception as e:
+        # ⚠️ كان `except Exception: pass` وبعدها `return success` —
+        # يعني لو التسجيل فشل، المندوب بيشوف «اتسجّلت» والمكالمة راحت.
+        # وده بيخلّي أي تقرير ناقص من غير ما حد يعرف ليه.
+        logger.exception('log_call failed: %s', e)
+        return error_response('المكالمة ماتسجّلتش — جرّب تاني', 500)
 
     _public_feed(request.user_id, 'call_made', 'عمل مكالمة', '📞', lead_id)
-    return jsonify({'success': True, 'xp_earned': xp_config['xp']})
+    return jsonify({'success': True, 'xp_earned': xp_config['xp'],
+                    'outcome': outcome})
+
+
+@app.route('/api/actions/call/outcomes', methods=['GET'])
+@require_auth
+def call_outcomes():
+    """قايمة النتايج المسموح بيها — الواجهة بتبني منها الأزرار."""
+    return success_response({'outcomes': [
+        {'value': k, 'label': v} for k, v in CALL_OUTCOMES.items()]})
 
 
 @app.route('/api/actions/close-deal', methods=['POST'])

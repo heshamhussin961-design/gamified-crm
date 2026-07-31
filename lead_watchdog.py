@@ -301,6 +301,39 @@ def _msg_unanswered(item):
             f"الرد السريع هو الفرق بين صفقة وعميل ضايع.")
 
 
+def call_outcome_summary(db, days=7):
+    """
+    نتايج المكالمات آخر `days` — مين ردّ ومين لأ.
+
+    ليه دي موجودة أصلاً: `outcome` كان بيتكتب في `actions_log.details`
+    وماحدش بيقراه — لا تقرير ولا موديل. بيانات بتتجمّع من غير ما تتحوّل
+    لمعلومة هي مجرد تكلفة تخزين.
+
+    بيرجّع: {'total', 'by_outcome': {..}, 'answer_rate'}
+    """
+    since = _iso(days)
+    try:
+        rows = db.table('actions_log').select('details').eq(
+            'action', 'call_made').gte(
+            'created_at', since).limit(5000).execute().data or []
+    except Exception as e:
+        logger.warning('call outcomes: %s', e)
+        return {'total': 0, 'by_outcome': {}, 'answer_rate': None}
+
+    counts = {}
+    for r in rows:
+        d = r.get('details') or {}
+        key = d.get('outcome') or 'غير مسجّل'
+        counts[key] = counts.get(key, 0) + 1
+
+    total = sum(counts.values())
+    known = total - counts.get('غير مسجّل', 0)
+    # النسبة بتتحسب على المسجّل بس. لو حسبناها على الكل، المكالمات
+    # اللي مالهاش نتيجة هتنزّل النسبة وتبان كأن الفريق بيفشل.
+    rate = round(counts.get('answered', 0) / known * 100, 1) if known else None
+    return {'total': total, 'by_outcome': counts, 'answer_rate': rate}
+
+
 def owner_alert(inactive):
     """
     نص التنبيه اللي بيروح **للأونر والمديرين** لما يبقى فيه مندوبين

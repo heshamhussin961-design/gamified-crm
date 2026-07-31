@@ -182,7 +182,8 @@ def test_unlock_lead_calls_release_rpc(client, fake_supabase):
 def test_log_call_awards_xp_via_rpc(client, fake_supabase):
     fake_supabase.set_table_default('leads', {'id': 'L1', 'status': 'new', 'contact_count': 0})
     fake_supabase.set_rpc_response('award_xp_and_coins', {'success': True, 'xp_added': 15})
-    res = client.post('/api/actions/call', json={'lead_id': 'L1', 'duration_seconds': 60}, headers=_auth())
+    res = client.post('/api/actions/call', json={'lead_id': 'L1', 'duration_seconds': 60, 'outcome': 'answered'},
+        headers=_auth())
     assert res.status_code == 200
     rpcs = [c for c in fake_supabase.rpc_calls() if c['name'] == 'award_xp_and_coins']
     assert rpcs, 'call should award XP'
@@ -192,7 +193,8 @@ def test_log_call_awards_xp_via_rpc(client, fake_supabase):
 def test_log_call_increments_counter(client, fake_supabase):
     fake_supabase.set_table_default('leads', {'id': 'L1', 'status': 'new', 'contact_count': 0})
     fake_supabase.set_rpc_response('award_xp_and_coins', {'success': True})
-    client.post('/api/actions/call', json={'lead_id': 'L1'}, headers=_auth())
+    client.post('/api/actions/call',
+                json={'lead_id': 'L1', 'outcome': 'answered'}, headers=_auth())
     counter_calls = [c for c in fake_supabase.rpc_calls() if c['name'] == 'increment_employee_counter']
     assert counter_calls, 'call should bump total_calls counter'
     assert counter_calls[0]['args']['p_counter'] == 'total_calls'

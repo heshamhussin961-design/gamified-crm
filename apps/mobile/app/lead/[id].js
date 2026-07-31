@@ -30,10 +30,33 @@ export default function LeadDetail() {
     try { setNotes(await Api.notes(id)); } catch { setNotes([]); }
   }
 
+  // ⚠️ كانت `Api.logCall(id)` من غير نتيجة — والدالة بتحط
+  // outcome:'answered' مثبّتة. يعني كل مكالمة كانت بتتسجّل «ردّ»
+  // حتى لو محدش ردّ. بيانات غلط أوحش من بيانات ناقصة: الناقصة
+  // بتبان، والغلط بيتصدّق ويتبني عليه.
   async function call() {
     const ph = digits(lead.phone); if (!ph) return;
     Linking.openURL(`tel:${ph}`);
-    try { await Api.logCall(id); } catch {}
+    setTimeout(askOutcome, 800);
+  }
+
+  function askOutcome() {
+    Alert.alert(
+      t('callResult') || 'نتيجة المكالمة؟',
+      lead.name || '',
+      [
+        { text: 'ردّ', onPress: () => saveOutcome('answered') },
+        { text: 'مردّش', onPress: () => saveOutcome('no_answer') },
+        { text: 'يتصل تاني', onPress: () => saveOutcome('callback') },
+        { text: 'مش دلوقتي', style: 'cancel' },
+      ],
+      { cancelable: true },
+    );
+  }
+
+  async function saveOutcome(outcome) {
+    try { await Api.logCall(id, outcome); }
+    catch (e) { Alert.alert(t('error'), String(e.message || e)); }
   }
   async function whatsapp() {
     const ph = digits(lead.phone); if (!ph) return;

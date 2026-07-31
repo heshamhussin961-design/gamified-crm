@@ -240,6 +240,7 @@ ALTER TABLE leads ADD COLUMN IF NOT EXISTS lead_score      INT;
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS score_updated_at TIMESTAMPTZ;
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS ai_summary       TEXT;
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS archived_at      TIMESTAMPTZ;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS next_follow_up   TIMESTAMPTZ;
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS email           TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_leads_assigned ON leads(assigned_to) WHERE is_active = true;

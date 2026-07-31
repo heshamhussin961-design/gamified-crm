@@ -134,7 +134,8 @@ export const Api = {
   },
   addNote(id, note) { return post(`/api/leads/${id}/notes`, { note_text: note }); },
   setStatus(id, status) { return patch(`/api/leads/${id}/status`, { status }); },
-  logCall(id, outcome = 'answered') { return post('/api/actions/call', { lead_id: id, outcome }); },
+  // مفيش قيمة افتراضية عن قصد — الشاشة لازم تسأل المندوب.
+  logCall(id, outcome) { return post('/api/actions/call', { lead_id: id, outcome }); },
   logWhatsapp(id) { return post('/api/actions/whatsapp', { lead_id: id }); },
   logMeeting(id) { return post('/api/actions/meeting', { lead_id: id }); },
 
