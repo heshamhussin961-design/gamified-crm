@@ -10,10 +10,13 @@
 
 | الصفحة | الرابط | الوصف |
 |--------|--------|-------|
-| لوحة الأدمن | `https://al-saeb-crm.online/admin` | لوحة التحكم الكاملة للمدير |
-| صفحة الموظف | `https://al-saeb-crm.online/agent` | واجهة وكيل المبيعات (PWA) |
-| لعبة المكتب | `https://al-saeb-crm.online/game` | لعبة المكتب ثنائية الأبعاد |
+| اللوحة الموحّدة | `https://al-saeb-crm.online/admin` | كل الأدوار — أدمن، مدير، ومندوب. اللي بتشوفه بيتحدد بصلاحيتك |
+| العالم ثلاثي الأبعاد | `https://al-saeb-crm.online/world` | مدينة 3D بمكتب داخلي وعربيات (نفس الصفحة على `/game` و`/game3d`) |
 | خريطة المدينة | `https://al-saeb-crm.online/map` | خريطة NEON CITY التفاعلية |
+| شجرة المهارات | `https://al-saeb-crm.online/skills` | فتح المهارات بالعملات |
+
+> **ملحوظة:** كان فيه صفحة منفصلة للمندوب على `/agent` — اتشالت والنظام اتوحّد في
+> `/admin`. الرابط القديم بيحوّلك تلقائياً.
 
 ---
 
@@ -29,7 +32,7 @@
 
 ## 🔐 تسجيل الدخول
 
-1. افتح رابط الصفحة المناسبة (admin أو agent)
+1. افتح `https://al-saeb-crm.online/admin` — نفس الرابط لكل الأدوار
 2. أدخل **البريد الإلكتروني** وكلمة المرور
 3. النظام يتعرف على دورك تلقائياً ويعرض الواجهة المناسبة
 
@@ -450,14 +453,15 @@
 
 | المكون | التقنية |
 |--------|---------|
-| Backend | Flask (Python) — ملف واحد app.py |
-| Database | Supabase (PostgreSQL) + RPCs |
-| Auth | Supabase JWT + RLS |
-| WhatsApp | Meta Business API + Webhook |
-| AI | Anthropic Claude / OpenAI (fallback) |
+| Backend | Flask (Python) — ملف واحد app.py، ٢٢١ مسار |
+| Database | PostgreSQL محلي عبر PostgREST + RPCs |
+| Auth | Supabase JWT (المصادقة بس) + RBAC decorators |
+| Storage | ملفات محلية (`storage_local.py`) |
+| WhatsApp | Meta Business API + Webhook، وبوابة Baileys QR |
+| AI | Gemini / Anthropic Claude / OpenAI (سلسلة أولويات + fallback) |
 | Billing | Stripe (اختياري) |
 | Frontend | Vanilla JS + Tailwind CDN + Supabase JS SDK |
-| Game Engine | Phaser 3 CDN |
+| Game Engine | Three.js r160 (ES modules, CDN importmap) |
 | Hosting | Ubuntu 22.04 + Gunicorn + Nginx + SSL |
 | Email | SMTP (اختياري) |
 

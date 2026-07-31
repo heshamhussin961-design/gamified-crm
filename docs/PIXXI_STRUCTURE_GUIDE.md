@@ -473,9 +473,8 @@ Pixxi بيستخدم sidebar ثابتة على اليمين (RTL) فيها:
 # مهمة: إعادة هيكلة AlSaeb CRM بتقسيمة Pixxi
 
 ## قبل ما تبدأ
-1. اقرأ templates/admin.html كامل
-2. اقرأ templates/agent.html كامل
-3. قولي إيه الـ sections الموجودة دلوقتي
+1. اقرأ templates/admin.html كامل (ده اللوحة الموحّدة لكل الأدوار — مفيش agent.html)
+2. قولي إيه الـ sections الموجودة دلوقتي
 
 ## المطلوب
 

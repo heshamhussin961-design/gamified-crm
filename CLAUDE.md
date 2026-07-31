@@ -44,7 +44,7 @@ deleted from the sandbox — rename them (`mv`) instead.
 
 ## Project
 
-AlSaeb CRM (a.k.a. "Lead Hunter") — Flask backend with **dual-database architecture** (Supabase for auth + local PostgreSQL via PostgREST for all CRM data) that turns sales-team CRM actions (WhatsApp, calls, meetings, deals) into an RPG with XP, levels, coins, quests, store, leaderboard, and competitions. Four browser UIs are served from `templates/` (admin SPA, agent PWA, **3D open-world city game**, cyberpunk city map); there is **no frontend build step** — everything is vanilla JS + Tailwind CDN + Supabase JS SDK + **Three.js (ES-module open-world engine under `static/game/`)**. Status and roadmap live in `PROJECT_PLAN.md` (mostly Arabic).
+AlSaeb CRM (a.k.a. "Lead Hunter") — Flask backend with **dual-database architecture** (Supabase for auth + local PostgreSQL via PostgREST for all CRM data) that turns sales-team CRM actions (WhatsApp, calls, meetings, deals) into an RPG with XP, levels, coins, quests, store, leaderboard, and competitions. Four browser UIs are served from `templates/` (unified SPA, **3D open-world city game**, cyberpunk city map, skills tree); there is **no frontend build step** — everything is vanilla JS + Tailwind CDN + Supabase JS SDK + **Three.js (ES-module open-world engine under `static/game/`)**. Documentation lives in `docs/`; `MAP.md` is the quick "where do I go" index.
 
 ## Commands
 
@@ -89,9 +89,9 @@ Key files: `db_client.py` (dual-DB layer — `_LocalDB` wraps PostgREST, `_Supab
 
 In `app.py`: `db.table(...)` and `db.rpc(...)` go to local PostgreSQL; `supabase.auth.*` goes to Supabase. Never use `supabase.table()` for data — always use `db`.
 
-### Backend = single Flask file, ~135 routes
+### Backend = single Flask file, 221 routes
 
-`app.py` is one ~9300-line file organized by `# ==================== SECTION ====================` banners. Each section groups related endpoints (LEADS, ACTIONS, QUESTS, LEADERBOARD, STORE, COMPETITIONS, LISTINGS, TRANSACTIONS, BREAK ROOM, CEO VISITS, SQUADS, STORY MODE, BILLING, etc.). When adding endpoints, find the matching banner rather than creating new modules — the project intentionally stays in one file.
+`app.py` is one ~8,900-line file organized by `# ==================== SECTION ====================` banners. Each section groups related endpoints (LEADS, ACTIONS, QUESTS, LEADERBOARD, STORE, COMPETITIONS, LISTINGS, TRANSACTIONS, BREAK ROOM, CEO VISITS, SQUADS, STORY MODE, BILLING, etc.). When adding endpoints, find the matching banner rather than creating new modules — the project intentionally stays in one file.
 
 ### Heavy use of PostgreSQL RPCs (NOT app-side logic)
 
@@ -132,8 +132,10 @@ Auth is Supabase JWT via `Authorization: Bearer <token>`. The decorator attaches
 
 ### Frontends (no build step)
 
-- `templates/admin.html` — admin SPA (Tailwind + Supabase JS SDK loaded from CDN). Professional dark theme.
-- `templates/agent.html` — sales-agent PWA (manifest in `static/manifest.json`, service worker in `static/sw.js`). Professional dark theme.
+- `templates/admin.html` — **the unified SPA** for every role: admin, manager, and sales agent (Tailwind + Supabase JS SDK from CDN; PWA manifest in `static/manifest.json`, service worker in `static/sw.js`). Professional dark theme. What a user sees is gated by role, not by a separate page.
+  - ⚠️ There is **no `templates/agent.html`** — the separate agent PWA was removed and merged here (commit `9c6bcf6` deleted 3,800 lines of dead code). `/agent` 302-redirects to `/admin`. Don't recreate it, and don't trust older docs that mention it.
+- `templates/skills.html` — standalone skills-tree page (`/skills`).
+- `templates/privacy.html` — privacy policy (`/privacy`), required for Google Play submission.
 - `templates/world.html` — **3D open-world city game** (Three.js r0.160 via importmap; served at `/world`, `/game`, `/game3d`). The actual engine is a set of ES modules under `static/game/`, loaded by `static/game/main.js`:
   - `engine/` — `quality.js` (device tiers → density/draw-distance knobs), `roadgraph.js` (procedural road grid), `assets.js` (GLB load/cache/instancing; `ASSET_ROOT = /static/game3d/assets`), `agents.js` (ambient pedestrians + traffic cars + birds; `tintVehicle`/`CAR_COLORS` for paint variety), `time.js` (day/night cycle), `weather.js` (rain), `multiplayer.js`, `audio.js`.
   - `world/` — `city.js` (Dubai-themed open world: 10 journey districts Deira→Burj Khalifa, roads/sidewalks/traffic lights, instanced buildings, landmarks + CRM feature zones, parked + drivable cars), `office.js` (interior HQ: dynamic desks from leaderboard size, NPC chatbots, basketball/darts minigames, decor), `home.js`.

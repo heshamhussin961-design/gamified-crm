@@ -689,10 +689,9 @@ font-family: 'Inter', 'Cairo', 'Tajawal', sans-serif;
 # مهمة: تحويل AlSaeb CRM لتقليد Pixxi بالكامل (UI/UX)
 
 ## قبل ما تبدأ - مهم!
-1. اقرأ templates/admin.html كامل
-2. اقرأ templates/agent.html كامل
-3. اقرأ static/i18n.js
-4. قولي إيه الحاجات اللي محتاجة تتغير
+1. اقرأ templates/admin.html كامل (ده اللوحة الموحّدة لكل الأدوار — مفيش agent.html)
+2. اقرأ static/i18n.js و static/i18n_extra.js
+3. قولي إيه الحاجات اللي محتاجة تتغير
 
 ## الفلسفة العامة
 Pixxi معروف بـ:

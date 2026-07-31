@@ -57,16 +57,21 @@ AL SAEB CRM هو **سيستم متكامل لإدارة عملاء العقار�
 ### Backend
 | المكون | التقنية |
 |--------|---------|
-| API Framework | **Flask** (Python 3.10) |
-| WSGI Server | **Gunicorn** (4 workers, 8 threads) |
-| Database | **Supabase PostgreSQL** |
-| Authentication | **Supabase Auth** (JWT) |
+| API Framework | **Flask** (Python 3.10) — ملف واحد، 221 مسار |
+| WSGI Server | **Gunicorn** (4 workers, 8 threads) داخل Docker |
+| قاعدة البيانات | **PostgreSQL محلي على الـ VPS** عبر **PostgREST** — كل داتا الـ CRM |
+| المصادقة | **Supabase Auth** (JWT) — دي حاجة Supabase الوحيدة المتبقية |
 | Realtime | **Supabase Realtime** (WebSocket) |
-| Storage | **Supabase Storage** (bucket: `alsaeb-docs`) |
-| AI Provider | **Google Gemini Flash** (free tier) |
-| WhatsApp | **Meta Business API** (Graph v25.0) |
-| Push Notifications | **Web Push (VAPID)** |
+| Storage | **ملفات محلية** (`storage_local.py`) — Nginx بيقدّمها في الإنتاج |
+| AI Provider | **Gemini → Claude → OpenAI** (سلسلة أولويات + fallback heuristic) |
+| WhatsApp | **Meta Business API** (Graph v25.0) + **بوابة Baileys QR** (Node) للحسابات المتعددة |
+| Push Notifications | **Web Push (VAPID)** + **FCM** (`fcm.py` / `firebase_client.py`) |
 | Reverse Proxy | **Nginx** + Let's Encrypt SSL |
+
+> ⚠️ **معمارية Dual-DB.** `db.table(...)` و`db.rpc(...)` بيروحوا على PostgreSQL المحلي،
+> و`supabase.auth.*` بس اللي بيروح على Supabase. **متستخدمش `supabase.table()`** في كود جديد.
+> لو `LOCAL_POSTGREST_URL` مش متظبّط، كل حاجة بترجع لـ Supabase (الوضع القديم) — عشان
+> النظام يفضل قابل للنشر من غير VPS.
 
 ### Frontend
 | المكون | التقنية |
@@ -79,32 +84,51 @@ AL SAEB CRM هو **سيستم متكامل لإدارة عملاء العقار�
 | State | LocalStorage (لغة، theme، JWT) |
 
 ### Hosting
-- **VPS:** Linux server `148.135.138.47`
+- **VPS:** `169.58.27.253` (`root@vmi3444248`، المشروع في `/root/gamified-crm`)
 - **Domain:** `al-saeb-crm.online` (SSL محصّن)
-- **Database:** Supabase Cloud
+- **كل حاجة بتشتغل بـ Docker** — 4 كونتينرات:
+  `alsaeb-crm` (التطبيق) · `alsaeb-postgres` (قاعدة البيانات) ·
+  `alsaeb-postgrest` (طبقة البيانات) · `alsaeb-wa-gateway` (واتساب)
 
 ## 📦 الـ Codebase
 
 ```
-Gamified-CRM/
-├── app.py                    # Flask app (~5500 lines, 150+ endpoints)
-├── ai_client.py              # AI provider chain (Gemini→Anthropic→OpenAI)
-├── bot_agents.py             # 3 AI bots logic
-├── whatsapp_client.py        # WhatsApp Graph API wrapper
-├── schema_complete.sql       # Full DB schema
+gamified-crm/
+├── app.py                    # Flask app (~8,900 سطر، 221 مسار)
+├── db_client.py              # طبقة Dual-DB (PostgREST محلي + Supabase fallback)
+├── storage_local.py          # رفع الملفات محلياً
+├── ai_client.py              # سلسلة مزوّدي الذكاء (Gemini→Anthropic→OpenAI)
+├── bot_agents.py             # منطق الـ 3 بوتات
+├── escalation.py             # تحويل العملاء للمناديب + التذكير
+├── outreach.py               # حصاد الأرقام + التواصل الجماعي
+├── ml_scoring.py             # تقييم الليدز بالـ ML
+├── whatsapp_client.py        # WhatsApp Graph API
+├── wa_gateway.py             # عميل بوابة Baileys
+├── schema_local.sql          # سكيما السيرفر (PostgreSQL) ← ده اللي بتعدّل فيه
+├── schema_complete.sql       # سكيما Supabase (الوضع القديم، بـ RLS)
 ├── templates/
-│   ├── admin.html            # Admin panel (~3500 lines)
-│   ├── agent.html            # Agent PWA
-│   ├── map.html              # Journey Map (AL SAEB Tower)
-│   └── game3d.html           # 3D Office World
+│   ├── admin.html            # اللوحة الموحّدة — أدمن + مدير + مندوب (~13,750 سطر)
+│   ├── world.html            # العالم ثلاثي الأبعاد (Three.js)
+│   ├── map.html              # خريطة الرحلة (AL SAEB Tower)
+│   ├── skills.html           # شجرة المهارات
+│   └── privacy.html          # سياسة الخصوصية (مطلوبة لجوجل بلاي)
 ├── static/
-│   ├── i18n.js               # Translation dictionary (124 keys)
-│   ├── logo.png              # Brand logo
-│   ├── manifest.json         # PWA manifest
-│   ├── sw.js                 # Service worker
-│   └── game3d/assets/        # 451 GLB files (3D models)
-└── tests/                    # Unit tests (FakeSupabase)
+│   ├── i18n.js               # قاموس الترجمة + applyI18n()
+│   ├── i18n_extra.js         # خريطة عربي→إنجليزي (بتتدمج تلقائياً)
+│   ├── game/                 # محرّك Three.js (engine/ world/ player/)
+│   ├── game3d/assets/        # موديلات GLB
+│   ├── manifest.json, sw.js  # PWA
+│   └── logo.png
+├── gateway/                  # بوابة واتساب Node (Baileys)
+├── apps/mobile/              # تطبيق Expo (أندرويد + آيفون)
+├── apps/desktop/             # تطبيق Electron (ويندوز)
+├── scripts/                  # استيراد + migration + نسخ احتياطي
+└── tests/                    # 40+ ملف اختبار (FakeSupabase)
 ```
+
+> ⚠️ **مفيش `templates/agent.html`.** صفحة المندوب المنفصلة اتشالت والنظام اتوحّد في
+> `admin.html`؛ الصلاحيات هي اللي بتتحكم في اللي بيظهر. مسار `/agent` بيعمل redirect
+> على `/admin`. متعملهاش تاني.
 
 ## 💰 التكلفة التشغيلية الشهرية
 
@@ -844,133 +868,89 @@ en: { ..., my_new_key: 'Text in English' },
 
 # ٩. ما هو الناقص
 
-> **بصراحة كاملة** — ده اللي محتاج تطوير أكتر للإنتاج الكامل
+> **بصراحة كاملة.** القايمة دي اتراجعت بند بند مقابل الكود الفعلي (يوليو ٢٠٢٦).
+> معظم اللي كان مكتوب هنا قبل كده **اتعمل خلاص** — مسيبهوش عشان يبان الفرق.
 
-## 🔴 مشاكل تقنية (حرجة)
+## ✅ اتقفل خلاص (كان مكتوب ناقص وبقى موجود)
 
-### 1. اختبارات (Tests)
-- ✅ موجود `tests/conftest.py` بـ FakeSupabase fixture
-- ❌ **مفيش tests integration** للـ endpoints
-- ❌ **مفيش E2E tests** للـ UI
-- ❌ **مفيش CI/CD pipeline**
+| البند | اتعمل فين |
+|------|-----------|
+| CI/CD pipeline | `.github/workflows/` — `ci.yml`، `deploy.yml`، `build-apps.yml`، `desktop.yml` |
+| OpenAPI / Swagger | `/api/docs` + `/api/openapi.json` |
+| API Versioning | `/api/v1/...` (القديم شغّال بـ header `Deprecation`) |
+| Logging + error tracking | `logging.getLogger('alsaeb')` + Sentry (بيتفعّل مع `SENTRY_DSN`) |
+| Backup strategy | `scripts/backup_local.py` (ملفات + `pg_dump`) و`backup_storage.py` |
+| البوت: كشف اللغة | `bot_agents.py:_detect_lang` |
+| البوت: قراءة CV بالصورة | Gemini Vision في `ai_client.py` |
+| البوت: الرسائل الصوتية | `ai_client.py:transcribe_audio` + `bot_agents.py:_transcribe_media` |
+| البوت: إرسال ملفات | `whatsapp_client.py:send_document` / `download_media` |
+| Email integration | `email_client.py` |
+| Calendar sync | `calendar_client.py` |
+| SMS notifications | `sms_client.py` (Twilio) |
+| Invoicing | endpoints الفواتير في `app.py` |
+| APNs + FCM | `fcm.py` · `firebase_client.py` · جدول `device_tokens` |
+| Voice chat (WebRTC) | `static/game/engine/multiplayer.js` — `RTCPeerConnection` + spatial audio |
+| مكاتب حسب حجم الفريق | `static/game/world/office.js` — مكاتب ديناميكية من الـ leaderboard |
+| شجرة Skills | جداول + `unlock_skill` RPC + `/skills` |
+| Seasons | `seasons` / `season_participants` + `get_active_season` |
+| Trading items | `trade_offers` + RPCs ذرّية |
+| Lead scoring بالـ ML | `ml_scoring.py` + `/api/admin/ml/train` |
+| الترجمة عربي/إنجليزي | مكتملة — `i18n_extra.js` بيستبدل نصوص الواجهة كلها، مش بس `data-i18n` |
+| هيكلة Pixxi للواجهة | متنفّذة — `static/css/tokens.css` (design tokens)، سايدبار وتوب بار بتقسيمة Pixxi، كروت KPI، بروفايل الليد ٣ أعمدة، Kanban لليدز والملاك، `components.css` |
 
-### 2. Documentation للـ API
-- ❌ **مفيش OpenAPI/Swagger** docs
-- ❌ كل endpoint موصوف بـ docstring بس
-- ❌ للموبايل لازم Swagger للـ codegen
+## 🟠 الناقص الحقيقي المتبقّي
 
-### 3. API Versioning
-- ❌ كل الـ endpoints على `/api/...` بدون `/v1/`
-- لو اتعدلت response shape هتكسر الموبايل
-- **خطوة مهمة قبل الموبايل ابليكيشن**
+### 1. الـ Onboarding — مفيش خالص
+- ❌ مفيش tutorial للموظف الجديد
+- ❌ مفيش tour للأدمن
+- ❌ مفيش tooltips على الأزرار المعقدة
 
-### 4. Logging & Monitoring
-- ⚠️ Print statements في الكود (مش proper logging)
-- ❌ **مفيش error tracking** (Sentry/Rollbar)
-- ❌ **مفيش analytics** (Mixpanel/Amplitude)
-- ❌ **مفيش uptime monitoring** (Pingdom/UptimeRobot)
+**التحقق:** صفر نتيجة لـ `onboard|tour|tutorial` في `templates/admin.html`.
 
-### 5. Backup Strategy
-- ⚠️ Supabase free tier بياخد backups أسبوعية بس
-- ❌ **مفيش backup للـ Storage** (الصور والعقود)
-- ❌ **مفيش disaster recovery plan**
+### 2. الـ Accessibility — ضعيفة جداً
+- ❌ **٥ سمات `aria-` بس** في ١٣,٧٥٤ سطر
+- ❌ مفيش keyboard navigation كامل
+- ❌ مفيش high-contrast mode
 
-## 🟠 مشاكل وظيفية (متوسطة)
+### 3. تطبيقات الموبايل — مبنية بس مش منشورة
+- ✅ `apps/mobile/` (Expo) و`apps/desktop/` (Electron) موجودين وبيتبنوا في GitHub Actions
+- ❌ **النشر الفعلي** على جوجل بلاي / آب ستور لسه ماتمّش — محتاج حسابات المطوّر
 
-### 6. الـ Bots — لسه فيها مساحة للتحسين
-- ❌ مايعرفش يقرأ صور CV من واتساب (يفترض النص بس)
-- ❌ مايقدرش يبعت ملفات / صور للعميل (PDF برشور)
-- ❌ مايتعامل مع voice notes
-- ❌ الـ multi-language detection (لو حد كتب إنجليزي يرد إنجليزي تلقائي)
-
-### 7. الـ CRM — features ناقصة
-- ❌ **Email integration** (تتبع المراسلات بالإيميل)
-- ❌ **Calendar sync** (Google Calendar للميتنجز)
-- ❌ **SMS notifications** (للموبايلات اللي مش WhatsApp)
-- ❌ **Invoicing** نظام فواتير كامل
-- ❌ **Reports export** متقدم (PDF templates مخصصة)
-
-### 8. الـ Mobile-specific
-- ❌ **iOS App** ناتيف (Flutter ينفع)
-- ❌ **Android App** ناتيف
-- ⚠️ الـ PWA شغال بس مش 100% ناتيف feel
-- ❌ **APNs + FCM** push backend مش متعمل (Web Push بس)
-
-### 9. الـ 3D World
-- ❌ **Voice chat** بين اللاعبين القريبين (WebRTC)
-- ❌ **Animations مكتملة للشخصية** (idle/walk اوكي، بس مفيش sit، dance، greet)
-- ⚠️ الـ animations جاية من Mixamo، مش perfect retargeting
-- ❌ **بناء office حسب الـ team size** (دلوقتي ثابت 20 مكتب)
-
-### 10. الـ Gamification
-- ❌ **شجرة skills** (skills tree) كاملة
-- ❌ **Seasons & limited-time events** (مثلاً موسم رمضان)
-- ❌ **Team competitions** أعمق
-- ❌ **Trading items** بين الموظفين
-
-## 🟡 مشاكل UX (ثانوية)
-
-### 11. الترجمة
-- ⚠️ ~٢٠٠ نص اتعمل لهم data-i18n من أصل ١,٢٢٩
-- ❌ الباقي (~١,٠٠٠ نص) لسه بالعربي بس
-- ❌ ترجمة الـ status labels من الـ DB (مش من الـ frontend بس)
-
-### 12. الـ Onboarding
-- ❌ **مفيش tutorial** للموظف الجديد
-- ❌ **مفيش tour** للأدمن
-- ❌ **مفيش tooltips** على الـ buttons المعقدة
-
-### 13. الـ Accessibility
-- ❌ **مفيش ARIA labels** كاملة
-- ❌ **مفيش keyboard nav** بالكامل
-- ❌ **مفيش high-contrast mode** للـ vision impaired
-
-### 14. الـ Performance
+### 4. الأداء
 - ✅ Caching متعمل (token + rate limit + responses)
-- ⚠️ الـ 3D World ثقيل على موبايلات قديمة (~3 سنين+)
-- ⚠️ Initial load كبير (Tailwind CDN + Three.js CDN)
+- ⚠️ العالم 3D تقيل على موبايلات قديمة (٣ سنين+)
+- ⚠️ الـ initial load كبير (Tailwind CDN + Three.js CDN)
 
 ## 🟢 إضافات مفيدة (Nice-to-Have)
 
-- **AI Voice assistant** (بدل Chat)
+- **AI Voice assistant** (بدل الشات)
 - **Heat map** للمناطق الأكثر مبيعاً
 - **Predictive AI** للصفقات اللي هتنجح
-- **Lead scoring** ML model بدل rules
 - **Dashboard widgets** قابلة للتخصيص
 - **White-label** لشركات تانية
-- **Multi-tenant** لو هتبيعه SaaS
+- **Multi-tenant** لو هيتباع كـ SaaS
 
 ---
 
 # ١٠. خريطة التطوير المستقبلية
 
-## 🔥 الأولوية ١ (قبل ما تسلم للعميل)
-- [ ] **SQL Migrations** كلها مطبقة في Supabase (موثق في `MOBILE_APP_GUIDE.md`)
-- [ ] **Bucket `alsaeb-docs`** متعمل في Supabase Storage
-- [ ] **اختبار end-to-end** لكل feature
-- [ ] **Daily backup** للـ database
+## 🔥 الأولوية ١ — تجربة المستخدم الجديد
+- [ ] **Onboarding tour** للموظف الجديد وللأدمن
+- [ ] **Tooltips** على الأزرار المعقدة
 
-## 🚀 الأولوية ٢ (الشهر الأول بعد التسليم)
-- [ ] **OpenAPI/Swagger** documentation
-- [ ] **API Versioning** (`/api/v1/`)
-- [ ] **Sentry** لتتبع الأخطاء
-- [ ] **Unified responses** (envelope موحد)
+## ♿ الأولوية ٢ — Accessibility
+- [ ] `aria-label` على كل الأزرار الأيقونية والحقول
+- [ ] Keyboard navigation كامل + focus visible
+- [ ] High-contrast mode
 
-## 📱 الأولوية ٣ (Mobile App — 10 أسابيع)
-- [ ] **Flutter MVP** للموظف (٤ أسابيع)
-- [ ] **Push notifications** APNs + FCM
-- [ ] **Offline mode** مع sqflite cache
-- [ ] **App Store submission** (iOS + Android)
+## 📱 الأولوية ٣ — نشر التطبيقات
+- [ ] `eas build` + `eas submit` لأندرويد وآيفون
+- [ ] أصول المتجر (أيقونة، لقطات، وصف) — في `store/`
+- [ ] حساب Apple Developer ($99/سنة)
 
-## 🎮 الأولوية ٤ (تحسينات 3D)
-- [ ] **Voice chat** بين اللاعبين
-- [ ] **Skills tree** عميق
-- [ ] **Holiday themes** (رمضان، عيد، إلخ)
-
-## 🤖 الأولوية ٥ (AI Advanced)
-- [ ] **Voice notes** الـ bots ترد عليها
-- [ ] **CV PDF parsing** لسارة
-- [ ] **Lead scoring ML** model
+## ⚡ الأولوية ٤ — الأداء
+- [ ] استبدال Tailwind CDN ببناء مسبق
+- [ ] Lazy-load لأصول الـ 3D حسب قوة الجهاز
 
 ---
 
@@ -978,31 +958,54 @@ en: { ..., my_new_key: 'Text in English' },
 
 ## 🌐 الـ URLs
 - **Production:** [al-saeb-crm.online](https://al-saeb-crm.online)
-- **Server IP:** `148.135.138.47`
+- **Server:** `169.58.27.253` (`root@vmi3444248`) — المشروع في `/root/gamified-crm`
 - **GitHub:** [github.com/heshamhussin961-design/gamified-crm](https://github.com/heshamhussin961-design/gamified-crm)
 
 ## 🔑 الـ Credentials المطلوبة في `.env`
 ```bash
+# قاعدة البيانات المحلية (الوضع الحالي) — سيبهم فاضيين للرجوع لـ Supabase
+LOCAL_POSTGREST_URL=http://postgrest:3000
+LOCAL_PG_DSN=postgresql://alsaeb:...@postgres:5432/alsaeb
+
+# Supabase — للمصادقة بس
 SUPABASE_URL=https://xxx.supabase.co
 SUPABASE_SERVICE_KEY=...
 SUPABASE_ANON_KEY=...
-GEMINI_API_KEY=...
+
+# رفع الملفات محلياً
+FILE_STORAGE_PATH=/app/uploads
+FILE_STORAGE_URL=https://al-saeb-crm.online/files
+
+# الذكاء (واحد على الأقل)
+GEMINI_API_KEY=... / ANTHROPIC_API_KEY=... / OPENAI_API_KEY=...
+
+# واتساب الرسمي
 WHATSAPP_TOKEN=...
 WHATSAPP_PHONE_ID=...
 WHATSAPP_VERIFY_TOKEN=...
 WHATSAPP_APP_SECRET=...
-VAPID_PUBLIC_KEY=...
-VAPID_PRIVATE_KEY=...
+
+# بوابة واتساب QR (اختياري)
+WA_GATEWAY_URL=http://wa-gateway:8088
+WA_GATEWAY_SECRET=...
+
+# إشعارات
+VAPID_PUBLIC_KEY=... / VAPID_PRIVATE_KEY=...
 VAPID_EMAIL=mailto:admin@al-saeb-crm.online
+
+# مهام مجدولة + مراقبة
+CRON_SECRET=...
+SENTRY_DSN=...
 ```
+> القايمة الكاملة في `env.example`.
 
 ## 📂 Files المهمة للمراجعة
-- `MOBILE_APP_GUIDE.md` — دليل بناء الموبايل ابليكيشن
-- `SYSTEM_STRINGS.md` — كل النصوص في السيستم
-- `STRINGS_CORRECTIONS.md` — التصحيحات المطبقة
-- `CLAUDE.md` — توجيهات للـ AI developer
+- `MAP.md` — **ابدأ من هنا:** عايز تغيّر إيه → روح فين
+- `CLAUDE.md` — المعمارية وقواعد الشغل
+- `docs/MOBILE_APP_GUIDE.md` — دليل بناء تطبيق الموبايل
+- `docs/USER_GUIDE.md` — دليل المستخدم بالعربي
+- `docs/HANDOVER.md` — خطوات النشر
 - `README.md` — overview على GitHub
-- `USER_GUIDE.md` — دليل المستخدم بالعربي
 
 ## 🛠️ Commands المهمة
 ```bash
@@ -1033,28 +1036,29 @@ python distribute_leads.py
 ## ✅ السيستم الحالي
 
 **القوة:**
-- ✨ Production-ready ومنشور على HTTPS
-- 💪 ١٥٠+ endpoint
-- 🎮 جيمفيكشن كاملة (XP/Coins/Badges/Quests/Leaderboard)
-- 🤖 ٣ بوتات WhatsApp مع AI
-- 🌐 عربي/إنجليزي + Dark/Light
-- 📱 PWA يشتغل على الموبايل
-- 🏢 ٤ صفحات رئيسية: Admin, Agent, Map, 3D World
+- ✨ Production-ready ومنشور على HTTPS بـ Docker
+- 💪 ٢٢١ endpoint موثّقين بـ Swagger على `/api/docs`
+- 🗄️ Dual-DB — PostgreSQL محلي للداتا، Supabase للمصادقة بس
+- 🎮 جيمفيكشن كاملة (XP/Coins/Badges/Quests/Leaderboard/Skills/Seasons/Trading)
+- 🤖 ٣ بوتات WhatsApp مع AI + تحويل للمناديب وتذكير
+- 📲 واتساب متعدد الحسابات بـ QR (بوابة Baileys)
+- 🌐 عربي/إنجليزي كاملة + Dark/Light
+- 🏢 ٤ واجهات: اللوحة الموحّدة، العالم 3D، الخريطة، شجرة المهارات
+- 📱 تطبيقات Expo (موبايل) و Electron (ويندوز) بتتبني آلياً
+- 🧪 ٤٠+ ملف اختبار + CI + Sentry + نسخ احتياطي
 - 💵 تكلفة شهرية: **~$5-10**
 
 **النواقص الأهم:**
-- 📚 Documentation للـ API (Swagger)
-- 🧪 Tests automated شاملة
-- 📱 Mobile native apps (iOS/Android)
-- 📊 Monitoring + error tracking
-- 🌐 إكمال ترجمة كل النصوص
+- 🚪 Onboarding / tutorial للمستخدم الجديد — مفيش خالص
+- ♿ Accessibility — ٥ سمات `aria-` بس في ١٣,٧٥٤ سطر
+- 🏪 نشر التطبيقات على المتاجر (مبنية، بس مش منشورة)
 
 ## 🚀 جاهز للتسليم؟
 
-**نعم** — السيستم في حالة جيدة للتسليم كـ **MVP enterprise-ready**، مع وجود مساحة للتطوير المستقبلي عبر phases.
+**نعم** — السيستم شغّال في الإنتاج. الباقي تحسينات تجربة مستخدم مش blockers.
 
 ---
 
-*آخر تحديث: ٢٤ مايو ٢٠٢٦*
+*آخر تحديث: ٣١ يوليو ٢٠٢٦ — مراجعة كاملة مقابل الكود*
 *صاحب المشروع: Hesham Hussin*
 *Made with ❤️ by Claude Code*

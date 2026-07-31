@@ -694,10 +694,24 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
             for row in (db.table('device_tokens').select(
                     'token, platform').eq(
                     'employee_id', employee_id).execute().data or []):
-                if row.get('token'):
-                    firebase_client.send_fcm_push(
-                        device_token=row['token'], title=title, body=body,
-                        data={'url': url})
+                if not row.get('token'):
+                    continue
+                res = firebase_client.send_fcm_push(
+                    device_token=row['token'], title=title, body=body,
+                    data={'url': url})
+                # توكن ميت = امسحه. من غير ده الجدول بيتملا توكنات
+                # لأجهزة اتشالت أو نسخ تطبيق قديمة، والسيرفر بيفضل
+                # يحاول يبعتلها كل ساعة للأبد ويملا اللوج أخطاء.
+                #   NotRegistered   → التطبيق اتشال أو التوكن اتغيّر
+                #   SenderId mismatch → التوكن من مشروع فايربيز تاني
+                err = str(res.get('error') or '')
+                if not res.get('ok') and (
+                        'NotRegistered' in err or 'SenderId mismatch' in err
+                        or 'Requested entity was not found' in err):
+                    with contextlib.suppress(Exception):
+                        db.table('device_tokens').delete().eq(
+                            'token', row['token']).execute()
+                    logger.info('اتمسح توكن ميت: %s…', row['token'][:10])
         except Exception:
             pass
 

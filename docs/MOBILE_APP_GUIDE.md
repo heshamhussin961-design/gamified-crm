@@ -19,20 +19,24 @@
 ## 1️⃣ المعمارية الحالية (Web)
 
 ### Backend
-- **`app.py`** — ملف Flask واحد (~5000 سطر) فيه 135+ endpoint
+- **`app.py`** — ملف Flask واحد (~8,900 سطر) فيه 221 endpoint
 - Routes + Business logic + DB calls + AI integrations كلهم في نفس الملف
 - منظم بـ banners (`# ==== SECTION ====`) بدلاً من modules
-- الـ "real magic" في **PostgreSQL RPCs** (functions في `schema_complete.sql`)
-- Auth: **Supabase JWT** (Bearer tokens)
-- DB: **Supabase Postgres**
+- الـ "real magic" في **PostgreSQL RPCs** (functions في `schema_local.sql`)
+- Auth: **Supabase JWT** (Bearer tokens) — المصادقة بس
+- DB: **PostgreSQL محلي عبر PostgREST** لكل داتا الـ CRM (`db_client.py`)
 - AI: **Gemini Flash** (مجاني) → Anthropic → OpenAI fallback chain
+- توثيق جاهز للـ codegen: `/api/openapi.json` + Swagger على `/api/docs`
 
 ### Frontend Templates
-- `templates/admin.html` — Admin SPA (dark theme professional)
-- `templates/agent.html` — Sales agent PWA (Web Push notifications)
-- `templates/game.html` — 2D Phaser game
-- `templates/map.html` — Cyberpunk city journey
-- `templates/game3d.html` — 3D world (Three.js — Days 1-7 of build)
+- `templates/admin.html` — اللوحة الموحّدة لكل الأدوار (أدمن + مدير + مندوب)، PWA + Web Push
+- `templates/world.html` — العالم ثلاثي الأبعاد (Three.js) على `/world` و`/game` و`/game3d`
+- `templates/map.html` — خريطة المدينة السايبربانك
+- `templates/skills.html` — شجرة المهارات
+- `templates/privacy.html` — سياسة الخصوصية (مطلوبة لجوجل بلاي)
+
+> ⚠️ `templates/agent.html` و`templates/game.html` (Phaser) **اتشالوا**. النظام اتوحّد
+> في `admin.html`، واللعبة بقت Three.js.
 
 ### ❌ ليه مش Clean Architecture؟
 ده قرار مقصود من الـ project design (موثق في `CLAUDE.md`):

@@ -453,7 +453,12 @@ def _notify_owners_once_a_day(message):
             send_push_to_employee(o['id'], '😴 مندوبين واقفين',
                                   message, '/admin#team')
             sent += 1
-    logger.info('watchdog: تنبيه الواقفين اتبعت لـ%d من الإدارة', sent)
+    # ⚠️ «اتحاولت» مش «اتبعت». `send_push_to_employee` بتشتغل في thread
+    # منفصل ومابترجعش نتيجة، فالعدّاد ده بيعدّ المحاولات — بيزيد حتى لو
+    # الموظف مالوش أي جهاز مسجّل. لوج بيقول «اتبعت» بيخلّي حد يدوّر على
+    # المشكلة في المكان الغلط.
+    logger.info('watchdog: تنبيه الواقفين اتحاول لـ%d من الإدارة '
+                '(التسليم مش مضمون — شوف لوج فايربيز)', sent)
     return sent
 
 
