@@ -227,7 +227,15 @@ CSRF_EXEMPT_PATHS = {'/api/_clientlog', '/api/webhooks/whatsapp', '/webhook/face
                      '/api/billing/webhooks/stripe', '/api/health', '/api/wa/gateway/',
                      '/api/keepalive', '/api/admin/cleanup',
                      '/api/bot/followups/run', '/api/bot/outreach/run',
-                     '/api/escalations/run'}
+                     '/api/escalations/run',
+                     # ⚠️ التلاتة دول بيتندهوا من `/root/alsaeb-cron.sh`
+                     # بهيدر `X-Cron-Secret` من غير `Authorization` —
+                     # يعني حارس الـCSRF كان بيرجّع 403 قبل ما المسار
+                     # يشتغل أصلاً، والكرون بيفشل في صمت. كلهم محميين
+                     # بـ CRON_SECRET جوّه، فإعفاء الـCSRF مابيفتحش حاجة.
+                     '/api/leads/followup-sweep',
+                     '/api/attendance/auto-checkout',
+                     '/api/backup/alert'}
 
 @app.before_request
 def csrf_check():
@@ -7263,6 +7271,38 @@ def attendance_checkin():
         if 'attendance' in str(e) and ('not find' in str(e) or 'does not exist' in str(e)):
             return error_response('جدول الحضور لسه ما اتعمل — شغّل schema_complete.sql في Supabase', 503)
         return error_response(f'خطأ في تسجيل الحضور: {str(e)}', 500)
+
+
+@app.route('/api/backup/alert', methods=['POST'])
+def backup_alert():
+    """
+    سكريبت النسخ الاحتياطي بيبلّغ هنا لما يفشل → إشعار للأونر.
+
+    ⚠️ ليه ده موجود أصلاً: نسخة احتياطية بتفشل **في صمت** أخطر من
+    مفيش نسخة خالص. مفيش نسخة = إنت عارف إنك مكشوف. نسخة بتفشل من
+    ورا ضهرك = إنت فاكر نفسك متأمّن لحد اليوم اللي تحتاجها فيه.
+    """
+    secret = os.getenv('CRON_SECRET', '')
+    if not secret or request.headers.get('X-Cron-Secret', '') != secret:
+        return error_response('forbidden', 403)
+
+    msg = ((request.get_json(silent=True) or {}).get('message') or '').strip()
+    if not msg:
+        return error_response('message required', 400)
+    logger.error('BACKUP FAILED: %s', msg)
+
+    try:
+        owners = db.table('employees').select('id').in_(
+            'role', ['admin', 'owner']).eq(
+            'is_active', True).execute().data or []
+        for o in owners:
+            with contextlib.suppress(Exception):
+                send_push_to_employee(
+                    o['id'], '🚨 النسخة الاحتياطية فشلت',
+                    msg[:180], '/admin')
+    except Exception as e:
+        logger.warning('backup alert notify: %s', e)
+    return success_response({'notified': True})
 
 
 @app.route('/api/attendance/auto-checkout', methods=['POST'])
