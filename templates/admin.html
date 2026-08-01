@@ -2383,6 +2383,20 @@ p,span,div,a,li,td,th{line-height:1.55;}
     </section>
 
     <!-- ═══════ شات الوكيل (عمر) ═══════ -->
+    <!-- ══ تقرير الموظفين ══ -->
+    <section data-view="staff-report" class="view hidden">
+      <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+        <div>
+          <h2 class="text-2xl font-bold text-crm-primary font-heading">الموظفين</h2>
+          <div class="text-xs text-slate-500">كل مندوب عمل إيه بالظبط، ورأي عمر فيه</div>
+        </div>
+        <button onclick="loadStaffReport()" class="btn btn-secondary btn-sm">
+          <i class="ti ti-refresh"></i><span>تحديث</span></button>
+      </div>
+      <div id="staff-summary" class="card-v2 mb-4" style="padding:16px"></div>
+      <div id="staff-list" class="space-y-3"></div>
+    </section>
+
     <section data-view="agent-chat" class="view hidden">
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
@@ -4745,6 +4759,87 @@ async function loadMe() {
 }
 
 // ============================================================
+// تقرير الموظفين
+// ============================================================
+// كل الأرقام جاية من السيرفر جاهزة — الواجهة مابتحسبش حاجة.
+// أي حساب هنا معناه نسخة تانية من المنطق تتعارض مع الأصل بعد شهر.
+
+const _STAGE_UI = {
+  reclaim: { c: '#ef4444', t: 'سحب الليدز الساكتة' },
+  hold:    { c: '#f59e0b', t: 'وقف الليدز الجديدة' },
+  warn:    { c: '#eab308', t: 'تنبيه' },
+};
+
+const _ACTION_AR = {
+  call_made: 'مكالمات', whatsapp_sent: 'واتساب', meeting_booked: 'اجتماعات',
+  deal_closed: 'صفقات', status_changed: 'تغيير حالة', note_added: 'ملاحظات',
+  check_in: 'حضور', check_out: 'انصراف', lead_updated: 'تعديل ليد',
+};
+
+async function loadStaffReport() {
+  const list = document.getElementById('staff-list');
+  const sum = document.getElementById('staff-summary');
+  if (!list) return;
+  list.innerHTML = '<div class="text-slate-500 text-sm">بحمّل…</div>';
+
+  let d;
+  try {
+    const r = await api('/api/reports/employees');
+    d = r.data || r;
+  } catch (e) {
+    list.innerHTML = '<div class="text-red-400 text-sm">التقرير مافتحش</div>';
+    return;
+  }
+
+  const t = d.target || {};
+  sum.innerHTML =
+    '<div style="white-space:pre-line;line-height:1.9">'
+    + esc(d.summary || '').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>') + '</div>'
+    + `<div class="text-xs text-slate-500 mt-3 pt-3"
+            style="border-top:1px solid var(--color-border)">
+         الحد ${t.target}/يوم · محسوب من وسيط ${t.median_active} لـ
+         ${t.active_agents} مندوب على ${t.sample_days} يوم ·
+         التقييم من ${d.min_leads_to_evaluate} ليد فأكتر ·
+         ${d.enforcing ? '<b style="color:#f59e0b">التنفيذ مفعّل</b>'
+                       : 'عرض فقط — التنفيذ مقفول'}
+       </div>`;
+
+  list.innerHTML = (d.employees || []).map((e) => {
+    const st = e.stage ? _STAGE_UI[e.stage] : null;
+    const chips = Object.entries(e.breakdown || {})
+      .sort((a, b) => b[1] - a[1])
+      .map(([k, v]) => `<span class="chip">${esc(_ACTION_AR[k] || k)}: ${v}</span>`)
+      .join(' ') || '<span class="text-slate-500 text-xs">مفيش حركات</span>';
+    const outs = Object.entries(e.call_outcomes || {})
+      .map(([k, v]) => `${esc(k)}: ${v}`).join(' · ');
+
+    return `
+    <div class="card-v2" style="padding:16px">
+      <div class="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <div class="font-bold text-lg">${esc(e.name)}</div>
+          <div class="text-xs text-slate-500">
+            ${e.open_leads} ليد مفتوح ·
+            ${e.actions_counted} حركة محسوبة (${e.per_day}/يوم)
+            ${e.last_activity ? ' · آخر حركة ' + esc(String(e.last_activity).slice(0, 10)) : ''}
+          </div>
+        </div>
+        ${st ? `<span class="chip" style="background:${st.c}22;color:${st.c};
+                       border:1px solid ${st.c}55">${st.t} · ${e.days_below} يوم</span>`
+             : (e.evaluated
+                 ? '<span class="chip" style="background:#10b98122;color:#10b981">تمام</span>'
+                 : '<span class="chip text-slate-400">مش متقيّم</span>')}
+      </div>
+      <div class="mt-3 flex flex-wrap gap-1">${chips}</div>
+      ${outs ? `<div class="text-xs text-slate-500 mt-2">نتايج المكالمات: ${outs}</div>` : ''}
+      <div class="mt-3 pt-3 text-sm" style="border-top:1px solid var(--color-border)">
+        <span class="text-crm-primary font-bold">عمر:</span> ${esc(e.verdict)}
+      </div>
+    </div>`;
+  }).join('') || '<div class="text-slate-500 text-sm">مفيش مندوبين نشطين</div>';
+}
+
+// ============================================================
 // نتيجة المكالمة
 // ============================================================
 // بتتسأل بعد ما المندوب يقفل السماعة. القايمة بتيجي من السيرفر
@@ -5005,6 +5100,7 @@ const NAV_TABS = {
   ]},
   reports:    { label:'التقارير', tabs:[
     { v:'kpi',          t:'مؤشرات الأداء',     i:'ti-chart-line' },
+    { v:'staff-report', t:'الموظفين',          i:'ti-user-search' },
     { v:'ai-report',    t:'تقرير AI',          i:'ti-robot' },
     { v:'agent-chat',   t:'شات الوكيل',        i:'ti-message-chatbot' },
   ]},
@@ -5026,7 +5122,7 @@ VIEW_SECTION['att-monthly'] = 'team';
 // صلاحيات الأدوار — null = مفيش قيود (أدمن)
 const ROLE_ALLOW = {
   admin: null,
-  manager: new Set(['dashboard','my-account','leads','offers','lead-pool','distribute','workflow','lead-detail','listings','owners','offplan','developers','transactions','accounts','external-sales','map','ads','projects','whatsapp','integrations','bot-chats','team','attendance','att-monthly','leaderboard','partnerships','kpi','ai-report','emp-report','agent-chat']),
+  manager: new Set(['dashboard','my-account','leads','offers','lead-pool','distribute','workflow','lead-detail','listings','owners','offplan','developers','transactions','accounts','external-sales','map','ads','projects','whatsapp','integrations','bot-chats','team','attendance','att-monthly','leaderboard','partnerships','kpi','ai-report','emp-report','staff-report','agent-chat']),
   sales_agent: new Set(['dashboard','my-account','leads','offers','lead-pool','lead-detail','listings','owners','offplan','developers','transactions','external-sales','map','ads','projects','attendance','leaderboard','partnerships','agent-chat']),
 };
 function currentRoleRaw(){ const e = (currentUser && (currentUser.employee || currentUser)) || {}; return e.role || 'admin'; }
@@ -5123,6 +5219,7 @@ function navigate(name, fromPopState) {
     webhooks: loadWebhooks,
     'ai-report': loadAIReportTab,
     'agent-chat': loadAgentChat,
+    'staff-report': loadStaffReport,
     leaderboard: loadLeaderboard,
     feed: loadFeed,
     audit: loadAudit,

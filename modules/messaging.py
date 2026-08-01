@@ -10,7 +10,7 @@ modules/messaging.py — اتفصلت من app.py.
 مفيش أي تغيير في السلوك — نفس المسارات ونفس الردود.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import contextlib
 import os
 
@@ -551,6 +551,93 @@ def targets_preview():
     """
     import sales_targets
     return success_response(sales_targets.evaluate(db))
+
+
+@bp.route('/api/reports/employees', methods=['GET'])
+@check_role(['admin', 'manager', 'owner'])
+def employees_report():
+    """
+    صفحة الموظفين: كل واحد عمل إيه بالظبط، ورأي عمر فيه.
+
+    ⚠️ الأرقام كلها باستعلامات منفصلة **من غير JOIN**. الاستعلام اللي
+    بيجمع الليدز والحركات في JOIN واحد بيضرب الصفوف في بعضها ويطلّع
+    أرقام أكبر من الحقيقة بكتير — الغلط ده حصل مرتين في المشروع ده.
+    """
+    import agent_brain
+    import sales_targets
+    days = 14
+    since = (datetime.utcnow() - timedelta(days=days)).isoformat()
+
+    try:
+        emps = db.table('employees').select(
+            'id, full_name, role, is_active').eq(
+            'role', 'sales_agent').eq('is_active', True).execute().data or []
+    except Exception as e:
+        return error_response(f'employees report: {e}', 500)
+
+    # الحركات مرة واحدة للكل، بدل استعلام لكل موظف
+    try:
+        acts = db.table('actions_log').select(
+            'employee_id, action, created_at, details').gte(
+            'created_at', since).limit(20000).execute().data or []
+    except Exception:
+        acts = []
+
+    by_emp = {}
+    for a in acts:
+        by_emp.setdefault(a.get('employee_id'), []).append(a)
+
+    base = sales_targets.compute_daily_baseline(db)
+    target = base['target']
+
+    rows = []
+    for e in emps:
+        mine = by_emp.get(e['id'], [])
+        breakdown, outcomes = {}, {}
+        for a in mine:
+            act = a.get('action') or '—'
+            breakdown[act] = breakdown.get(act, 0) + 1
+            if act == 'call_made':
+                o = (a.get('details') or {}).get('outcome') or 'غير مسجّل'
+                outcomes[o] = outcomes.get(o, 0) + 1
+
+        open_leads = sales_targets._open_leads(db, e['id'])
+        counted = sum(1 for a in mine if sales_targets._counts(a))
+        last = max((a.get('created_at') or '' for a in mine), default=None)
+
+        evaluated = open_leads >= sales_targets.MIN_LEADS_TO_EVALUATE
+        days_below = (sales_targets.agent_days_below(db, e['id'], target)
+                      if evaluated else 0)
+
+        rows.append({
+            'employee_id': e['id'],
+            'name': e.get('full_name') or 'موظف',
+            'open_leads': open_leads,
+            'actions_total': len(mine),
+            'actions_counted': counted,
+            'per_day': round(counted / days, 2),
+            'breakdown': breakdown,
+            'call_outcomes': outcomes,
+            'last_activity': last,
+            'evaluated': evaluated,
+            'days_below': days_below,
+            'stage': sales_targets.stage_for(days_below) if evaluated else None,
+            'verdict': agent_brain.employee_verdict(
+                name=e.get('full_name') or 'موظف',
+                open_leads=open_leads, counted=counted, per_day=counted / days,
+                days_below=days_below, evaluated=evaluated,
+                outcomes=outcomes, target=target),
+        })
+
+    rows.sort(key=lambda r: (-r['open_leads'], -r['actions_counted']))
+    return success_response({
+        'window_days': days,
+        'target': base,
+        'min_leads_to_evaluate': sales_targets.MIN_LEADS_TO_EVALUATE,
+        'enforcing': sales_targets.ENFORCE,
+        'employees': rows,
+        'summary': agent_brain.team_verdict(rows, target),
+    })
 
 
 @bp.route('/api/watchdog/report', methods=['GET'])

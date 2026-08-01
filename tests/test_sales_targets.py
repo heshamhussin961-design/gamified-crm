@@ -242,3 +242,24 @@ def test_ladder_is_wide_enough_for_a_bursty_team():
     assert st.STAGE_WARN >= 3
     assert st.STAGE_HOLD > st.STAGE_WARN
     assert st.STAGE_RECLAIM > st.STAGE_HOLD
+
+
+def test_under_supplied_agents_are_not_punished(fake_supabase, monkeypatch):
+    """
+    شعيب وبشير معاهم ليدين. وقف الليدز الجديدة عنهم = منع اللي معهوش
+    شغل من إنه ياخد شغل — ده بيزوّد المشكلة مش بيحلها.
+    """
+    monkeypatch.setattr(st, '_open_leads', lambda db, eid: 2)
+    fake_supabase.set_table_default('actions_log', [])
+    fake_supabase.set_table_default(
+        'employees', [{'id': 'shoaib', 'full_name': 'Shoaib'}])
+    assert st.evaluate(fake_supabase)['agents'] == []
+
+
+def test_properly_supplied_idle_agent_is_still_flagged(fake_supabase, monkeypatch):
+    """أسعد: ١١ ليد وصفر حركة — فوق الحد الأدنى، فيتحاسب."""
+    monkeypatch.setattr(st, '_open_leads', lambda db, eid: 11)
+    fake_supabase.set_table_default('actions_log', [])
+    fake_supabase.set_table_default(
+        'employees', [{'id': 'asaad', 'full_name': 'asaad'}])
+    assert len(st.evaluate(fake_supabase)['agents']) == 1

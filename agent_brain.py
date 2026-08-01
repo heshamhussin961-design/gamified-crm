@@ -677,3 +677,92 @@ def answer(db, question, role='sales_agent', has_llm=False):
                  '• «الليدز عاملة إيه؟» أو «مين شغّال؟»'),
         'suggestions': suggestions(db, role),
     }
+
+
+# ═══════════════════════════════════════════════════════════════
+#  رأي عمر في الموظفين — لصفحة التقارير
+# ═══════════════════════════════════════════════════════════════
+#  ⚠️ الحكم ده **بقواعد ثابتة مش بموديل لغوي**، عن قصد. ده كلام
+#  بيتقال على ناس حقيقية في شغلهم وممكن يتبني عليه قرار. موديل
+#  لغوي ممكن يزوّق أو يبالغ أو يخترع رقم؛ شرط في `if` بيقول اللي
+#  في البيانات وبس.
+#
+#  والقاعدة الأهم: **بيفرّق بين اللي مش شغّال واللي مش معاه شغل.**
+#  الاتنين شكلهم واحد في الأرقام (صفر حركة)، والفرق بينهم هو الفرق
+#  بين اتهام عادل واتهام ظالم.
+
+def employee_verdict(name, open_leads, counted, per_day, days_below,
+                     evaluated, outcomes, target):
+    """سطر أو اتنين عن الموظف — من الأرقام بس."""
+    # مفيش شغل أصلاً
+    if open_leads == 0:
+        return ('مالوش ولا ليد واحد. ده مش تقصير منه — ده شغل '
+                'مامتوزّعش. لو هيفضل كده، وجوده في النظام بلا معنى.')
+
+    if not evaluated:
+        return (f'معاه {open_leads} ليد بس — أقل من إن التقييم يبقى '
+                f'له معنى. لو عايزه يشتغل، وزّع عليه الأول.')
+
+    # معاه شغل ومش بيلمسه
+    if counted == 0:
+        return (f'معاه {open_leads} ليد وصفر حركة محسوبة في أسبوعين. '
+                f'ده أوضح حالة تستاهل وقفة معاه.')
+
+    if days_below >= 7:
+        return (f'شغّال بس متقطّع: {counted} حركة، وآخر {days_below} '
+                f'يوم شغل من غير أي حركة. الليدز بتبرد في السكات.')
+
+    if days_below >= 3:
+        return (f'{counted} حركة في أسبوعين ({per_day:.1f}/يوم). ماشي، '
+                f'بس فيه {days_below} أيام فاضية ورا بعض — يستاهل سؤال.')
+
+    # شغّال — والتفاصيل من نتايج المكالمات لو موجودة
+    answered = outcomes.get('answered', 0)
+    total_calls = sum(outcomes.values())
+    extra = ''
+    if total_calls >= 3:
+        rate = round(answered / total_calls * 100)
+        extra = (f' ونسبة الرد على مكالماته {rate}٪.'
+                 if rate >= 40 else
+                 f' بس نسبة الرد {rate}٪ بس — يمكن التوقيت محتاج تظبيط.')
+    return (f'شغّال: {counted} حركة في أسبوعين ({per_day:.1f}/يوم)، '
+            f'فوق الحد.{extra}')
+
+
+def team_verdict(rows, target):
+    """
+    خلاصة عن الفريق كله — بتقول أكبر مشكلة، مش بتعدّد أرقام.
+
+    بتقدّم مشكلة التوزيع على مشكلة الاجتهاد لما تكون هي الأكبر: نظام
+    بيشتكي من كسل الناس وهو مش موزّع عليهم شغل بيوجّه صاحبه للحتة
+    الغلط.
+    """
+    if not rows:
+        return 'مفيش مندوبين نشطين.'
+
+    no_leads = [r for r in rows if r['open_leads'] == 0]
+    under = [r for r in rows if 0 < r['open_leads'] < 5]
+    idle = [r for r in rows if r['evaluated'] and r['actions_counted'] == 0]
+    working = [r for r in rows if r['actions_counted'] > 0]
+    total_leads = sum(r['open_leads'] for r in rows)
+
+    lines = [f'**الفريق:** {len(rows)} مندوب، {total_leads} ليد موزّعة، '
+             f'الحد {target} حركة/يوم.']
+
+    if len(no_leads) + len(under) > len(rows) / 2:
+        lines.append(
+            f'⚠️ **أكبر مشكلة عندك مش الاجتهاد — التوزيع.** '
+            f'{len(no_leads)} مندوب معاهمش ولا ليد، و{len(under)} معاهم '
+            f'أقل من ٥. يعني أكتر من نص الفريق مستني شغل. أي نظام حدود '
+            f'مش هيغيّر ده.')
+
+    if idle:
+        names = '، '.join(r['name'] for r in idle[:4])
+        lines.append(f'🔴 معاهم شغل ومش بيلمسوه: {names}.')
+
+    if working:
+        best = max(working, key=lambda r: r['actions_counted'])
+        lines.append(f'🟢 أنشط واحد: {best["name"]} '
+                     f'({best["actions_counted"]} حركة).')
+
+    return '\n\n'.join(lines)
