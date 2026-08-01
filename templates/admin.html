@@ -235,25 +235,45 @@ tailwind.config = {
   /* ═══════════════════════════════════════════════════════════
      AlSaeb CRM — Modern Professional Dark Theme
      ═══════════════════════════════════════════════════════════ */
+  /* ═══════════════════════════════════════════════════════════
+     ⚠️ التوكنات القديمة — مصدرها الوحيد دلوقتي هو `--color-*`
+     ═══════════════════════════════════════════════════════════
+     كان فيه **نظامين ألوان** شغالين مع بعض: `--primary` هنا
+     و`--color-primary` في `pixxi-theme-full`. يعني تغيير لون
+     الهوية كان محتاج تعديل في مكانين، ونسيان واحد فيهم بيسيب
+     الصفحة نصها بلون قديم — وده بالظبط سبب اختلاف شكل الصفحات.
+
+     الحل مش مسح القديم (مستعمَل في مئات الأماكن) — الحل إنه
+     **يشتق** من الجديد. القيمة اللي بعد الفاصلة هي القيمة
+     الحالية بالظبط، فلو `--color-*` مش متعرّف لأي سبب، الشكل
+     مايتغيّرش ولا بكسل. مصدر واحد للحقيقة من غير مخاطرة.
+
+     ⚠️ ماتحطش قيمة ثابتة هنا تاني. عدّل `--color-*` وبس.
+     ═══════════════════════════════════════════════════════════ */
   :root {
-    --primary: #2563EB;
-    --secondary: #1E3A8A;
-    --accent: #1E3A8A;
-    --success: #22c55e;
-    --danger: #ef4444;
-    --warning: #2563EB;
-    --bg-deep: #0c0f1a;
-    --bg-card: #1a1f35;
-    --bg-surface: #151929;
-    --border: rgba(148,163,184,0.08);
-    --border-hover: rgba(148,163,184,0.15);
-    --text: #e2e8f0;
-    --text-muted: #94a3b8;
-    --text-dim: #64748b;
+    --primary:      var(--color-primary, #2563EB);
+    --secondary:    var(--color-primary-700, #1E3A8A);
+    --accent:       var(--color-accent, #1E3A8A);
+    --success:      var(--color-success, #22c55e);
+    --danger:       var(--color-danger, #ef4444);
+    --warning:      var(--color-warning, #2563EB);
+    --bg-deep:      var(--color-bg, #0c0f1a);
+    --bg-card:      var(--color-card, #1a1f35);
+    --bg-surface:   var(--color-surface, #151929);
+    --border:       var(--color-border, rgba(148,163,184,0.08));
+    --border-hover: var(--color-border-strong, rgba(148,163,184,0.15));
+    --text:         var(--color-text, #e2e8f0);
+    --text-muted:   var(--color-text-muted, #94a3b8);
+    --text-dim:     var(--color-text-dim, #64748b);
+
+    /* الخط كان مكتوب بالاسم في 5 أماكن بترتيب مختلف كل مرة —
+       عشان كده الصفحات كانت بتبان بخط مختلف عن بعضها. */
+    --font-body: 'IBM Plex Sans Arabic', 'Inter', 'Segoe UI', sans-serif;
   }
 
   body {
-    font-family: 'IBM Plex Sans Arabic', 'Inter', 'Segoe UI', sans-serif;
+    /* الخط من التوكن — كان مكتوب بالاسم هنا وفي 4 أماكن تانية */
+    font-family: var(--font-body, 'IBM Plex Sans Arabic', 'Inter', 'Segoe UI', sans-serif);
     background: var(--bg-deep);
     color: var(--text);
     transition: background-color 0.3s ease, color 0.3s ease;
