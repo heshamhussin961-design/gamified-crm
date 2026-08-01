@@ -26,12 +26,25 @@ KEEP_DAYS="${BACKUP_KEEP_DAYS:-14}"
 STAMP="$(date +%F_%H%M)"
 LOG_TAG="[backup $STAMP]"
 
-# shellcheck disable=SC1090
-[ -f "$APP_DIR/.env" ] && set -a && . "$APP_DIR/.env" && set +a
+# ⚠️ **ممنوع** نعمل `source` لملف .env.
+# الملف فيه مفاتيح فيها رموز خاصة (`-` و`_` وأقواس)، وباش بيحاول
+# ينفّذ أي سطر مايفهموش كأنه أمر — فبيطبع **المفتاح نفسه** في رسالة
+# «command not found». والكرون بيكتب ده في اللوج كل ليلة، فالمفتاح
+# يقعد في ملف نصّي على السيرفر للأبد.
+# الحل: نقرا المتغيّر اللي محتاجينه بالاسم، من غير تنفيذ.
+env_get() {
+  local key="$1" default="${2:-}" val
+  [ -f "$APP_DIR/.env" ] || { echo "$default"; return; }
+  val=$(grep -E "^${key}=" "$APP_DIR/.env" | tail -1 | cut -d= -f2- \
+        | sed -e 's/^["'"'"']//' -e 's/["'"'"']$//')
+  echo "${val:-$default}"
+}
 
-PG_CONTAINER="${PG_CONTAINER:-alsaeb-postgres}"
-BACKUP_REMOTE="${BACKUP_REMOTE:-}"
-CRON_SECRET="${CRON_SECRET:-}"
+PG_CONTAINER="$(env_get PG_CONTAINER alsaeb-postgres)"
+BACKUP_REMOTE="$(env_get BACKUP_REMOTE)"
+CRON_SECRET="$(env_get CRON_SECRET)"
+FILE_STORAGE_PATH_HOST="$(env_get FILE_STORAGE_PATH_HOST /home/ubuntu/uploads)"
+BACKUP_UPLOADS_DAY="$(env_get BACKUP_UPLOADS_DAY 1)"   # الاتنين
 
 mkdir -p "$BACKUP_DIR"
 FAILED=0
@@ -71,15 +84,23 @@ else
 fi
 
 # ═══ ٢. الملفات المرفوعة ═══
-UP_SRC="${FILE_STORAGE_PATH_HOST:-/home/ubuntu/uploads}"
-if [ -d "$UP_SRC" ]; then
+# ⚠️ الملفات ٥٢٥ ميجا. نسخة يومية × ١٤ يوم = ٧ جيجا على القرص،
+# وأغلبها نُسخ متطابقة — الصور والمستندات مابتتغيّرش كل يوم زي
+# قاعدة البيانات. فبناخدها **مرة في الأسبوع** بس.
+UP_SRC="$FILE_STORAGE_PATH_HOST"
+TODAY_DOW="$(date +%u)"   # 1=الاتنين … 7=الأحد
+if [ "$TODAY_DOW" != "$BACKUP_UPLOADS_DAY" ] && [ "${FORCE_UPLOADS:-0}" != "1" ]; then
+  log "⏭️  الملفات بتتاخد يوم $BACKUP_UPLOADS_DAY بس (النهاردة $TODAY_DOW)"
+  UP_SRC=""
+fi
+if [ -n "$UP_SRC" ] && [ -d "$UP_SRC" ]; then
   UP_FILE="$BACKUP_DIR/uploads_$STAMP.tar.gz"
   if tar -czf "$UP_FILE" -C "$(dirname "$UP_SRC")" "$(basename "$UP_SRC")" 2>/dev/null; then
     log "✅ الملفات: $(du -h "$UP_FILE" | cut -f1)"
   else
     log "⚠️ فشل ضغط الملفات المرفوعة"
   fi
-else
+elif [ -n "$UP_SRC" ]; then
   log "⚠️ مجلد الملفات مش موجود: $UP_SRC"
 fi
 
@@ -108,7 +129,7 @@ fi
 
 # ═══ ٤. تنضيف القديم ═══
 find "$BACKUP_DIR" -name "db_*.sql.gz" -mtime "+$KEEP_DAYS" -delete 2>/dev/null
-find "$BACKUP_DIR" -name "uploads_*.tar.gz" -mtime "+$KEEP_DAYS" -delete 2>/dev/null
+find "$BACKUP_DIR" -name "uploads_*.tar.gz" -mtime "+${BACKUP_UPLOADS_KEEP_DAYS:-30}" -delete 2>/dev/null
 
 COUNT=$(find "$BACKUP_DIR" -name "db_*.sql.gz" | wc -l)
 log "خلص. عدد النسخ المحفوظة: $COUNT (بنحتفظ بـ$KEEP_DAYS يوم)"

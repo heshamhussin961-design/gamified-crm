@@ -76,3 +76,30 @@ def test_cron_endpoints_are_csrf_exempt():
                  '/api/attendance/auto-checkout',
                  '/api/backup/alert'):
         assert path in app_module.CSRF_EXEMPT_PATHS, path
+
+
+def _script():
+    import os
+    return open(os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), 'scripts', 'backup.sh'),
+        encoding='utf-8').read()
+
+
+def test_backup_script_never_sources_dotenv():
+    """
+    ⚠️ حصل فعلاً: السكريبت كان بيعمل `. .env`، وباش حاول ينفّذ سطر
+    مفتاح OpenAI كأنه أمر فطبع **المفتاح كله** في رسالة الخطأ —
+    والكرون بيكتب ده في اللوج كل ليلة.
+
+    القراءة لازم تكون بالاسم من غير تنفيذ.
+    """
+    src = _script()
+    assert '. "$APP_DIR/.env"' not in src
+    assert 'source' not in src.split('# التشغيل')[0]
+    assert 'env_get()' in src
+
+
+def test_uploads_are_not_backed_up_daily():
+    """٥٢٥ ميجا × ١٤ يوم = ٧ جيجا من نسخ شبه متطابقة."""
+    src = _script()
+    assert 'BACKUP_UPLOADS_DAY' in src
