@@ -44,10 +44,20 @@ logger = logging.getLogger(__name__)
 MIN_FLOOR = int(os.getenv('TARGET_MIN_FLOOR', 1))
 MIN_CEILING = int(os.getenv('TARGET_MIN_CEILING', 25))
 
-# سلّم التصعيد — بالأيام المتتالية تحت الحد
-STAGE_WARN = int(os.getenv('TARGET_STAGE_WARN', 1))     # تنبيه للمندوب
-STAGE_HOLD = int(os.getenv('TARGET_STAGE_HOLD', 2))     # وقف ليدز جديدة
-STAGE_RECLAIM = int(os.getenv('TARGET_STAGE_RECLAIM', 3))  # سحب + تبليغك
+# سلّم التصعيد — بالأيام المتتالية تحت الحد.
+# ⚠️ كان ١/٢/٣ وده وقّع أشطر مندوبة عندك. الفريق بيعمل ١٢٤ حركة في
+# أسبوعين — يعني يوم فاضي حاجة عادية مش إشارة تقصير. سلّم ضيّق على
+# إيقاع متقطّع بيوقّع الشغّالين، وساعتها بيتقفل ويبقى بلا معنى.
+STAGE_WARN = int(os.getenv('TARGET_STAGE_WARN', 3))     # تنبيه للمندوب
+STAGE_HOLD = int(os.getenv('TARGET_STAGE_HOLD', 5))     # وقف ليدز جديدة
+STAGE_RECLAIM = int(os.getenv('TARGET_STAGE_RECLAIM', 7))  # سحب + تبليغك
+
+# ⚠️ الأجازة كانت متحطّة **الجمعة** — وده كان تخمين مني وطلع غلط.
+# الجمعة يوم شغل عند الفريق، والأحد هو الأجازة. يعني الحساب كان
+# بيسامح على يوم شغل وبيحاسب على يوم أجازة — غلط مضاعف.
+# أرقام بايثون: الاتنين=0 … الجمعة=4، السبت=5، الأحد=6
+OFF_DAYS = {6}        # الأحد — مايتحسبش خالص
+HALF_DAYS = {5}       # السبت — نص يوم، الهدف عليه نصّه
 
 WORK_DAYS = 14  # نافذة حساب الأساس
 
@@ -156,16 +166,22 @@ def compute_daily_baseline(db, days=WORK_DAYS):
 #  التقييم
 # ═══════════════════════════════════════════════════════════════
 
-def agent_days_below(db, employee_id, target, look_back=7):
+def agent_days_below(db, employee_id, target, look_back=None):
     """
     كام يوم **متتالي** المندوب تحت الهدف، من امبارح ورا.
 
     ⚠️ النهاردة مابيتحسبش — اليوم لسه مامشيش، ومحاسبة حد الساعة ١٠
     الصبح على إنه ماوصلش هدف اليوم كله ظلم واضح.
 
-    والجُمعة بتتشال: يوم أجازة رسمي في مصر، وعدّه غياب بيخلّي كل الفريق
-    يقع في التصعيد كل أسبوع.
+    والأحد بيتشال (أجازة)، والسبت نص يوم فالهدف عليه نصّه. الجمعة
+    يوم شغل عادي وبتتحسب كاملة.
+
+    ⚠️ نافذة البحث لازم تكون **أوسع** من أعلى درجة في السلّم + عدد
+    أيام الأجازة اللي جوّاها. لما كانت ٧ ثابتة والأحد بيتشال، أقصى
+    streak ممكن كان ٦ — يعني درجة السحب (٧) ماكانتش هتشتغل أبداً.
     """
+    if look_back is None:
+        look_back = STAGE_RECLAIM + len(OFF_DAYS) * 2 + 1
     try:
         rows = db.table('actions_log').select(
             'action, created_at, details'
@@ -186,9 +202,13 @@ def agent_days_below(db, employee_id, target, look_back=7):
     streak = 0
     for i in range(1, look_back + 1):
         d = _day_start(i)
-        if d.weekday() == 4:  # الجمعة
+        if d.weekday() in OFF_DAYS:
             continue
-        if by_day.get(d.strftime('%Y-%m-%d'), 0) >= target:
+        # السبت نص يوم — الهدف عليه نصّه (بحد أدنى ١، عشان نص
+        # الهدف مايبقاش صفر ويخلّي اليوم يعدّي على الفاضي)
+        day_target = max(1, round(target / 2)) if d.weekday() in HALF_DAYS \
+            else target
+        if by_day.get(d.strftime('%Y-%m-%d'), 0) >= day_target:
             break
         streak += 1
     return streak

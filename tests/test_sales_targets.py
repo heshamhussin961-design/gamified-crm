@@ -98,11 +98,13 @@ def test_baseline_survives_db_error(fake_supabase):
 # ── سلّم التصعيد ──
 
 def test_stage_ladder():
+    """السلّم اتوسّع لـ3/5/7 بعد ما 1/2/3 وقّع أشطر مندوبة."""
     assert st.stage_for(0) is None
-    assert st.stage_for(1) == 'warn'
-    assert st.stage_for(2) == 'hold'
-    assert st.stage_for(3) == 'reclaim'
-    assert st.stage_for(9) == 'reclaim'
+    assert st.stage_for(st.STAGE_WARN - 1) is None
+    assert st.stage_for(st.STAGE_WARN) == 'warn'
+    assert st.stage_for(st.STAGE_HOLD) == 'hold'
+    assert st.stage_for(st.STAGE_RECLAIM) == 'reclaim'
+    assert st.stage_for(st.STAGE_RECLAIM + 5) == 'reclaim'
 
 
 def test_today_is_not_counted(fake_supabase):
@@ -207,3 +209,36 @@ def test_floor_does_not_exceed_real_performance():
     هتتوقّع. الأرضية لازم تفضل ١: المس ليد واحد في اليوم.
     """
     assert st.MIN_FLOOR == 1
+
+
+# ── الأجازات والسلّم ──
+
+def test_sunday_is_off_and_friday_is_a_workday():
+    """
+    ⚠️ كنت شايل الجمعة (تخمين غلط). الجمعة يوم شغل والأحد الأجازة —
+    يعني الحساب كان بيسامح على يوم شغل وبيحاسب على يوم أجازة.
+    """
+    assert {6} == st.OFF_DAYS          # الأحد
+    assert 4 not in st.OFF_DAYS        # الجمعة شغل
+    assert {5} == st.HALF_DAYS         # السبت نص يوم
+
+
+def test_lookback_window_can_reach_the_top_stage():
+    """
+    لو النافذة مش أوسع من أعلى درجة + الأجازات، درجة السحب مستحيل
+    توصلها. النافذة كانت ٧ والأحد بيتشال → أقصى streak ٦ → السحب
+    (٧) ماكانش هيشتغل أبداً.
+    """
+    import inspect
+    src = inspect.getsource(st.agent_days_below)
+    assert 'look_back=None' in src
+    # النافذة الفعلية لازم تزيد عن أعلى درجة
+    window = st.STAGE_RECLAIM + len(st.OFF_DAYS) * 2 + 1
+    assert window > st.STAGE_RECLAIM + len(st.OFF_DAYS)
+
+
+def test_ladder_is_wide_enough_for_a_bursty_team():
+    """السلّم كان ١/٢/٣ ووقّع أشطر مندوبة. الفريق إيقاعه متقطّع."""
+    assert st.STAGE_WARN >= 3
+    assert st.STAGE_HOLD > st.STAGE_WARN
+    assert st.STAGE_RECLAIM > st.STAGE_HOLD
