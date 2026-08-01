@@ -162,3 +162,48 @@ def test_hold_is_inert_while_not_enforcing(fake_supabase, monkeypatch):
     monkeypatch.setattr(st, 'ENFORCE', False)
     fake_supabase.set_table_default('actions_log', [])
     assert st.is_on_hold(fake_supabase, 'idle-agent') is False
+
+
+# ── العدل: اللي معهوش ليدز ──
+
+def test_agents_without_leads_are_not_evaluated(fake_supabase, monkeypatch):
+    """
+    ٧ من ١٣ مندوب معاهمش ولا ليد. دول مش واقفين — دول محدش داهم شغل.
+    محاسبتهم على شغل مش موجود عندهم بتخلّي الحد يتقال عليه إنه ظالم
+    من أول يوم، وساعتها مايتاخدش بجد أبداً.
+    """
+    monkeypatch.setattr(st, '_open_leads', lambda db, eid: 0)
+    fake_supabase.set_table_default('actions_log', [])
+    fake_supabase.set_table_default(
+        'employees', [{'id': 'a', 'full_name': 'واحد معهوش ليدز'}])
+    assert st.evaluate(fake_supabase)['agents'] == []
+
+
+def test_agent_with_leads_and_no_activity_is_flagged(fake_supabase, monkeypatch):
+    """أسعد: ١١ ليد وصفر حركة — ده اللي النظام اتعمل عشانه."""
+    monkeypatch.setattr(st, '_open_leads', lambda db, eid: 11)
+    fake_supabase.set_table_default('actions_log', [])
+    fake_supabase.set_table_default(
+        'employees', [{'id': 'asaad', 'full_name': 'asaad'}])
+    flagged = st.evaluate(fake_supabase)['agents']
+    assert len(flagged) == 1
+    assert flagged[0]['stage'] == 'reclaim'
+
+
+def test_hold_ignores_agents_without_leads(fake_supabase, monkeypatch):
+    monkeypatch.setattr(st, 'ENFORCE', True)
+    monkeypatch.setattr(st, '_open_leads', lambda db, eid: 0)
+    assert st.is_on_hold(fake_supabase, 'no-leads') is False
+
+
+def test_status_changed_now_counts():
+    """أكتر حاجة بيعملها الفريق (٤٧ من ١٢٤) كانت مستبعدة من الحساب."""
+    assert st._counts({'action': 'status_changed', 'details': {}})
+
+
+def test_floor_does_not_exceed_real_performance():
+    """
+    الأرضية كانت ٣ والفريق كله تحتها — يعني حتى أشطر واحدة كانت
+    هتتوقّع. الأرضية لازم تفضل ١: المس ليد واحد في اليوم.
+    """
+    assert st.MIN_FLOOR == 1
