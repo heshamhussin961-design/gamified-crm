@@ -2382,13 +2382,13 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <div id="feed-list" class="space-y-2"></div>
     </section>
 
-    <!-- ═══════ شات الوكيل (عمر) ═══════ -->
+    <!-- ═══════ شات الوكيل (صائب) ═══════ -->
     <!-- ══ تقرير الموظفين ══ -->
     <section data-view="staff-report" class="view hidden">
       <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
         <div>
           <h2 class="text-2xl font-bold text-crm-primary font-heading">الموظفين</h2>
-          <div class="text-xs text-slate-500">كل مندوب عمل إيه بالظبط، ورأي عمر فيه</div>
+          <div class="text-xs text-slate-500">كل مندوب عمل إيه بالظبط، ورأي صائب فيه</div>
         </div>
         <button onclick="loadStaffReport()" class="btn btn-secondary btn-sm">
           <i class="ti ti-refresh"></i><span>تحديث</span></button>
@@ -2406,8 +2406,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
             <div class="w-11 h-11 rounded-full flex items-center justify-center text-xl"
                  style="background:linear-gradient(135deg,#7c3aed,#2563EB)">🧠</div>
             <div>
-              <h2 class="text-2xl font-bold text-crm-primary font-heading">عمر</h2>
-              <div id="agent-sub" class="text-xs text-slate-500">وكيل الصائب</div>
+              <h2 class="text-2xl font-bold text-crm-primary font-heading">صائب</h2>
+              <div id="agent-sub" class="text-xs text-slate-500">وكيل AL SAEB</div>
             </div>
           </div>
 
@@ -2418,7 +2418,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <div id="agent-quick" class="flex flex-wrap gap-2"></div>
 
           <div class="flex gap-2">
-            <input id="agent-input" type="text" placeholder="اسأل عمر..."
+            <input id="agent-input" type="text" placeholder="اسأل صائب..."
                    class="flex-1 bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm text-slate-200"
                    onkeydown="if(event.key==='Enter')sendToAgent()">
             <button onclick="sendToAgent()"
@@ -2429,7 +2429,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <!-- السرد الحي -->
         <div class="space-y-3">
           <div class="flex items-center justify-between">
-            <h3 class="font-bold text-crm-primary font-heading text-sm">📡 عمر بيحكي</h3>
+            <h3 class="font-bold text-crm-primary font-heading text-sm">📡 صائب بيحكي</h3>
             <button onclick="loadAgentFeed()" class="text-xs text-slate-500 hover:text-slate-300 cursor-pointer">تحديث ⟳</button>
           </div>
           <div id="agent-feed" class="card rounded-xl p-3 space-y-2 overflow-y-auto text-xs"
@@ -4832,8 +4832,27 @@ async function loadStaffReport() {
       </div>
       <div class="mt-3 flex flex-wrap gap-1">${chips}</div>
       ${outs ? `<div class="text-xs text-slate-500 mt-2">نتايج المكالمات: ${outs}</div>` : ''}
+
       <div class="mt-3 pt-3 text-sm" style="border-top:1px solid var(--color-border)">
-        <span class="text-crm-primary font-bold">عمر:</span> ${esc(e.verdict)}
+        <span class="text-crm-primary font-bold">🧠 صائب:</span> ${esc(e.verdict)}
+      </div>
+
+      <div class="mt-3">
+        <div class="text-xs text-slate-500 mb-2 flex items-center gap-1">
+          <i class="ti ti-timeline"></i> صائب بيحكي شغله
+        </div>
+        <div class="card rounded-xl p-3 space-y-2 overflow-y-auto text-xs"
+             style="max-height:260px">
+          ${(e.timeline || []).length
+            ? e.timeline.map((f) => `
+                <div class="pb-2 border-b border-slate-800/60 last:border-0">
+                  <div class="text-slate-300">${esc(f.text)}</div>
+                  <div class="text-[10px] text-slate-600 mt-0.5">
+                    ${f.at ? new Date(f.at).toLocaleString('ar-EG') : ''}
+                  </div>
+                </div>`).join('')
+            : '<div class="text-slate-500 text-center py-4">مفيش حركة في الفترة دي.</div>'}
+        </div>
       </div>
     </div>`;
   }).join('') || '<div class="text-slate-500 text-sm">مفيش مندوبين نشطين</div>';
@@ -11653,9 +11672,9 @@ async function generateAIReport() {
 // MACHINE LEARNING LEAD SCORING SYSTEM (V4)
 // ============================================================
 // ============================================================
-// شات الوكيل (عمر)
+// شات الوكيل (صائب)
 // ============================================================
-// عمر بيشتغل بهوية اللي بيكلّمه — المسارات محميّة بنفس الديكوريترز،
+// صائب بيشتغل بهوية اللي بيكلّمه — المسارات محميّة بنفس الديكوريترز،
 // فالمندوب يشوف حركاته هو بس والأونر يشوف كل حاجة. مفيش صلاحيات
 // خاصة للوكيل: لو كان عنده، أي حد يكلّمه كان بقى قادر على كل حاجة.
 
@@ -11703,7 +11722,7 @@ function _agentSay(html, tone) {
 async function loadAgentChat() {
   const box = document.getElementById('agent-messages');
   if (!box) return;
-  box.innerHTML = '<div class="text-slate-500 text-sm text-center py-6">🧠 عمر بيجهّز نفسه…</div>';
+  box.innerHTML = '<div class="text-slate-500 text-sm text-center py-6">🧠 صائب بيجهّز نفسه…</div>';
   try {
     const d = await api('/api/agent/briefing');
     const b = d?.data ?? d ?? {};

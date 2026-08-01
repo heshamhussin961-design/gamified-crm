@@ -1,5 +1,5 @@
 """
-تقرير الموظفين + رأي عمر.
+تقرير الموظفين + رأي صائب.
 
 القاعدة الأهم اللي بتحرسها الاختبارات دي: **الفرق بين اللي مش شغّال
 واللي مش معاه شغل**. الاتنين شكلهم واحد في الأرقام (صفر حركة)، والفرق
@@ -40,7 +40,7 @@ def test_working_agent_gets_credit():
 
 
 def test_verdict_never_mentions_money():
-    """عمر مايتكلمش في فلوس — حتى في تقييم الموظفين."""
+    """صائب مايتكلمش في فلوس — حتى في تقييم الموظفين."""
     for kw in (dict(open_leads=0, counted=0, evaluated=False),
                dict(open_leads=11, counted=0),
                dict(open_leads=60, counted=25, per_day=1.8)):
@@ -82,3 +82,24 @@ def test_report_route_is_privileged(client, fake_supabase):
     res = client.get('/api/reports/employees',
                      headers={'Authorization': 'Bearer fake-token'})
     assert res.status_code == 403
+
+
+def test_timeline_uses_the_same_narration_as_the_agent_feed():
+    """
+    السرد في صفحة الموظفين لازم يكون بنفس دالة «صائب بيحكي» — مش
+    نسخة تانية. نسختين من نفس الكلام بتفترقوا بعد أول تعديل.
+    """
+    txt = ab.narrate('call_made', 'omar', 'محمد هجرسي')
+    assert 'omar' in txt and 'محمد هجرسي' in txt
+    assert '📞' in txt
+
+
+def test_narration_covers_every_counted_action():
+    """
+    أي أكشن بيتحسب في الحد لازم يكون له سرد — وإلا السطر بيطلع
+    «ℹ️ حد عمل حركة (status_changed)» وده مش كلام بني آدمين.
+    """
+    import sales_targets as st
+    for action in st.COUNTED_ACTIONS:
+        txt = ab.narrate(action, 'حد', 'عميل')
+        assert '(' + action + ')' not in txt, action

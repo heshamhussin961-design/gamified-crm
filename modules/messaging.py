@@ -557,7 +557,7 @@ def targets_preview():
 @check_role(['admin', 'manager', 'owner'])
 def employees_report():
     """
-    صفحة الموظفين: كل واحد عمل إيه بالظبط، ورأي عمر فيه.
+    صفحة الموظفين: كل واحد عمل إيه بالظبط، ورأي صائب فيه.
 
     ⚠️ الأرقام كلها باستعلامات منفصلة **من غير JOIN**. الاستعلام اللي
     بيجمع الليدز والحركات في JOIN واحد بيضرب الصفوف في بعضها ويطلّع
@@ -609,9 +609,31 @@ def employees_report():
         days_below = (sales_targets.agent_days_below(db, e['id'], target)
                       if evaluated else 0)
 
+        # سرد بالعامية لآخر حركاته — نفس صيغة «صائب بيحكي».
+        # الجدول بيقول «٥ مكالمات»؛ السرد بيقول **مين ومتى وعمل إيه**،
+        # وده اللي بيخلّي الرقم قابل للتصديق أو للمراجعة.
+        recent = sorted(mine, key=lambda a: a.get('created_at') or '',
+                        reverse=True)[:12]
+        lead_ids = {a.get('lead_id') for a in recent if a.get('lead_id')}
+        lead_names = {}
+        if lead_ids:
+            with contextlib.suppress(Exception):
+                for ld in (db.table('leads').select('id, name, phone').in_(
+                        'id', list(lead_ids)).execute().data or []):
+                    lead_names[ld['id']] = (ld.get('name')
+                                            or ld.get('phone') or 'عميل')
+        timeline = [{
+            'at': a.get('created_at'),
+            'action': a.get('action'),
+            'text': agent_brain.narrate(
+                a.get('action'), e.get('full_name') or 'موظف',
+                lead_names.get(a.get('lead_id'), 'عميل')),
+        } for a in recent]
+
         rows.append({
             'employee_id': e['id'],
             'name': e.get('full_name') or 'موظف',
+            'timeline': timeline,
             'open_leads': open_leads,
             'actions_total': len(mine),
             'actions_counted': counted,
