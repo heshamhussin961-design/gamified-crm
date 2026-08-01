@@ -54,8 +54,8 @@ def test_technical_gaps_still_available_on_demand(fake_supabase):
     """
     _empty(fake_supabase)
     txt = agent_brain.gaps_reply(fake_supabase)
-    assert 'نسخة احتياطية' in txt
     assert 'RLS' in txt
+    assert 'إشعار العملاء' in txt
 
 
 def test_gaps_question_routes_to_the_detail(fake_supabase):
@@ -460,3 +460,19 @@ def test_agent_name_does_not_collide_with_staff(client, admin_supabase):
     staff = {(e['full_name'] or '').strip().lower()
              for e in admin_supabase.table('employees').select('*').execute().data}
     assert agent_brain.AGENT_NAME.strip().lower() not in staff
+
+
+def test_gaps_list_does_not_claim_backup_is_missing(fake_supabase):
+    """
+    ⚠️ حصل فعلاً: النسخة الاحتياطية اتعملت واتأكّدت، والقايمة فضلت
+    تقول إنها ناقصة. صائب كان هيقول لصاحب النظام إنه مكشوف وهو مش
+    مكشوف — وده يخلّيه يدفع وقت في حاجة خلصت، أو الأوحش: يبطّل
+    يصدّق القايمة كلها.
+
+    قايمة نواقص قديمة أسوأ من مفيش قايمة.
+    """
+    _empty(fake_supabase)
+    gaps = agent_brain.system_status(fake_supabase)['gaps']
+    for g in gaps:
+        assert 'نسخة احتياطية' not in g['what'], (
+            'النسخة الاحتياطية اتعملت — لازم تتشال من قايمة الناقص')
