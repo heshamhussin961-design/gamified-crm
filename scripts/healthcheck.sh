@@ -133,7 +133,12 @@ free -h 2>/dev/null | awk '/^Mem:/{print "     الرام: "$3" مستخدمة �
 
 # ═══ ٨. الأخطاء في اللوج ═══
 head_ "الأخطاء (آخر ساعة)"
-errs=$(docker logs --since 1h alsaeb-crm 2>&1 | grep -c "ERROR\|Traceback" || echo 0)
+# ⚠️ `grep -c` بترجّع 0 **وبتخرج بكود فشل** لما مالاقيش حاجة، فـ
+# `|| echo 0` كانت بتضيف صفر تاني والناتج يبقى "0\n0" مش رقم —
+# فالفحص كان بيقول «عطل» والنظام سليم. إنذار كاذب في أداة فحص
+# بيخلّي اللي بعده يتقال عليه «ده السكريبت بيهبّب».
+errs=$(docker logs --since 1h alsaeb-crm 2>&1 | grep -c "ERROR\|Traceback")
+errs=${errs:-0}
 if [ "${errs:-0}" -eq 0 ]; then ok "مفيش أخطاء"
 elif [ "${errs:-0}" -lt 10 ]; then warn "$errs خطأ — شوفهم بـ: docker logs --since 1h alsaeb-crm | grep ERROR"
 else bad "$errs خطأ في ساعة واحدة"; fi
