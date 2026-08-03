@@ -2564,3 +2564,28 @@ CREATE INDEX IF NOT EXISTS idx_lead_views_lead
     ON lead_views(lead_id, viewed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_lead_views_emp
     ON lead_views(employee_id, viewed_at DESC);
+
+-- ═══════════════════════════════════════════════════════════════
+--  أحداث ليدز ميتا الخام
+-- ═══════════════════════════════════════════════════════════════
+-- ⚠️ **ميتا بتعيد إرسال أي طلب مايردّش 200.** من غير الجدول ده:
+--   • نفس الليد كان بيتسجّل كذا مرة (مفيش منع تكرار)
+--   • ولو Graph API وقع، الليد بيضيع خالص ومفيش أثر إنه جه
+-- الجدول ده بيخزّن اللي وصل **قبل** أي معالجة، فحتى لو كل حاجة
+-- بعده فشلت، الليد موجود ويقدر يتعالج تاني.
+CREATE TABLE IF NOT EXISTS meta_leadgen_events (
+    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    leadgen_id   TEXT UNIQUE NOT NULL,   -- UNIQUE = منع التكرار في قاعدة البيانات
+    page_id      TEXT,
+    form_id      TEXT,
+    raw          JSONB,                  -- اللي ميتا بعتته زي ما هو
+    fetched      JSONB,                  -- اللي رجع من Graph API
+    lead_id      UUID REFERENCES leads(id) ON DELETE SET NULL,
+    -- received | no_contact | failed | done
+    status       TEXT NOT NULL DEFAULT 'received',
+    error        TEXT,
+    created_at   TIMESTAMPTZ DEFAULT now(),
+    processed_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_meta_leadgen_status
+    ON meta_leadgen_events(status, created_at DESC);

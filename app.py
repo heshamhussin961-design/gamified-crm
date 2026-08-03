@@ -8268,6 +8268,102 @@ def _auto_assign_lead(lead_id):
         logger.warning('auto-assign فشل لليد %s: %s', lead_id, e)
 
 
+# ═══════════════════════════════════════════════════════════════
+#  أداء إعلانات ميتا
+# ═══════════════════════════════════════════════════════════════
+
+def _mark_leadgen(leadgen_id, status, **extra):
+    """
+    يحدّث حالة حدث ليد جاي من ميتا.
+
+    ⚠️ الدالة دي كانت متعرّفة **جوّه الحلقة** وبتلتقط `leadgen_id`
+    من المدى الخارجي. كانت شغّالة بالصدفة لأنها بتتنده في نفس
+    الدورة — بس أي تأجيل (نقل لـthread، أو تجميع النداءات) كان
+    هيخلّي كل الأحداث تتعلّم بآخر id في الدفعة.
+    """
+    with quiet('تحديث حالة حدث ميتا'):
+        db.table('meta_leadgen_events').update({
+            'status': status,
+            'processed_at': datetime.utcnow().isoformat(),
+            **extra,
+        }).eq('leadgen_id', str(leadgen_id)).execute()
+
+
+@app.route('/api/meta/status', methods=['GET'])
+@check_role(['admin', 'manager', 'owner'])
+def meta_status():
+    """
+    الربط شغّال ولا لأ — **بالحقيقة مش بوجود المفاتيح**.
+
+    ⚠️ «المفتاح موجود» مش معناه «الربط شغّال»: التوكن بيخلص،
+    والصلاحيات بتتسحب، والحساب بيتغيّر. الفحص ده بينده ميتا
+    فعلاً ويرجّع رسالتها بنصّها.
+    """
+    import meta_ads
+    if not meta_ads.is_configured():
+        return success_response({
+            'configured': False, 'ok': False,
+            'error': 'META_ADS_TOKEN أو META_AD_ACCOUNT_ID مش متظبطين في .env',
+        })
+    res = meta_ads.fetch_insights(days=7)
+    return success_response({
+        'configured': True, 'ok': res['ok'], 'error': res['error'],
+        'campaigns_seen': len(res['campaigns']),
+    })
+
+
+@app.route('/api/meta/sync', methods=['POST'])
+@check_role(['admin', 'manager', 'owner'])
+@audit_log('meta_ads_sync')
+def meta_sync():
+    """يسحب الصرف والظهور من ميتا ويحدّث الحملات المربوطة."""
+    import meta_ads
+    res = meta_ads.sync_to_db(db, days=30)
+    if not res['ok']:
+        return error_response(f"سحب أرقام ميتا فشل: {res['error']}", 502)
+    msg = f"اتحدّثت {res['updated']} حملة"
+    if res['unmatched']:
+        msg += f" · و{len(res['unmatched'])} حملة على ميتا مش مربوطة عندك"
+    return success_response(res, msg)
+
+
+@app.route('/api/meta/cost-per-lead', methods=['GET'])
+@check_role(['admin', 'manager', 'owner'])
+def meta_cost_per_lead():
+    """
+    الصرف مقابل الليدز **اللي وصلت النظام فعلاً**.
+
+    مش رقم ليدز ميتا — ميتا بتعدّ الفورم، والنظام بيعدّ اللي
+    وصل لمندوب. التاني هو اللي بتشتري بيه.
+    """
+    import meta_ads
+    res = meta_ads.cost_per_lead(db, days=30)
+    if not res['ok']:
+        return error_response(res['error'], 500)
+    return success_response(res)
+
+
+@app.route('/api/meta/leadgen-log', methods=['GET'])
+@check_role(['admin', 'manager', 'owner'])
+def meta_leadgen_log():
+    """
+    آخر أحداث ليدز ميتا وحالتها.
+
+    ⚠️ ده المكان اللي بيقول لك **ليه ليد مجاش**. من غيره،
+    «الإعلان شغّال ومفيش ليدز» سؤال مالوش إجابة.
+    """
+    try:
+        rows = db.table('meta_leadgen_events').select(
+            'leadgen_id, page_id, form_id, status, error, created_at, lead_id'
+        ).order('created_at', desc=True).limit(100).execute().data or []
+    except Exception as e:
+        return error_response(f'تعذّر قراءة السجل: {e}', 500)
+    counts = {}
+    for r in rows:
+        counts[r['status']] = counts.get(r['status'], 0) + 1
+    return success_response({'events': rows, 'counts': counts})
+
+
 @app.route('/webhook/facebook', methods=['GET'])
 def facebook_webhook_verify():
     """Facebook webhook verification (hub.mode=subscribe)."""
@@ -8320,21 +8416,52 @@ def facebook_webhook_receive():
 
                 campaign = camp_result.data[0] if camp_result.data else None
 
-                # حاول تجيب بيانات الليد من Graph API
-                lead_data = _fetch_facebook_lead(leadgen_id) if leadgen_id else {}
+                if not leadgen_id:
+                    logger.warning('meta: حدث leadgen من غير leadgen_id — %r', value)
+                    continue
+
+                # ── ١. سجّل اللي وصل قبل أي معالجة ──
+                # ⚠️ `leadgen_id` عمود UNIQUE. لو ميتا بعتت نفس
+                # الحدث تاني (وبتعمل كده مع كل إعادة محاولة)،
+                # الإدخال بيفشل هنا وبنعدّي — من غير ليد مكرر.
+                try:
+                    db.table('meta_leadgen_events').insert({
+                        'leadgen_id': str(leadgen_id),
+                        'page_id': page_id, 'form_id': form_id or None,
+                        'raw': value, 'status': 'received',
+                    }).execute()
+                except Exception as dup:
+                    logger.info('meta: الحدث %s وصل قبل كده — اتخطّى (%s)',
+                                leadgen_id, dup)
+                    continue
+
+                # ── ٢. هات البيانات من Graph API ──
+                lead_data = _fetch_facebook_lead(leadgen_id)
+                if not lead_data:
+                    # الليد وصل بس مقدرناش نجيب بياناته. **مش
+                    # بيضيع** — متسجّل فوق ويقدر يتعالج تاني.
+                    logger.error('meta: مقدرناش نجيب بيانات الليد %s '
+                                 '(التوكن؟ الصلاحيات؟)', leadgen_id)
+                    _mark_leadgen(leadgen_id, 'failed',
+                                  error='Graph API مارجّعش بيانات')
+                    continue
 
                 phone = lead_data.get('phone', '')
                 name = lead_data.get('name')
                 email = lead_data.get('email')
 
-                if not phone:
+                # ⚠️ الليد اللي مالوش تليفون كان بيتـ`continue` في
+                # صمت. فورم ميتا ممكن تجمّع إيميل بس — فكنا بنرمي
+                # عميل حقيقي ومحدش يعرف. دلوقتي بيتسجّل بحالته.
+                if not phone and not email:
+                    logger.warning('meta: الليد %s من غير تليفون ولا '
+                                   'إيميل — الفورم بتجمّع إيه؟', leadgen_id)
+                    _mark_leadgen(leadgen_id, 'no_contact', fetched=lead_data)
                     continue
 
-                phone_clean = re.sub(r'\D', '', phone)
-
                 row = {
-                    'phone': phone,
-                    'phone_clean': phone_clean,
+                    'phone': phone or None,
+                    'phone_clean': re.sub(r'\D', '', phone) if phone else None,
                     'name': name,
                     'email': email,
                     'source': 'facebook_lead_ad',
@@ -8351,28 +8478,45 @@ def facebook_webhook_receive():
                     if campaign.get('project_id'):
                         row['project_id'] = campaign['project_id']
 
-                result = db.table('leads').insert(row).execute()
-                if result.data:
-                    leads_created += 1
-                    lead_id = result.data[0]['id']
+                try:
+                    result = db.table('leads').insert(row).execute()
+                except Exception as ins:
+                    logger.error('meta: فشل إنشاء الليد من %s: %s', leadgen_id, ins)
+                    _mark_leadgen(leadgen_id, 'failed', fetched=lead_data,
+                                  error=str(ins)[:500])
+                    continue
 
-                    # تحديث عداد الويب هوك
-                    if campaign:
+                if not result.data:
+                    _mark_leadgen(leadgen_id, 'failed', fetched=lead_data,
+                                  error='الإدخال رجع فاضي')
+                    continue
+
+                leads_created += 1
+                lead_id = result.data[0]['id']
+                _mark_leadgen(leadgen_id, 'done', fetched=lead_data, lead_id=lead_id)
+
+                if campaign:
+                    with quiet('تحديث عدّاد الحملة'):
                         db.table('ad_campaigns').update({
                             'webhook_leads_count': (campaign.get('webhook_leads_count') or 0) + 1,
                             'updated_at': datetime.utcnow().isoformat(),
                         }).eq('id', campaign['id']).execute()
 
-                    # توزيع تلقائي
-                    if campaign and campaign.get('auto_assign'):
-                        _auto_assign_lead(lead_id)
-
-                    # webhook outbound
-                    fire_webhooks('lead.created', result.data[0])
+                # ⚠️ التوزيع بقى **دايماً**، مش لما `auto_assign`
+                # تكون مفعّلة على الحملة بس. ليد إعلان مدفوع بيقعد
+                # في البول محدش شايفه = فلوس اتصرفت على عميل محدش
+                # كلّمه. والحملة أصلاً ممكن تكون مش متعرّفة هنا.
+                _auto_assign_lead(lead_id)
+                fire_webhooks('lead.created', result.data[0])
 
         return jsonify({'status': 'ok', 'leads_created': leads_created}), 200
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        # ⚠️ **بنرد 200 حتى مع العطل.** ميتا بتعيد الإرسال على أي
+        # رد مش 200، والإعادة مع عطل مستمر = نفس الحدث كذا مرة في
+        # الساعة. اللي وصل متسجّل في `meta_leadgen_events` خلاص،
+        # فالإعادة مش هتضيف حاجة — بس هتزوّد الضوضاء.
+        logger.exception('meta webhook فشل: %s', e)
+        return jsonify({'status': 'error', 'logged': True}), 200
 
 
 def _fetch_facebook_lead(leadgen_id):
