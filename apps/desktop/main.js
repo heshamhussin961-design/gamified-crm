@@ -73,10 +73,15 @@ function buildMenu() {
       label: 'AlSaeb',
       submenu: [
         { label: 'الرئيسية (اختيار الواجهة)', click: () => win.loadFile(path.join(__dirname, 'launcher.html')) },
-        { label: 'لوحة الأدمن', click: go('/admin') },
-        { label: 'تطبيق المندوب', click: go('/agent') },
+        // ⚠️ «تطبيق المندوب» على /agent اتشال. المسار ده اتلغى من
+        // زمان وبقى بيحوّل على /admin — النظام اتوحّد، والمندوب
+        // والأدمن بيدخلوا نفس اللوحة وكل واحد بيشوف حسب دوره.
+        // بند في قايمة بيوديك لنفس المكان بيخلّي اللي بيستخدمه
+        // يفتكر إنه ضغط غلط.
+        { label: 'لوحة النظام', click: go('/admin') },
         { label: 'اللعبة 3D', click: go('/world') },
         { label: 'خريطة الرحلة', click: go('/map') },
+        { label: 'شجرة المهارات', click: go('/skills') },
         { type: 'separator' },
         {
           label: 'تغيير رابط السيرفر',
@@ -161,20 +166,13 @@ app.whenReady().then(() => {
   createWindow();
   createTray();
 
-  // ── نافذة خفية: تفتح صفحة المندوب في الخلفية عشان تسجيل الحضور التلقائي
-  //    يشتغل أول ما البرنامج يفتح ويلاقي نت — من غير ما الموظف يشوف حاجة ──
-  const cfg = loadConfig();
-  if (cfg.serverUrl) {
-    try {
-      const bg = new BrowserWindow({
-        show: false, width: 400, height: 300,
-        webPreferences: { contextIsolation: true, nodeIntegration: false }
-      });
-      bg.loadURL(cfg.serverUrl + '/agent');
-      // دقيقتين كفاية لتحديد الموقع وتسجيل الحضور، وبعدين تتقفل لتوفير الميموري
-      setTimeout(() => { try { bg.destroy(); } catch (e) { /* ignore */ } }, 120000);
-    } catch (e) { /* ignore */ }
-  }
+  // ⚠️ **اتشالت نافذة خفية كانت بتدّعي إنها بتسجّل الحضور تلقائي.**
+  // كانت بتفتح `/agent` (مسار ميت) في نافذة مخفية وتستنى دقيقتين
+  // «عشان تحديد الموقع وتسجيل الحضور». **مفيش أي كود تسجيل تلقائي
+  // في الصفحة** — دوّرنا. فكانت بتحمّل صفحة وتاكل رام دقيقتين وخلاص.
+  //
+  // والتعليق نفسه كان أخطر من الكود: بيقول للي بيقراه إن فيه ميزة
+  // شغّالة وهي مش موجودة، فحد ممكن يعتمد عليها.
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

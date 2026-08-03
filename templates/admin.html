@@ -8215,12 +8215,23 @@ async function doCheckin() {
     catch (err) { toast(err.message, 'error'); }
     finally { if (btn) btn.disabled = false; }
   };
-  if (navigator.geolocation) {
-    navigator.geolocation.getCurrentPosition(
-      p => send({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy }),
-      () => send({}),
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
-  } else { send({}); }
+  // ⚠️ الموقع **مساعد مش شرط**. الكمبيوتر المكتبي مافيهوش GPS —
+  // الموقع بييجي من الواي فاي أو الـIP ودقته بالكيلومترات، فالسيرفر
+  // بيرفضه. بنبعته لو جه بسرعة، ولو مجاش بنسجّل من غيره.
+  //
+  // والمهلة نزلت من ٨ ثواني لـ٣: الموظف بيدوس «سجّل حضور» ويقعد
+  // مستني ٨ ثواني على حاجة مش هتيجي أصلاً على الديسكتوب، فيفتكر
+  // إن الزرار واقف ويدوس تاني.
+  //
+  // ⚠️ `sent` بيمنع الإرسال مرتين: لو المتصفح نده النجاح والفشل
+  // مع بعض (بيحصل مع بعض النسخ)، الموظف كان هيسجّل حضورين.
+  if (!navigator.geolocation) { send({}); return; }
+  let sent = false;
+  const once = (coords) => { if (!sent) { sent = true; send(coords); } };
+  navigator.geolocation.getCurrentPosition(
+    p => once({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy }),
+    () => once({}),
+    { enableHighAccuracy: true, timeout: 3000, maximumAge: 60000 });
 }
 
 async function doCheckout() {
