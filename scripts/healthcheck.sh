@@ -25,6 +25,12 @@ env_has() {  # موجود ومش فاضي؟ — من غير ما نطبع الق
   grep -qE "^$1=.+" "$APP_DIR/.env" 2>/dev/null
 }
 
+# للقيم **غير السرية** بس (روابط ونطاقات). ممنوع تستخدمها لمفتاح.
+env_get_val() {
+  grep -E "^$1=" "$APP_DIR/.env" 2>/dev/null | tail -1 | cut -d= -f2- \
+    | sed -e 's/^["'"'"']//' -e 's/["'"'"']$//'
+}
+
 # ═══ ١. الكونتينرات ═══
 head_ "الكونتينرات"
 for c in alsaeb-crm alsaeb-postgres alsaeb-postgrest alsaeb-wa-gateway; do
@@ -60,6 +66,30 @@ if [ "$code" = "401" ] || [ "$code" = "403" ]; then
   ok "/api/leads محمي (رجع $code من غير توكن)"
 else
   bad "/api/leads رجع $code من غير توكن — لازم 401/403"
+fi
+
+# ═══ ٢ب. بوابة الواتساب ═══
+# ⚠️ الكونتينر شغّال **مش معناه** إن فلاسك بيوصله. `wa_gateway`
+# مصمّم إنه يبلع أي فشل في صمت، فلو الرابط غلط أو السر مش مطابق،
+# الحساب بيتعمل و«جاري الربط» تفضل للأبد من غير أي خطأ.
+head_ "بوابة الواتساب"
+GW=$(env_get_val WA_GATEWAY_URL)
+if [ -z "$GW" ]; then
+  warn "WA_GATEWAY_URL مش متظبط — الربط بالـQR مش هيشتغل"
+else
+  gcode=$(docker exec alsaeb-crm python -c "
+import os, requests
+try:
+    r = requests.get(os.environ.get('WA_GATEWAY_URL','')+'/health', timeout=8)
+    print(r.status_code)
+except Exception:
+    print('000')
+" 2>/dev/null | tr -dc '0-9')
+  if [ "${gcode:-000}" = "200" ]; then
+    ok "فلاسك بيوصل للبوابة"
+  else
+    bad "فلاسك مش بيوصل للبوابة (رجع ${gcode:-000}) — مفيش QR هيطلع"
+  fi
 fi
 
 # ═══ ٣. قاعدة البيانات ═══

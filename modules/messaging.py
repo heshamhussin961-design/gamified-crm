@@ -870,7 +870,23 @@ def wa_create_account():
             'created_by': request.user_id,
         }).execute()
         acc = (row.data or [{}])[0]
-        wa_gateway.start_session(acc.get('id'))  # graceful if gateway down
+
+        # ⚠️ نتيجة `start_session` كانت **بتترمي**. لو الجيتواي مش
+        # شغّال أو مش متظبط، الحساب بيتعمل بحالة «جاري الربط» ومحدش
+        # بدأ جلسة — فالواجهة تفضل تستنى QR مش جاي أبداً، والمستخدم
+        # مش عارف إن فيه حاجة أصلاً واقفة.
+        res = wa_gateway.start_session(acc.get('id'))
+        if not res.get('ok'):
+            reason = res.get('reason') or res.get('error') or 'unknown'
+            logger.error('wa start_session failed for %s: %s',
+                         acc.get('id'), reason)
+            with contextlib.suppress(Exception):
+                db.table('wa_accounts').update(
+                    {'status': 'disconnected'}).eq('id', acc.get('id')).execute()
+            return success_response(
+                {**acc, 'gateway_error': reason},
+                'الحساب اتعمل بس **بوابة الواتساب مش شغّالة** — '
+                'مفيش QR هيطلع. راجع الجيتواي وبعدين اضغط «إعادة اتصال».')
         return success_response(acc, 'تم إنشاء الحساب — امسح الـ QR للربط')
     except Exception as e:
         return error_response(str(e), 500)
@@ -911,7 +927,12 @@ def wa_account_logout(account_id):
 @audit_log('wa_account_reconnect', 'wa_account')
 def wa_account_reconnect(account_id):
     """إعادة الاتصال بحساب مفصول — يبدأ جلسة جديدة فيطلّع QR للمسح."""
-    wa_gateway.start_session(account_id)  # graceful لو الـ gateway مش متاح
+    res = wa_gateway.start_session(account_id)
+    if not res.get('ok'):
+        reason = res.get('reason') or res.get('error') or 'unknown'
+        logger.error('wa reconnect failed for %s: %s', account_id, reason)
+        return error_response(
+            f'بوابة الواتساب مش مستجيبة ({reason}) — مفيش QR هيطلع.', 503)
     with contextlib.suppress(Exception):
         db.table('wa_accounts').update({'status': 'connecting'}).eq('id', account_id).execute()
     return success_response({}, 'جاري إعادة الاتصال — امسح الـ QR')

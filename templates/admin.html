@@ -10673,7 +10673,11 @@ function uiPrompt(message, def){
     const ca=document.createElement('button'); ca.className='btn btn-secondary btn-sm'; ca.textContent='إلغاء';
     bar.appendChild(ca); bar.appendChild(ok);
     card.appendChild(msg); card.appendChild(inp); card.appendChild(bar); ov.appendChild(card); document.body.appendChild(ov);
-    setTimeout(()=>{inp.focus(); inp.select();},30);
+    // ⚠️ كان `setTimeout(...,30)` — يعني لو المستخدم كتب في أول ٣٠
+    // مللي ثانية، الحروف بتضيع لأن مفيش حاجة عندها التركيز. حوار
+    // بيتفتح ومايقبلش كتابة فوراً بيخلّي المستخدم يفتكر إنه واقف.
+    inp.focus(); inp.select();
+    requestAnimationFrame(()=>{ if(document.activeElement!==inp){ inp.focus(); inp.select(); } });
     const done=v=>{ ov.remove(); resolve(v); };
     ok.onclick=()=>done(inp.value);
     ca.onclick=()=>done(null);
@@ -10687,22 +10691,53 @@ async function createWaAccount() {
   label = (label || '').trim();
   if (!label) label = 'واتساب ' + new Date().toLocaleString('ar-EG');
   try {
-    await api('/api/wa/accounts', { method: 'POST', body: { label } });
-    toast('تم الإنشاء — امسح الـ QR');
+    const r = await api('/api/wa/accounts', { method: 'POST', body: { label } });
+    // لو البوابة مش شغّالة، الحساب بيتعمل بس مفيش QR — لازم يعرف
+    // بدل ما يفضل يبصّ على «جاري الربط» للأبد.
+    if (r && r.gateway_error) {
+      toast('البوابة مش شغّالة — مفيش QR هيطلع', 'error');
+    } else {
+      toast('تم الإنشاء — امسح الـ QR');
+    }
     loadWhatsapp();
   } catch (e) { toast(e.message, 'error'); }
 }
 
 async function pollAccountQr(id) {
   if (_waQrTimers[id]) return;
+  // ⚠️ الاستطلاع كان **بيفضل للأبد** ومابيقولش حاجة لو الـQR مش
+  // بييجي. المستخدم بيقعد يبصّ على «جاري الربط» ومش عارف إن
+  // البوابة أصلاً مش شغّالة. دلوقتي بيستسلم بعد دقيقة ويقول السبب.
+  let tries = 0;
+  const MAX = 20;            // 20 × 3ث = دقيقة
+  const stop = () => { clearInterval(_waQrTimers[id]); delete _waQrTimers[id]; };
   const tick = async () => {
+    const box = document.getElementById('wa-qr-' + id);
+    if (!box) return stop();
     try {
       const r = await api('/api/wa/accounts/' + id + '/qr');
-      const box = document.getElementById('wa-qr-' + id);
-      if (!box) { clearInterval(_waQrTimers[id]); delete _waQrTimers[id]; return; }
-      if (r.qr) box.innerHTML = `<img src="${r.qr}" alt="QR" style="width:180px;height:180px;border-radius:8px;background:#fff;padding:6px"/>`;
-      if (r.status === 'connected') { clearInterval(_waQrTimers[id]); delete _waQrTimers[id]; loadWhatsapp(); }
-    } catch (e) { /* keep polling */ }
+      if (r.qr) {
+        tries = 0;   // جه QR — نصفّر العداد (بيتجدد كل شوية)
+        box.innerHTML = `<img src="${r.qr}" alt="QR" style="width:180px;height:180px;border-radius:8px;background:#fff;padding:6px"/>`;
+      } else if (++tries >= MAX) {
+        stop();
+        const why = r.reason === 'gateway_not_configured'
+          ? 'بوابة الواتساب مش متظبطة على السيرفر'
+          : (r.status === 'not_started'
+              ? 'البوابة مابدأتش جلسة للحساب ده'
+              : 'البوابة مش مستجيبة');
+        box.innerHTML = `<div style="font-size:12px;color:var(--color-danger,#ef4444);
+          border:1px solid var(--color-danger,#ef4444);border-radius:8px;padding:8px">
+          ⚠️ مفيش QR — ${esc(why)}.<br>راجع الجيتواي وبعدين اضغط «إعادة اتصال».</div>`;
+      }
+      if (r.status === 'connected') { stop(); loadWhatsapp(); }
+    } catch (e) {
+      if (++tries >= MAX) {
+        stop();
+        box.innerHTML = `<div style="font-size:12px;color:var(--color-danger,#ef4444)">
+          ⚠️ مقدرناش نوصل للبوابة.</div>`;
+      }
+    }
   };
   tick();
   _waQrTimers[id] = setInterval(tick, 3000);
