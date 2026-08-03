@@ -13,18 +13,37 @@ import os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def test_root_serves_the_marketing_page(client, fake_supabase):
+def test_landing_is_off_by_default(client, fake_supabase):
+    """
+    ⚠️ الصفحة **مطفية** دلوقتي. فيها رقم واتساب وهمي ونموذج
+    مابيحفظش الليد — ونموذج مكسور على دومين عام أسوأ من مفيش
+    صفحة: الزائر بيسيب بياناته ويفتكر إننا شفناها.
+    """
+    for path in ('/landing', '/pricing'):
+        assert client.get(path).status_code == 404, path
+
+
+def test_root_goes_to_the_system(client, fake_supabase):
+    """الجذر بيوديك على النظام مش على صفحة فاضية."""
     res = client.get('/')
+    assert res.status_code in (301, 302)
+    assert '/admin' in res.headers.get('Location', '')
+
+
+def test_landing_can_be_switched_back_on(client, fake_supabase, monkeypatch):
+    """
+    الملف لسه موجود وشغّال — الإطفاء إعداد مش حذف.
+
+    من غير الفحص ده، الصفحة ممكن تبوظ وهي مطفية ومحدش يعرف غير
+    يوم ما تتشغّل.
+    """
+    import app as app_module
+    monkeypatch.setattr(app_module, 'LANDING_ENABLED', True)
+    res = client.get('/landing')
     assert res.status_code == 200
     body = res.get_data(as_text=True)
     assert 'AL SAEB' in body
-    assert 'data-i18n' in body   # علامة الصفحة التسويقية
-
-
-def test_landing_and_pricing_point_at_the_same_page(client, fake_supabase):
-    root = client.get('/').get_data(as_text=True)
-    for path in ('/landing', '/pricing'):
-        assert client.get(path).get_data(as_text=True) == root, path
+    assert 'data-i18n' in body
 
 
 def test_old_portal_page_is_gone():

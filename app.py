@@ -29,6 +29,7 @@ from flask import (
     Flask,
     Response,
     jsonify,
+    redirect,
     render_template,
     request,
     send_file,
@@ -442,22 +443,38 @@ window.onload = function () {
 </html>''', mimetype='text/html')
 
 
+# صفحة الهبوط التسويقية — **مطفية افتراضياً**.
+#
+# الملف `templates/landing.html` موجود زي ما هو، بس مش منشور. ليه
+# إعداد مش حذف: الصفحة فيها شغل، ولسه فيها حاجات ناقصة (رقم واتساب
+# وهمي، ونموذج مابيحفظش الليد). نشرها وهي كده أسوأ من إخفاؤها —
+# زائر بيسيب بياناته في نموذج مش شغّال بيعتبر إنه كلّمنا وإحنا
+# مارديناش.
+#
+# تشغيلها لما تكون جاهزة: `LANDING_ENABLED=1` في .env.
+LANDING_ENABLED = os.getenv('LANDING_ENABLED', '0') == '1'
+
+
 @app.route('/')
 @app.route('/landing')
 @app.route('/pricing')
 def marketing_landing():
     """
-    الصفحة الرئيسية = صفحة الهبوط التسويقية.
+    الصفحة الرئيسية.
+
+    مطفية = `/` بيوديك على `/admin` على طول، و`/landing` و`/pricing`
+    بيرجّعوا 404. مفيش أي صفحة تسويقية منشورة.
 
     ⚠️ كان فيه **صفحتين هبوط**: واحدة مكتوبة HTML جوّه الملف ده على
     `/` (بوابة روابط بالألوان الدهبية القديمة)، وواحدة تسويقية كاملة
-    في `templates/landing.html` على `/landing`.
-
-    اتشالت القديمة: كانت بتخلّي أول انطباع لأي زائر صفحة روابط
-    داخلية بلون مالوش علاقة بهوية النظام الحالية. والموظفين مابيمروش
-    عليها أصلاً — بيروحوا `/admin` مباشرةً، والرابط موجود في تذييل
-    الصفحة الجديدة.
+    في `templates/landing.html`. القديمة اتشالت خالص.
     """
+    if not LANDING_ENABLED:
+        # الجذر بيوديك للنظام؛ الروابط التسويقية بترجّع 404 عشان
+        # مايبقاش فيه صفحة نص شغّالة على دومين عام.
+        if request.path == '/':
+            return redirect('/admin')
+        return error_response('غير موجود', 404)
     return render_template('landing.html')
 
 

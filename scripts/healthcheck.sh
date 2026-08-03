@@ -54,8 +54,15 @@ head_ "التطبيق"
 code=$(curl -sS -o /dev/null -w '%{http_code}' -m 15 "$BASE/api/config" 2>/dev/null || echo 000)
 [ "$code" = "200" ] && ok "/api/config يرد 200" || bad "/api/config رجع $code"
 
+# ⚠️ الجذر بقى بيحوّل على /admin (صفحة الهبوط مطفية). الفحص كان
+# بيتوقّع 200 وبس، فكان هيقول «عطل» على سلوك مقصود — وإنذار كاذب
+# في أداة فحص بيعلّم اللي بيقراها يتجاهلها.
 code=$(curl -sS -o /dev/null -w '%{http_code}' -m 15 "$BASE/" 2>/dev/null || echo 000)
-[ "$code" = "200" ] && ok "صفحة الهبوط تفتح" || bad "صفحة الهبوط رجعت $code"
+case "$code" in
+  200) ok "الجذر يفتح (صفحة الهبوط مفعّلة)" ;;
+  301|302) ok "الجذر بيحوّل على النظام (صفحة الهبوط مطفية)" ;;
+  *) bad "الجذر رجع $code" ;;
+esac
 
 code=$(curl -sS -o /dev/null -w '%{http_code}' -m 15 "$BASE/admin" 2>/dev/null || echo 000)
 [ "$code" = "200" ] && ok "/admin يفتح" || bad "/admin رجع $code"
