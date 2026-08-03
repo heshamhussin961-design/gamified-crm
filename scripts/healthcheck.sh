@@ -1,0 +1,166 @@
+#!/bin/bash
+# ═══════════════════════════════════════════════════════════════
+#  فحص شامل — النظام كله شغّال ولا فيه عطل؟
+# ═══════════════════════════════════════════════════════════════
+#
+#   bash /root/gamified-crm/scripts/healthcheck.sh
+#
+# ⚠️ السكريبت ده **بيقرا بس** — مابيغيّرش ولا بيمسح ولا بيبعت حاجة.
+# آمن تشغّله في أي وقت.
+#
+# ⚠️ ومابيطبعش أي قيمة سرية. بيقول «موجود/ناقص» بس — لأن السكريبت
+# ده ناتجه بيتنسخ ويتبعت، ومفتاح واحد بيتسرّب كده بيفضل متسرّب.
+
+set -uo pipefail
+APP_DIR="${APP_DIR:-/root/gamified-crm}"
+BASE="http://127.0.0.1:5000"
+PASS=0; WARN=0; FAIL=0
+
+ok()   { echo "  ✅ $*"; PASS=$((PASS+1)); }
+warn() { echo "  ⚠️  $*"; WARN=$((WARN+1)); }
+bad()  { echo "  ❌ $*"; FAIL=$((FAIL+1)); }
+head_() { echo; echo "═══ $* ═══"; }
+
+env_has() {  # موجود ومش فاضي؟ — من غير ما نطبع القيمة
+  grep -qE "^$1=.+" "$APP_DIR/.env" 2>/dev/null
+}
+
+# ═══ ١. الكونتينرات ═══
+head_ "الكونتينرات"
+for c in alsaeb-crm alsaeb-postgres alsaeb-postgrest alsaeb-wa-gateway; do
+  st=$(docker inspect -f '{{.State.Status}}' "$c" 2>/dev/null || echo "مش موجود")
+  hl=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}-{{end}}' "$c" 2>/dev/null || echo "-")
+  if [ "$st" = "running" ]; then
+    [ "$hl" = "unhealthy" ] && bad "$c شغّال بس unhealthy" || ok "$c ($st${hl:+, $hl})"
+  else
+    bad "$c → $st"
+  fi
+done
+
+# إعادة تشغيل متكررة = عطل بيتخفي وراء «شغّال»
+for c in alsaeb-crm alsaeb-postgres; do
+  n=$(docker inspect -f '{{.RestartCount}}' "$c" 2>/dev/null || echo 0)
+  [ "${n:-0}" -gt 3 ] && warn "$c اتعاد تشغيله $n مرة — فيه حاجة بتوقعه"
+done
+
+# ═══ ٢. التطبيق ═══
+head_ "التطبيق"
+code=$(curl -sS -o /dev/null -w '%{http_code}' -m 15 "$BASE/api/config" 2>/dev/null || echo 000)
+[ "$code" = "200" ] && ok "/api/config يرد 200" || bad "/api/config رجع $code"
+
+code=$(curl -sS -o /dev/null -w '%{http_code}' -m 15 "$BASE/" 2>/dev/null || echo 000)
+[ "$code" = "200" ] && ok "صفحة الهبوط تفتح" || bad "صفحة الهبوط رجعت $code"
+
+code=$(curl -sS -o /dev/null -w '%{http_code}' -m 15 "$BASE/admin" 2>/dev/null || echo 000)
+[ "$code" = "200" ] && ok "/admin يفتح" || bad "/admin رجع $code"
+
+# المسارات المحمية لازم ترفض من غير توكن — لو ردّت 200 يبقى مكشوفة
+code=$(curl -sS -o /dev/null -w '%{http_code}' -m 15 "$BASE/api/leads" 2>/dev/null || echo 000)
+if [ "$code" = "401" ] || [ "$code" = "403" ]; then
+  ok "/api/leads محمي (رجع $code من غير توكن)"
+else
+  bad "/api/leads رجع $code من غير توكن — لازم 401/403"
+fi
+
+# ═══ ٣. قاعدة البيانات ═══
+head_ "قاعدة البيانات"
+DSN=$(grep -E '^LOCAL_PG_DSN=' "$APP_DIR/.env" 2>/dev/null | cut -d= -f2- \
+      | tr -d "\"'" | sed 's|@postgres:|@127.0.0.1:|')
+if [ -n "$DSN" ]; then
+  q() { docker exec alsaeb-postgres psql "$DSN" -tAc "$1" 2>/dev/null; }
+  if [ "$(q 'SELECT 1')" = "1" ]; then
+    ok "الاتصال شغّال"
+    echo "     الليدز:      $(q 'SELECT count(*) FROM leads WHERE is_active')"
+    echo "     منهم بلا صاحب: $(q 'SELECT count(*) FROM leads WHERE is_active AND assigned_to IS NULL')"
+    echo "     الموظفين:    $(q "SELECT count(*) FROM employees WHERE is_active")"
+    echo "     حركات ٢٤س:   $(q "SELECT count(*) FROM actions_log WHERE created_at > now() - interval '24 hours'")"
+    # اتصالات شبه مقفولة = تسريب اتصالات
+    idle=$(q "SELECT count(*) FROM pg_stat_activity WHERE state='idle in transaction'")
+    [ "${idle:-0}" -gt 5 ] && warn "$idle اتصال معلّق في transaction" || ok "مفيش اتصالات معلّقة"
+  else
+    bad "مش قادر أوصل لقاعدة البيانات"
+  fi
+else
+  bad "LOCAL_PG_DSN مش موجود في .env"
+fi
+
+# ═══ ٤. المفاتيح (موجود/ناقص بس) ═══
+head_ "المفاتيح والإعدادات"
+for k in SUPABASE_URL SUPABASE_SERVICE_KEY LOCAL_POSTGREST_URL CRON_SECRET \
+         POSTGREST_JWT_SECRET FILE_SIGN_KEY; do
+  env_has "$k" && ok "$k موجود" || bad "$k ناقص"
+done
+for k in VAPID_PRIVATE_KEY FIREBASE_SERVICE_ACCOUNT_JSON BACKUP_REMOTE \
+         ANTHROPIC_API_KEY OPENAI_API_KEY; do
+  env_has "$k" && ok "$k موجود" || warn "$k ناقص (اختياري)"
+done
+if env_has TARGETS_ENFORCE && grep -q '^TARGETS_ENFORCE=1' "$APP_DIR/.env"; then
+  warn "حدود المندوبين **مفعّلة** — بتبعت تنبيهات وبتسحب ليدز"
+else
+  ok "حدود المندوبين على وضع العرض فقط"
+fi
+
+# ═══ ٥. المهام المجدولة ═══
+head_ "المهام المجدولة"
+cron=$(crontab -l 2>/dev/null)
+for j in followups backup keepalive; do
+  echo "$cron" | grep -q "$j" && ok "كرون $j موجود" || warn "كرون $j مش موجود"
+done
+
+# ═══ ٦. النسخة الاحتياطية ═══
+head_ "النسخة الاحتياطية"
+last=$(ls -t /var/backups/alsaeb/db_*.sql.gz 2>/dev/null | head -1)
+if [ -n "$last" ]; then
+  age_h=$(( ($(date +%s) - $(stat -c %Y "$last")) / 3600 ))
+  sz=$(du -h "$last" | cut -f1)
+  if [ "$age_h" -lt 26 ]; then
+    ok "آخر نسخة من $age_h ساعة ($sz)"
+  else
+    bad "آخر نسخة بقالها $age_h ساعة — الكرون واقف؟"
+  fi
+  gunzip -t "$last" 2>/dev/null && ok "الملف سليم" || bad "الملف تالف!"
+else
+  bad "مفيش أي نسخة احتياطية"
+fi
+
+# ═══ ٧. القرص والذاكرة ═══
+head_ "الموارد"
+use=$(df / --output=pcent 2>/dev/null | tail -1 | tr -dc '0-9')
+if [ "${use:-0}" -ge 90 ]; then bad "القرص ${use}٪ — على وشك الامتلاء"
+elif [ "${use:-0}" -ge 80 ]; then warn "القرص ${use}٪"
+else ok "القرص ${use}٪"; fi
+free -h 2>/dev/null | awk '/^Mem:/{print "     الرام: "$3" مستخدمة من "$2}'
+
+# ═══ ٨. الأخطاء في اللوج ═══
+head_ "الأخطاء (آخر ساعة)"
+errs=$(docker logs --since 1h alsaeb-crm 2>&1 | grep -c "ERROR\|Traceback" || echo 0)
+if [ "${errs:-0}" -eq 0 ]; then ok "مفيش أخطاء"
+elif [ "${errs:-0}" -lt 10 ]; then warn "$errs خطأ — شوفهم بـ: docker logs --since 1h alsaeb-crm | grep ERROR"
+else bad "$errs خطأ في ساعة واحدة"; fi
+
+# ═══ ٩. الشهادة ═══
+head_ "شهادة SSL"
+dom=$(grep -E '^PUBLIC_DOMAIN=' "$APP_DIR/.env" 2>/dev/null | cut -d= -f2- | tr -d "\"'")
+dom="${dom:-al-saeb-crm.online}"
+exp=$(echo | timeout 10 openssl s_client -servername "$dom" -connect "$dom:443" 2>/dev/null \
+      | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
+if [ -n "$exp" ]; then
+  days=$(( ($(date -d "$exp" +%s) - $(date +%s)) / 86400 ))
+  [ "$days" -lt 14 ] && bad "الشهادة بتنتهي خلال $days يوم" || ok "الشهادة صالحة $days يوم"
+else
+  warn "مقدرتش أفحص الشهادة لـ$dom"
+fi
+
+# ═══ الخلاصة ═══
+echo
+echo "═══════════════════════════════════"
+echo "  ✅ $PASS سليم · ⚠️  $WARN تحذير · ❌ $FAIL عطل"
+if [ "$FAIL" -eq 0 ] && [ "$WARN" -eq 0 ]; then
+  echo "  النظام كله شغّال تمام."
+elif [ "$FAIL" -eq 0 ]; then
+  echo "  مفيش عطل. التحذيرات دي حاجات اختيارية أو تستاهل نظرة."
+else
+  echo "  فيه $FAIL عطل محتاج تدخّل — شوف الـ❌ فوق."
+fi
+echo "═══════════════════════════════════"
+exit $([ "$FAIL" -eq 0 ] && echo 0 || echo 1)

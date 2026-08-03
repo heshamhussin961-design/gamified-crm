@@ -103,3 +103,44 @@ def test_uploads_are_not_backed_up_daily():
     """٥٢٥ ميجا × ١٤ يوم = ٧ جيجا من نسخ شبه متطابقة."""
     src = _script()
     assert 'BACKUP_UPLOADS_DAY' in src
+
+
+def _healthcheck():
+    import os
+    return open(os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), 'scripts', 'healthcheck.sh'),
+        encoding='utf-8').read()
+
+
+def test_healthcheck_never_prints_secret_values():
+    """
+    ⚠️ ناتج سكريبت الفحص بيتنسخ ويتبعت. مفتاح واحد بيتسرّب كده
+    بيفضل متسرّب — زي ما حصل مع مفتاح OpenAI في لوج النسخ الاحتياطي.
+
+    فحص المفاتيح لازم يقول «موجود/ناقص» بس، من غير طباعة القيمة.
+    """
+    src = _healthcheck()
+    # مفيش source لـ.env
+    assert '. "$APP_DIR/.env"' not in src
+    assert 'source' not in src
+    # فحص الوجود بـgrep -q (مايطبعش) مش بقراءة القيمة
+    assert 'grep -qE "^$1=.+"' in src
+
+
+def test_healthcheck_is_read_only():
+    """
+    السكريبت لازم يبقى آمن يتشغّل في أي وقت. أي أمر بيغيّر حاجة
+    بيخلّي حد يتردد قبل ما يفحص — وساعتها مابيفحصش.
+    """
+    src = _healthcheck()
+    for dangerous in ('DELETE FROM', 'DROP ', 'UPDATE ', 'rm -rf',
+                      'docker restart', 'docker stop'):
+        assert dangerous not in src, dangerous
+
+
+def test_healthcheck_verifies_protected_route_rejects():
+    """
+    فحص إن المسارات المحمية بترفض من غير توكن — لو رجعت 200 يبقى
+    فيه تسريب بيانات وإحنا فاكرين النظام سليم.
+    """
+    assert '/api/leads' in _healthcheck()
