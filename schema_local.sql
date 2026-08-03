@@ -2539,3 +2539,28 @@ CREATE INDEX IF NOT EXISTS idx_wa_accounts_owner
 -- وقت آخر تحليل للمحادثة — بيمنع نداء الموديل مع كل رسالة.
 ALTER TABLE wa_chats
     ADD COLUMN IF NOT EXISTS ai_analyzed_at TIMESTAMPTZ;
+
+-- ═══════════════════════════════════════════════════════════════
+--  مين فتح العميل وإمتى
+-- ═══════════════════════════════════════════════════════════════
+-- عميل جديد يدخل ومحدش يفتحه = مشكلة توزيع.
+-- عميل اتفتح ٥ مرات ومحصلش اتصال = مشكلة متابعة.
+-- مكانش فيه طريقة تفرّق بين الاتنين.
+--
+-- ⚠️ الفتحة **مش عمل**: مافيش XP عليها وماتتحسبش متابعة. لو
+-- اتحسبت، أسرع طريقة يبقى الموظف شاطر إنه يفتح ويقفل — والرقم
+-- ساعتها يقيس الفتح مش الشغل.
+CREATE TABLE IF NOT EXISTS lead_views (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    lead_id     UUID NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+    employee_id UUID REFERENCES employees(id) ON DELETE SET NULL,
+    viewed_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- الفتحات المتقاربة (٣٠ دقيقة) بتتدمج في صف واحد وبيزيد العدّاد.
+    -- الموظف بيفتح ويقفل ويرجع وهو بيشتغل على نفس العميل؛ من غير
+    -- الدمج، جلسة شغل واحدة بتبان ١٢ فتحة والسجل يبقى ضوضاء.
+    view_count  INT NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_lead_views_lead
+    ON lead_views(lead_id, viewed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_lead_views_emp
+    ON lead_views(employee_id, viewed_at DESC);

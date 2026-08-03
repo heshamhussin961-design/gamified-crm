@@ -22,7 +22,6 @@
 مين سكت، ومين رد ومحدش ردّ عليه، ومين قرّب يقفل وسايبينه.
 """
 
-import contextlib
 import logging
 import os
 from datetime import datetime, timedelta
@@ -232,21 +231,45 @@ def reclaim_untouched_leads(db, days=None, limit=200, dry_run=False):
     now = datetime.utcnow().isoformat()
     done = []
     for v in victims:
-        with contextlib.suppress(Exception):
+        idle = _days_since(_last_touch(v))
+
+        # ⚠️ **السحب والتسجيل اتفصلوا عن بعض عن قصد.**
+        # كانوا جوّه `contextlib.suppress(Exception)` واحدة. يعني لو
+        # السحب نجح والتسجيل فشل، كان بيحصل التلاتة دول مع بعض:
+        #   ١. الليد اتشال من الموظف فعلاً
+        #   ٢. مفيش أي أثر إنه اتشال
+        #   ٣. ماتحسبش في العدد — فالنظام بيقولك «رجّعت ٥٠» وهو ٨٠
+        # الفعل بيتم وأثره بيضيع والرقم اللي بيتقالك غلط. ودي بقت
+        # بتجري **كل يوم لوحدها** — يعني الفرق بيتراكم.
+        try:
             db.table('leads').update({
                 'assigned_to': None,
                 'released_at': now,
                 'released_by': None,      # النظام، مش موظف
             }).eq('id', v['id']).eq('status', 'new').execute()
-            # الأثر مهم: لازم يبان مين رجّعه وليه
+        except Exception as e:
+            # السحب نفسه فشل → الليد لسه مكانه. مفيش حاجة تتسجّل.
+            logger.error('watchdog: تعذّر سحب الليد %s: %s', v['id'], e)
+            continue
+
+        # وصلنا هنا = الليد **اتشال فعلاً**. بيتحسب في العدد مهما
+        # حصل بعد كده — العدد بيوصف الواقع مش نجاح التسجيل.
+        done.append({'lead_id': v['id'], 'employee_id': v.get('assigned_to'),
+                     'days_idle': idle})
+
+        try:
             db.table('lead_status_history').insert({
                 'lead_id': v['id'],
                 'employee_id': v.get('assigned_to'),
                 'old_status': 'new', 'new_status': 'new',
-                'reason': f'رجع للبول تلقائيًا — {_days_since(_last_touch(v))} يوم بلا حركة',
+                'reason': f'رجع للبول تلقائيًا — {idle} يوم بلا حركة',
             }).execute()
-            done.append({'lead_id': v['id'], 'employee_id': v.get('assigned_to'),
-                         'days_idle': _days_since(_last_touch(v))})
+        except Exception as e:
+            # ليد اتشال من غير أثر. مش وقت النظام يقع، بس **ممنوع
+            # يعدّي في صمت** — ده بالظبط اللي كان مخبّي المشكلة.
+            logger.error(
+                'watchdog: الليد %s اترجّع للبول لكن **الأثر ماتسجّلش**: %s',
+                v['id'], e)
     return done
 
 

@@ -990,6 +990,12 @@ def get_lead(lead_id):
 
     assigned_name = emp_map.get(aid, {}).get('full_name') if aid else None
 
+    # ── مين فتح العميل ده وإمتى ──
+    # بيتقرا **قبل** ما نسجّل فتحة اللي بيفتح دلوقتي، عشان مايشوفش
+    # نفسه في القايمة كل مرة يفتح.
+    views = _lead_views(lead_id)
+    _record_lead_view(lead_id)
+
     return jsonify({
         'lead': lead.data,
         'actions': actions_data,
@@ -997,7 +1003,83 @@ def get_lead(lead_id):
         'notes': notes_data,
         'handlers': handlers,
         'assigned_name': assigned_name,
+        'views': views,
     })
+
+
+# ═══════════════════════════════════════════════════════════════
+#  مين فتح العميل
+# ═══════════════════════════════════════════════════════════════
+#  ⚠️ **ده سجل على ناس، فمكتوب بحرص.**
+#
+#  الفايدة الحقيقية: عميل جديد يدخل ومحدش يفتحه = مشكلة توزيع.
+#  عميل اتفتح ٥ مرات ومحصلش اتصال = مشكلة متابعة. الاتنين دول
+#  مكانش فيه طريقة تفرّق بينهم.
+#
+#  ولأنه سجل على ناس، **الفتحة مش عمل**. مافيش XP ولا نقط عليها،
+#  وماتتحسبش «متابعة». لو اتحسبت، أسرع طريقة يبقى الموظف شاطر
+#  إنه يفتح ويقفل — وساعتها الرقم يبقى بيقيس الفتح مش الشغل.
+
+_VIEW_DEDUPE_MIN = 30
+
+
+def _record_lead_view(lead_id):
+    """
+    يسجّل إن المستخدم الحالي فتح الليد.
+
+    **بيدمج الفتحات المتقاربة** (٣٠ دقيقة): الموظف بيفتح ويقفل
+    ويرجع وهو بيشتغل على نفس العميل. من غير الدمج، جلسة شغل
+    واحدة بتبان ١٢ فتحة والسجل يبقى ضوضاء.
+    """
+    uid = getattr(request, 'user_id', None)
+    if not uid:
+        return
+    try:
+        cutoff = (datetime.utcnow() - timedelta(minutes=_VIEW_DEDUPE_MIN)).isoformat()
+        recent = db.table('lead_views').select('id, view_count').eq(
+            'lead_id', lead_id).eq('employee_id', uid).gte(
+            'viewed_at', cutoff).order('viewed_at', desc=True).limit(1).execute().data or []
+        if recent:
+            db.table('lead_views').update({
+                'viewed_at': datetime.utcnow().isoformat(),
+                'view_count': (recent[0].get('view_count') or 1) + 1,
+            }).eq('id', recent[0]['id']).execute()
+        else:
+            db.table('lead_views').insert({
+                'lead_id': lead_id, 'employee_id': uid,
+                'viewed_at': datetime.utcnow().isoformat(), 'view_count': 1,
+            }).execute()
+    except Exception as e:
+        # ⚠️ فشل التسجيل **ممنوع** يمنع الموظف من فتح العميل. ده
+        # سجل مساعد، مش شرط للشغل. بس بيتكتب في اللوج — عشان
+        # «السجل فاضي» يبقى سؤال ليه إجابة.
+        logger.warning('تعذّر تسجيل فتح الليد %s: %s', lead_id, e)
+
+
+def _lead_views(lead_id, limit=20):
+    """مين فتح الليد ده وإمتى — الأحدث الأول."""
+    try:
+        rows = db.table('lead_views').select(
+            'employee_id, viewed_at, view_count'
+        ).eq('lead_id', lead_id).order('viewed_at', desc=True).limit(limit).execute().data or []
+    except Exception as e:
+        logger.warning('تعذّر قراءة فتحات الليد %s: %s', lead_id, e)
+        return []
+    if not rows:
+        return []
+    names = {}
+    with quiet('قراءة أسماء اللي فتحوا الليد'):
+        ids = list({r['employee_id'] for r in rows if r.get('employee_id')})
+        if ids:
+            emps = db.table('employees').select('id, full_name').in_(
+                'id', ids).execute().data or []
+            names = {e['id']: e.get('full_name') for e in emps}
+    return [{
+        'employee_id': r.get('employee_id'),
+        'name': names.get(r.get('employee_id')) or '—',
+        'at': r.get('viewed_at'),
+        'times': r.get('view_count') or 1,
+    } for r in rows]
 
 
 @app.route('/api/leads/<lead_id>/status', methods=['PATCH'])

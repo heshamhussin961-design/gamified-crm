@@ -380,6 +380,15 @@ def bot_run_followups():
         # `leads` — الجدول اللي فيه شغل الشركة، واللي كان بره مجال نظر
         # كل الكرونات. بيتنده من نفس المسار عشان مايحتاجش كرون جديد.
         watchdog = {}
+
+        # ⚠️ **الترتيب هنا جزء من العدل مش تفصيلة تنفيذ.**
+        # التوزيع لازم يجري **قبل** التصعيد. لو اتعكسوا، النظام
+        # بيحاسب مندوب على إنه مش شغّال وهو أصلاً معندوش ليدز —
+        # وده اتهام ظالم، والفريق بيقراه كده ويبطّل ياخد النظام بجد.
+        distributed = {}
+        with quiet('التوزيع اليومي التلقائي'):
+            distributed = _run_auto_distribute()
+
         try:
             import lead_watchdog
             wd = lead_watchdog.run_watchdog(db)
@@ -397,6 +406,7 @@ def bot_run_followups():
             if wd.get('owner_alert'):
                 _notify_owners_once_a_day(wd['owner_alert'])
             watchdog = wd['counts']
+            watchdog['distributed'] = distributed
             with quiet():
                 watchdog['targets'] = _run_target_escalation()
         except Exception as e:
@@ -468,6 +478,121 @@ def _notify_owners_once_a_day(message):
 
 
 _TARGET_EVENT = 'target_escalation'
+_DISTRIBUTE_EVENT = 'auto_distribute'
+
+# سقف اللي كل مندوب المفروض يبقى في إيده. مش هدف — ده **حد كفاية**:
+# لو نزل تحته بنكمّله، ولو فوقه مابنديلوش. ٥٠ مش رقم عشوائي: أعلى
+# رقم شفناه لمندوب واحد في الفريق ده كان ٦٦، و٥٠٠ ليد في إيد واحد
+# معناها إنه مش هيكلّم ولا واحد فيهم.
+DISTRIBUTE_FLOOR = int(os.getenv('AUTO_DISTRIBUTE_FLOOR', 50))
+# مطفي في المستودع، بيتشغّل في .env — نفس منطق TARGETS_ENFORCE.
+# نشر جديد مايبدأش يحرّك ليدز لوحده من غير قرار.
+DISTRIBUTE_ON = os.getenv('AUTO_DISTRIBUTE', '0') == '1'
+
+
+def _run_auto_distribute():
+    """
+    يملا إيد كل مندوب لحد `DISTRIBUTE_FLOOR` ليد مفتوح.
+
+    **مرة واحدة في اليوم** — نفس قفل `activity_feed` بتاع التصعيد.
+    الكرون بيجري كل ساعة، وتوزيع كل ساعة معناه إن المندوب يصحى
+    على ١٢ دفعة ومايعرفش يبدأ منين.
+
+    **التوزيع بالنقص مش بالتساوي**: مندوب معاه ٦٦ مايتديش، ومندوب
+    معاه صفر ياخد ٥٠. التوزيع الدائري بالتساوي كان هيدي الاتنين نفس
+    العدد ويوسّع الفرق بدل ما يقفله.
+
+    وبيحترم **وقف الليدز**: المندوب اللي في مرحلة `hold` مابياخدش
+    جديد. سبب الوقف إنه مش بيلمس اللي معاه — فزيادة الرصيد بتزوّد
+    المشكلة مش بتحلها.
+    """
+    if not DISTRIBUTE_ON:
+        return {'skipped': 'مطفي (AUTO_DISTRIBUTE=0)'}
+
+    today = datetime.utcnow().date().isoformat()
+    try:
+        seen = db.table('activity_feed').select('id').eq(
+            'event_type', _DISTRIBUTE_EVENT).gte(
+            'created_at', today).limit(1).execute().data or []
+        if seen:
+            return {'skipped': 'اتوزّع النهاردة'}
+    except Exception as e:
+        # ⚠️ بيفشل **مقفول**. لو مانقدرش نتأكد إنه اتوزّع النهاردة،
+        # مانوزّعش — أهون من إننا نوزّع ١٢ مرة في اليوم.
+        logger.warning('فحص قفل التوزيع فشل، بنتخطّى: %s', e)
+        return {'skipped': 'فشل فحص القفل'}
+
+    import sales_targets
+    try:
+        agents = db.table('employees').select('id, full_name').eq(
+            'role', 'sales_agent').eq('is_active', True).execute().data or []
+    except Exception as e:
+        logger.error('التوزيع: تعذّر جلب المندوبين: %s', e)
+        return {'error': str(e)}
+    if not agents:
+        return {'assigned': 0, 'reason': 'مفيش مندوبين نشطين'}
+
+    # النقص عند كل واحد
+    deficits = []
+    for a in agents:
+        if sales_targets.is_on_hold(db, a['id']):
+            continue
+        try:
+            open_n = db.table('leads').select('id', count='exact').eq(
+                'assigned_to', a['id']).eq('is_active', True).neq(
+                'status', 'closed').limit(1).execute().count or 0
+        except Exception as e:
+            # مندوب واحد فشل ≠ نوقف التوزيع كله. بنتخطّاه **بصوت**.
+            logger.warning('التوزيع: تعذّر عدّ ليدز %s: %s', a['id'], e)
+            continue
+        if open_n < DISTRIBUTE_FLOOR:
+            deficits.append((a, DISTRIBUTE_FLOOR - open_n))
+
+    if not deficits:
+        return {'assigned': 0, 'reason': 'كله فوق الحد'}
+
+    assigned, per_agent = 0, {}
+    for a, need in deficits:
+        try:
+            free = db.table('leads').select('id').eq(
+                'is_active', True).is_('assigned_to', 'null').limit(
+                need).execute().data or []
+        except Exception as e:
+            logger.error('التوزيع: تعذّر جلب ليدز حرة: %s', e)
+            break
+        if not free:
+            break
+        ids = [f['id'] for f in free]
+        try:
+            # ⚠️ الشرط `assigned_to IS NULL` في التحديث نفسه مقصود:
+            # ٤ عمال جونيكورن ممكن يوصلوا هنا مع بعض، والشرط بيمنع
+            # إن ليد يتاخد مرتين.
+            db.table('leads').update({
+                'assigned_to': a['id'],
+                'assigned_at': datetime.utcnow().isoformat(),
+            }).in_('id', ids).is_('assigned_to', 'null').execute()
+        except Exception as e:
+            logger.error('التوزيع: تعذّر تعيين ليدز لـ%s: %s', a['id'], e)
+            continue
+        per_agent[a.get('full_name') or a['id']] = len(ids)
+        assigned += len(ids)
+
+    if not assigned:
+        return {'assigned': 0, 'reason': 'مفيش ليدز حرة'}
+
+    with quiet('تسجيل قفل التوزيع'):
+        db.table('activity_feed').insert([{
+            'employee_id': agents[0]['id'],
+            'event_type': _DISTRIBUTE_EVENT, 'title': 'توزيع تلقائي',
+            'message': f'{assigned} ليد على {len(per_agent)} مندوب',
+            'icon': '📦', 'is_public': False}]).execute()
+
+    # الأونر لازم يعرف إن ليدز اتحركت. حركة بالحجم ده من غير إخطار
+    # بتبان بعدين كأن حد لعب في الأرقام.
+    _notify_owners(f'📦 توزيع تلقائي: {assigned} ليد على '
+                   f'{len(per_agent)} مندوب (الحد {DISTRIBUTE_FLOOR}).')
+    return {'assigned': assigned, 'per_agent': per_agent,
+            'floor': DISTRIBUTE_FLOOR}
 
 
 def _run_target_escalation():
