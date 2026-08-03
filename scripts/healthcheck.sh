@@ -90,10 +90,20 @@ for k in SUPABASE_URL SUPABASE_SERVICE_KEY LOCAL_POSTGREST_URL CRON_SECRET \
          POSTGREST_JWT_SECRET FILE_SIGN_KEY; do
   env_has "$k" && ok "$k موجود" || bad "$k ناقص"
 done
-for k in VAPID_PRIVATE_KEY FIREBASE_SERVICE_ACCOUNT_JSON BACKUP_REMOTE \
-         ANTHROPIC_API_KEY OPENAI_API_KEY; do
+for k in VAPID_PRIVATE_KEY FIREBASE_SERVICE_ACCOUNT_JSON BACKUP_REMOTE; do
   env_has "$k" && ok "$k موجود" || warn "$k ناقص (اختياري)"
 done
+
+# ⚠️ الفحص ده كان بيحذّر لو ANTHROPIC_API_KEY ناقص — وده غلط.
+# `ai_client` بيجرّب Anthropic ← OpenAI ← قواعد ثابتة. المطلوب
+# **مزوّد ذكاء واحد**، مش مزوّد بعينه. تحذير على شرط متحقق فعلاً
+# بيخلّي اللي بيقرا الفحص يتعوّد يتجاهل الأصفر — وساعتها التحذير
+# الحقيقي بيعدّي معاه.
+if env_has ANTHROPIC_API_KEY || env_has OPENAI_API_KEY; then
+  ok "مزوّد الذكاء الاصطناعي متظبط"
+else
+  warn "مفيش مزوّد ذكاء — صائب هيشتغل بقواعد ثابتة بس"
+fi
 if env_has TARGETS_ENFORCE && grep -q '^TARGETS_ENFORCE=1' "$APP_DIR/.env"; then
   warn "حدود المندوبين **مفعّلة** — بتبعت تنبيهات وبتسحب ليدز"
 else
