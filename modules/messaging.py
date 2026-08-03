@@ -533,23 +533,40 @@ def _run_auto_distribute():
         return {'assigned': 0, 'reason': 'مفيش مندوبين نشطين'}
 
     # النقص عند كل واحد
-    deficits = []
+    #
+    # ⚠️ العدّ بينده `sales_targets._open_leads` بدل استعلام تاني.
+    # النسخة الأولى كتبت الاستعلام من جديد وزوّدت عليه
+    # `.neq('status','closed')` — وطلعت بترجّع صفر مندوب محتاج،
+    # والفريق كله أصفار. الاستعلام اللي شغّال من شهور أأمن من
+    # واحد جديد بيتجرّب على بيانات حقيقية.
+    deficits, on_hold, count_failed = [], 0, 0
     for a in agents:
         if sales_targets.is_on_hold(db, a['id']):
+            on_hold += 1
             continue
         try:
-            open_n = db.table('leads').select('id', count='exact').eq(
-                'assigned_to', a['id']).eq('is_active', True).neq(
-                'status', 'closed').limit(1).execute().count or 0
+            open_n = sales_targets._open_leads(db, a['id'])
         except Exception as e:
             # مندوب واحد فشل ≠ نوقف التوزيع كله. بنتخطّاه **بصوت**.
+            count_failed += 1
             logger.warning('التوزيع: تعذّر عدّ ليدز %s: %s', a['id'], e)
             continue
         if open_n < DISTRIBUTE_FLOOR:
             deficits.append((a, DISTRIBUTE_FLOOR - open_n))
 
     if not deficits:
-        return {'assigned': 0, 'reason': 'كله فوق الحد'}
+        # ⚠️ **السبب ممنوع يكذب.** النسخة الأولى كانت بتقول «كله فوق
+        # الحد» في التلات حالات — يعني الفريق كله أصفار والتقرير
+        # بيقول إنهم متخمين. تقرير بيقول السبب الغلط أسوأ من تقرير
+        # مابيقولش سبب: بيوديك تدوّر في مكان مفيهوش حاجة.
+        if count_failed:
+            reason = f'العدّ فشل لـ{count_failed} مندوب — شوف اللوج'
+        elif on_hold and on_hold == len(agents):
+            reason = f'كل الـ{on_hold} مندوب موقوفين'
+        else:
+            reason = 'كله فوق الحد'
+        return {'assigned': 0, 'reason': reason, 'agents': len(agents),
+                'on_hold': on_hold, 'count_failed': count_failed}
 
     assigned, per_agent = 0, {}
     for a, need in deficits:

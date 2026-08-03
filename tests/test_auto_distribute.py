@@ -113,3 +113,31 @@ def test_reclaim_logs_when_the_trail_is_lost():
     assert body
     assert 'contextlib.suppress' not in body, 'السحب رجع يبلع الأخطاء'
     assert body.count('logger.error') >= 2, 'مفيش تسجيل للفشل'
+
+
+def test_reason_never_lies():
+    """
+    ⚠️ النسخة الأولى كانت بترجّع «كله فوق الحد» في تلات حالات
+    مختلفة — منها إن العدّ نفسه فشل. الفريق كله أصفار والتقرير
+    بيقول إنهم متخمين.
+
+    تقرير بيقول السبب الغلط أسوأ من تقرير مابيقولش سبب: بيوديك
+    تدوّر في مكان مفيهوش حاجة.
+    """
+    body = _fn('_run_auto_distribute')
+    assert 'count_failed' in body and 'on_hold' in body
+    i = body.index("'كله فوق الحد'")
+    before = body[:i]
+    assert 'count_failed' in before and 'elif' in before, \
+        'السبب لسه بيتقال من غير ما يفرّق بين الحالات'
+
+
+def test_counting_reuses_the_proven_query():
+    """
+    العدّ بينده `sales_targets._open_leads` بدل استعلام جديد.
+    النسخة الأولى كتبت واحد من الأول وطلع بيرجّع صفر محتاجين
+    والفريق كله أصفار.
+    """
+    body = _fn('_run_auto_distribute')
+    assert '_open_leads' in body
+    assert "count='exact'" not in body, 'رجع يكتب استعلام عدّ خاص بيه'
