@@ -2835,6 +2835,17 @@ def list_documents():
                 if not (d.get('entity_type') in ('employee', 'lead')
                         and d.get('category') in _PERSONAL_DOC_CATS)
             ]
+        # ── اسم صاحب الملف ──
+        # ⚠️ بيتحسب **بعد** فلاتر الخصوصية فوق، على الصفوف اللي
+        # فضلت بس. لو اتحسب قبلها، كنا هنجيب أسماء أصحاب ملفات
+        # المستخدم مش مفروض يشوفها أصلاً.
+        #
+        # وملحوظة: `employees(full_name)` اللي في الـselect ده اسم
+        # **اللي رفع** الملف، مش صاحبه. الاتنين بيختلفوا كتير —
+        # الأدمن بيرفع مستندات لموظفين، فالكرت كان بيقول اسم
+        # الأدمن على ملف بتاع حد تاني.
+        _owner_name(rows)
+
         # التوقيع بيتحط **بعد** الفلترة — اللي اتشال من القائمة
         # مابياخدش رابط صالح، فمايقدرش يفتح الملف حتى لو خمّن المسار
         for d in rows:
@@ -2843,6 +2854,41 @@ def list_documents():
         return jsonify({'documents': rows})
     except Exception as e:
         return error_response(str(e), 500)
+
+
+def _owner_name(rows):
+    """
+    بيحط `owner_name` على كل صف — اسم الموظف أو الليد اللي الملف بتاعه.
+
+    من غيره الأرشيف بيقول «👤 موظف» وبس، ومحدش يعرف أنهي موظف —
+    فمكتبة فيها ٥٠٠ ملف بتبقى مالهاش لازمة.
+
+    بيفشل **صامت للأسماء بس**: لو الاستعلام وقع، الملفات بتترجع
+    من غير اسم بدل ما الصفحة كلها تقع. الاسم تحسين عرض، مش شرط
+    للوصول للملف.
+    """
+    by_type = {}
+    for d in rows:
+        eid, et = d.get('entity_id'), d.get('entity_type')
+        if eid and et in ('employee', 'lead'):
+            by_type.setdefault(et, set()).add(eid)
+
+    names = {}
+    for et, table, col in (('employee', 'employees', 'full_name'),
+                           ('lead', 'leads', 'name')):
+        ids = by_type.get(et)
+        if not ids:
+            continue
+        try:
+            got = db.table(table).select(f'id, {col}').in_(
+                'id', list(ids)).execute().data or []
+            for r in got:
+                names[(et, r['id'])] = r.get(col)
+        except Exception as e:
+            logger.warning('تعذّر جلب أسماء %s للأرشيف: %s', table, e)
+
+    for d in rows:
+        d['owner_name'] = names.get((d.get('entity_type'), d.get('entity_id')))
 
 
 _UUID_RE = re.compile(

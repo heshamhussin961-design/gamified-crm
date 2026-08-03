@@ -1641,9 +1641,11 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <h2 class="text-xl md:text-2xl font-bold text-crm-primary font-heading">📁 الأرشيف والمستندات</h2>
         <div class="flex flex-wrap gap-2">
           <button onclick="showUploadModal()" class="bg-gradient-to-r from-amber-500 to-yellow-500 text-black font-bold hover:from-amber-400 px-4 py-2 rounded-lg text-xs md:text-sm">📤 رفع مستند</button>
+          <input id="archive-search" oninput="renderArchive()" placeholder="🔍 بحث بالاسم أو صاحب الملف..."
+                 class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-xs md:text-sm" style="min-width:220px;" />
           <select id="archive-filter-entity" onchange="loadArchive()" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-xs md:text-sm">
             <option value="">كل الأنواع</option>
-            <option value="employee">صور موظفين</option>
+            <option value="employee">ملفات الموظفين</option>
             <option value="lead">مستندات ليدز</option>
             <option value="transaction">مستندات عمليات</option>
             <option value="property">صور عقارات</option>
@@ -7615,11 +7617,31 @@ async function loadArchive() {
     if (et) qs.set('entity_type', et);
     if (cat) qs.set('category', cat);
     const r = await api('/api/documents?' + qs.toString());
-    const docs = r.documents || [];
-    if (!docs.length) {
-      grid.innerHTML = '<div class="text-center text-slate-500 py-8 col-span-full">لا توجد مستندات. ارفع أول مستند <b>📤 رفع مستند</b></div>';
-      return;
-    }
+    _archiveDocs = r.documents || [];
+    renderArchive();
+  } catch (e) {
+    grid.innerHTML = '<div class="text-center text-red-400 py-8 col-span-full">' + esc(e.message || 'فشل التحميل') + '</div>';
+  }
+}
+
+// الملفات بتتجاب مرة واحدة، والبحث بيصفّي اللي في الإيد.
+// البحث بينده الخادم مع كل حرف كان هيبعت طلب لكل ضغطة زرار.
+let _archiveDocs = [];
+
+function renderArchive() {
+  const grid = document.getElementById('archive-grid');
+  if (!grid) return;
+  const term = (document.getElementById('archive-search')?.value || '').trim().toLowerCase();
+  const docs = !term ? _archiveDocs : _archiveDocs.filter(d =>
+    [d.title, d.file_name, d.owner_name].some(v => (v || '').toLowerCase().includes(term)));
+
+  if (!docs.length) {
+    grid.innerHTML = _archiveDocs.length
+      ? '<div class="text-center text-slate-500 py-8 col-span-full">مفيش ملف مطابق لـ«' + esc(term) + '»</div>'
+      : '<div class="text-center text-slate-500 py-8 col-span-full">لا توجد مستندات. ارفع أول مستند <b>📤 رفع مستند</b></div>';
+    return;
+  }
+  try {
     grid.innerHTML = docs.map(d => {
       const isImage = (d.mime_type || '').startsWith('image/');
       const sizeKB = d.file_size ? Math.round(d.file_size / 1024) : 0;
@@ -7632,10 +7654,14 @@ async function loadArchive() {
         }
         <div class="p-3">
           <div class="font-semibold text-slate-100 text-sm truncate mb-1" title="${esc(d.title)}">${esc(d.title)}</div>
+          ${d.owner_name ? `<div class="text-[11px] text-amber-400/90 truncate mb-1" title="صاحب الملف">👤 ${esc(d.owner_name)}</div>` : ''}
           <div class="text-[10px] text-slate-500 mb-2">${esc(entityLabels[d.entity_type] || d.entity_type)} · ${esc(d.category || 'other')} · ${sizeKB}KB</div>
           <div class="text-[10px] text-slate-600 truncate">${esc(d.file_name)}</div>
           <div class="text-[10px] text-slate-600 mb-2">${dateStr}</div>
           <div class="flex gap-2">
+            ${d.entity_type === 'employee' && d.entity_id
+              ? `<button onclick="openPR('employee','${esc(d.entity_id)}',${jsArg(d.owner_name || '')})" class="text-xs bg-slate-700/40 border border-slate-600/40 text-slate-300 rounded-lg px-3 py-1.5 hover:bg-slate-700/70" title="ملف الموظف الكامل — فيه المستندات الشخصية المحمية">🗂️</button>`
+              : ''}
             <a href="${esc(d.file_url)}" target="_blank" class="flex-1 text-center text-xs bg-amber-500/15 border border-amber-500/30 text-amber-400 rounded-lg py-1.5 hover:bg-amber-500/25">📥 تحميل</a>
             <button onclick="deleteDocument('${d.id}')" class="text-xs bg-red-500/15 border border-red-500/30 text-red-400 rounded-lg px-3 py-1.5 hover:bg-red-500/25">🗑️</button>
           </div>
@@ -7643,7 +7669,9 @@ async function loadArchive() {
       </div>`;
     }).join('');
   } catch (e) {
-    grid.innerHTML = '<div class="text-center text-red-400 py-8 col-span-full">' + esc(e.message || 'فشل التحميل') + '</div>';
+    // العرض هو اللي فشل، مش التحميل — الملفات وصلت خلاص.
+    // رسالة غلط بتودّي اللي بيقراها يدوّر في المكان الغلط.
+    grid.innerHTML = '<div class="text-center text-red-400 py-8 col-span-full">فشل عرض الملفات: ' + esc(e.message || '') + '</div>';
   }
 }
 
