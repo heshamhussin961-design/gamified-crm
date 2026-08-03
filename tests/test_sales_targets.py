@@ -354,3 +354,24 @@ def test_unknown_start_does_not_disable_accountability():
 class _BrokenDB:
     def table(self, *a, **k):
         raise RuntimeError('boom')
+
+
+def test_failure_is_not_reported_as_all_clear():
+    """
+    ⚠️ لو الاستعلام فشل، `evaluate` بترجّع `agents: []` — واللي
+    بيقراها بيفهمها «مفيش حد تحت الحد». وده **كذب**: إحنا مش عارفين
+    إن مفيش حد، إحنا ماقدرناش نشوف.
+
+    الفرق بين «كله تمام» و«ماقدرناش نشوف» هو الفرق اللي خلّى فحص
+    كامل يقول ✅ والاستعلامات كلها واقعة تحته.
+    """
+    r = st.evaluate(_BrokenDB())
+    assert r['agents'] == []
+    assert r.get('error'), 'الفشل بيترجّع كأنه نتيجة سليمة'
+
+
+def test_fallback_target_is_marked():
+    """هدف مش محسوب من بيانات لازم يبان إنه كده، مش يتخلط بالحقيقي."""
+    b = st.compute_daily_baseline(_BrokenDB())
+    assert b['source'] == 'fallback'
+    assert b.get('error')

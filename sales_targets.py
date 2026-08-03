@@ -138,9 +138,11 @@ def compute_daily_baseline(db, days=WORK_DAYS):
             'employee_id, action, created_at, details'
         ).gte('created_at', since).limit(20000).execute().data or []
     except Exception as e:
-        logger.warning('baseline: %s', e)
+        # نفس الفكرة: `source='fallback'` كان بيبان زي أي هدف عادي.
+        # `error` بيقول إن الرقم ده مش محسوب من بيانات.
+        logger.error('baseline فشل — الهدف مش محسوب: %s', e)
         return {'target': MIN_FLOOR, 'median_active': 0, 'active_agents': 0,
-                'sample_days': days, 'source': 'fallback'}
+                'sample_days': days, 'source': 'fallback', 'error': str(e)}
 
     # عدد الأكشنات المحسوبة لكل موظف
     per_agent = {}
@@ -306,8 +308,12 @@ def evaluate(db):
         agents = db.table('employees').select('id, full_name').eq(
             'role', 'sales_agent').eq('is_active', True).execute().data or []
     except Exception as e:
-        logger.warning('evaluate agents: %s', e)
-        return {'target': base, 'agents': []}
+        # ⚠️ **قايمة فاضية معناها «مفيش حد تحت الحد» — وده كذب.**
+        # لو الاستعلام فشل، إحنا مانعرفش مين تحت الحد؛ مش عارفين
+        # إن مفيش حد. الفرق بينهم هو الفرق بين «كله تمام» و«ماقدرناش
+        # نشوف». `error` بيخلّي اللي بيقرا يعرف إن دي التانية.
+        logger.error('evaluate agents فشل — النتيجة مش موثوقة: %s', e)
+        return {'target': base, 'agents': [], 'error': str(e)}
 
     out = []
     for a in agents:
