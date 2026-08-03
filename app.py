@@ -3924,8 +3924,9 @@ def import_leads():
         if not any(ad_tags.values()):
             ad_tags = None
 
+        # ⚠️ كان `supabase` — الاستيراد كان بيكتب في السحابي
         result = importer.insert_with_client(
-            supabase, leads, projects, ad_tags=ad_tags, quiet=True
+            db, leads, projects, ad_tags=ad_tags, quiet=True
         )
 
         return success_response({
@@ -3999,7 +4000,9 @@ def import_numbers_excel():
 
         inserted = 0
         if fresh:
-            result = importer.insert_with_client(supabase, fresh, set(), quiet=True)
+            # ⚠️ كان `supabase` — يعني الليدز المستوردة من إكسيل كانت
+            # بتتكتب في Supabase السحابي بدل قاعدة البيانات المحلية.
+            result = importer.insert_with_client(db, fresh, set(), quiet=True)
             inserted = result['inserted']
 
         return success_response({

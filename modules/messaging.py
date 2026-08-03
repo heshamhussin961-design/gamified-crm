@@ -264,7 +264,7 @@ def whatsapp_inbound():
                             'type': m.get('type'),
                             'mime_type': m.get('mime_type'),
                         }
-                    bot_result = handle_incoming_message(supabase, from_phone, text, bot_media, m.get('referral'))
+                    bot_result = handle_incoming_message(db, from_phone, text, bot_media, m.get('referral'))
                     if bot_result.get('reply'):
                         whatsapp_client.send_text(from_phone, bot_result['reply'])
                     # send brochure/document if the bot requested it
@@ -360,7 +360,7 @@ def bot_run_followups():
         from bot_agents import reactivate_stale_handoffs, run_followups
         idle = int(request.args.get('idle_hours', 24))
         sent = 0
-        for item in run_followups(supabase, idle_hours=idle):
+        for item in run_followups(db, idle_hours=idle):
             if item.get('phone') and item.get('message'):
                 whatsapp_client.send_text(item['phone'], item['message'])
                 sent += 1
@@ -706,7 +706,7 @@ def escalations_run():
         return error_response('forbidden', 403)
     try:
         import escalation
-        return success_response(escalation.run_escalations(supabase, wa_gateway.send_message))
+        return success_response(escalation.run_escalations(db, wa_gateway.send_message))
     except Exception as e:
         return error_response(f'escalations error: {str(e)}', 500)
 
@@ -782,7 +782,7 @@ def bot_outreach_run():
         def _send(phone, tpl, lang, variables):
             return whatsapp_client.send_template(phone, tpl, lang, variables)
 
-        result = outreach.run_bulk_outreach(supabase, _send, template, language, daily_cap)
+        result = outreach.run_bulk_outreach(db, _send, template, language, daily_cap)
         return success_response(result)
     except Exception as e:
         return error_response(f'outreach error: {str(e)}', 500)
@@ -1451,12 +1451,12 @@ def wa_gateway_inbound():
     if not data.get('is_group') and from_phone:
         with contextlib.suppress(Exception):
             import escalation
-            ack = escalation.acknowledge(supabase, from_phone, body)
+            ack = escalation.acknowledge(db, from_phone, body)
             if ack.get('acked', 0) > 0:
                 wa_gateway.send_message(acc_id, chat_jid,
                                         'تمام يا فندم، وقفنا التذكير ✅ شكراً على المتابعة.')
                 # ابعت العميل اللي بعده فوراً لو فيه
-                escalation.send_next_pending(supabase, ack.get('employee_id'), wa_gateway.send_message)
+                escalation.send_next_pending(db, ack.get('employee_id'), wa_gateway.send_message)
                 return success_response({'chat_id': chat_id, 'employee_ack': True})
 
     # route to the bots (skip groups)
@@ -1472,7 +1472,7 @@ def wa_gateway_inbound():
                     'mime_type': data.get('mime_type'),
                     'media_url': data.get('media_url')
                 }
-            bot_result = handle_incoming_message(supabase, from_phone, body, media)
+            bot_result = handle_incoming_message(db, from_phone, body, media)
             reply = bot_result.get('reply')
             if reply:
                 wa_gateway.send_message(acc_id, chat_jid, reply)
@@ -1532,11 +1532,11 @@ def _create_escalation_from_bot(account_id, customer_phone, chat_jid, bot_result
                 ai_action = res.get('recommended_action')
         rec = escalation.recommend_action(score, ai_action)
         h = escalation.create_handoff(
-            supabase, lead_id=lead_id, employee_id=employee_id,
+            db, lead_id=lead_id, employee_id=employee_id,
             customer_phone=customer_phone, customer_name=customer_name, summary=summary,
             recommended_action=rec, ai_score=score, account_id=account_id, chat_jid=chat_jid)
         if h:
-            escalation.send_first_notification(supabase, h, wa_gateway.send_message)
+            escalation.send_first_notification(db, h, wa_gateway.send_message)
     except Exception as e:
         logger.error('escalation creation failed: %s', e)
 
