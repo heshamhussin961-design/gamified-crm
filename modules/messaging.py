@@ -659,9 +659,13 @@ def _run_target_escalation():
         # مرحلة السحب: بنستخدم نفس دالة الحارس — الليدز الساكتة بس،
         # مش كل ليدز المندوب. اللي بيشتغل على ليد مش بيتسحب منه.
         if item['stage'] == 'reclaim' and sales_targets.ENFORCE:
-            with quiet():
+            # ⚠️ `employee_id` **لازم** يتبعت هنا. من غيره السحب
+            # بيقع على كل الفريق: زميل في درجة «وقف» بس كانت
+            # ليداته بتتسحب بسبب وصول حد تاني لدرجة السحب.
+            with quiet('سحب ليدز مندوب تحت الحد'):
                 import lead_watchdog
-                reclaimed += len(lead_watchdog.reclaim_untouched_leads(db))
+                reclaimed += len(lead_watchdog.reclaim_untouched_leads(
+                    db, employee_id=item['employee_id']))
 
     if owner_lines:
         mode = '' if sales_targets.ENFORCE else ' — عرض فقط، لسه مش مفعّل'

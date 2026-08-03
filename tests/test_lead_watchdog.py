@@ -251,3 +251,93 @@ def test_call_summary_excludes_unlogged_from_rate(fake_supabase):
 def test_call_summary_handles_no_calls(fake_supabase):
     fake_supabase.set_table_default('actions_log', [])
     assert wd.call_outcome_summary(fake_supabase)['answer_rate'] is None
+
+
+# ═══════════════════════════════════════════════════════════════
+#  السحب كعقوبة على شخص بعينه
+# ═══════════════════════════════════════════════════════════════
+#  ⚠️ سلّم الحدود بيوصل مندوب لدرجة السحب، وكان بينده الدالة من
+#  غير اسمه — فالسحب بيقع على **كل الفريق**. زميل في درجة «وقف»
+#  بس كانت ليداته بتتسحب بسبب حكم على حد تاني.
+#
+#  عقوبة على واحد بتنفّذ على الباقي مش عقوبة، دي عشوائية.
+
+class _CapturingQ:
+    """بيسجّل الفلاتر اللي اتحطت — عشان نشوف الاستعلام اتبنى إزاي."""
+
+    def __init__(self, store):
+        self.store = store
+
+    def select(self, *a, **k):
+        return self
+
+    def eq(self, col, val):
+        self.store.setdefault('eq', []).append((col, val))
+        return self
+
+    def limit(self, *a, **k):
+        return self
+
+    @property
+    def not_(self):
+        self.store['not_is_called'] = True
+        return self
+
+    def is_(self, col, val):
+        self.store.setdefault('is_', []).append((col, val))
+        return self
+
+    def execute(self):
+        class R:
+            data = []
+        return R()
+
+
+class _CapturingDB:
+    def __init__(self):
+        self.store = {}
+
+    def table(self, _):
+        return _CapturingQ(self.store)
+
+
+def test_reclaim_can_target_one_employee():
+    """
+    لما السحب يبقى عقوبة، لازم يتحصر على اللي اتحكم عليه.
+    """
+    db = _CapturingDB()
+    wd.reclaim_untouched_leads(db, employee_id='emp-1')
+    assert ('assigned_to', 'emp-1') in db.store.get('eq', []), \
+        'السحب مااتحصرش على المندوب — هيقع على الفريق كله'
+
+
+def test_reclaim_without_employee_still_scans_everyone():
+    """
+    ⚠️ الفحص ده بيمنع «نجاح كاذب»: لو الفلتر بقى إجباري بالغلط،
+    الحارس اللي بيلف على النظام كله كان هيبطّل يشتغل خالص وكل
+    الاختبارات التانية هتعدّي.
+    """
+    db = _CapturingDB()
+    wd.reclaim_untouched_leads(db)
+    cols = [c for c, _ in db.store.get('eq', [])]
+    assert 'assigned_to' not in cols, 'الحارس العام اتحصر على مندوب'
+    assert ('assigned_to', 'null') in db.store.get('is_', []), \
+        'الحارس العام بطّل يستثني الليدز اللي ملهاش صاحب'
+
+
+def test_escalation_passes_the_employee():
+    """
+    الوصلة نفسها: `_run_target_escalation` لازم يبعت اسم المندوب.
+    الدالة ممكن تبقى بتقبل الفلتر ومحدش بيبعته — وساعتها التصليح
+    موجود في الكود ومش شغّال في الواقع.
+    """
+    import ast
+    src = open('modules/messaging.py', encoding='utf-8').read()
+    body = None
+    for node in ast.walk(ast.parse(src)):
+        if isinstance(node, ast.FunctionDef) and node.name == '_run_target_escalation':
+            body = ast.unparse(node)
+    assert body, 'دالة التصعيد اتغيّر اسمها'
+    i = body.index('reclaim_untouched_leads')
+    assert 'employee_id=' in body[i:i + 200], \
+        'التصعيد بينده السحب من غير اسم المندوب'

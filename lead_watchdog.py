@@ -201,7 +201,8 @@ def find_unanswered_customers(db, hours=6, limit=200):
 #  ٣. استرجاع الليدز الميتة للبول
 # ═══════════════════════════════════════════════════════════════
 
-def reclaim_untouched_leads(db, days=None, limit=200, dry_run=False):
+def reclaim_untouched_leads(db, days=None, limit=200, dry_run=False,
+                            employee_id=None):
     """
     ليد متعيّن، لسه `new`، ومحدش لمسه من `days` يوم → يرجع للبول.
 
@@ -209,16 +210,31 @@ def reclaim_untouched_leads(db, days=None, limit=200, dry_run=False):
     يرجع ويقدر حد تاني يشتغل عليه. وده كمان بيفضّي رصيد الموظف
     تحت السقف فيقدر ياخد جداد.
 
+    `employee_id` بيحصر السحب على مندوب واحد.
+    ⚠️ **ده مهم لما السحب بيبقى عقوبة على شخص بعينه.** سلّم الحدود
+    بيوصل مندوب لدرجة السحب، وكان بينده الدالة دي من غير اسمه —
+    فالسحب كان بيقع على **كل الفريق**: زميل في درجة «وقف» بس كانت
+    ليداته بتتسحب بسبب حكم على حد تاني. عقوبة على واحد بتنفّذ على
+    الباقي مش عقوبة، دي عشوائية.
+
+    من غير `employee_id` بيفضل بيشتغل على الكل زي ما كان — ده
+    الوضع الصح لما الحارس بيلف على النظام كله، مش لما بينفّذ حكم.
+
     `dry_run=True` بيرجّع اللي **هيرجع** من غير ما يعمل حاجة —
     استخدمه أول مرة قبل ما تشغّله بجد.
     """
     days = RECLAIM_DAYS if days is None else days
     try:
-        rows = db.table('leads').select(
+        q = db.table('leads').select(
             'id, name, assigned_to, assigned_at, last_contact_at, created_at'
-        ).eq('is_active', True).eq('status', 'new').not_.is_(
-            'assigned_to', 'null'
-        ).limit(limit).execute().data or []
+        ).eq('is_active', True).eq('status', 'new')
+        # الشرط ده بيحدّد السحب بيقع على مين — أهم فرق في الدالة.
+        # الصيغة المختصرة بتخبّيه في نص سطر طويل، فسايبينه واضح.
+        if employee_id:  # noqa: SIM108
+            q = q.eq('assigned_to', employee_id)
+        else:
+            q = q.not_.is_('assigned_to', 'null')
+        rows = q.limit(limit).execute().data or []
     except Exception as e:
         logger.error('watchdog: تعذّر جلب ليدز الاسترجاع: %s', e)
         return []
