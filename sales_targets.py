@@ -190,6 +190,23 @@ def agent_days_below(db, employee_id, target, look_back=None):
     """
     if look_back is None:
         look_back = STAGE_RECLAIM + len(OFF_DAYS) * 2 + 1
+
+    # ⚠️ **الأيام اللي مكانش معاه فيها شغل ماتتحسبش.**
+    #
+    # العدّاد بيقرا `actions_log`، و«صفر حركة» عند مندوب معندوش ليدز
+    # شكلها زي «صفر حركة» عند مندوب مهمل بالظبط. من غير الحد ده، أول
+    # ما ١٢ مندوب فاضي ياخدوا ليدز، أول تقييم بيطلّعهم ٧ أيام تحت
+    # الحد على طول — يعني درجة السحب من أول يوم، على أيام مكانش في
+    # إيدهم شغل فيها.
+    #
+    # موظف بيصحى على اتهام بأسبوع تقصير في أول يوم شغل بيقرا النظام
+    # على إنه بيلفّق — ومش بيرجع يصدّقه تاني.
+    started = _work_started_days_ago(db, employee_id)
+    if started is not None:
+        look_back = min(look_back, started)
+        if look_back <= 0:
+            return 0
+
     try:
         rows = db.table('actions_log').select(
             'action, created_at, details'
@@ -220,6 +237,37 @@ def agent_days_below(db, employee_id, target, look_back=None):
             break
         streak += 1
     return streak
+
+
+def _work_started_days_ago(db, employee_id):
+    """
+    من كام يوم أقدم ليد في إيد المندوب دلوقتي؟
+
+    بيرجّع None لو مانعرفش (فالعدّاد يشتغل عادي) — عشان عطل في
+    الاستعلام مايلغيش المحاسبة عن الفريق كله.
+    """
+    try:
+        r = db.table('leads').select('assigned_at').eq(
+            'assigned_to', employee_id).eq('is_active', True).not_.is_(
+            'assigned_at', 'null').order('assigned_at').limit(1).execute()
+    except Exception as e:
+        logger.warning('work_started %s: %s', employee_id, e)
+        return None
+    rows = r.data or []
+    if not rows:
+        return None
+    ts = rows[0].get('assigned_at')
+    if not ts:
+        return None
+    try:
+        clean = str(ts).replace('Z', '').split('+')[0]
+        return (datetime.utcnow() - datetime.fromisoformat(clean)).days
+    except Exception as e:
+        # تاريخ بصيغة مش متوقّعة. بنرجّع None (= العدّاد يشتغل عادي)
+        # بس **بصوت** — الرجوع الصامت هنا معناه إن المحاسبة اتغيّرت
+        # ومحدش يعرف ليه.
+        logger.warning('work_started: تاريخ مش مقروء %r: %s', ts, e)
+        return None
 
 
 def stage_for(days_below):

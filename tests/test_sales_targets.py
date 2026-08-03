@@ -271,3 +271,86 @@ def test_properly_supplied_idle_agent_is_still_flagged(fake_supabase, monkeypatc
     fake_supabase.set_table_default(
         'employees', [{'id': 'asaad', 'full_name': 'asaad'}])
     assert len(st.evaluate(fake_supabase)['agents']) == 1
+
+
+# ═══════════════════════════════════════════════════════════════
+#  الأيام اللي مكانش معاه فيها شغل
+# ═══════════════════════════════════════════════════════════════
+#  ⚠️ ده أخطر سيناريو في الملف كله. «صفر حركة» عند مندوب معندوش
+#  ليدز شكلها زي «صفر حركة» عند مندوب مهمل بالظبط — والفرق بينهم
+#  هو الفرق بين محاسبة عادلة واتهام ملفّق.
+
+class _NewAgentDB:
+    """مندوب خد أول ليدز النهاردة، وصفر حركة قبل كده."""
+
+    def __init__(self, assigned_days_ago=0, actions=None):
+        self._days = assigned_days_ago
+        self._actions = actions or []
+
+    def table(self, name):
+        return _NewAgentQ(self, name)
+
+
+class _NewAgentQ:
+    def __init__(self, db, name):
+        self._db, self._n = db, name
+
+    def __getattr__(self, name):
+        # `.not_` بيترجّع **الكائن نفسه** مش دالة — عشان `.not_.is_()`
+        # تشتغل زي postgrest بالظبط. أول نسخة رجّعت lambda والاختبار
+        # وقع على الـfake مش على الكود.
+        if name == 'not_':
+            return self
+        return lambda *a, **k: self
+
+    def execute(self):
+        import datetime as _dt
+
+        class R:
+            pass
+        r = R()
+        if self._n == 'leads':
+            ts = (_dt.datetime.utcnow()
+                  - _dt.timedelta(days=self._db._days)).isoformat()
+            r.data = [{'assigned_at': ts}]
+        else:
+            r.data = self._db._actions
+        r.count = len(r.data)
+        return r
+
+
+def test_first_day_agent_is_not_accused():
+    """
+    مندوب خد ليدز النهاردة لأول مرة لازم يطلع **صفر أيام تحت الحد**
+    — مش ٧. من غير ده، ١٢ موظف بيصحوا على اتهام بأسبوع تقصير في
+    أول يوم شغل، والنظام بيتقرا على إنه بيلفّق.
+    """
+    assert st.agent_days_below(_NewAgentDB(0), 'x', target=3) == 0
+
+
+def test_agent_with_two_days_of_work_caps_at_two():
+    """اللي بقاله يومين ماينفعش يطلع أكتر من يومين تحت الحد."""
+    d = st.agent_days_below(_NewAgentDB(2), 'x', target=3)
+    assert d <= 2
+
+
+def test_long_standing_agent_is_still_evaluated():
+    """
+    ⚠️ الفحص ده بيمنع «نجاح كاذب»: لو الحد بوّظ العدّاد خالص، كل
+    الاختبارات فوق هتعدّي والمحاسبة تبقى اتلغت من غير ما حد ياخد باله.
+    """
+    d = st.agent_days_below(_NewAgentDB(60), 'x', target=3)
+    assert d >= 3, 'المحاسبة اتلغت عن اللي شغّال من شهور'
+
+
+def test_unknown_start_does_not_disable_accountability():
+    """
+    لو مانعرفش الليدز اتعيّنت إمتى، العدّاد يشتغل عادي. عطل في
+    استعلام واحد مايلغيش المحاسبة عن الفريق كله.
+    """
+    assert st._work_started_days_ago(_BrokenDB(), 'x') is None
+
+
+class _BrokenDB:
+    def table(self, *a, **k):
+        raise RuntimeError('boom')
