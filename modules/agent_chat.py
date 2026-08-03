@@ -18,7 +18,6 @@ modules/agent_chat.py — مسارات شات الوكيل (صائب).
 مش باسم صائب — عشان يبان مين قرّر.
 """
 
-import contextlib
 import os
 
 from flask import Blueprint, request
@@ -34,6 +33,7 @@ from core import (
     rate_limit,
     require_auth,
     success_response,
+    quiet,
 )
 
 bp = Blueprint('agent_chat', __name__)
@@ -161,7 +161,7 @@ def agent_act():
             for it in stuck:
                 if not it.get('employee_id'):
                     continue
-                with contextlib.suppress(Exception):
+                with quiet():
                     send_push_to_employee(
                         it['employee_id'], '⏰ عميل مستني رد',
                         f"العميل «{it['name']}» بعتلك ومحدش ردّ عليه.",

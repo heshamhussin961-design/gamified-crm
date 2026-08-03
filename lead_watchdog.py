@@ -178,6 +178,7 @@ def find_unanswered_customers(db, hours=6, limit=200):
             'id, name, phone, status, assigned_to'
         ).in_('id', ids).eq('is_active', True).execute().data or []
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (lead_watchdog.py:181)', exc_info=True)
         return []
 
     by_id = {ld['id']: ld for ld in leads}
@@ -263,6 +264,7 @@ def find_inactive_employees(db, days=7, min_open_leads=10):
         emps = db.table('employees').select('id, full_name').eq(
             'role', 'sales_agent').eq('is_active', True).execute().data or []
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (lead_watchdog.py:266)', exc_info=True)
         return []
 
     since = _iso(days)
@@ -281,6 +283,7 @@ def find_inactive_employees(db, days=7, min_open_leads=10):
                 out.append({'employee_id': e['id'], 'name': e.get('full_name'),
                             'open_leads': open_leads, 'days': days})
         except Exception:
+            logger.debug('عطل مكتوم في lead_watchdog.py:284', exc_info=True)
             continue
     return out
 

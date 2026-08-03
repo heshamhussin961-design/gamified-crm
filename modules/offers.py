@@ -8,7 +8,6 @@ modules/offers.py — اتفصلت من app.py.
 """
 
 from datetime import datetime
-import contextlib
 import io
 import os
 import re
@@ -29,6 +28,7 @@ from core import (
     require_auth,
     check_role,
     audit_log,
+    quiet,
 )
 
 bp = Blueprint('offers', __name__)
@@ -39,7 +39,7 @@ def _notify_employee(employee_id, title, message='', icon='🔔', metadata=None)
     """إشعار عام للموظف: صف في activity_feed + Web Push."""
     if not employee_id:
         return
-    with contextlib.suppress(Exception):
+    with quiet():
         db.table('activity_feed').insert({
             'employee_id': employee_id,
             'event_type': 'offer',
@@ -49,7 +49,7 @@ def _notify_employee(employee_id, title, message='', icon='🔔', metadata=None)
             'is_public': False,
             'metadata': metadata or {},
         }).execute()
-    with contextlib.suppress(Exception):
+    with quiet():
         send_push_to_employee(employee_id, title, message or '')
 
 
@@ -104,7 +104,7 @@ def list_offers():
         rows = q.execute().data or []
         stats = {}
         if rows:
-            with contextlib.suppress(Exception):
+            with quiet():
                 for it in (db.table('offer_items').select(
                         'offer_id, client_response, snapshot').in_(
                         'offer_id', [r['id'] for r in rows]).execute().data or []):
@@ -146,7 +146,7 @@ def create_offer():
         client_email = body.get('client_email')
         lead_id = body.get('lead_id')
         if lead_id and not (client_name and client_phone):
-            with contextlib.suppress(Exception):
+            with quiet():
                 ld = db.table('leads').select('name, phone, email').eq(
                     'id', lead_id).single().execute().data or {}
                 client_name = client_name or ld.get('name')
@@ -252,14 +252,14 @@ def send_offer(offer_id):
         if 'whatsapp' in channels and o.get('client_phone'):
             phone = re.sub(r'\D', '', o['client_phone'])
             ok = False
-            with contextlib.suppress(Exception):
+            with quiet():
                 acc = db.table('wa_accounts').select('id').eq(
                     'status', 'connected').limit(1).execute().data
                 if acc:
                     wa_gateway.send_message(acc[0]['id'], phone, msg)
                     ok = True
             if not ok:
-                with contextlib.suppress(Exception):
+                with quiet():
                     r = whatsapp_client.send_text(phone, msg)
                     ok = bool(r and r.get('ok'))
             if ok:
@@ -313,7 +313,7 @@ def public_offer_data(token):
                 ).eq('id', o['agent_id']).single().execute().data or {}
             except Exception:
                 # fallback لو الأعمدة الجديدة لسه مش مترحّلة
-                with contextlib.suppress(Exception):
+                with quiet():
                     agent = db.table('employees').select(
                         'full_name, email, avatar_url').eq(
                         'id', o['agent_id']).single().execute().data or {}
@@ -325,11 +325,11 @@ def public_offer_data(token):
             upd['first_viewed_at'] = now
             if o.get('status') in ('sent', 'draft'):
                 upd['status'] = 'viewed'
-            with contextlib.suppress(Exception):
+            with quiet():
                 _notify_employee(o['agent_id'],
                                  'العميل فتح العرض 👀',
                                  f"{o.get('client_name') or 'العميل'} فتح العرض: {o.get('title') or ''}")
-        with contextlib.suppress(Exception):
+        with quiet():
             db.table('offers').update(upd).eq('id', o['id']).execute()
 
         return success_response({
@@ -380,7 +380,7 @@ def public_offer_respond(token):
             'status': 'responded', 'updated_at': datetime.utcnow().isoformat(),
         }).eq('id', o['id']).execute()
 
-        with contextlib.suppress(Exception):
+        with quiet():
             label = 'مهتم ✅' if resp == 'interested' else 'مش مهتم ❌'
             _notify_employee(o['agent_id'], f'رد العميل على العرض: {label}',
                              f"{o.get('client_name') or 'العميل'} — {o.get('title') or ''}")

@@ -34,6 +34,64 @@ import firebase_client
 logger = logging.getLogger('alsaeb')
 
 
+# ═══════════════════════════════════════════════════════════════
+#  quiet() — بديل contextlib.suppress اللي **بيتكلم**
+# ═══════════════════════════════════════════════════════════════
+#
+# ⚠️ المشكلة اللي اتصلّحت هنا:
+# النظام كان فيه **١٥٢ موضع** بـ`contextlib.suppress(Exception)`.
+# كلهم بيبلعوا العطل في صمت تام — مفيش سجل، مفيش تنبيه، مفيش أي أثر.
+# ٨ أعطال حقيقية فضلت مستخبية شهور بسبب النمط ده: التصعيد ماشتغلش
+# ولا مرة، وكرون بيفشل كل ساعة، ومفتاح اتسرّب في لوج.
+#
+# **الحل مش إننا نشيل الكتم.** فيه حالات الكتم فيها صح: فشل إشعار
+# مايصحّش يمنع تسجيل ليد. الحل إن الكتم **يتسجّل** — الشغل يكمل،
+# والعطل يبقى له أثر في اللوج.
+#
+#     مكتوم + مسجّل  ✅   (النظام يكمل، وإنت تعرف)
+#     مكتوم + صامت   ❌   (النظام يكمل، ومحدش يعرف أبداً)
+#
+# الاستخدام — نفس الشكل بالظبط:
+#     with quiet('إشعار الليد الجديد'):
+#         send_push(...)
+
+class quiet:
+    """
+    يكتم الاستثناء **ويسجّله**. بديل مباشر لـcontextlib.suppress.
+
+    Args:
+        what: وصف قصير للعملية — بيظهر في اللوج عشان تعرف إيه اللي فشل.
+        level: 'warning' (افتراضي) أو 'debug' للحاجات المتوقّع فشلها.
+    """
+
+    __slots__ = ('what', 'level')
+
+    def __init__(self, what='', level='warning'):
+        self.what = what
+        self.level = level
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        if exc_type is None:
+            return False
+        # KeyboardInterrupt و SystemExit مايتكتموش أبداً — دول
+        # إشارات إيقاف مش أعطال، وكتمهم بيخلّي البرنامج مايردّش
+        # على Ctrl+C ولا على إشارة الإيقاف من دوكر.
+        if issubclass(exc_type, (KeyboardInterrupt, SystemExit)):
+            return False
+        import traceback
+        frame = traceback.extract_tb(tb)
+        where = f'{frame[-1].filename.split("/")[-1]}:{frame[-1].lineno}' \
+            if frame else '?'
+        label = self.what or where
+        getattr(logger, self.level, logger.warning)(
+            'اتكتم عطل [%s] عند %s: %s: %s',
+            label, where, exc_type.__name__, exc)
+        return True
+
+
 # ─────────────────────────────────────────────────────────────
 # بروكسي قاعدة البيانات — بيوجّه وقت الاستدعاء مش وقت الاستيراد.
 # ده مهم عشان الاختبارات بتستبدل db_client.db وقت التشغيل، ولو
@@ -242,6 +300,7 @@ def _verify_token_cached(token):
         user = supabase.auth.get_user(token)
         result = (user.user.id, user.user)
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (core.py:303)', exc_info=True)
         return None
     with _token_cache_lock:
         _token_cache[token] = (result[0], result[1], now_ts + _TOKEN_CACHE_TTL)
@@ -295,7 +354,7 @@ def cached_response(ttl=15):
                             for k in stale:
                                 _resp_cache.pop(k, None)
             except Exception:
-                pass
+                logger.debug('عطل مكتوم في core.py:356', exc_info=True)
             return result
         return decorated
     return decorator
@@ -377,7 +436,7 @@ def require_auth(f):
                 # Fire and forget — non-blocking
                 threading.Thread(target=_update_last_seen, args=(result[0],), daemon=True).start()
         except Exception:
-            pass
+            logger.debug('عطل مكتوم في core.py:438', exc_info=True)
         return f(*args, **kwargs)
     return decorated
 
@@ -475,7 +534,7 @@ def audit_log(action_name, target_type=None):
                     },
                 }).execute()
             except Exception:
-                pass  # audit failure shouldn't break the request
+                logger.debug('عطل مكتوم في core.py:536', exc_info=True)
             return response
         return decorated
     return decorator
@@ -713,7 +772,7 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
                             'token', row['token']).execute()
                     logger.info('اتمسح توكن ميت: %s…', row['token'][:10])
         except Exception:
-            pass
+            logger.debug('عطل مكتوم في core.py:774', exc_info=True)
 
         try:
             subs = db.table('push_subscriptions').select('*').eq(
@@ -752,7 +811,7 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
                             db.table('push_subscriptions').delete().eq(
                                 'id', row['id']).execute()
         except Exception:
-            pass
+            logger.debug('عطل مكتوم في core.py:813', exc_info=True)
     threading.Thread(target=_send, daemon=True).start()
 
 
@@ -779,7 +838,7 @@ def get_power_hour_multiplier():
         if res.data:
             return max(float(r.get('multiplier', 1)) for r in res.data)
     except Exception:
-        pass
+        logger.debug('عطل مكتوم في core.py:840', exc_info=True)
     return 1.0
 
 
@@ -843,6 +902,7 @@ def has_permission(user_id: str, perm_code: str) -> bool:
         row = db.rpc('has_permission', {'p_role': role, 'p_permission': perm_code}).execute()
         return bool(row.data)
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (core.py:904)', exc_info=True)
         return False
 
 

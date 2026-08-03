@@ -83,7 +83,7 @@ def _parse_response(text: str) -> dict:
         try:
             return json.loads(m.group(0))
         except json.JSONDecodeError:
-            pass
+            logger.debug('عطل مكتوم في ai_client.py:86', exc_info=True)
     return {
         'suggestion': text[:300] or 'تعذر تحليل الرد من الـ AI',
         'lead_score': 50,
@@ -147,7 +147,7 @@ def _extract_signals(lead: dict, messages: list) -> dict:
             now = datetime.datetime.now(datetime.timezone.utc)
             hours_since_inbound = max(0.0, (now - dt).total_seconds() / 3600.0)
         except Exception:
-            pass
+            logger.debug('عطل مكتوم في ai_client.py:150', exc_info=True)
         break
 
     # buying-intent keyword hits across client messages

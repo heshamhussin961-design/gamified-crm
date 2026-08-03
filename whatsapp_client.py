@@ -15,7 +15,10 @@ All methods fail gracefully if credentials are missing — they return
 import contextlib
 import os
 
+import logging
 import requests
+
+logger = logging.getLogger('alsaeb.whatsapp')
 
 API_URL   = os.getenv('WHATSAPP_API_URL', 'https://graph.facebook.com/v18.0')
 PHONE_ID  = os.getenv('WHATSAPP_PHONE_ID', '')
@@ -173,6 +176,7 @@ def download_media(media_id: str) -> bytes | None:
         )
         return r.content if r.ok else None
     except requests.RequestException:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (whatsapp_client.py:176)', exc_info=True)
         return None
 
 

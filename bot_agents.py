@@ -157,7 +157,7 @@ def _extract_json(text: str) -> dict | None:
         if isinstance(obj, dict):
             return obj
     except Exception:
-        pass
+        logger.debug('عطل مكتوم في bot_agents.py:160', exc_info=True)
     # Find first {...} block
     match = re.search(r'\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}', text, re.DOTALL)
     if match:
@@ -166,7 +166,7 @@ def _extract_json(text: str) -> dict | None:
             if isinstance(obj, dict):
                 return obj
         except Exception:
-            pass
+            logger.debug('عطل مكتوم في bot_agents.py:169', exc_info=True)
     return None
 
 
@@ -563,6 +563,7 @@ def _transcribe_media(media: dict) -> str:
             return ''
         return ai_client.transcribe_audio(data, media.get('mime_type') or 'audio/ogg') or ''
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (bot_agents.py:566)', exc_info=True)
         return ''
 
 
@@ -586,6 +587,7 @@ def _read_cv_from_media(media: dict) -> str:
         text = ai_client.read_cv_image(data, mime) or ''
         return '' if 'غير_صالح' in text else text
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (bot_agents.py:589)', exc_info=True)
         return ''
 
 
@@ -1150,6 +1152,7 @@ def _get_history(supabase, conv_id: str, limit: int = 30) -> list:
         ).order('created_at', desc=False).limit(limit).execute()
         return r.data or []
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (bot_agents.py:1153)', exc_info=True)
         return []
 
 
@@ -1177,7 +1180,7 @@ def _pick_available_sales_agent(supabase) -> str | None:
             import random
             return random.choice(r.data)['id']
     except Exception:
-        pass
+        logger.debug('عطل مكتوم في bot_agents.py:1180', exc_info=True)
     return None
 
 
@@ -1193,7 +1196,7 @@ def _find_omar(supabase) -> str | None:
         if r.data:
             return r.data[0]['id']
     except Exception:
-        pass
+        logger.debug('عطل مكتوم في bot_agents.py:1196', exc_info=True)
     return None
 
 

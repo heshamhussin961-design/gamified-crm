@@ -121,14 +121,14 @@ def build_feed(db, limit=40):
                     'id', list(emp_ids)).execute().data or []):
                 names[e['id']] = e.get('full_name') or 'موظف'
         except Exception:
-            pass
+            logger.debug('عطل مكتوم في agent_brain.py:124', exc_info=True)
     if lead_ids:
         try:
             for ld in (db.table('leads').select('id, name, phone').in_(
                     'id', list(lead_ids)).execute().data or []):
                 leads[ld['id']] = ld.get('name') or ld.get('phone') or 'عميل'
         except Exception:
-            pass
+            logger.debug('عطل مكتوم في agent_brain.py:131', exc_info=True)
 
     out = []
     for r in rows:
@@ -385,7 +385,7 @@ def suggestions(db, role='sales_agent'):
                     'action': 'وزّع دفعة',
                 })
         except Exception:
-            pass
+            logger.debug('عطل مكتوم في agent_brain.py:388', exc_info=True)
 
     if not out:
         out.append({
@@ -600,6 +600,7 @@ def llm_answer(db, question, role='sales_agent'):
     try:
         from ai_client import generate_text
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (agent_brain.py:603)', exc_info=True)
         return None
 
     prompt = f"{_facts_block(db, role)}\nسؤال المستخدم: {question}"

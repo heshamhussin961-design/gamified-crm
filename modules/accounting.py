@@ -10,7 +10,6 @@ modules/accounting.py — اتفصلت من app.py.
 """
 
 from datetime import datetime
-import contextlib
 
 from flask import Blueprint, request
 
@@ -23,6 +22,8 @@ from core import (
     require_auth,
     check_role,
     audit_log,
+    quiet,
+    logger,
 )
 
 bp = Blueprint('accounting', __name__)
@@ -38,6 +39,7 @@ def _is_accountant():
         d = _e.data or {}
         return ((d.get('email') or '').lower() == ACCOUNTING_EMAIL) or (d.get('role') in ('admin', 'owner'))
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (modules/accounting.py:42)', exc_info=True)
         return False
 
 
@@ -48,6 +50,7 @@ def _can_view_accounts():
         d = _e.data or {}
         return (d.get('role') in ('admin', 'manager', 'owner')) or ((d.get('email') or '').lower() == ACCOUNTING_EMAIL)
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (modules/accounting.py:52)', exc_info=True)
         return False
 
 
@@ -439,6 +442,7 @@ def _compute_partner_split(user_id, lead_id, commission):
                 'agent_commission': round(commission * a_pct / 100, 2),
                 'partner_commission': round(commission * pt_pct / 100, 2)}
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (modules/accounting.py:443)', exc_info=True)
         return None
 
 
@@ -506,7 +510,7 @@ def create_transaction():
                 if listing.data:
                     row['owner_id'] = listing.data.get('owner_id')
             except Exception:
-                pass
+                logger.debug('عطل مكتوم في modules/accounting.py:509', exc_info=True)
         # ── تقسيم العمولة تلقائياً لو الصفقة على ليد متشارك مع شريك ──
         try:
             _cs = _compute_partner_split(request.user_id, body.get('lead_id'), float(row.get('commission_amount') or 0))
@@ -516,7 +520,7 @@ def create_transaction():
                 row['agent_commission'] = _cs['agent_commission']
                 row['partner_commission'] = _cs['partner_commission']
         except Exception:
-            pass
+            logger.debug('عطل مكتوم في modules/accounting.py:519', exc_info=True)
         data = db.table('transactions').insert(row).execute()
         return success_response({'transaction': data.data[0] if data.data else {}}, 'Transaction created', 201)
     except Exception as e:
@@ -678,7 +682,7 @@ def accounts_overview():
 
         # إنفاق الإعلانات لحساب ROI لكل مصدر
         ad_spend = 0.0
-        with contextlib.suppress(Exception):
+        with quiet():
             for c in (db.table('ad_campaigns').select('spent').limit(2000).execute().data or []):
                 ad_spend += float(c.get('spent') or 0)
 

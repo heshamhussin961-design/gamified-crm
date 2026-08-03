@@ -105,7 +105,7 @@ def geocode_location(location_text, city='Dubai'):
             if data:
                 return float(data[0]['lat']), float(data[0]['lon'])
     except Exception:
-        pass
+        logger.debug('عطل مكتوم في app.py:108', exc_info=True)
     return None, None
 
 # ====================
@@ -214,6 +214,7 @@ def _is_admin_user():
         r = db.table('employees').select('role').eq('id', request.user_id).single().execute()
         return (r.data or {}).get('role') in ('admin', 'owner')
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (app.py:217)', exc_info=True)
         return False
 
 
@@ -544,9 +545,10 @@ from core import (  # noqa: E402
     _PERSONAL_DOC_CATS,
     _my_role, has_permission, require_permission,  # noqa: F401
     XP_CONFIG, get_power_hour_multiplier, get_skill_xp_multiplier,
+    quiet,
     # الأسماء اللي تحت مستوردة عن قصد وإن كانت مش مستخدمة في app.py نفسه:
     # الاختبارات بتوصلها عن طريق app.<name> (الكاشات بتتنضّف بين الاختبارات،
-    # و RATE_LIMIT_BACKEND و _rate_limit_db بيتفحصوا في test_phase2_infra).
+    # و RATE_LIMIT_BACKEND و _rate_limit_db بيتفحصوا في test_phase2_infra,
     RATE_LIMIT_BACKEND, _rate_limit_db, _verify_token_cached, _is_user_locked,  # noqa: F401
     _token_cache, _token_cache_lock, _locked_cache, _resp_cache, _rate_cache,  # noqa: F401
 )
@@ -626,7 +628,7 @@ def _render_template_vars(text, lead):
         project_name = ''
         project_id = lead.get('project_id')
         if project_id:
-            with contextlib.suppress(Exception):
+            with quiet():
                 proj = db.table('projects').select('name').eq(
                     'id', project_id
                 ).single().execute()
@@ -636,7 +638,7 @@ def _render_template_vars(text, lead):
 
     if '{{agent}}' in text:
         agent_name = ''
-        with contextlib.suppress(Exception):
+        with quiet():
             user = getattr(request, 'user', None)
             if isinstance(user, dict):
                 agent_name = user.get('name') or user.get('full_name') or ''
@@ -751,21 +753,21 @@ def get_leads():
                 if proj_ids:
                     or_parts.append(f"project_id.in.({','.join(proj_ids)})")
             except Exception:
-                pass
+                logger.debug('عطل مكتوم في app.py:755', exc_info=True)
             try:
                 camp_res = db.table('ad_campaigns').select('id').ilike('name', f'%{search}%').execute()
                 camp_ids = [c['id'] for c in (camp_res.data or [])]
                 if camp_ids:
                     or_parts.append(f"ad_campaign_id.in.({','.join(camp_ids)})")
             except Exception:
-                pass
+                logger.debug('عطل مكتوم في app.py:762', exc_info=True)
             try:
                 emp_res = db.table('employees').select('id').ilike('full_name', f'%{search}%').execute()
                 emp_ids = [e['id'] for e in (emp_res.data or [])]
                 if emp_ids:
                     or_parts.append(f"assigned_to.in.({','.join(emp_ids)})")
             except Exception:
-                pass
+                logger.debug('عطل مكتوم في app.py:769', exc_info=True)
             query = query.or_(",".join(or_parts))
 
         query = query.order('created_at', desc=True)
@@ -784,7 +786,7 @@ def get_leads():
                 for _l in result.data:
                     _l['pinned_note'] = _pmap.get(_l.get('id'))
         except Exception:
-            pass
+            logger.debug('عطل مكتوم في app.py:788', exc_info=True)
         return success_response({
             'leads': result.data,
             'total': getattr(result, 'count', None),
@@ -815,6 +817,7 @@ def _partner_can_access_lead(lead_id, user_id, owner_id):
         sh = db.table('shared_leads').select('id').eq('partnership_id', p['id']).eq('lead_id', lead_id).execute()
         return bool(sh.data)
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (app.py:819)', exc_info=True)
         return False
 
 
@@ -889,18 +892,18 @@ def get_lead(lead_id):
         ).order('created_at', desc=True).limit(20).execute()
         actions_data = actions.data or []
     except Exception:
-        pass
+        logger.debug('عطل مكتوم في app.py:893', exc_info=True)
     try:
         messages = db.table('whatsapp_messages').select('*').eq(
             'lead_id', lead_id
         ).order('created_at', desc=True).limit(50).execute()
         messages_data = messages.data or []
     except Exception:
-        pass
+        logger.debug('عطل مكتوم في app.py:900', exc_info=True)
 
     # ── الملاحظات (lead_notes) عشان تظهر في التايملاين ──
     notes_data = []
-    with contextlib.suppress(Exception):
+    with quiet():
         nt = db.table('lead_notes').select(
             '*, employees(full_name, avatar_url)'
         ).eq('lead_id', lead_id).order('is_pinned', desc=True).order(
@@ -912,7 +915,7 @@ def get_lead(lead_id):
     ld = lead.data or {}
     phone_key = ld.get('phone_clean') or ld.get('phone')
     handoffs_data = []
-    with contextlib.suppress(Exception):
+    with quiet():
         if phone_key:
             ho = db.table('lead_handoffs').select(
                 'employee_id, status, created_at'
@@ -930,7 +933,7 @@ def get_lead(lead_id):
         emp_ids.add(ld['assigned_to'])
 
     emp_map = {}
-    with contextlib.suppress(Exception):
+    with quiet():
         if emp_ids:
             er = db.table('employees').select('id, full_name, role, whatsapp').in_(
                 'id', list(emp_ids)).execute()
@@ -1071,7 +1074,7 @@ def _public_feed(employee_id, event_type, title, icon='📌', lead_id=None):
             'is_public': True, 'metadata': {'lead_id': lead_id} if lead_id else {},
         }).execute()
     except Exception:
-        pass
+        logger.debug('عطل مكتوم في app.py:1075', exc_info=True)
 
 
 def notify_lead_assigned(employee_id, lead_name=None, lead_phone=None, lead_id=None):
@@ -1080,7 +1083,7 @@ def notify_lead_assigned(employee_id, lead_name=None, lead_phone=None, lead_id=N
     if not employee_id:
         return
     label = lead_name or lead_phone or 'ليد جديد'
-    with contextlib.suppress(Exception):
+    with quiet():
         db.table('activity_feed').insert({
             'employee_id': employee_id,
             'event_type':  'lead_assigned',
@@ -1090,7 +1093,7 @@ def notify_lead_assigned(employee_id, lead_name=None, lead_phone=None, lead_id=N
             'is_public':   False,
             'metadata':    {'lead_id': lead_id},
         }).execute()
-    with contextlib.suppress(Exception):
+    with quiet():
         send_push_to_employee(employee_id, '📋 ليد جديد', f'اتعين ليك: {label}')
 
 
@@ -1200,7 +1203,7 @@ def followup_sweep():
                     load[r['assigned_to']] = load.get(r['assigned_to'], 0) + 1
                 candidates.sort(key=lambda a: load.get(a['id'], 0))
             except Exception:
-                pass
+                logger.debug('عطل مكتوم في app.py:1204', exc_info=True)
             new_agent = candidates[0]
 
             db.table('leads').update({
@@ -1219,7 +1222,7 @@ def followup_sweep():
                     old_name = (oe.data or {}).get('full_name') or '—'
                 except Exception:
                     old_name = '—'
-            with contextlib.suppress(Exception):
+            with quiet():
                 db.table('admin_audit_log').insert({
                     'admin_id': None,
                     'action': 'lead_auto_reassigned',
@@ -1316,7 +1319,7 @@ def admin_update_lead(lead_id):
         # هل الموظف المسؤول بيتغير؟ (عشان نرنّ عليه بعد الحفظ)
         newly_assigned = None
         if updates.get('assigned_to'):
-            with contextlib.suppress(Exception):
+            with quiet():
                 cur = db.table('leads').select('assigned_to').eq('id', lead_id).single().execute()
                 if (cur.data or {}).get('assigned_to') != updates['assigned_to']:
                     newly_assigned = updates['assigned_to']
@@ -1352,7 +1355,7 @@ def admin_update_lead(lead_id):
                 'ref_type':    'lead_update',
             }).execute()
         except Exception:
-            pass  # التسجيل اختياري — مايكسرش التحديث نفسه
+            logger.debug('عطل مكتوم في app.py:1356', exc_info=True)
 
         # Trigger ML scoring in background thread
         threading.Thread(target=score_lead_ml, args=(lead_id,), daemon=True).start()
@@ -1371,7 +1374,7 @@ def admin_delete_lead(lead_id):
         # Delete related data first
         related = ['lead_status_history', 'whatsapp_messages', 'lead_notes', 'actions_log', 'activity_feed']
         for tbl in related:
-            with contextlib.suppress(Exception):
+            with quiet():
                 db.table(tbl).delete().eq('lead_id', lead_id).execute()
 
         db.table('leads').delete().eq('id', lead_id).execute()
@@ -1395,7 +1398,7 @@ def admin_delete_multiple_leads():
         # Delete related first
         related = ['lead_status_history', 'whatsapp_messages', 'lead_notes', 'actions_log', 'activity_feed']
         for tbl in related:
-            with contextlib.suppress(Exception):
+            with quiet():
                 db.table(tbl).delete().in_('lead_id', lead_ids).execute()
 
         db.table('leads').delete().in_('id', lead_ids).execute()
@@ -1559,12 +1562,12 @@ def import_leads_excel():
                         if _src and _src != 'excel_import': _upd['source'] = _src
                         if _loc: _upd['preferred_location'] = _loc
                         if _upd:
-                            with contextlib.suppress(Exception):
+                            with quiet():
                                 db.table('leads').update(_upd).eq('id', ex.data[0]['id']).execute()
                                 updated += 1
                         seen_phones.add(phone_clean); duplicates += 1; continue
                 except Exception:
-                    pass
+                    logger.debug('عطل مكتوم في app.py:1568', exc_info=True)
             phone_display = ('+' + phone_clean) if phone_clean else (str(phone_raw).strip() if phone_raw is not None else None)
             raw_status = str(parsed.get('status', '')).strip().lower()
             lead_status = status_map.get(raw_status, 'new')
@@ -1697,7 +1700,7 @@ def assign_leads_range():
             chunk = ids[i:i + 200]
             db.table('leads').update({'assigned_to': employee_id, 'assigned_at': now_iso}).in_('id', chunk).execute()
             assigned += len(chunk)
-        with contextlib.suppress(Exception):
+        with quiet():
             notify_lead_assigned(employee_id, f'{assigned} ليد', None, None)
         return success_response({'assigned': assigned, 'from': start, 'to': end},
                                 f'تم تخصيص {assigned} ليد للموظف')
@@ -1732,7 +1735,7 @@ def my_transfer_leads():
         chunk = ids[i:i + 200]
         db.table('leads').update({'assigned_to': target, 'assigned_at': (now_iso if target else None)}).in_('id', chunk).execute()
     if target:
-        with contextlib.suppress(Exception):
+        with quiet():
             notify_lead_assigned(target, f'{len(ids)} ليد', None, None)
         return success_response({'count': len(ids)}, f'تم تحويل {len(ids)} ليد')
     return success_response({'count': len(ids)}, f'تم إرجاع {len(ids)} ليد للمخزن')
@@ -1772,22 +1775,22 @@ def return_leads():
             chunk = ids[i:i + 200]
             db.table('leads').update({'assigned_to': None, 'assigned_at': None}).in_('id', chunk).execute()
         # تسجيل السجل
-        with contextlib.suppress(Exception):
+        with quiet():
             db.table('lead_return_log').insert(log_rows).execute()
         # إشعار كل موظف اترجعت ليدزه + كام مرة اترجع إجمالاً
         for emp_id, cnt in affected.items():
             total_ret = cnt
-            with contextlib.suppress(Exception):
+            with quiet():
                 rc = db.table('lead_return_log').select('id', count='exact').eq('employee_id', emp_id).execute()
                 total_ret = rc.count or cnt
-            with contextlib.suppress(Exception):
+            with quiet():
                 db.table('activity_feed').insert({
                     'employee_id': emp_id, 'event_type': 'lead_returned',
                     'title': f'↩️ اترجع منك {cnt} ليد للسيستم',
                     'message': f'إجمالي مرات الإرجاع: {total_ret}' + (f' · السبب: {reason}' if reason else ''),
                     'icon': '↩️', 'is_public': False, 'metadata': {'count': cnt, 'total_returns': total_ret},
                 }).execute()
-            with contextlib.suppress(Exception):
+            with quiet():
                 send_push_to_employee(emp_id, '↩️ اترجعت ليدز', f'اترجع منك {cnt} ليد (إجمالي مرات الإرجاع: {total_ret})')
 
         return success_response(
@@ -2264,7 +2267,7 @@ def log_call():
         # موعد المتابعة — لو المندوب حدّده، يتحطّ على الليد نفسه
         # عشان الحارس يشوفه. من غير ده «كلّمني بكرة» بتضيع في ملاحظة.
         if lead_id and follow_up_at:
-            with contextlib.suppress(Exception):
+            with quiet():
                 db.table('leads').update(
                     {'next_follow_up': follow_up_at}).eq('id', lead_id).execute()
 
@@ -2360,7 +2363,7 @@ def close_deal():
         leveled_up = False
 
     # 🔔 Webhook + Email trigger
-    with contextlib.suppress(Exception):
+    with quiet():
         emp = db.table('employees').select('full_name,email').eq('id', request.user_id).single().execute().data or {}
         fire_webhooks('deal_closed', {
             'employee_id': request.user_id,
@@ -2448,7 +2451,7 @@ def get_garage():
             'employee_id', request.user_id).execute()
         owned_ids = {p['item_id'] for p in (purchased.data or [])}
     except Exception:
-        pass
+        logger.debug('عطل مكتوم في app.py:2452', exc_info=True)
 
     for v in vehicles:
         eff = v.get('effect') or {}
@@ -2528,7 +2531,7 @@ def get_profile():
         ).eq('employee_id', request.user_id).eq('is_active', True).execute()
         purchases_data = purchases.data
     except Exception:
-        pass
+        logger.debug('عطل مكتوم في app.py:2532', exc_info=True)
 
     # جيب عدد المهمات المعلقة
     pending_count = 0
@@ -2538,7 +2541,7 @@ def get_profile():
         ).eq('employee_id', request.user_id).eq('status', 'pending').execute()
         pending_count = pending_quests.count
     except Exception:
-        pass
+        logger.debug('عطل مكتوم في app.py:2542', exc_info=True)
 
     return jsonify({
         'employee': emp.data,
@@ -2555,7 +2558,7 @@ def register_push_token():
     if not tok:
         return error_response('token required', 400)
     plat = body.get('platform', 'android')
-    with contextlib.suppress(Exception):
+    with quiet():
         existing = db.table('device_tokens').select('id').eq('token', tok).execute()
         if existing.data:
             db.table('device_tokens').update({'employee_id': request.user_id, 'platform': plat, 'updated_at': datetime.utcnow().isoformat()}).eq('token', tok).execute()
@@ -2962,7 +2965,7 @@ def admin_employee_profile(user_id):
         # الشارات المكتسبة — الجدول الصحيح user_badges (كان employee_badges الغلط
         # فالشارات كانت بترجع فاضية دايمًا في بروفايل الموظف)
         badges = []
-        with contextlib.suppress(Exception):
+        with quiet():
             b = db.table('user_badges').select(
                 'badge_id, earned_at, badges:badge_id(name, description, icon, tier)'
             ).eq('user_id', user_id).execute()
@@ -2976,7 +2979,7 @@ def admin_employee_profile(user_id):
             ).in_('status', ['new', 'contacted', 'interested', 'meeting_set', 'negotiation']).execute()
             active_leads = r.count or 0
         except Exception:
-            pass
+            logger.debug('عطل مكتوم في app.py:2980', exc_info=True)
 
         # Recent leads (5 most recently updated)
         recent_leads = []
@@ -2986,7 +2989,7 @@ def admin_employee_profile(user_id):
             ).order('updated_at', desc=True).limit(5).execute()
             recent_leads = r.data or []
         except Exception:
-            pass
+            logger.debug('عطل مكتوم في app.py:2990', exc_info=True)
 
         # Current rank
         rank_info = {'rank': None, 'total_employees': 0}
@@ -3004,7 +3007,7 @@ def admin_employee_profile(user_id):
                         rank_info = {'rank': idx + 1, 'total_employees': len(sorted_emps)}
                         break
             except Exception:
-                pass
+                logger.debug('عطل مكتوم في app.py:3008', exc_info=True)
 
         # ملاحظات الموظف (آخر 50) مع اسم الليد
         notes = []
@@ -3104,7 +3107,7 @@ def admin_delete_bot_conversation(conv_id):
     """حذف محادثة بوت ورسائلها المرتبطة."""
     try:
         # Delete related messages first
-        with contextlib.suppress(Exception):
+        with quiet():
             db.table('bot_messages').delete().eq('conversation_id', conv_id).execute()
 
         db.table('bot_conversations').delete().eq('id', conv_id).execute()
@@ -3120,7 +3123,7 @@ def admin_reset_bot_conversation(conv_id):
     """تصفير محادثة بوت: نمسح الرسائل والحالة عشان نبدأ من نضيف ونختبر صح.
     العميل يرجع لخالد بحالة active وبيانات فاضية، من غير ما نمسح المحادثة نفسها."""
     try:
-        with contextlib.suppress(Exception):
+        with quiet():
             db.table('bot_messages').delete().eq('conversation_id', conv_id).execute()
         db.table('bot_conversations').update({
             'current_bot': 'khaled',
@@ -3147,7 +3150,7 @@ def admin_delete_multiple_bot_conversations():
             return error_response('يجب تحديد معرّفات للحذف', 400)
 
         # Delete related messages first
-        with contextlib.suppress(Exception):
+        with quiet():
             db.table('bot_messages').delete().in_('conversation_id', conv_ids).execute()
 
         db.table('bot_conversations').delete().in_('id', conv_ids).execute()
@@ -3407,7 +3410,7 @@ def create_employee():
         return error_response('الدور لازم يكون sales_agent أو manager أو admin', 400)
 
     # ── Seats limit check (Disabled to allow adding more employees) ──
-    # with contextlib.suppress(Exception):
+    # with quiet():
     #     org = db.table('organizations').select('seats_limit').limit(1).execute()
     #     if org.data:
     #         seats_limit = org.data[0].get('seats_limit') or 0
@@ -3441,9 +3444,9 @@ def create_employee():
                         user_id = u.id
                         break
             except Exception:
-                pass
+                logger.debug('عطل مكتوم في app.py:3445', exc_info=True)
             if user_id:
-                with contextlib.suppress(Exception):
+                with quiet():
                     supabase.auth.admin.update_user_by_id(user_id, {'password': password})
             else:
                 return error_response('الإيميل مسجّل في نظام الدخول — جرّب إيميل مختلف', 409)
@@ -3461,7 +3464,7 @@ def create_employee():
     try:
         result = db.table('employees').upsert(full_emp).execute()
     except Exception as ie:
-        with contextlib.suppress(Exception):
+        with quiet():
             app.logger.warning(f'employee upsert full failed: {ie} — retry minimal')
         try:
             result = db.table('employees').upsert({
@@ -3560,7 +3563,7 @@ def delete_employee(user_id):
             'squad_members', 'cosmetics_inventory',
         ]
         for tbl in emp_id_tables:
-            with contextlib.suppress(Exception):
+            with quiet():
                 db.table(tbl).delete().eq('employee_id', user_id).execute()
         # جداول بمفتاح مختلف عن employee_id
         alt_key_deletes = [
@@ -3580,20 +3583,20 @@ def delete_employee(user_id):
             ('employee_permissions', 'user_id'),
         ]
         for tbl, col in alt_key_deletes:
-            with contextlib.suppress(Exception):
+            with quiet():
                 db.table(tbl).delete().eq(col, user_id).execute()
         # فك ربط الليدز + locks
-        with contextlib.suppress(Exception):
+        with quiet():
             db.table('leads').update({'assigned_to': None}).eq('assigned_to', user_id).execute()
-        with contextlib.suppress(Exception):
+        with quiet():
             db.table('leads').update({'locked_by': None, 'locked_at': None}).eq('locked_by', user_id).execute()
         # listings/transactions agent references (SET NULL)
         for tbl in ['listings', 'transactions', 'owner_contacts', 'viewing_requests', 'change_requests']:
-            with contextlib.suppress(Exception):
+            with quiet():
                 db.table(tbl).update({'agent_id': None}).eq('agent_id', user_id).execute()
 
         db.table('employees').delete().eq('id', user_id).execute()
-        with contextlib.suppress(Exception):
+        with quiet():
             supabase.auth.admin.delete_user(user_id)
         return success_response(None, 'تم حذف الموظف')
     except Exception as e:
@@ -3824,7 +3827,7 @@ def _calculate_lead_score(lead: dict) -> int:
         elif days_ago > 30:
             score -= 15
     except Exception:
-        pass
+        logger.debug('عطل مكتوم في app.py:3828', exc_info=True)
 
     # Quality bonus
     quality = lead.get('quality', '')
@@ -3989,7 +3992,7 @@ def import_numbers_excel():
         existing = set()
         for i in range(0, len(incoming), 300):
             chunk = incoming[i:i + 300]
-            with contextlib.suppress(Exception):
+            with quiet():
                 rows = db.table('leads').select('phone_clean').in_(
                     'phone_clean', chunk
                 ).execute().data or []
@@ -4348,7 +4351,7 @@ def update_lead_note(note_id):
     try:
         # الأدمن/المدير يعدّلوا أي ملاحظة؛ غيرهم بتاعهم بس
         my_role = None
-        with contextlib.suppress(Exception):
+        with quiet():
             _emp = db.table('employees').select('role').eq(
                 'id', request.user_id
             ).single().execute()
@@ -4533,9 +4536,9 @@ def admin_delete_project(project_id):
     """حذف حملة فردية."""
     try:
         # Nullify project_id in related leads and ad_campaigns
-        with contextlib.suppress(Exception):
+        with quiet():
             db.table('leads').update({'project_id': None}).eq('project_id', project_id).execute()
-        with contextlib.suppress(Exception):
+        with quiet():
             db.table('ad_campaigns').update({'project_id': None}).eq('project_id', project_id).execute()
 
         db.table('projects').delete().eq('id', project_id).execute()
@@ -4556,9 +4559,9 @@ def admin_delete_multiple_projects():
             return error_response('يجب تحديد معرّفات للحذف', 400)
 
         # Nullify project_id in related leads and ad_campaigns
-        with contextlib.suppress(Exception):
+        with quiet():
             db.table('leads').update({'project_id': None}).in_('project_id', project_ids).execute()
-        with contextlib.suppress(Exception):
+        with quiet():
             db.table('ad_campaigns').update({'project_id': None}).in_('project_id', project_ids).execute()
 
         db.table('projects').delete().in_('id', project_ids).execute()
@@ -4833,7 +4836,7 @@ def password_reset_request():
             {'redirect_to': redirect_to} if redirect_to else None,
         )
     except Exception:
-        pass  # swallow — do not leak whether the email exists
+        logger.debug('عطل مكتوم في app.py:4837', exc_info=True)
     return success_response({'sent': True}, 'If that email exists, a reset link was sent')
 
 
@@ -4855,7 +4858,7 @@ def password_update():
 # ---------- 9.2  MFA / 2FA ------------------------------------------
 
 def _log_mfa(event, factor_type=None):
-    with contextlib.suppress(Exception):
+    with quiet():
         db.table('mfa_audit').insert({
             'user_id': request.user_id,
             'event': event,
@@ -4999,6 +5002,7 @@ def _verify_stripe_signature(raw_body: bytes, sig_header: str) -> bool:
         expected = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
         return hmac.compare_digest(expected, v1)
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (app.py:5003)', exc_info=True)
         return False
 
 
@@ -5354,7 +5358,7 @@ def scrape_listing_from_url(url):
                                 scraped['lat'] = float(lat)
                                 scraped['lng'] = float(lng)
                             except ValueError:
-                                pass
+                                logger.debug('عطل مكتوم في app.py:5358', exc_info=True)
 
                     images = item.get('image')
                     if images:
@@ -5365,7 +5369,7 @@ def scrape_listing_from_url(url):
                         elif isinstance(images, str):
                             scraped['images'] = [images]
         except Exception:
-            pass
+            logger.debug('عطل مكتوم في app.py:5369', exc_info=True)
 
     if scraped['description']:
         scraped['description'] = re.sub(r'<[^>]*>', '', scraped['description']).strip()
@@ -5789,7 +5793,7 @@ def lead_pool_claim():
         claimed = res.data or []
         skipped = len(ids) - len(claimed)
         for ld in claimed:
-            with contextlib.suppress(Exception):
+            with quiet():
                 db.table('lead_status_history').insert({
                     'lead_id': ld['id'], 'employee_id': request.user_id,
                     'old_status': ld.get('status'), 'new_status': ld.get('status'),
@@ -5923,7 +5927,7 @@ def get_personal_record(subject_type, subject_id):
         rec = _pr_strip(rows[0] if rows else None, see_sensitive)
 
         docs = []
-        with contextlib.suppress(Exception):
+        with quiet():
             docs = db.table('documents').select(
                 'id, title, file_url, file_name, mime_type, file_size, category, uploaded_at'
             ).eq('entity_type', subject_type).eq('entity_id', subject_id).is_(
@@ -6196,7 +6200,7 @@ def rotation_assign_lead():
 
         db.table('leads').update({'assigned_to': agent_id}).eq('id', lead_id).execute()
         # 🔔 إشعار للموظف اللي اتعين له الليد
-        with contextlib.suppress(Exception):
+        with quiet():
             ld_info = db.table('leads').select('name, phone').eq('id', lead_id).single().execute()
             notify_lead_assigned(agent_id, (ld_info.data or {}).get('name'),
                                  (ld_info.data or {}).get('phone'), lead_id)
@@ -6434,7 +6438,7 @@ def database_stats():
                 res = db.table(tbl).select('id', count='exact').limit(0).execute()
                 tables.append({'name': tbl, 'count': res.count or 0})
             except Exception:
-                pass
+                logger.debug('عطل مكتوم في app.py:6438', exc_info=True)
     return success_response({'tables': tables})
 
 
@@ -6452,7 +6456,7 @@ def database_backup():
 def database_cleanup():
     """Clean old activity feed entries and expired data."""
     cutoff = (datetime.utcnow() - timedelta(days=90)).isoformat()
-    with contextlib.suppress(Exception):
+    with quiet():
         db.table('activity_feed').delete().lt('created_at', cutoff).execute()
     return success_response({'message': 'Cleanup complete — removed activity older than 90 days'})
 
@@ -6505,14 +6509,14 @@ def claim_hot_lead():
         claim = result.data or {}
         if claim.get('ok'):
             xp = claim.get('xp_reward', 100)
-            with contextlib.suppress(Exception):
+            with quiet():
                 db.rpc('award_xp_and_coins', {
                     'p_employee_id': request.user_id,
                     'p_xp': xp,
                     'p_coins': xp // 2,
                     'p_reason': 'hot_lead_claimed',
                 }).execute()
-            with contextlib.suppress(Exception):
+            with quiet():
                 db.table('actions_log').insert({
                     'employee_id': request.user_id,
                     'action': 'deal_closed',
@@ -6563,7 +6567,7 @@ def send_high_five():
         if hf.get('ok'):
             # Award +5 XP to both players
             for uid in [request.user_id, to_user]:
-                with contextlib.suppress(Exception):
+                with quiet():
                     db.rpc('award_xp_and_coins', {
                         'p_employee_id': uid,
                         'p_xp': 5,
@@ -6604,6 +6608,7 @@ def _emp_role(uid):
         e = db.table('employees').select('role').eq('id', uid).single().execute()
         return (e.data or {}).get('role')
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (app.py:6608)', exc_info=True)
         return None
 
 
@@ -6615,6 +6620,7 @@ def _my_active_partnership(uid):
             .in_('status', ['pending', 'active']).execute()
         return (res.data or [None])[0]
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (app.py:6619)', exc_info=True)
         return None
 
 
@@ -6647,7 +6653,7 @@ def partnership_my():
                 row['requester'] = r.data
                 out['incoming'].append(row)
         except Exception:
-            pass
+            logger.debug('عطل مكتوم في app.py:6651', exc_info=True)
         if p:
             out['partnership'] = p
             out['i_am'] = 'requester' if p['requester_id'] == uid else 'partner'
@@ -6656,12 +6662,12 @@ def partnership_my():
                 o = db.table('employees').select('id, full_name, email, role').eq('id', other_id).single().execute()
                 out['partner'] = o.data
             except Exception:
-                pass
+                logger.debug('عطل مكتوم في app.py:6660', exc_info=True)
             try:
                 c = db.table('shared_leads').select('id', count='exact').eq('partnership_id', p['id']).execute()
                 out['shared_count'] = c.count or 0
             except Exception:
-                pass
+                logger.debug('عطل مكتوم في app.py:6665', exc_info=True)
         return success_response(out)
     except Exception as e:
         return error_response(str(e), 500)
@@ -6699,7 +6705,7 @@ def partnership_invite():
             'partner_share': par_share,
             'share_all': bool(data.get('share_all', False)),
         }).execute()
-        with contextlib.suppress(Exception):
+        with quiet():
             _nm = (db.table('employees').select('full_name').eq('id', request.user_id).single().execute().data or {}).get('full_name') or 'زميلك'
             db.table('activity_feed').insert({'employee_id': partner_id, 'event_type': 'partnership_invite', 'title': f'🤝 دعوة شراكة من {_nm}', 'message': 'افتح «الفريق ← الشراكات» للرد على الدعوة', 'icon': '🤝', 'is_public': False, 'metadata': {'partnership_id': row.data[0]['id']}}).execute()
             send_push_to_employee(partner_id, '🤝 دعوة شراكة', f'{_nm} عايز يشاركك في الليدز')
@@ -6723,7 +6729,7 @@ def partnership_accept(pid):
         db.table('partnerships').update({
             'status': 'active', 'accepted_at': datetime.utcnow().isoformat(),
         }).eq('id', pid).execute()
-        with contextlib.suppress(Exception):
+        with quiet():
             _nm = (db.table('employees').select('full_name').eq('id', request.user_id).single().execute().data or {}).get('full_name') or 'شريكك'
             db.table('activity_feed').insert({'employee_id': p.data['requester_id'], 'event_type': 'partnership_accept', 'title': f'🎉 {_nm} قبل دعوة الشراكة', 'message': 'الشراكة بقت نشطة دلوقتي', 'icon': '🎉', 'is_public': False, 'metadata': {'partnership_id': pid}}).execute()
             send_push_to_employee(p.data['requester_id'], '🎉 الشراكة نشطة', f'{_nm} قبل دعوة الشراكة')
@@ -6743,7 +6749,7 @@ def partnership_reject(pid):
         if p.data['partner_id'] != request.user_id:
             return error_response('الدعوة دي مش ليك', 403)
         db.table('partnerships').update({'status': 'rejected'}).eq('id', pid).execute()
-        with contextlib.suppress(Exception):
+        with quiet():
             _nm = (db.table('employees').select('full_name').eq('id', request.user_id).single().execute().data or {}).get('full_name') or 'شريكك'
             db.table('activity_feed').insert({'employee_id': p.data['requester_id'], 'event_type': 'partnership_reject', 'title': f'😞 {_nm} رفض دعوة الشراكة', 'message': '', 'icon': '😞', 'is_public': False, 'metadata': {'partnership_id': pid}}).execute()
         return success_response({'id': pid}, 'تم رفض الدعوة')
@@ -7176,7 +7182,7 @@ def attendance_checkin():
         ph_mult = get_power_hour_multiplier()
         xp = int(20 * ph_mult)
         coins = int(5 * ph_mult)
-        with contextlib.suppress(Exception):
+        with quiet():
             db.rpc('award_xp_and_coins', {
                 'p_employee_id': user_id,
                 'p_xp': xp,
@@ -7186,7 +7192,7 @@ def attendance_checkin():
             }).execute()
 
         # سجل الأكشن
-        with contextlib.suppress(Exception):
+        with quiet():
             db.table('actions_log').insert({
                 'employee_id': user_id,
                 'action': 'check_in',
@@ -7195,7 +7201,7 @@ def attendance_checkin():
                 'details': {'date': today}
             }).execute()
 
-        with contextlib.suppress(Exception):
+        with quiet():
             fire_webhooks('employee_checkin', {
                 'employee_id': user_id, 'date': today,
                 'gps_verified': gps_verified, 'location_status': location_status,
@@ -7207,7 +7213,7 @@ def attendance_checkin():
         #     ومش بيحمل إحداثيات الموظف الفعلية إطلاقاً.
         if location_status != 'in_office':
             emp_name = None
-            with contextlib.suppress(Exception):
+            with quiet():
                 emp_row = db.table('employees').select('full_name').eq('id', user_id).limit(1).execute()
                 if emp_row.data:
                     emp_name = emp_row.data[0].get('full_name')
@@ -7216,7 +7222,7 @@ def attendance_checkin():
                 'no_gps': 'سجّل حضور بدون تفعيل تحديد الموقع',
                 'gps_weak': 'سجّل حضور وإشارة الموقع ضعيفة/غير موثوقة',
             }.get(location_status, 'حضور بموقع غير مؤكَّد')
-            with contextlib.suppress(Exception):
+            with quiet():
                 fire_webhooks('employee_outside_office', {
                     'employee_id': user_id,
                     'employee_name': emp_name,
@@ -7265,7 +7271,7 @@ def backup_alert():
             'role', ['admin', 'owner']).eq(
             'is_active', True).execute().data or []
         for o in owners:
-            with contextlib.suppress(Exception):
+            with quiet():
                 send_push_to_employee(
                     o['id'], '🚨 النسخة الاحتياطية فشلت',
                     msg[:180], '/admin')
@@ -7314,6 +7320,7 @@ def attendance_auto_checkout():
                 }).eq('id', rec['id']).execute()
                 closed += 1
             except Exception:
+                logger.debug('عطل مكتوم في app.py:7318', exc_info=True)
                 continue
 
         return success_response({'closed': closed, 'date': today})
@@ -7358,7 +7365,7 @@ def attendance_checkout():
             ph_mult = get_power_hour_multiplier()
             bonus_xp = int(30 * ph_mult)
             bonus_coins = int(10 * ph_mult)
-            with contextlib.suppress(Exception):
+            with quiet():
                 db.rpc('award_xp_and_coins', {
                     'p_employee_id': user_id,
                     'p_xp': bonus_xp,
@@ -7367,7 +7374,7 @@ def attendance_checkout():
                     'p_ref_type': 'action',
                 }).execute()
 
-        with contextlib.suppress(Exception):
+        with quiet():
             db.table('actions_log').insert({
                 'employee_id': user_id,
                 'action': 'check_out',
@@ -7534,12 +7541,12 @@ def attendance_monthly():
             if r.get('gps_verified'):
                 e['gps_verified_count'] += 1
             if r.get('check_in'):
-                with contextlib.suppress(Exception):
+                with quiet():
                     t = datetime.fromisoformat(r['check_in'].replace('Z', ''))
                     e['avg_checkin'].append(t.hour * 60 + t.minute)
             if r.get('check_out'):
                 e['days_checked_out'] += 1
-                with contextlib.suppress(Exception):
+                with quiet():
                     to = datetime.fromisoformat(r['check_out'].replace('Z', ''))
                     e['avg_checkout'].append(to.hour * 60 + to.minute)
 
@@ -7602,7 +7609,7 @@ def internal_checkout_reminder():
             reminded += 1
             if dry:
                 continue
-            with contextlib.suppress(Exception):
+            with quiet():
                 db.table('activity_feed').insert({
                     'employee_id': eid,
                     'event_type': 'checkout_reminder',
@@ -7612,7 +7619,7 @@ def internal_checkout_reminder():
                     'is_public': False,
                     'metadata': {'kind': 'checkout_reminder', 'date': today},
                 }).execute()
-            with contextlib.suppress(Exception):
+            with quiet():
                 _tks = db.table('device_tokens').select('token').eq('employee_id', eid).execute()
                 _tl = [t['token'] for t in (_tks.data or []) if t.get('token')]
                 if _tl:
@@ -7856,6 +7863,7 @@ def create_ad_campaign():
             try:
                 return min(int(v), mx)
             except (TypeError, ValueError):
+                logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (app.py:7861)', exc_info=True)
                 return 0
 
         row = {
@@ -7956,7 +7964,7 @@ def delete_multiple_ad_campaigns():
             return error_response('يجب تحديد معرّفات للحذف', 400)
 
         # فك ارتباط الليدز قبل الحذف
-        with contextlib.suppress(Exception):
+        with quiet():
             db.table('leads').update(
                 {'ad_campaign_id': None}
             ).in_('ad_campaign_id', ad_ids).execute()
@@ -8249,6 +8257,7 @@ def _fetch_facebook_lead(leadgen_id):
             fields['name'] = f"{fields.get('first_name', '')} {fields.get('last_name', '')}".strip()
         return fields
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (app.py:8254)', exc_info=True)
         return {}
 
 
@@ -8428,7 +8437,7 @@ def send_email_notification():
         return error_response('to و subject مطلوبين', 400)
     res = email_client.send_email(to, subject, body, data.get('html'))
     status = 'sent' if res.get('ok') else ('skipped' if res.get('skipped') else 'failed')
-    with contextlib.suppress(Exception):
+    with quiet():
         db.table('email_log').insert({
             'lead_id': data.get('lead_id'), 'to_email': to, 'subject': subject,
             'body': body[:5000], 'status': status, 'sent_by': request.user_id,
@@ -8485,6 +8494,7 @@ def _invoice_compute(items):
         try:
             subtotal += float(it.get('qty', 1)) * float(it.get('price', 0))
         except (TypeError, ValueError):
+            logger.debug('عطل مكتوم في app.py:8489', exc_info=True)
             continue
     return round(subtotal, 2)
 
@@ -8679,6 +8689,7 @@ def _sniff_type(relpath):
         with open(full, 'rb') as fh:
             head = fh.read(16)
     except OSError:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (app.py:8685)', exc_info=True)
         return None
     for sig, mime in _MAGIC:
         if head.startswith(sig):
@@ -8835,13 +8846,13 @@ def _client_error_log():
         body = request.get_data(as_text=True) or ''
         path = '/var/log/alsaeb-clienterr.log'
         # لو الملف كبر عن 20 ميجا نفضّيه (log rotation بسيط)
-        with contextlib.suppress(Exception):
+        with quiet():
             if os.path.exists(path) and os.path.getsize(path) > 20 * 1024 * 1024:
                 os.replace(path, path + '.1')
         with open(path, 'a') as _f:
             _f.write(_t.strftime('%Y-%m-%d %H:%M:%S') + ' | ' + body[:2000] + '\n')
     except Exception:
-        pass
+        logger.debug('عطل مكتوم في app.py:8845', exc_info=True)
     return ('', 204)
 
 # ==================== [إضافة] تحويل الليدز + إشعارات نشاط الموظفين للأدمن ====================
@@ -8866,7 +8877,7 @@ def transfer_lead_secure(lead_id):
         if not tgt.data:
             return error_response('الموظف المستلم غير موجود', 404)
         db.table('leads').update({'assigned_to': to_agent}).eq('id', lead_id).execute()
-        with contextlib.suppress(Exception):
+        with quiet():
             _me = db.table('employees').select('full_name').eq('id', request.user_id).single().execute()
             _frm = (_me.data or {}).get('full_name') or 'موظف'
             db.table('actions_log').insert({
@@ -8876,7 +8887,7 @@ def transfer_lead_secure(lead_id):
                             'summary': '↪️ {} حوّل الليد لـ {}'.format(_frm, tgt.data.get('full_name'))},
                 'ref_type': 'lead_transfer',
             }).execute()
-        with contextlib.suppress(Exception):
+        with quiet():
             notify_lead_assigned(to_agent, cur.data.get('name'), cur.data.get('phone'), lead_id)
         return success_response({'lead_id': lead_id, 'assigned_to': to_agent}, 'تم تحويل الليد ✅')
     except Exception as e:
@@ -8960,16 +8971,16 @@ def _notify_admins_action(uid, actor, method, path):
         rows = [{'employee_id': a, 'event_type': 'employee_action', 'title': 'نشاط موظف',
                  'message': msg, 'icon': '🔔', 'is_public': False,
                  'metadata': {'path': path, 'method': method, 'actor_id': uid}} for a in admins]
-        with contextlib.suppress(Exception):
+        with quiet():
             db.table('activity_feed').insert(rows).execute()
         now = _time_notify.time()
         for a in admins:
             if now - _admin_push_throttle.get(a, 0) >= _ADMIN_PUSH_MIN_GAP:
                 _admin_push_throttle[a] = now
-                with contextlib.suppress(Exception):
+                with quiet():
                     send_push_to_employee(a, '🔔 نشاط موظف', msg, '/admin')
     except Exception:
-        pass
+        logger.debug('عطل مكتوم في app.py:8973', exc_info=True)
 
 @app.after_request
 def _admin_action_notify(response):
@@ -8987,6 +8998,6 @@ def _admin_action_notify(response):
             return response
         _th_notify.Thread(target=_notify_admins_action, args=(uid, actor, request.method, path), daemon=True).start()
     except Exception:
-        pass
+        logger.debug('عطل مكتوم في app.py:8991', exc_info=True)
     return response
 

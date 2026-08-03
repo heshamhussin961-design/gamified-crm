@@ -24,7 +24,6 @@ modules/gamification.py — اتفصلت من app.py.
 
 from datetime import datetime
 from datetime import timedelta
-import contextlib
 import io
 
 import csv
@@ -45,6 +44,8 @@ from core import (
     audit_log,
     rate_limit,
     cached_response,
+    quiet,
+    logger,
 )
 
 bp = Blueprint('gamification', __name__)
@@ -313,7 +314,7 @@ def world_minigame_reward():
                 'details': {'game': game, 'score': score},
             }).execute()
     except Exception:
-        pass
+        logger.debug('عطل مكتوم في modules/gamification.py:316', exc_info=True)
     return success_response({'xp': xp, 'coins': coins, 'score': score}, f'+{xp} XP')
 
 
@@ -432,7 +433,7 @@ def check_badges():
                     awarded = True
 
             if awarded:
-                with contextlib.suppress(Exception):
+                with quiet():
                     db.rpc('award_badge', {'p_user_id': request.user_id, 'p_badge_name': badge['name']}).execute()
                 newly_earned.append(badge)
 
@@ -614,7 +615,7 @@ def trigger_daily_quests():
         from datetime import datetime as _dt, timedelta as _td
         _t0 = (_dt.utcnow() - _td(seconds=3)).isoformat()
         result = db.rpc('generate_daily_quests').execute()
-        with contextlib.suppress(Exception):
+        with quiet():
             _nq = db.table('quests').select('employee_id').gte('created_at', _t0).eq('status', 'pending').execute()
             _cnt = {}
             for _r in (_nq.data or []):
@@ -622,11 +623,11 @@ def trigger_daily_quests():
                 if _e: _cnt[_e] = _cnt.get(_e, 0) + 1
             for _eid, _n in _cnt.items():
                 _ttl = f'🎯 عندك {_n} مهمة جديدة اليوم' if _n > 1 else '🎯 عندك مهمة جديدة اليوم'
-                with contextlib.suppress(Exception):
+                with quiet():
                     db.table('activity_feed').insert({'employee_id': _eid, 'event_type': 'quest_assigned', 'title': _ttl, 'message': 'افتح «مهامي» وابدأ', 'icon': '🎯', 'is_public': False, 'metadata': {}}).execute()
-                with contextlib.suppress(Exception):
+                with quiet():
                     send_push_to_employee(_eid, '🎯 مهام جديدة', _ttl)
-                with contextlib.suppress(Exception):
+                with quiet():
                     _tks = db.table('device_tokens').select('token').eq('employee_id', _eid).execute()
                     _tl = [_x['token'] for _x in (_tks.data or [])]
                     if _tl:
@@ -674,7 +675,7 @@ def assign_single_lead(lead_id):
         if payload.get('error'):
             return error_response(payload, 404)
         # 🔔 رنّ على الموظف الجديد
-        with contextlib.suppress(Exception):
+        with quiet():
             ld = db.table('leads').select('name, phone').eq('id', lead_id).single().execute()
             from app import notify_lead_assigned  # استيراد متأخر: منطق الليدز
             notify_lead_assigned(employee_id, (ld.data or {}).get('name'),
@@ -791,7 +792,7 @@ def activate_power_hour():
 
     try:
         # Deactivate any existing active power hour
-        with contextlib.suppress(Exception):
+        with quiet():
             db.table('power_hours').update({'is_active': False}).eq('is_active', True).execute()
 
         row = db.table('power_hours').insert({
@@ -894,7 +895,7 @@ def breakroom_minigame():
             'details': {'score': score},
         }).execute()
     except Exception:
-        pass
+        logger.debug('عطل مكتوم في modules/gamification.py:897', exc_info=True)
     return success_response({'xp': xp, 'coins': 1}, f'ميني جيم! +{xp} XP')
 
 

@@ -11,7 +11,6 @@ modules/messaging.py — اتفصلت من app.py.
 """
 
 from datetime import datetime, timedelta
-import contextlib
 import os
 
 from flask import Blueprint, request
@@ -38,6 +37,7 @@ from core import (
     rate_limit,
     require_permission,
     _my_role,
+    quiet,
 )
 
 bp = Blueprint('messaging', __name__)
@@ -56,6 +56,7 @@ def verify_whatsapp_signature(raw_body: bytes, signature_header: str) -> bool:
     try:
         prefix, hex_sig = signature_header.split('=', 1)
     except ValueError:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (modules/messaging.py:59)', exc_info=True)
         return False
     if prefix != 'sha256':
         return False
@@ -81,6 +82,7 @@ def _is_bot_conversation_active(phone: str) -> bool:
             return False
         return (r.data[0].get('state') or '') == 'active'
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (modules/messaging.py:84)', exc_info=True)
         return False
 
 
@@ -175,6 +177,7 @@ def _auto_create_lead_from_whatsapp(phone_clean: str, msg: dict) -> dict | None:
 
         return new_lead
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (modules/messaging.py:178)', exc_info=True)
         return None
 
 
@@ -381,7 +384,7 @@ def bot_run_followups():
             import lead_watchdog
             wd = lead_watchdog.run_watchdog(db)
             for a in wd['alerts']:
-                with contextlib.suppress(Exception):
+                with quiet():
                     send_push_to_employee(
                         a['employee_id'],
                         '🐕 متابعة مطلوبة' if a['kind'] == 'idle' else '⏰ عميل مستني رد',
@@ -394,7 +397,7 @@ def bot_run_followups():
             if wd.get('owner_alert'):
                 _notify_owners_once_a_day(wd['owner_alert'])
             watchdog = wd['counts']
-            with contextlib.suppress(Exception):
+            with quiet():
                 watchdog['targets'] = _run_target_escalation()
         except Exception as e:
             logger.error('watchdog failed: %s', e)
@@ -443,7 +446,7 @@ def _notify_owners_once_a_day(message):
         logger.warning('watchdog dedupe check failed, skipping: %s', e)
         return 0
 
-    with contextlib.suppress(Exception):
+    with quiet():
         db.table('activity_feed').insert([
             {'employee_id': o['id'], 'event_type': _INACTIVE_EVENT,
              'title': 'مندوبين واقفين', 'message': message,
@@ -451,7 +454,7 @@ def _notify_owners_once_a_day(message):
 
     sent = 0
     for o in owners:
-        with contextlib.suppress(Exception):
+        with quiet():
             send_push_to_employee(o['id'], '😴 مندوبين واقفين',
                                   message, '/admin#team')
             sent += 1
@@ -493,7 +496,7 @@ def _run_target_escalation():
         return {'target': target, 'flagged': 0}
 
     # سجل القفل مرة واحدة
-    with contextlib.suppress(Exception):
+    with quiet():
         db.table('activity_feed').insert([{
             'employee_id': res['agents'][0]['employee_id'],
             'event_type': _TARGET_EVENT, 'title': 'تقييم الحدود',
@@ -506,7 +509,7 @@ def _run_target_escalation():
         # التنفيذ مقفول = مافيش رسالة للمندوب ولا سحب. الأونر بس
         # بيشوف الأرقام. (sales_targets.ENFORCE — TARGETS_ENFORCE=1)
         if sales_targets.ENFORCE:
-            with contextlib.suppress(Exception):
+            with quiet():
                 send_push_to_employee(item['employee_id'], '🎯 الحد اليومي',
                                       to_agent, '/admin#leads')
         owner_lines.append(to_owner or f"{item['name']}: "
@@ -514,7 +517,7 @@ def _run_target_escalation():
         # مرحلة السحب: بنستخدم نفس دالة الحارس — الليدز الساكتة بس،
         # مش كل ليدز المندوب. اللي بيشتغل على ليد مش بيتسحب منه.
         if item['stage'] == 'reclaim' and sales_targets.ENFORCE:
-            with contextlib.suppress(Exception):
+            with quiet():
                 import lead_watchdog
                 reclaimed += len(lead_watchdog.reclaim_untouched_leads(db))
 
@@ -533,9 +536,10 @@ def _notify_owners(message):
             'role', ['admin', 'manager', 'owner']).eq(
             'is_active', True).execute().data or []
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (modules/messaging.py:536)', exc_info=True)
         return 0
     for o in owners:
-        with contextlib.suppress(Exception):
+        with quiet():
             send_push_to_employee(o['id'], '🎯 تقرير الحدود',
                                   message, '/admin#team')
     return len(owners)
@@ -617,7 +621,7 @@ def employees_report():
         lead_ids = {a.get('lead_id') for a in recent if a.get('lead_id')}
         lead_names = {}
         if lead_ids:
-            with contextlib.suppress(Exception):
+            with quiet():
                 for ld in (db.table('leads').select('id, name, phone').in_(
                         'id', list(lead_ids)).execute().data or []):
                     lead_names[ld['id']] = (ld.get('name')
@@ -836,6 +840,7 @@ def _wa_ensure_lead(phone, name=None):
         }).execute()
         return (created.data or [{}])[0].get('id')
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (modules/messaging.py:839)', exc_info=True)
         return None
 
 
@@ -849,6 +854,7 @@ def _wa_analyze_chats(account_id, chats):
                 'ai_status': res.get('status'),
             }).eq('account_id', account_id).eq('chat_jid', ch.get('jid')).execute()
         except Exception:
+            logger.debug('عطل مكتوم في modules/messaging.py:852', exc_info=True)
             continue
 
 
@@ -880,7 +886,7 @@ def wa_create_account():
             reason = res.get('reason') or res.get('error') or 'unknown'
             logger.error('wa start_session failed for %s: %s',
                          acc.get('id'), reason)
-            with contextlib.suppress(Exception):
+            with quiet():
                 db.table('wa_accounts').update(
                     {'status': 'disconnected'}).eq('id', acc.get('id')).execute()
             return success_response(
@@ -917,7 +923,7 @@ def wa_account_qr(account_id):
 @audit_log('wa_account_logout', 'wa_account')
 def wa_account_logout(account_id):
     wa_gateway.logout(account_id)
-    with contextlib.suppress(Exception):
+    with quiet():
         db.table('wa_accounts').update({'status': 'disconnected'}).eq('id', account_id).execute()
     return success_response({}, 'تم فصل الحساب')
 
@@ -933,7 +939,7 @@ def wa_account_reconnect(account_id):
         logger.error('wa reconnect failed for %s: %s', account_id, reason)
         return error_response(
             f'بوابة الواتساب مش مستجيبة ({reason}) — مفيش QR هيطلع.', 503)
-    with contextlib.suppress(Exception):
+    with quiet():
         db.table('wa_accounts').update({'status': 'connecting'}).eq('id', account_id).execute()
     return success_response({}, 'جاري إعادة الاتصال — امسح الـ QR')
 
@@ -943,7 +949,7 @@ def wa_account_reconnect(account_id):
 @audit_log('wa_account_delete', 'wa_account')
 def wa_account_delete(account_id):
     wa_gateway.logout(account_id)
-    with contextlib.suppress(Exception):
+    with quiet():
         db.table('wa_accounts').delete().eq('id', account_id).execute()
     return success_response({}, 'تم حذف الحساب')
 
@@ -1206,7 +1212,7 @@ def wa_send_message():
     if not account_id or not to or not text:
         return error_response('account_id و to و text مطلوبين', 400)
     res = wa_gateway.send_message(account_id, to, text)
-    with contextlib.suppress(Exception):
+    with quiet():
         chat_id = _wa_upsert_chat(account_id, to, phone=to)
         db.table('wa_messages').insert({
             'account_id': account_id, 'chat_id': chat_id, 'direction': 'outbound',
@@ -1236,7 +1242,7 @@ def wa_gateway_status():
         upd['phone'] = data['phone']
     if data.get('status') == 'connected':
         upd['last_seen'] = datetime.utcnow().isoformat()
-    with contextlib.suppress(Exception):
+    with quiet():
         db.table('wa_accounts').update(upd).eq('id', acc_id).execute()
     return success_response({})
 
@@ -1257,6 +1263,7 @@ def _wa_last_hash(chat_id):
             'chat_id', chat_id).order('ts', desc=True).limit(1).execute()
         return (r.data or [{}])[0].get('row_hash') if r.data else None
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (modules/messaging.py:1261)', exc_info=True)
         return None
 
 
@@ -1298,12 +1305,13 @@ def _wa_account_on_hold(account_id):
             'account_id', account_id).eq('active', True).limit(1).execute()
         return bool(r.data)
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (modules/messaging.py:1302)', exc_info=True)
         return False
 
 
 def _wa_log_access(action, chat_id=None, subject_id=None, reason=None):
     """سجل مين وصل لإيه. بيحمي المحقّق زي ما بيحمي المتحقَّق معاه."""
-    with contextlib.suppress(Exception):
+    with quiet():
         db.table('wa_access_log').insert({
             'actor_id': getattr(request, 'user_id', None),
             'action': action,
@@ -1321,6 +1329,7 @@ def _wa_my_lead_ids():
             'assigned_to', request.user_id).eq('is_active', True).limit(2000).execute()
         return [x['id'] for x in (r.data or [])]
     except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (modules/messaging.py:1325)', exc_info=True)
         return []
 
 
@@ -1391,7 +1400,7 @@ def wa_gateway_inbound():
     # فلو الـ wa_msg_id ده اتعالج قبل كده، نتجاهله عشان مايتبعتش رد مكرر.
     _wmid = data.get('wa_msg_id')
     if _wmid:
-        with contextlib.suppress(Exception):
+        with quiet():
             _seen = db.table('wa_messages').select('id').eq(
                 'wa_msg_id', _wmid).eq('direction', 'inbound').limit(1).execute()
             if _seen.data:
@@ -1417,7 +1426,7 @@ def wa_gateway_inbound():
         نقطة كتابة واحدة للاتنين أحسن من قارئ بيحاول يوفّق بينهم.
         """
         ts = datetime.utcnow().isoformat()
-        with contextlib.suppress(Exception):
+        with quiet():
             prev = _wa_last_hash(chat_id)
             db.table('wa_messages').insert({
                 'account_id': acc_id, 'chat_id': chat_id, 'direction': direction,
@@ -1433,7 +1442,7 @@ def wa_gateway_inbound():
         lead_id = _wa_lead_id(from_phone)
         if not lead_id:
             return
-        with contextlib.suppress(Exception):
+        with quiet():
             db.table('whatsapp_messages').insert({
                 'lead_id': lead_id,
                 'direction': direction,
@@ -1444,7 +1453,7 @@ def wa_gateway_inbound():
                 'created_at': ts,
             }).execute()
         # اربط المحادثة بالليد كمان — عشان صفحة الليد تلاقيها
-        with contextlib.suppress(Exception):
+        with quiet():
             db.table('wa_chats').update({'lead_id': lead_id}).eq(
                 'id', chat_id).is_('lead_id', 'null').execute()
 
@@ -1470,7 +1479,7 @@ def wa_gateway_inbound():
 
     # ── استلام الموظف: "خلاص بقى معايا" → نوقف التذكير ونبعتله العميل اللي بعده ──
     if not data.get('is_group') and from_phone:
-        with contextlib.suppress(Exception):
+        with quiet():
             import escalation
             ack = escalation.acknowledge(db, from_phone, body)
             if ack.get('acked', 0) > 0:
@@ -1498,7 +1507,7 @@ def wa_gateway_inbound():
             if reply:
                 wa_gateway.send_message(acc_id, chat_jid, reply)
                 replied = True
-                with contextlib.suppress(Exception):
+                with quiet():
                     db.table('wa_messages').insert({
                         'account_id': acc_id, 'chat_id': chat_id, 'direction': 'outbound',
                         'body': reply, 'type': 'text',
@@ -1508,7 +1517,7 @@ def wa_gateway_inbound():
             if notify.get('type') in ('sales_handoff', 'hr_handoff'):
                 _create_escalation_from_bot(acc_id, from_phone, chat_jid, bot_result)
             elif notify.get('type') == 'manager_escalation':
-                with contextlib.suppress(Exception):
+                with quiet():
                     import escalation
                     _cust_name = None
                     _lr = db.table('leads').select('name').eq(
@@ -1540,7 +1549,7 @@ def _create_escalation_from_bot(account_id, customer_phone, chat_jid, bot_result
         employee_id = notify.get('employee_id') or bot_result.get('handoff_to')
         summary = notify.get('body') or ''
         customer_name, lead_id, score, ai_action = None, None, 50, 'follow_up'
-        with contextlib.suppress(Exception):
+        with quiet():
             lead = db.table('leads').select('id, name, status').eq(
                 'phone_clean', customer_phone).eq('is_active', True).limit(1).execute()
             if lead.data:
@@ -1579,7 +1588,7 @@ def wa_gateway_history():
         if cid:
             lead_id = _wa_ensure_lead(ch.get('phone'), ch.get('name'))
             if lead_id:
-                with contextlib.suppress(Exception):
+                with quiet():
                     db.table('wa_chats').update({'lead_id': lead_id}).eq('id', cid).execute()
             stored += 1
     # analyze (inline — heuristic fallback is instant; real AI batched by gateway)
