@@ -65,8 +65,17 @@ services:
       - .env
     environment:
       FLASK_ENV: production
+      # ⚠️ العناوين دي **بتتحدّد هنا مش في .env** عن قصد.
+      # جوّه الكونتينر `localhost` معناها الكونتينر نفسه — مش الخدمة
+      # التانية. أي حد بينسخ env.example (اللي فيه localhost) بيكسر
+      # الاتصال من غير أي رسالة خطأ. تحديدها هنا بيخلّي الغلط ده
+      # **مستحيل**، مش «حاول متغلطش».
+      #
+      # ده حصل فعلاً: WA_GATEWAY_URL كان الوحيد المش متحدّد هنا،
+      # فأخد localhost من .env — وربط الواتساب ماشتغلش ولا مرة.
       LOCAL_POSTGREST_URL: "http://postgrest:3000"
       LOCAL_PG_DSN: "postgres://alsaeb:${LOCAL_PG_PASSWORD:?set LOCAL_PG_PASSWORD in .env}@postgres:5432/alsaeb"
+      WA_GATEWAY_URL: "http://wa-gateway:8088"
       FILE_STORAGE_PATH: "/app/uploads"
       FILE_STORAGE_URL: "${FILE_STORAGE_URL:-/files}"
     volumes:
