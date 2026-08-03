@@ -844,6 +844,57 @@ def _wa_ensure_lead(phone, name=None):
         return None
 
 
+def _wa_refresh_analysis(account_id, chat_id, chat_jid, min_gap_min=10):
+    """
+    يحدّث ملخّص وتقييم المحادثة من الرسايل المخزّنة.
+
+    ⚠️ **بيقرا ويكتب في قاعدة البيانات بس — عمره ما بيبعت حاجة.**
+    ده اللي بيخلّي وضع المراقبة مفيد: صائب بيفهم المحادثة ويقدر
+    ينبّه المدير، من غير ما العميل يحس إن حد تاني في النص.
+
+    وبيتنفّذ كل ١٠ دقايق للمحادثة الواحدة على الأكثر — مش مع كل
+    رسالة. المحادثة الواتساب بتيجي رسالة ورا رسالة، ونداء موديل
+    على كل واحدة تكلفة من غير فايدة: الملخّص مابيتغيّرش بين
+    «تمام» و«اوك».
+    """
+    if not chat_id:
+        return False
+    try:
+        row = db.table('wa_chats').select('ai_analyzed_at, name, phone').eq(
+            'id', chat_id).single().execute().data or {}
+        last = row.get('ai_analyzed_at')
+        if last:
+            from datetime import datetime, timedelta, timezone
+            prev = datetime.fromisoformat(str(last).replace('Z', '+00:00'))
+            if datetime.now(timezone.utc) - prev < timedelta(minutes=min_gap_min):
+                return False
+
+        msgs = db.table('wa_messages').select('direction, body, ts').eq(
+            'chat_id', chat_id).order('ts', desc=True).limit(40).execute().data or []
+        if not msgs:
+            return False
+        msgs = list(reversed(msgs))
+
+        res = ai_client.analyze_chat(row.get('name'), row.get('phone'), msgs)
+        db.table('wa_chats').update({
+            'ai_summary': res.get('summary'), 'ai_score': res.get('score'),
+            'ai_status': res.get('status'),
+            'ai_analyzed_at': datetime_now_iso(),
+        }).eq('id', chat_id).execute()
+        return True
+    except Exception as e:
+        # ⚠️ **مش مكتوم.** فشل التحليل مابيوقّفش تسجيل الرسايل
+        # (اللي فوق خلص خلاص)، بس لازم يبان — عشان «الملخّص قديم»
+        # يبقى سؤال ليه إجابة في اللوج.
+        logger.warning('wa: فشل تحديث تحليل المحادثة %s: %s', chat_id, e)
+        return False
+
+
+def datetime_now_iso():
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc).isoformat()
+
+
 def _wa_analyze_chats(account_id, chats):
     """Run AI analysis over a batch of chats and store summary/score on wa_chats."""
     for ch in chats or []:
@@ -904,9 +955,26 @@ def wa_list_accounts():
     """كل حسابات الواتساب + حالتها."""
     try:
         rows = db.table('wa_accounts').select(
-            'id, label, phone, status, provider, team_id, last_seen, created_at'
+            'id, label, phone, status, provider, team_id, last_seen, '
+            'created_at, bot_enabled, owner_employee_id'
         ).order('created_at', desc=True).execute()
-        return success_response({'accounts': rows.data or []})
+        accounts = rows.data or []
+
+        # ⚠️ اسم الصاحب بيتجاب بطلب منفصل مش بـJOIN — PostgREST
+        # بيرجّع علاقات متداخلة، والواجهة كانت هتحتاج تفكّها. ده
+        # طلب واحد زيادة على جدول صغير، والمقابل إن الشكل بيفضل مسطّح.
+        ids = {a.get('owner_employee_id') for a in accounts if a.get('owner_employee_id')}
+        names = {}
+        if ids:
+            with quiet('قراءة أسماء أصحاب أرقام الواتساب'):
+                emps = db.table('employees').select('id, full_name').in_(
+                    'id', list(ids)).execute().data or []
+                names = {e['id']: e.get('full_name') for e in emps}
+        for a in accounts:
+            a['owner_name'] = names.get(a.get('owner_employee_id'))
+            # وضع الرقم في كلمة واحدة — الواجهة مش محتاجة تحسبه
+            a['mode'] = 'يرد' if a.get('bot_enabled') else 'مراقبة'
+        return success_response({'accounts': accounts})
     except Exception:
         return success_response({'accounts': []})
 
@@ -1151,6 +1219,23 @@ def wa_account_toggle_bot(account_id):
     if 'enabled' not in body:
         return error_response('enabled مطلوب (true أو false)', 400)
     enabled = bool(body['enabled'])
+
+    # ⚠️ **البوت ممنوع يشتغل على رقم موظف.** الرقم اللي ليه صاحب
+    # هو رقم بني آدم بيكلّم عملاءه بنفسه؛ بوت بيرد بدله على واتساب
+    # الشخصي مش ميزة — ده رد بيتنسب لموظف ماقالوش.
+    # الحماية هنا مش في الواجهة عن قصد: زرار في الواجهة ممكن
+    # يتخطّى بطلب مباشر، والفحص ده مايتخطّاش.
+    if enabled:
+        try:
+            acc = db.table('wa_accounts').select(
+                'owner_employee_id').eq('id', account_id).single().execute()
+        except Exception as e:
+            return error_response(f'تعذّر قراءة الحساب: {e}', 500)
+        if (acc.data or {}).get('owner_employee_id'):
+            return error_response(
+                'الرقم ده مربوط بموظف — البوت مايردش على رقم موظف. '
+                'شيل ربط الموظف الأول لو ده رقم الشركة فعلاً.', 400)
+
     try:
         res = db.table('wa_accounts').update(
             {'bot_enabled': enabled}).eq('id', account_id).execute()
@@ -1161,6 +1246,50 @@ def wa_account_toggle_bot(account_id):
     return success_response(
         {'account_id': account_id, 'bot_enabled': enabled},
         'البوت اشتغل على الحساب ✅' if enabled else 'الحساب بقى مراقبة بس 👁️')
+
+
+@bp.route('/api/wa/accounts/<account_id>/owner', methods=['PUT'])
+@check_role(['admin'])
+@audit_log('wa_account_owner', 'wa_account')
+def wa_account_set_owner(account_id):
+    """
+    مين صاحب الرقم ده؟
+
+    Body: {"employee_id": "uuid"} أو {"employee_id": null} لرقم الشركة.
+
+    **ليه ده مهم:** من غيره كل الأرقام المتربطة شكلها واحد، ومحدش
+    يعرف الرقم ده بتاع مين. ولما يتقال «الرقم ده بيرد غلط» أو
+    «الرقم ده لازم يتفصل»، السؤال الأول بيبقى «بتاع مين؟» ومفيش
+    إجابة في النظام.
+
+    الرقم اللي `owner_employee_id = null` هو **رقم الشركة** —
+    وهو الوحيد اللي المفروض البوت يشتغل عليه.
+    """
+    body = request.get_json() or {}
+    if 'employee_id' not in body:
+        return error_response('employee_id مطلوب (أو null لرقم الشركة)', 400)
+    emp_id = body['employee_id'] or None
+
+    if emp_id:
+        try:
+            e = db.table('employees').select('id, is_active').eq(
+                'id', emp_id).single().execute()
+            if not (e.data or {}).get('is_active'):
+                return error_response('الموظف ده مش نشط', 400)
+        except Exception:
+            return error_response('الموظف ده مش موجود', 404)
+
+    try:
+        res = db.table('wa_accounts').update(
+            {'owner_employee_id': emp_id}).eq('id', account_id).execute()
+        if not res.data:
+            return error_response('الحساب غير موجود', 404)
+    except Exception as e:
+        return error_response(f'تعذّر التحديث: {e}', 500)
+
+    return success_response(
+        {'account_id': account_id, 'owner_employee_id': emp_id},
+        'الرقم اتربط بالموظف ✅' if emp_id else 'الرقم بقى رقم الشركة 🏢')
 
 
 @bp.route('/api/wa/accounts/<account_id>/chats', methods=['GET'])
@@ -1474,7 +1603,12 @@ def wa_gateway_inbound():
     # الحساب المطفي بوته: سجّلنا الرسالة فوق وخلاص. مفيش رد ولا
     # تصعيد ولا أي حاجة تظهر للعميل. الحساب ده بيتفرّج بس.
     if not _wa_bot_enabled(acc_id):
+        # بس **بيحلّل**. التحليل كان بيتعمل مرة واحدة بس وقت ربط
+        # الرقم، فملخّص المحادثة كان بيتجمّد على أول يوم مهما
+        # اتقال بعده. المراقبة اللي مابتتحدّثش مش مراقبة.
+        analyzed = _wa_refresh_analysis(acc_id, chat_id, chat_jid)
         return success_response({'chat_id': chat_id, 'stored': stored,
+                                 'analyzed': analyzed,
                                  'bot': 'observe_only'})
 
     # ── استلام الموظف: "خلاص بقى معايا" → نوقف التذكير ونبعتله العميل اللي بعده ──

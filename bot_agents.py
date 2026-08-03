@@ -136,6 +136,27 @@ HUMAN_GUARD = """
 """
 
 
+# ═══════════════════════════════════════════════════════════════
+#  بوت واحد بس (اختياري)
+# ═══════════════════════════════════════════════════════════════
+#  `BOT_SINGLE=yusuf` في .env يخلّي **يوسف بس** هو اللي بيرد على
+#  واتساب الشركة — خالد وسارة بيتقفلوا، والتحويل بين الشخصيات
+#  بيتلغي.
+#
+#  ليه إعداد مش حذف؟ لأن الشخصيات التلاتة مكتوبة ومختبَرة. لو
+#  الاحتياج اتغيّر بعد شهر، الرجوع بيبقى سطر في .env مش إعادة كتابة.
+#
+#  ⚠️ التصعيد للإدارة عند الشكوى **مابيتقفلش** مع القفل ده — ده
+#  مش تحويل لشخصية تانية، ده تنبيه لبني آدم حقيقي، وقفله معناه
+#  إن شكوى عميل غاضب تفضل عند البوت لوحدها.
+BOT_SINGLE = (os.getenv('BOT_SINGLE') or '').strip().lower()
+
+
+def _locked_bot():
+    """اسم البوت المقفول عليه، أو None لو النظام شغّال بالتلاتة."""
+    return BOT_SINGLE if BOT_SINGLE in ('khaled', 'yusuf', 'sara') else None
+
+
 BOT_PROFILES = {
     'khaled': {'name': 'خالد', 'role': 'المدير العام', 'age': 30, 'system': KHALED_SYSTEM},
     'yusuf':  {'name': 'يوسف', 'role': 'مندوب مبيعات', 'age': 25, 'system': YUSUF_SYSTEM},
@@ -223,6 +244,8 @@ def _human_denial(name: str, lang: str = 'ar') -> str:
 def _route_from_reply_text(reply: str, current_bot: str) -> str | None:
     """لو البوت كتب في رده إنه بيحوّل لزميل باسمه لكن نسي حقل route،
     نستنتج الوجهة من النص نفسه عشان التحويل يكتمل فعلاً."""
+    if _locked_bot():
+        return None
     r = reply or ''
     cue = any(c in r for c in ('هوصّل', 'هوصل', 'هحوّل', 'هحول', 'هرجّع', 'هرجع', 'تخصص', 'زميل'))
     if not cue:
@@ -254,6 +277,8 @@ def _is_complaint(text: str) -> bool:
 
 def _keyword_route(text: str) -> str | None:
     """توجيه احتياطي بالكلمات المفتاحية لو الـ AI مش متاح."""
+    if _locked_bot():
+        return None
     t = (text or '').lower()
     if any(k in t for k in _SALES_KW):
         return 'yusuf'
@@ -361,6 +386,15 @@ def call_bot(bot_name: str, user_message: str, extra_context: str = '',
     # الشخصية والقواعد تروح في system message لوحدها — الموديل بيلتزم بيها
     # أكتر بكتير من إنها تبقى مكدّسة جوه رسالة المستخدم.
     system_msg = f"{profile['system']}\n{HUMAN_GUARD}"
+    # لو النظام مقفول على بوت واحد، برومبتات التحويل جوّه شخصيته
+    # («هوصّلك لزميلي») بتبقى وعد بحاجة مش هتحصل — العميل هيستنى
+    # زميل مش جاي. فبنلغيها صراحةً.
+    if _locked_bot() == bot_name:
+        system_msg += (
+            "\n\n**⚠️ إنت لوحدك:** مفيش زمايل تحوّل لهم. ممنوع تقول "
+            "«هوصّلك لزميلي» أو «هحوّلك» أو تذكر أي اسم تاني من الشركة. "
+            "لو الطلب بره تخصصك، قول إنك هتاخد بيانات حضرته وحد من "
+            "الإدارة هيتواصل معاه — وسيب حقل route فاضي.")
 
     prompt = (
         f"{memory_text}"
@@ -683,7 +717,7 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     if not conv:
         return {'reply': 'حصلت مشكلة، حاول كمان شوية.', 'handoff_to': None, 'notify': None}
 
-    current_bot = conv.get('current_bot', 'khaled')
+    current_bot = _locked_bot() or conv.get('current_bot', 'khaled')
     customer_data = conv.get('customer_data') or {}
     state = conv.get('state', 'active')
 
@@ -842,7 +876,7 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
 
     # Follow up to 2 routing hops (e.g. khaled → yusuf) within one message.
     hops = 0
-    route = result.get('route')
+    route = None if _locked_bot() else result.get('route')
     while route in ('khaled', 'yusuf', 'sara') and route != current_bot and hops < 2:
         current_bot = route
         customer_data = {}

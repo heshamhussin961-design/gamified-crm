@@ -10631,8 +10631,17 @@ async function dbAction(action) {
 const WA_STATUS = { qr: 'امسح QR', connecting: 'جاري الربط', connected: 'متصل ✅', disconnected: 'مفصول' };
 const _waQrTimers = {};
 
+// قائمة الموظفين — بتتجاب مرة واحدة عشان قايمة «صاحب الرقم».
+let _waEmployees = [];
+
 async function loadWhatsapp() {
   try {
+    if (!_waEmployees.length) {
+      try {
+        const e = await api('/api/employees/names');
+        _waEmployees = (e && e.employees) || [];
+      } catch (err) { _waEmployees = []; }
+    }
     const data = await api('/api/wa/accounts');
     const accounts = (data && data.accounts) || [];
     const grid = document.getElementById('wa-accounts');
@@ -10644,20 +10653,60 @@ async function loadWhatsapp() {
 
 function renderWaAccount(a) {
   const safe = (a.label || '').replace(/'/g, '');
+  const owned = !!a.owner_employee_id;
+  // ⚠️ الوضع مكتوب بالبلدي عن قصد. «bot_enabled» كلمة مبرمجين،
+  // واللي بيدوس هنا بيقرّر هل بوت هيكلّم عملاء حقيقيين ولا لأ —
+  // ولازم يفهم اللي بيدوسه من غير ما حد يشرحله.
+  const modeBadge = a.bot_enabled
+    ? '<span class="badge badge-success">🤖 البوت بيرد</span>'
+    : '<span class="badge badge-info">👁️ مراقبة بس</span>';
+  const opts = ['<option value="">🏢 رقم الشركة (مفيش صاحب)</option>']
+    .concat(_waEmployees.map(e =>
+      `<option value="${e.id}"${e.id === a.owner_employee_id ? ' selected' : ''}>${esc(e.full_name || e.id)}</option>`))
+    .join('');
   return `<div class="card rounded-xl p-4">
     <div class="flex items-center justify-between mb-2">
-      <div class="font-bold text-slate-200">${a.label || '—'}</div>
+      <div class="font-bold text-slate-200">${esc(a.label || '—')}</div>
       <span class="badge ${a.status === 'connected' ? 'badge-success' : 'badge-info'}">${WA_STATUS[a.status] || a.status}</span>
     </div>
     <div class="text-xs text-slate-400 mb-2">${a.phone ? '📞 ' + esc(a.phone) : '—'}</div>
+    <div class="mb-2">${modeBadge}</div>
+    <label class="block text-xs text-slate-400 mb-1">صاحب الرقم</label>
+    <select onchange="waSetOwner('${a.id}', this.value)"
+            class="w-full mb-2 text-sm rounded-lg p-2"
+            style="background:var(--color-bg,#0a0a0a);border:1px solid var(--color-border,#333);color:var(--color-text,#eee)">${opts}</select>
     <div id="wa-qr-${a.id}" class="mb-2"></div>
     <div class="flex gap-2 flex-wrap">
       <button onclick="loadWaChats('${a.id}','${safe}')" class="btn btn-secondary btn-sm">المحادثات</button>
+      ${owned
+        ? '<span class="text-xs text-slate-500 self-center">رقم موظف — البوت مايردش عليه</span>'
+        : `<button onclick="waToggleBot('${a.id}', ${a.bot_enabled ? 'false' : 'true'})" class="btn ${a.bot_enabled ? 'btn-ghost' : 'btn-primary'} btn-sm">${a.bot_enabled ? '🔇 وقّف الرد' : '🤖 خلّيه يرد'}</button>`}
       ${a.status === 'connected'
         ? `<button onclick="waLogout('${a.id}')" class="btn btn-ghost btn-sm">فصل</button>`
         : `<button onclick="waReconnect('${a.id}')" class="btn btn-primary btn-sm">🔌 وصول</button>`}
       <button onclick="waDelete('${a.id}')" class="btn btn-ghost btn-sm" style="color:#f87171">حذف</button>
     </div></div>`;
+}
+
+async function waSetOwner(id, employeeId) {
+  try {
+    const r = await api('/api/wa/accounts/' + id + '/owner',
+      { method: 'PUT', body: { employee_id: employeeId || null } });
+    toast((r && r.message) || 'اتحفظ ✅');
+  } catch (e) { toast(e.message, 'error'); }
+  loadWhatsapp();
+}
+
+async function waToggleBot(id, enabled) {
+  // تأكيد على التشغيل بس، مش على الإطفاء: التشغيل هو اللي بيخلّي
+  // بوت يكلّم عملاء، والإطفاء دايماً آمن.
+  if (enabled && !confirm('البوت هيبدأ يرد على العملاء على الرقم ده. متأكد؟')) return;
+  try {
+    const r = await api('/api/wa/accounts/' + id + '/bot',
+      { method: 'POST', body: { enabled: enabled } });
+    toast((r && r.message) || 'اتحفظ ✅');
+  } catch (e) { toast(e.message, 'error'); }
+  loadWhatsapp();
 }
 
 function uiPrompt(message, def){

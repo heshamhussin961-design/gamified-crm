@@ -2523,3 +2523,19 @@ DO $$ BEGIN ALTER TABLE leads ADD COLUMN facebook_form_id TEXT; EXCEPTION WHEN d
 
 CREATE INDEX IF NOT EXISTS idx_leads_property_type ON leads(property_type);
 CREATE INDEX IF NOT EXISTS idx_leads_nationality ON leads(nationality);
+
+-- ═══════════════════════════════════════════════════════════════
+--  صاحب رقم الواتساب
+-- ═══════════════════════════════════════════════════════════════
+-- من غير العمود ده كل الأرقام المتربطة شكلها واحد ومحدش يعرف
+-- الرقم بتاع مين. والرقم اللي `owner_employee_id IS NULL` هو
+-- **رقم الشركة** — الوحيد اللي البوت مسموح له يرد عليه.
+ALTER TABLE wa_accounts
+    ADD COLUMN IF NOT EXISTS owner_employee_id UUID
+    REFERENCES employees(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_wa_accounts_owner
+    ON wa_accounts(owner_employee_id);
+
+-- وقت آخر تحليل للمحادثة — بيمنع نداء الموديل مع كل رسالة.
+ALTER TABLE wa_chats
+    ADD COLUMN IF NOT EXISTS ai_analyzed_at TIMESTAMPTZ;
