@@ -127,6 +127,10 @@ ipcMain.handle('save-server-url', async (_e, url) => {
   return { ok: true };
 });
 
+ipcMain.handle('go-launcher', () => {
+  if (win) win.loadFile(path.join(__dirname, 'launcher.html'));
+});
+
 ipcMain.handle('open-route', (_e, route) => {
   const cfg = loadConfig();
   if (cfg.serverUrl && win) win.loadURL(cfg.serverUrl + route);

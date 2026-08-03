@@ -470,9 +470,14 @@ def marketing_landing():
     في `templates/landing.html`. القديمة اتشالت خالص.
     """
     if not LANDING_ENABLED:
-        # الجذر بيوديك للنظام؛ الروابط التسويقية بترجّع 404 عشان
-        # مايبقاش فيه صفحة نص شغّالة على دومين عام.
-        if request.path == '/':
+        # ⚠️ **الجذر كمان بيرجّع 404** — مطلوب إن الدومين يبان كأن
+        # مفيهوش حاجة. `LANDING_ROOT_REDIRECT=1` بيرجّعه يحوّل على
+        # `/admin` لو غيّرت رأيك.
+        #
+        # النتيجة اللي لازم تعرفها: اللي بيكتب الدومين لوحده
+        # هيلاقي 404 — لازم يكتب `/admin`. برنامج الديسكتوب مش
+        # متأثر (بيفتح المسارات مباشرةً).
+        if request.path == '/' and os.getenv('LANDING_ROOT_REDIRECT', '0') == '1':
             return redirect('/admin')
         return error_response('غير موجود', 404)
     return render_template('landing.html')

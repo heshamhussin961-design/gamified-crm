@@ -913,10 +913,27 @@ p,span,div,a,li,td,th{line-height:1.55;}
 
       <!-- Right cluster -->
       <div class="flex items-center gap-2" style="margin-inline-start: auto;">
-        <!-- Home (القائمة الرئيسية) -->
-        <a href="/" title="القائمة الرئيسية" class="btn btn-ghost btn-sm" style="display:flex;align-items:center;gap:5px;color:#2563EB;font-weight:700;text-decoration:none;border:1px solid rgba(37,99,235,.35);border-radius:var(--radius-full);padding:5px 12px;font-size:12px;">
+        <!-- Home (القائمة الرئيسية)
+             ⚠️ كان `href="/"` — وبعد ما صفحة الهبوط اتقفلت بقى `/`
+             بيحوّل على `/admin`، يعني الزرار بيرجّعك لنفس مكانك.
+             زرار بيبان شغّال ومابيعملش حاجة أسوأ من زرار مش موجود.
+
+             دلوقتي: في برنامج الديسكتوب بيرجّعك لشاشة الاختيار
+             (اللعبة/الخريطة/المهارات)، وفي المتصفح **بيختفي** —
+             لأن مفيش «رئيسية» يروحها أصلاً. -->
+        <a href="#" id="home-btn" onclick="goHome(event)" title="القائمة الرئيسية" class="btn btn-ghost btn-sm" style="display:none;align-items:center;gap:5px;color:#2563EB;font-weight:700;text-decoration:none;border:1px solid rgba(37,99,235,.35);border-radius:var(--radius-full);padding:5px 12px;font-size:12px;">
           🏠 <span class="hidden sm:inline">الرئيسية</span>
         </a>
+        <script>
+          function goHome(e) {
+            e.preventDefault();
+            if (window.alsaeb && window.alsaeb.goLauncher) window.alsaeb.goLauncher();
+          }
+          // بيبان في برنامج الديسكتوب بس
+          if (window.alsaeb && window.alsaeb.goLauncher) {
+            document.getElementById('home-btn').style.display = 'flex';
+          }
+        </script>
 
         <!-- Notifications -->
         <button id="topbar-notifications" class="btn btn-icon btn-ghost btn-sm" title="الإشعارات" style="position: relative;">

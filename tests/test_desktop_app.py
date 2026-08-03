@@ -115,3 +115,40 @@ def test_location_requirement_is_off_by_default():
     """
     env = open('env.example', encoding='utf-8').read()
     assert 'REQUIRE_GPS_CHECKIN=false' in env
+
+
+def test_home_button_is_not_a_dead_link():
+    """
+    ⚠️ زرار «الرئيسية» كان `href="/"`. بعد ما صفحة الهبوط اتقفلت
+    بقى `/` مايوديش لحاجة — فالزرار بيرجّعك لنفس مكانك.
+
+    زرار بيبان شغّال ومابيعملش حاجة أسوأ من زرار مش موجود: بيخلّي
+    اللي بيستخدمه يفتكر إن البرنامج واقف.
+    """
+    html = open('templates/admin.html', encoding='utf-8').read()
+    i = html.index('id="home-btn"')
+    tag = html[i - 200:i + 200]
+    assert 'href="/"' not in tag, 'الزرار رجع يشاور على الجذر الميت'
+    assert 'goHome' in tag
+
+
+def test_home_button_hidden_outside_the_desktop_app():
+    """
+    في المتصفح مفيش «رئيسية» يروحها — فالزرار بيختفي بدل ما
+    يبان ومايعملش حاجة.
+    """
+    html = open('templates/admin.html', encoding='utf-8').read()
+    i = html.index('id="home-btn"')
+    assert 'style="display:none' in html[i:i + 300]
+    assert 'window.alsaeb' in html[i:i + 1200]
+
+
+def test_launcher_bridge_exists():
+    """
+    الزرار بينده `window.alsaeb.goLauncher` — لازم يكون متاح فعلاً
+    من preload، وإلا الزرار يبان في البرنامج ومايعملش حاجة.
+    """
+    pre = open('apps/desktop/preload.js', encoding='utf-8').read()
+    assert 'goLauncher' in pre
+    js = _main_js()
+    assert "ipcMain.handle('go-launcher'" in js, 'مفيش معالج للنداء'

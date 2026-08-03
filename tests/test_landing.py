@@ -18,13 +18,19 @@ def test_landing_is_off_by_default(client, fake_supabase):
     ⚠️ الصفحة **مطفية** دلوقتي. فيها رقم واتساب وهمي ونموذج
     مابيحفظش الليد — ونموذج مكسور على دومين عام أسوأ من مفيش
     صفحة: الزائر بيسيب بياناته ويفتكر إننا شفناها.
+
+    والجذر معاهم: الدومين لازم يبان كأن مفيهوش حاجة.
     """
-    for path in ('/landing', '/pricing'):
+    for path in ('/', '/landing', '/pricing'):
         assert client.get(path).status_code == 404, path
 
 
-def test_root_goes_to_the_system(client, fake_supabase):
-    """الجذر بيوديك على النظام مش على صفحة فاضية."""
+def test_root_redirect_can_be_switched_on(client, fake_supabase, monkeypatch):
+    """
+    لو غيّر رأيه وعايز الدومين يودّي على النظام، ده سطر في .env
+    مش تعديل كود.
+    """
+    monkeypatch.setenv('LANDING_ROOT_REDIRECT', '1')
     res = client.get('/')
     assert res.status_code in (301, 302)
     assert '/admin' in res.headers.get('Location', '')
