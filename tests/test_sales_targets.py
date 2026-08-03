@@ -110,9 +110,17 @@ def test_stage_ladder():
 def test_today_is_not_counted(fake_supabase):
     """
     محاسبة حد الساعة ١٠ الصبح على إنه ماوصلش هدف اليوم كله ظلم.
-    مندوب عمل صفر النهاردة وكفاية إمبارح = مش تحت الحد.
+    مندوب عمل صفر النهاردة وكفاية أول يوم شغل فات = مش تحت الحد.
+
+    ⚠️ الاختبار ده كان بيحط النشاط على `days_ago=1` ثابتة — يعني
+    كل يوم اتنين كان بيقع، لأن امبارح ساعتها الأحد وهو أجازة
+    مابتتحسبش. اختبار بيقع مرة في الأسبوع بيتقفل بعد أسبوعين
+    وساعتها بيبقى كأنه مش موجود.
     """
-    fake_supabase.set_table_default('actions_log', _acts('a', 50, days_ago=1))
+    # أول يوم شغل فات (مش أجازة) — بيتحسب مهما كان النهاردة إيه
+    back = next(i for i in range(1, 8)
+                if st._day_start(i).weekday() not in st.OFF_DAYS)
+    fake_supabase.set_table_default('actions_log', _acts('a', 50, days_ago=back))
     assert st.agent_days_below(fake_supabase, 'a', target=3) == 0
 
 

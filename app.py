@@ -442,56 +442,22 @@ window.onload = function () {
 
 
 @app.route('/')
-def landing():
-    return '''<!doctype html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>AL SAEB CRM</title>
-<link rel="icon" type="image/png" href="/static/logo.png" />
-<meta name="theme-color" content="#D4A847" />
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet"/>
-<style>
-*{margin:0;padding:0;box-sizing:border-box}
-:root{--bg:#0a0a0a;--card:#1a1a1a;--text:#e8e8e8;--muted:#888;--footer:#444;--bg-glow1:rgba(212,168,71,0.05);--bg-glow2:rgba(244,201,98,0.03);--card-border:rgba(212,168,71,0.15);--card-border-hover:rgba(212,168,71,0.45)}
-[data-theme="light"]{--bg:#f5f5f5;--card:#ffffff;--text:#1a1a1a;--muted:#666;--footer:#999;--bg-glow1:rgba(212,168,71,0.1);--bg-glow2:rgba(244,201,98,0.06);--card-border:rgba(212,168,71,0.18);--card-border-hover:rgba(212,168,71,0.5)}
-body{font-family:'IBM Plex Sans Arabic','Inter',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.5rem;background-image:radial-gradient(ellipse at 20% 80%, var(--bg-glow1) 0%, transparent 50%),radial-gradient(ellipse at 80% 20%, var(--bg-glow2) 0%, transparent 50%);transition:background-color .3s,color .3s}
-.logo-wrap{width:120px;height:120px;border-radius:24px;background:rgba(255,255,255,0.04);border:1px solid rgba(212,168,71,0.2);display:flex;align-items:center;justify-content:center;margin:0 auto 1.5rem;padding:12px;box-shadow:0 8px 32px rgba(212,168,71,0.15)}
-.logo-wrap img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 0 12px rgba(212,168,71,0.3))}
-h1{font-family:'Inter','IBM Plex Sans Arabic',sans-serif;font-size:2.4rem;font-weight:800;background:linear-gradient(135deg,#F4C962,#D4A847,#A88128);-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:3px;margin-bottom:.25rem}
-.sub{color:var(--muted);font-size:.9rem;margin-bottom:2.5rem}
-.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:1rem;max-width:480px;width:100%}
-@media(max-width:480px){.cards{grid-template-columns:1fr}}
-.card{background:var(--card);border:1px solid var(--card-border);border-radius:14px;padding:1.5rem;text-align:center;text-decoration:none;color:var(--text);transition:all .25s}
-.card:hover{border-color:var(--card-border-hover);box-shadow:0 4px 24px rgba(212,168,71,0.15);transform:translateY(-3px)}
-.card .icon{font-size:2rem;margin-bottom:.75rem}
-.card .title{font-family:'Inter',sans-serif;font-weight:700;font-size:1rem;margin-bottom:.25rem;color:#D4A847}
-.card .desc{font-size:.75rem;color:var(--muted)}
-.footer{margin-top:3rem;color:var(--footer);font-size:.75rem}
-.footer span{color:#D4A847}
-.theme-btn{position:fixed;top:1rem;left:1rem;background:rgba(212,168,71,0.12);border:1px solid rgba(212,168,71,0.3);color:#D4A847;width:44px;height:44px;border-radius:12px;font-size:18px;cursor:pointer;backdrop-filter:blur(10px);transition:transform .15s}
-.theme-btn:hover{transform:scale(1.08)}
-</style>
-<script>
-(function(){var s=localStorage.getItem('alsaeb_theme')||'dark';document.documentElement.setAttribute('data-theme',s);})();
-function toggleTheme(){var c=document.documentElement.getAttribute('data-theme')||'dark';var n=c==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',n);localStorage.setItem('alsaeb_theme',n);var b=document.getElementById('theme-btn');if(b)b.textContent=n==='dark'?'🌙':'☀️';var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',n==='dark'?'#0a0a0a':'#ffffff');}
-document.addEventListener('DOMContentLoaded',function(){var t=document.documentElement.getAttribute('data-theme')||'dark';var b=document.getElementById('theme-btn');if(b)b.textContent=t==='dark'?'🌙':'☀️';});
-</script>
-</head>
-<body>
-<button id="theme-btn" class="theme-btn" onclick="toggleTheme()" title="تبديل المظهر">🌙</button>
-<div class="logo-wrap"><img src="/static/logo.png" alt="AL SAEB"/></div>
-<h1>AL SAEB</h1>
-<p class="sub">نظام إدارة العملاء الذكي</p>
-<div class="cards">
-  <a href="/admin" class="card"><div class="icon">📊</div><div class="title">لوحة التحكم</div><div class="desc">إدارة الفريق والليدز والإعلانات</div></a>
-  <a href="/game3d" class="card"><div class="icon">🌐</div><div class="title">العالم ثلاثي الأبعاد</div><div class="desc">المكتب 3D التفاعلي</div></a>
-  <a href="/admin#map" class="card"><div class="icon">🗺️</div><div class="title">خريطة المشاريع</div><div class="desc">العقارات والمشاريع على الخريطة</div></a>
-</div>
-<p class="footer">AL SAEB CRM <span>v1.1.0</span> — Gold Edition</p>
-</body>
-</html>'''
+@app.route('/landing')
+@app.route('/pricing')
+def marketing_landing():
+    """
+    الصفحة الرئيسية = صفحة الهبوط التسويقية.
+
+    ⚠️ كان فيه **صفحتين هبوط**: واحدة مكتوبة HTML جوّه الملف ده على
+    `/` (بوابة روابط بالألوان الدهبية القديمة)، وواحدة تسويقية كاملة
+    في `templates/landing.html` على `/landing`.
+
+    اتشالت القديمة: كانت بتخلّي أول انطباع لأي زائر صفحة روابط
+    داخلية بلون مالوش علاقة بهوية النظام الحالية. والموظفين مابيمروش
+    عليها أصلاً — بيروحوا `/admin` مباشرةً، والرابط موجود في تذييل
+    الصفحة الجديدة.
+    """
+    return render_template('landing.html')
 
 
 @app.route('/admin')
