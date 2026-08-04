@@ -202,3 +202,41 @@ def test_signature_rejection_is_not_silent():
     i = body.index('Invalid signature')
     assert 'logger.error' in body[max(0, i - 400):i], \
         'الرفض لسه بيعدّي من غير ما يتكتب'
+
+
+# ═══════════════════════════════════════════════════════════════
+#  «موجود» ≠ «حقيقي»
+# ═══════════════════════════════════════════════════════════════
+
+def test_template_placeholder_is_not_configured(monkeypatch):
+    """
+    ⚠️ ده حصل فعلاً: `WHATSAPP_TOKEN` فضل `your_access_token` من
+    القالب، وفحص «موجود ومش فاضي؟» قال **متظبط ✅** — والربط
+    ماشتغلش ولا مرة.
+
+    «موجود» و«حقيقي» حاجتين مختلفتين، والخلط بينهم بيدّي طمأنينة
+    كاذبة على حاجة مكسورة.
+    """
+    monkeypatch.setenv('META_AD_ACCOUNT_ID', '123')
+    for fake in ('your_access_token', 'your_token', 'changeme', 'x' * 10):
+        monkeypatch.setenv('META_ADS_TOKEN', fake)
+        assert not meta_ads.is_configured(), f'قبل قيمة وهمية: {fake!r}'
+
+
+def test_a_realistic_token_is_accepted(monkeypatch):
+    """
+    ⚠️ الفحص ده بيمنع «نجاح كاذب»: لو الحارس بقى صارم أوي ورفض
+    كل حاجة، كل الاختبارات فوق هتعدّي والربط يبقى مستحيل يشتغل.
+    """
+    monkeypatch.setenv('META_AD_ACCOUNT_ID', '123')
+    monkeypatch.setenv('META_ADS_TOKEN', 'EAAG' + 'a1b2c3' * 30)
+    assert meta_ads.is_configured()
+
+
+def test_status_says_placeholder_not_just_missing():
+    """
+    «ناقص» و«قيمة قالب اتنسيت» محتاجين حلّين مختلفين. الرسالة
+    لازم تفرّق، وإلا اللي بيقراها يدوّر في المكان الغلط.
+    """
+    body = _fn('meta_status')
+    assert 'looks_real' in body and 'وهمية' in body

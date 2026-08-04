@@ -45,8 +45,35 @@ def _ad_account():
     return acc
 
 
+# ⚠️ القيم الوهمية اللي في `env.example`. لو حد نسخ القالب
+# ومغيّرش، المتغيّر بيبقى **مش فاضي** — و«موجود» بتتقري «متظبط».
+#
+# ده حصل فعلاً: `WHATSAPP_TOKEN` فضل `your_access_token` (١٧ حرف)،
+# وفحص «موجود ومش فاضي؟» قال ✅ والربط ماشتغلش ولا مرة.
+PLACEHOLDERS = frozenset({
+    'your_access_token', 'your_token', 'your_page_access_token',
+    'your_facebook_app_secret', 'your_whatsapp_app_secret',
+    'your_phone_number_id', 'changeme', 'todo', 'xxx',
+})
+
+
+def looks_real(value, min_len=40):
+    """
+    القيمة دي مفتاح حقيقي ولا قيمة قالب اتنسيت؟
+
+    مفاتيح ميتا طويلة (١٥٠+ حرف). أي حاجة أقصر من `min_len` أو
+    مكتوبة في قايمة القوالب مش مفتاح.
+    """
+    v = (value or '').strip()
+    if not v or v.lower() in PLACEHOLDERS:
+        return False
+    if v.startswith('your_') or v.startswith('<'):
+        return False
+    return len(v) >= min_len
+
+
 def is_configured():
-    return bool(_token() and _ad_account())
+    return looks_real(_token()) and bool(_ad_account())
 
 
 def fetch_insights(days=30):

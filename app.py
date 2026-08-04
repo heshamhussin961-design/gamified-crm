@@ -8301,10 +8301,15 @@ def meta_status():
     """
     import meta_ads
     if not meta_ads.is_configured():
-        return success_response({
-            'configured': False, 'ok': False,
-            'error': 'META_ADS_TOKEN أو META_AD_ACCOUNT_ID مش متظبطين في .env',
-        })
+        # ⚠️ نفرّق بين «ناقص» و«قيمة قالب اتنسيت». التانية بتخدع
+        # أي فحص بيسأل «موجود؟» — والفرق ده ضيّع وقت فعلاً.
+        raw = os.getenv('META_ADS_TOKEN') or os.getenv('WHATSAPP_TOKEN') or ''
+        if raw and not meta_ads.looks_real(raw):
+            why = (f'التوكن قيمة وهمية من القالب (طوله {len(raw)} حرف) — '
+                   'مش مفتاح حقيقي')
+        else:
+            why = 'META_ADS_TOKEN أو META_AD_ACCOUNT_ID مش متظبطين في .env'
+        return success_response({'configured': False, 'ok': False, 'error': why})
     res = meta_ads.fetch_insights(days=7)
     return success_response({
         'configured': True, 'ok': res['ok'], 'error': res['error'],
