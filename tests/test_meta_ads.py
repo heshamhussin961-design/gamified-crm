@@ -164,3 +164,41 @@ def test_unmatched_campaigns_are_not_auto_created():
     body = src[i:]
     assert 'unmatched' in body
     assert '.insert(' not in body, 'بقى بيولّد حملات لوحده'
+
+
+# ═══════════════════════════════════════════════════════════════
+#  ويبهوك رسايل الواتساب
+# ═══════════════════════════════════════════════════════════════
+
+def _messaging_fn(name):
+    src = open('modules/messaging.py', encoding='utf-8').read()
+    for node in ast.walk(ast.parse(src)):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
+            return ast.unparse(node)
+    return None
+
+
+def test_inbound_logs_that_a_request_arrived():
+    """
+    ⚠️ المسار كان مافيهوش أي تسجيل عند الدخول. يعني «الإعلان
+    شغّال ومفيش ليدز» سؤال مالوش إجابة: مش عارف الطلب وصل ووقع
+    ولا مجاش أصلاً.
+
+    اتضيّع وقت في الجلسة بسبب ده — كنا بنقرا لوج فاضي ونستنتج
+    إن مفيش حاجة وصلت، والحقيقة إننا مش شايفين.
+    """
+    body = _messaging_fn('whatsapp_inbound')
+    assert body, 'مسار الواتساب اتغيّر اسمه'
+    i = body.index('WHATSAPP_APP_SECRET')
+    assert 'logger.info' in body[:i], 'التسجيل مش قبل فحص التوقيع'
+
+
+def test_signature_rejection_is_not_silent():
+    """
+    رفض التوقيع كان صامت. ميتا بتقول «الويبهوك فشل» وإنت مش
+    لاقي أي سبب — والسبب غالباً السر غلط أو ناقص.
+    """
+    body = _messaging_fn('whatsapp_inbound')
+    i = body.index('Invalid signature')
+    assert 'logger.error' in body[max(0, i - 400):i], \
+        'الرفض لسه بيعدّي من غير ما يتكتب'

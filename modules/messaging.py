@@ -190,10 +190,23 @@ def whatsapp_inbound():
     لو جاي من إعلان (Click-to-WhatsApp) — بيربطه بالحملة.
     محمي بـ HMAC signature verification (Meta standard).
     """
+    # ⚠️ **سطر الدخول ده مهم أكتر مما يبان.**
+    # المسار ده كان مافيهوش أي تسجيل عند الدخول — يعني لو ميتا
+    # بعتت ومحصلش حاجة، مفيش طريقة تعرف إن الطلب وصل أصلاً.
+    # السؤال «الإعلان شغّال ومفيش ليدز، ليه؟» كان مالوش إجابة:
+    # مش عارف الطلب وصل ووقع، ولا مجاش من الأساس.
+    logger.info('واتساب: وصل طلب من ميتا (%d بايت)', len(request.get_data() or b''))
+
     # 🔐 تحقق من التوقيع قبل أي حاجة
     if WHATSAPP_APP_SECRET:
         sig = request.headers.get('X-Hub-Signature-256', '')
         if not verify_whatsapp_signature(request.get_data(), sig):
+            # ⚠️ الرفض ده كان **صامت تماماً**. ميتا بتقولك في
+            # لوحتها «الويبهوك فشل» وإنت مش لاقي أي سبب عندك،
+            # والسبب غالباً WHATSAPP_APP_SECRET غلط أو ناقص.
+            logger.error('واتساب: التوقيع مش مطابق — اتّرفض. '
+                         'راجع WHATSAPP_APP_SECRET (طوله دلوقتي %d)',
+                         len(WHATSAPP_APP_SECRET))
             return error_response('Invalid signature', 401)
 
     try:
