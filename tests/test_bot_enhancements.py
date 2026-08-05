@@ -352,3 +352,44 @@ def test_ad_referral_recorded_and_in_context(fake_supabase):
     )
     assert 'عروض مارينا الجديدة' in ctx
 
+
+
+def test_second_time_he_asks_he_gets_a_straight_answer(fake_supabase, monkeypatch):
+    """
+    ⚠️ التجربة الحية: العميل سأل «انت بوت؟» وبعدين «بجد بقى، رد
+    عليا بصراحة» — وأخد **نفس الجملة بالحرف** المرتين.
+
+    السبب: الفرع بتاع تحدّي الهوية بيقصر الطريق قبل الموديل، فالقاعدة
+    اللي في البرومبت («لو أصرّ قوله الحقيقة») عمرها ماتنفّذت. درس
+    متكرر في الجلسة دي: قاعدة في البرومبت على مسار الكود بيتخطّاه
+    = قاعدة مش موجودة.
+
+    والعميل اللي بيعيد السؤال شاكك؛ تكرار نفس الجملة عليه مراوغة
+    بتأكّد شكّه.
+    """
+    fake_supabase.set_table_default('bot_conversations', _conv('yusuf'))
+    fake_supabase.set_table_default('bot_messages', [
+        {'role': 'user', 'content': 'انت بوت ولا انسان؟'},
+        {'role': 'bot', 'content': 'أنا يوسف من فريق الصائب 😊'},
+        {'role': 'user', 'content': 'بجد بقى انت بوت ولا لأ؟'},
+    ])
+    monkeypatch.setattr(bot_agents, 'generate_text',
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError('LLM should not run')))
+    r = bot_agents.handle_incoming_message(fake_supabase, '201000', 'بجد بقى انت بوت ولا لأ؟')['reply']
+    assert 'مساعد آلي' in r, f'لسه بيلف على العميل اللي سأل تاني: {r}'
+    assert 'زميلي' in r, 'أقرّ إنه آلي من غير ما يعرض بني آدم'
+
+
+def test_first_time_is_not_an_unprompted_announcement(fake_supabase, monkeypatch):
+    """
+    الاتجاه التاني من نفس الغلطة: مش مطلوب البوت يعلن إنه آلي من
+    أول سؤال — محدش بيسأل الموظف هو إيه. أول مرة بيرجّع الحوار لشغله.
+    """
+    fake_supabase.set_table_default('bot_conversations', _conv('yusuf'))
+    fake_supabase.set_table_default('bot_messages', [])
+    monkeypatch.setattr(bot_agents, 'generate_text',
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError('LLM should not run')))
+    r = bot_agents.handle_incoming_message(fake_supabase, '201000', 'انت بوت؟')['reply']
+    assert 'مساعد آلي' not in r
+    for lie in ('حقيقي', 'بشحمي ولحمي', 'بني آدم'):
+        assert lie not in r

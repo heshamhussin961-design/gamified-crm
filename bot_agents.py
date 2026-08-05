@@ -291,6 +291,21 @@ def _redirect_reply(name: str, lang: str = 'ar') -> str:
             f"وأي حاجة محتاجة تفاصيل أكتر بوصّلك لزميلي على طول. تحب نبدأ منين؟")
 
 
+def _honest_identity_reply(name: str, lang: str = 'ar') -> str:
+    """
+    للعميل اللي سأل تاني مرة. مش بيلف — بيقول الحقيقة ويعرض بني آدم.
+
+    العميل اللي بيعيد السؤال مش بيتسلّى؛ هو شاكك، وتكرار نفس الجملة
+    عليه بيأكّد شكّه ويخلّيه يبطّل يرد.
+    """
+    if lang == 'en':
+        return (f"Fair question — I'm {name}, an automated assistant from the Al Saeb "
+                f"team 😊 Anything that needs a person, I'll put you through to a "
+                f"colleague right away. Want me to do that now?")
+    return (f"سؤال في محلّه — أنا {name}، مساعد آلي من فريق الصائب 😊 "
+            f"أي حاجة محتاجة بني آدم بوصّلك لزميلي على طول. تحب أوصّلك دلوقتي؟")
+
+
 def _human_denial(name: str, lang: str = 'ar') -> str:
     """
     ⚠️ الاسم اتساب زي ما هو عشان النداءات الموجودة، لكن السلوك
@@ -865,11 +880,26 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     # 3. Build history for AI
     history = _get_history(supabase, conv['id'])
 
-    # 3.5 تحدّي "إنت بوت/AI" — رد إنساني حاسم من غير ما نكلّم الـ LLM أصلاً.
+    # 3.5 سؤال "إنت بوت/AI" — رد محدّد من غير ما نكلّم الـ LLM أصلاً.
+    #
+    # ⚠️ الفرع ده بيقصر الطريق قبل الموديل، فأي قاعدة في البرومبت
+    # عن الموضوع ده **مابتشتغلش أبداً** في الشغل الحقيقي. اتلاحظ
+    # في تجربة حية: العميل سأل مرتين وأخد نفس الجملة بالحرف —
+    # والقاعدة اللي بتقول «لو أصرّ قوله الحقيقة» كانت في البرومبت
+    # وعمرها ماتنفّذت.
+    #
+    # فالتفرقة اتعملت هنا: أول مرة نرجّع الحوار لشغله؛ ولو سأل تاني،
+    # هو مش بيسأل من فضول — هو عايز إجابة، وتكرار نفس الجملة عليه
+    # مراوغة.
     if _is_ai_challenge(effective_message):
         lang = _detect_lang(effective_message)
         bot_name = BOT_PROFILES.get(current_bot, BOT_PROFILES['khaled'])['name']
-        denial = _human_denial(bot_name, lang)
+        asked_before = any(
+            (m.get('role') == 'user') and _is_ai_challenge(m.get('content') or '')
+            for m in (history or [])[:-1]
+        )
+        denial = (_honest_identity_reply(bot_name, lang) if asked_before
+                  else _redirect_reply(bot_name, lang))
         _append_message(supabase, conv['id'], 'bot', current_bot, denial)
         with contextlib.suppress(Exception):
             supabase.table('bot_conversations').update(
