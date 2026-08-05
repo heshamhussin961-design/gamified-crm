@@ -79,7 +79,11 @@ YUSUF_SYSTEM = """\
 {"handoff": false, "collected": {"property_type": "شقة", "area": "الريم"}, "reply": "سؤالك الجاي"}
 
 **لما تكمّل (الاسم + ٣):**
-{"handoff": true, "collected": {…كل اللي جمعته…}, "summary": "اسم: … | نوع: … | منطقة: … | ميزانية: …", "reply": "…"}
+{"handoff": true, "customer_name": "أحمد", "collected": {"name": "أحمد", "property_type": "شقة", "area": "الريم", "budget": "مليون ونص", "purpose": "سكن"}, "summary": "اسم: … | نوع: … | منطقة: … | ميزانية: …", "reply": "…"}
+
+**⚠️ `customer_name` لازم يكون في رد التحويل** — الملخّص نص، والنص
+ده مابيتحطّش في خانة الاسم في النظام. من غير الحقل ده الليد بيتفتح
+باسم «عميل واتساب».
 
 **⚠️ الـ`reply` بتاع التحويل اكتبه بنفسك في كل مرة** — اذكر اللي فهمته
 منه بالتحديد (مثلاً: «تمام يا أستاذ أحمد، شقة غرفتين في الريم في حدود
@@ -914,6 +918,26 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     handoff_to = None
     out_media = None
 
+    # ── التقاط اسم العميل — **قبل** أي تحويل أو إنشاء ليد ──
+    #
+    # ⚠️ ده كان بعد `_create_lead_from_bot` بمية سطر، يعني الليد كان
+    # بيتعمل باسم عام («عميل واتساب») والاسم يلحقه بعد كده. المندوب
+    # اللي بيفتح الإشعار في اللحظة دي بيلاقي رقم مجهول.
+    #
+    # وبنقرا الاسم من تلات أماكن لأن الموديل بيحطه في أي واحد فيهم:
+    # حقل `customer_name`، أو جوه `collected`، أو في نص الرسالة نفسها.
+    if not customer_data.get('name'):
+        _coll = result.get('collected') if isinstance(result, dict) else None
+        if not isinstance(_coll, dict):
+            _coll = {}
+        cand = ((result.get('customer_name') if isinstance(result, dict) else None)
+                or _coll.get('name') or _coll.get('customer_name')
+                or _extract_name(message_text))
+        if cand:
+            customer_data['name'] = cand
+            update_fields['customer_data'] = customer_data
+            _set_lead_name(supabase, whatsapp_number, cand)
+
     # ─── Yusuf collects data + possibly hands off to human sales ───
     if current_bot == 'yusuf':
         collected = result.get('collected') or {}
@@ -1013,14 +1037,6 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
             _create_job_application(supabase, whatsapp_number, customer_data, False, 30, summary, None)
             reply_text = ('شكراً جزيلاً لاهتمامك ووقتك 🙏 هنحتفظ ببياناتك ولو ظهرت فرصة مناسبة '
                           'هنتواصل معاكي على طول ❤️')
-
-    # ── التقاط اسم العميل تلقائياً وتحديثه في الـ CRM ──
-    if not customer_data.get('name'):
-        cand = (result.get('customer_name') if isinstance(result, dict) else None) or _extract_name(message_text)
-        if cand:
-            customer_data['name'] = cand
-            update_fields['customer_data'] = customer_data
-            _set_lead_name(supabase, whatsapp_number, cand)
 
     # 6. Save bot reply + update conversation
     if reply_text:
@@ -1276,8 +1292,11 @@ def _create_lead_from_bot(supabase, phone: str, data: dict, assigned_to: str | N
             updates['name'] = data['name']
         if data.get('budget'):
             updates['budget'] = data['budget']
-        if data.get('location'):
-            updates['preferred_location'] = data['location']
+        # ⚠️ البوت بيسمّيها `area` والجدول بيسمّيها `preferred_location`.
+        # الاتنين مقبولين هنا، وإلا المنطقة اللي العميل قالها بتضيع
+        # وتفضل في الملاحظات كنص محدش يقدر يفلتر عليه.
+        if data.get('location') or data.get('area'):
+            updates['preferred_location'] = data.get('location') or data.get('area')
         if data.get('property_type'):
             updates['property_type'] = data['property_type']
 

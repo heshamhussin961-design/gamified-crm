@@ -133,3 +133,66 @@ def test_never_invents_properties():
     عندها — وده ضرر على السمعة مش على البيانات.
     """
     assert 'متخترعش عقارات' in _yusuf_prompt()
+
+
+# ═══════════════════════════════════════════════════════════════
+#  الاسم لازم يوصل للّيد
+# ═══════════════════════════════════════════════════════════════
+
+def test_name_is_captured_before_the_lead_is_created():
+    """
+    ⚠️ ده كان غلط ترتيب مش غلط منطق: التقاط الاسم كان **بعد**
+    `_create_lead_from_bot` بمية سطر. يعني الليد بيتعمل باسم عام
+    («عميل واتساب»)، والاسم يلحقه بعد كده.
+
+    المندوب اللي بيفتح الإشعار في اللحظة دي بيلاقي رقم مجهول —
+    وده بالظبط اللي البرومبت الجديد كان بيحاول يمنعه.
+    """
+    # ⚠️ الفحص على **الكود** مش على التعليقات: التعليق اللي بيشرح
+    # الإصلاح بيذكر اسم الدالة، وأول نسخة من الاختصار ده وقعت على
+    # تعليقي أنا مش على سطر تنفيذي. (نفس الغلطة حصلت قبل كده في
+    # `test_compose_pins_service_urls`.)
+    import inspect
+    src = '\n'.join(ln for ln in
+                    inspect.getsource(bot_agents.handle_incoming_message).splitlines()
+                    if not ln.lstrip().startswith('#'))
+    assert src.index('_extract_name(message_text)') < src.index('_create_lead_from_bot'), \
+        'التقاط الاسم رجع بعد إنشاء الليد'
+
+
+def test_name_is_read_from_collected_too():
+    """
+    الموديل بيحط الاسم في أي مكان من تلاتة: `customer_name`، أو
+    جوه `collected`، أو في نص الرسالة. الاعتماد على واحد بس معناه
+    إن الاسم بيضيع كل ما الموديل يختار مكان تاني — وهو بيختار.
+    """
+    import inspect
+    src = inspect.getsource(bot_agents.handle_incoming_message)
+    i = src.index('_extract_name(message_text)')
+    window = src[max(0, i - 500):i]
+    assert "_coll.get('name')" in window, 'مش بيقرا الاسم من collected'
+    assert "result.get('customer_name')" in window
+
+
+def test_area_reaches_the_location_column():
+    """
+    ⚠️ البوت بيسمّيها `area` والجدول بيسمّيها `preferred_location`.
+    من غير الوصلة دي، المنطقة اللي العميل قالها بتفضل في الملاحظات
+    كنص محدش يقدر يفلتر عليه — والفلترة بالمنطقة هي أول حاجة
+    المندوب بيعملها.
+    """
+    import inspect
+    src = inspect.getsource(bot_agents._create_lead_from_bot)
+    i = src.index('preferred_location')
+    assert "'area'" in src[max(0, i - 200):i + 200], 'اسم البوت للمنطقة مش متقبول'
+
+
+def test_handoff_example_carries_the_name_field():
+    """
+    الموديل بينسخ شكل المثال. لو `customer_name` مش في مثال
+    التحويل، الموديل مش بيرجّعه — ده اللي حصل فعلاً في التجربة:
+    الاسم ظهر في الملخّص النصّي بس، والملخّص مابيتحطّش في خانة.
+    """
+    p = _yusuf_prompt()
+    i = p.index('لما تكمّل')
+    assert 'customer_name' in p[i:i + 500], 'مثال التحويل من غير حقل الاسم'
