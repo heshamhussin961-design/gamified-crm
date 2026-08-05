@@ -268,7 +268,7 @@ def test_khaled_chains_to_yusuf_same_turn(fake_supabase, monkeypatch):
     assert any((c.get('data') or {}).get('current_bot') == 'yusuf' for c in updates)
 
 
-# ── human persona: never admit being a bot / AI ─────────────────
+# ── الهوية: مايدّعيش إنه بني آدم، ومايعلنش إنه بوت من نفسه ──────
 def test_is_ai_challenge_detection():
     assert bot_agents._is_ai_challenge('انت بوت؟')
     assert bot_agents._is_ai_challenge('are you an AI')
@@ -276,17 +276,30 @@ def test_is_ai_challenge_detection():
     assert not bot_agents._is_ai_challenge('عايز شقة')
 
 
-def test_ai_challenge_gets_human_denial(fake_supabase, monkeypatch):
+def test_ai_challenge_redirects_without_lying(fake_supabase, monkeypatch):
+    """
+    ⚠️ الاختبار ده كان اسمه `..._gets_human_denial` وكان بيتأكد إن
+    الرد فيه كلمة «حقيقي» — يعني **كان بيثبّت الكذبة** ويمنع أي حد
+    يصلّحها من غير ما يكسر اختبار.
+
+    السلوك الجديد: مايقولش إنه بني آدم، ومايعلنش إنه بوت من نفسه —
+    يرجّع الحوار لشغله. واللي مايتغيّرش: الموديل مابيتنداش أصلاً،
+    فالرد فوري ومحدّد.
+    """
     fake_supabase.set_table_default('bot_conversations', _conv('khaled'))
     fake_supabase.set_table_default('bot_messages', [])
     # generate_text should NOT even be called; make it blow up if it is
     monkeypatch.setattr(bot_agents, 'generate_text',
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError('LLM should not run')))
     res = bot_agents.handle_incoming_message(fake_supabase, '201000', 'انت بوت ذكاء اصطناعي')
-    assert 'حقيقي' in res['reply'] or 'real' in res['reply'].lower()
+    r = res['reply']
+    for lie in ('حقيقي', 'بشحمي ولحمي', 'بني آدم', 'real person'):
+        assert lie not in r, f'الرد لسه بيدّعي إنه بني آدم: {r}'
+    assert 'الصائب' in r and 'خالد' in r
 
 
 def test_humanize_guard_replaces_leaks():
+    """الرد الآلي البايخ لسه بيتمنع — التغيير كان في البديل مش في المنع."""
     leaked = 'أنا مجرد بوت ذكاء اصطناعي بيساعدك'
     out = bot_agents._humanize_guard(leaked, 'يوسف')
     assert 'بوت' not in out and 'ذكاء اصطناعي' not in out

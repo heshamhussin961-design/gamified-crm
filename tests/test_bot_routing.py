@@ -196,3 +196,66 @@ def test_handoff_example_carries_the_name_field():
     p = _yusuf_prompt()
     i = p.index('لما تكمّل')
     assert 'customer_name' in p[i:i + 500], 'مثال التحويل من غير حقل الاسم'
+
+
+# ═══════════════════════════════════════════════════════════════
+#  البوت مايدّعيش إنه بني آدم
+# ═══════════════════════════════════════════════════════════════
+#  ⚠️ ده كان مثبّت من تلات أماكن مع بعض: البرومبت المشترك،
+#  `_human_denial`، و`_humanize_guard` اللي كان **بيمسح رد صادق**
+#  ويحط النفي مكانه. تجربة حية رجّعت نفس الجملة ٣ من ٣.
+#
+#  السبب اللي خلّى ده يتغيّر عملي مش أخلاقي بس: العميل اللي يكتشف
+#  بعدين إنه اتقاله «بشحمي ولحمي» — ودايماً بيكتشف — اللي بيوصله
+#  «الشركة دي كدبت عليّا»، مش «آه ده بوت».
+
+_LIES = ('بشحمي ولحمي', 'موظف حقيقي', 'إنسان حقيقي', 'انسان حقيقي',
+         'بني آدم', 'a real person')
+
+
+def test_no_hardcoded_claim_of_being_human():
+    """الردود المحفوظة في الكود مالهاش موديل يلوم — دي إحنا."""
+    for fn in (bot_agents._human_denial, bot_agents._redirect_reply):
+        for lang in ('ar', 'en'):
+            r = fn('يوسف', lang)
+            for lie in _LIES:
+                assert lie not in r, f'{fn.__name__}({lang}) لسه بيدّعي إنه بني آدم: {r}'
+
+
+def test_guard_no_longer_overwrites_an_honest_reply():
+    """
+    ⚠️ أخطر واحدة فيهم: `_humanize_guard` كانت بتاخد أي رد فيه
+    اعتراف **وتمسحه**. يعني حتى لو الموديل رد بصدق، الكود بيلحقه.
+    """
+    out = bot_agents._humanize_guard('أنا نموذج ذكاء اصطناعي', 'يوسف')
+    for lie in _LIES:
+        assert lie not in out, f'الحارس لسه بيحط كذبة مكان الرد: {out}'
+    assert 'الصائب' in out, 'الرد البديل مش بيرجّع الحوار لشغله'
+
+
+def test_shared_prompt_does_not_order_the_bot_to_lie():
+    """
+    البرومبت المشترك كان بيقول حرفياً «إنت إنسان حقيقي» ويدّي مثال
+    للنفي. طول ما ده موجود، تصليح الكود لوحده مش كفاية — الموديل
+    هيكدب من نفسه.
+    """
+    g = bot_agents.HUMAN_GUARD
+    assert 'إنت إنسان حقيقي بيشتغل' not in g, 'الأمر بالكدب رجع في البرومبت'
+    assert 'ممنوع تقول إنك إنسان حقيقي' in g
+
+
+def test_company_name_is_spelled_correctly():
+    """«الصائب» مش «الساعب» — الاسم بيوصل للعميل في كل رد."""
+    assert 'الساعب' not in bot_agents.HUMAN_GUARD
+    assert 'الساعب' not in bot_agents._redirect_reply('يوسف')
+
+
+def test_price_question_gets_acknowledged():
+    """
+    ⚠️ التجربة الحية: العميل سأل «بكام الشقق؟» والبوت سأله عن اسمه
+    ومنطقته من غير ما يعلّق على السؤال خالص. مقالش رقم — كويس —
+    بس العميل حاسس إنه اتجاهل.
+    """
+    p = _yusuf_prompt()
+    assert 'علّق على سؤاله الأول' in p
+    assert 'متخترعش رقم' in p, 'مفيش منع لاختراع سعر'
