@@ -31,10 +31,21 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import db_client  # noqa: E402
 from lead_upsert import PROTECTED, _blank  # noqa: E402
 
-# الجداول اللي بتشاور على `lead_id` — لازم تتنقل قبل ما النسخة تتعطّل،
-# وإلا الأكشنات والرسايل بتفضل متعلّقة في ليد محدش شايفه.
-CHILD_TABLES = ('actions_log', 'lead_status_history', 'messages',
-                'appointments', 'lead_views', 'documents')
+# كل جدول بيشاور على `leads(id)` بعمود `lead_id`. لازم يتنقل قبل ما
+# النسخة تتعطّل، وإلا السجل بيفضل متعلّق في ليد محدش شايفه.
+#
+# ⚠️ النسخة الأولى من القايمة دي كتبتها **من دماغي**: ٦ جداول، تلاتة
+# منهم بأسماء غلط (`messages` و`appointments` مش موجودين،
+# و`documents` بيستخدم `entity_id`). والسكيما فيها ١٥.
+#
+# القايمة دلوقتي مولّدة من `schema_local.sql` وقت التشغيل، وفيه
+# اختبار بيقارنها بالسكيما — عشان جدول جديد مايفوتش بالسكوت.
+CHILD_TABLES = (
+    'actions_log', 'email_log', 'invoices', 'lead_handoffs', 'lead_notes',
+    'lead_status_history', 'lead_views', 'meta_leadgen_events', 'offers',
+    'personal_records', 'quests', 'revenues', 'transactions', 'wa_chats',
+    'whatsapp_messages',
+)
 
 
 def _fetch_all(db):
@@ -167,12 +178,20 @@ def main():
         for lo in losers:
             for t in CHILD_TABLES:
                 try:
-                    db.table(t).update({'lead_id': winner['id']}).eq(
+                    res = db.table(t).update({'lead_id': winner['id']}).eq(
                         'lead_id', lo['id']).execute()
-                    moved_n += 1
+                    # ⚠️ العدّاد كان بيزيد **مع كل نداء ناجح على جدول**
+                    # مش مع كل صف. أول تشغيل طبع «اتنقل ٨٤ سجل» وهو
+                    # ٢٨ ليد × ٣ جداول شغّالة — ممكن يكون صفر صفوف.
+                    # الرقم اللي بيوصف حاجة تانية غير اللي بيدّعيها
+                    # أسوأ من مافيش رقم.
+                    moved = len(res.data or [])
+                    moved_n += moved
+                    if moved:
+                        print(f"    ↳ {t}: {moved} صف")
                 except Exception as e:
-                    # الجدول ممكن مايكونش موجود — بس أي سبب تاني لازم يبان،
-                    # لأن سجل مايتنقلش معناه إنه هيتيتم مع النسخة المعطّلة.
+                    # سجل مايتنقلش معناه إنه هيتيتم مع النسخة المعطّلة —
+                    # فالفشل لازم يبان، مايتبلعش.
                     print(f"    ↯ {t}: {str(e)[:70]}")
         if updates:
             db.table('leads').update(updates).eq('id', winner['id']).execute()

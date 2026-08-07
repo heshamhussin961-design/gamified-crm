@@ -100,7 +100,10 @@ def test_child_rows_move_before_the_copy_is_disabled():
     body = src[src.index('if not args.apply'):]
     assert body.index('CHILD_TABLES') < body.index("'is_active': False"), \
         'النسخة بتتعطّل قبل ما سجلاتها تتنقل'
-    for t in ('actions_log', 'lead_status_history', 'messages'):
+    # ⚠️ الاختبار ده كان بيطلب `messages` — جدول **مالوش وجود**.
+    # يعني كان بيثبّت اسم اخترعته أنا. الفحص بقى على السكيما نفسها
+    # في `test_no_table_is_missed`، وهنا على الترتيب بس.
+    for t in ('actions_log', 'lead_status_history', 'whatsapp_messages'):
         assert t in merge.CHILD_TABLES
 
 
@@ -151,3 +154,59 @@ def test_the_same_name_in_a_different_case_is_not_duplicated():
     """«ahmed» و«Ahmed» نفس الاسم — مش محتاجين سطر في الملاحظات."""
     updates = merge._merge_payload(_lead('A', name='Ahmed'), [_lead('B', name='ahmed')])
     assert 'اسم تاني' not in (updates.get('notes') or '')
+
+
+# ═══════════════════════════════════════════════════════════════
+#  القايمة لازم تطابق السكيما
+# ═══════════════════════════════════════════════════════════════
+
+def _tables_referencing_leads():
+    """كل جدول في السكيما فيه `lead_id` بيشاور على `leads(id)`."""
+    import re
+    src = open('schema_local.sql', encoding='utf-8').read()
+    tbl, found = None, set()
+    for line in src.splitlines():
+        m = re.match(r'\s*CREATE TABLE IF NOT EXISTS\s+(\w+)', line, re.I)
+        if m:
+            tbl = m.group(1)
+        if tbl and re.search(r'\blead_id\b.*REFERENCES\s+leads\s*\(', line, re.I):
+            found.add(tbl)
+    return found
+
+
+def test_no_table_is_missed():
+    """
+    ⚠️ الغلطة اللي حصلت فعلاً: كتبت القايمة **من دماغي** — ٦ جداول،
+    والسكيما فيها ١٥. يعني ٩ جداول سجلاتها كانت هتفضل معلّقة في ليدز
+    معطّلة، ومحدش كان هيعرف.
+
+    الاختبار ده بيقرا السكيما ويقارن. أي جدول جديد فيه `lead_id`
+    بيكسر الاختبار بدل ما يعدّي بالسكوت.
+    """
+    missing = _tables_referencing_leads() - set(merge.CHILD_TABLES)
+    assert not missing, f'جداول مش في القايمة — سجلاتها هتتيتم: {sorted(missing)}'
+
+
+def test_no_invented_table_names():
+    """
+    ⚠️ والنص التاني من نفس الغلطة: تلاتة من الستة كانوا **بأسماء
+    مالهاش وجود** (`messages`، `appointments`) أو بعمود مختلف
+    (`documents` بيستخدم `entity_id`). الأخطاء طلعت على الشاشة
+    وعدّت كأنها عادية.
+    """
+    ghosts = set(merge.CHILD_TABLES) - _tables_referencing_leads()
+    assert not ghosts, f'أسماء جداول مش موجودة في السكيما: {sorted(ghosts)}'
+
+
+def test_the_moved_counter_counts_rows_not_calls():
+    """
+    ⚠️ العدّاد طبع «اتنقل ٨٤ سجل» وهو ٢٨ ليد × ٣ جداول شغّالة —
+    بيعدّ **النداءات** مش الصفوف. ممكن يكون اتنقل صفر ويقول ٨٤.
+
+    رقم بيوصف حاجة غير اللي بيدّعيها أسوأ من مافيش رقم، لأنه بيمنع
+    السؤال.
+    """
+    src = open('scripts/merge_duplicate_leads.py', encoding='utf-8').read()
+    i = src.index('moved_n +=')
+    assert 'len(res.data' in src[max(0, i - 300):i], \
+        'العدّاد لسه بيعدّ النداءات مش الصفوف'
