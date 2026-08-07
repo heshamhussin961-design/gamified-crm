@@ -4267,7 +4267,16 @@ def admin_stats_advanced():
     """
     try:
         # 1. Pipeline Overview
+        #  `get_pipeline_stats` بيرجّع **الكل** (`is_active` بس). والتقسيمة
+        #  «مسحوب / أرشيف» ليها دالتين موجودين في السكيما ومحدش كان بينده
+        #  عليهم — فالداشبورد كان بيقول ١٠,٤٨٣ من غير ما يوضّح إن ٥ منهم
+        #  بس عند مناديب. الرقمين لازم يتعرضوا مع بعض مش واحد بدل التاني.
         counts = db.rpc('get_pipeline_stats').execute()
+        assigned_n, pool_n = None, None
+        with quiet():
+            assigned_n = db.rpc('get_assigned_count').execute().data
+        with quiet():
+            pool_n = db.rpc('get_pool_count').execute().data
 
         # 2. Daily Performance (Last 7 days)
         today = datetime.utcnow().date()
@@ -4335,6 +4344,8 @@ def admin_stats_advanced():
 
         return success_response({
             'pipeline': counts.data,
+            'assigned_count': assigned_n,
+            'pool_count': pool_n,
             'trends': deals_trend.data,
             'leaderboard_mini': top_hunters.data,
             'funnel': [{'status': s, 'count': funnel.get(s, 0)} for s in funnel_order],
