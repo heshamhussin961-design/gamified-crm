@@ -5226,6 +5226,19 @@ function renderSectionUI(name){
   strip.classList.remove('hidden');
 }
 
+// فتح رابط عام بأمان — `window.open('')` بيفتح `about:blank`، وفي
+// تطبيق الويندوز (Electron) الرابط ده بيتسلّم لنظام التشغيل فيطلع
+// دايالوج «Get an app to open this 'about' link». الرابط الفاضي
+// معناه إن العرض لسه مانشرش، فالصح إننا نقول كده مش نفتح نافذة.
+function openPublicUrl(url) {
+  const u = (url || '').trim();
+  if (!u || !/^https?:\/\//i.test(u)) {
+    toast('مفيش رابط عام للعرض ده — انشره الأول', 'error');
+    return;
+  }
+  window.open(u, '_blank');
+}
+
 // ═══════════════════════════════════════════════════════════════
 //  تحميل المكتبات التقيلة عند أول حاجة فعلية
 // ═══════════════════════════════════════════════════════════════
@@ -12858,7 +12871,7 @@ async function loadOffers(){
         <td style="min-width:230px;">${offerTracking(o)}</td>
         <td style="white-space:nowrap;">
           <button onclick="openOfferSend('${o.id}','${esc(o.public_url||'')}')" class="btn btn-primary btn-sm" title="إرسال">📨</button>
-          <button onclick="window.open('${esc(o.public_url||'')}','_blank')" class="btn btn-ghost btn-sm" title="معاينة">👁️</button>
+          <button onclick="openPublicUrl('${esc(o.public_url||'')}')" class="btn btn-ghost btn-sm" title="معاينة">👁️</button>
           <button onclick="deleteOffer('${o.id}')" class="btn btn-ghost btn-sm" style="color:var(--color-danger);" title="حذف">🗑️</button>
         </td></tr>`).join('') : `<tr><td colspan="7" style="padding:var(--space-6);text-align:center;color:var(--color-text-dim);">لا توجد عروض — اضغط «عرض جديد»</td></tr>`;
   } catch(e){ $('#of-body').innerHTML = `<tr><td colspan="8" style="color:var(--color-danger);text-align:center;padding:var(--space-4);">${esc(e.message)}</td></tr>`; }

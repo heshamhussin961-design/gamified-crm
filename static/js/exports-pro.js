@@ -30,9 +30,15 @@
     const th = headers.map(h => '<th>'+h+'</th>').join('');
     const trs = rows.map(r => '<tr>'+r.map(c => '<td>'+(c==null?'':String(c))+'</td>').join('')+'</tr>').join('');
     const sums = (summary||[]).map(s => '<span class="pill">'+s+'</span>').join('');
-    const w = window.open('', '_blank');
-    if (!w) { toast(t('اسمح بالنوافذ المنبثقة للطباعة','Allow popups to print'),'error'); return; }
-    w.document.write(
+    // ⚠️ كان `window.open('', '_blank')` — رابط فاضي معناه `about:blank`،
+    // وفي تطبيق الويندوز (Electron) ده بيتسلّم لنظام التشغيل فيطلع
+    // دايالوج «Get an app to open this 'about' link»، وبعدها `w`
+    // بيرجع فاضي فتظهر لافتة «اسمح بالنوافذ المنبثقة» — يعني تصدير
+    // PDF كان مكسور تماماً في البرنامج، والرسالة كانت بتلوم المستخدم.
+    //
+    // `iframe` مخفي بيطبع من غير أي نافذة منبثقة — شغّال في المتصفح
+    // وفي Electron على السواء.
+    const html = (
       '<!doctype html><html dir="'+dir+'" lang="'+(isEn()?'en':'ar')+'"><head><meta charset="utf-8"><title>'+title+'</title><style>'+
       '*{font-family:"Segoe UI",Tahoma,Arial,sans-serif;box-sizing:border-box}'+
       'body{margin:24px;color:#1e293b}'+
@@ -53,10 +59,32 @@
       '<div class="pills">'+sums+'</div>'+
       '<table><thead><tr>'+th+'</tr></thead><tbody>'+trs+'</tbody></table>'+
       '<div class="ft">AL SAEB CRM &bull; '+now+'</div>'+
-      '<scr'+'ipt>window.onload=function(){setTimeout(function(){window.print();},350);}<\/scr'+'ipt>'+
       '</body></html>'
     );
-    w.document.close();
+
+    // الطباعة بتتنده من الصفحة الأم مش بسكربت جوّه الـsrcdoc — سكربت
+    // inline جوّه iframe ممكن يتحجب، ونداء من بره أضمن.
+    const frame = document.createElement('iframe');
+    frame.setAttribute('aria-hidden', 'true');
+    frame.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;border:0;';
+    frame.onload = function () {
+      try {
+        const fw = frame.contentWindow;
+        // بعد الطباعة (أو الإلغاء) نشيل الـiframe. لو المتصفح مابيدعمش
+        // `afterprint` فيه مؤقّت احتياطي — الحذف المبكّر بيلغي الدايالوج.
+        if (fw.onafterprint !== undefined) {
+          fw.onafterprint = function () { setTimeout(function () { frame.remove(); }, 100); };
+        }
+        fw.focus();
+        setTimeout(function () { fw.print(); }, 250);
+        setTimeout(function () { if (frame.parentNode) frame.remove(); }, 120000);
+      } catch (e) {
+        frame.remove();
+        toast(t('تعذّر تجهيز الطباعة', 'Could not prepare print'), 'error');
+      }
+    };
+    document.body.appendChild(frame);
+    frame.srcdoc = html;
   }
 
   window.AlSaebXlsx = toXlsx;
