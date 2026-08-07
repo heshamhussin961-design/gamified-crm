@@ -143,3 +143,22 @@ def test_agent_can_read_own_profile(client, fake_supabase):
     fake_supabase.set_table_default('employees', {'role': 'sales_agent', 'id': ME})
     res = client.get(f'/api/admin/employees/{ME}/profile', headers=_auth())
     assert res.status_code == 200
+
+
+def test_my_transfer_writes_audit_row(client, admin_supabase):
+    """أخطر عملية على الليدز لازم تسيب أثر في admin_audit_log.
+
+    الراوت كان من غير `@audit_log` خالص — ولما ٦٩٣ ليد فقدوا تعيينهم،
+    البحث في `admin_audit_log` رجع نضيف تماماً، فالتشخيص اتعطّل.
+
+    التست بيتأكد من صف التدقيق الفعلي، مش إن الراوت موجود.
+    """
+    client.post('/api/leads/my-transfer',
+                json={'lead_ids': ['L1'], 'target': None},
+                headers={'Authorization': 'Bearer t'})
+    audit = [c for c in admin_supabase.calls()
+             if c.get('op') == 'insert'
+             and isinstance(c.get('data'), dict)
+             and c['data'].get('action') == 'leads_transfer']
+    assert audit, 'مفيش صف تدقيق اتكتب لعملية التحويل/الإرجاع الجماعي'
+    assert audit[0]['data'].get('details', {}).get('path') == '/api/leads/my-transfer'

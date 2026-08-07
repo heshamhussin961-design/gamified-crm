@@ -1910,6 +1910,15 @@ def assign_leads_range():
 
 @app.route('/api/leads/my-transfer', methods=['POST'])
 @require_auth
+#  ⚠️ الراوت ده كان **من غير أي تسجيل تدقيق**، وهو أخطر عملية على
+#  الليدز في النظام كله: بيشيل التعيين عن ليدز بالجملة، والأدمن يقدر
+#  ينفّذه على ليدز أي حد.
+#
+#  الأثر الحقيقي: لما ٦٩٣ ليد فقدوا تعيينهم، البحث في
+#  `admin_audit_log` رجع نضيف تماماً — لأن المسار اللي غالباً عمل
+#  الحركة مكانش بيسجّل. عملية بالجملة من غير أثر معناها إنك مش
+#  هتعرف مين عملها ولا امتى، وده اللي عطّل التشخيص.
+@audit_log('leads_transfer')
 def my_transfer_leads():
     """الموظف يحوّل ليدزه لزميل أو يرجّعها للمخزن. الأدمن/المانيجر على أي ليدز."""
     data = request.json or {}
@@ -3130,6 +3139,7 @@ def employees_lead_report():
         ).eq('is_active', True).execute().data or []
         from collections import defaultdict
         agg = defaultdict(lambda: defaultdict(int))
+        unassigned_n = 0
         page = 0
         while True:
             # ⚠️ `is_active` كان ناقص — فالتقرير كان بيعدّ النسخ المدموجة
@@ -3141,6 +3151,12 @@ def employees_lead_report():
             for l in rows:
                 aid = l.get('assigned_to')
                 if not aid:
+                    # ⚠️ كان `continue` مجرّد — فـ`agg[None]` مكانش بيتكوّن
+                    # أبداً، والرد تحت بيقرا `agg.get(None)` فبيرجّع **صفر
+                    # دايماً**. عدّاد الأرشيف في شريط الليدز كان مستحيل
+                    # يطلع رقم غير صفر — مقياس مكسور من ناحية البناء
+                    # نفسها، مش قيمة غلط.
+                    unassigned_n += 1
                     continue
                 agg[aid]['total'] += 1
                 agg[aid][l.get('status') or 'new'] += 1
@@ -3159,7 +3175,7 @@ def employees_lead_report():
                 'calls': e.get('total_calls', 0), 'messages': e.get('total_messages', 0), 'deals': e.get('total_deals', 0),
             })
         report.sort(key=lambda x: x['total_leads'], reverse=True)
-        return success_response({'report': report, 'unassigned': agg.get(None, {}).get('total', 0)})
+        return success_response({'report': report, 'unassigned': unassigned_n})
     except Exception as e:
         return error_response(f'فشل التقرير: {str(e)}', 500)
 
