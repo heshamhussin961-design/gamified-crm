@@ -83,15 +83,40 @@ def _pick_winner(group):
     return winner, [r for r in ordered if r['id'] != winner['id']], warn
 
 
+#  أسماء مالهاش قيمة — مش صيغة تانية للاسم، دي «مافيش اسم».
+#  حفظها في الملاحظات بيملا الملاحظات زبالة.
+_JUNK_NAMES = {'', '—', 'unknown', 'no name', 'غير معروف', 'عميل واتساب',
+               'عميل', 'test', 'تست'}
+
+
+def _is_junk(name) -> bool:
+    n = (name or '').strip().lower()
+    return n in _JUNK_NAMES or len(n) < 2
+
+
 def _merge_payload(winner, losers):
     updates = {}
     notes = [(winner.get('notes') or '').strip()]
+    win_name = (winner.get('name') or '').strip()
+
     for lo in losers:
         for k, v in lo.items():
             if k in PROTECTED or k == 'notes' or _blank(v):
                 continue
             if _blank(winner.get(k)) and _blank(updates.get(k)):
                 updates[k] = v
+
+        # ⚠️ الاسم التاني كان بيتمسح خالص لو الرابح ليه اسم. لكن
+        # «Mr Zahid» و«زاهد» و«Ms Roqia» و«رقية عبد الرب» نفس الشخص
+        # بصيغتين — والمندوب اللي بيدوّر بالإنجليزي مش هيلاقي العربي.
+        #
+        # فبنحتفظ بيه في الملاحظات: البحث بيوصله، والخانة مابتتلخبطش.
+        lo_name = (lo.get('name') or '').strip()
+        if lo_name and not _is_junk(lo_name) and lo_name.lower() != win_name.lower():
+            alt = f'اسم تاني على نفس الرقم: {lo_name}'
+            if alt not in notes:
+                notes.append(alt)
+
         n = (lo.get('notes') or '').strip()
         if n and n not in notes:
             notes.append(n)

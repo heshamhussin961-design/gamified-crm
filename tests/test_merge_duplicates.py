@@ -119,3 +119,35 @@ def test_preview_is_the_default():
     src = open('scripts/merge_duplicate_leads.py', encoding='utf-8').read()
     assert "'--apply', action='store_true'" in src
     assert 'if not args.apply:\n            continue' in src
+
+
+def test_an_alternate_spelling_of_the_name_is_kept():
+    """
+    ⚠️ اتلاحظ في المعاينة على بيانات حقيقية: «زاهد» و«Mr Zahid»،
+    «رقية عبد الرب» و«Ms Roqia»، «شاهين» و«Gholami Bongahi».
+
+    الاسم الخاسر كان بيتمسح خالص لأن الرابح ليه اسم. والمندوب اللي
+    بيدوّر بالإنجليزي مش هيلاقي العربي — فالليد موجود ومش موصول له.
+    """
+    w = _lead('A', name='زاهد')
+    lo = _lead('B', name='Mr Zahid')
+    updates = merge._merge_payload(w, [lo])
+    assert 'Mr Zahid' in (updates.get('notes') or ''), 'الاسم التاني اتمسح'
+    assert 'name' not in updates, 'الاسم الأساسي اتغيّر'
+
+
+def test_junk_names_are_not_saved_as_alternates():
+    """
+    «unknown» و«غير معروف» مش صيغة تانية للاسم — دي «مافيش اسم».
+    حفظها بيملا الملاحظات بزبالة ويخفي المعلومة الحقيقية.
+    """
+    w = _lead('A', name='أحمد')
+    for junk in ('unknown', 'غير معروف', 'no name', '—', 'x'):
+        updates = merge._merge_payload(w, [_lead('B', name=junk)])
+        assert 'اسم تاني' not in (updates.get('notes') or ''), f'حفظ زبالة: {junk}'
+
+
+def test_the_same_name_in_a_different_case_is_not_duplicated():
+    """«ahmed» و«Ahmed» نفس الاسم — مش محتاجين سطر في الملاحظات."""
+    updates = merge._merge_payload(_lead('A', name='Ahmed'), [_lead('B', name='ahmed')])
+    assert 'اسم تاني' not in (updates.get('notes') or '')
