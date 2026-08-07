@@ -29,7 +29,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import db_client  # noqa: E402
-from lead_upsert import PROTECTED, _blank  # noqa: E402
+from lead_upsert import PROTECTED, _blank, clean_phone  # noqa: E402
 
 # كل جدول بيشاور على `leads(id)` بعمود `lead_id`. لازم يتنقل قبل ما
 # النسخة تتعطّل، وإلا السجل بيفضل متعلّق في ليد محدش شايفه.
@@ -63,11 +63,18 @@ def _fetch_all(db):
 
 
 def _groups(rows):
+    """
+    التجميع على **الرقم بعد التوحيد** مش على اللي متخزّن.
+
+    ⚠️ أول نسخة جمّعت على `phone_clean` زي ما هو، فـ`9710501233628`
+    و`971501233628` عدّوا كرقمين مختلفين — ١٦ عميل فضلوا مكررين
+    بعد الدمج، والفهرس الفريد مشافهمش لأن المفتاح مختلف حرفياً.
+    """
     by_phone = {}
     for r in rows:
-        ph = (r.get('phone_clean') or '').strip()
-        if ph:
-            by_phone.setdefault(ph, []).append(r)
+        key = clean_phone(r.get('phone_clean') or '')
+        if key:
+            by_phone.setdefault(key, []).append(r)
     return {p: g for p, g in by_phone.items() if len(g) > 1}
 
 
@@ -193,6 +200,12 @@ def main():
                     # سجل مايتنقلش معناه إنه هيتيتم مع النسخة المعطّلة —
                     # فالفشل لازم يبان، مايتبلعش.
                     print(f"    ↯ {t}: {str(e)[:70]}")
+        # ⚠️ الرابح لازم يتخزّن بالصيغة الموحّدة كمان — لو فضل
+        # `9710501233628`، الفهرس الفريد يفضل أعمى عنه وأول رقم
+        # جديد بالصيغة الصح هيعمل نسخة تانية.
+        norm = clean_phone(winner.get('phone_clean') or '')
+        if norm and norm != (winner.get('phone_clean') or ''):
+            updates['phone_clean'] = norm
         if updates:
             db.table('leads').update(updates).eq('id', winner['id']).execute()
         for lo in losers:
