@@ -76,8 +76,21 @@ tbody tr:nth-child(n+13){animation-delay:178ms}
 }
 
 </style>
-<script>(function(){var w=console.warn;console.warn=function(){var a=arguments[0];if(typeof a==='string'&&a.indexOf('cdn.tailwindcss.com')>-1)return;return w.apply(console,arguments);};})();</script>
-<script src="https://cdn.tailwindcss.com"></script>
+<!-- ⚠️ كان هنا `<script src="https://cdn.tailwindcss.com">` — مترجم
+     Tailwind الكامل شغّال في المتصفح. بيفحص الـDOM ويولّد CSS وقت
+     التشغيل، وحاطط MutationObserver بيعيد الفحص كل مرة الـDOM يتغيّر.
+     والملف ده 14 ألف سطر وكل رندر فيه بـ`innerHTML` — فالمترجم كان
+     بيصحى مع كل رسمة. توثيق Tailwind نفسه بيقول إن الـCDN للتطوير بس.
+
+     دلوقتي ملف مبني مسبقاً (46 كيلوبايت). للتوليد من جديد بعد إضافة
+     كلاسات جديدة:
+         npx tailwindcss -c tailwind.config.js -i - -o static/css/tailwind.min.css --minify
+     (المدخلات: الـ3 توجيهات @tailwind — شوف tailwind.config.js)
+
+     ⚠️ الكلاسات اللي بتتبنى نصّياً في وقت التشغيل (`bg-${col}-500/10`
+     وأمثالها) مش بيشوفها الماسح — مكتوبة بالاسم في `safelist` جوّه
+     الإعداد. أي كلاس ديناميكي جديد لازم يتضاف هناك. -->
+<link rel="stylesheet" href="/static/css/tailwind.min.css?v=1">
 <script src="/static/i18n_extra.js?v=11"></script>
 <script src="/static/i18n.js?v=11"></script>
 <script>
@@ -182,55 +195,14 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 });
 </script>
-<script>
-tailwind.config = {
-  theme: {
-    extend: {
-      colors: {
-        crm: {
-          // ═══ AL SAEB Brand — Black + Gold ═══
-          bg: '#0a0a0a',
-          surface: '#141414',
-          card: '#1a1a1a',
-          border: 'rgba(37,99,235,0.12)',
-          primary: '#2563EB',
-          secondary: '#1E3A8A',
-          accent: '#3B82F6',
-          success: '#22c55e',
-          danger: '#ef4444',
-          warning: '#2563EB',
-          muted: '#6b6b6b',
-          gold: '#2563EB', goldDark: '#1E3A8A', goldLight: '#3B82F6',
-        }
-      },
-      fontFamily: {
-        heading: ['Inter', 'IBM Plex Sans Arabic', 'sans-serif'],
-        body: ['IBM Plex Sans Arabic', 'Inter', 'sans-serif'],
-      },
-      boxShadow: {
-        'soft': '0 1px 3px rgba(0,0,0,0.3), 0 1px 2px rgba(0,0,0,0.2)',
-        'card': '0 4px 6px -1px rgba(0,0,0,0.25), 0 2px 4px -2px rgba(0,0,0,0.15)',
-        'glow': '0 0 15px rgba(37,99,235,0.25)',
-        'gold': '0 4px 16px rgba(37,99,235,0.25)',
-      }
-    }
-  }
-}
-</script>
+<!-- إعداد Tailwind اتنقل لـ`tailwind.config.js` في جذر المشروع —
+     نفس القيم بالحرف. مابقاش لازم هنا لأن الـCSS مبني مسبقاً. -->
 <script src="/static/js/supabase.js?v=1"></script>
 <script src="/static/js/session-persist.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" crossorigin="anonymous"></script>
-<script>if(!window.jspdf)document.write('<scr'+'ipt src="https://unpkg.com/jspdf@2.5.2/dist/jspdf.umd.min.js"><\/scr'+'ipt>')</script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.4/jspdf.plugin.autotable.min.js" crossorigin="anonymous"></script>
-<script>if(!window.jspdf?.jsPDF?.API?.autoTable)document.write('<scr'+'ipt src="https://unpkg.com/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"><\/scr'+'ipt>')</script>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9/dist/leaflet.css" />
-<script src="https://unpkg.com/leaflet@1.9/dist/leaflet.js"></script>
-<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
-<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
-<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-<link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
-<script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+<!-- ⚠️ Chart.js + jsPDF + autotable + Leaflet + markercluster + draw
+     كانوا كلهم متحمّلين هنا مقدماً — قرب ٨٠٠ كيلوبايت جافاسكربت في كل
+     زيارة، لمزايا معظم الجلسات مابتفتحهاش. بقوا بيتحمّلوا عند أول حاجة
+     فعلية عن طريق `ensureLib()` — شوف الشرح جنب `SCREEN_LIBS`. -->
 <style>
   /* ═══════════════════════════════════════════════════════════
      AlSaeb CRM — Modern Professional Dark Theme
@@ -5254,6 +5226,104 @@ function renderSectionUI(name){
   strip.classList.remove('hidden');
 }
 
+// ═══════════════════════════════════════════════════════════════
+//  تحميل المكتبات التقيلة عند أول حاجة فعلية
+// ═══════════════════════════════════════════════════════════════
+//
+//  Chart.js + jsPDF + autotable + Leaflet + markercluster + draw
+//  كانوا بيتحمّلوا **مقدماً في كل زيارة** — قرب ٨٠٠ كيلوبايت جافاسكربت
+//  تتنزّل وتتفكّ وتتنفّذ عشان مندوب فاتح صفحة الليدز ومش هيفتح خريطة
+//  ولا هيصدّر PDF.
+//
+//  دلوقتي كل مجموعة بتتحمّل أول مرة الشاشة اللي محتاجاها تتفتح.
+//  الوعد بيتخزّن، فالتحميل بيحصل مرة واحدة بس مهما اتنده كام مرة.
+//
+//  ⚠️ لو ضفت شاشة جديدة بترسم رسم بياني أو خريطة، ضيفها في
+//  `SCREEN_LIBS` تحت — وإلا `Chart`/`L` مش هيكونوا موجودين وقتها.
+const _LIB_SRC = {
+  chart: { js: ['https://cdn.jsdelivr.net/npm/chart.js@4'] },
+  pdf: {
+    js: [
+      'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.4/jspdf.plugin.autotable.min.js',
+    ],
+    // نفس البدائل اللي كانت مكتوبة بـ`document.write` — بس من غير ما
+    // توقّف تحليل الصفحة. بتشتغل بس لو الأصلي فشل.
+    fallback: [
+      ['https://unpkg.com/jspdf@2.5.2/dist/jspdf.umd.min.js', () => !window.jspdf],
+      ['https://unpkg.com/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js',
+        () => !window.jspdf?.jsPDF?.API?.autoTable],
+    ],
+  },
+  leaflet: {
+    css: [
+      'https://unpkg.com/leaflet@1.9/dist/leaflet.css',
+      'https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css',
+      'https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css',
+      'https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css',
+    ],
+    // الترتيب مهم: markercluster وdraw إضافات على leaflet نفسه.
+    js: [
+      'https://unpkg.com/leaflet@1.9/dist/leaflet.js',
+      'https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js',
+      'https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js',
+    ],
+  },
+};
+const _libPromises = {};
+
+function _loadOneScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src; s.async = false; s.crossOrigin = 'anonymous';
+    s.onload = resolve;
+    s.onerror = () => reject(new Error('تعذّر تحميل ' + src));
+    document.head.appendChild(s);
+  });
+}
+
+function ensureLib(key) {
+  if (_libPromises[key]) return _libPromises[key];
+  const def = _LIB_SRC[key];
+  if (!def) return Promise.resolve();
+  (def.css || []).forEach(href => {
+    const l = document.createElement('link');
+    l.rel = 'stylesheet'; l.href = href;
+    document.head.appendChild(l);
+  });
+  // بالتسلسل — الإضافات لازم تلاقي الأساس محمّل قبلها
+  let chain = Promise.resolve();
+  (def.js || []).forEach(src => { chain = chain.then(() => _loadOneScript(src)); });
+  (def.fallback || []).forEach(([src, needed]) => {
+    chain = chain.then(() => (needed() ? _loadOneScript(src) : null));
+  });
+  _libPromises[key] = chain.catch(err => {
+    // الفشل مايكسرش الصفحة — بس يتقال. وبنشيل الوعد المكسور عشان
+    // المحاولة الجاية تحاول من جديد بدل ما تفضل فاشلة للأبد.
+    delete _libPromises[key];
+    console.warn('ensureLib:', key, err);
+    try { toast('تعذّر تحميل مكتبة (' + key + ') — جرّب تاني', 'error'); } catch (e) {}
+    throw err;
+  });
+  return _libPromises[key];
+}
+
+// أي شاشة محتاجة أنهي مكتبة
+const SCREEN_LIBS = {
+  dashboard: ['chart'],
+  kpi: ['chart'],
+  accounts: ['chart'],
+  transactions: ['chart'],
+  ads: ['chart'],
+  solutions: ['chart'],
+  leads: ['chart'],
+  'staff-report': ['chart'],
+  'ai-report': ['chart'],
+  map: ['leaflet'],
+  listings: ['leaflet'],
+  'external-sales': ['leaflet'],
+};
+
 function navigate(name, fromPopState) {
   if (!roleAllows(name)) { toast('🔒 مالكش صلاحية للصفحة دي', 'error'); name = 'dashboard'; }
   $$('[data-nav]').forEach(b => b.classList.toggle('active', b.dataset.nav === name));
@@ -5308,7 +5378,16 @@ function navigate(name, fromPopState) {
     // INTEGRATIONS — merged tabbed page
     integrations: loadIntegrationsPage,
   }[name];
-  if (loader) loader();
+  if (loader) {
+    // المكتبات الأول لو الشاشة محتاجة حاجة، وبعدين الرندر. لو مافيش
+    // مكتبات مطلوبة بنشتغل فوراً بنفس التصرّف القديم (متزامن).
+    const need = SCREEN_LIBS[name];
+    if (need && need.length) {
+      Promise.all(need.map(ensureLib)).then(() => loader()).catch(() => {});
+    } else {
+      loader();
+    }
+  }
   // Push to browser history so back-button works
   if (!fromPopState) {
     try { history.pushState({ view: name }, '', '#' + name); } catch (e) {}
@@ -8724,7 +8803,8 @@ function lstScrollSec(id){
   document.querySelectorAll('#lst-detail .bh-dtab').forEach(t => t.classList.toggle('active', t.dataset.sec === id));
   if (id === 'lstsec-map' && _lstDetailMap) setTimeout(() => _lstDetailMap.invalidateSize(), 250);
 }
-function lstInitDetailMap(l){
+async function lstInitDetailMap(l){
+  await ensureLib('leaflet');   // Leaflet مابقاش متحمّل مقدماً
   const el = document.getElementById('lst-detail-map');
   if (!el) return;
   const lat = parseFloat(l.lat), lng = parseFloat(l.lng);
@@ -9093,7 +9173,7 @@ function updateOwnerSelBar(){ var bar=$('#own-sel-bar'); if(!bar) return; var nn
 async function bulkDeleteOwners(){ if(!selectedOwnerIds.size) return; if(!confirm('حذف '+selectedOwnerIds.size+' مالك؟')) return; var ok=0; for(const id of Array.from(selectedOwnerIds)){ try{ await api('/api/owners/'+id,{method:'DELETE'}); ok++; }catch(e){} } toast('تم حذف '+ok+' مالك'); selectedOwnerIds.clear(); loadOwners(); }
 function _ownersRows(){ return (selectedOwnerIds.size? ownersData.filter(function(o){ return selectedOwnerIds.has(o.id); }) : ownersData); }
 function exportOwnersCSV(){ var rows=_ownersRows(); var head=['الاسم','الموبايل','الإيميل','النوع','الموظف','عدد العقارات']; var lines=[head.join(',')]; rows.forEach(function(o){ lines.push([o.name,o.phone||'',o.email||'',o.type==='company'?'شركة':'فرد',empName(o.agent_id),o.listings_count||0].map(function(x){ return '"'+String(x==null?'':x).replace(/"/g,'""')+'"'; }).join(',')); }); var blob=new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv;charset=utf-8'}); var aa=document.createElement('a'); aa.href=URL.createObjectURL(blob); aa.download='owners.csv'; aa.click(); toast('CSV جاهز 📄'); }
-function exportOwnersPDF(){ try{ var rows=_ownersRows(); var doc=createPDF('قائمة الملاك'); doc.autoTable({ startY:35, theme:'grid', head:[['الاسم','الموبايل','الإيميل','النوع','الموظف','العقارات']], body:rows.map(function(o){ return [o.name||'',o.phone||'',o.email||'',o.type==='company'?'شركة':'فرد',empName(o.agent_id),o.listings_count||0]; }), styles:{font:'helvetica',fontSize:9}, headStyles:{fillColor:[37,99,235]} }); doc.save('owners.pdf'); toast('PDF جاهز 📄'); }catch(e){ toast(e.message,'error'); } }
+async function exportOwnersPDF(){ try{ await ensureLib('pdf'); var rows=_ownersRows(); var doc=createPDF('قائمة الملاك'); doc.autoTable({ startY:35, theme:'grid', head:[['الاسم','الموبايل','الإيميل','النوع','الموظف','العقارات']], body:rows.map(function(o){ return [o.name||'',o.phone||'',o.email||'',o.type==='company'?'شركة':'فرد',empName(o.agent_id),o.listings_count||0]; }), styles:{font:'helvetica',fontSize:9}, headStyles:{fillColor:[37,99,235]} }); doc.save('owners.pdf'); toast('PDF جاهز 📄'); }catch(e){ toast(e.message,'error'); } }
 async function openOwnerDetail(id){
   var ov=$('#owner-detail'); if(!ov) return;
   ov.classList.remove('hidden');
@@ -9511,7 +9591,8 @@ function bhScrollSec(id){
   document.querySelectorAll('#bh-detail .bh-dtab').forEach(t => t.classList.toggle('active', t.dataset.sec === id));
   if (id === 'bhsec-map' && _bhDetailMap) setTimeout(() => _bhDetailMap.invalidateSize(), 250);
 }
-function bhInitDetailMap(p){
+async function bhInitDetailMap(p){
+  await ensureLib('leaflet');   // Leaflet مابقاش متحمّل مقدماً
   const el = document.getElementById('bh-detail-map');
   if (!el) return;
   const lat = parseFloat(p.lat), lng = parseFloat(p.lng);
@@ -11096,7 +11177,7 @@ async function generateHighlights() {
 // PDF EXPORT
 // ============================================================
 function createPDF(title) {
-  if (!window.jspdf) { toast('مكتبة PDF لم تُحمّل بعد — أعد تحميل الصفحة', 'error'); throw new Error('jsPDF not loaded'); }
+  if (!window.jspdf) { toast('تعذّر تحميل مكتبة PDF — جرّب تاني', 'error'); throw new Error('jsPDF not loaded'); }
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   // Use built-in helvetica (no Arabic support — but works for numbers/English + we add Arabic title as image)
@@ -11115,6 +11196,7 @@ function createPDF(title) {
 }
 
 async function exportAttendancePDF() {
+  await ensureLib('pdf');   // jsPDF مابقاش متحمّل مقدماً
   const date = $('#att-date')?.value || new Date().toISOString().split('T')[0];
   try {
     const data = await api('/api/admin/attendance?date=' + date);
@@ -11157,6 +11239,7 @@ async function exportAttendancePDF() {
 }
 
 async function exportTeamPDF() {
+  await ensureLib('pdf');   // jsPDF مابقاش متحمّل مقدماً
   try {
     let members = [];
     try { members = (await api('/api/admin/employees')).employees || []; }
@@ -11192,6 +11275,7 @@ async function exportTeamPDF() {
 }
 
 async function exportLeadsPDF() {
+  await ensureLib('pdf');   // jsPDF مابقاش متحمّل مقدماً
   const status = $('#leads-status').value;
   const search = $('#leads-search').value.trim();
   const qs = new URLSearchParams({ per_page: '500' });
@@ -11296,6 +11380,7 @@ async function loadMonthlyAttendance() {
 }
 
 async function exportMonthlyPDF() {
+  await ensureLib('pdf');   // jsPDF مابقاش متحمّل مقدماً
   const year = document.getElementById('att-m-year')?.value || new Date().getFullYear();
   const month = document.getElementById('att-m-month')?.value || (new Date().getMonth() + 1);
   const months = ['','يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
