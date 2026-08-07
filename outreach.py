@@ -15,6 +15,8 @@ import contextlib
 import logging
 from datetime import datetime
 
+from lead_upsert import upsert_lead
+
 logger = logging.getLogger(__name__)
 
 
@@ -51,15 +53,19 @@ def harvest_numbers(supabase, limit: int = 20000) -> dict:
 
     new_phones = [p for p in seen if p and p not in existing]
     harvested = 0
+    # ⚠️ `existing` اتبنت في ذاكرة العملية دي. لو حد ضاف ليد وإحنا
+    # بنلف — أو لو الصفحة اتقطعت في النص — الرقم بيعدّي. الفحص في
+    # `upsert_lead` بيبص في قاعدة البيانات نفسها لحظة الإضافة.
     for ph in new_phones:
         with contextlib.suppress(Exception):
-            supabase.table('leads').insert({
+            _lead, _new = upsert_lead(supabase, {
                 'phone': ph, 'phone_clean': ph,
                 'source': 'whatsapp_harvest', 'status': 'new',
                 'quality': 'warm', 'imported_from': 'harvest',
                 'last_contact_at': datetime.utcnow().isoformat(),
-            }).execute()
-            harvested += 1
+            })
+            if _new:
+                harvested += 1
 
     return {'harvested_new': harvested, 'scanned': scanned, 'existing': len(existing)}
 

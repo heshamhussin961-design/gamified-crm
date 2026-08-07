@@ -85,6 +85,22 @@ class LeadDistributor:
         print(f"Uploading {len(processed_leads)} leads in batches of {batch_size}...")
         for i in range(0, len(processed_leads), batch_size):
             batch = processed_leads[i:i + batch_size]
+
+            # ⚠️ السكريبت ده بيضيف **ويعيّن** في نفس الوقت. رقم متكرر
+            # هنا مش بس نسخة زيادة — ده عميل بيتعيّن لمندوب تاني
+            # غير اللي شايله، والاتنين بيكلّموه.
+            phones = [b.get('phone_clean') for b in batch if b.get('phone_clean')]
+            if phones:
+                try:
+                    ex = self.supabase.table('leads').select('phone_clean').in_(
+                        'phone_clean', phones).execute()
+                    have = {r['phone_clean'] for r in (ex.data or [])}
+                    batch = [b for b in batch if b.get('phone_clean') not in have]
+                except Exception as e:
+                    print(f"  ⚠️ فحص التكرار فشل — ممكن يحصل تكرار: {e}")
+            if not batch:
+                continue
+
             try:
                 result = self.supabase.table('leads').insert(batch).execute()
 

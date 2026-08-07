@@ -344,12 +344,34 @@ def insert_with_client(client, leads, projects, ad_tags=None, quiet=False):
     inserted = 0
     batches = 0
     errors = []
+    already = 0
 
     for i in range(0, len(leads), batch_size):
         batch = leads[i:i + batch_size]
         records = []
 
+        # ⚠️ `seen_phones` فوق بيشيل المكرر **جوه الملف** بس — مابيقارنش
+        # باللي في قاعدة البيانات. ده كان سبب أزواج التكرار
+        # `excel_import,manual` و`excel_import,whatsapp`: نفس العميل
+        # موجود من قبل، والاستيراد بيجيبه تاني.
+        #
+        # الفحص هنا دفعة واحدة (`in_`) مش صف صف — استعلام لكل ٥٠ ليد
+        # بدل ٥٠ استعلام. لو الفحص نفسه فشل، بنقول وبنكمّل: إضافة
+        # مكررة أهون من فقدان استيراد كامل، بس لازم تبان في اللوج.
+        phones = [ld['phone_clean'] for ld in batch if ld.get('phone_clean')]
+        existing = set()
+        if phones:
+            try:
+                res = client.table('leads').select('phone_clean').in_(
+                    'phone_clean', phones).execute()
+                existing = {r['phone_clean'] for r in (res.data or [])}
+            except Exception as e:
+                _log(f"  ⚠️ فحص التكرار فشل للدفعة دي — ممكن يحصل تكرار: {e}")
+
         for lead in batch:
+            if lead.get('phone_clean') in existing:
+                already += 1
+                continue
             record = {
                 'phone': lead['phone'],
                 'phone_clean': lead['phone_clean'],
@@ -372,6 +394,8 @@ def insert_with_client(client, leads, projects, ad_tags=None, quiet=False):
 
             records.append(record)
 
+        if not records:
+            continue
         try:
             result = client.table('leads').insert(records).execute()
             inserted += len(result.data) if result.data else 0
@@ -381,8 +405,12 @@ def insert_with_client(client, leads, projects, ad_tags=None, quiet=False):
             errors.append(str(e))
             _log(f"  ❌ Batch error: {e}")
 
+    if already:
+        _log(f"  ↩️  {already} رقم موجود عندنا خلاص — اتساب زي ما هو")
+
     return {
         'inserted': inserted,
+        'already_existed': already,
         'projects': len(project_ids),
         'batches': batches,
         'errors': errors,

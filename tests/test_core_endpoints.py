@@ -76,10 +76,10 @@ def test_create_lead_requires_phone(client, admin_supabase):
 
 
 def test_create_lead_admin_success(client, admin_supabase):
-    # The endpoint does result.data[0] after insert — the fake needs to return a list.
-    admin_supabase.set_table_default('leads', [{
-        'id': 'L1', 'phone': '+971-50-123-4567', 'phone_clean': '971501234567', 'name': 'Ahmed',
-    }])
+    # ⚠️ كان هنا زرع لليد بنفس الرقم، والتعليق القديم قال السبب:
+    # «عشان الكود بيعمل result.data[0]». الزرع ده بقى بيخلّي المسار
+    # يقرا «الرقم موجود» ويرد 200 — يعني كان بيمنع الحالة الأصلية
+    # اللي التست اسمه عليها. اتشال، ولحالة التكرار تست لوحدها تحت.
     res = client.post(
         '/api/leads',
         json={'phone': '+971-50-123-4567', 'name': 'Ahmed', 'source': 'manual'},
@@ -283,3 +283,43 @@ def test_error_envelope_shape(client, fake_supabase):
     for field in ('status', 'message', 'timestamp'):
         assert field in body
     assert body['status'] == 'error'
+
+
+def test_create_lead_with_an_existing_number_updates_instead_of_duplicating():
+    """
+    ⚠️ الحالة اللي عملت ٢٨ نسخة مكررة في القاعدة الحقيقية.
+
+    الرقم الموجود لازم يرجّع 201 **لأ** — 200 مع الليد الموجود، عشان
+    اللي بيضيف يعرف إنه موجود وميحاولش تاني. و`assigned_to` مايتغيّرش،
+    عشان ماينفعش إضافة تسحب ليد من مندوب شغّال عليه.
+    """
+    import lead_upsert
+
+    store = {'leads': [{'id': 'L1', 'phone_clean': '971501234567',
+                        'name': 'أحمد', 'assigned_to': 'EMP-A',
+                        'created_at': '2026-01-01', 'is_active': True}]}
+
+    class _Q:
+        def __init__(s, t): s._t, s._f = t, {}
+        def select(s, *a, **k): return s
+        def order(s, *a, **k): return s
+        def limit(s, *a, **k): return s
+        def eq(s, c, v): s._f[c] = v; return s
+        def update(s, d): s._u = d; return s
+        def execute(s):
+            rows = [r for r in store.get(s._t, [])
+                    if all(r.get(c) == v for c, v in s._f.items())]
+            for r in rows:
+                r.update(getattr(s, '_u', {}) or {})
+            return type('R', (), {'data': rows})()
+
+    class _DB:
+        def table(s, t): return _Q(t)
+
+    lead, created = lead_upsert.upsert_lead(_DB(), {
+        'phone': '+971-50-123-4567', 'phone_clean': '971501234567',
+        'name': 'Ahmed Dup', 'assigned_to': 'EMP-B', 'source': 'manual',
+    })
+    assert created is False, 'عمل ليد تاني بدل ما يحدّث'
+    assert lead['assigned_to'] == 'EMP-A', 'الليد اتسحب من المندوب'
+    assert lead['name'] == 'أحمد', 'الاسم الموجود اتكتب فوقه'

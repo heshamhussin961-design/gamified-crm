@@ -56,6 +56,7 @@ except ImportError:
 
 import storage_local
 from db_client import init_clients, init_fallback_mode
+from lead_upsert import upsert_lead
 
 # ---- Sentry (optional) -------------------------------------------------------
 # Activates only if SENTRY_DSN env var is present. Safe to leave unset.
@@ -1399,14 +1400,34 @@ def create_lead():
             'utm_campaign': body.get('utm_campaign') or None,
             'developer': body.get('developer') or None,
         }
-        result = db.table('leads').insert(row).execute()
-        new_lead = (result.data or [{}])[0]
+        # ⚠️ المسار ده كان بيعمل `insert` على طول من غير أي فحص —
+        # و`manual` طلع طرف في كل حالة تكرار تقريباً في القاعدة.
+        # الرقم الموجود دلوقتي بيتحدّث بدل ما يتكرر، و**مابيتسرقش**
+        # من المندوب اللي شايله (`assigned_to` محمي في lead_upsert).
+        new_lead, was_created = upsert_lead(db, row)
+        if not new_lead:
+            return error_response('تعذّر إنشاء الليد', 500)
+
+        if was_created:
+            if new_lead.get('assigned_to'):
+                notify_lead_assigned(new_lead['assigned_to'], new_lead.get('name'),
+                                     new_lead.get('phone'), new_lead.get('id'))
+            # التقييم بيحتاج `id`. لو الإدخال رجع من غيره، الليد
+            # اتعمل فعلاً — فمانفشّلش الطلب عشان خطوة إضافية.
+            if new_lead.get('id'):
+                threading.Thread(target=score_lead_ml, args=(new_lead['id'],),
+                                 daemon=True).start()
+            return success_response(new_lead, 'تم إنشاء الليد ✅', 201)
+
+        # الرقم موجود — بنقول لمين عشان اللي بيضيف ميفضلش يحاول
+        owner = ''
         if new_lead.get('assigned_to'):
-            notify_lead_assigned(new_lead['assigned_to'], new_lead.get('name'), new_lead.get('phone'), new_lead.get('id'))
-        if result.data:
-            # Trigger ML scoring in background thread
-            threading.Thread(target=score_lead_ml, args=(result.data[0]['id'],), daemon=True).start()
-        return success_response(result.data[0] if result.data else {}, 'تم إنشاء الليد ✅', 201)
+            with contextlib.suppress(Exception):
+                e = db.table('employees').select('full_name').eq(
+                    'id', new_lead['assigned_to']).single().execute()
+                if e.data:
+                    owner = f" — عند {e.data.get('full_name')}"
+        return success_response(new_lead, f'الرقم ده موجود عندنا خلاص{owner} ✅ حدّثنا الناقص', 200)
     except Exception as e:
         return error_response(f"Lead Create Error: {str(e)}", 500)
 
@@ -1713,8 +1734,14 @@ def import_leads_excel():
             }
             lead_row = {k: v for k, v in lead_row.items() if v is not None}
             try:
-                db.table('leads').insert(lead_row).execute()
-                created += 1; sheet_created += 1
+                # الفحص اللي فوق بيقع في `except` بيسجّل على `debug`
+                # ويكمّل للإضافة — فلو الاستعلام وقع، النسخة بتتعمل
+                # بصمت. `upsert_lead` بيفحص تاني وبيسجّل بصوت عالي.
+                _lead, _new = upsert_lead(db, lead_row)
+                if _new:
+                    created += 1; sheet_created += 1
+                else:
+                    duplicates += 1
                 if phone_clean: seen_phones.add(phone_clean)
             except Exception as e:
                 if len(errors) < 10: errors.append(f'{sheet_name} صف {row_idx}: {str(e)[:80]}')
@@ -8505,20 +8532,27 @@ def facebook_webhook_receive():
                         row['project_id'] = campaign['project_id']
 
                 try:
-                    result = db.table('leads').insert(row).execute()
+                    # نفس الشخص ممكن يملا فورمين إعلان. من غير الفحص ده
+                    # بيتعمل ليدان وبيروحوا لمندوبين مختلفين — والعميل
+                    # بياخد مكالمتين من نفس الشركة.
+                    new_lead, was_created = upsert_lead(db, row)
                 except Exception as ins:
                     logger.error('meta: فشل إنشاء الليد من %s: %s', leadgen_id, ins)
                     _mark_leadgen(leadgen_id, 'failed', fetched=lead_data,
                                   error=str(ins)[:500])
                     continue
 
-                if not result.data:
+                if not new_lead:
                     _mark_leadgen(leadgen_id, 'failed', fetched=lead_data,
                                   error='الإدخال رجع فاضي')
                     continue
 
-                leads_created += 1
-                lead_id = result.data[0]['id']
+                # ⚠️ العدّاد بيعدّ الجديد بس. لو عدّ المكرر كمان،
+                # تقرير «كام ليد جابه الإعلان» بيبقى أكبر من الحقيقة
+                # وتكلفة الليد بتطلع أرخص من اللي إنت دافعه فعلاً.
+                if was_created:
+                    leads_created += 1
+                lead_id = new_lead['id']
                 _mark_leadgen(leadgen_id, 'done', fetched=lead_data, lead_id=lead_id)
 
                 if campaign:
@@ -8533,7 +8567,8 @@ def facebook_webhook_receive():
                 # في البول محدش شايفه = فلوس اتصرفت على عميل محدش
                 # كلّمه. والحملة أصلاً ممكن تكون مش متعرّفة هنا.
                 _auto_assign_lead(lead_id)
-                fire_webhooks('lead.created', result.data[0])
+                if was_created:
+                    fire_webhooks('lead.created', new_lead)
 
         return jsonify({'status': 'ok', 'leads_created': leads_created}), 200
     except Exception as e:
@@ -8649,14 +8684,14 @@ def generic_webhook_lead(campaign_id):
             elif campaign.get('project_id'):
                 row['project_id'] = campaign['project_id']
 
-            result = db.table('leads').insert(row).execute()
-            if result.data:
-                created.append(result.data[0])
+            new_lead, was_created = upsert_lead(db, row)
+            if new_lead and was_created:
+                created.append(new_lead)
 
                 if campaign.get('auto_assign'):
-                    _auto_assign_lead(result.data[0]['id'])
+                    _auto_assign_lead(new_lead['id'])
 
-                fire_webhooks('lead.created', result.data[0])
+                fire_webhooks('lead.created', new_lead)
 
         # تحديث عداد الويب هوك
         if created:

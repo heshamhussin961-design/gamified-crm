@@ -247,6 +247,13 @@ CREATE INDEX IF NOT EXISTS idx_leads_assigned ON leads(assigned_to) WHERE is_act
 CREATE INDEX IF NOT EXISTS idx_leads_email    ON leads(email) WHERE email IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_leads_status ON leads(status);
 CREATE INDEX IF NOT EXISTS idx_leads_phone ON leads(phone_clean);
+
+-- ⚠️ فريد، مش عادي. الكود بيفحص قبل الإضافة، بس فحص بايثون بيعدّي
+-- لما اتنين يضيفوا نفس الرقم في نفس اللحظة (٤ عمال × ٨ خيوط).
+-- جزئي عشان الليد المعطّل مايمنعش رجوع رقمه.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_leads_phone_active
+    ON leads (phone_clean)
+    WHERE is_active AND phone_clean IS NOT NULL AND phone_clean <> '';
 CREATE INDEX IF NOT EXISTS idx_leads_locked ON leads(locked_by) WHERE locked_by IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_leads_project ON leads(project_id);
 CREATE INDEX IF NOT EXISTS idx_leads_created ON leads(created_at DESC);

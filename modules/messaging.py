@@ -20,6 +20,7 @@ import hmac
 
 import ai_client
 import sms_client
+from lead_upsert import clean_phone, upsert_lead
 import wa_gateway
 import whatsapp_client
 from core import (
@@ -153,11 +154,13 @@ def _auto_create_lead_from_whatsapp(phone_clean: str, msg: dict) -> dict | None:
             'contact_count': 0,
         }
 
-        result = db.table('leads').insert(row).execute()
-        if not result.data:
+        # ⚠️ الدالة بتتنده لما رقم «مش موجود» يبعت رسالة — والفحص اللي
+        # فوق بيبص في `bot_conversations` مش في `leads`. فعميل قديم
+        # بيبعت أول رسالة واتساب كان بيتعمله ليد تاني.
+        # (`excel_import,whatsapp` كان من أكتر أزواج التكرار.)
+        new_lead, _was_created = upsert_lead(db, row)
+        if not new_lead:
             return None
-
-        new_lead = result.data[0]
 
         # تحديث عداد الحملة لو مربوط
         if ad_campaign_id:
@@ -989,15 +992,15 @@ def _wa_ensure_lead(phone, name=None):
     if not phone:
         return None
     try:
-        clean = phone.lstrip('+').replace(' ', '')
-        existing = db.table('leads').select('id').eq('phone_clean', clean).limit(1).execute()
-        if existing.data:
-            return existing.data[0]['id']
-        created = db.table('leads').insert({
-            'name': name or 'عميل واتساب', 'phone': phone, 'phone_clean': clean,
+        # ⚠️ التنضيف القديم (`lstrip('+').replace(' ','')`) بيسيب
+        # الشرط والأقواس، فـ`+971-50-123` و`971 50 123` كانوا مفتاحين
+        # مختلفين لنفس العميل. `clean_phone` بتشيل أي حاجة مش رقم.
+        _lead, _new = upsert_lead(db, {
+            'name': name or 'عميل واتساب', 'phone': phone,
+            'phone_clean': clean_phone(phone),
             'source': 'whatsapp_qr', 'status': 'new', 'quality': 'cold',
-        }).execute()
-        return (created.data or [{}])[0].get('id')
+        })
+        return (_lead or {}).get('id')
     except Exception:
         logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (modules/messaging.py:839)', exc_info=True)
         return None
