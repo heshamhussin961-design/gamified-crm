@@ -5651,8 +5651,8 @@ async function loadDashboard() {
       </div>
       <div class="kpi-card">
         <div class="kpi-label">فريق نشط</div>
-        <div class="kpi-value" style="color: var(--color-warning);">${hunters.length}</div>
-        <div style="font-size: var(--fs-xs); color: var(--color-text-muted);">صائد في القمة</div>
+        <div class="kpi-value" style="color: var(--color-warning);">${(data.team_active ?? hunters.length).toLocaleString()}</div>
+        <div style="font-size: var(--fs-xs); color: var(--color-text-muted);">مندوب مبيعات نشط</div>
       </div>`;
 
     // Recent Feed
@@ -12270,7 +12270,7 @@ async function loadSolManagement() {
       { label: 'إجمالي الليدز', value: total.toLocaleString(), color: 'var(--color-primary)', sub: 'كل المراحل' },
       { label: 'صفقات مغلقة', value: won.toLocaleString(), color: 'var(--color-success)', sub: '🏆 ناجحة' },
       { label: 'معدل التحويل', value: conv + '%', color: 'var(--color-accent)', sub: 'من إجمالي الليدز' },
-      { label: 'فريق نشط', value: hunters.length, color: 'var(--color-warning)', sub: 'صائد في القمة' },
+      { label: 'فريق نشط', value: (data.team_active ?? hunters.length).toLocaleString(), color: 'var(--color-warning)', sub: 'مندوب مبيعات نشط' },
     ]);
 
     $('#solm-top').innerHTML = hunters.length

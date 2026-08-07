@@ -3087,7 +3087,12 @@ def employees_lead_report():
         agg = defaultdict(lambda: defaultdict(int))
         page = 0
         while True:
-            rows = db.table('leads').select('assigned_to, status').range(page * 1000, page * 1000 + 999).execute().data or []
+            # ⚠️ `is_active` كان ناقص — فالتقرير كان بيعدّ النسخ المدموجة
+            # المعطّلة كمان. النتيجة إن الشريط الجانبي بيقول ٥ ليدز وشاشة
+            # الليدز نفسها بتقول ٢ على نفس الصفحة. رقمين متعارضين قدام
+            # المستخدم أسوأ من رقم واحد ناقص.
+            rows = db.table('leads').select('assigned_to, status').eq(
+                'is_active', True).range(page * 1000, page * 1000 + 999).execute().data or []
             for l in rows:
                 aid = l.get('assigned_to')
                 if not aid:
@@ -4296,6 +4301,16 @@ def admin_stats_advanced():
             .limit(5) \
             .execute()
 
+        # عدد الفريق الحقيقي. الواجهة كانت بتعرض `hunters.length` تحت
+        # عنوان «فريق نشط» — و`top_hunters` محدودة بـ٥، فالرقم كان
+        # بيقول ٥ دايماً مهما كان الفريق ١٣ أو ١٧. مقياس ثابت بيدّعي
+        # إنه بيقيس حاجة.
+        team_active = 0
+        with quiet():
+            _t = db.table('employees').select('id', count='exact').eq(
+                'role', 'sales_agent').eq('is_active', True).limit(1).execute()
+            team_active = _t.count or 0
+
         # 4. Lead Efficiency (Conversion Rate)
         # Logic: (Deals Won / Total Contacted Leads) * 100
         # We perform these calculations on the backend to keep the Flutter UI light
@@ -4346,6 +4361,7 @@ def admin_stats_advanced():
             'pipeline': counts.data,
             'assigned_count': assigned_n,
             'pool_count': pool_n,
+            'team_active': team_active,
             'trends': deals_trend.data,
             'leaderboard_mini': top_hunters.data,
             'funnel': [{'status': s, 'count': funnel.get(s, 0)} for s in funnel_order],
