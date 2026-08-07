@@ -1,7 +1,7 @@
 // AlSaeb CRM - Service Worker v3
 // ⚠️ لازم يتغيّر مع أي تعديل في `/admin` — الـSW مخزّن الشِل، ومن غير
 // اسم جديد المستخدم يفضل شايف النسخة القديمة بعد النشر.
-const CACHE = 'alsaeb-hideinactive-1786302000';
+const CACHE = 'alsaeb-vendor-local-1786305600';
 const SHELL = [
   '/admin',
     '/static/manifest.json',
