@@ -3590,12 +3590,15 @@ def list_employees():
     """كل الموظفين"""
     try:
         result = db.table('employees').select(
-            'id, email, full_name, role, level, title, total_xp, syb_coins, total_deals, total_leads, status, avatar_color, professional_mode, created_at'
+            # `is_active` كان مش مرجّع خالص، فالواجهة مكانش عندها طريقة
+            # تعرف إن الحساب مقفول — وحساب `test` المقفول كان بيظهر في
+            # شريط اختيار الموظفين زي أي مندوب شغّال.
+            'id, email, full_name, role, level, title, total_xp, syb_coins, total_deals, total_leads, status, is_active, avatar_color, professional_mode, created_at'
         ).order('created_at', desc=True).execute()
         return success_response({'employees': result.data})
     except Exception:
         result = db.table('employees').select(
-            'id, email, full_name, role, level, title, total_xp, syb_coins, total_deals, total_leads, created_at'
+            'id, email, full_name, role, level, title, total_xp, syb_coins, total_deals, total_leads, is_active, created_at'
         ).order('created_at', desc=True).execute()
         return success_response({'employees': result.data})
 

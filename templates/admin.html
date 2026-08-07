@@ -6382,9 +6382,13 @@ async function ensureAgentsPanel(force) {
     const counts = {};
     (rep.report || []).forEach(x => { counts[x.id] = x.total_leads || 0; });
     AGENTS_UNASSIGNED = rep.unassigned || 0;
-    AGENTS_PANEL = (r.employees || []).map(e => ({
-      ...e, leads_count: counts[e.id] ?? 0,
-    }));
+    // الحسابات المقفولة مالهاش لازمة في شريط اختيار الموظفين — مش
+    // هتاخد ليدز ومش بتشتغل. حساب `test` المقفول كان بيظهر هنا زي
+    // أي مندوب. (`is_active === false` بالتحديد، عشان لو الخانة
+    // مش موجودة في الرد مانخفيش الفريق كله.)
+    AGENTS_PANEL = (r.employees || [])
+      .filter(e => e.is_active !== false)
+      .map(e => ({ ...e, leads_count: counts[e.id] ?? 0 }));
   } catch (e) { AGENTS_PANEL = []; }
   renderAgentsPanel();
   return AGENTS_PANEL;
