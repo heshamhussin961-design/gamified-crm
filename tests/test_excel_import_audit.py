@@ -294,3 +294,27 @@ def test_large_file_1000_rows(client, admin_supabase):
     assert r.status_code == 200
     d = r.get_json()['data']
     assert d['created'] + d['duplicates'] + d['skipped'] == 1000, d
+
+
+def test_invalid_phone_flagged_not_silent(client, admin_supabase):
+    """رقم مكسور بيتقال ويتعلّم — مش بيعدّي في صمت.
+
+    ١٨ ليد دخلوا فعلاً بأرقام مستحيل الاتصال بيها (٨ خانات ببادئة
+    إماراتية) لما كان الحد الأدنى ٨. الليد بيتقبل بالاسم زي ما كان،
+    بس الرقم المكسور بيظهر في `bad_phones` والأخطاء.
+    """
+    buf = _xlsx([['Name', 'Phone'], ['عسل', '50383673']])
+    r = _post(client, buf)
+    assert r.status_code == 200
+    d = r.get_json()['data']
+    assert d['bad_phones'] == 1
+    assert any('غير صالح' in e for e in d['errors'])
+
+
+def test_valid_uae_phone_still_passes(client, admin_supabase):
+    """التشديد مالوش أي أثر على الأرقام السليمة."""
+    buf = _xlsx([['Name', 'Phone'], ['A', '0501234567'], ['B', '+971559922055']])
+    r = _post(client, buf)
+    assert r.status_code == 200
+    d = r.get_json()['data']
+    assert d['bad_phones'] == 0

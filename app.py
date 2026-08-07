@@ -1634,25 +1634,50 @@ def import_leads_excel():
             return '20' + d[1:]
         # أي رقم تاني نسيبه زي ما هو (معاه كوده بالفعل)
         return d
+    #  ⚠️ الحد الأدنى كان **٨** خانات قبل إضافة كود البلد، فالاستيراد كان
+    #  بيقبل قمامة في صمت. النتيجة في الداتا: ١٨ ليد بأرقام مستحيل
+    #  الاتصال بيها — ٩ منهم من ٨ خانات ببادئات موبايل إماراتي
+    #  (`50383673`, `55562820`, …) يعني **خانة ناقصة**، و٩ من ٩ خانات
+    #  بتبدأ ٣/٤/٦ (`605667378`, `396043585`, …) والإماراتي بيبدأ ٥ دايماً.
+    #
+    #  الرقم الناقص خانة **مش مشوّه — ضايع**. مفيش طريقة تعرف الخانة إيه
+    #  ولا مكانها، فالصح إن الاستيراد يرفضه ويقوله في تقرير الأخطاء بدل
+    #  ما يدخّله ويخلّي مندوب يضيّع وقته عليه بعد شهور.
+    #
+    #  الحد بقى **١٠ خانات بعد** إضافة كود البلد — أقصر رقم دولي معقول.
+    MIN_PHONE_DIGITS = 10
+
+    def _valid_phone(d):
+        return bool(d) and d.isdigit() and MIN_PHONE_DIGITS <= len(d) <= 15
+
+    def _digits_of(v):
+        if v is None or isinstance(v, (_dt, _date)):
+            return ''
+        if isinstance(v, float) and v.is_integer():
+            v = int(v)
+        return re.sub(r'\D', '', str(v).translate(_ar_digits))
+
     def _to_phone(v):
         if v is None or isinstance(v, (_dt, _date)):
             return ''
         if isinstance(v, float) and v.is_integer():
             v = int(v)
         s = str(v).translate(_ar_digits)
+        # الفحص بيتم على الرقم **بعد** إضافة كود البلد، مش قبلها — لأن
+        # `_add_cc` هو اللي بيحوّل `501234567` لـ`971501234567`.
         for p in re.split(r'[\/,|؛;\n]+', s):
-            d = re.sub(r'\D', '', p)
-            if 8 <= len(d) <= 15:
-                return _add_cc(d)
-        d = re.sub(r'\D', '', s)
-        return _add_cc(d) if 8 <= len(d) <= 15 else ''
+            d = _add_cc(re.sub(r'\D', '', p))
+            if _valid_phone(d):
+                return d
+        d = _add_cc(re.sub(r'\D', '', s))
+        return d if _valid_phone(d) else ''
 
     try:
         wb = openpyxl.load_workbook(io.BytesIO(f.read()), read_only=True, data_only=True)
     except Exception as e:
         return error_response(f'تعذّر فتح الملف: {str(e)}', 400)
 
-    created = 0; skipped = 0; duplicates = 0; updated = 0; errors = []; sheets_report = []; seen_phones = set()
+    created = 0; skipped = 0; duplicates = 0; updated = 0; bad_phones = 0; errors = []; sheets_report = []; seen_phones = set()
     total_sheets = len(wb.sheetnames)
 
     for sheet_name in wb.sheetnames:
@@ -1695,6 +1720,18 @@ def import_leads_excel():
             phone_raw = parsed.get('phone')
             phone_clean = _to_phone(phone_raw)
             name = str(parsed.get('name')).strip() if parsed.get('name') is not None else ''
+            # فيه رقم مكتوب في الشيت لكنه مارضيش يعدّي الفحص.
+            #
+            # مابنرفضش الصف لو فيه اسم — ده قرار موجود ومختبَر
+            # (`test_too_short_phone_rejected`): الليد بيتقبل بالاسم بس.
+            # اللي بنضيفه إن الرقم المكسور **يتقال** ويتعلّم بدل ما يعدّي
+            # في صمت ويقعد في الأرشيف لحد ما حد يكتشفه بعد شهور.
+            _raw_digits = _digits_of(phone_raw)
+            _bad_phone = bool(_raw_digits) and not phone_clean
+            if _bad_phone:
+                bad_phones += 1
+                if len(errors) < 10:
+                    errors.append(f'{sheet_name} صف {row_idx}: رقم غير صالح ({_raw_digits})')
             if not phone_clean and not name:
                 skipped += 1; continue
             if phone_clean and phone_clean in seen_phones:
@@ -1735,6 +1772,13 @@ def import_leads_excel():
                 'utm_campaign': (str(parsed.get('campaign')).strip() if parsed.get('campaign') else None),
                 'imported_from': f'excel_{f.filename}:{sheet_name}',
             }
+            if _bad_phone:
+                # علامة صريحة عشان محدش يضيّع وقته، والرقم الأصلي محفوظ
+                # في الملاحظة للمراجعة من الملف المصدر.
+                lead_row['quality'] = 'invalid_phone'
+                _n = (lead_row.get('notes') or '').strip()
+                lead_row['notes'] = ((_n + '\n') if _n else '') + \
+                    f'⚠️ الرقم في الملف غير صالح ({_raw_digits} — {len(_raw_digits)} خانة). محتاج مراجعة.'
             lead_row = {k: v for k, v in lead_row.items() if v is not None}
             try:
                 # الفحص اللي فوق بيقع في `except` بيسجّل على `debug`
@@ -1755,9 +1799,10 @@ def import_leads_excel():
     if updated: msg += f'، حُدّث {updated}'
     if duplicates: msg += f'، {duplicates} مكرر'
     if skipped: msg += f'، {skipped} صف فاضي'
+    if bad_phones: msg += f'، {bad_phones} رقم غير صالح (اترفض)'
     if errors: msg += f'، {len(errors)} خطأ'
     return success_response({'created': created, 'updated': updated, 'duplicates': duplicates, 'skipped': skipped,
-                             'errors': errors[:10], 'sheets': sheets_report}, msg)
+                             'bad_phones': bad_phones, 'errors': errors[:10], 'sheets': sheets_report}, msg)
 
 
 @app.route('/api/leads/template')
