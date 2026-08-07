@@ -22,58 +22,69 @@ def _fn(name, path='app.py'):
 
 
 def _pipeline_sql():
+    """
+    جسم `get_pipeline_stats` **لوحده**.
+
+    ⚠️ أول نسخة أخدت ٧٠٠ حرف بعد اسم الدالة — والنافذة دخلت جوه
+    `get_assigned_count` اللي تحتها وفيها `assigned_to`، فالاختبار
+    وقع على دالة تانية. الحدّ هنا على `$$;` اللي بتقفل الدالة.
+    """
     src = open('schema_local.sql', encoding='utf-8').read()
     i = src.index('CREATE OR REPLACE FUNCTION get_pipeline_stats()')
-    return src[i:i + 700]
+    body = src[i:]
+    return body[:body.index('$$;', body.index('AS $$') + 5) + 3]
 
 
-def test_pipeline_excludes_the_archive():
+def test_the_dashboard_shows_everything():
     """
-    ⚠️ الأرشيف ٩,٧٥٤ ليد محدش شغّال عليهم. عدّهم في المسار بيغرق
-    شغل الفريق الحقيقي (٦٩٨) في رقم مالوش معنى تشغيلي.
+    القسمة اللي المالك طالبها بالنص:
+
+        صفحة الليدز   → المسحوب بس   (شغل الفريق)
+        أرشيف الليدز  → غير المسحوب  (المخزون)
+        لوحة التحكم   → الكل         (حجم الشركة)
+
+    ⚠️ أنا فلترت لوحة التحكم كمان في أول محاولة — وده خلط بين تلات
+    أسئلة مختلفة. مش مفروض التلات شاشات يطلعوا نفس الرقم.
     """
     sql = _pipeline_sql()
-    assert 'assigned_to IS NOT NULL' in sql, 'المسار لسه بيعدّ الأرشيف'
+    assert 'assigned_to' not in sql, 'لوحة التحكم بتفلتر المسحوب — المفروض تعرض الكل'
 
 
-def test_pipeline_excludes_merged_and_archived_copies():
+def test_merged_copies_are_still_excluded():
     """
-    ⚠️ الـ٢٨ نسخة اللي اندمجت بقت `is_active = false` — لسه في
-    الجدول عشان القرار يبقى قابل للرجوع. عدّها في المسار بيخلّي
-    الرقم أكبر من الحقيقة.
+    ⚠️ «الكل» مش معناها المكرر كمان. الـ٢٨ نسخة اللي اندمجت بقت
+    `is_active = false` — لسه في الجدول عشان القرار يبقى قابل
+    للرجوع. عدّها معناه إن اللوحة بتقول عملاء أكتر من الواقع.
     """
-    assert 'is_active' in _pipeline_sql(), 'المعطّل لسه بيتعدّ'
+    assert 'is_active' in _pipeline_sql(), 'النسخ المدموجة بتتعدّ تاني'
 
 
-def test_the_archive_count_is_still_available():
+def test_the_split_is_available_for_the_ui():
     """
-    الرقم مابيتشالش — بيتنقل لمكانه. `get_pool_count()` بتخلّيه
-    ينعرض جنب رقم المسار بدل ما يختفي خالص.
+    الرقم الكلي لوحده مش كفاية — الواجهة محتاجة تعرض «منهم كذا
+    مسحوب وكذا في الأرشيف» تحته، وإلا الرقم مالوش سياق.
     """
     src = open('schema_local.sql', encoding='utf-8').read()
-    assert 'get_pool_count' in src
-    i = src.index('CREATE OR REPLACE FUNCTION get_pool_count')
-    assert 'assigned_to IS NULL' in src[i:i + 300]
+    for fn, cond in (('get_pool_count', 'assigned_to IS NULL'),
+                     ('get_assigned_count', 'assigned_to IS NOT NULL')):
+        assert fn in src, f'{fn} مش موجودة'
+        i = src.index(f'CREATE OR REPLACE FUNCTION {fn}')
+        assert cond in src[i:i + 300], f'{fn} بتفلتر غلط'
 
 
-def test_campaign_rate_uses_the_same_filter():
+def test_the_leads_page_still_filters():
     """
-    ⚠️ نسبة نجاح الحملة كانت بتتحسب على **كل** ليدز المشروع، بما
-    فيهم اللي في الأرشيف. حملة جابت ١٠٠ ليد، ٥٠ اتوزّعوا و٢ قفلوا:
-    النسبة الحقيقية ٤٪، والقديمة كانت بتقول ٢٪ — ونص الفرق ده
-    ليدز محدش فتحها أصلاً.
+    ⚠️ التراجع عن فلتر لوحة التحكم ماينفعش يشيل فلتر صفحة الليدز
+    معاه — دول حاجتين مختلفين في ملفين مختلفين، وسهل يتلغوا مع بعض
+    بالغلط.
     """
-    body = _fn('admin_stats_advanced') or ''
-    assert body, 'اسم دالة الداشبورد اتغيّر — شوف /api/admin/dashboard/stats'
-    # ⚠️ التثبيت على `'closed_won'` لوحدها بيقع على `funnel_order`
-    # اللي فوق في نفس الدالة. الفحص هنا على بلوك الحملات نفسه.
-    i = body.index('campaign_stats.append')
-    j = body.index('for c in ', 0, i)
-    block = body[j:i]
-    assert block.count("not_.is_('assigned_to', 'null')") >= 2, \
-        'نسبة الحملة لسه بتتحسب على الأرشيف'
-    assert block.count("eq('is_active', True)") >= 2, \
-        'الحملات لسه بتعدّ النسخ المدموجة'
+    import ast
+    src = open('app.py', encoding='utf-8').read()
+    for node in ast.walk(ast.parse(src)):
+        if isinstance(node, ast.FunctionDef) and node.name == 'get_leads':
+            assert "not_.is_('assigned_to', 'null')" in ast.unparse(node),                 'صفحة الليدز رجعت تعرض الأرشيف'
+            return
+    raise AssertionError('get_leads مش موجودة')
 
 
 def test_the_migration_reports_both_numbers():
@@ -81,7 +92,10 @@ def test_the_migration_reports_both_numbers():
     الهجرة لازم تطبع الرقمين — عشان اللي بيشغّلها يشوف إن الأرشيف
     اتنقل مكان مش اتمسح.
     """
-    m = open('migrations/2026_08_07_pipeline_stats_assigned_only.sql',
+    m = open('migrations/2026_08_07_pipeline_stats_all_leads.sql',
              encoding='utf-8').read()
-    assert 'الأرشيف' in m and 'RAISE NOTICE' in m
-    assert re.search(r'get_pool_count', m)
+    for word in ('لوحة التحكم', 'صفحة الليدز', 'الأرشيف'):
+        assert word in m, f'الهجرة مش بتطبع: {word}'
+    # ⚠️ وبتتأكد إن التلاتة بتجمع — لو مجمعوش يبقى فيه فلتر تالت
+    # مخبّي في مكان محدش واخد باله منه.
+    assert 'RAISE WARNING' in m and re.search(r'<>\s*assigned \+ pool', m)

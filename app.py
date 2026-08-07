@@ -4295,15 +4295,14 @@ def admin_stats_advanced():
             campaigns = db.table('projects').select('id, name').eq('is_active', True).execute()
             campaign_stats = []
             for c in (campaigns.data or [])[:10]:
-                # نفس فلتر `get_pipeline_stats`: المسحوب والنشط بس.
-                # من غيره «نسبة النجاح» بتتحسب على مقام فيه ليدز
-                # محدش فتحها — فحملة شغّالة بتبان فاشلة.
+                # لوحة التحكم بتعرض الكل — الحملة جابت الليد سواء
+                # اتوزّع ولا لسه في الأرشيف، والصرف اتصرف عليه.
+                # `is_active` بس عشان النسخ المدموجة ماتتعدّش مرتين.
                 cstat = db.table('leads').select('status', count='exact').eq(
-                    'project_id', c['id']).eq('is_active', True).not_.is_(
-                    'assigned_to', 'null').execute()
+                    'project_id', c['id']).eq('is_active', True).execute()
                 won = db.table('leads').select('id', count='exact').eq(
-                    'project_id', c['id']).eq('is_active', True).not_.is_(
-                    'assigned_to', 'null').eq('status', 'closed_won').execute()
+                    'project_id', c['id']).eq('is_active', True).eq(
+                    'status', 'closed_won').execute()
                 total = cstat.count or 0
                 won_c = won.count or 0
                 campaign_stats.append({

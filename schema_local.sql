@@ -1397,14 +1397,19 @@ $$;
 DROP FUNCTION IF EXISTS get_pipeline_stats();
 CREATE OR REPLACE FUNCTION get_pipeline_stats()
 RETURNS TABLE(status TEXT, count BIGINT) LANGUAGE sql STABLE AS $$
-  -- ⚠️ الفلترين مش تجميل. من غيرهم الدالة بتعدّ الأرشيف (٩,٧٥٤)
-  -- والنسخ المدموجة المعطّلة — فمعدل التحويل بيتحسب على مقام غلط
-  -- ويخلّي فريق شغّال يبان كأنه واقف.
+  -- لوحة التحكم بتعرض **الكل** — ده سؤال مختلف عن صفحة الليدز.
+  -- الفلتر الوحيد `is_active`، وده مش الأرشيف: ده النسخ المكررة
+  -- اللي اندمجت. عدّها معناه إن اللوحة بتقول عملاء أكتر من الواقع.
   SELECT leads.status, count(*)::BIGINT
     FROM leads
    WHERE leads.is_active
-     AND leads.assigned_to IS NOT NULL
    GROUP BY leads.status;
+$$;
+
+CREATE OR REPLACE FUNCTION get_assigned_count()
+RETURNS BIGINT LANGUAGE sql STABLE AS $$
+  SELECT count(*)::BIGINT FROM leads
+   WHERE leads.is_active AND leads.assigned_to IS NOT NULL;
 $$;
 
 -- عدد الأرشيف لوحده — بيتعرض جنب رقم المسار بدل ما يختفي
