@@ -9109,6 +9109,22 @@ def admin_cleanup():
             cleaned[table] = f'deleted < {cutoff[:10]}'
         except Exception as e:
             cleaned[table] = f'skipped: {e}'
+
+    #  ⚠️ `rate_limit_log` مكانش في التنظيف خالص.
+    #
+    #  الدالة `cleanup_rate_limit_log()` موجودة في السكيما من الأصل
+    #  ومحدش كان بينده عليها من بايثون. مش مشكلة دلوقتي لأن
+    #  `RATE_LIMIT_BACKEND=memory`، فالجدول فاضي. لكن لحظة ما يتحوّل
+    #  لـ`db` (وده المفروض في الإنتاج — التعليق في `core.py` بيقولها)،
+    #  الجدول ياخد **صف لكل طلب محدود** ويكبر للأبد.
+    #
+    #  محتواه لازمه **دقيقة واحدة** بس (نافذة الحد)، فبنسيب ٥ دقايق
+    #  هامش أمان مش ٩٠ يوم زي باقي اللوجز.
+    try:
+        db.rpc('cleanup_rate_limit_log', {'p_keep_seconds': 300}).execute()
+        cleaned['rate_limit_log'] = 'deleted older than 5 min'
+    except Exception as e:
+        cleaned['rate_limit_log'] = f'skipped: {e}'
     return success_response({
         'cleaned': cleaned, 'message_days': msg_days, 'log_days': log_days,
     }, message='تم التنظيف')

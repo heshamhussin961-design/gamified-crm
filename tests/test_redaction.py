@@ -41,3 +41,17 @@ def test_deep_recursion_is_bounded():
 def test_non_dict_payload_passes_through():
     assert _redact('plain') == 'plain'
     assert _redact(42) == 42
+
+
+def test_cleanup_prunes_rate_limit_log(client, admin_supabase, monkeypatch):
+    """`rate_limit_log` لازم يتنضّف — وإلا التحويل لـRATE_LIMIT_BACKEND=db
+    بيخلّي الجدول يكبر بلا حدود (صف لكل طلب محدود، ومحدش بيمسحه).
+
+    الدالة كانت موجودة في السكيما ومحدش بينده عليها.
+    """
+    monkeypatch.setenv('CRON_SECRET', 's3cr3t')
+    r = client.post('/api/admin/cleanup', json={},
+                    headers={'X-Cron-Secret': 's3cr3t'})
+    assert r.status_code == 200
+    names = [c['name'] for c in admin_supabase.rpc_calls()]
+    assert 'cleanup_rate_limit_log' in names, names
