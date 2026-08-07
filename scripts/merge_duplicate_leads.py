@@ -162,7 +162,7 @@ def main():
     print('معاينة — مافيش حاجة هتتغيّر' if not args.apply else '⚠️ تنفيذ فعلي')
     print('─' * 60)
 
-    warnings, merged_n, moved_n = [], 0, 0
+    warnings, failed, merged_n, moved_n = [], [], 0, 0
 
     for phone, group in sorted(groups.items()):
         winner, losers, warn = _pick_winner(group)
@@ -200,20 +200,38 @@ def main():
                     # سجل مايتنقلش معناه إنه هيتيتم مع النسخة المعطّلة —
                     # فالفشل لازم يبان، مايتبلعش.
                     print(f"    ↯ {t}: {str(e)[:70]}")
-        # ⚠️ الرابح لازم يتخزّن بالصيغة الموحّدة كمان — لو فضل
-        # `9710501233628`، الفهرس الفريد يفضل أعمى عنه وأول رقم
-        # جديد بالصيغة الصح هيعمل نسخة تانية.
-        norm = clean_phone(winner.get('phone_clean') or '')
-        if norm and norm != (winner.get('phone_clean') or ''):
-            updates['phone_clean'] = norm
-        if updates:
-            db.table('leads').update(updates).eq('id', winner['id']).execute()
+        # ⚠️ **الترتيب هنا مش تفصيلة.** الخاسر بيتعطّل الأول، وبعدين
+        # الرابح بياخد الرقم الموحّد.
+        #
+        # أول نسخة عكست الترتيب ووقعت على أول مجموعة:
+        #   Key (phone_clean)=(963997155888) already exists
+        #
+        # السبب: الرابح متخزّن `971963997155888` والخاسر `963997155888`.
+        # تحديث الرابح للصيغة الموحّدة والخاسر لسه نشط = الرقمين
+        # يتساووا وهما الاتنين تحت الفهرس الفريد.
+        #
+        # الفهرس الجزئي (`WHERE is_active`) بيسيب الرقم أول ما الخاسر
+        # يتعطّل — فالترتيب ده بيخلّي العملية تمشي من غير ما نلغي
+        # الحارس.
         for lo in losers:
             db.table('leads').update({
                 'is_active': False,
                 'notes': f"[مدموج في {winner['id']}]\n{lo.get('notes') or ''}".strip(),
             }).eq('id', lo['id']).execute()
             merged_n += 1
+
+        norm = clean_phone(winner.get('phone_clean') or '')
+        if norm and norm != (winner.get('phone_clean') or ''):
+            updates['phone_clean'] = norm
+        if updates:
+            try:
+                db.table('leads').update(updates).eq('id', winner['id']).execute()
+            except Exception as e:
+                # مجموعة واحدة تفشل ماينفعش توقّف الباقي — بس لازم
+                # تبان، لأن الرابح ساعتها فضل بالرقم القديم والخاسر
+                # اتعطّل، يعني العميل بقى بصيغة واحدة غلط.
+                failed.append((phone, winner['id'], str(e)[:120]))
+                print(f"  ↯ تحديث الرابح فشل: {str(e)[:90]}")
 
     print('\n' + '─' * 60)
     if warnings:
@@ -222,6 +240,12 @@ def main():
             print(f"   {phone}: {warn}")
             print(f"      فضل: {wid} | اندمج: {', '.join(lids)}")
         print("   راجعهم في النظام وحوّل الليد للمندوب الصح لو لزم.")
+
+    if failed:
+        print(f"\n↯ {len(failed)} مجموعة الرابح فيها متحدّثش — العميل فضل"
+              f" بالصيغة القديمة:")
+        for phone, wid, err in failed:
+            print(f"   {phone} ({wid}): {err}")
 
     if args.apply:
         print(f"\n✅ اندمج {merged_n} نسخة، واتنقل {moved_n} سجل مرتبط.")

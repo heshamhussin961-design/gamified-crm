@@ -210,3 +210,33 @@ def test_the_moved_counter_counts_rows_not_calls():
     i = src.index('moved_n +=')
     assert 'len(res.data' in src[max(0, i - 300):i], \
         'العدّاد لسه بيعدّ النداءات مش الصفوف'
+
+
+def test_losers_are_disabled_before_the_winner_takes_the_number():
+    """
+    ⚠️ وقع فعلاً على أول مجموعة في التشغيل الحقيقي:
+        Key (phone_clean)=(963997155888) already exists
+
+    الرابح متخزّن `971963997155888` والخاسر `963997155888`. تحديث
+    الرابح للصيغة الموحّدة **والخاسر لسه نشط** = الرقمين يتساووا
+    وهما الاتنين تحت الفهرس الفريد.
+
+    الفهرس جزئي (`WHERE is_active`) فبيسيب الرقم أول ما الخاسر
+    يتعطّل — يعني الترتيب الصح بيخلّي العملية تمشي **من غير ما
+    نلغي الحارس**. الحل مش تخفيف القيد، الحل ترتيب العمليات.
+    """
+    src = open('scripts/merge_duplicate_leads.py', encoding='utf-8').read()
+    body = src[src.index('if not args.apply'):]
+    assert body.index("'is_active': False") < body.index("updates['phone_clean']"), \
+        'الرابح بياخد الرقم قبل ما الخاسر يتعطّل — هيقع على القيد'
+
+
+def test_one_failed_group_does_not_kill_the_run():
+    """
+    السكريبت بيلف على عشرات المجموعات. استثناء من غير حماية بيوقف
+    الباقي — والأسوأ إنه بيسيب الحالة نص نص من غير ما يقول.
+    """
+    src = open('scripts/merge_duplicate_leads.py', encoding='utf-8').read()
+    i = src.index("updates['phone_clean']")
+    assert 'failed.append' in src[i:i + 900], 'فشل الرابح لسه بيوقف الرن'
+    assert 'الرابح فيها متحدّثش' in src, 'الفشل مش بيتقال في الآخر'
