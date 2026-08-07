@@ -287,6 +287,22 @@ _token_cache_lock = threading.Lock()
 _TOKEN_CACHE_TTL = 300        # 5 minutes
 _TOKEN_CACHE_MAX = 1000
 
+#  ⚠️ الفشل لازم يتكاشش هو كمان — والسبب مقيس مش نظري.
+#
+#  نداء `auth/v1/user` بيتكلف ٥٠–٦٥ مللي وهو ساخن، و**١,٢٥٧ مللي**
+#  لو الاتصال برد (مقابل ٣ مللي للداتابيز المحلية). الكاش الموجب كان
+#  موجود، لكن الفشل كان بيرجّع `None` من غير ما يتخزّن — فتوكن منتهي
+#  واحد بيعمل نداء شبكة **في كل طلب، للأبد**.
+#
+#  ده كان بيطلّع ~١,٤٤٠ تراكباك/يوم = واحد كل دقيقة = نفس إيقاع
+#  الـpolling بالظبط. عميل واحد بجلسة قديمة كان بيدفع السيرفر
+#  للشبكة كل دقيقة، وكل نداء بارد بياخد ثانية وربع.
+#
+#  TTL السالب **أقصر بكتير** من الموجب: لو حد سجّل دخول من جديد،
+#  الرفض مايستمرش أكتر من ٣٠ ثانية.
+_TOKEN_NEG_TTL = 30
+
+
 def _verify_token_cached(token):
     """Verify Supabase JWT — uses local cache to avoid network calls per request."""
     if not token:
@@ -295,12 +311,15 @@ def _verify_token_cached(token):
     with _token_cache_lock:
         entry = _token_cache.get(token)
         if entry and entry[2] > now_ts:
-            return entry[0], entry[1]
+            # `None` مخزّنة = توكن اتأكد إنه باطل. مانضربش الشبكة تاني.
+            return None if entry[0] is None else (entry[0], entry[1])
     try:
         user = supabase.auth.get_user(token)
         result = (user.user.id, user.user)
     except Exception:
         logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (core.py:303)', exc_info=True)
+        with _token_cache_lock:
+            _token_cache[token] = (None, None, now_ts + _TOKEN_NEG_TTL)
         return None
     with _token_cache_lock:
         _token_cache[token] = (result[0], result[1], now_ts + _TOKEN_CACHE_TTL)
