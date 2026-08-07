@@ -67,6 +67,22 @@ def _last_touch(lead):
             or lead.get('created_at'))
 
 
+def _reclaim_touch(lead):
+    """آخر لمسة **بعد التعيين** — للسحب بس، ومن غير `created_at`.
+
+    ⚠️ الفرق عن `_last_touch` مقصود وحرج. `_last_touch` بيسقط على
+    `created_at` عشان التنبيهات — وده مقبول هناك. لكن في السحب كان
+    كارثة: الـ٨,٧٤١ ليد المستوردين `created_at` بتاعهم `2026-06-23`،
+    و`assigned_at` مكانش بيتكتب خالص. فأي ليد `new` يتعيّن النهاردة
+    كان بيتحسب خامل ٤٥ يوم ويتسحب في **أول لفّة للحارس**.
+
+    من غير أي لمسة بعد التعيين → `None` → الليد **مايتسحبش**.
+    """
+    return (lead.get('last_contact_at')
+            or lead.get('last_status_change')
+            or lead.get('assigned_at'))
+
+
 def _days_since(ts):
     if not ts:
         return 9999
@@ -226,7 +242,8 @@ def reclaim_untouched_leads(db, days=None, limit=200, dry_run=False,
     days = RECLAIM_DAYS if days is None else days
     try:
         q = db.table('leads').select(
-            'id, name, assigned_to, assigned_at, last_contact_at, created_at'
+            'id, name, assigned_to, assigned_at, last_contact_at, '
+            'last_status_change, created_at'
         ).eq('is_active', True).eq('status', 'new')
         # الشرط ده بيحدّد السحب بيقع على مين — أهم فرق في الدالة.
         # الصيغة المختصرة بتخبّيه في نص سطر طويل، فسايبينه واضح.
@@ -239,10 +256,13 @@ def reclaim_untouched_leads(db, days=None, limit=200, dry_run=False,
         logger.error('watchdog: تعذّر جلب ليدز الاسترجاع: %s', e)
         return []
 
-    victims = [ld for ld in rows if _days_since(_last_touch(ld)) >= days]
+    # `_reclaim_touch` مش `_last_touch` — الفرق مشروح جوه الدالة.
+    # ليد من غير أي لمسة بعد التعيين `touch = None` → مايتسحبش.
+    victims = [ld for ld in rows
+               if (t := _reclaim_touch(ld)) and _days_since(t) >= days]
     if dry_run or not victims:
         return [{'lead_id': v['id'], 'employee_id': v.get('assigned_to'),
-                 'days_idle': _days_since(_last_touch(v))} for v in victims]
+                 'days_idle': _days_since(_reclaim_touch(v))} for v in victims]
 
     now = datetime.utcnow().isoformat()
     done = []

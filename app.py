@@ -1289,7 +1289,10 @@ def followup_sweep():
         now_iso = datetime.utcnow().isoformat()
         expired = db.table('leads').select(
             'id, name, assigned_to, followup_set_at, followup_deadline'
-        ).lt('followup_deadline', now_iso).neq('assigned_to', None).limit(200).execute()
+        # ⚠️ `.neq('assigned_to', None)` كان بيتحوّل لسترنج `"None"` في
+        # الكويري، وPostgREST بيرفض مقارنة uuid بكلمة → 400 → 500 كل ساعة.
+        ).lt('followup_deadline', now_iso).not_.is_(
+            'assigned_to', 'null').limit(200).execute()
 
         reassigned, cleared = [], 0
         agents_res = db.table('employees').select('id, full_name').eq(
@@ -1921,11 +1924,15 @@ def return_leads():
             log_rows.append({
                 'lead_id': r['id'], 'employee_id': prev,
                 'returned_by': request.user_id, 'reason': reason, 'returned_at': now_iso,
+                # noqa: E501 — `released_by` كان بيفضل فاضي دايماً، فمافيش مساءلة على الإرجاع الجماعي
             })
         # إلغاء التخصيص دفعات
         for i in range(0, len(ids), 200):
             chunk = ids[i:i + 200]
-            db.table('leads').update({'assigned_to': None, 'assigned_at': None}).in_('id', chunk).execute()
+            db.table('leads').update({
+                'assigned_to': None, 'assigned_at': None,
+                'released_at': now_iso, 'released_by': request.user_id,
+            }).in_('id', chunk).execute()
         # تسجيل السجل
         with quiet():
             db.table('lead_return_log').insert(log_rows).execute()
