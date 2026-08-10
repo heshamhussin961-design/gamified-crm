@@ -5026,8 +5026,58 @@ async function _freshToken() {
   return accessToken || null;
 }
 
+// ═══════════════════════════════════════════════════════════════
+//  تجديد التوكن **قبل** ما يتبعت
+// ═══════════════════════════════════════════════════════════════
+//
+// ⚠️ **المشكلة اللي ده اتعمل لها:** الإعداد سليم — `autoRefreshToken`
+// شغّال و`onAuthStateChange` بيحدّث `accessToken`. لكن مؤقّت التجديد
+// بتاع Supabase **بيقف لما التبويب يتخفي أو الجهاز ينام**. المستخدم
+// اللي سايب التبويب مفتوح ساعتين بيرجع بتوكن منتهي.
+//
+// النتيجة في لوج السيرفر: `403 … token is expired` من Supabase، وبعدين
+// ٤٠١ من فلاسك، وبعدين تجديد وإعادة محاولة. بيصلّح نفسه — بس بيهدر
+// نداء شبكة كامل في كل مرة، والسيرفر بيتحمّل نداء تحقق فاشل من غير داعي.
+//
+// دلوقتي بنقرا `exp` من التوكن نفسه وبنجدّد لو فاضلّه أقل من دقيقة.
+// الطلب مابيخرجش بتوكن ميت أصلاً.
+function _tokenExpMs(t) {
+  try {
+    let p = t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    p += '='.repeat((4 - p.length % 4) % 4);
+    return (JSON.parse(atob(p)).exp || 0) * 1000;
+  } catch (e) { return 0; }   // مش مقروء → نسيبه للسلوك القديم (401 + إعادة محاولة)
+}
+
+// ⚠️ single-flight: من غيره، ١٠ طلبات متوازية بعد رجوع التبويب
+// بتطلب ١٠ تجديدات في نفس اللحظة. الكل بيستنى نفس الوعد.
+let _refreshing = null;
+async function _ensureFreshToken() {
+  const exp = accessToken ? _tokenExpMs(accessToken) : 0;
+  const needs = !accessToken || (exp && exp - Date.now() < 60000);
+  if (!needs) return accessToken;
+  if (!_refreshing) {
+    _refreshing = (async () => {
+      try {
+        // `getSession` بتجدّد لوحدها لو التوكن منتهي. بننده
+        // `refreshSession` بس لو رجعت بتوكن لسه قرّب — يعني المؤقّت
+        // كان واقف فعلاً.
+        let t = await _freshToken();
+        if (t && _tokenExpMs(t) - Date.now() < 60000 && supabase?.auth?.refreshSession) {
+          const { data } = await supabase.auth.refreshSession();
+          if (data?.session?.access_token) { accessToken = data.session.access_token; t = accessToken; }
+        }
+        return t;
+      } catch (e) {
+        return accessToken;   // فشل التجديد → نكمّل باللي معانا، و401 هيتصرّف
+      } finally { _refreshing = null; }
+    })();
+  }
+  return _refreshing;
+}
+
 async function api(path, opts = {}) {
-  if (!accessToken) await _freshToken();
+  await _ensureFreshToken();
 
   // ⚠️ من غير الفحص ده، `'Bearer ' + null` بيبعت الكلمة "Bearer null"
   // حرفيًا. Supabase بترد عليها 403، والسيرفر بيرجّع 401، وboot()
