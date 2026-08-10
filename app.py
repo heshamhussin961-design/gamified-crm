@@ -562,7 +562,7 @@ from core import (  # noqa: E402
     db, supabase, supabase_auth,
     success_response, error_response,
     require_auth, check_role, audit_log, rate_limit, cached_response,
-    _invalidate_lock_cache,
+    _invalidate_lock_cache, invalidate_role_cache,
     # بنية تحتية مشتركة اتنقلت للنواة كمان
     send_email, fire_webhooks, send_push_to_employee, _ip_rate_ok, _client_ip,  # noqa: F401
     _PERSONAL_DOC_CATS,
@@ -1299,6 +1299,27 @@ def followup_sweep():
             'role', 'sales_agent').eq('is_active', True).execute()
         agents = agents_res.data or []
 
+        # ⚠️ **حِمل المناديب بيتحسب مرة واحدة، مش جوّه اللوب.**
+        #
+        # كان الاستعلام ده جوّه اللوب — يعني لكل ليد منتهي مؤقّته
+        # بنسحب **كل** الليدز المفتوحة للفريق كله من الداتابيز.
+        # ٢٠٠ ليد × ١٠ آلاف صف = مليونين صف في طلب واحد، وكلهم
+        # بيرجّعوا نفس النتيجة تقريباً.
+        #
+        # بنعدّ مرة واحدة، وبنزوّد العدّاد محلياً بعد كل تعيين —
+        # فالتوزيع بيفضل متوازن زي ما كان من غير أي استعلام إضافي.
+        load = {}
+        try:
+            all_open = db.table('leads').select('assigned_to').in_(
+                'assigned_to', [a['id'] for a in agents]).not_.in_(
+                'status', ['closed_won', 'closed_lost']).execute()
+            for r in (all_open.data or []):
+                load[r['assigned_to']] = load.get(r['assigned_to'], 0) + 1
+        except Exception:
+            # الحِمل مش معروف → الترتيب بيبقى بترتيب الجدول. التعيين
+            # لسه بيتم؛ اللي بيضيع هو التوازن بس.
+            logger.warning('followup-sweep: تعذّر حساب حِمل المناديب', exc_info=True)
+
         for ld in (expired.data or []):
             old_emp = ld['assigned_to']
             # هل فيه أي أكشن من الموظف على الليد بعد ما المؤقّت اتضبط؟
@@ -1323,17 +1344,11 @@ def followup_sweep():
             candidates = [a for a in agents if a['id'] != old_emp]
             if not candidates:
                 continue
-            try:
-                open_leads = db.table('leads').select('assigned_to').in_(
-                    'assigned_to', [a['id'] for a in candidates]).not_.in_(
-                    'status', ['closed_won', 'closed_lost']).execute()
-                load = {}
-                for r in (open_leads.data or []):
-                    load[r['assigned_to']] = load.get(r['assigned_to'], 0) + 1
-                candidates.sort(key=lambda a: load.get(a['id'], 0))
-            except Exception:
-                logger.debug('عطل مكتوم في app.py:1204', exc_info=True)
-            new_agent = candidates[0]
+            new_agent = min(candidates, key=lambda a: load.get(a['id'], 0))
+            # العدّاد بيتحدّث محلياً عشان الليد اللي بعده مايروحش لنفس
+            # الواحد. من غير السطر ده كل الـ٢٠٠ ليد كانوا هيروحوا
+            # لأقل مندوب واحد.
+            load[new_agent['id']] = load.get(new_agent['id'], 0) + 1
 
             db.table('leads').update({
                 'assigned_to': new_agent['id'],
@@ -3129,6 +3144,12 @@ def delete_document(doc_id):
         return error_response(str(e), 500)
 
 
+# حجم صفحة تقرير الموظفين. مربوط بـ`PGRST_DB_MAX_ROWS` في
+# docker-compose.yml — لو اتغيّر هناك لازم يتغيّر هنا، وإلا الصفحة
+# بترجع ناقصة والـloop بيقف بدري ويعدّ نص الليدز.
+_REPORT_PAGE = int(os.getenv('REPORT_PAGE_SIZE', 10000))
+
+
 @app.route('/api/admin/employees/report', methods=['GET'])
 @check_role(['admin', 'manager'])
 def employees_lead_report():
@@ -3146,8 +3167,14 @@ def employees_lead_report():
             # المعطّلة كمان. النتيجة إن الشريط الجانبي بيقول ٥ ليدز وشاشة
             # الليدز نفسها بتقول ٢ على نفس الصفحة. رقمين متعارضين قدام
             # المستخدم أسوأ من رقم واحد ناقص.
+            # الصفحة كانت ١٠٠٠ — يعني ١١ ذهاب وعودة لـ١٠,٤٨٦ ليد،
+            # والمسار ده بيتنده كل ما تتفتح شاشة الليدز. PostgREST
+            # مضبوط على `PGRST_DB_MAX_ROWS=10000` (شوف docker-compose)
+            # فـ١٠,٠٠٠ هو أكبر صفحة مسموحة، ومعاها بقت ذهابين بس.
             rows = db.table('leads').select('assigned_to, status').eq(
-                'is_active', True).range(page * 1000, page * 1000 + 999).execute().data or []
+                'is_active', True).range(
+                page * _REPORT_PAGE, page * _REPORT_PAGE + _REPORT_PAGE - 1
+            ).execute().data or []
             for l in rows:
                 aid = l.get('assigned_to')
                 if not aid:
@@ -3160,7 +3187,7 @@ def employees_lead_report():
                     continue
                 agg[aid]['total'] += 1
                 agg[aid][l.get('status') or 'new'] += 1
-            if len(rows) < 1000:
+            if len(rows) < _REPORT_PAGE:
                 break
             page += 1
             if page > 100:
@@ -3777,6 +3804,10 @@ def update_employee(user_id):
                 return success_response({}, 'تم تعديل كلمة السر ✅')
             return error_response('لا توجد بيانات للتحديث', 400)
         result = db.table('employees').update(updates).eq('id', user_id).execute()
+        # الدور متكاشش ٦٠ ثانية في `core._role_of` — من غير السطر ده
+        # الترقية/التخفيض بياخدوا لحد دقيقة عشان يسروا.
+        if 'role' in updates:
+            invalidate_role_cache(user_id)
         return success_response(result.data[0] if result.data else {}, 'تم تعديل الموظف ✅')
     except Exception as e:
         return error_response(f"Employee Update Error: {str(e)}", 500)
@@ -9370,6 +9401,7 @@ def transfer_lead_secure(lead_id):
 
 
 # ---- إشعارات: أي أكشن يعمله موظف (مش أدمن) يوصل لكل الأدمنز ----
+import queue as _queue_notify
 import threading as _th_notify
 import time as _time_notify
 
@@ -9457,6 +9489,43 @@ def _notify_admins_action(uid, actor, method, path):
     except Exception:
         logger.debug('عطل مكتوم في app.py:8973', exc_info=True)
 
+
+# ─── طابور الإشعارات ───
+# ⚠️ كان `Thread(...).start()` على **كل** طلب POST/PATCH/DELETE.
+# مفيش pool ولا سقف: ١٠٠ طلب في الثانية = ١٠٠ ثريد جديد، كل واحد
+# بيفتح اتصال للداتابيز وبيبعت push. الثريدات دي بتزاحم الـ٣٢ ثريد
+# بتوع جونيكورن على نفس الـGIL ونفس الشبكة، فالطلبات الحقيقية بتبطّأ
+# بسبب شغل خلفي مالوش أولوية أصلاً.
+#
+# دلوقتي: طابور محدود بـ٥٠٠ + عامل واحد ثابت. الطابور لو اتملى،
+# بنرمي الأقدم **بصوت** — إشعار «نشاط موظف» ضايع أهون من طلب
+# مستخدم بيستنى.
+_notify_q = _queue_notify.Queue(maxsize=500)
+
+
+def _notify_worker():
+    while True:
+        item = _notify_q.get()
+        try:
+            _notify_admins_action(*item)
+        except Exception:
+            logger.debug('عطل مكتوم في عامل الإشعارات', exc_info=True)
+        finally:
+            _notify_q.task_done()
+
+
+_th_notify.Thread(target=_notify_worker, daemon=True,
+                  name='admin-notify').start()
+
+
+def _queue_notify_action(uid, actor, method, path):
+    try:
+        _notify_q.put_nowait((uid, actor, method, path))
+    except _queue_notify.Full:
+        logger.warning('طابور إشعارات الأدمن اتملى — اترمى إشعار %s %s',
+                       method, path)
+
+
 @app.after_request
 def _admin_action_notify(response):
     try:
@@ -9471,7 +9540,7 @@ def _admin_action_notify(response):
         role, actor = _notify_actor(uid)
         if role == 'admin':
             return response
-        _th_notify.Thread(target=_notify_admins_action, args=(uid, actor, request.method, path), daemon=True).start()
+        _queue_notify_action(uid, actor, request.method, path)
     except Exception:
         logger.debug('عطل مكتوم في app.py:8991', exc_info=True)
     return response

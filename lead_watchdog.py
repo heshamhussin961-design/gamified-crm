@@ -419,10 +419,21 @@ def owner_alert(inactive):
             f'{names}. افتح السيستم وشوفهم.')
 
 
-def run_watchdog(db, dry_run=False):
+def run_watchdog(db, dry_run=False, reclaim=True):
     """
     التشغيل الكامل. بيرجّع تنبيهات الـcaller يبعتها — نفس نمط
     `run_followups` (الدالة مابتبعتش بنفسها عشان تبقى قابلة للاختبار).
+
+    `reclaim=False` بيشغّل القراءة بس (تنبيهات + الواقفين) من غير ما
+    يلمس ملكية أي ليد.
+
+    ⚠️ **ليه الفصل ده موجود:** الدالة بتتنده من مسار الكرون اللي
+    بيجري كل ساعة. التنبيه كل ساعة معقول — هو قراءة. السحب كل ساعة
+    معناه إن ملكية الليدز بتتغيّر ٢٤ مرة في اليوم. الـcaller هو اللي
+    بيقرر، وهو اللي شايف القفل اليومي.
+
+    الافتراضي `True` عشان أي نداء قديم (اختبارات، سكريبتات) يفضل
+    شغّال بنفس السلوك.
 
     Returns:
         {
@@ -460,7 +471,7 @@ def run_watchdog(db, dry_run=False):
         if len(capped) >= MAX_ALERTS:
             break
 
-    reclaimed = reclaim_untouched_leads(db, dry_run=dry_run)
+    reclaimed = reclaim_untouched_leads(db, dry_run=dry_run) if reclaim else []
     inactive = find_inactive_employees(db)
 
     logger.info('watchdog: %d تنبيه · %d رجعوا للبول · %d موظف واقف',

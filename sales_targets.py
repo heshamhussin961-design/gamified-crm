@@ -30,6 +30,8 @@
 
 import logging
 import os
+import threading
+import time
 from datetime import datetime, timedelta
 
 logger = logging.getLogger(__name__)
@@ -125,6 +127,27 @@ def _counts(row):
 #  حساب الأساس
 # ═══════════════════════════════════════════════════════════════
 
+# ─── كاش الأساس ───
+# ⚠️ الدالة دي بتتنده **مرة لكل مندوب** جوّه لوبات (`is_on_hold` في
+# `_auto_assign_lead` و`_run_auto_distribute`)، وكل ندهة بتسحب
+# `actions_log` كامل من الداتابيز. تعيين ليد واحد كان بيكرّر نفس
+# الاستعلام ١٠ مرات بنفس النتيجة بالظبط.
+#
+# الأساس رقم **للفريق كله** ومحسوب على نافذة ١٤ يوم — مايتغيّرش من
+# دقيقة للتانية. كاش ساعة بيخلّي اللوب استعلام واحد بدل عشرة.
+#
+# الفشل مايتكاششش: لو الاستعلام وقع، الندهة اللي بعدها تحاول تاني.
+_baseline_cache = {}          # days -> (result, expires_at)
+_baseline_lock = threading.Lock()
+BASELINE_TTL = int(os.getenv('TARGET_BASELINE_TTL', 3600))
+
+
+def invalidate_baseline_cache():
+    """تنضيف الكاش — للاختبارات وللتحديث الفوري بعد تغيير الإعدادات."""
+    with _baseline_lock:
+        _baseline_cache.clear()
+
+
 def compute_daily_baseline(db, days=WORK_DAYS):
     """
     الهدف اليومي محسوب من أداء الفريق الفعلي.
@@ -132,6 +155,12 @@ def compute_daily_baseline(db, days=WORK_DAYS):
     بيرجّع:
       {'target', 'median_active', 'active_agents', 'sample_days', 'source'}
     """
+    now_ts = time.time()
+    with _baseline_lock:
+        hit = _baseline_cache.get(days)
+        if hit and hit[1] > now_ts:
+            return hit[0]
+
     since = _day_start(days).isoformat()
     try:
         rows = db.table('actions_log').select(
@@ -156,20 +185,25 @@ def compute_daily_baseline(db, days=WORK_DAYS):
     # المعدّل اليومي لكل موظف **شغّال** (اللي عمل حاجة أصلاً)
     daily = [c / days for c in per_agent.values() if c > 0]
     if not daily:
-        return {'target': MIN_FLOOR, 'median_active': 0, 'active_agents': 0,
-                'sample_days': days, 'source': 'no_activity'}
+        out = {'target': MIN_FLOOR, 'median_active': 0, 'active_agents': 0,
+               'sample_days': days, 'source': 'no_activity'}
+    else:
+        med = _median(daily)
+        target = int(round(med * 0.5))
+        target = max(MIN_FLOOR, min(target, MIN_CEILING))
+        out = {
+            'target': target,
+            'median_active': round(med, 1),
+            'active_agents': len(daily),
+            'sample_days': days,
+            'source': 'computed',
+        }
 
-    med = _median(daily)
-    target = int(round(med * 0.5))
-    target = max(MIN_FLOOR, min(target, MIN_CEILING))
-
-    return {
-        'target': target,
-        'median_active': round(med, 1),
-        'active_agents': len(daily),
-        'sample_days': days,
-        'source': 'computed',
-    }
+    # `no_activity` بيتكاشش هو كمان — ده نتيجة صحيحة محسوبة من بيانات،
+    # مش عطل. الوحيد اللي مايتكاششش هو `fallback` فوق (الاستعلام وقع).
+    with _baseline_lock:
+        _baseline_cache[days] = (out, now_ts + BASELINE_TTL)
+    return out
 
 
 # ═══════════════════════════════════════════════════════════════

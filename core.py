@@ -12,6 +12,7 @@ core.py — النواة المشتركة لـ AlSaeb CRM.
 كل وحدة بتعمل: from core import db, success_response, require_auth, ...
 """
 
+import base64
 import contextlib
 import hashlib
 import hmac
@@ -284,7 +285,20 @@ RATE_LIMIT_BACKEND = os.getenv('RATE_LIMIT_BACKEND', 'memory').strip().lower()
 # TTL is short (5 min) so revoked sessions don't linger long.
 _token_cache = {}             # token_str -> (user_id, user_obj, expires_at)
 _token_cache_lock = threading.Lock()
-_TOKEN_CACHE_TTL = 300        # 5 minutes
+
+#  ⚠️ كان ٣٠٠ ثانية (٥ دقايق) — والرقم ده كان بيكلّف نداء شبكة
+#  لـSupabase **كل دقيقتين** في القياس الحقيقي (١٤٣ نداء في
+#  ٥٠٠٠ سطر لوج). السبب إن جونيكورن شغّال ٤ workers، وكل واحد
+#  عنده الكاش ده لوحده — فتوكن واحد بيتحقق منه ٤ مرات كل TTL.
+#  والواجهة بتنده `/api/my/notifications` كل ١٥ ثانية، فالطلب
+#  اللي بيصادف انتهاء الكاش بياخد ٤٠٠ مللي بدل ٥.
+#
+#  الأمان مش بيتأثر لسببين:
+#    ١. السقف تحت (`_cap_by_token_exp`) بيقصّ الكاش على `exp`
+#       بتاع التوكن نفسه — يعني توكن منتهي **مايعديش** مهما كان TTL.
+#    ٢. قفل الحساب بيتفحص من `_is_user_locked` بكاش ٣٠ ثانية،
+#       فمنع موظف من النظام لسه بيتم في نص دقيقة زي ما كان.
+_TOKEN_CACHE_TTL = int(os.getenv('TOKEN_CACHE_TTL', 2700))   # 45 min
 _TOKEN_CACHE_MAX = 1000
 
 #  ⚠️ الفشل لازم يتكاشش هو كمان — والسبب مقيس مش نظري.
@@ -301,6 +315,30 @@ _TOKEN_CACHE_MAX = 1000
 #  TTL السالب **أقصر بكتير** من الموجب: لو حد سجّل دخول من جديد،
 #  الرفض مايستمرش أكتر من ٣٠ ثانية.
 _TOKEN_NEG_TTL = 30
+
+
+def _cap_by_token_exp(token, expires_at):
+    """
+    يقصّ نهاية الكاش على `exp` بتاع التوكن نفسه.
+
+    ⚠️ ده اللي بيخلّي TTL الطويل آمن. من غيره، توكن عمره ساعة
+    ممكن يفضل مقبول ٤٥ دقيقة **بعد** ما ينتهي، لأن الكاش عمره
+    بيتحسب من لحظة التحقق مش من لحظة إصدار التوكن.
+
+    بنقرا الـpayload بـbase64 من غير أي تحقق من التوقيع — التوقيع
+    اتأكد منه Supabase فعلاً قبل ما نوصل هنا، وإحنا بنقرا `exp` بس
+    عشان نقصّر الكاش. توكن مش مقروء بيرجّع المدة العادية (مافيش
+    فرق عن السلوك القديم).
+    """
+    try:
+        payload = token.split('.')[1]
+        payload += '=' * (-len(payload) % 4)
+        exp = json.loads(base64.urlsafe_b64decode(payload)).get('exp')
+        if exp:
+            return min(expires_at, float(exp))
+    except Exception:
+        logger.debug('عطل مكتوم: exp مش مقروء من التوكن', exc_info=True)
+    return expires_at
 
 
 def _verify_token_cached(token):
@@ -322,7 +360,8 @@ def _verify_token_cached(token):
             _token_cache[token] = (None, None, now_ts + _TOKEN_NEG_TTL)
         return None
     with _token_cache_lock:
-        _token_cache[token] = (result[0], result[1], now_ts + _TOKEN_CACHE_TTL)
+        _token_cache[token] = (result[0], result[1],
+                               _cap_by_token_exp(token, now_ts + _TOKEN_CACHE_TTL))
         if len(_token_cache) > _TOKEN_CACHE_MAX:
             # Drop expired entries
             stale = [t for t, e in list(_token_cache.items()) if e[2] < now_ts]
@@ -387,6 +426,52 @@ def invalidate_user_cache(user_id):
         for k in list(_resp_cache.keys()):
             if k[0] == user_id:
                 _resp_cache.pop(k, None)
+
+
+# ─── كاش الدور ───
+# `check_role` كان بيعمل استعلام `employees` على **كل** طلب من غير
+# كاش — بينما `_is_user_locked` (٣٠ ثانية) و`_verify_token_cached`
+# (٤٥ دقيقة) الاتنين متكاششين. ده كان الوحيد اللي اتنسي، وهو موجود
+# على عشرات المسارات.
+#
+# ٦٠ ثانية: ترقية دور بتاخد أقصاه دقيقة عشان تسري. ولو محتاجة تسري
+# فوراً، `invalidate_role_cache(user_id)` بتشيلها على طول.
+_role_cache = {}          # user_id -> (role, expires_at)
+_role_cache_lock = threading.Lock()
+_ROLE_CACHE_TTL = int(os.getenv('ROLE_CACHE_TTL', 60))
+
+
+def _role_of(user_id):
+    """دور المستخدم من الداتابيز، بكاش قصير. '' يعني مش لاقيينه."""
+    if not user_id:
+        return ''
+    now_ts = time.time()
+    with _role_cache_lock:
+        entry = _role_cache.get(user_id)
+        if entry and entry[1] > now_ts:
+            return entry[0]
+    try:
+        r = db.table('employees').select('role').eq(
+            'id', user_id).single().execute()
+        role = (r.data or {}).get('role') or ''
+    except Exception:
+        # ⚠️ الفشل **مايتكاششش**. لو الاستعلام وقع، إحنا مش عارفين
+        # الدور — مش عارفين إنه مالوش دور. تخزين '' هنا كان معناه
+        # إن عطل لحظة واحد يقفل الأدمن بره لدقيقة كاملة.
+        logger.warning('تعذّر قراءة دور %s', user_id, exc_info=True)
+        return ''
+    with _role_cache_lock:
+        _role_cache[user_id] = (role, now_ts + _ROLE_CACHE_TTL)
+    return role
+
+
+def invalidate_role_cache(user_id=None):
+    """شيل الدور المكاشش — تتنده بعد أي تغيير دور."""
+    with _role_cache_lock:
+        if user_id:
+            _role_cache.pop(user_id, None)
+        else:
+            _role_cache.clear()
 
 
 # Lock-check cache so we don't query the DB on every request
@@ -489,8 +574,7 @@ def check_role(roles):
         @wraps(f)
         @require_auth
         def decorated(*args, **kwargs):
-            emp = db.table('employees').select('role').eq('id', request.user_id).single().execute()
-            role = (emp.data or {}).get('role')
+            role = _role_of(request.user_id)
             if not role:
                 return error_response('غير مصرّح لك بالوصول لهذه الصفحة', 403)
             effective = {role} | ROLE_ALIASES.get(role, set())
@@ -901,12 +985,9 @@ def _my_role():
     from flask import g
     role = getattr(g, '_alsaeb_role', None)
     if role is None:
-        try:
-            emp = db.table('employees').select('role').eq(
-                'id', request.user_id).single().execute()
-            role = (emp.data or {}).get('role') or ''
-        except Exception:
-            role = ''
+        # نفس كاش `check_role` — كان استعلام منفصل هنا، فالطلب اللي
+        # عليه `@check_role` وبينده `_my_role` جوّه كان بيستعلم مرتين.
+        role = _role_of(getattr(request, 'user_id', None))
         g._alsaeb_role = role
     return role
 
@@ -914,8 +995,7 @@ def _my_role():
 def has_permission(user_id: str, perm_code: str) -> bool:
     """Check role→permission via the role_permissions table."""
     try:
-        emp = db.table('employees').select('role').eq('id', user_id).single().execute()
-        role = (emp.data or {}).get('role')
+        role = _role_of(user_id)   # نفس كاش الدور بتاع check_role
         if not role:
             return False
         row = db.rpc('has_permission', {'p_role': role, 'p_permission': perm_code}).execute()

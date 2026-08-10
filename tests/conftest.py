@@ -6,6 +6,7 @@ Each test gets a fresh FakeSupabase instance that records calls and
 returns scripted data.
 """
 
+import contextlib
 import sys
 import types
 
@@ -167,6 +168,7 @@ def fake_supabase(monkeypatch):
         sys.modules['supabase'] = stub
 
     import app  # noqa: E402
+    import core  # noqa: E402
     import db_client  # noqa: E402
     monkeypatch.setattr(app, 'supabase', fake, raising=False)
     monkeypatch.setattr(app, 'db', fake, raising=False)
@@ -178,7 +180,35 @@ def fake_supabase(monkeypatch):
     app._locked_cache.clear()
     app._resp_cache.clear()
     app._rate_cache.clear()
+    # ⚠️ كاش الدور لازم يتنضّف هو كمان. من غيره، اختبار بيجري
+    # بدور `admin` بيسيب `test-user-id` مكاشش كأدمن، والاختبار اللي
+    # بعده بيعدّي من `@check_role(['admin'])` غلط — والفشل بيبان في
+    # اختبار تاني خالص حسب ترتيب التشغيل.
+    core.invalidate_role_cache()
     return fake
+
+
+@pytest.fixture(autouse=True)
+def _clear_perf_caches():
+    """
+    كاشات الأداء بتتنضّف قبل **كل** اختبار.
+
+    ⚠️ `autouse` مقصودة. `tests/test_sales_targets.py` بينده
+    `compute_daily_baseline` مباشرةً من غير أي fixture، فكاش الأساس
+    كان بيعدّي من اختبار للي بعده: اختبار بداتابيز فاضية بيخزّن
+    `no_activity`، والاختبار اللي بعده بداتابيز مكسورة بياخد النتيجة
+    المخزّنة بدل `fallback` — ويفشل لأسباب مالهاش علاقة بيه.
+    """
+    def _clear():
+        with contextlib.suppress(Exception):
+            import sales_targets
+            sales_targets.invalidate_baseline_cache()
+        with contextlib.suppress(Exception):
+            import core
+            core.invalidate_role_cache()
+    _clear()
+    yield
+    _clear()
 
 
 @pytest.fixture

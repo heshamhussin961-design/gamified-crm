@@ -5352,8 +5352,45 @@ const SCREEN_LIBS = {
   'external-sales': ['leaflet'],
 };
 
+// ═══════════════════════════════════════════════════════════════
+//  سجل التايمرات — كل polling خاص بشاشة لازم يعدّي من هنا
+// ═══════════════════════════════════════════════════════════════
+//
+// ⚠️ **المشكلة اللي السجل ده اتعمل لها:** التايمرات كانت متعرّفة
+// كل واحد لوحده، وإلغاؤها متروك لظروف. الـfeed (كل ٨ ثواني) كان
+// بيتلغي **بس** لو المستخدم دوس على عنصر `[data-nav]` — يعني
+// الرجوع بزرار المتصفح أو تغيير الـhash كان بيسيبه شغّال للأبد.
+// و«المتصلين» (كل ٣٠ ثانية) مكانش بيتلغي خالص.
+//
+// النتيجة: مستخدم بيلف على ٥ شاشات بيسيب وراه ٥ لوبات شغالة مع
+// بعض على نفس الصفحة، وكلها بتضرب السيرفر وهو مش شايف الشاشة أصلاً.
+//
+// دلوقتي `navigate()` بينضّف كل حاجة قبل ما يحمّل الشاشة الجديدة،
+// والتايمر بيقف كمان لما التبويب يتخفي.
+const _viewTimers = [];
+function viewInterval(fn, ms) {
+  const id = setInterval(fn, ms);
+  _viewTimers.push(id);
+  return id;
+}
+function clearViewTimers() {
+  while (_viewTimers.length) clearInterval(_viewTimers.pop());
+}
+// تبويب مخفي = مفيش حد بيتفرج. بنوقف كل تايمرات الشاشة، وأول ما
+// يرجع بنعيد تحميل الشاشة الحالية مرة واحدة (أدق من إننا نكمّل على
+// بيانات قديمة).
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) clearViewTimers();
+  else if (window._currentView) { try { navigate(window._currentView, true); } catch (e) {} }
+});
+window.addEventListener('beforeunload', clearViewTimers);
+
 function navigate(name, fromPopState) {
   if (!roleAllows(name)) { toast('🔒 مالكش صلاحية للصفحة دي', 'error'); name = 'dashboard'; }
+  // ⚠️ التنضيف قبل أي حاجة تانية. لو اتحط بعد `loader[name]()`،
+  // التايمر اللي الشاشة الجديدة لسه مسجّلاه بيتمسح هو كمان.
+  clearViewTimers();
+  window._currentView = name;
   $$('[data-nav]').forEach(b => b.classList.toggle('active', b.dataset.nav === name));
   $$('.view').forEach(v => v.classList.toggle('hidden', v.dataset.view !== name));
   try { renderSectionUI(name); } catch (e) {}
@@ -5518,7 +5555,9 @@ let _onlineUsersInterval = null;
 function startOnlineUsersPolling() {
   loadOnlineUsers();
   if (_onlineUsersInterval) clearInterval(_onlineUsersInterval);
-  _onlineUsersInterval = setInterval(loadOnlineUsers, 30000);
+  // كان `setInterval` عادي — يعني بيفضل شغّال بعد ما تسيب الشاشة
+  // للأبد. `viewInterval` بيخلّي `navigate()` يقفله.
+  _onlineUsersInterval = viewInterval(loadOnlineUsers, 30000);
 }
 
 async function loadMyDashboard() {
@@ -8718,7 +8757,9 @@ let feedTimer = null;
 async function loadFeed() {
   clearInterval(feedTimer);
   await fetchFeed();
-  feedTimer = setInterval(fetchFeed, 8000);
+  // ٨ ثواني كانت أسرع من اللزوم لسجل أحداث بيتقرا بالعين، و`navigate()`
+  // دلوقتي هو اللي بيقفله بدل الاعتماد على كليك على `[data-nav]`.
+  feedTimer = viewInterval(fetchFeed, 20000);
 }
 async function fetchFeed() {
   try {
@@ -8736,12 +8777,9 @@ async function fetchFeed() {
   } catch (err) { console.error(err); }
 }
 
-// stop feed polling when navigating away
-document.addEventListener('click', (e) => {
-  if (e.target.closest('[data-nav]') && !e.target.closest('[data-nav="feed"]')) {
-    clearInterval(feedTimer);
-  }
-});
+// الليسنر اللي كان هنا اتشال — كان بيلغي الـfeed بس لو المستخدم
+// دوس على `[data-nav]`، فالرجوع بزرار المتصفح كان بيسيبه شغّال.
+// `clearViewTimers()` جوّه `navigate()` بيغطّي كل الحالات.
 
 // ============================================================
 // LISTINGS
@@ -14078,8 +14116,20 @@ bootstrap();
     place(openSel);                                    // keep panel glued under its filter
   },true);
   function scan(root){var list=(root||document).querySelectorAll('select:not(.ss-native)');for(var i=0;i<list.length;i++)enhance(list[i]);}
-  function boot(){scan(document);var pending=false;
-    var mo=new MutationObserver(function(){if(pending)return;pending=true;requestAnimationFrame(function(){pending=false;scan(document);});});
+  // ⚠️ كان بيعمل `scan(document)` — يعني `querySelectorAll` على
+  // **الصفحة كلها** بعد أي تغيير في أي مكان. والصفحة دي ٨٩١ كيلوبايت،
+  // فكل رندر لجدول ليدز كان بيمشي على كل عنصر `select` في النظام من
+  // أوله. دلوقتي بنفحص العناصر اللي **اتضافت** بس.
+  function boot(){scan(document);var pending=[],queued=false;
+    var mo=new MutationObserver(function(muts){
+      for(var i=0;i<muts.length;i++){var a=muts[i].addedNodes;
+        for(var j=0;j<a.length;j++){if(a[j].nodeType===1)pending.push(a[j]);}}
+      if(queued||!pending.length)return;queued=true;
+      requestAnimationFrame(function(){queued=false;
+        var batch=pending;pending=[];
+        for(var k=0;k<batch.length;k++){
+          var n=batch[k];
+          if(n.tagName==='SELECT')enhance(n);else scan(n);}});});
     mo.observe(document.body,{childList:true,subtree:true});}
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();

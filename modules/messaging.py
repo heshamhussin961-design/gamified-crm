@@ -407,14 +407,28 @@ def bot_run_followups():
 
         try:
             import lead_watchdog
-            wd = lead_watchdog.run_watchdog(db)
-            for a in wd['alerts']:
+            # ⚠️ **السحب مرة واحدة في اليوم، التنبيهات كل ساعة.**
+            #
+            # `run_watchdog` كان بيعمل الاتنين في كل ندهة — وهو المسار
+            # الوحيد في السلسلة اللي مكانش عليه قفل يومي (التوزيع
+            # والتصعيد الاتنين عليهم قفل). يعني الكرون كل ساعة =
+            # سحب ٢٤ مرة في اليوم. ولو حد عدّل الجدولة لكل ١٥ دقيقة،
+            # يبقى ٩٦ مرة. السحب فعل بيغيّر ملكية ليد — مايتكررش.
+            #
+            # التنبيهات فضلت كل ساعة عن قصد: دي قراءة مش فعل، و«عميل
+            # مستني رد» بعد ٢٤ ساعة مالهاش لازمة.
+            wd = lead_watchdog.run_watchdog(db, reclaim=_reclaim_due())
+            alerted = _alerted_today()
+            fresh = [a for a in wd['alerts'] if a['lead_id'] not in alerted]
+            for a in fresh:
                 with quiet():
                     send_push_to_employee(
                         a['employee_id'],
                         '🐕 متابعة مطلوبة' if a['kind'] == 'idle' else '⏰ عميل مستني رد',
                         a['message'], '/admin#leads',
                     )
+            _mark_alerted(fresh)
+            wd['counts']['alerts_suppressed'] = len(wd['alerts']) - len(fresh)
             # تنبيه الإدارة: مين واقف.
             # ده كان ناقص — الحارس كان بيحسب الواقفين ويسجّلهم في اللوج
             # وخلاص، فالأونر مايعرفش غير لما يفتح التقرير بإيده. والحاجة
@@ -435,6 +449,76 @@ def bot_run_followups():
 
 
 _INACTIVE_EVENT = 'watchdog_inactive'
+_RECLAIM_EVENT = 'watchdog_reclaim'
+_ALERT_EVENT = 'watchdog_alert'
+
+
+def _reclaim_due():
+    """
+    هل السحب اتعمل النهاردة؟ بيرجّع True يعني «اعمله».
+
+    نفس نمط قفل التوزيع بالظبط — الصف في `activity_feed` مش في
+    الذاكرة، لأن جونيكورن شغّال ٤ workers وقفل الذاكرة كان هيسمح
+    بأربع مرات في اليوم بدل واحدة.
+
+    ⚠️ بيفشل **مقفول**: لو مانقدرش نتأكد، مانسحبش. سحب فايت أهون
+    من سحب مكرر — الأول تأخير، والتاني بيشيل ليدز من إيد ناس
+    شغالين عليها.
+    """
+    today = datetime.utcnow().date().isoformat()
+    try:
+        seen = db.table('activity_feed').select('id').eq(
+            'event_type', _RECLAIM_EVENT).gte(
+            'created_at', today).limit(1).execute().data or []
+    except Exception as e:
+        logger.warning('فحص قفل السحب فشل، بنتخطّى السحب: %s', e)
+        return False
+    if seen:
+        return False
+
+    # القفل بيتكتب **قبل** السحب مش بعده. لو اتكتب بعده وحصل عطل في
+    # النص، الندهة الجاية هتسحب تاني — وده بالظبط اللي بنمنعه.
+    try:
+        owner = db.table('employees').select('id').in_(
+            'role', ['admin', 'owner']).eq('is_active', True).limit(
+            1).execute().data or []
+        db.table('activity_feed').insert({
+            'employee_id': owner[0]['id'] if owner else None,
+            'event_type': _RECLAIM_EVENT, 'title': 'سحب الليدز الخاملة',
+            'message': 'الحارس شغّل السحب اليومي', 'icon': '🐕',
+            'is_public': False}).execute()
+    except Exception as e:
+        logger.warning('كتابة قفل السحب فشلت، بنتخطّى: %s', e)
+        return False
+    return True
+
+
+def _alerted_today():
+    """أرقام الليدز اللي اتنبّه عليها النهاردة — عشان مانكررش."""
+    today = datetime.utcnow().date().isoformat()
+    try:
+        rows = db.table('activity_feed').select('metadata').eq(
+            'event_type', _ALERT_EVENT).gte(
+            'created_at', today).limit(2000).execute().data or []
+    except Exception as e:
+        # ⚠️ بيفشل **مفتوح**: لو مانعرفش مين اتنبّه عليه، نبعت.
+        # تنبيه مكرر مزعج؛ تنبيه ضايع معناه عميل مستني رد ومحدش عارف.
+        logger.warning('فحص تكرار التنبيهات فشل، هنبعت الكل: %s', e)
+        return set()
+    return {(r.get('metadata') or {}).get('lead_id') for r in rows}
+
+
+def _mark_alerted(alerts):
+    """تسجيل اللي اتنبّه عليه — صف لكل ليد، بيتقرا في الندهة الجاية."""
+    if not alerts:
+        return
+    with quiet('تسجيل تنبيهات الحارس'):
+        db.table('activity_feed').insert([{
+            'employee_id': a['employee_id'], 'event_type': _ALERT_EVENT,
+            'title': 'تنبيه متابعة', 'message': a['message'][:200],
+            'icon': '🐕', 'is_public': False,
+            'metadata': {'lead_id': a['lead_id'], 'kind': a['kind']},
+        } for a in alerts]).execute()
 
 
 def _notify_owners_once_a_day(message):
