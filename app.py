@@ -8117,9 +8117,9 @@ def internal_checkout_reminder():
     if not _secret:
         _token_file = os.getenv('INTERNAL_TOKEN_FILE',
                                 '/root/gamified-crm/.internal_token')
-        with quiet('قراءة ملف التوكن الداخلي', level='debug'):
-            with open(_token_file) as _f:
-                _secret = _f.read().strip()
+        with quiet('قراءة ملف التوكن الداخلي', level='debug'), \
+                open(_token_file) as _f:
+            _secret = _f.read().strip()
     if not _secret:
         logger.error('INTERNAL_TOKEN مش متظبط — المسار %s مقفول',
                      request.path)
