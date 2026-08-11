@@ -104,7 +104,15 @@ def test_short_password_rejected_before_any_call(client, fake_supabase,
 
 
 def test_requires_authentication(client, fake_supabase):
-    """من غير توكن مفيش تغيير — `@require_auth` لازم تكون موجودة."""
+    """
+    من غير توكن مفيش تغيير — `@require_auth` لازم تكون موجودة.
+
+    ⚠️ `X-Requested-With` مطلوب هنا عشان نعدّي من حارس الـCSRF
+    (`csrf_check` في app.py) — من غيره الرد بيبقى 403 من الحارس
+    قبل ما `require_auth` تشتغل أصلاً، والاختبار مايكونش بيقيس
+    اللي احنا عايزين نقيسه.
+    """
     res = client.post('/api/auth/password/update',
-                      json={'new_password': 'longenough1'})
+                      json={'new_password': 'longenough1'},
+                      headers={'X-Requested-With': 'XMLHttpRequest'})
     assert res.status_code == 401

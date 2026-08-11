@@ -15,10 +15,7 @@ v=emp1` — وسبعة ملفات من غير أي نسخة خالص.
 `asset()` بيشتق النسخة من وقت تعديل الملف — بتتغير لوحدها.
 """
 
-import os
 import re
-
-import pytest
 
 
 def test_asset_appends_a_version():
@@ -27,29 +24,44 @@ def test_asset_appends_a_version():
     assert re.match(r'^/static/css/tokens\.css\?v=\w+$', out), out
 
 
-def test_version_changes_when_the_file_changes(tmp_path, monkeypatch):
-    """ده جوهر الفايدة: النسخة بتتبع الملف، مش ذاكرة بني آدم."""
-    import app as app_mod
+def test_version_changes_when_the_file_changes(monkeypatch):
+    """
+    ده جوهر الفايدة: النسخة بتتبع الملف، مش ذاكرة بني آدم.
 
-    target = os.path.join(os.path.dirname(os.path.abspath(app_mod.__file__)),
-                          'static', 'css', 'tokens.css')
-    if not os.path.exists(target):
-        pytest.skip('tokens.css مش موجود')
+    بنزوّر `getmtime` بدل ما نلمس الملف فعلاً: الاختبار بيجري جوه
+    كونتينر بمستخدم مش مالك الملفات، فـ`os.utime` بترمي
+    `Operation not permitted` — وده يخلّي الاختبار يفشل لسبب مالوش
+    علاقة باللي بنقيسه.
+    """
+    import app as app_mod
+    monkeypatch.setattr(app_mod, '_RELEASE_TAG', '')
+
+    fake_mtime = [1000.0]
+    monkeypatch.setattr(app_mod.os.path, 'getmtime',
+                        lambda _p: fake_mtime[0])
 
     app_mod._ASSET_VER_CACHE.clear()
-    monkeypatch.setattr(app_mod, '_RELEASE_TAG', '')
     first = app_mod.asset('/static/css/tokens.css')
 
-    # نغيّر وقت التعديل زي ما أي تحرير بيعمل
-    st = os.stat(target)
-    os.utime(target, (st.st_atime, st.st_mtime + 60))
-    try:
-        app_mod._ASSET_VER_CACHE.clear()
-        second = app_mod.asset('/static/css/tokens.css')
-    finally:
-        os.utime(target, (st.st_atime, st.st_mtime))
+    fake_mtime[0] = 2000.0          # زي ما أي تحرير بيعمل
+    app_mod._ASSET_VER_CACHE.clear()
+    second = app_mod.asset('/static/css/tokens.css')
 
     assert first != second, 'النسخة ماتغيرتش مع تغيّر الملف'
+    assert first.endswith('=1000') and second.endswith('=2000')
+
+
+def test_version_is_cached_between_calls(monkeypatch):
+    """`stat` لكل ملف في كل رسمة صفحة مصرف مالوش لزوم."""
+    import app as app_mod
+    monkeypatch.setattr(app_mod, '_RELEASE_TAG', '')
+    calls = []
+    monkeypatch.setattr(app_mod.os.path, 'getmtime',
+                        lambda p: calls.append(p) or 1234.0)
+    app_mod._ASSET_VER_CACHE.clear()
+    app_mod.asset('/static/css/tokens.css')
+    app_mod.asset('/static/css/tokens.css')
+    assert len(calls) == 1, f'قرا وقت التعديل {len(calls)} مرة بدل مرة'
 
 
 def test_release_tag_wins_when_set(monkeypatch):
