@@ -6294,8 +6294,24 @@ def lead_pool_list():
                 q = q.not_.is_('name', 'null').neq('name', '')
             elif named == 'no':
                 q = q.or_('name.is.null,name.eq.')
-            return q.order(sort_col, desc=sort_desc, nullsfirst=False) \
-                    .range(start, start + per_page - 1)
+
+            # ⚠️ `nullsfirst=False` **مالهاش أي تأثير** في
+            # postgrest-py 0.19.3: المكتبة بتضيف `.nullsfirst` لما
+            # القيمة True، ومابتضيفش `.nullslast` أبداً. فالناتج
+            # `order=lead_score.desc` وبس — وافتراض PostgreSQL مع
+            # DESC هو NULLS FIRST.
+            #
+            # النتيجة كانت إن «الأعلى تقييماً» بيبدأ بالليدز اللي
+            # **ملهاش تقييم** — أسوأ ترتيب ممكن لأهم فرز في الشاشة.
+            # (اتأكدنا: كان بيرجّع [None, None, None] بدل [90,90,90].)
+            #
+            # بنكتب البند بإيدنا. `remove` قبل `add` عشان `.order()`
+            # فوق كتبت القيمة الناقصة خلاص.
+            q = q.order(sort_col, desc=sort_desc)
+            _dir = 'desc' if sort_desc else 'asc'
+            q.params = q.params.remove('order').add(
+                'order', f'{sort_col}.{_dir}.nullslast')
+            return q.range(start, start + per_page - 1)
 
         full = ('id, name, phone, email, status, source, quality, lead_score, budget, '
                 'property_type, bedrooms, preferred_location, nationality, notes, '
