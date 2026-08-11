@@ -558,3 +558,113 @@ def ai_provider_info() -> dict:
         return {'provider': 'anthropic', 'configured': True,
                 'model': m if (m and 'claude' in m.lower()) else _DEFAULT_ANTHROPIC_MODEL}
     return {'provider': None, 'configured': False, 'model': None}
+
+
+# ═══════════════════════════════════════════════════════════════════
+#  استدعاء الأدوات (tool calling)
+# ═══════════════════════════════════════════════════════════════════
+#
+#  ⚠️ ليه ده موجود: `generate_text` بترجّع **نص** بس. الوكيل اللي
+#  بيرد بنص مقيّد بحاجتين — إما كلمات مفتاحية مثبتة في الكود (وده
+#  اللي بيخلّيه يقول «مش فاهم» على أي صيغة مختلفة)، وإما تخمين
+#  أرقام من عندياته.
+#
+#  الحل إن الموديل يقدر **ينده دوال حقيقية** بيانتها من القاعدة.
+#  فبدل ما يخمّن كام ليد عندنا، بينده `leads_overview()` وياخد
+#  الرقم الحقيقي. الذكاء بيبقى في **اختيار الأداة وتفسير النتيجة**،
+#  مش في حفظ صيغ الأسئلة.
+#
+#  الدالة دي بتعمل **لفّة واحدة**. اللي بينده عليها هو اللي بيدير
+#  الحلقة: ينده → لو طلب أدوات ينفّذها → يرجّع النتايج → ينده تاني.
+#  الفصل ده مقصود: تنفيذ الأدوات فيه صلاحيات وتدقيق، وده شغل
+#  التطبيق مش شغل غلاف الموديل.
+
+
+def call_with_tools(messages: list, tools: list, system: str = '',
+                    max_tokens: int = 1500, temperature: float = 0.2) -> dict:
+    """
+    لفّة واحدة مع الموديل، مع إتاحة أدوات ليه.
+
+    Args:
+        messages: تاريخ المحادثة بصيغة OpenAI
+                  ({'role','content'} أو رسائل أدوات)
+        tools:    قائمة بصيغة OpenAI:
+                  [{'type':'function','function':{'name','description','parameters'}}]
+        system:   رسالة النظام
+
+    Returns:
+        {
+          'text': str,               # رد الموديل النصي (ممكن يكون فاضي)
+          'tool_calls': [            # الأدوات اللي طلب ينديها
+             {'id': str, 'name': str, 'arguments': dict}
+          ],
+          'raw_message': dict|None,  # الرسالة زي ما رجعت — لازم ترجع
+                                     # للتاريخ في اللفّة الجاية
+          'error': str|None,
+        }
+
+    بيفشل **ناعم**: لو مفيش مفتاح أو الموديل وقع، بيرجّع
+    `tool_calls` فاضية و`error` مليانة — اللي بينده بيقرر يقول إيه.
+    """
+    if not _openai_key():
+        return {'text': '', 'tool_calls': [], 'raw_message': None,
+                'error': 'مفيش مفتاح موديل متظبط'}
+
+    try:
+        import openai
+        client = openai.OpenAI(api_key=_openai_key())
+        model_name = _ai_model()
+        model = model_name if (model_name and any(
+            t in model_name.lower() for t in ('gpt', 'o1', 'o3', 'o4')
+        )) else _DEFAULT_OPENAI_MODEL
+
+        msgs = ([{'role': 'system', 'content': system}] if system else []) + list(messages)
+        kwargs = {
+            'model': model, 'messages': msgs,
+            'max_tokens': max_tokens, 'temperature': temperature,
+        }
+        if tools:
+            kwargs['tools'] = tools
+            kwargs['tool_choice'] = 'auto'
+
+        try:
+            resp = client.chat.completions.create(**kwargs)
+        except Exception:
+            # بعض الموديلات مابتقبلش temperature — نجرّب من غيرها
+            kwargs.pop('temperature', None)
+            resp = client.chat.completions.create(**kwargs)
+
+        msg = resp.choices[0].message
+        calls = []
+        for tc in (getattr(msg, 'tool_calls', None) or []):
+            try:
+                args = json.loads(tc.function.arguments or '{}')
+            except (ValueError, TypeError):
+                # الموديل بعت JSON مكسور — الأداة تتعدّى بدل ما
+                # الطلب كله يقع
+                logger.warning('أرجومنت أداة مش JSON صالح: %s',
+                               tc.function.arguments)
+                args = {}
+            calls.append({'id': tc.id, 'name': tc.function.name,
+                          'arguments': args})
+
+        return {
+            'text': (msg.content or '').strip(),
+            'tool_calls': calls,
+            'raw_message': {
+                'role': 'assistant',
+                'content': msg.content,
+                'tool_calls': [
+                    {'id': c['id'], 'type': 'function',
+                     'function': {'name': c['name'],
+                                  'arguments': json.dumps(c['arguments'],
+                                                          ensure_ascii=False)}}
+                    for c in calls
+                ] or None,
+            },
+            'error': None,
+        }
+    except Exception as e:
+        logger.error('call_with_tools فشلت: %s', e, exc_info=True)
+        return {'text': '', 'tool_calls': [], 'raw_message': None,
+                'error': str(e)}

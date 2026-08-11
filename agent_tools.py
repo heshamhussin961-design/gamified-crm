@@ -1,0 +1,362 @@
+"""
+agent_tools.py — الأدوات اللي صائب يقدر ينديها.
+
+═══════════════════════════════════════════════════════════════════
+ ليه الملف ده موجود
+═══════════════════════════════════════════════════════════════════
+
+صائب قبل كده كان بيرد بـ**مطابقة كلمات مفتاحية** (`_match_topic`)
+على قايمة مواضيع مثبتة. يعني «الليدز عاملة إيه؟» بترد، و«فيه كام ليد
+مامحدش كلّمه من أسبوع؟» بترد «مش فاهم» — نفس السؤال بصيغة تانية.
+
+وكان بينفّذ **خمس أفعال** مكتوبة في الكود بس.
+
+الحل مش إضافة كلمات مفتاحية أكتر — ده سباق مالوش آخر. الحل إن
+الموديل ياخد **أدوات حقيقية** ويقرر هو ينده أنهي واحدة. الذكاء
+بيبقى في اختيار الأداة وتفسير النتيجة، مش في حفظ صيغ الأسئلة.
+
+═══════════════════════════════════════════════════════════════════
+ نموذج الأمان — أهم جزء
+═══════════════════════════════════════════════════════════════════
+
+١. **مفيش صلاحيات خاصة.** كل أداة بتشتغل بـ`db` العادي وبهوية
+   المستخدم اللي بيكلّم صائب. لو المستخدم مايقدرش يشوف حاجة،
+   صائب مايقدرش يشوفها ليه.
+
+٢. **القراية بتتنفّذ، الكتابة بتتقترح بس.** أي أداة بتغيّر بيانات
+   `WRITE_TOOLS` مابتنفّذش خالص هنا — بترجّع **اقتراح** لازم
+   المستخدم يوافق عليه بـ`POST /api/agent/act`. السبب إن التوزيع
+   بيغيّر شغل ١٧ موظف في لحظة، ولو اتنفّذ من كلمة اتفهمت غلط مفيش
+   «تراجع».
+
+٣. **التنفيذ بيتسجّل باسم اللي وافق** مش باسم صائب — عشان يبان
+   مين قرّر لو حصل خلاف بعدين.
+
+٤. **نتايج الأدوات بيانات مش تعليمات.** أسماء العملاء والملاحظات
+   جاية من مصادر خارجية (ويبهوك، استيراد)، فبتتغلّف بحدود قبل ما
+   ترجع للموديل — نفس اللي بنعمله في `ai_client._as_data`.
+"""
+
+import json
+from datetime import datetime, timedelta
+
+from core import db, logger, quiet
+
+# ═══════════════════════════════════════════════════════════════
+#  عزل البيانات الراجعة للموديل
+# ═══════════════════════════════════════════════════════════════
+
+_MAX_FIELD = 200
+
+
+def _safe(value):
+    """قيمة جاية من القاعدة، جاهزة ترجع للموديل."""
+    if value is None:
+        return None
+    if isinstance(value, (int, float, bool)):
+        return value
+    s = str(value).replace('<<<', '').replace('>>>', '')
+    return s[:_MAX_FIELD] + '…' if len(s) > _MAX_FIELD else s
+
+
+def _rows(res, limit=50):
+    """صفوف نضيفة من رد PostgREST."""
+    data = getattr(res, 'data', None) or []
+    return [{k: _safe(v) for k, v in row.items()} for row in data[:limit]]
+
+
+def _iso_days_ago(days):
+    return (datetime.utcnow() - timedelta(days=int(days))).isoformat()
+
+
+# ═══════════════════════════════════════════════════════════════
+#  أدوات القراية — بتتنفّذ فوراً
+# ═══════════════════════════════════════════════════════════════
+
+def leads_overview(**_):
+    """أرقام الليدز: الإجمالي، حسب الحالة، وغير الموزّع."""
+    out = {}
+    with quiet('leads_overview'):
+        total = db.table('leads').select('id', count='exact').limit(0).execute()
+        out['total'] = getattr(total, 'count', 0) or 0
+        unassigned = db.table('leads').select('id', count='exact').is_(
+            'assigned_to', 'null').eq('is_active', True).limit(0).execute()
+        out['unassigned'] = getattr(unassigned, 'count', 0) or 0
+        by_status = {}
+        for st in ('new', 'contacted', 'interested', 'meeting_set',
+                   'negotiation', 'closed_won', 'closed_lost', 'no_answer'):
+            r = db.table('leads').select('id', count='exact').eq(
+                'status', st).limit(0).execute()
+            by_status[st] = getattr(r, 'count', 0) or 0
+        out['by_status'] = by_status
+    return out
+
+
+def search_leads(query=None, status=None, limit=15, **_):
+    """بحث في الليدز بالاسم/الموبايل/الإيميل، مع فلتر حالة اختياري."""
+    from core import or_ilike
+    limit = min(int(limit or 15), 40)
+    q = db.table('leads').select(
+        'id, name, phone, status, source, quality, assigned_to, created_at')
+    if query:
+        q = q.or_(or_ilike(('name', 'phone', 'email'), str(query)))
+    if status:
+        q = q.eq('status', str(status))
+    res = q.order('created_at', desc=True).limit(limit).execute()
+    return {'count': len(_rows(res, limit)), 'leads': _rows(res, limit)}
+
+
+def stale_leads(days=7, limit=20, **_):
+    """ليدز مسنودة لموظف وماتحركتش من كذا يوم."""
+    limit = min(int(limit or 20), 50)
+    res = db.table('leads').select(
+        'id, name, phone, status, assigned_to, updated_at'
+    ).not_.is_('assigned_to', 'null').not_.in_(
+        'status', ['closed_won', 'closed_lost', 'rejected']
+    ).lt('updated_at', _iso_days_ago(days)).order(
+        'updated_at').limit(limit).execute()
+    rows = _rows(res, limit)
+    return {'days_threshold': int(days), 'count': len(rows), 'leads': rows}
+
+
+def team_performance(days=30, **_):
+    """أداء كل مندوب: ليدز مسنودة، أفعال، صفقات."""
+    emps = db.table('employees').select(
+        'id, full_name, role, is_active, total_deals, total_calls, total_messages'
+    ).eq('is_active', True).execute()
+    people = _rows(emps, 40)
+    since = _iso_days_ago(days)
+    ids = [p['id'] for p in people if p.get('id')]
+    open_by = {}
+    acts_by = {}
+    if ids:
+        with quiet('عدّ الليدز المفتوحة'):
+            for p in people:
+                r = db.table('leads').select('id', count='exact').eq(
+                    'assigned_to', p['id']).not_.in_(
+                    'status', ['closed_won', 'closed_lost', 'rejected']
+                ).limit(0).execute()
+                open_by[p['id']] = getattr(r, 'count', 0) or 0
+        with quiet('عدّ الأفعال'):
+            acts = db.table('actions_log').select(
+                'employee_id').gte('created_at', since).limit(5000).execute()
+            for a in (getattr(acts, 'data', None) or []):
+                eid = a.get('employee_id')
+                if eid:
+                    acts_by[eid] = acts_by.get(eid, 0) + 1
+    for p in people:
+        p['open_leads'] = open_by.get(p.get('id'), 0)
+        p['actions_in_period'] = acts_by.get(p.get('id'), 0)
+    return {'period_days': int(days), 'team': people}
+
+
+def attendance_today(**_):
+    """مين سجّل حضور النهاردة ومين لأ."""
+    today = datetime.utcnow().date().isoformat()
+    res = db.table('attendance').select(
+        'employee_id, check_in, check_out, hours_worked, employees(full_name)'
+    ).eq('date', today).execute()
+    rows = getattr(res, 'data', None) or []
+    present = [{
+        'name': _safe((r.get('employees') or {}).get('full_name')),
+        'check_in': _safe(r.get('check_in')),
+        'check_out': _safe(r.get('check_out')),
+        'still_in': not r.get('check_out'),
+    } for r in rows]
+    return {'date': today, 'present_count': len(present), 'present': present}
+
+
+def unanswered_customers(**_):
+    """عملاء بعتوا رسالة ومحدش ردّ عليهم."""
+    try:
+        import lead_watchdog
+        rows = lead_watchdog.find_unanswered_customers(db) or []
+    except Exception as e:
+        logger.warning('unanswered_customers: %s', e)
+        return {'error': 'مش قادر أقرا دلوقتي', 'count': 0, 'customers': []}
+    clean = [{k: _safe(v) for k, v in r.items()} for r in rows[:25]]
+    return {'count': len(clean), 'customers': clean}
+
+
+def revenue_summary(days=30, **_):
+    """ملخص العمليات والعمولات في فترة."""
+    since = _iso_days_ago(days)
+    res = db.table('transactions').select(
+        'commission_amount, collected_amount, payment_status, created_at'
+    ).gte('created_at', since).limit(500).execute()
+    rows = getattr(res, 'data', None) or []
+    total = sum(float(r.get('commission_amount') or 0) for r in rows)
+    collected = sum(float(r.get('collected_amount') or 0) for r in rows)
+    return {
+        'period_days': int(days),
+        'deals': len(rows),
+        'commission_total': round(total, 2),
+        'collected_total': round(collected, 2),
+        'outstanding': round(total - collected, 2),
+    }
+
+
+def system_health(**_):
+    """حالة النظام العامة."""
+    import agent_brain
+    return agent_brain.system_status(db)
+
+
+# ═══════════════════════════════════════════════════════════════
+#  أدوات الكتابة — **اقتراح بس**
+# ═══════════════════════════════════════════════════════════════
+#
+#  ⚠️ الدوال دي **مابتنفّذش حاجة**. بترجّع وصف للفعل، والواجهة
+#  بتعرضه كزرار تأكيد، والتنفيذ الحقيقي في
+#  `modules/agent_chat.agent_act` — اللي عليه `@check_role` و
+#  `@audit_log` و`@rate_limit`.
+#
+#  كتابة أداة كتابة بتنفّذ على طول = إعطاء الموديل قدرة يغيّر
+#  بيانات من كلمة ممكن يكون فهمها غلط. مايحصلش.
+
+def _proposal(key, title, detail, impact):
+    return {
+        '__needs_confirmation__': True,
+        'key': key, 'title': title, 'detail': detail, 'impact': impact,
+    }
+
+
+def propose_distribute_leads(**_):
+    """يقترح توزيع الليدز غير الموزّعة على المندوبين."""
+    ov = leads_overview()
+    agents = db.table('employees').select('id', count='exact').eq(
+        'role', 'sales_agent').eq('is_active', True).limit(0).execute()
+    n_agents = getattr(agents, 'count', 0) or 0
+    return _proposal(
+        'distribute_batch', 'توزيع الليدز',
+        f"فيه {ov.get('unassigned', 0)} ليد ملهمش صاحب و{n_agents} مندوب نشط.",
+        'بيغيّر إسناد ليدز كتير مرة واحدة — مفيش تراجع تلقائي.')
+
+
+def propose_reclaim_stale(**_):
+    """يقترح سحب الليدز الخاملة ورجوعها للبول."""
+    st = stale_leads(days=7, limit=1)
+    return _proposal(
+        'reclaim_leads', 'سحب الليدز الخاملة',
+        'الليدز اللي مامحدش لمسها هترجع للبول المشترك.',
+        'المندوبين هيخسروا ليدز مسنودة ليهم دلوقتي.')
+
+
+def propose_notify_unanswered(**_):
+    """يقترح تنبيه المندوبين اللي عندهم عملاء مستنيين رد."""
+    u = unanswered_customers()
+    return _proposal(
+        'notify_unanswered', 'تنبيه المندوبين',
+        f"فيه {u.get('count', 0)} عميل مستني رد.",
+        'إشعار للمندوبين المعنيين — مش بيغيّر بيانات.')
+
+
+def propose_pause_watchdog(**_):
+    """يقترح إيقاف السحب التلقائي لباقي اليوم."""
+    return _proposal(
+        'pause_watchdog', 'إيقاف السحب التلقائي',
+        'مفيش سحب تلقائي لباقي النهاردة. بيرجع لوحده بكرة.',
+        'التنبيهات بتفضل شغّالة عادي.')
+
+
+# ═══════════════════════════════════════════════════════════════
+#  السجلّ
+# ═══════════════════════════════════════════════════════════════
+
+READ_TOOLS = {
+    'leads_overview': leads_overview,
+    'search_leads': search_leads,
+    'stale_leads': stale_leads,
+    'team_performance': team_performance,
+    'attendance_today': attendance_today,
+    'unanswered_customers': unanswered_customers,
+    'revenue_summary': revenue_summary,
+    'system_health': system_health,
+}
+
+WRITE_TOOLS = {
+    'propose_distribute_leads': propose_distribute_leads,
+    'propose_reclaim_stale': propose_reclaim_stale,
+    'propose_notify_unanswered': propose_notify_unanswered,
+    'propose_pause_watchdog': propose_pause_watchdog,
+}
+
+ALL_TOOLS = {**READ_TOOLS, **WRITE_TOOLS}
+
+# الأدوار اللي مسموح لها تشوف أدوات الكتابة أصلاً
+_WRITE_ROLES = ('admin', 'manager', 'owner')
+
+
+def _fn(name, desc, props=None, required=None):
+    return {'type': 'function', 'function': {
+        'name': name, 'description': desc,
+        'parameters': {'type': 'object',
+                       'properties': props or {},
+                       'required': required or []},
+    }}
+
+
+_SCHEMAS = [
+    _fn('leads_overview',
+        'أرقام الليدز الحالية: الإجمالي، غير الموزّع، والتوزيع حسب الحالة. '
+        'استخدمها لأي سؤال عن أعداد الليدز.'),
+    _fn('search_leads',
+        'بحث في الليدز بالاسم أو الموبايل أو الإيميل، مع فلتر حالة اختياري.',
+        {'query': {'type': 'string', 'description': 'نص البحث'},
+         'status': {'type': 'string', 'description': 'حالة الليد (اختياري)'},
+         'limit': {'type': 'integer', 'description': 'أقصى عدد (افتراضي 15)'}}),
+    _fn('stale_leads',
+        'ليدز مسنودة لموظف وماتحركتش من كذا يوم — للسؤال عن الإهمال أو الخمول.',
+        {'days': {'type': 'integer', 'description': 'عدد الأيام (افتراضي 7)'},
+         'limit': {'type': 'integer'}}),
+    _fn('team_performance',
+        'أداء كل مندوب: ليداته المفتوحة، أفعاله في الفترة، صفقاته ومكالماته. '
+        'للسؤال عن مين شغّال ومين واقف.',
+        {'days': {'type': 'integer', 'description': 'فترة الحساب (افتراضي 30)'}}),
+    _fn('attendance_today', 'مين سجّل حضور النهاردة ومين لسه بره.'),
+    _fn('unanswered_customers', 'عملاء بعتوا رسالة ومحدش ردّ عليهم.'),
+    _fn('revenue_summary',
+        'ملخص العمليات والعمولات: المحصّل والمستحق.',
+        {'days': {'type': 'integer', 'description': 'فترة الحساب (افتراضي 30)'}}),
+    _fn('system_health', 'حالة النظام العامة بالأرقام.'),
+    # ── الكتابة (اقتراح بس) ──
+    _fn('propose_distribute_leads',
+        'يجهّز اقتراح توزيع الليدز غير الموزّعة على المندوبين. '
+        '⚠️ مابينفّذش — بيرجّع اقتراح المستخدم لازم يوافق عليه.'),
+    _fn('propose_reclaim_stale',
+        'يجهّز اقتراح سحب الليدز الخاملة ورجوعها للبول. ⚠️ مابينفّذش.'),
+    _fn('propose_notify_unanswered',
+        'يجهّز اقتراح تنبيه المندوبين اللي عندهم عملاء مستنيين. ⚠️ مابينفّذش.'),
+    _fn('propose_pause_watchdog',
+        'يجهّز اقتراح إيقاف السحب التلقائي لباقي اليوم. ⚠️ مابينفّذش.'),
+]
+
+_WRITE_NAMES = set(WRITE_TOOLS)
+
+
+def schemas_for(role):
+    """تعريفات الأدوات المتاحة لدور معيّن."""
+    if role in _WRITE_ROLES:
+        return _SCHEMAS
+    return [s for s in _SCHEMAS if s['function']['name'] not in _WRITE_NAMES]
+
+
+def run(name, args, role):
+    """
+    ينفّذ أداة ويرجّع نتيجتها كنص JSON للموديل.
+
+    بيرجّع رسالة خطأ **كنتيجة** مش استثناء: الموديل لازم يعرف إن
+    الأداة فشلت عشان يقول للمستخدم، مش إن الطلب كله يقع.
+    """
+    if name in _WRITE_NAMES and role not in _WRITE_ROLES:
+        return json.dumps({'error': 'الأداة دي مش من صلاحيتك'},
+                          ensure_ascii=False)
+    fn = ALL_TOOLS.get(name)
+    if not fn:
+        return json.dumps({'error': f'أداة مش معروفة: {name}'},
+                          ensure_ascii=False)
+    try:
+        return json.dumps(fn(**(args or {})), ensure_ascii=False, default=str)
+    except Exception as e:
+        logger.warning('أداة %s فشلت: %s', name, e, exc_info=True)
+        return json.dumps({'error': f'الأداة فشلت: {e}'}, ensure_ascii=False)
