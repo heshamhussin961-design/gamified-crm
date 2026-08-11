@@ -10,7 +10,9 @@
 <link rel="stylesheet" href="/static/css/tokens.css" />
 <link rel="stylesheet" href="/static/css/components.css" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+<!-- تحميل غير معطّل للرسم — نفس نمط `admin.html`، التفاصيل هناك. -->
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" /></noscript>
 
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -434,8 +436,8 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/static/js/session-persist.js"></script>
 <!-- i18n (Arabic / English) -->
-<script src="/static/i18n_extra.js"></script>
-<script src="/static/i18n.js?v=2"></script>
+<script defer src="/static/i18n_extra.js"></script>
+<script defer src="/static/i18n.js?v=2"></script>
 <style id="pixxi-polish">
   :root { --ease-smooth: cubic-bezier(.22,.61,.36,1); }
   .view:not(.hidden) { animation: pxFade .38s var(--ease-smooth); }

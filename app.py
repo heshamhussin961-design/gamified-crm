@@ -292,11 +292,40 @@ def add_security_headers(response):
             "object-src 'none'",
         ])
 
-    # Disable cache for static files to force browsers to get the latest JS code
+    # ─── كاش الملفات الثابتة ───
+    #
+    # ⚠️ كان `no-store` على **كل** `/static/`. يعني المتصفح ممنوع
+    # يخزّن أي حاجة: ١.٥ ميجا جافاسكربت + ١٣٣ كيلوبايت CSS + الخطوط
+    # كانوا بيتحمّلوا **من الأول في كل فتحة للصفحة**. قياس Lighthouse
+    # على موبايل/شبكة بطيئة: أول رسمة بعد ١٠.٧ ثانية، وحجم الصفحة
+    # ٣ ميجا. `no-store` كمان بيلغي الـETag، فحتى الرد الفاضي (304)
+    # اللي بيوفّر النقل كان ممنوع.
+    #
+    # السبب المكتوب كان «عشان المتصفح ياخد آخر كود». الحل الصح لده
+    # هو `?v=` — وهو **موجود فعلاً** على ٤٧ من ٦٠ ملف في القوالب.
+    #
+    # القاعدة دلوقتي على تلات درجات:
     if request.path.startswith('/static/'):
-        response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
-        response.headers['Pragma'] = 'no-cache'
-        response.headers['Expires'] = '0'
+        # ١. `sw.js` و`manifest.json` — **ممنوع** يتخزّنوا مهما حصل.
+        #    الـservice worker المخزّن بيقفل التحديثات على المستخدم
+        #    للأبد، وده أخطر من أي مكسب في السرعة.
+        if request.path in ('/static/sw.js', '/static/manifest.json'):
+            response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+            response.headers['Pragma'] = 'no-cache'
+            response.headers['Expires'] = '0'
+        # ٢. عليه `?v=` → المسار نفسه بيتغيّر مع أي تعديل، فالتخزين
+        #    الطويل آمن. `immutable` معناها مايسألش عنه خالص.
+        elif request.query_string:
+            response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+            response.headers.pop('Pragma', None)
+            response.headers.pop('Expires', None)
+        # ٣. من غير `?v=` (١٣ ملف) → `max-age=0` مع ETag. المتصفح
+        #    بيسأل كل مرة، والسيرفر بيرد 304 فاضي لو الملف ماتغيّرش.
+        #    طلب بدل تحميل — مش أحسن حاجة، بس آمن مع ملف مالوش نسخة.
+        else:
+            response.headers['Cache-Control'] = 'public, max-age=0, must-revalidate'
+            response.headers.pop('Pragma', None)
+            response.headers.pop('Expires', None)
 
     # API version negotiation hint — flagged so clients can migrate to /api/v1/.
     path = request.environ.get('PATH_INFO', '')

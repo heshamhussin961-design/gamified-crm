@@ -13,8 +13,26 @@
 <meta name="theme-color" content="#2563EB" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css" />
+<!-- ⚠️ **الاتنين دول كانوا بيقفلوا أول رسمة على الشاشة.**
+     كل `<link rel="stylesheet">` عادي بيمنع المتصفح من رسم أي حاجة
+     لحد ما الملف يوصل — والاتنين دول من **سيرفرات برّه** (جوجل و
+     jsdelivr)، يعني DNS + TLS + تحميل لكل واحد قبل أول بكسل.
+     Lighthouse قدّر التوفير بـ٨ ثواني على شبكة بطيئة.
+
+     النمط اللي تحت بيحمّلهم كـ«مورد» مش كـ«ستايل»، وأول ما يوصل
+     بيحوّله لستايل. المتصفح بيرسم الصفحة من غير ما يستناهم.
+
+     النتيجة المقبولة: النص بيظهر بخط النظام لجزء من الثانية وبعدين
+     بيتبدّل، والأيقونات بتظهر بعد النص بشوية. ثانية من انتظار شاشة
+     بيضا أسوأ من رمشة خط.
+
+     `noscript` عشان اللي مقفّل الجافاسكربت ياخد الستايل عادي. -->
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+<link rel="preload" as="style" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css" onload="this.onload=null;this.rel='stylesheet'" />
+<noscript>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css" />
+</noscript>
 <!-- Phase 1: Pixxi-inspired design tokens (Gold/Black brand) -->
 <link rel="stylesheet" href="/static/css/tokens.css?v=emp1" />
 <link rel="stylesheet" href="/static/css/components.css?v=emp1" />
@@ -91,8 +109,21 @@ tbody tr:nth-child(n+13){animation-delay:178ms}
      وأمثالها) مش بيشوفها الماسح — مكتوبة بالاسم في `safelist` جوّه
      الإعداد. أي كلاس ديناميكي جديد لازم يتضاف هناك. -->
 <link rel="stylesheet" href="/static/css/tailwind.min.css?v=1">
-<script src="/static/i18n_extra.js?v=11"></script>
-<script src="/static/i18n.js?v=11"></script>
+<!-- ⚠️ الاتنين دول كانوا متزامنين (من غير `defer`) في الـ`<head>`:
+     `i18n_extra.js` ١٢٤ كيلوبايت و`i18n.js` ٣٦ كيلوبايت. يعني ١٦٠
+     كيلوبايت جافاسكربت لازم تتحمّل **وتتنفّذ** قبل ما المتصفح يرسم
+     أي حاجة على الشاشة. Lighthouse سمّاها `Render-blocking requests`.
+
+     `defer` بيخلّيهم يتحمّلوا بالتوازي مع تحليل الصفحة وينفّذوا بعده
+     — والترتيب بينهم **بيفضل محفوظ** (دي ضمانة في المواصفة)، فـ
+     `I18N_EXTRA` بيبقى موجود قبل ما `i18n.js` يشتغل.
+
+     وde آمن هنا تحديداً لأن `i18n.js` بينده `applyI18n()` جوّه
+     `DOMContentLoaded` (السطر ٨٥٨)، والسكربتات المؤجّلة بتنفّذ
+     **قبل** الحدث ده. ومفيش أي سكربت inline في الصفحة بينده دوال
+     الترجمة وقت التحليل — اتفحصت العشر بلوكات كلها. -->
+<script defer src="/static/i18n_extra.js?v=11"></script>
+<script defer src="/static/i18n.js?v=11"></script>
 <script>
 // Apply saved theme BEFORE first paint to avoid flash
 (function() {
@@ -468,7 +499,11 @@ document.addEventListener('DOMContentLoaded', () => {
     h2 { font-size: 17px !important; }
   }
 </style>
-<style id="pixxi-theme-full">@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&display=swap');
+<!-- ⚠️ كان هنا `@import` تاني لنفس الخطوط (Inter + Cairo) اللي فوق في
+     الـهيدر بالظبط. و`@import` جوّه بلوك ستايل أسوأ نوع في التحميل:
+     المتصفح لازم يحلّل الـCSS الأول عشان يكتشف الطلب، فبيبقى متسلسل
+     مش متوازي. طلب مكرر ومتسلسل لملف اتحمّل خلاص. -->
+<style id="pixxi-theme-full">
 [data-theme="light"]{
   --color-primary:#2563EB;--color-primary-600:#1D4ED8;--color-primary-700:#1E3A8A;
   --primary:#2563EB;--secondary:#1E3A8A;--accent:#3B82F6;
