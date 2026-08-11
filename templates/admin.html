@@ -13124,7 +13124,13 @@ function lpTable(leads){
       <td style="text-align:center;">${sc != null
         ? `<span style="display:inline-block;min-width:32px;padding:2px 8px;border-radius:999px;font-weight:var(--fw-bold);font-size:var(--fs-xs);color:${scoreColorFor(sc)};border:1px solid ${scoreColorFor(sc)};">${sc}</span>`
         : '<span style="color:var(--color-text-dim);">—</span>'}</td>
-      <td style="text-align:center;">${{hot:'🔥',warm:'🌤️',cold:'❄️'}[l.quality] || '—'}</td>
+      <!-- ⚠️ المسافة بعد الدولار-قوس مقصودة. من غيرها القوسين
+           بيلزقوا في بعض، وJinja بيفسّرهم كبداية تعبير قالب —
+           فالصفحة كلها بتقع بـTemplateSyntaxError.
+           وملاحظة: Jinja مابيعرفش تعليقات HTML، فحتى لو كتبت
+           القوسين جوه تعليق زي ده هيقع برضه.
+           الاختبار `test_rendered_page_has_real_versions` مسكها. -->
+      <td style="text-align:center;">${ {hot:'🔥',warm:'🌤️',cold:'❄️'}[l.quality] || '—' }</td>
       <td style="font-size:var(--fs-xs);color:var(--color-text-muted);">${esc(l.source || '—')}</td>
       <td style="font-size:10px;color:var(--color-text-dim);white-space:nowrap;">${l.created_at ? _ofAgo(l.created_at) : '—'}</td>
       <td onclick="event.stopPropagation()"><button onclick="openLeadDetail('${l.id}')" class="btn btn-ghost btn-sm" title="تفاصيل" aria-label="تفاصيل الليد">👁️</button></td>
