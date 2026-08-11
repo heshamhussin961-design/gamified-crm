@@ -575,16 +575,19 @@ def is_price_question(text):
       • «أنا مش بسألك على فلوس» مش سؤال فلوس — بالعكس، ده نفي صريح
     الحرس اللي بيولّع كتير بيبقى زي اللي مابيولّعش: الناس بتتجاهله.
     """
-    t = (text or '').strip().lower()
-    if any(k in t for k in _NOT_PRICE):
+    # ⚠️ التطبيع هنا **أهم** منه في التوجيه العادي.
+    # من غيره، «الأسعار» بهمزة كانت بتعدّي من حرس الفلوس وتوصل
+    # للموديل. حرس بيتلفّ عليه بهمزة مش حرس.
+    t = norm_ar(text)
+    if any(norm_ar(k) in t for k in _NOT_PRICE):
         return False
-    return any(k in t for k in _PRICE_KW)
+    return any(norm_ar(k) in t for k in _PRICE_KW)
 
 
 def is_price_worry(text):
     """هل اللي بيتكلم قلقان من رقم اتقال له، مش بيسأل على رقم؟"""
-    t = (text or '').strip().lower()
-    return any(k in t for k in _PRICE_WORRY)
+    t = norm_ar(text)
+    return any(norm_ar(k) in t for k in _PRICE_WORRY)
 
 
 def price_deflection(worried=False):
@@ -620,13 +623,50 @@ def price_deflection(worried=False):
             'هفضل هنا لأي حاجة تانية — ليدز، متابعة، تقارير، مين شغّال.')
 
 
-def _match_topic(text):
+# ═══════════════════════════════════════════════════════════════
+#  تطبيع العربي — قبل أي مطابقة
+# ═══════════════════════════════════════════════════════════════
+#
+# ⚠️ **ده كان بق حقيقي، مش تحسين نظري.**
+#
+# المطابقة كانت حرفية، والكلمات المفتاحية مكتوبة من غير همزات:
+# «نعمل ايه» و«مين شغال» و«انت قد ايه». والأزرار السريعة في الواجهة
+# مكتوبة صح: «نعمل إيه؟» و«مين شغّال؟» و«إنت قد إيه؟».
+#
+# النتيجة: **تلات أزرار من التمانية مكانوش بيشتغلوا خالص.** المستخدم
+# بيدوس زرار جاهز والنظام بيرد «مش فاهم السؤال» — وده بيخلّيه يبطّل
+# يجرّب. والمشكلة أوسع من الأزرار: أي حد بيكتب «إيه» بهمزة كان بياخد
+# نفس الرد.
+#
+# التطبيع بيوحّد الاتنين قبل المقارنة:
+#   أ إ آ ٱ → ا   ·   ى → ي   ·   ة → ه   ·   ؤ → و   ·   ئ → ي
+#   والتشكيل والشدة والتطويل والترقيم بيتشالوا
+#
+# ⚠️ بيتطبّق على **الطرفين** — النص والكلمات المفتاحية — عشان
+# مايبقاش فيه طرف متطبّع وطرف لأ.
+_AR_DIACRITICS = dict.fromkeys(
+    list(range(0x064B, 0x0653)) + [0x0640, 0x0670], None)
+_AR_MAP = str.maketrans({
+    'أ': 'ا', 'إ': 'ا', 'آ': 'ا', 'ٱ': 'ا',
+    'ى': 'ي', 'ئ': 'ي', 'ة': 'ه', 'ؤ': 'و',
+    '؟': ' ', '،': ' ', '؛': ' ', '!': ' ', '.': ' ', ',': ' ',
+})
+
+
+def norm_ar(text):
+    """يوحّد شكل النص العربي عشان المطابقة ماتفشلش على همزة."""
     t = (text or '').strip().lower()
+    t = t.translate(_AR_DIACRITICS).translate(_AR_MAP)
+    return ' '.join(t.split())
+
+
+def _match_topic(text):
+    t = norm_ar(text)
     # الفلوس أولاً ودايماً — قبل أي موضوع تاني
-    if is_price_question(t):
+    if is_price_question(text):
         return 'price'
     for topic, keys in _TOPICS.items():
-        if any(k in t for k in keys):
+        if any(norm_ar(k) in t for k in keys):
             return topic
     return None
 

@@ -660,3 +660,77 @@ def test_cache_is_per_role(fake_supabase, monkeypatch):
     assert agent_brain.suggestions(fake_supabase, 'admin')[0]['key'] == 'admin'
     assert agent_brain.suggestions(
         fake_supabase, 'sales_agent')[0]['key'] == 'sales_agent'
+
+
+# ══════════════════════════════════════════════════════════════
+#  تطبيع العربي — الهمزة ماتكسرش المطابقة
+# ══════════════════════════════════════════════════════════════
+#  ⚠️ ده كان بق حقيقي شافه المستخدم: **تلات أزرار سريعة من التمانية
+#  مكانوش بيشتغلوا**. الكلمات المفتاحية مكتوبة «نعمل ايه» والزرار
+#  مكتوب «نعمل إيه؟» — مطابقة حرفية بتفشل على همزة.
+#
+#  المستخدم بيدوس زرار **جاهز في الواجهة** والنظام بيرد «مش فاهم».
+#  ده بيخلّيه يبطّل يجرّب، وبيبان كأن الوكيل غبي وهو مجرد حرف.
+
+QUICK_CHIPS = [
+    ('حلّل الوضع', 'analyze'),
+    ('الليدز عاملة إيه؟', 'leads'),
+    ('مين شغّال؟', 'team'),
+    ('نعمل إيه؟', 'suggest'),
+    ('إنت قد إيه؟', 'self'),
+    ('اسحب الليدز الخاملة', 'reclaim'),
+    ('وزّع الليدز', 'distribute'),
+    ('وقف السحب', 'stop'),
+]
+
+
+def test_every_quick_chip_routes_somewhere():
+    """
+    كل زرار سريع بيتعرض في الواجهة **لازم** يوصل لموضوع.
+
+    الاختبار ده بيمسك أي زرار جديد يتضاف من غير كلمة مفتاحية —
+    وده بالظبط اللي حصل مع تلاتة منهم.
+    """
+    dead = [c for c, _ in QUICK_CHIPS if agent_brain._match_topic(c) is None]
+    assert not dead, f'أزرار مش موصولة بأي موضوع: {dead}'
+
+
+def test_quick_chips_route_to_the_right_topic():
+    for chip, expected in QUICK_CHIPS:
+        assert agent_brain._match_topic(chip) == expected, (
+            f'«{chip}» راح لـ{agent_brain._match_topic(chip)} '
+            f'المفروض {expected}')
+
+
+def test_hamza_and_shadda_do_not_break_matching():
+    """نفس الجملة بهمزة ومن غير همزة لازم تدّي نفس النتيجة."""
+    pairs = [
+        ('نعمل إيه؟', 'نعمل ايه'),
+        ('مين شغّال؟', 'مين شغال'),
+        ('إنت قد إيه؟', 'انت قد ايه'),
+        ('وقّف السحب', 'وقف السحب'),
+    ]
+    for a, b in pairs:
+        topic = agent_brain._match_topic(a)
+        assert topic is not None, f'«{a}» مش موصولة بأي موضوع'
+        assert topic == agent_brain._match_topic(b)
+
+
+def test_price_guard_survives_hamza():
+    """
+    ⚠️ الأهم في الملف ده.
+
+    «الأسعار» بهمزة كانت **بتعدّي من حرس الفلوس** وتوصل للموديل،
+    لأن الكلمة المفتاحية مكتوبة «اسعار». حرس بيتلفّ عليه بهمزة
+    مش حرس.
+    """
+    for q in ['الأسعار كام؟', 'إيه التكلفة؟', 'المرتّب امتى؟',
+              'العمولة بتاعتي كام؟']:
+        assert agent_brain.is_price_question(q), f'عدّى من الحرس: {q}'
+
+
+def test_normalisation_does_not_make_the_guard_trigger_happy():
+    """التطبيع مايخليش الحرس يولّع على أسئلة عادية."""
+    for q in ['كام ليد عندي؟', 'مين شغّال؟', 'حلّل الوضع',
+              'أنا مش بسألك على فلوس']:
+        assert not agent_brain.is_price_question(q), f'ولّع بالغلط: {q}'
