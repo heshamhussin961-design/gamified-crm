@@ -8005,7 +8005,7 @@ function renderArchive() {
       const entityLabels = { employee: '👤 موظف', lead: '🎯 ليد', transaction: '💰 عملية', property: '🏠 عقار', contract: '📜 عقد', general: '📋 عام' };
       return `<div class="card rounded-xl overflow-hidden border border-slate-700/40 hover:border-amber-500/40 transition-all">
         ${isImage
-          ? `<a href="${esc(d.file_url)}" target="_blank" class="block aspect-video bg-slate-900 overflow-hidden"><img src="${esc(d.file_url)}" class="w-full h-full object-cover" alt="${esc(d.title)}"/></a>`
+          ? `<a href="${esc(d.file_url)}" target="_blank" class="block aspect-video bg-slate-900 overflow-hidden"><img loading="lazy" decoding="async" src="${esc(d.file_url)}" class="w-full h-full object-cover" alt="${esc(d.title)}"/></a>`
           : `<a href="${esc(d.file_url)}" target="_blank" class="block aspect-video bg-slate-900 flex items-center justify-center text-5xl">📄</a>`
         }
         <div class="p-3">
@@ -9017,7 +9017,7 @@ function renderListingsGrid(listings) {
     const specs = [bd, ba, ar].filter(Boolean).join('');
     return `<div class="bh-card" data-i="${idx}">
       <div class="bh-media">
-        ${img?`<img src="${img}" onerror="this.style.display='none'">`:''}
+        ${img?`<img loading="lazy" decoding="async" src="${img}" onerror="this.style.display='none'">`:''}
         <span class="bh-ribbon" style="background:${SC[l.status]||'#6b7280'}">${sl}</span>
         <span class="bh-type">${tp}</span>
       </div>
@@ -9075,10 +9075,10 @@ function openListingDetail(i){
     ['المالك', l.owners?.name||'—'],
     ['الوكيل', l.agents?.full_name||'غير مسند'],
   ];
-  const thumbs=_lstGal.map((g,k)=>`<img src="${g}" class="${k===0?'active':''}" onclick="lstGalSet(${k})" onerror="this.style.opacity=.4">`).join('');
+  const thumbs=_lstGal.map((g,k)=>`<img loading="lazy" decoding="async" src="${g}" class="${k===0?'active':''}" onclick="lstGalSet(${k})" onerror="this.style.opacity=.4">`).join('');
   const feats=bhArr(l.features);
   const featHtml=feats.length?feats.map(f=>`<div class="bh-amen-item"><span class="ai">✓</span>${f}</div>`).join(''):'<div class="bh-amen-item"><span class="ai">ℹ️</span>لا توجد سمات مضافة</div>';
-  const media=(l.video_url?`<a href="${l.video_url}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">🎬 فيديو العقار</a>`:'')+(_lstGal.length?`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">${_lstGal.map(g=>`<img src="${g}" style="width:200px;height:140px;object-fit:cover;border-radius:10px;border:1px solid var(--color-border)" onerror="this.style.display='none'">`).join('')}</div>`:'');
+  const media=(l.video_url?`<a href="${l.video_url}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">🎬 فيديو العقار</a>`:'')+(_lstGal.length?`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">${_lstGal.map(g=>`<img loading="lazy" decoding="async" src="${g}" style="width:200px;height:140px;object-fit:cover;border-radius:10px;border:1px solid var(--color-border)" onerror="this.style.display='none'">`).join('')}</div>`:'');
   const mediaHtml=media||'<div class="bh-about">لا توجد وسائط.</div>';
   $('#lst-detail').innerHTML=`
     <div class="bh-back" onclick="closeListingDetail()">‹ رجوع للعقارات</div>
@@ -9669,7 +9669,7 @@ function renderDevelopers() {
     return `
     <div class="card rounded-xl p-4 flex flex-col" style="cursor:pointer" onclick="viewDeveloperProjects('${nm}')">
       <div style="height:64px;display:flex;align-items:center;justify-content:center;background:#fff;border-radius:8px;margin-bottom:10px;padding:6px">
-        ${d.logo_url ? `<img src="${esc(d.logo_url)}" style="max-height:52px;max-width:100%;object-fit:contain" onerror="this.style.display='none'"/>` : `<span style="color:#888">${esc(d.name)}</span>`}
+        ${d.logo_url ? `<img loading="lazy" decoding="async" src="${esc(d.logo_url)}" style="max-height:52px;max-width:100%;object-fit:contain" onerror="this.style.display='none'"/>` : `<span style="color:#888">${esc(d.name)}</span>`}
       </div>
       <div class="font-bold text-slate-200 text-center">${esc(d.name)}</div>
       <div class="text-xs text-slate-500 mt-2 space-y-1">
@@ -9719,6 +9719,18 @@ async function loadOffplan() {
   } catch (err) { container.innerHTML = `<div class="col-span-full text-center text-crm-danger">${esc(err.message)}</div>`; }
 }
 
+// ⚠️ **الصور هنا لازم تفضل `loading="lazy"` — متشيلهاش.**
+//
+// الدالة دي بتبني كروت **كل** المشاريع مرة واحدة، و`static/js/pagination.js`
+// بيخفي اللي بعد الـ٢٠ بـ`display:none` **بعد** ما الـHTML يتحقن.
+// و`display:none` مابيلغيش تحميل صورة بدأ فعلاً — فالمتصفح كان بيحمّل
+// كل الصور الخارجية عشان يعرض ٢٠ كارت.
+//
+// النتيجة المقاسة (Lighthouse على الشاشة دي): `LCP = 112.4 ثانية`
+// و`TBT = 3,330 مللي` والنتيجة ٣٥ من ١٠٠ — أسوأ شاشة في النظام كله.
+//
+// الصورة الكسلانة جوّه عنصر مخفي **مابتتحمّلش خالص**، فالإصلاح بيشتغل
+// مع الترقيم الموجود من غير ما يلمسه.
 function renderOffplanCards() {
   const container = $('#offplan-list');
   const projects = window._offplanCache || [];
@@ -9728,7 +9740,7 @@ function renderOffplanCards() {
   const items = projects.map((p, i) => ({ p, i })).filter(x => !dev || x.p.developer === dev);
   container.innerHTML = items.length ? items.map(({ p, i }) => `
       <div class="card rounded-xl p-5" style="cursor:pointer" onclick="openOffplanDetail(${i})">
-        ${(p.images && p.images.length) ? `<img src="${p.images[0]}" style="width:100%;height:140px;object-fit:cover;border-radius:10px;margin-bottom:10px" />` : ''}
+        ${(p.images && p.images.length) ? `<img loading="lazy" decoding="async" src="${p.images[0]}" style="width:100%;height:140px;object-fit:cover;border-radius:10px;margin-bottom:10px" />` : ''}
         <div class="flex items-center justify-between mb-3">
           <h3 class="font-bold text-slate-200">${esc(p.name)}</h3>
           <span class="chip bg-${statusColors[p.status]||'sky-500'}/12 text-${statusColors[p.status]||'sky-500'} border border-${statusColors[p.status]||'sky-500'}/25">${statusLabels[p.status]||p.status}</span>
@@ -9854,10 +9866,10 @@ function bhShowDetail(p){
     ['الحالة', BH_STATUS[p.status] || p.status || '—'],
     ['ID', p.id]
   ];
-  const thumbs = _bhGal.map((g, i) => `<img src="${g}" class="${i === 0 ? 'active' : ''}" onclick="bhGalSet(${i})" onerror="this.style.opacity=.4">`).join('');
+  const thumbs = _bhGal.map((g, i) => `<img loading="lazy" decoding="async" src="${g}" class="${i === 0 ? 'active' : ''}" onclick="bhGalSet(${i})" onerror="this.style.opacity=.4">`).join('');
   const amenHtml = amen.length ? amen.map(a => `<div class="bh-amen-item"><span class="ai">✓</span>${a}</div>`).join('') : '<div class="bh-amen-item"><span class="ai">ℹ️</span>لا توجد سمات مضافة</div>';
   const brochure = p.brochure_url ? `<a href="${p.brochure_url}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">📄 تحميل البروشور</a>` : '<div class="bh-about">لا يوجد بروشور مرفوع.</div>';
-  const planImgs = _bhGal.length ? `<div style="display:flex;gap:10px;flex-wrap:wrap">${_bhGal.map(g => `<img src="${g}" style="width:220px;height:150px;object-fit:cover;border-radius:10px;border:1px solid var(--color-border)" onerror="this.style.display='none'">`).join('')}</div>` : '<div class="bh-about">لا توجد مخططات/صور مرفوعة.</div>';
+  const planImgs = _bhGal.length ? `<div style="display:flex;gap:10px;flex-wrap:wrap">${_bhGal.map(g => `<img loading="lazy" decoding="async" src="${g}" style="width:220px;height:150px;object-fit:cover;border-radius:10px;border:1px solid var(--color-border)" onerror="this.style.display='none'">`).join('')}</div>` : '<div class="bh-about">لا توجد مخططات/صور مرفوعة.</div>';
   $('#bh-detail').innerHTML = `
     <div class="bh-dtop">
       <div style="display:flex;gap:14px;align-items:flex-start">
@@ -9929,7 +9941,7 @@ function editOffplan(key){
 function openOffplanDetail(i){
   const p=(window._offplanCache||[])[i]; if(!p) return;
   const sl={upcoming:'قادم',active:'نشط',sold_out:'نفد',handed_over:'تم التسليم'};
-  const imgs=(p.images&&p.images.length)?`<div style="display:flex;gap:8px;overflow-x:auto;margin-bottom:12px">${p.images.map(u=>`<img src="${u}" style="height:160px;border-radius:10px;object-fit:cover" />`).join('')}</div>`:'';
+  const imgs=(p.images&&p.images.length)?`<div style="display:flex;gap:8px;overflow-x:auto;margin-bottom:12px">${p.images.map(u=>`<img loading="lazy" decoding="async" src="${u}" style="height:160px;border-radius:10px;object-fit:cover" />`).join('')}</div>`:'';
   document.getElementById('offplan-detail-content').innerHTML=`
     <div class="flex items-center justify-between mb-3">
       <h3 class="text-xl font-bold text-crm-primary">${esc(p.name||'—')}</h3>
@@ -10771,7 +10783,7 @@ const _typeIcons = { apartment: '🏢', villa: '🏡', office: '🏛️', shop: 
 
 function buildListingPopup(l, color, real){
   const lI = Array.isArray(l.images)?l.images:[];
-  const lImg = lI[0]?`<img src="${lI[0]}" style="width:100%;height:120px;object-fit:cover;border-radius:8px 8px 0 0;margin-bottom:8px" onerror="this.style.display='none'"/>`:'';
+  const lImg = lI[0]?`<img loading="lazy" decoding="async" src="${lI[0]}" style="width:100%;height:120px;object-fit:cover;border-radius:8px 8px 0 0;margin-bottom:8px" onerror="this.style.display='none'"/>`:'';
   return `
     <div style="font-family:Cairo,sans-serif; min-width:240px; color:#e0e7ff">
       ${lImg}
@@ -10792,7 +10804,7 @@ function buildListingPopup(l, color, real){
 function buildOffplanPopup(p){
   const stMap = {active:'🟢 نشط',upcoming:'🔵 قريباً',completed:'✅ مكتمل',sold_out:'🔴 نفذ'};
   const pI = Array.isArray(p.images)?p.images:[];
-  const pImg = pI[0]?'<img src="'+pI[0]+'" style="width:100%;height:120px;object-fit:cover;border-radius:8px 8px 0 0;margin-bottom:8px" onerror="this.style.display=\'none\'"/>':'';
+  const pImg = pI[0]?'<img loading="lazy" decoding="async" src="'+pI[0]+'" style="width:100%;height:120px;object-fit:cover;border-radius:8px 8px 0 0;margin-bottom:8px" onerror="this.style.display=\'none\'"/>':'';
   return '<div style="font-family:Cairo,sans-serif;min-width:260px;color:#e0e7ff">'+pImg+
     '<span style="background:#8b5cf6;color:#fff;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600">مشروع</span>'+
     '<div style="font-weight:700;font-size:15px;margin:6px 0 4px;color:#c4b5fd">'+(p.name||'—')+'</div>'+
@@ -13192,7 +13204,7 @@ function renderOfferPicker(){
     const img = Array.isArray(l.images)&&l.images.length ? (typeof l.images[0]==='string'?l.images[0]:l.images[0].url) : null;
     const sel = _of.picked.has(l.id);
     return `<div class="of-pick ${sel?'sel':''}" onclick="toggleOfferPick('${l.id}')">
-      ${img?`<img src="${esc(img)}" alt="">`:'<div class="of-noimg">🏢</div>'}
+      ${img?`<img loading="lazy" decoding="async" src="${esc(img)}" alt="">`:'<div class="of-noimg">🏢</div>'}
       <div style="flex:1;min-width:0;">
         <div style="font-weight:var(--fw-semibold);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(l.title||'عقار')}</div>
         <div style="font-size:11px;color:var(--color-text-muted);">${esc([l.district,l.location,l.city].filter(Boolean).join('، '))}</div>
