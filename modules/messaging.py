@@ -39,9 +39,64 @@ from core import (
     require_permission,
     _my_role,
     quiet,
+    _client_ip,
 )
 
 bp = Blueprint('messaging', __name__)
+
+
+# ═══════════════════════════════════════════════════════════════════
+#  حارس أسرار الكرون — بيفشل **مقفول**
+# ═══════════════════════════════════════════════════════════════════
+#
+# ⚠️ الشكل اللي كان هنا كان بيفشل **مفتوح**:
+#
+#     secret = os.getenv('CRON_SECRET', '')
+#     if secret and request.headers.get('X-Cron-Secret', '') != secret:
+#         return error_response('forbidden', 403)
+#
+# لو `CRON_SECRET` مش متظبط في البيئة، `secret` بيبقى نص فاضي =
+# قيمة كاذبة، فالشرط كله بيتخطى **والمسار يبقى مفتوح على النت**.
+# يعني السر الناقص مابيقفلش المسار — بيلغي الحراسة أصلاً.
+#
+# التلات مسارات اللي كانت كده بيبعتوا واتساب جماعي:
+#   /api/bot/followups/run   — متابعة كل المحادثات الساكتة
+#   /api/escalations/run     — تذكير كل الموظفين
+#   /api/bot/outreach/run    — تواصل جماعي، و`daily_cap` من البودي
+#
+# يعني أي حد على النت كان يقدر يفضّي رصيد الواتساب ويجيب حظر من
+# ميتا على رقم الشركة — من غير أي توثيق.
+#
+# النمط الصح موجود في app.py من الأصل (`if not secret: return error`)
+# — الموديولات هي اللي ماخدتش نفس التصحيح وقت الفصل.
+#
+# المقارنة بـ`compare_digest` مش بـ`!=`: المقارنة العادية بتقف عند
+# أول بايت مختلف، فزمن الرد بيسرّب طول البادئة الصحيحة.
+
+def _cron_denied():
+    """
+    بيرجّع رد رفض لو الطلب مش من الكرون، أو `None` لو مسموح.
+
+    الاستخدام:
+        denied = _cron_denied()
+        if denied:
+            return denied
+    """
+    secret = os.getenv('CRON_SECRET', '')
+    if not secret:
+        # سر ناقص = المسار مقفول، مش مفتوح.
+        #
+        # الرد 403 زي باقي حراس الكرون في app.py — نفس الرقم اللي
+        # `test_backup_alert.py::test_rejects_when_secret_not_configured`
+        # بيثبّته. الرد مابيفرّقش بين «سر غلط» و«سر ناقص» عن قصد،
+        # عشان كده اللوج تحت صريح: اللي بيشغّل الكرون بيلاقي السبب
+        # هناك بدل ما يدوّر في 403 غامضة.
+        logger.error('CRON_SECRET مش متظبط — المسار %s مقفول', request.path)
+        return error_response('forbidden', 403)
+    if not hmac.compare_digest(request.headers.get('X-Cron-Secret') or '',
+                               secret):
+        return error_response('forbidden', 403)
+    return None
 
 # إعدادات ودوال خاصة بالمراسلة (اتنقلت من app.py — مكانها الطبيعي هنا)
 FB_VERIFY_TOKEN = os.getenv('FB_VERIFY_TOKEN', 'alsaeb_crm_verify')
@@ -66,7 +121,11 @@ def verify_whatsapp_signature(raw_body: bytes, signature_header: str) -> bool:
         raw_body,
         hashlib.sha256,
     ).hexdigest()
-    return hmac.compare_digest(expected, hex_sig)
+    # المقارنة بالبايتات: `compare_digest` بترمي TypeError على نص
+    # غير ASCII، والهيدر ده كله من المهاجم. بالبايتات الطول
+    # المختلف بيرجّع False عادي من غير استثناء يطلّع 500.
+    return hmac.compare_digest(
+        expected.encode(), hex_sig.encode('utf-8', 'replace'))
 
 
 # (audit_log + rate_limit moved up near check_role for import-time availability)
@@ -200,17 +259,36 @@ def whatsapp_inbound():
     # مش عارف الطلب وصل ووقع، ولا مجاش من الأساس.
     logger.info('واتساب: وصل طلب من ميتا (%d بايت)', len(request.get_data() or b''))
 
-    # 🔐 تحقق من التوقيع قبل أي حاجة
-    if WHATSAPP_APP_SECRET:
-        sig = request.headers.get('X-Hub-Signature-256', '')
-        if not verify_whatsapp_signature(request.get_data(), sig):
-            # ⚠️ الرفض ده كان **صامت تماماً**. ميتا بتقولك في
-            # لوحتها «الويبهوك فشل» وإنت مش لاقي أي سبب عندك،
-            # والسبب غالباً WHATSAPP_APP_SECRET غلط أو ناقص.
-            logger.error('واتساب: التوقيع مش مطابق — اتّرفض. '
-                         'راجع WHATSAPP_APP_SECRET (طوله دلوقتي %d)',
-                         len(WHATSAPP_APP_SECRET))
-            return error_response('Invalid signature', 401)
+    # 🔐 تحقق من التوقيع قبل أي حاجة — **إجباري**
+    #
+    # ⚠️ كان `if WHATSAPP_APP_SECRET:` — يعني السر الناقص كان بيلغي
+    # التحقق بدل ما يقفل المسار. ونفس المشكلة بالظبط اللي كانت في
+    # حراس الكرون: الشرط الكاذب بيتخطى البلوك كله.
+    #
+    # المسار ده مفتوح على النت وبينشئ **ليدز** ويسجّل رسايل. من غير
+    # توقيع، أي حد يقدر يحقن ليدز مزيفة في الـCRM ويلوّث التوزيع
+    # والإحصائيات، ويكتب في سجل المحادثات اللي المفروض يكون إثبات.
+    #
+    # `verify_whatsapp_signature` نفسها كانت fail-closed صح من الأول
+    # (بترجّع False لو مفيش سر) — الشرط اللي فوقها هو اللي كان
+    # بيمنعها من الشغل أصلاً.
+    if not WHATSAPP_APP_SECRET:
+        # لوج صريح: الرد 401 مايفرّقش بين «توقيع غلط» و«سر ناقص»،
+        # واللي بيظبط الويبهوك محتاج يعرف الفرق.
+        logger.error('واتساب: WHATSAPP_APP_SECRET مش متظبط — '
+                     'كل طلبات الويبهوك مرفوضة. ظبّطه من إعدادات '
+                     'تطبيق ميتا (Settings → Basic → App Secret).')
+        return error_response('Webhook not configured', 401)
+
+    sig = request.headers.get('X-Hub-Signature-256', '')
+    if not verify_whatsapp_signature(request.get_data(), sig):
+        # ⚠️ الرفض ده كان **صامت تماماً**. ميتا بتقولك في
+        # لوحتها «الويبهوك فشل» وإنت مش لاقي أي سبب عندك،
+        # والسبب غالباً WHATSAPP_APP_SECRET غلط.
+        logger.error('واتساب: التوقيع مش مطابق — اتّرفض. '
+                     'راجع WHATSAPP_APP_SECRET (طوله دلوقتي %d)',
+                     len(WHATSAPP_APP_SECRET))
+        return error_response('Invalid signature', 401)
 
     try:
         payload = request.json or {}
@@ -372,9 +450,9 @@ def bot_run_followups():
     """يشغّل المتابعة التلقائية لمحادثات البوت الساكتة + إعادة تفعيل الـ handoffs المعلّقة.
     محمي بـ CRON_SECRET (header: X-Cron-Secret) عشان يتنده من جدول/كرون.
     """
-    secret = os.getenv('CRON_SECRET', '')
-    if secret and request.headers.get('X-Cron-Secret', '') != secret:
-        return error_response('forbidden', 403)
+    denied = _cron_denied()
+    if denied:
+        return denied
     try:
         from bot_agents import reactivate_stale_handoffs, run_followups
         idle = int(request.args.get('idle_hours', 24))
@@ -951,9 +1029,9 @@ def bot_get_analytics():
 def escalations_run():
     """يبعت/يفكّر الموظفين بالعملاء المحوّلين (كل 30 دقيقة، ودفعة الصبح بعد الهدوء).
     محمي بـ CRON_SECRET. send عبر الـ QR gateway."""
-    secret = os.getenv('CRON_SECRET', '')
-    if secret and request.headers.get('X-Cron-Secret', '') != secret:
-        return error_response('forbidden', 403)
+    denied = _cron_denied()
+    if denied:
+        return denied
     try:
         import escalation
         return success_response(escalation.run_escalations(db, wa_gateway.send_message))
@@ -1014,12 +1092,21 @@ def bot_outreach_harvest():
 @bp.route('/api/bot/outreach/run', methods=['POST'])
 def bot_outreach_run():
     """يبعت قالب التواصل الجماعي على باتش (resumable). شغّلها يومياً لحد ما تخلّص.
-    محمي بـ CRON_SECRET (X-Cron-Secret) أو دور admin.
+    محمي بـ CRON_SECRET (X-Cron-Secret).
     Body/Query: template (اسم القالب المعتمد), language (افتراضي ar), daily_cap.
     """
-    secret = os.getenv('CRON_SECRET', '')
-    if secret and request.headers.get('X-Cron-Secret', '') != secret and not getattr(request, 'user_id', None):
-        return error_response('forbidden', 403)
+    # ⚠️ كان فيه شرط تالت هنا: `and not getattr(request, 'user_id', None)`
+    # المفروض معناه «أو دور admin» زي ما الـdocstring كان بيقول. بس
+    # المسار ده مالوش `@require_auth`، يعني `request.user_id` **عمره
+    # ما بيتحط** — الشرط كان بيتحقق دايماً وماكانش بيفتح لحد. الأدمن
+    # اللي بينده من الواجهة كان بياخد 403 زي أي حد.
+    #
+    # شيلناه بدل ما نسيبه شرط ميت بيوسّع الحارس من غير فايدة. لو
+    # عايز الأدمن ينده المسار فعلاً، النمط الشغّال موجود في
+    # app.py عند `/api/leads/followup-sweep` — بيتحقق من الـJWT صريح.
+    denied = _cron_denied()
+    if denied:
+        return denied
     try:
         import outreach
         body = request.get_json(silent=True) or {}
@@ -1044,7 +1131,8 @@ def bot_outreach_run():
 
 def _verify_gateway_secret() -> bool:
     secret = os.getenv('WA_GATEWAY_SECRET', '')
-    return bool(secret) and request.headers.get('X-Gateway-Secret') == secret
+    return bool(secret) and hmac.compare_digest(
+        request.headers.get('X-Gateway-Secret') or '', secret)
 
 
 def _wa_upsert_chat(account_id, chat_jid, name=None, phone=None, is_group=False):
@@ -1596,6 +1684,62 @@ def wa_send_message():
     return success_response(res)
 
 
+# ═══════════════════════════════════════════════════════════════════
+#  وسائط الواتساب — بروكسي موثّق
+# ═══════════════════════════════════════════════════════════════════
+#  ⚠️ الجيتواي كان بيبعت `http://localhost:8088/media/<file>` وده
+#  كان بيتخزّن في القاعدة وبيترسم في الواجهة. جوّه دوكر `localhost`
+#  معناها كونتينر فلاسك مش الجيتواي، والمنفذ مربوط على 127.0.0.1
+#  أصلاً — فمتصفح المستخدم عمره ما كان هيوصله. كل صور ومستندات
+#  الواتساب كانت مكسورة في العرض.
+#
+#  دلوقتي الجيتواي بيبعت مسار نسبي، وبنخزّن رابط **بروكسي** بيعدّي
+#  من فلاسك: التوثيق بيتفحص هنا، والسر بيتبعت للجيتواي من هنا.
+#  المتصفح مايشوفش الجيتواي ولا سره خالص.
+
+_WA_MEDIA_PREFIX = '/api/wa/media/'
+
+
+def _wa_media_proxy_url(gateway_path):
+    """`/media/ABC.ogg` → `/api/wa/media/ABC.ogg`. بيسيب أي حاجة تانية."""
+    if not gateway_path:
+        return None
+    name = str(gateway_path).rsplit('/', 1)[-1]
+    return _WA_MEDIA_PREFIX + name if name else None
+
+
+@bp.route('/api/wa/media/<path:name>', methods=['GET'])
+@require_auth
+def wa_media_proxy(name):
+    """بيقدّم ملف وسائط من جيتواي الواتساب للمستخدم الموثّق."""
+    from flask import Response as _Resp
+
+    # اسم الملف من الجيتواي هو `<wa_msg_id>.<ext>` — مفيش مسارات.
+    # أي شرطة مايلة أو نقطتين = محاولة خروج، بترفض.
+    if '/' in name or '\\' in name or '..' in name:
+        return error_response('اسم ملف غير صالح', 400)
+
+    data = wa_gateway.fetch_media('/media/' + name)
+    if data is None:
+        return error_response('الملف مش متاح', 404)
+
+    ext = name.rsplit('.', 1)[-1].lower() if '.' in name else ''
+    ctype = {
+        'jpeg': 'image/jpeg', 'jpg': 'image/jpeg', 'png': 'image/png',
+        'ogg': 'audio/ogg', 'mp4': 'video/mp4', 'pdf': 'application/pdf',
+    }.get(ext, 'application/octet-stream')
+
+    resp = _Resp(data, mimetype=ctype)
+    # نفس تحصين تقديم الملفات في app.py: منع التنفيذ والتخمين
+    resp.headers['X-Content-Type-Options'] = 'nosniff'
+    resp.headers['Content-Security-Policy'] = (
+        "default-src 'none'; img-src 'self'; media-src 'self'")
+    resp.headers['Cache-Control'] = 'private, max-age=300'
+    if ctype == 'application/octet-stream':
+        resp.headers['Content-Disposition'] = 'attachment'
+    return resp
+
+
 # ---- Internal: called by the Node gateway (secret-protected) ----
 
 @bp.route('/api/wa/gateway/status', methods=['POST'])
@@ -1693,7 +1837,10 @@ def _wa_log_access(action, chat_id=None, subject_id=None, reason=None):
             'chat_id': chat_id,
             'subject_id': subject_id,
             'reason': reason,
-            'ip_address': request.headers.get('X-Forwarded-For', request.remote_addr),
+            # ⚠️ العنوان الحقيقي مش الهيدر الخام. السجل ده «بيحمي
+            # المحقّق زي ما بيحمي المتحقَّق معاه» — وعنوان مزوّر
+            # بيلغي الحمايتين.
+            'ip_address': _client_ip(),
         }).execute()
 
 
@@ -1801,12 +1948,16 @@ def wa_gateway_inbound():
         نقطة كتابة واحدة للاتنين أحسن من قارئ بيحاول يوفّق بينهم.
         """
         ts = datetime.utcnow().isoformat()
+        # ⚠️ الرابط اللي بيتخزّن هو **رابط البروكسي** مش مسار
+        # الجيتواي. الجيتواي مش مكشوف للمتصفح (مربوط على 127.0.0.1
+        # وتحت حارس سر)، فالمتصفح لازم يعدّي من فلاسك.
+        stored_media = _wa_media_proxy_url(data.get('media_url'))
         with quiet():
             prev = _wa_last_hash(chat_id)
             db.table('wa_messages').insert({
                 'account_id': acc_id, 'chat_id': chat_id, 'direction': direction,
                 'body': body, 'type': data.get('type', 'text'),
-                'media_url': data.get('media_url'), 'wa_msg_id': data.get('wa_msg_id'),
+                'media_url': stored_media, 'wa_msg_id': data.get('wa_msg_id'),
                 'ts': ts,
                 'prev_hash': prev,
                 'row_hash': _wa_row_hash(prev, data.get('wa_msg_id'),
@@ -1823,7 +1974,7 @@ def wa_gateway_inbound():
                 'direction': direction,
                 'message_text': body,
                 'message_type': data.get('type', 'text'),
-                'media_url': data.get('media_url'),
+                'media_url': stored_media,
                 'wa_message_id': data.get('wa_msg_id'),
                 'created_at': ts,
             }).execute()

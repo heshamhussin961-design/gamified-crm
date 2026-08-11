@@ -10,8 +10,30 @@
   const stat = s => isEn() ? (statusEn[s]||s||'—') : (statusAr[s]||s||'—');
 
   // ---------- Excel (real .xlsx) ----------
-  function toXlsx(filename, title, headers, rows, widths) {
-    if (!window.XLSX) { toast(t('مكتبة Excel لم تُحمّل — أعد تحميل الصفحة','Excel library not loaded — reload'),'error'); return; }
+  //
+  // ⚠️ `xlsx.min.js` (٨٦١ ك) بقى **مؤجّل**: كان وسم <script> عادي
+  // بيتحمّل في كل فتحة للصفحة، لميزة معظم الجلسات مابتفتحهاش. بقى
+  // مسجّل في `_LIB_SRC` جوه admin.html وبيتحمّل من هنا عند أول
+  // تصدير.
+  //
+  // الدالة بقت async — كل اللي بينده عليها بيندهها من غير await
+  // (fire-and-forget) والتوست هو اللي بيقول خلص، فمفيش موضع نداء
+  // محتاج تعديل.
+  async function toXlsx(filename, title, headers, rows, widths) {
+    if (!window.XLSX) {
+      // `ensureLib` متعرّفة في admin.html. مابنندهش عليها وقت
+      // التحميل — بس عند الضغط، فهي موجودة أكيد وقتها.
+      if (typeof window.ensureLib === 'function') {
+        try {
+          toast(t('بيحمّل مكتبة Excel…', 'Loading Excel library…'));
+          await window.ensureLib('xlsx');
+        } catch (e) { /* ensureLib بيطلّع التوست بتاعه */ return; }
+      }
+    }
+    if (!window.XLSX) {
+      toast(t('مكتبة Excel لم تُحمّل — أعد تحميل الصفحة','Excel library not loaded — reload'),'error');
+      return;
+    }
     const aoa = [[title], [t('تاريخ التصدير','Exported')+': '+new Date().toLocaleString(locale())], [], headers, ...rows];
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     ws['!cols'] = (widths || headers.map(()=>18)).map(w => ({ wch: w }));

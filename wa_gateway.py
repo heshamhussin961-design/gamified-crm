@@ -79,3 +79,32 @@ def send_message(account_id: str, to: str, text: str | None = None,
 def logout(account_id: str) -> dict:
     """فصل الحساب من الواتساب."""
     return _post(f"/accounts/{account_id}/logout")
+
+
+# ─────────────────────────────────────────────────────────────
+#  الوسائط
+# ─────────────────────────────────────────────────────────────
+#  الجيتواي بيبعت مسار **نسبي** (`/media/<file>`) لأنه مايعرفش
+#  اسمه من بره. إحنا العارفين (`WA_GATEWAY_URL`)، فإحنا اللي
+#  بنركّب العنوان.
+#
+#  و`/media` بقى تحت حارس السر في الجيتواي (كان مكشوف قبله)، فأي
+#  سحب لازم يبعت `X-Gateway-Secret` — وده اللي `_headers()` بتعمله.
+
+def fetch_media(rel_path: str) -> bytes | None:
+    """
+    ينزّل ملف وسائط من الجيتواي. `None` لو مش متاح.
+
+    `rel_path` زي `/media/ABC123.ogg` — اللي بيرجع في `media_url`.
+    """
+    if not _configured() or not rel_path:
+        return None
+    if not rel_path.startswith('/'):
+        rel_path = '/' + rel_path
+    try:
+        r = requests.get(f"{GATEWAY_URL}{rel_path}",
+                         headers={'X-Gateway-Secret': GATEWAY_SECRET},
+                         timeout=20)
+        return r.content if r.ok else None
+    except requests.RequestException:
+        return None

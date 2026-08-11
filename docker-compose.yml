@@ -107,7 +107,13 @@ services:
     environment:
       PORT: "8088"
       FLASK_URL: "http://app:5000"
-      WA_GATEWAY_SECRET: "${WA_GATEWAY_SECRET}"
+      # ⚠️ الحارس `:?` هنا مش زخرفة — من غيره القيمة الفاضية كانت
+      # بتعدّي بصمت، والجيتواي كان بيقوم بواجهة تحكم مكشوفة
+      # (إرسال/فصل/QR من غير توثيق). `LOCAL_PG_PASSWORD` و
+      # `POSTGREST_JWT_SECRET` عندهم الحارس ده من الأصل — ده الوحيد
+      # اللي كان ناقصه. الجيتواي كمان بيرفض الإقلاع من غيره دلوقتي،
+      # والاتنين مع بعض بيمنعوا الحالة دي من مكانين.
+      WA_GATEWAY_SECRET: "${WA_GATEWAY_SECRET:?set WA_GATEWAY_SECRET in .env}"
       WA_SESSIONS_DIR: "/app/sessions"
       LOG_LEVEL: "warn"
     volumes:

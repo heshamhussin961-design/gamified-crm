@@ -4,8 +4,8 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>AL SAEB CRM — الإدارة</title>
-<link rel="icon" type="image/png" href="/static/logo.png" />
-<link rel="apple-touch-icon" href="/static/logo.png" />
+<link rel="icon" type="image/png" href="{{ asset('/static/logo.png') }}" />
+<link rel="apple-touch-icon" href="{{ asset('/static/logo.png') }}" />
 <!-- المانيفست مطلوب عشان iOS: الآيفون مابيسمحش بـweb push من المتصفح،
      لازم الصفحة تتضاف للشاشة الرئيسية الأول (iOS 16.4+). -->
 <link rel="manifest" href="/static/manifest.json" />
@@ -34,8 +34,8 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css" />
 </noscript>
 <!-- Phase 1: Pixxi-inspired design tokens (Gold/Black brand) -->
-<link rel="stylesheet" href="/static/css/tokens.css?v=emp1" />
-<link rel="stylesheet" href="/static/css/components.css?v=emp1" />
+<link rel="stylesheet" href="{{ asset('/static/css/tokens.css') }}" />
+<link rel="stylesheet" href="{{ asset('/static/css/components.css') }}" />
 <style id="ui-enhance">
 /* ============================================================
    AlSaeb CRM — UI Enhancement Layer (animations + perf)
@@ -140,7 +140,7 @@ tbody tr:nth-child(n+13){animation-delay:178ms}
      ⚠️ الكلاسات اللي بتتبنى نصّياً في وقت التشغيل (`bg-${col}-500/10`
      وأمثالها) مش بيشوفها الماسح — مكتوبة بالاسم في `safelist` جوّه
      الإعداد. أي كلاس ديناميكي جديد لازم يتضاف هناك. -->
-<link rel="stylesheet" href="/static/css/tailwind.min.css?v=1">
+<link rel="stylesheet" href="{{ asset('/static/css/tailwind.min.css') }}">
 <!-- ⚠️ الاتنين دول كانوا متزامنين (من غير `defer`) في الـ`<head>`:
      `i18n_extra.js` ١٢٤ كيلوبايت و`i18n.js` ٣٦ كيلوبايت. يعني ١٦٠
      كيلوبايت جافاسكربت لازم تتحمّل **وتتنفّذ** قبل ما المتصفح يرسم
@@ -154,8 +154,8 @@ tbody tr:nth-child(n+13){animation-delay:178ms}
      `DOMContentLoaded` (السطر ٨٥٨)، والسكربتات المؤجّلة بتنفّذ
      **قبل** الحدث ده. ومفيش أي سكربت inline في الصفحة بينده دوال
      الترجمة وقت التحليل — اتفحصت العشر بلوكات كلها. -->
-<script defer src="/static/i18n_extra.js?v=11"></script>
-<script defer src="/static/i18n.js?v=11"></script>
+<script defer src="{{ asset('/static/i18n_extra.js') }}"></script>
+<script defer src="{{ asset('/static/i18n.js') }}"></script>
 <script>
 // Apply saved theme BEFORE first paint to avoid flash
 (function() {
@@ -260,8 +260,8 @@ document.addEventListener('DOMContentLoaded', () => {
 </script>
 <!-- إعداد Tailwind اتنقل لـ`tailwind.config.js` في جذر المشروع —
      نفس القيم بالحرف. مابقاش لازم هنا لأن الـCSS مبني مسبقاً. -->
-<script src="/static/js/supabase.js?v=1"></script>
-<script src="/static/js/session-persist.js"></script>
+<script src="{{ asset('/static/js/supabase.js') }}"></script>
+<script src="{{ asset('/static/js/session-persist.js') }}"></script>
 <!-- ⚠️ Chart.js + jsPDF + autotable + Leaflet + markercluster + draw
      كانوا كلهم متحمّلين هنا مقدماً — قرب ٨٠٠ كيلوبايت جافاسكربت في كل
      زيارة، لمزايا معظم الجلسات مابتفتحهاش. بقوا بيتحمّلوا عند أول حاجة
@@ -789,22 +789,22 @@ p,span,div,a,li,td,th{line-height:1.55;}
   table td, .card, .card-v2, .lead-phone, td, .chip { unicode-bidi: plaintext; }
   a[href^="tel:"], a[href^="https://wa.me"], a[href*="wa.me"], [style*="font-mono"], .font-mono { direction: ltr !important; unicode-bidi: plaintext !important; }
 </style>
-<link rel="stylesheet" href="/static/css/redesign-sales.css?v=3" />
-<script src="/static/js/redesign-sales.js?v=3" defer></script>
-<script src="/static/js/context-menu.js?v=1" defer></script>
-<script src="/static/js/quick-actions.js?v=1" defer></script>
-<link rel="stylesheet" href="/static/css/redesign-distribute.css?v=1" />
-<script src="/static/js/distribute.js?v=1" defer></script>
-<link rel="stylesheet" href="/static/css/redesign-dashboard.css?v=2" />
-<script src="/static/js/dashboard.js?v=1" defer></script>
-<link rel="stylesheet" href="/static/css/redesign-global.css?v=1" />
-<script src="/static/js/polish.js?v=1" defer></script>
-<script src="/static/js/realestate.js?v=1" defer></script>
-<script src="/static/js/pagination.js?v=2" defer></script>
-<script src="/static/js/realestate-filters.js?v=5" defer></script>
-<link rel="stylesheet" href="/static/css/redesign-realestate.css?v=2" />
-<link rel="stylesheet" href="/static/css/realestate-detail.css?v=2" />
-<script src="/static/js/realestate-detail.js?v=3" defer></script>
+<link rel="stylesheet" href="{{ asset('/static/css/redesign-sales.css') }}" />
+<script src="{{ asset('/static/js/redesign-sales.js') }}" defer></script>
+<script src="{{ asset('/static/js/context-menu.js') }}" defer></script>
+<script src="{{ asset('/static/js/quick-actions.js') }}" defer></script>
+<link rel="stylesheet" href="{{ asset('/static/css/redesign-distribute.css') }}" />
+<script src="{{ asset('/static/js/distribute.js') }}" defer></script>
+<link rel="stylesheet" href="{{ asset('/static/css/redesign-dashboard.css') }}" />
+<script src="{{ asset('/static/js/dashboard.js') }}" defer></script>
+<link rel="stylesheet" href="{{ asset('/static/css/redesign-global.css') }}" />
+<script src="{{ asset('/static/js/polish.js') }}" defer></script>
+<script src="{{ asset('/static/js/realestate.js') }}" defer></script>
+<script src="{{ asset('/static/js/pagination.js') }}" defer></script>
+<script src="{{ asset('/static/js/realestate-filters.js') }}" defer></script>
+<link rel="stylesheet" href="{{ asset('/static/css/redesign-realestate.css') }}" />
+<link rel="stylesheet" href="{{ asset('/static/css/realestate-detail.css') }}" />
+<script src="{{ asset('/static/js/realestate-detail.js') }}" defer></script>
 <style id="map-anim-styles">
 /* fade only — for elements Leaflet positions via transform (NEVER animate their transform) */
 @keyframes ssFadeIn{from{opacity:0}to{opacity:1}}
@@ -827,27 +827,31 @@ p,span,div,a,li,td,th{line-height:1.55;}
 @keyframes ssSpin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.custom-marker>div,.leaflet-popup,.leaflet-popup .leaflet-popup-content-wrapper,.marker-cluster{animation:none!important}.custom-marker>div:hover{animation:none!important}}
 </style>
-<link rel="stylesheet" href="/static/css/map-boost.css?v=1" />
-<link rel="stylesheet" href="/static/css/redesign-transactions.css?v=1" />
-<script src="/static/js/transactions-boost.js?v=1" defer></script>
-<script src="/static/js/transactions-pro.js?v=2" defer></script>
-<link rel="stylesheet" href="/static/css/attendance.css?v=2" />
-<script src="/static/js/attendance-boost.js?v=3" defer></script>
-  <script src="/static/js/my-performance.js?v=hc1"></script>
-  <script src="/static/js/notify-poll.js?v=hc1"></script>
-  <script src="/static/js/personal-dashboard.js"></script>
-  <script src="/static/js/account-settings.js"></script>
-  <script src="/static/js/leads-actions.js"></script>
-  <script src="/static/js/leads-extras.js"></script>
-  <script src="/static/js/transactions-extras.js"></script>
-  <script src="/static/js/txn-docs.js"></script>
-  <script src="/static/js/txn-edit-docs.js?v=2"></script>
+<link rel="stylesheet" href="{{ asset('/static/css/map-boost.css') }}" />
+<link rel="stylesheet" href="{{ asset('/static/css/redesign-transactions.css') }}" />
+<script src="{{ asset('/static/js/transactions-boost.js') }}" defer></script>
+<script src="{{ asset('/static/js/transactions-pro.js') }}" defer></script>
+<link rel="stylesheet" href="{{ asset('/static/css/attendance.css') }}" />
+<script src="{{ asset('/static/js/attendance-boost.js') }}" defer></script>
+  <script src="{{ asset('/static/js/my-performance.js') }}"></script>
+  <script src="{{ asset('/static/js/notify-poll.js') }}"></script>
+  <script src="{{ asset('/static/js/personal-dashboard.js') }}"></script>
+  <script src="{{ asset('/static/js/account-settings.js') }}"></script>
+  <script src="{{ asset('/static/js/leads-actions.js') }}"></script>
+  <script src="{{ asset('/static/js/leads-extras.js') }}"></script>
+  <script src="{{ asset('/static/js/transactions-extras.js') }}"></script>
+  <script src="{{ asset('/static/js/txn-docs.js') }}"></script>
+  <script src="{{ asset('/static/js/txn-edit-docs.js') }}"></script>
 <style id="txm-modal-fix">
 .txm-overlay{position:fixed!important;inset:0!important;z-index:99999!important;background:rgba(0,0,0,.55)!important;display:flex!important;align-items:flex-start!important;justify-content:center!important;overflow:auto!important;padding:32px 16px!important}
 .txm-box{background:var(--color-surface,#fff)!important;color:var(--color-text,#0f172a)!important;border-radius:16px!important;max-width:680px!important;width:100%!important;margin:0 auto!important;box-shadow:0 24px 60px rgba(0,0,0,.35)!important;max-height:none!important;height:auto!important}
 </style>
 </head>
 <body class="bg-crm-bg min-h-screen">
+<!-- رابط تخطّي التنقّل: مخفي لحد أول Tab.
+     من غيره اللي بيستخدم الكيبورد بيعدّي على القايمة الجانبية
+     كاملة قبل ما يوصل للمحتوى، في **كل** تحميل للصفحة. -->
+<a href="#main-content" class="skip-to-content">تخطّي إلى المحتوى</a>
 <!-- زر الرئيسية اتنقل جوه الشريط العلوي -->
 
 
@@ -893,7 +897,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
 
     <!-- Logo + زرار طي القايمة -->
     <div class="flex items-center gap-3 px-5 py-4 flex-shrink-0" id="sidebar-head" style="border-bottom: 1px solid var(--color-divider);">
-      <img src="/static/logo.png" alt="AL SAEB" class="w-10 h-10 rounded-lg object-contain flex-shrink-0"
+      <img src="{{ asset('/static/logo.png') }}" alt="AL SAEB" class="w-10 h-10 rounded-lg object-contain flex-shrink-0"
            style="background: rgba(37,99,235,0.08); padding: 4px; filter: drop-shadow(0 0 8px rgba(37,99,235,0.25));"/>
       <div class="sb-label" style="min-width:0;">
         <div class="font-bold font-heading" style="color: var(--color-text); font-size: var(--fs-md);">AL SAEB</div>
@@ -1012,7 +1016,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
     </header>
 
     <!-- MAIN CONTENT -->
-    <main class="flex-1 p-3 md:p-4 overflow-x-hidden min-w-0">
+    <main id="main-content" tabindex="-1" class="flex-1 p-3 md:p-4 overflow-x-hidden min-w-0">
     <!-- [مرحلة0] شريط التابات داخل الصفحة (يُملأ في JS: renderSectionUI) — v2 -->
     <div id="tab-strip" class="tab-strip hidden"></div>
 
@@ -1941,7 +1945,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <div class="bg-crm-card border border-slate-700/40 rounded-2xl max-w-lg w-full p-6 shadow-2xl">
           <div class="flex items-center justify-between mb-5">
             <h3 class="font-bold text-crm-primary font-heading text-sm">🔗 إعدادات الويب هوك</h3>
-            <button onclick="$('#webhook-modal').classList.add('hidden')" class="text-slate-500 hover:text-white text-xl cursor-pointer">&times;</button>
+            <button type="button" aria-label="إغلاق" onclick="$('#webhook-modal').classList.add('hidden')" class="text-slate-500 hover:text-white text-xl cursor-pointer">&times;</button>
           </div>
           <input type="hidden" id="wh-campaign-id" />
           <div class="mb-4">
@@ -1994,7 +1998,9 @@ p,span,div,a,li,td,th{line-height:1.55;}
               <label class="text-xs text-slate-300 block">🔄 توزيع تلقائي على الموظفين</label>
               <div class="text-[10px] text-slate-600">الليدز الجديدة هتتوزع بالتناوب على الإيجنت النشطين</div>
             </div>
-            <button id="wh-auto-assign-btn" onclick="toggleAutoAssign()" class="px-4 py-1.5 rounded-full text-xs font-bold cursor-pointer border transition-colors"></button>
+            <!-- النص بيتحط من toggleAutoAssign() — فاضي وقت الرسم،
+                 فمحتاج اسم ثابت للقارئ الصوتي. -->
+            <button type="button" id="wh-auto-assign-btn" aria-label="تفعيل أو إيقاف التوزيع التلقائي" onclick="toggleAutoAssign()" class="px-4 py-1.5 rounded-full text-xs font-bold cursor-pointer border transition-colors"></button>
           </div>
 
           <div class="flex gap-2">
@@ -5416,6 +5422,15 @@ function openPublicUrl(url) {
 //  للتحديث: `npm i <pkg>` ونسخ الملف من `dist/` لـ`static/vendor/`.
 const _LIB_SRC = {
   chart: { js: ['/static/vendor/chart.umd.js?v=1'] },
+  // ⚠️ ده كان **الوحيد** اللي فات من التأجيل.
+  //
+  // Chart وjsPDF وLeaflet كلهم اتنقلوا هنا، بس `xlsx.min.js` فضل
+  // وسم `<script>` عادي في آخر الصفحة — و**٨٦١ كيلوبايت**، أكبر
+  // من التلاتة مجتمعين. بيتحمّل في كل فتحة للصفحة، لميزة (تصدير
+  // إكسل) معظم الجلسات مابتفتحهاش.
+  //
+  // `exports-pro.js` بينده `ensureLib('xlsx')` قبل أول استخدام.
+  xlsx: { js: ['/static/js/xlsx.min.js?v=1'] },
   pdf: {
     js: [
       '/static/vendor/jspdf.umd.min.js?v=1',
@@ -9039,7 +9054,7 @@ function renderListingsGrid(listings) {
     const specs = [bd, ba, ar].filter(Boolean).join('');
     return `<div class="bh-card" data-i="${idx}">
       <div class="bh-media">
-        ${img?`<img loading="lazy" decoding="async" src="${img}" onerror="this.style.display='none'">`:''}
+        ${img?`<img loading="lazy" decoding="async" src="${img}" alt="" onerror="this.style.display='none'">`:''}
         <span class="bh-ribbon" style="background:${SC[l.status]||'#6b7280'}">${sl}</span>
         <span class="bh-type">${tp}</span>
       </div>
@@ -9097,10 +9112,13 @@ function openListingDetail(i){
     ['المالك', l.owners?.name||'—'],
     ['الوكيل', l.agents?.full_name||'غير مسند'],
   ];
-  const thumbs=_lstGal.map((g,k)=>`<img loading="lazy" decoding="async" src="${g}" class="${k===0?'active':''}" onclick="lstGalSet(${k})" onerror="this.style.opacity=.4">`).join('');
+  // المصغّرات دي **قابلة للضغط** — يعني عناصر تفاعلية، ولازم يبقى
+  // ليها اسم مقروء. الصور المزخرفة تحتها بتاخد alt="" عشان القارئ
+  // الصوتي يعدّيها بدل ما يقرا الرابط.
+  const thumbs=_lstGal.map((g,k)=>`<img loading="lazy" decoding="async" src="${g}" alt="صورة العقار ${k+1}" class="${k===0?'active':''}" onclick="lstGalSet(${k})" onerror="this.style.opacity=.4">`).join('');
   const feats=bhArr(l.features);
   const featHtml=feats.length?feats.map(f=>`<div class="bh-amen-item"><span class="ai">✓</span>${f}</div>`).join(''):'<div class="bh-amen-item"><span class="ai">ℹ️</span>لا توجد سمات مضافة</div>';
-  const media=(l.video_url?`<a href="${l.video_url}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">🎬 فيديو العقار</a>`:'')+(_lstGal.length?`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">${_lstGal.map(g=>`<img loading="lazy" decoding="async" src="${g}" style="width:200px;height:140px;object-fit:cover;border-radius:10px;border:1px solid var(--color-border)" onerror="this.style.display='none'">`).join('')}</div>`:'');
+  const media=(l.video_url?`<a href="${l.video_url}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">🎬 فيديو العقار</a>`:'')+(_lstGal.length?`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">${_lstGal.map(g=>`<img loading="lazy" decoding="async" src="${g}" alt="" style="width:200px;height:140px;object-fit:cover;border-radius:10px;border:1px solid var(--color-border)" onerror="this.style.display='none'">`).join('')}</div>`:'');
   const mediaHtml=media||'<div class="bh-about">لا توجد وسائط.</div>';
   $('#lst-detail').innerHTML=`
     <div class="bh-back" onclick="closeListingDetail()">‹ رجوع للعقارات</div>
@@ -9120,7 +9138,7 @@ function openListingDetail(i){
     <div id="lstsec-info" class="bh-dmain">
       <div>${rows.map(r=>`<div class="bh-irow"><div class="k">${r[0]}</div><div class="v">${r[1]}</div></div>`).join('')}</div>
       <div>
-        <div class="bh-gal">${_lstGal.length?`<img id="lst-galmain" src="${_lstGal[0]}" onerror="this.style.display='none'">`:''}
+        <div class="bh-gal">${_lstGal.length?`<img id="lst-galmain" alt="الصورة الرئيسية للعقار" src="${_lstGal[0]}" onerror="this.style.display='none'">`:''}
           ${_lstGal.length>1?'<div class="bh-gnav prev" onclick="lstGalStep(-1)">‹</div><div class="bh-gnav next" onclick="lstGalStep(1)">›</div>':''}</div>
         ${_lstGal.length?`<div class="bh-thumbs">${thumbs}</div>`:''}
       </div>
@@ -9782,7 +9800,7 @@ function renderDevelopers() {
     return `
     <div class="card rounded-xl p-4 flex flex-col" style="cursor:pointer" onclick="viewDeveloperProjects('${nm}')">
       <div style="height:64px;display:flex;align-items:center;justify-content:center;background:#fff;border-radius:8px;margin-bottom:10px;padding:6px">
-        ${d.logo_url ? `<img loading="lazy" decoding="async" src="${esc(d.logo_url)}" style="max-height:52px;max-width:100%;object-fit:contain" onerror="this.style.display='none'"/>` : `<span style="color:#888">${esc(d.name)}</span>`}
+        ${d.logo_url ? `<img loading="lazy" decoding="async" src="${esc(d.logo_url)}" alt="شعار ${esc(d.name)}" style="max-height:52px;max-width:100%;object-fit:contain" onerror="this.style.display='none'"/>` : `<span style="color:#888">${esc(d.name)}</span>`}
       </div>
       <div class="font-bold text-slate-200 text-center">${esc(d.name)}</div>
       <div class="text-xs text-slate-500 mt-2 space-y-1">
@@ -9857,7 +9875,7 @@ function renderOffplanCards() {
   if (container) container._pgPage = 1;
   renderPaged(container, items, ({ p, i }) => `
       <div class="card rounded-xl p-5" style="cursor:pointer" onclick="openOffplanDetail(${i})">
-        ${(p.images && p.images.length) ? `<img loading="lazy" decoding="async" src="${p.images[0]}" style="width:100%;height:140px;object-fit:cover;border-radius:10px;margin-bottom:10px" />` : ''}
+        ${(p.images && p.images.length) ? `<img loading="lazy" decoding="async" src="${p.images[0]}" alt="" style="width:100%;height:140px;object-fit:cover;border-radius:10px;margin-bottom:10px" />` : ''}
         <div class="flex items-center justify-between mb-3">
           <h3 class="font-bold text-slate-200">${esc(p.name)}</h3>
           <span class="chip bg-${statusColors[p.status]||'sky-500'}/12 text-${statusColors[p.status]||'sky-500'} border border-${statusColors[p.status]||'sky-500'}/25">${statusLabels[p.status]||p.status}</span>
@@ -9983,10 +10001,10 @@ function bhShowDetail(p){
     ['الحالة', BH_STATUS[p.status] || p.status || '—'],
     ['ID', p.id]
   ];
-  const thumbs = _bhGal.map((g, i) => `<img loading="lazy" decoding="async" src="${g}" class="${i === 0 ? 'active' : ''}" onclick="bhGalSet(${i})" onerror="this.style.opacity=.4">`).join('');
+  const thumbs = _bhGal.map((g, i) => `<img loading="lazy" decoding="async" src="${g}" alt="مخطط أو صورة ${i + 1}" class="${i === 0 ? 'active' : ''}" onclick="bhGalSet(${i})" onerror="this.style.opacity=.4">`).join('');
   const amenHtml = amen.length ? amen.map(a => `<div class="bh-amen-item"><span class="ai">✓</span>${a}</div>`).join('') : '<div class="bh-amen-item"><span class="ai">ℹ️</span>لا توجد سمات مضافة</div>';
   const brochure = p.brochure_url ? `<a href="${p.brochure_url}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">📄 تحميل البروشور</a>` : '<div class="bh-about">لا يوجد بروشور مرفوع.</div>';
-  const planImgs = _bhGal.length ? `<div style="display:flex;gap:10px;flex-wrap:wrap">${_bhGal.map(g => `<img loading="lazy" decoding="async" src="${g}" style="width:220px;height:150px;object-fit:cover;border-radius:10px;border:1px solid var(--color-border)" onerror="this.style.display='none'">`).join('')}</div>` : '<div class="bh-about">لا توجد مخططات/صور مرفوعة.</div>';
+  const planImgs = _bhGal.length ? `<div style="display:flex;gap:10px;flex-wrap:wrap">${_bhGal.map(g => `<img loading="lazy" decoding="async" src="${g}" alt="" style="width:220px;height:150px;object-fit:cover;border-radius:10px;border:1px solid var(--color-border)" onerror="this.style.display='none'">`).join('')}</div>` : '<div class="bh-about">لا توجد مخططات/صور مرفوعة.</div>';
   $('#bh-detail').innerHTML = `
     <div class="bh-dtop">
       <div style="display:flex;gap:14px;align-items:flex-start">
@@ -10009,7 +10027,7 @@ function bhShowDetail(p){
     <div id="bhsec-info" class="bh-dmain">
       <div>${rows.map(r => `<div class="bh-irow"><div class="k">${r[0]}</div><div class="v">${r[1]}</div></div>`).join('')}</div>
       <div>
-        <div class="bh-gal">${_bhGal.length ? `<img id="bh-galmain" src="${_bhGal[0]}" onerror="this.style.display='none'">` : ''}
+        <div class="bh-gal">${_bhGal.length ? `<img id="bh-galmain" alt="الصورة الرئيسية للمشروع" src="${_bhGal[0]}" onerror="this.style.display='none'">` : ''}
           ${_bhGal.length > 1 ? '<div class="bh-gnav prev" onclick="bhGalStep(-1)">‹</div><div class="bh-gnav next" onclick="bhGalStep(1)">›</div>' : ''}
         </div>
         ${_bhGal.length ? `<div class="bh-thumbs">${thumbs}</div>` : ''}
@@ -10058,7 +10076,7 @@ function editOffplan(key){
 function openOffplanDetail(i){
   const p=(window._offplanCache||[])[i]; if(!p) return;
   const sl={upcoming:'قادم',active:'نشط',sold_out:'نفد',handed_over:'تم التسليم'};
-  const imgs=(p.images&&p.images.length)?`<div style="display:flex;gap:8px;overflow-x:auto;margin-bottom:12px">${p.images.map(u=>`<img loading="lazy" decoding="async" src="${u}" style="height:160px;border-radius:10px;object-fit:cover" />`).join('')}</div>`:'';
+  const imgs=(p.images&&p.images.length)?`<div style="display:flex;gap:8px;overflow-x:auto;margin-bottom:12px">${p.images.map(u=>`<img loading="lazy" decoding="async" src="${u}" alt="" style="height:160px;border-radius:10px;object-fit:cover" />`).join('')}</div>`:'';
   document.getElementById('offplan-detail-content').innerHTML=`
     <div class="flex items-center justify-between mb-3">
       <h3 class="text-xl font-bold text-crm-primary">${esc(p.name||'—')}</h3>
@@ -10900,7 +10918,7 @@ const _typeIcons = { apartment: '🏢', villa: '🏡', office: '🏛️', shop: 
 
 function buildListingPopup(l, color, real){
   const lI = Array.isArray(l.images)?l.images:[];
-  const lImg = lI[0]?`<img loading="lazy" decoding="async" src="${lI[0]}" style="width:100%;height:120px;object-fit:cover;border-radius:8px 8px 0 0;margin-bottom:8px" onerror="this.style.display='none'"/>`:'';
+  const lImg = lI[0]?`<img loading="lazy" decoding="async" src="${lI[0]}" alt="" style="width:100%;height:120px;object-fit:cover;border-radius:8px 8px 0 0;margin-bottom:8px" onerror="this.style.display='none'"/>`:'';
   return `
     <div style="font-family:Cairo,sans-serif; min-width:240px; color:#e0e7ff">
       ${lImg}
@@ -10921,7 +10939,7 @@ function buildListingPopup(l, color, real){
 function buildOffplanPopup(p){
   const stMap = {active:'🟢 نشط',upcoming:'🔵 قريباً',completed:'✅ مكتمل',sold_out:'🔴 نفذ'};
   const pI = Array.isArray(p.images)?p.images:[];
-  const pImg = pI[0]?'<img loading="lazy" decoding="async" src="'+pI[0]+'" style="width:100%;height:120px;object-fit:cover;border-radius:8px 8px 0 0;margin-bottom:8px" onerror="this.style.display=\'none\'"/>':'';
+  const pImg = pI[0]?'<img loading="lazy" decoding="async" src="'+pI[0]+'" alt="" style="width:100%;height:120px;object-fit:cover;border-radius:8px 8px 0 0;margin-bottom:8px" onerror="this.style.display=\'none\'"/>':'';
   return '<div style="font-family:Cairo,sans-serif;min-width:260px;color:#e0e7ff">'+pImg+
     '<span style="background:#8b5cf6;color:#fff;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600">مشروع</span>'+
     '<div style="font-weight:700;font-size:15px;margin:6px 0 4px;color:#c4b5fd">'+(p.name||'—')+'</div>'+
@@ -14623,10 +14641,12 @@ main { position: relative !important; }
   try { obs.observe(document.body, { childList: true }); } catch (e) {}
 })();
 </script>
-<script src="/static/js/i18n-dict.js?v=10"></script>
-<script src="/static/js/i18n.js?v=10"></script>
-<script src="/static/js/xlsx.min.js?v=1"></script>
-<script src="/static/js/exports-pro.js?v=2"></script>
+<script src="{{ asset('/static/js/i18n-dict.js') }}"></script>
+<script src="{{ asset('/static/js/i18n.js') }}"></script>
+<!-- ⚠️ `xlsx.min.js` (٨٦١ ك) مابقاش بيتحمّل هنا — بقى في `_LIB_SRC`
+     وبيتحمّل عند أول تصدير إكسل عن طريق `ensureLib('xlsx')`.
+     كان بيتحمّل في كل فتحة للصفحة لميزة معظم الجلسات مابتفتحهاش. -->
+<script src="{{ asset('/static/js/exports-pro.js') }}"></script>
 <!-- accounting-demo.js اتشال: كان بيضيف زرار "الحسابات" تاني في القايمة
      وبيعرض بيانات وهمية من localStorage. كل مميزاته (أيقونات الفئات،
      فئتي صيانة/متنوع، ترقيم الصفحات، تصدير Excel/PDF الحقيقي، صيغة

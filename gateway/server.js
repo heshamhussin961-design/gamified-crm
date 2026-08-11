@@ -34,15 +34,92 @@ const SESS_DIR = process.env.WA_SESSIONS_DIR || path.join(__dirname, 'sessions')
 const logger = pino({ level: process.env.LOG_LEVEL || 'warn' });
 const sessions = {}; // accountId -> { sock, qr, status, phone, historySynced }
 
+// ─────────────────────────────────────────────────────────────
+//  السر مطلوب — الخدمة مابتقومش من غيره
+// ─────────────────────────────────────────────────────────────
+//
+// ⚠️ الحارس كان `if (SECRET && ...)` — يعني السر الناقص كان **بيلغي
+// الحراسة** بدل ما يقفل الخدمة. وقتها أي حد يوصل للمنفذ كان يقدر:
+//   • يبعت رسايل واتساب من رقم الشركة (POST /accounts/:id/send)
+//   • يفصل الحسابات المربوطة (POST /accounts/:id/logout)
+//   • يقرا الـQR ويشوف حالة كل حساب
+//
+// مابنكتفيش بالرفض وقت الطلب — بنمنع الإقلاع أصلاً. السبب إن
+// الجيتواي من غير سر **مالوش أي فايدة**: كل حدث بيطلع منه رايح
+// لفلاسك بهيدر `X-Gateway-Secret`، وفلاسك بيفشل مقفول
+// (`_verify_gateway_secret`) فبيرفضه. يعني خدمة شغّالة بسر ناقص
+// = واجهة تحكم مكشوفة من غير أي وظيفة مقابلها.
+//
+// نفس فلسفة `FILE_SIGN_KEY` في app.py: نظام واقف أحسن من نظام
+// شغّال بحماية وهمية.
+if (!SECRET) {
+  console.error(
+    '\n❌ WA_GATEWAY_SECRET مطلوب — الجيتواي مش هيقوم من غيره.\n' +
+      '   من غير السر، واجهة التحكم (إرسال/فصل/QR) بتبقى مكشوفة\n' +
+      '   لأي حد يوصل للمنفذ، وفلاسك بيرفض كل حدث جاي منها أصلاً.\n\n' +
+      '   ولّد واحد:  node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'hex\'))"\n' +
+      '   وحطّه في .env باسم WA_GATEWAY_SECRET (نفس القيمة للجيتواي وفلاسك).\n'
+  );
+  process.exit(1);
+}
+
+// مقارنة ثابتة الزمن — `!==` بتقف عند أول بايت مختلف، فزمن الرد
+// بيسرّب طول البادئة الصحيحة ويخلّي تخمين السر بايت-بايت ممكن.
+const crypto = require('crypto');
+const SECRET_BUF = Buffer.from(SECRET);
+
+function secretOk(given) {
+  if (typeof given !== 'string') return false;
+  const buf = Buffer.from(given);
+  // timingSafeEqual بترمي لو الطولين مختلفين — الطول مش سري
+  if (buf.length !== SECRET_BUF.length) return false;
+  return crypto.timingSafeEqual(buf, SECRET_BUF);
+}
+
 const app = express();
 app.use(express.json({ limit: '8mb' }));
-app.use('/media', express.static(path.join(__dirname, 'temp_media')));
 
 // Health check is public; everything else requires the shared secret.
 app.get('/health', (req, res) => res.json({ ok: true, accounts: Object.keys(sessions).length }));
 app.use((req, res, next) => {
-  if (SECRET && req.headers['x-gateway-secret'] !== SECRET) {
+  if (!secretOk(req.headers['x-gateway-secret'])) {
     return res.status(401).json({ ok: false, error: 'unauthorized' });
+  }
+  next();
+});
+
+// ⚠️ `/media` لازم يفضل **تحت** الميدلوير ده.
+//
+// كان متسجّل فوقه بأربع سطور، يعني كل ميديا الواتساب المحمّلة
+// (صور العملاء، مستنداتهم، صور الهويات اللي بيبعتوها) كانت بتتقدّم
+// **من غير أي توثيق** لأي حد يوصل للمنفذ.
+//
+// 📌 مرتبط بـB8: الرابط المتولّد تحت (`mediaUrl`) بيتبني على
+// `localhost` — وجوّه دوكر دي معناها كونتينر فلاسك نفسه مش
+// الجيتواي، فالسحب فاشل أصلاً. لما نصلّح B8، `bot_agents.py`
+// (السطرين 664 و686) لازم يبعت `X-Gateway-Secret` مع
+// `requests.get` وإلا هياخد 401 من الحارس ده.
+app.use('/media', express.static(path.join(__dirname, 'temp_media')));
+
+// ─────────────────────────────────────────────────────────────
+//  التحقق من شكل معرّف الحساب
+// ─────────────────────────────────────────────────────────────
+//
+// ⚠️ `accountId` كان بيروح خام لـ`path.join(SESS_DIR, accountId)`.
+// Express بيفك `%2F` في بارامترات المسار، يعني:
+//     POST /accounts/..%2F..%2Fetc/start
+// كان بيطلع بره مجلد الجلسات ويعمل مجلدات في أي مكان على الديسك.
+//
+// المعرّف جاي دايماً من `wa_accounts.id` وهو UUID (فلاسك بيتحقق
+// من ده كمان في `wa_gateway_status`). فالتحقق هنا مش تقييد جديد —
+// ده تثبيت للشكل المتوقع فعلاً، وبيقفل الـtraversal من جذره بدل
+// ما ننضّف النص.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+app.param('id', (req, res, next, id) => {
+  if (!UUID_RE.test(id)) {
+    logger.warn(`رُفض معرّف حساب غير صالح: ${JSON.stringify(id).slice(0, 80)}`);
+    return res.status(400).json({ ok: false, error: 'invalid account id' });
   }
   next();
 });
@@ -112,6 +189,13 @@ function contactName(contacts, jid) {
 
 // ── per-account socket lifecycle ─────────────────────────────────────
 async function startSession(accountId) {
+  // الحارس التاني. `app.param` بيغطي المسارات، بس الدالة دي بتتنده
+  // كمان من الاستئناف التلقائي عند الإقلاع (بيقرا أسماء المجلدات
+  // من القرص). التحقق هنا بيغطي المدخلين، فمفيش طريق يوصل
+  // لـpath.join من غير ما يعدّي عليه.
+  if (!UUID_RE.test(accountId || '')) {
+    throw new Error(`invalid account id: ${String(accountId).slice(0, 40)}`);
+  }
   if (sessions[accountId] && sessions[accountId].status === 'connected') {
     return sessions[accountId];
   }
@@ -235,7 +319,19 @@ async function startSession(accountId) {
               fs.mkdirSync(tempDir, { recursive: true });
             }
             fs.writeFileSync(path.join(tempDir, filename), buffer);
-            mediaUrl = `http://localhost:${PORT}/media/${filename}`;
+            // ⚠️ كان `http://localhost:${PORT}/media/...`.
+            //
+            // جوّه دوكر `localhost` معناها **الكونتينر اللي بيقرا
+            // الرابط** — يعني كونتينر فلاسك، مش الجيتواي. فالسحب
+            // كان بيفشل دايماً، وبيفشل **في صمت**: `r.ok` تطلع
+            // كاذبة → `data = None` → الدالة ترجّع نص فاضي. يعني
+            // تفريغ الرسايل الصوتية وقراءة الـCV من مسار الـQR
+            // ماشتغلوش ولا مرة، ومحدش عرف.
+            //
+            // بنبعت مسار **نسبي** بدل عنوان مطلق: الجيتواي مايعرفش
+            // اسمه من بره، وفلاسك عارف (`WA_GATEWAY_URL`). اللي
+            // عارف هو اللي يركّب العنوان.
+            mediaUrl = `/media/${filename}`;
           }
         } catch (e) {
           logger.warn(`Failed to download media for msg ${m.key.id}: ${e.message}`);

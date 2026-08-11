@@ -88,7 +88,21 @@ import ml_scoring  # noqa: E402
 import whatsapp_client  # noqa: E402
 
 app = Flask(__name__)
-app.config['MAX_CONTENT_LENGTH'] = 10 * 1024 * 1024  # 10MB max upload size
+
+# السقف العام للرفع.
+#
+# ⚠️ كان فيه تعارض: `storage_local.MAX_SIZES` مكتوب فيه ٢٠ ميجا
+# للبروشورات و٥٠ للاستيراد، بينما السقف ده ١٠ — وفلاسك بيرفض عند
+# ١٠ **قبل** ما الكود يشوف الطلب أصلاً. فالرقمين دول كانوا إعدادات
+# ميتة بتكدب على اللي بيقراها.
+#
+# الحل إن الفئات تتصلّح لتقول الحقيقة، مش إن السقف يترفع: رفع
+# السقف كان هيخلّي **كل** مسار في النظام (مش الرفع بس) يقبل جسم
+# ٥٢ ميجا في الذاكرة — توسيع لسطح الحرمان من الخدمة مقابل حد
+# ماكانش بيستخدمه أصلاً.
+#
+# السلوك الفعلي زي ما هو بالظبط. اللي اتغيّر إن الإعداد بقى صادق.
+app.config['MAX_CONTENT_LENGTH'] = 10 * 1024 * 1024  # 10MB
 
 
 
@@ -250,6 +264,54 @@ def csrf_check():
     # API requests must have Authorization header (JWT) OR X-Requested-With
     if not request.headers.get('Authorization') and not request.headers.get('X-Requested-With'):
         return jsonify({'status': 'error', 'message': 'CSRF check failed'}), 403
+
+
+# ==================== Asset Versioning ====================
+#
+# ⚠️ الـ`?v=` كان **بالإيد**: `v=1, v=2, v=3, v=5, v=hc1, v=emp1` —
+# وسبعة ملفات من غير أي نسخة خالص.
+#
+# ومع قاعدة الكاش في `add_security_headers`، الخطأ ده مكلّف:
+#   • عليه `?v=` → `immutable, max-age=31536000` (**سنة**)
+#   • من غيره   → `max-age=0` (طلب تحقق في كل تحميل صفحة)
+#
+# يعني تعديل ملف ونسيان بمب الرقم = المستخدم متعلّق على النسخة
+# القديمة **سنة كاملة**، والملفات اللي من غير نسخة بتدفع طلب زيادة
+# في كل مرة. الاتنين غلط، والاتنين نتيجة إن الرقم بيتكتب بإيد بني آدم.
+#
+# `asset()` بيشتق النسخة من وقت تعديل الملف: بتتغير لوحدها مع أي
+# تعديل، وبتفضل ثابتة من غيره. النسيان بقى مستحيل بدل ما يبقى
+# «حاول متنساش».
+#
+# في الإنتاج `GIT_SHA` (لو موجودة) أرخص: قيمة واحدة لكل إصدار من
+# غير أي `stat` على القرص.
+
+_ASSET_VER_CACHE = {}
+_ASSET_VER_LOCK = threading.Lock()
+_RELEASE_TAG = (os.getenv('GIT_SHA') or os.getenv('SENTRY_RELEASE') or '').strip()[:12]
+
+
+def asset(path: str) -> str:
+    """رابط ملف ثابت ومعاه نسخة مشتقّة تلقائياً."""
+    if _RELEASE_TAG:
+        return f'{path}?v={_RELEASE_TAG}'
+    with _ASSET_VER_LOCK:
+        hit = _ASSET_VER_CACHE.get(path)
+    if hit:
+        return hit
+    ver = '0'
+    with quiet('قراءة وقت تعديل ملف ثابت', level='debug'):
+        rel = path.split('?', 1)[0].lstrip('/')
+        if rel.startswith('static/'):
+            full = os.path.join(os.path.dirname(os.path.abspath(__file__)), rel)
+            ver = str(int(os.path.getmtime(full)))
+    out = f'{path}?v={ver}'
+    with _ASSET_VER_LOCK:
+        _ASSET_VER_CACHE[path] = out
+    return out
+
+
+app.jinja_env.globals['asset'] = asset
 
 
 @app.after_request
@@ -598,6 +660,9 @@ from core import (  # noqa: E402
     _my_role, has_permission, require_permission,  # noqa: F401
     XP_CONFIG, get_power_hour_multiplier, get_skill_xp_multiplier,
     quiet,
+    # بناء فلاتر PostgREST بأمان — إجباري مع `.or_()` لأنها بتاخد
+    # تعبير الفلتر كنص كامل، فأي نص مستخدم خام فيها = حقن شروط.
+    pgrst_lit, or_ilike,
     # الأسماء اللي تحت مستوردة عن قصد وإن كانت مش مستخدمة في app.py نفسه:
     # الاختبارات بتوصلها عن طريق app.<name> (الكاشات بتتنضّف بين الاختبارات،
     # و RATE_LIMIT_BACKEND و _rate_limit_db بيتفحصوا في test_phase2_infra,
@@ -640,7 +705,7 @@ def handle_global_exception(e):
     endpoint = request.path
     method = request.method
     user_id = getattr(request, 'user_id', None)
-    ip_address = request.headers.get('X-Forwarded-For', request.remote_addr)
+    ip_address = _client_ip()   # مش الهيدر الخام — العميل بيكتبه
     user_agent = request.headers.get('User-Agent', '')[:500]
 
     # Save to database in a non-blocking thread
@@ -813,32 +878,34 @@ def get_leads():
             query = query.lte('created_at', date_to + 'T23:59:59')
         if search:
             # بحث في الاسم + التليفون + الإيميل + الملخص + المشروع + الحملة + الموظف
-            or_parts = [
-                f"name.ilike.%{search}%",
-                f"phone.ilike.%{search}%",
-                f"email.ilike.%{search}%",
-                f"ai_summary.ilike.%{search}%",
-            ]
+            or_parts = [or_ilike(
+                ('name', 'phone', 'email', 'ai_summary'), search)]
             # بحث بالمطوّر (developer) واسم الحملة (campaign)
             try:
                 proj_res = db.table('projects').select('id').ilike('name', f'%{search}%').execute()
                 proj_ids = [p['id'] for p in (proj_res.data or [])]
                 if proj_ids:
-                    or_parts.append(f"project_id.in.({','.join(proj_ids)})")
+                    # الـids جاية من القاعدة (UUID) مش من المستخدم، بس
+                    # بنغلّفها برضه: القاعدة إن **مفيش** قيمة تتشابك خام
+                    # في تعبير `or=`. الاستثناءات هي اللي بتنسى.
+                    or_parts.append(
+                        f"project_id.in.({','.join(map(pgrst_lit, proj_ids))})")
             except Exception:
                 logger.debug('عطل مكتوم في app.py:755', exc_info=True)
             try:
                 camp_res = db.table('ad_campaigns').select('id').ilike('name', f'%{search}%').execute()
                 camp_ids = [c['id'] for c in (camp_res.data or [])]
                 if camp_ids:
-                    or_parts.append(f"ad_campaign_id.in.({','.join(camp_ids)})")
+                    or_parts.append(
+                        f"ad_campaign_id.in.({','.join(map(pgrst_lit, camp_ids))})")
             except Exception:
                 logger.debug('عطل مكتوم في app.py:762', exc_info=True)
             try:
                 emp_res = db.table('employees').select('id').ilike('full_name', f'%{search}%').execute()
                 emp_ids = [e['id'] for e in (emp_res.data or [])]
                 if emp_ids:
-                    or_parts.append(f"assigned_to.in.({','.join(emp_ids)})")
+                    or_parts.append(
+                        f"assigned_to.in.({','.join(map(pgrst_lit, emp_ids))})")
             except Exception:
                 logger.debug('عطل مكتوم في app.py:769', exc_info=True)
             query = query.or_(",".join(or_parts))
@@ -4840,7 +4907,7 @@ def list_projects():
             'created_at', desc=True
         )
         if search:
-            q = q.or_(f"name.ilike.%{search}%,slug.ilike.%{search}%")
+            q = q.or_(or_ilike(('name', 'slug'), search))
         result = q.execute()
         return success_response({'projects': result.data})
     except Exception as e:
@@ -5211,13 +5278,58 @@ def password_update():
     if len(new_password) < 8:
         return error_response('password must be at least 8 characters', 400)
     try:
-        supabase.auth.update_user({'password': new_password})
+        # ⚠️ كان `supabase.auth.update_user({...})` — وده **مكانش
+        # بيشتغل خالص**.
+        #
+        # `supabase` هنا هو الكلاينت العام بمفتاح الخدمة، المتعمّل
+        # مرة واحدة وقت الإقلاع (db_client.init_clients). و
+        # `auth.update_user` بتشتغل على **جلسة الكلاينت** — والكلاينت
+        # ده مفيهوش جلسة أصلاً، محدش عمل عليه sign_in. النتيجة
+        # `AuthSessionMissingError` بترجع للمستخدم كـ400 غامضة.
+        #
+        # يعني «تغيير كلمة السر» في الواجهة (admin.html) وفي تطبيق
+        # الموبايل (apps/mobile/lib/api.js) كان بيفشل **دايماً**.
+        #
+        # `admin.update_user_by_id` هي الصح مع مفتاح الخدمة: بتاخد
+        # الهوية صراحةً بدل ما تعتمد على جلسة مش موجودة. ودي نفس
+        # الدالة المستخدمة في ٥ مواضع تانية في الملف ده (٣٧٨٥،
+        # ٣٨٢٧، ٣٨٣٣ …) وشغالة هناك.
+        #
+        # الهوية جاية من `request.user_id` — يعني من التوكن المتحقق
+        # منه، مش من البودي. المستخدم مايقدرش يغيّر باسورد حد تاني.
+        supabase.auth.admin.update_user_by_id(
+            request.user_id, {'password': new_password})
         return success_response({'updated': True})
     except Exception as e:
+        logger.warning('فشل تغيير كلمة السر للمستخدم %s: %s',
+                       request.user_id, e)
         return error_response(str(e), 400)
 
 
 # ---------- 9.2  MFA / 2FA ------------------------------------------
+#
+# ⚠️ **المسارات الخمسة تحت مش شغالة، ومحدش بينده عليها.**
+#
+# نفس سبب عطل تغيير كلمة السر فوق: `supabase.auth.mfa.*` بتشتغل على
+# **جلسة الكلاينت**، و`supabase` هنا كلاينت عام بمفتاح خدمة من غير
+# أي جلسة. كل نداء بيرجّع خطأ جلسة مفقودة كـ400.
+#
+# والفرق عن تغيير كلمة السر إن مفيش `admin.*` مقابلة: واجهة الأدمن
+# في Supabase مابتدعمش تسجيل عامل MFA لمستخدم. التسجيل **لازم**
+# يتم بجلسة المستخدم نفسه.
+#
+# يعني الإصلاح مش تصحيح سطر — ده تغيير معماري: إما
+#   ١. الواجهة تنده Supabase JS مباشرةً (عندها الجلسة فعلاً) — وده
+#      المعمار المتعارف عليه للـMFA، أو
+#   ٢. الباك إند يعمل كلاينت لكل طلب بجلسة المستخدم، وده محتاج
+#      الـrefresh token مش الـaccess token اللي إحنا شايفينه.
+#
+# سايبينها زي ما هي عن قصد **مش** مصلّحينها بالتخمين: مفيش أي كود
+# في الواجهة ولا في تطبيق الموبايل بينده المسارات دي (اتأكدنا)،
+# فمفيش مستخدم متأثر، وإعادة كتابتها من غير ما نقدر نجرّبها ضد
+# Supabase حقيقي هتبقى تخمين مش إصلاح.
+#
+# التعليق ده موجود عشان اللي يقرا الكود بعد كده مايفترضش إنها شغالة.
 
 def _log_mfa(event, factor_type=None):
     with quiet():
@@ -5349,10 +5461,25 @@ def gdpr_delete_user(user_id):
 # ---------- 9.4  billing — Stripe webhook scaffold ------------------
 
 def _verify_stripe_signature(raw_body: bytes, sig_header: str) -> bool:
-    """Stripe's t=...,v1=... HMAC-SHA256 scheme. Skips if no secret configured."""
+    """Stripe's t=...,v1=... HMAC-SHA256 scheme. Fails closed if unconfigured."""
     secret = os.getenv('STRIPE_WEBHOOK_SECRET', '')
     if not secret:
-        return True  # dev mode: accept unsigned
+        # ⚠️ كان `return True  # dev mode: accept unsigned`.
+        #
+        # ده أخطر من نسختين ميتا: الويبهوك ده بيكتب في جدول
+        # `subscriptions`. طلب غير موقّع بـ
+        #     {"id":"x","type":"customer.subscription.created",
+        #      "data":{"object":{"metadata":{"organization_id":"…"},
+        #                        "status":"active"}}}
+        # كان بيدّي أي شركة خطة مدفوعة ومفعّلة — ببلاش، من غير
+        # أي تعامل مع سترايب أصلاً.
+        #
+        # «وضع التطوير» مش عذر: نفس الكود بيتنشر على السيرفر، والفرق
+        # الوحيد متغيّر بيئة ممكن يُنسى — وده بالظبط سيناريو الفشل.
+        logger.error('سترايب: STRIPE_WEBHOOK_SECRET مش متظبط — كل '
+                     'طلبات الويبهوك مرفوضة. هاته من لوحة سترايب '
+                     '(Developers → Webhooks → Signing secret).')
+        return False
     if not sig_header:
         return False
     try:
@@ -5518,7 +5645,9 @@ def get_listings():
         if status:
             q = q.eq('status', status)
         if search:
-            q = q.or_(f"title.ilike.%{search}%,location.ilike.%{search}%,building_name.ilike.%{search}%,reference_number.ilike.%{search}%")
+            q = q.or_(or_ilike(
+                ('title', 'location', 'building_name', 'reference_number'),
+                search))
         data = q.execute()
         return success_response({'listings': data.data})
     except Exception:
@@ -5878,26 +6007,52 @@ def generate_pf_xml(listings):
         }
         return mapping.get(str(p_type).lower(), 'AP')
 
+    # ═══════════════════════════════════════════════════════════
+    #  تهريب قيم الـXML
+    # ═══════════════════════════════════════════════════════════
+    #  ⚠️ عيبين كانوا هنا:
+    #
+    #  ١. حقول كتير كانت بتتشابك **خام** من غير `cdata` ولا تهريب:
+    #     `reference_number` و`permit_number` (اللي الموظف بيكتبهم
+    #     بإيده) وإيميل وتليفون المندوب. قيمة فيها `</permit_number>`
+    #     بتكسر الـXML كله — والتغذية دي بتروح لبروبرتي فايندر
+    #     وبيوت، فعقار واحد بقيمة مشوّهة بيوقّع **كل** المخزون
+    #     عندهم، مش صف واحد.
+    #
+    #  ٢. `cdata` كانت بتشيل `]]>` **مرة واحدة**. النص `]]]]>>`
+    #     بعد الاستبدال بيبقى `]]>` — يعني الاستبدال نفسه بيرجّع
+    #     المُنهي للحياة. لازم تكرار لحد ما تستقر.
+    from xml.sax.saxutils import escape as _xml_escape
+
+    def esc(value):
+        """قيمة آمنة لعنصر XML عادي (& < > بيتحوّلوا لكيانات)."""
+        if value is None:
+            return ''
+        return _xml_escape(str(value))
+
     def cdata(text):
         if not text:
             return ""
-        clean_text = str(text).replace("<![CDATA[", "").replace("]]>", "")
+        clean_text = str(text).replace("<![CDATA[", "")
+        # التكرار مقصود: استبدال واحد ممكن يكوّن `]]>` جديدة
+        while "]]>" in clean_text:
+            clean_text = clean_text.replace("]]>", "")
         return f"<![CDATA[{clean_text}]]>"
 
     for lst in listings:
         ref_num = lst.get('reference_number') or f"ALS-{lst.get('id')[:8].upper()}"
         xml_str += '  <property>\n'
-        xml_str += f'    <reference_number>{ref_num}</reference_number>\n'
-        xml_str += f'    <permit_number>{lst.get("permit_number") or ""}</permit_number>\n'
+        xml_str += f'    <reference_number>{esc(ref_num)}</reference_number>\n'
+        xml_str += f'    <permit_number>{esc(lst.get("permit_number") or "")}</permit_number>\n'
         xml_str += f'    <offering_type>{get_offering_type(lst.get("listing_type"), lst.get("property_type"))}</offering_type>\n'
         xml_str += f'    <property_type>{get_pf_property_type(lst.get("property_type"))}</property_type>\n'
         xml_str += f'    <title>{cdata(lst.get("title"))}</title>\n'
         xml_str += f'    <description>{cdata(lst.get("description"))}</description>\n'
-        xml_str += f'    <price>{lst.get("price") or ""}</price>\n'
-        xml_str += f'    <currency>{lst.get("currency") or "AED"}</currency>\n'
-        xml_str += f'    <size>{lst.get("area_sqft") or ""}</size>\n'
-        xml_str += f'    <bedroom>{lst.get("bedrooms") or "0"}</bedroom>\n'
-        xml_str += f'    <bathroom>{lst.get("bathrooms") or "0"}</bathroom>\n'
+        xml_str += f'    <price>{esc(lst.get("price") or "")}</price>\n'
+        xml_str += f'    <currency>{esc(lst.get("currency") or "AED")}</currency>\n'
+        xml_str += f'    <size>{esc(lst.get("area_sqft") or "")}</size>\n'
+        xml_str += f'    <bedroom>{esc(lst.get("bedrooms") or "0")}</bedroom>\n'
+        xml_str += f'    <bathroom>{esc(lst.get("bathrooms") or "0")}</bathroom>\n'
 
         city = lst.get('city') or 'Dubai'
         district = lst.get('district') or lst.get('location') or 'Dubai'
@@ -5907,8 +6062,8 @@ def generate_pf_xml(listings):
             xml_str += f'    <property_name>{cdata(lst.get("building_name"))}</property_name>\n'
 
         if lst.get('lat') is not None and lst.get('lng') is not None:
-            xml_str += f'    <latitude>{lst.get("lat")}</latitude>\n'
-            xml_str += f'    <longitude>{lst.get("lng")}</longitude>\n'
+            xml_str += f'    <latitude>{esc(lst.get("lat"))}</latitude>\n'
+            xml_str += f'    <longitude>{esc(lst.get("lng"))}</longitude>\n'
 
         furn_val = str(lst.get('furnished')).lower()
         furn_code = "0"
@@ -5920,7 +6075,7 @@ def generate_pf_xml(listings):
             furn_code = "1"
         xml_str += f'    <furnished>{furn_code}</furnished>\n'
 
-        xml_str += f'    <parking>{lst.get("parking_spots") or "0"}</parking>\n'
+        xml_str += f'    <parking>{esc(lst.get("parking_spots") or "0")}</parking>\n'
 
         agent = lst.get('agents') or {}
         agent_name = agent.get('full_name') or 'Al Saeb Real Estate'
@@ -5928,8 +6083,8 @@ def generate_pf_xml(listings):
         agent_phone = agent.get('phone') or '+97140000000'
         xml_str += '    <agent>\n'
         xml_str += f'      <name>{cdata(agent_name)}</name>\n'
-        xml_str += f'      <email>{agent_email}</email>\n'
-        xml_str += f'      <phone>{agent_phone}</phone>\n'
+        xml_str += f'      <email>{esc(agent_email)}</email>\n'
+        xml_str += f'      <phone>{esc(agent_phone)}</phone>\n'
         xml_str += '    </agent>\n'
 
         xml_str += '    <images>\n'
@@ -6087,7 +6242,7 @@ def lead_pool_list():
             q = db.table('leads').select(cols, count='exact').is_(
                 'assigned_to', 'null').eq('is_active', True)
             if search:
-                q = q.or_(f'name.ilike.%{search}%,phone.ilike.%{search}%,email.ilike.%{search}%')
+                q = q.or_(or_ilike(('name', 'phone', 'email'), search))
             for arg in ('status', 'source', 'quality'):
                 if request.args.get(arg):
                     q = q.eq(arg, request.args[arg])
@@ -6413,7 +6568,7 @@ def get_offplan():
         if status:
             q = q.eq('status', status)
         if search:
-            q = q.or_(f"name.ilike.%{search}%,developer.ilike.%{search}%,location.ilike.%{search}%")
+            q = q.or_(or_ilike(('name', 'developer', 'location'), search))
         data = q.execute()
         return success_response({'projects': data.data})
     except Exception:
@@ -6978,7 +7133,8 @@ def _my_active_partnership(uid):
     """يرجّع شراكة الموظف النشطة أو المعلّقة (لو موجودة) — هو طرف فيها."""
     try:
         res = db.table('partnerships').select('*') \
-            .or_(f'requester_id.eq.{uid},partner_id.eq.{uid}') \
+            .or_(f'requester_id.eq.{pgrst_lit(uid)},'
+                 f'partner_id.eq.{pgrst_lit(uid)}') \
             .in_('status', ['pending', 'active']).execute()
         return (res.data or [None])[0]
     except Exception:
@@ -7948,12 +8104,28 @@ def attendance_monthly():
 def internal_checkout_reminder():
     """Auto checkout reminder for employees who checked in but not out today."""
     import fcm
-    try:
-        with open('/root/gamified-crm/.internal_token') as _f:
-            _secret = _f.read().strip()
-    except Exception:
-        _secret = ''
-    if not _secret or request.headers.get('X-Internal-Token', '') != _secret:
+    # ⚠️ كان `open('/root/gamified-crm/.internal_token')` — مسار
+    # مطلق مكتوب في الكود، بيتقرا من القرص **في كل طلب** على مسار
+    # مفتوح على النت. تلات مشاكل:
+    #   • بيربط الكود بمكان نشر واحد (بيفشل في دوكر وفي التطوير)
+    #   • قراية قرص لكل طلب غير موثّق = ناقل ضغط رخيص
+    #   • المقارنة بـ`!=` مش ثابتة الزمن
+    #
+    # `INTERNAL_TOKEN` من البيئة هو الأصل، والملف باقي كاحتياطي
+    # للنشر الحالي. المسار بقى قابل للضبط بدل ما يكون مثبّت.
+    _secret = os.getenv('INTERNAL_TOKEN', '').strip()
+    if not _secret:
+        _token_file = os.getenv('INTERNAL_TOKEN_FILE',
+                                '/root/gamified-crm/.internal_token')
+        with quiet('قراءة ملف التوكن الداخلي', level='debug'):
+            with open(_token_file) as _f:
+                _secret = _f.read().strip()
+    if not _secret:
+        logger.error('INTERNAL_TOKEN مش متظبط — المسار %s مقفول',
+                     request.path)
+        return error_response('forbidden', 403)
+    if not hmac.compare_digest(
+            request.headers.get('X-Internal-Token', ''), _secret):
         return error_response('forbidden', 403)
     dry = request.args.get('dry') == '1'
     today = request.args.get('date') or datetime.utcnow().strftime('%Y-%m-%d')
@@ -8178,7 +8350,8 @@ def list_ad_campaigns():
         if project_id:
             q = q.eq('project_id', project_id)
         if search:
-            q = q.or_(f"name.ilike.%{search}%,platform_campaign_id.ilike.%{search}%,notes.ilike.%{search}%")
+            q = q.or_(or_ilike(
+                ('name', 'platform_campaign_id', 'notes'), search))
 
         q = q.range((page - 1) * per_page, page * per_page - 1)
         result = q.execute()
@@ -8595,16 +8768,42 @@ def facebook_webhook_verify():
 @app.route('/webhook/facebook', methods=['POST'])
 def facebook_webhook_receive():
     """استقبال ليدز من Facebook Lead Ads (leadgen events)."""
-    try:
-        # التحقق من التوقيع (اختياري لو FB_APP_SECRET موجود)
-        if FB_APP_SECRET:
-            sig_header = request.headers.get('X-Hub-Signature-256', '')
-            expected = 'sha256=' + hmac.new(
-                FB_APP_SECRET.encode(), request.data, hashlib.sha256
-            ).hexdigest()
-            if not hmac.compare_digest(sig_header, expected):
-                return jsonify({'error': 'Invalid signature'}), 403
+    # التحقق من التوقيع — **إجباري**
+    #
+    # ⚠️ كان `if FB_APP_SECRET:` والتعليق مكتوب فيه «اختياري».
+    # السر الناقص كان بيلغي التحقق بدل ما يقفل المسار، والمسار ده
+    # بينشئ **ليدز** في الـCRM. من غير توقيع أي حد يحقن ليدز مزيفة
+    # ويلوّث التوزيع والإحصائيات ونسب تحويل الحملات.
+    #
+    # ⚠️ التحقق طلع بره الـ`try` كمان: كان جوّاه، فأي استثناء وقته
+    # كان بيروح للـ`except` تحت اللي بيرجّع رد **نجاح** لميتا.
+    # يعني توقيع بيرمي = طلب بيعدّي. الحارس مايصحّش يبقى تحت
+    # مظلة بتبلع الأخطاء.
+    if not FB_APP_SECRET:
+        logger.error('فيسبوك: FB_APP_SECRET مش متظبط — كل طلبات '
+                     'الويبهوك مرفوضة. ظبّطه من إعدادات تطبيق ميتا '
+                     '(Settings → Basic → App Secret).')
+        return jsonify({'error': 'Webhook not configured'}), 403
 
+    sig_header = request.headers.get('X-Hub-Signature-256', '')
+    expected = 'sha256=' + hmac.new(
+        FB_APP_SECRET.encode(), request.data, hashlib.sha256
+    ).hexdigest()
+    # ⚠️ المقارنة بالبايتات مش بالنص.
+    # `hmac.compare_digest` بترمي TypeError على نص فيه محارف غير
+    # ASCII. المهاجم بيتحكم في الهيدر ده بالكامل، فهيدر توقيع فيه
+    # حرف عربي كان بيطلّع استثناء بدل رفض نضيف. أول ما التحقق كان
+    # جوه الـ`try` تحت، الاستثناء ده كان بيتحوّل لرد **200** —
+    # يعني هيدر مشوّه كان بيعدّي. بالبايتات، الطول المختلف بيرجّع
+    # False عادي من غير أي استثناء.
+    if not hmac.compare_digest(
+            sig_header.encode('utf-8', 'replace'), expected.encode()):
+        logger.error('فيسبوك: التوقيع مش مطابق — اتّرفض. '
+                     'راجع FB_APP_SECRET (طوله دلوقتي %d)',
+                     len(FB_APP_SECRET))
+        return jsonify({'error': 'Invalid signature'}), 403
+
+    try:
         payload = request.get_json(force=True)
         leads_created = 0
 
@@ -9353,23 +9552,6 @@ def serve_uploaded_file(relpath):
     resp.headers['Cache-Control'] = 'private, max-age=300'
     return resp
 
-if __name__ == '__main__':
-    # In dev, serve uploaded files via Flask (production: served by Nginx).
-    import os as _os
-
-    from flask import send_from_directory as _sfd
-    _storage_path = _os.path.abspath(_os.getenv('FILE_STORAGE_PATH', 'uploads'))
-    _files_url = _os.getenv('FILE_STORAGE_URL', '/files').rstrip('/')
-
-    @app.route(_files_url + '/<path:relpath>')
-    def _serve_uploaded_file(relpath):
-        return _sfd(_storage_path, relpath)
-
-    _port = int(_os.getenv('PORT', '5000'))
-    _debug = _os.getenv('FLASK_DEBUG', '0') in ('1', 'true', 'True')
-    app.run(host='0.0.0.0', port=_port, debug=_debug)
-# end of app.py
-
 
 @app.route('/api/_clientlog', methods=['POST'])
 def _client_error_log():
@@ -9452,11 +9634,37 @@ def _notify_admin_ids():
         _admin_ids_cache['exp'] = now + 300
     return ids
 
+# ⚠️ الكاش ده كان **بلا قفل وبلا سقف**.
+#
+#   • بلا قفل: بينكتب من كل خيوط جونيكورن (٣٢ خيط) — وهو الوحيد
+#     كده، كل الكاشات التانية في `core.py` متقفّلة.
+#   • بلا سقف: مفتاح لكل مستخدم بيفضل للأبد. مش تسريب كبير في
+#     فريق مبيعات، بس نفس الشكل بالظبط في `_admin_push_throttle`
+#     و`_last_seen_throttle` — تلات قواميس بتكبر ومحدش بينضّفها.
+#
+# التنضيف بسيط: لما يتعدّى السقف، نشيل المنتهي. لو كلهم لسه صالحين
+# (حالة نادرة) نفضّي الكاش كله — إعادة بناء أرخص من نمو بلا حد.
 _act_role_cache = {}
+_act_role_lock = _th_notify.Lock()
+_ACT_ROLE_MAX = 2000
+
+
+def _gc_ttl_cache(cache, lock, max_size, now):
+    """ينضّف قاموس {key: (value, expires_at)} لما يتعدّى السقف."""
+    with lock:
+        if len(cache) <= max_size:
+            return
+        for k, v in list(cache.items()):
+            if v[1] < now:
+                cache.pop(k, None)
+        if len(cache) > max_size:
+            cache.clear()
+
 
 def _notify_actor(uid):
     now = _time_notify.time()
-    e = _act_role_cache.get(uid)
+    with _act_role_lock:
+        e = _act_role_cache.get(uid)
     if e and e[1] > now:
         return e[0]
     try:
@@ -9465,7 +9673,9 @@ def _notify_actor(uid):
         nm = (r.data or {}).get('full_name') or 'موظف'
     except Exception:
         role, nm = None, 'موظف'
-    _act_role_cache[uid] = ((role, nm), now + 120)
+    with _act_role_lock:
+        _act_role_cache[uid] = ((role, nm), now + 120)
+    _gc_ttl_cache(_act_role_cache, _act_role_lock, _ACT_ROLE_MAX, now)
     return (role, nm)
 
 _ACT_LABELS = [
@@ -9515,6 +9725,13 @@ def _notify_admins_action(uid, actor, method, path):
                 _admin_push_throttle[a] = now
                 with quiet():
                     send_push_to_employee(a, '🔔 نشاط موظف', msg, '/admin')
+        # سقف: عدد الأدمنز محدود، بس القاموس ده مالوش أي تنضيف
+        # وبيفضل عايش طول عمر العملية.
+        if len(_admin_push_throttle) > 500:
+            cutoff = now - _ADMIN_PUSH_MIN_GAP
+            for k in [k for k, v in list(_admin_push_throttle.items())
+                      if v < cutoff]:
+                _admin_push_throttle.pop(k, None)
     except Exception:
         logger.debug('عطل مكتوم في app.py:8973', exc_info=True)
 
@@ -9567,10 +9784,50 @@ def _admin_action_notify(response):
         if not path.startswith('/api/') or _ACT_DENY.search(path):
             return response
         role, actor = _notify_actor(uid)
-        if role == 'admin':
+        # ⚠️ كان `role == 'admin'` بس. الـ`owner` أعلى من الأدمن
+        # (`ROLE_ALIASES` في core.py بتوّرثه كل صلاحياته) — بس هنا
+        # ماكانش مستثنى، فكل حركة يعملها الأونر كانت بتولّد إشعار
+        # لكل أدمن في الشركة. صاحب النظام كان بيقصف فريقه بإشعارات
+        # عن نفسه.
+        if role in ('admin', 'owner'):
             return response
         _queue_notify_action(uid, actor, request.method, path)
     except Exception:
         logger.debug('عطل مكتوم في app.py:8991', exc_info=True)
     return response
+
+
+# ==================== RUN (DEV ONLY) ====================
+#
+# ⚠️ البلوك ده لازم يفضل **آخر حاجة في الملف**، من غير أي كود بعده.
+#
+# `app.run()` بيحجز التنفيذ لحد ما السيرفر يقف. أي `@app.route` أو
+# `@app.after_request` مكتوب تحته **مابيتسجّلش خالص** لما تشغّل
+# `python app.py` — الاستيراد بيقف عنده ومابيكمّلش.
+#
+# وده كان حاصل فعلاً: كان فيه ٢٠٢ سطر بعد البلوك ده، فيهم مسار
+# `/api/leads/<id>/transfer` و`/api/_clientlog` وهوك الإشعارات
+# `_admin_action_notify` وعامل الطابور. تحت جونيكورن كلهم شغالين
+# (جونيكورن بيستورد الملف كله وماينفّذش البلوك ده أصلاً)، وفي
+# التطوير مش موجودين. يعني كنت بتختبر محلياً نظام **مختلف** عن
+# اللي على السيرفر: مسار بيرجّع 404 عندك وشغال عندهم.
+#
+# القاعدة: لو هتضيف مسار جديد، ضيفه **فوق** الفاصل ده.
+
+if __name__ == '__main__':
+    # In dev, serve uploaded files via Flask (production: served by Nginx).
+    import os as _os
+
+    from flask import send_from_directory as _sfd
+    _storage_path = _os.path.abspath(_os.getenv('FILE_STORAGE_PATH', 'uploads'))
+    _files_url = _os.getenv('FILE_STORAGE_URL', '/files').rstrip('/')
+
+    @app.route(_files_url + '/<path:relpath>')
+    def _serve_uploaded_file(relpath):
+        return _sfd(_storage_path, relpath)
+
+    _port = int(_os.getenv('PORT', '5000'))
+    _debug = _os.getenv('FLASK_DEBUG', '0') in ('1', 'true', 'True')
+    app.run(host='0.0.0.0', port=_port, debug=_debug)
+# end of app.py
 

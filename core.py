@@ -531,12 +531,15 @@ def require_auth(f):
         request.user_id = result[0]
         request.user = result[1]
         # Update last_seen_at (cheap — only every ~60s to avoid DB hammering)
-        global _last_seen_throttle
         try:
             now_ts = time.time()
-            last = _last_seen_throttle.get(result[0], 0)
-            if now_ts - last > 60:
-                _last_seen_throttle[result[0]] = now_ts
+            with _last_seen_lock:
+                last = _last_seen_throttle.get(result[0], 0)
+                due = now_ts - last > 60
+                if due:
+                    _last_seen_throttle[result[0]] = now_ts
+            if due:
+                _gc_last_seen(now_ts)
                 # Fire and forget — non-blocking
                 threading.Thread(target=_update_last_seen, args=(result[0],), daemon=True).start()
         except Exception:
@@ -545,7 +548,23 @@ def require_auth(f):
     return decorated
 
 
+# ⚠️ مفتاح لكل مستخدم بيفضل للأبد — نفس شكل `_act_role_cache` في
+# app.py. النمو بطيء في فريق مبيعات، بس القاموس ده عايش طول عمر
+# العملية ومفيش أي حاجة بتشيل منه.
 _last_seen_throttle = {}
+_last_seen_lock = threading.Lock()
+
+
+def _gc_last_seen(now_ts):
+    """يشيل المداخل اللي عدّى عليها أكتر من ساعة."""
+    with _last_seen_lock:
+        if len(_last_seen_throttle) <= 5000:
+            return
+        cutoff = now_ts - 3600
+        for k in [k for k, v in list(_last_seen_throttle.items())
+                  if v < cutoff]:
+            _last_seen_throttle.pop(k, None)
+
 
 def _update_last_seen(user_id):
     with contextlib.suppress(Exception):
@@ -628,7 +647,10 @@ def audit_log(action_name, target_type=None):
                     'action':      action_name,
                     'target_type': target_type,
                     'target_id':   target_id,
-                    'ip_address':  request.headers.get('X-Forwarded-For', request.remote_addr),
+                    # ⚠️ `_client_ip()` مش الهيدر الخام: سجل التدقيق
+                    # اللي بيسجّل عنوان كتبه المُدقَّق عليه بنفسه
+                    # مالوش قيمة كدليل.
+                    'ip_address':  _client_ip(),
                     'user_agent':  request.headers.get('User-Agent', '')[:500],
                     'details': {
                         'method': request.method,
@@ -729,6 +751,60 @@ def rate_limit(endpoint_key, max_per_min=60):
     return decorator
 
 
+# ═══════════════════════════════════════════════════════════════════
+#  بناء فلاتر PostgREST بأمان
+# ═══════════════════════════════════════════════════════════════════
+#
+#  ⚠️ الثغرة اللي اتقفلت هنا:
+#
+#      q.or_(f'name.ilike.%{search}%,phone.ilike.%{search}%')
+#
+#  `.eq()` و`.ilike()` بيبعتوا القيمة كبارامتر منفصل، فالمكتبة
+#  بتترميزها والمستخدم مايقدرش يخرج منها. لكن `.or_()` **مختلفة**:
+#  اللي بيتبعت هو **تعبير الفلتر كامل** كنص واحد. يعني الفاصلة
+#  والقوس والنقطة بقوا محارف بناء، والبحث الجاي من المستخدم بيتحط
+#  جواهم خام.
+#
+#  كلمة بحث زي:
+#      x,assigned_to.not.is.null
+#  كانت بتضيف شرط جديد على الاستعلام. والقوس بيقفل مجموعة الـor
+#  ويفتح غيرها. النتيجة: المستخدم بيتحكم في منطق الاستعلام مش في
+#  قيمة البحث بس.
+#
+#  الحل: PostgREST بيسمح بتغليف القيمة بعلامتي تنصيص مزدوجة، وجواها
+#  المحارف الخاصة بتتقرا كنص عادي (المطلوب تهريب `\` و`"` بس).
+#  فبنغلّف **كل** قيمة، ومابنسيبش أي نص مستخدم يتشابك خام في تعبير.
+#
+#  ليه دالة مشتركة مش تصليح في كل موضع؟ لأن دي نفس فلسفة غلاف
+#  عزل المستأجرين فوق: ١٠ مواضع لو صلّحناهم واحد واحد، الحادي عشر
+#  اللي هيتكتب بكرة هينسى. الدالة بتخلّي الصح هو **الأسهل**.
+
+def pgrst_lit(value) -> str:
+    """
+    قيمة واحدة مغلّفة وجاهزة للحقن في تعبير فلتر PostgREST.
+
+    >>> pgrst_lit('ahmed')          '"ahmed"'
+    >>> pgrst_lit('x,role.eq.admin')  '"x,role.eq.admin"'   ← نص، مش شرط
+    """
+    s = '' if value is None else str(value)
+    return '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'
+
+
+def or_ilike(columns, term) -> str:
+    """
+    تعبير `or=` بيدوّر على `term` في كل الأعمدة، غير حساس لحالة الأحرف.
+
+    `columns` لازم تكون أسماء أعمدة ثابتة مكتوبة في الكود — مش جاية
+    من المستخدم. الجاي من المستخدم هو `term` بس، وهو المغلّف.
+
+    ملاحظة: `%` و`_` اللي المستخدم يكتبهم بيفضلوا محارف بدل في
+    LIKE — ده سلوك البحث الأصلي وسايبينه زي ما هو. الحقن هو اللي
+    اتقفل، مش الأنماط.
+    """
+    pattern = pgrst_lit(f'%{term}%')
+    return ','.join(f'{col}.ilike.{pattern}' for col in columns)
+
+
 # ==================== Common Response Helpers ====================
 
 def success_response(data, message="Success", status=200):
@@ -787,9 +863,28 @@ def send_email(to: str, subject: str, body_html: str) -> None:
 
 def fire_webhooks(event: str, payload: dict) -> None:
     def _fire():
-        with contextlib.suppress(Exception):
+        # ⚠️ الكتم هنا كان **صامت** فوق العطل التحت: الفلترة كانت
+        # بتستبعد كل الويبهوكس، وحتى لو حصل استثناء مكانش بيتسجّل.
+        # `quiet` بيكتم زي ما هو بس بيسيب أثر في اللوج — فشل ويبهوك
+        # مايصحّش يوقّف تسجيل ليد، بس مايصحّش يختفي كمان.
+        with quiet('إرسال الويبهوكس الصادرة'):
             import requests as req_lib
-            rows = db.table('webhooks').select('url,secret').eq(
+            #  ⚠️ `events` **مكانش في الـselect**.
+            #
+            #  الحلقة تحت بتقرا `wh.get('events')` — وطالما العمود
+            #  مش متطلوب، PostgREST مابيرجّعهوش، فالقيمة `None` →
+            #  `[]` → الشرط بيتحقق دايماً → `continue` على **كل** صف.
+            #
+            #  النتيجة: مفيش ولا ويبهوك اتبعت ولا مرة، لتمن أنواع
+            #  أحداث (`deal_closed`, `lead.created`, `whatsapp.inbound`,
+            #  `employee_checkin` …). وزرار «اختبار» في الواجهة
+            #  (`/api/webhooks/<id>/test`) كان بيرجّع نجاح وميوصلش
+            #  حاجة — لأنه بينده الدالة دي، مش بيبعت بنفسه.
+            #
+            #  العمود معرّف `TEXT[] NOT NULL DEFAULT ARRAY['*']` في
+            #  السكيما، يعني الافتراضي «كل الأحداث» — وده اللي كان
+            #  المفروض يشتغل من اليوم الأول.
+            rows = db.table('webhooks').select('url,secret,events').eq(
                 'is_active', True
             ).execute().data or []
             for wh in rows:
@@ -810,11 +905,63 @@ _ip_rate_bucket: dict[tuple, list] = {}
 _ip_rate_lock = threading.Lock()
 
 
+# ═══════════════════════════════════════════════════════════════════
+#  عدد البروكسيات الموثوقة قدّام التطبيق
+# ═══════════════════════════════════════════════════════════════════
+#
+#  ⚠️ الشكل القديم كان بياخد **أول** قيمة في `X-Forwarded-For`:
+#
+#      return request.headers.get('X-Forwarded-For').split(',')[0]
+#
+#  والهيدر ده بيكتبه العميل. nginx **بيضيف** عليه مابيستبدلوش
+#  (`$proxy_add_x_forwarded_for`)، يعني اللي بيبعت
+#      X-Forwarded-For: 9.9.9.9
+#  بيوصل للتطبيق كـ `9.9.9.9, <عنوانه الحقيقي>` — وأول قيمة هي
+#  اللي هو كتبها.
+#
+#  النتيجة: كل الحدود المبنية على الـIP كانت بلا قيمة. المهاجم
+#  بيغيّر الهيدر كل طلب فبياخد دلو جديد في كل مرة:
+#    • `pwreset` (٥/دقيقة) → قصف إيميلات إعادة تعيين بلا حد
+#    • `webhook_lead` (٦٠/دقيقة) → تخمين مفتاح الويبهوك بلا حد
+#    • `feeds` (١٢/دقيقة) → سحب المخزون كامل
+#    • `clientlog` (٢٠/دقيقة) → ملء القرص
+#
+#  الصح: العد **من الشمال**. آخر قيمة هي اللي كتبها أقرب بروكسي
+#  ليك — ودي القيمة الوحيدة اللي العميل مايقدرش يزوّرها. مع بروكسي
+#  واحد (nginx زي ما هو في nginx-files.conf)، القيمة اللي عايزينها
+#  هي الأخيرة.
+#
+#  `TRUSTED_PROXY_COUNT=0` معناها التطبيق مكشوف مباشرةً — وقتها
+#  الهيدر بيتجاهل تماماً ونعتمد على `remote_addr` بس.
+_TRUSTED_PROXIES = int(os.getenv('TRUSTED_PROXY_COUNT', '1') or 1)
+
+
 def _client_ip() -> str:
-    fwd = request.headers.get('X-Forwarded-For', '')
-    if fwd:
-        return fwd.split(',')[0].strip()
-    return request.remote_addr or 'unknown'
+    """
+    عنوان العميل الحقيقي — مش اللي هو بيدّعيه.
+
+    بيرجّع القيمة رقم `TRUSTED_PROXY_COUNT` من **آخر** السلسلة،
+    لأن دي أول قيمة كتبها بروكسي بتوثق فيه.
+    """
+    if _TRUSTED_PROXIES <= 0:
+        # مفيش بروكسي موثوق — أي `X-Forwarded-For` جاي من العميل
+        # نفسه ومالوش أي قيمة.
+        return request.remote_addr or 'unknown'
+
+    chain = [p.strip() for p in
+             request.headers.get('X-Forwarded-For', '').split(',')
+             if p.strip()]
+    if not chain:
+        return request.remote_addr or 'unknown'
+
+    # مع بروكسي واحد: آخر واحدة. مع اتنين: اللي قبل الأخيرة. إلخ.
+    idx = len(chain) - _TRUSTED_PROXIES
+    if idx < 0:
+        # السلسلة أقصر من عدد البروكسيات المعلَن — إعداد غلط أو
+        # طلب داخلي. بناخد أقدم قيمة موجودة؛ هي على الأقل اتكتبت
+        # من حاجة جوّه الشبكة مش من العميل.
+        idx = 0
+    return chain[idx]
 
 
 def _ip_rate_ok(key: str, max_per_min: int = 30) -> bool:

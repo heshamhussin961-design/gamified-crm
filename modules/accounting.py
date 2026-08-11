@@ -24,6 +24,7 @@ from core import (
     audit_log,
     quiet,
     logger,
+    or_ilike,
 )
 
 bp = Blueprint('accounting', __name__)
@@ -392,7 +393,7 @@ def get_transactions():
         if status:
             q = q.eq('status', status)
         if search:
-            q = q.or_(f"transaction_type.ilike.%{search}%,notes.ilike.%{search}%")
+            q = q.or_(or_ilike(('transaction_type', 'notes'), search))
         data = q.execute()
         txns = data.data or []
 

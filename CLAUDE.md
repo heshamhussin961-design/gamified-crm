@@ -147,7 +147,9 @@ The browser still uses Supabase **anon key** (from `/api/config`) for **auth onl
 
 ### AI & WhatsApp clients
 
-`ai_client.py` — `analyze_lead(lead, messages)` is the single entry point. Provider priority: `ANTHROPIC_API_KEY` → `OPENAI_API_KEY` → heuristic `_fallback`. Anthropic call uses prompt caching (`cache_control: ephemeral` on the system prompt). Default Anthropic model is `claude-haiku-4-5-20251001`. Always returns the same JSON shape: `{suggestion, lead_score, sentiment, recommended_action, recommended_template}`.
+`ai_client.py` — `analyze_lead(lead, messages)` is the single entry point. Provider priority is **`OPENAI_API_KEY` → `ANTHROPIC_API_KEY` → heuristic `_fallback`** (OpenAI first — this doc previously said the reverse). Default models: `gpt-4o` for OpenAI, `claude-sonnet-4-5` for Anthropic; `AI_MODEL` overrides both. Always returns the same JSON shape: `{suggestion, lead_score, sentiment, recommended_action, recommended_template}`.
+
+All externally-sourced text (customer messages, lead names, campaign names) is wrapped in `<<<…>>>` data fences by `_as_data()` before entering a prompt, and the system prompt declares that fenced content is data, never instructions. `bot_agents.py` does the same — and matters more, because its replies are auto-sent to the customer over WhatsApp rather than shown to an employee.
 
 `whatsapp_client.py` — wraps Meta Graph API. **All methods fail gracefully** when credentials are missing, returning `{ok: False, skipped: True}` so the CRM stays usable in dev. Don't add `if WHATSAPP_TOKEN:` guards in callers — the client already does this.
 

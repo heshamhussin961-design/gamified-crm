@@ -29,6 +29,7 @@ from core import (
     check_role,
     audit_log,
     quiet,
+    or_ilike,
 )
 
 bp = Blueprint('offers', __name__)
@@ -396,7 +397,7 @@ def get_external_sales():
         search = request.args.get('search', '').strip()
         q = db.table('external_sales').select('*').order('created_at', desc=True).limit(200)
         if search:
-            q = q.or_(f"name.ilike.%{search}%,phone.ilike.%{search}%,company_name.ilike.%{search}%")
+            q = q.or_(or_ilike(('name', 'phone', 'company_name'), search))
         data = q.execute()
         return success_response({'external_sales': data.data or []})
     except Exception:
@@ -469,7 +470,8 @@ def get_owners():
         per_page = int(request.args.get('per_page', 50))
         q = db.table('owners').select('*, listings(count)', count='exact').order('created_at', desc=True)
         if search:
-            q = q.or_(f"name.ilike.%{search}%,phone.ilike.%{search}%,email.ilike.%{search}%,company_name.ilike.%{search}%")
+            q = q.or_(or_ilike(
+                ('name', 'phone', 'email', 'company_name'), search))
         if otype in ('individual', 'company'):
             q = q.eq('type', otype)
         if agent_id:

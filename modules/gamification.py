@@ -46,6 +46,7 @@ from core import (
     cached_response,
     quiet,
     logger,
+    pgrst_lit,
 )
 
 bp = Blueprint('gamification', __name__)
@@ -250,14 +251,33 @@ def get_positions():
     try:
         from datetime import datetime, timedelta
         cutoff = (datetime.utcnow() - timedelta(minutes=5)).isoformat()
-        res = db.table('positions').select('user_id, x, y, direction, scene, updated_at').gte('updated_at', cutoff).execute()
+        res = db.table('positions').select(
+            'user_id, x, y, direction, scene, updated_at'
+        ).gte('updated_at', cutoff).execute()
+        rows = res.data or []
+
+        # ⚠️ كان استعلام `employees` **منفصل لكل لاعب** جوه الحلقة.
+        #
+        # المسار ده بيتنده من محرك اللعبة كل ثانية تقريباً، لكل لاعب
+        # متصل. يعني مع ١٠ لاعبين: ١٠ طلبات/ثانية × ١٠ استعلامات =
+        # **١٠٠ استعلام في الثانية** على جدول الموظفين — والتكلفة
+        # بتزيد بمربع عدد اللاعبين، فكل لاعب جديد أغلى من اللي قبله.
+        #
+        # استعلام واحد بـ`in_` بيجيب نفس البيانات. التكلفة بقت
+        # طلب واحد لكل نداء بدل N.
+        ids = [p['user_id'] for p in rows if p.get('user_id')]
+        emp_by_id = {}
+        if ids:
+            with quiet('قراءة بيانات اللاعبين'):
+                emps = db.table('employees').select(
+                    'id, full_name, level, title, avatar_color, status'
+                ).in_('id', list(set(ids))).execute().data or []
+                emp_by_id = {e['id']: e for e in emps}
+
         players = []
-        for p in (res.data or []):
-            try:
-                emp = db.table('employees').select('full_name, level, title, avatar_color, status').eq('id', p['user_id']).single().execute()
-                p['employee'] = emp.data
-            except Exception:
-                p['employee'] = {}
+        for p in rows:
+            # `{}` للّي مالوش سجل موظف — نفس سلوك الـ except القديم
+            p['employee'] = emp_by_id.get(p.get('user_id')) or {}
             players.append(p)
         return success_response({'players': players})
     except Exception:
@@ -270,8 +290,18 @@ def get_positions():
 def update_position():
     """Update player position in the game world."""
     data = request.get_json(silent=True) or {}
-    x = int(data.get('x', 640))
-    y = int(data.get('y', 860))
+    # ⚠️ `int()` كان **بره** الـtry. أي قيمة مش رقمية (`{"x":"abc"}`)
+    # كانت بتطلّع ValueError غير ملتقط = 500 مع تراكباك في اللوج،
+    # على مسار بيتنده كل ثانية. الإحداثي الغلط يتجاهل ويتاخد
+    # الافتراضي — مش يوقّع الطلب.
+    def _coord(key, default):
+        try:
+            return int(float(data.get(key, default)))
+        except (TypeError, ValueError):
+            return default
+
+    x = _coord('x', 640)
+    y = _coord('y', 860)
     direction = data.get('direction', 'down')
     try:
         db.rpc('update_position', {'p_user_id': request.user_id, 'p_x': x, 'p_y': y, 'p_direction': direction}).execute()
@@ -544,8 +574,12 @@ def join_competition(comp_id):
         exists = db.table('competition_participants').select('id').eq(
             'competition_id', comp_id
         ).or_(
-            f'employee_id.eq.{request.user_id}' +
-            (f',team_id.eq.{team_id}' if team_id else '')
+            # `team_id` جاي من بودي الطلب مباشرة — كان بيتشابك خام في
+            # تعبير `or=`، يعني قيمة زي `x,employee_id.not.is.null`
+            # كانت بتضيف شرط للاستعلام. `request.user_id` جاي من
+            # التوكن (UUID موثوق) بس بنغلّفه برضه — مفيش استثناءات.
+            f'employee_id.eq.{pgrst_lit(request.user_id)}' +
+            (f',team_id.eq.{pgrst_lit(team_id)}' if team_id else '')
         ).execute()
         if exists.data:
             return error_response('Already joined', 409)

@@ -168,6 +168,58 @@
 [data-theme="light"] .card-v2, [data-theme="light"] .kpi-card { border-radius: var(--radius-xl); }
 
 /* ═══════════════════════════════════════════════════════════════
+   حلقة التركيز — مصدر واحد لكل عنصر تفاعلي
+   ═══════════════════════════════════════════════════════════════
+   ⚠️ المشكلة كانت **التفاوت** مش الغياب:
+
+     .btn:focus-visible   → حلقة من components.css
+     input/select/textarea → حلقة من ٣ قواعد متفرقة في admin.html
+     أي حاجة تانية        → حلقة المتصفح الافتراضية، مختلفة الشكل
+                              في كل متصفح، وبتختفي خالص على العناصر
+                              اللي عليها `outline:none`
+
+   يعني التنقل بالكيبورد بيدي شكل مختلف حسب نوع العنصر اللي إنت
+   واقف عليه. القاعدة دي بتوحّد الشكل على كل حاجة تقدر تاخد تركيز.
+
+   `:focus-visible` مش `:focus`: الحلقة بتظهر للكيبورد بس،
+   مابتظهرش للماوس — وده اللي بيخلّي الالتزام بإمكانية الوصول
+   ما ياخدش من شكل الواجهة حاجة.
+
+   ⚠️ متحطّش `outline: none` من غير بديل ظاهر. من غير الحلقة دي،
+   اللي بيتنقل بالكيبورد مش عارف هو فين في الصفحة أصلاً. */
+
+:where(a, button, [role="button"], [role="tab"], [role="menuitem"],
+       input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-primary, #2563EB);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm, 6px);
+}
+
+/* الماوس مايطلّعش حلقة — المتصفحات القديمة اللي مابتعرفش
+   `:focus-visible` بتفضل على سلوكها الافتراضي، وده مقبول. */
+:where(a, button, [role="button"]):focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* رابط تخطّي التنقّل — بيظهر عند أول Tab بس.
+   من غيره، اللي بيستخدم الكيبورد بيعدّي على القايمة الجانبية
+   كاملة قبل ما يوصل للمحتوى، في **كل** تحميل للصفحة. */
+.skip-to-content {
+  position: absolute;
+  inset-inline-start: -9999px;
+  top: 0;
+  z-index: 9999;
+  padding: var(--sp-3, 12px) var(--sp-4, 16px);
+  background: var(--color-primary, #2563EB);
+  color: #fff;
+  border-radius: 0 0 var(--radius-md, 8px) 0;
+  font-weight: var(--fw-semibold, 600);
+}
+.skip-to-content:focus {
+  inset-inline-start: 0;
+}
+
+/* ═══════════════════════════════════════════════════════════════
    Reduced motion
    ═══════════════════════════════════════════════════════════════ */
 @media (prefers-reduced-motion: reduce) {
