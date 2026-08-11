@@ -46,6 +46,38 @@
   --anim-slow: 380ms;
   --anim-ease: var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
 }
+
+/* ══════════════════════════════════════════════════════════════
+   حجز مساحة كروت الـKPI قبل ما البيانات توصل
+   ══════════════════════════════════════════════════════════════
+   ⚠️ **المشكلة:** ١٥ حاوية في الصفحة دي بتبدأ `<div></div>` فاضية
+   وبتتملى بأربع كروت من الجافاسكربت بعد ما الـAPI يرد. ارتفاعها صفر
+   في أول رسمة، وبعدين بتقفز فجأة وتزقّ كل اللي تحتها. ده اللي رفع
+   `CLS` لـ٠.١٠٤ في شاشة العروض و٠.٢٤٤ في الداشبورد.
+
+   `:empty` بيطبّق الارتفاع **بس** والحاوية لسه فاضية. أول ما أول
+   كارت يتحط، القاعدة بتلغي نفسها لوحدها — مفيش مساحة زايدة فاضلة
+   ولا محتاجين جافاسكربت ينضّف.
+
+   الأرقام محسوبة من `.kpi-card` في `components.css`:
+     padding ٢٠×٢ + border ٢ + label ~٢٠ + gap ٨ + value ٢٨
+     + gap ٨ + سطر تالت ~١٨  ≈  ١٢٤px للكارت
+   وعلى الشاشة الصغيّرة عمودين = صفّين = ١٢٤×٢ + gap ١٦ ≈ ٢٦٤px
+
+   ⚠️ التقدير كافي عن قصد. لو طلع أقل من الحقيقي، القفزة **بتقل**
+   مش بتفضل زي ما هي — يعني الخطأ في الاتجاه الآمن. الحل اللي
+   مايحتاجش رقم خالص هو إن السيرفر يرسم الكروت، وده تغيير أكبر
+   بكتير من اللي المشكلة تستاهله.
+
+   الحاويات متعلّمة بـ`data-kpi-grid` مش بأسمائها — أي شاشة جديدة
+   بتاخد الإصلاح بإضافة الخاصية، من غير ما حد يفتكر يعدّل هنا. */
+   ⚠️ الحاويات نوعين: أغلبها `lg:grid-cols-4` (بتبقى ٤ أعمدة عند
+   ١٠٢٤px) واتنين `md:grid-cols-4` (عند ٧٦٨px). لازم كل نوع يفك
+   الارتفاع عند نقطته هو — استعلام واحد عند ٧٦٨ كان هيقصّر المساحة
+   على النوع الأول وهو لسه عمودين. */
+[data-kpi-grid]:empty { min-height: 264px; }                     /* عمودين = صفّين */
+@media (min-width: 768px)  { [data-kpi-grid][class*="md:grid-cols-4"]:empty { min-height: 124px; } }
+@media (min-width: 1024px) { [data-kpi-grid]:empty { min-height: 124px; } }
 @keyframes uiFadeUp { from { opacity:0; transform:translate3d(0,8px,0);} to { opacity:1; transform:translate3d(0,0,0);} }
 @keyframes uiFadeIn { from { opacity:0;} to { opacity:1;} }
 @keyframes uiPop { 0%{opacity:0;transform:scale(.96);} 60%{opacity:1;transform:scale(1.01);} 100%{transform:scale(1);} }
@@ -2933,7 +2965,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
 
       <!-- POOL -->
       <div id="lp-pool" class="lp-panel">
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="lp-kpis" style="margin-bottom:var(--space-4);"></div>
+        <div data-kpi-grid class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="lp-kpis" style="margin-bottom:var(--space-4);"></div>
         <div class="card-v2" style="padding:var(--space-3);margin-bottom:var(--space-4);">
           <div class="flex items-center gap-2 flex-wrap">
             <input id="lp-search" class="input" style="flex:1;min-width:170px;" placeholder="🔍 بحث بالاسم أو الموبايل..." />
@@ -3122,7 +3154,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <button onclick="showOfferModal()" class="btn btn-primary btn-sm"><span>➕</span><span>عرض جديد</span></button>
       </div>
 
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="of-kpis" style="margin-bottom: var(--space-4);"></div>
+      <div data-kpi-grid class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="of-kpis" style="margin-bottom: var(--space-4);"></div>
 
       <div class="card-v2" style="padding: var(--space-3); margin-bottom: var(--space-4);">
         <div class="flex items-center gap-2 flex-wrap">
@@ -3273,7 +3305,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
               <option value="7">آخر 7 أيام</option><option value="30">آخر 30 يوم</option><option value="90">آخر 90 يوم</option>
             </select>
           </div>
-          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="ma-stats"></div>
+          <div data-kpi-grid class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="ma-stats"></div>
         </div>
       </div>
 
@@ -3376,7 +3408,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
           </div>
         </div>
         <div id="acc-ov-banner" style="margin-bottom: var(--space-4);"></div>
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="acc-ov-kpis" style="margin-bottom: var(--space-5);"></div>
+        <div data-kpi-grid class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="acc-ov-kpis" style="margin-bottom: var(--space-5);"></div>
         <div class="grid lg:grid-cols-2 gap-5" style="margin-bottom: var(--space-5);">
           <div class="card-v2" style="padding: var(--space-5);">
             <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-4) 0;">🍩 توزيع المصروفات</h3>
@@ -3401,7 +3433,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
 
       <!-- ===== EXPENSES ===== -->
       <div id="acc-expenses" class="acc-panel hidden">
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="acc-exp-kpis" style="margin-bottom: var(--space-4);"></div>
+        <div data-kpi-grid class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="acc-exp-kpis" style="margin-bottom: var(--space-4);"></div>
         <div class="card-v2" style="padding: var(--space-3); margin-bottom: var(--space-4);">
           <div class="flex items-center gap-3 flex-wrap">
             <div class="flex items-center gap-2 flex-wrap">
@@ -3429,7 +3461,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
 
       <!-- ===== REVENUE ===== -->
       <div id="acc-revenue" class="acc-panel hidden">
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="acc-rev-kpis" style="margin-bottom: var(--space-4);"></div>
+        <div data-kpi-grid class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="acc-rev-kpis" style="margin-bottom: var(--space-4);"></div>
         <div class="card-v2" style="padding: var(--space-3); margin-bottom: var(--space-4);">
           <div class="flex items-center gap-3 flex-wrap">
             <div class="flex items-center gap-2 flex-wrap">
@@ -3540,7 +3572,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
       </div>
 
       <!-- KPI Cards (4 metrics) -->
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="txn-summary" style="margin-bottom: var(--space-5);"></div>
+      <div data-kpi-grid class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="txn-summary" style="margin-bottom: var(--space-5);"></div>
 
       <!-- Tab filter pills + status select + toolbar -->
       <div class="card-v2" style="padding: var(--space-3); margin-bottom: var(--space-4);">
@@ -3622,7 +3654,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <h2 class="text-2xl font-bold text-crm-primary font-heading">مؤشرات الأداء</h2>
         <button onclick="runLeadScoring()" class="bg-crm-primary/10 border border-crm-primary/30 text-crm-primary hover:bg-crm-primary/20 hover:shadow-glow px-4 py-2 rounded-lg text-sm font-semibold transition-all font-heading">🤖 تقييم الليدز</button>
       </div>
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6" id="kpi-cards"></div>
+      <div data-kpi-grid class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6" id="kpi-cards"></div>
       <div class="grid lg:grid-cols-2 gap-6 mb-6">
         <div class="card rounded-xl p-5">
           <h3 class="font-semibold mb-4 text-crm-primary font-heading text-sm tracking-wider">أداء الفريق</h3>
@@ -3676,7 +3708,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <div id="map-container" class="w-full h-full"></div>
       </div>
       <!-- Map Stats -->
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4" id="map-stats"></div>
+      <div data-kpi-grid class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4" id="map-stats"></div>
     </section>
 
     <!-- ═══════ BILLING / SUBSCRIPTION ═══════ -->
@@ -3752,7 +3784,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         </div>
         <span class="badge badge-info">عرض تنفيذي</span>
       </div>
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="solm-kpis" style="margin-bottom: var(--space-5);"></div>
+      <div data-kpi-grid class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="solm-kpis" style="margin-bottom: var(--space-5);"></div>
       <div class="grid lg:grid-cols-2 gap-5">
         <div class="card-v2" style="padding: var(--space-5);">
           <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">🏆 أفضل 5 موظفين</h3>
@@ -3774,7 +3806,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         </div>
         <button onclick="navigate('leads')" class="btn btn-primary btn-sm"><span>🎯</span><span>عرض كل الليدز</span></button>
       </div>
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="sols-kpis" style="margin-bottom: var(--space-5);"></div>
+      <div data-kpi-grid class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="sols-kpis" style="margin-bottom: var(--space-5);"></div>
       <div class="grid lg:grid-cols-2 gap-5">
         <div class="card-v2" style="padding: var(--space-5);">
           <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">🔥 ليدز نشطة (Top 10)</h3>
@@ -3799,7 +3831,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <button onclick="navigate('ads')" class="btn btn-secondary btn-sm"><span>📢</span><span>الإعلانات</span></button>
         </div>
       </div>
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="solmk-kpis" style="margin-bottom: var(--space-5);"></div>
+      <div data-kpi-grid class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="solmk-kpis" style="margin-bottom: var(--space-5);"></div>
       <div class="card-v2" style="padding: var(--space-5); margin-bottom: var(--space-5);">
         <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">📊 أداء الحملات</h3>
         <div style="height: 220px;"><canvas id="solmk-chart"></canvas></div>
@@ -3819,7 +3851,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         </div>
         <button onclick="navigate('team')" class="btn btn-primary btn-sm"><span>👥</span><span>إدارة الفريق</span></button>
       </div>
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="sola-kpis" style="margin-bottom: var(--space-5);"></div>
+      <div data-kpi-grid class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="sola-kpis" style="margin-bottom: var(--space-5);"></div>
       <div class="grid lg:grid-cols-2 gap-5">
         <div class="card-v2" style="padding: var(--space-5);">
           <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">👥 الفريق حسب الدور</h3>
@@ -3850,7 +3882,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <button onclick="exportAccountsCsv()" class="btn btn-ghost btn-sm"><span>📥</span><span>تصدير CSV</span></button>
         </div>
       </div>
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="solacc-kpis" style="margin-bottom: var(--space-5);"></div>
+      <div data-kpi-grid class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="solacc-kpis" style="margin-bottom: var(--space-5);"></div>
 
       <div class="card-v2" style="padding: var(--space-5); margin-bottom: var(--space-5);">
         <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-4) 0;">📈 الاتجاه الشهري (إيراد / محصّل / مصروفات)</h3>
@@ -3891,7 +3923,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         </div>
         <button onclick="loadSolIT()" class="btn btn-secondary btn-sm"><span>♻️</span><span>تحديث</span></button>
       </div>
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="solit-kpis" style="margin-bottom: var(--space-5);"></div>
+      <div data-kpi-grid class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="solit-kpis" style="margin-bottom: var(--space-5);"></div>
       <div class="grid lg:grid-cols-2 gap-5">
         <div class="card-v2" style="padding: var(--space-5);">
           <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">📡 حالة الخدمات</h3>
@@ -6048,22 +6080,32 @@ function subscribeRealtime() {
 // DISTRIBUTE
 // ============================================================
 async function loadDistribute() {
-  try {
-    const _ps = $('#projects-search')?.value?.trim() || '';
-    const _pdf = $('#projects-filter-date-from')?.value || '';
-    const _pdt = $('#projects-filter-date-to')?.value || '';
-    const _pqs = new URLSearchParams();
-    if (_ps) _pqs.set('search', _ps);
-    if (_pdf) _pqs.set('date_from', _pdf);
-    if (_pdt) _pqs.set('date_to', _pdt);
-    const data = await api('/api/projects' + (_pqs.toString() ? '?' + _pqs.toString() : ''));
-    const projects = data.projects || [];
+  const _ps = $('#projects-search')?.value?.trim() || '';
+  const _pdf = $('#projects-filter-date-from')?.value || '';
+  const _pdt = $('#projects-filter-date-to')?.value || '';
+  const _pqs = new URLSearchParams();
+  if (_ps) _pqs.set('search', _ps);
+  if (_pdf) _pqs.set('date_from', _pdf);
+  if (_pdt) _pqs.set('date_to', _pdt);
+
+  // ⚠️ الاتنين دول كانوا **بالتتابع**: `await` للحملات، وبعد ما يخلص
+  // `await` للموظفين. الطلبين مالهمش أي علاقة ببعض — التاني مش
+  // مستني نتيجة الأول — فكانوا بيجمعوا وقتهم على الفاضي.
+  // `allSettled` مش `all`: لو واحد وقع، التاني يفضل يكمّل ويملا
+  // قايمته. `all` كانت هتضيّع الاتنين بسبب واحد.
+  const [projRes] = await Promise.allSettled([
+    api('/api/projects' + (_pqs.toString() ? '?' + _pqs.toString() : '')),
+    fillEmployeeSelect('#distr-emp', '— اختر الموظف —'),
+  ]);
+
+  if (projRes.status === 'fulfilled') {
+    const projects = projRes.value.projects || [];
     $('#dist-project').innerHTML =
       '<option value="">— كل الحملات —</option>' +
       projects.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
-  } catch (err) { toast(err.message, 'error'); }
-  // املأ قائمة الموظفين للتوزيع اليدوي (نفس المصدر الموحّد)
-  await fillEmployeeSelect('#distr-emp', '— اختر الموظف —');
+  } else {
+    toast(projRes.reason?.message || 'تعذّر تحميل الحملات', 'error');
+  }
 }
 
 $('#dist-range-form')?.addEventListener('submit', async (e) => {
