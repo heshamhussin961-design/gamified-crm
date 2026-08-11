@@ -2955,6 +2955,11 @@ p,span,div,a,li,td,th{line-height:1.55;}
         .lp-card.sel{background:var(--color-primary-soft);border-color:var(--color-primary)}
         .lp-av{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:bold;color:#0a0a0a;flex-shrink:0}
         .lp-tag{display:inline-flex;gap:4px;padding:2px 9px;border-radius:999px;font-size:11px;background:var(--color-surface);border:1px solid var(--color-divider);color:var(--color-text-muted)}
+        /* الجدول: كثافة عالية للمسح السريع في ٩٨٠٠+ ليد */
+        #lp-table-wrap td{padding:9px 8px;border-bottom:1px solid var(--color-divider)}
+        #lp-table-wrap tbody tr:hover{background:var(--color-surface)}
+        #lp-table-wrap tr.lp-tr-sel{background:var(--color-primary-soft)}
+        #lp-table-wrap tbody tr:last-child td{border-bottom:0}
       </style>
 
       <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom:var(--space-4);">
@@ -2972,37 +2977,85 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <!-- POOL -->
       <div id="lp-pool" class="lp-panel">
         <div data-kpi-grid class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="lp-kpis" style="margin-bottom:var(--space-4);"></div>
+        <!-- ⚠️ `max-width` اتشال من الـselects.
+             كان `max-width:150px/140px/130px` — ومع نص عربي أطول من
+             كده، المتصفح بيقطعه: «كل الحا…» «كل الم…» «كل ال…».
+             المستخدم مابقاش عارف الفلتر بيفلتر إيه أصلاً.
+             `min-width` + `flex` بيدّوا أرضية مضمونة ويسيبوا المساحة
+             الزيادة تتوزّع، فالنص بيبان كامل على أي عرض شاشة. -->
         <div class="card-v2" style="padding:var(--space-3);margin-bottom:var(--space-4);">
           <div class="flex items-center gap-2 flex-wrap">
-            <input id="lp-search" class="input" style="flex:1;min-width:170px;" placeholder="🔍 بحث بالاسم أو الموبايل..." />
-            <select id="lp-status" class="select" style="max-width:150px;">
+            <input id="lp-search" class="input" style="flex:2 1 200px;min-width:180px;" placeholder="🔍 بحث بالاسم أو الموبايل..." />
+            <select id="lp-status" class="select" style="flex:1 1 130px;min-width:130px;">
               <option value="">كل الحالات</option>
               <option value="new">جديد</option><option value="contacted">تم التواصل</option>
               <option value="interested">مهتم</option><option value="no_answer">لم يرد</option>
               <option value="meeting_set">اجتماع محدد</option><option value="negotiation">تفاوض</option>
             </select>
-            <select id="lp-source" class="select" style="max-width:140px;">
+            <select id="lp-source" class="select" style="flex:1 1 130px;min-width:130px;">
               <option value="">كل المصادر</option>
               <option value="facebook">Facebook</option><option value="instagram">Instagram</option>
               <option value="google">Google</option><option value="tiktok">TikTok</option>
               <option value="website">الموقع</option><option value="referral">إحالة</option>
               <option value="manual">يدوي</option><option value="excel_import">استيراد</option>
             </select>
-            <select id="lp-quality" class="select" style="max-width:130px;">
+            <select id="lp-quality" class="select" style="flex:1 1 120px;min-width:120px;">
               <option value="">كل الجودة</option>
               <option value="hot">🔥 ساخن</option><option value="warm">🌤️ دافئ</option><option value="cold">❄️ بارد</option>
             </select>
-            <button onclick="lpSelectAll()" class="btn btn-ghost btn-sm">تحديد الكل</button>
+            <!-- نص الأرشيف ليدز استيراد بلا اسم — بتاخد نص الشاشة
+                 وهي أقل حاجة تستاهل وقت المندوب -->
+            <select id="lp-named" class="select" style="flex:1 1 120px;min-width:120px;">
+              <option value="">بأسماء وبدون</option>
+              <option value="yes">👤 له اسم</option>
+              <option value="no">؟ بدون اسم</option>
+            </select>
+          </div>
+
+          <!-- ⚠️ الفرز كان **مفقود تماماً** — والشاشة بتتصفّح ٩٨٠٠+
+               ليد عشان تختار منهم. الترتيب الزمني بيوريك أحدث ليد
+               اتضاف، مش أحسن ليد موجود. الافتراضي بقى «الأعلى
+               تقييماً» لأنه السؤال الحقيقي هنا. -->
+          <div class="flex items-center gap-2 flex-wrap" style="margin-top:var(--space-3);padding-top:var(--space-3);border-top:1px solid var(--color-divider);">
+            <label for="lp-sort" style="font-size:var(--fs-xs);color:var(--color-text-muted);">ترتيب:</label>
+            <select id="lp-sort" class="select" style="flex:0 1 190px;min-width:170px;">
+              <option value="score">⭐ الأعلى تقييماً</option>
+              <option value="newest">🆕 الأحدث إضافة</option>
+              <option value="oldest">📁 الأقدم</option>
+              <option value="released">↩️ الأحدث رجوعاً للأرشيف</option>
+            </select>
+
+            <label for="lp-per" style="font-size:var(--fs-xs);color:var(--color-text-muted);margin-inline-start:var(--space-2);">في الصفحة:</label>
+            <select id="lp-per" class="select" style="flex:0 1 100px;min-width:90px;">
+              <option value="25">25</option><option value="50" selected>50</option>
+              <option value="100">100</option><option value="200">200</option>
+            </select>
+
+            <!-- عرض جدولي: ٢٠+ ليد في الشاشة بدل ٥ -->
+            <div style="margin-inline-start:auto;display:flex;gap:4px;">
+              <button id="lp-view-cards" class="view-toggle active" onclick="setLPView('cards')" title="عرض كروت" aria-label="عرض كروت">▤ كروت</button>
+              <button id="lp-view-table" class="view-toggle" onclick="setLPView('table')" title="عرض جدول" aria-label="عرض جدول">☰ جدول</button>
+            </div>
           </div>
         </div>
 
-        <div id="lp-bar" class="hidden" style="position:sticky;top:6px;z-index:6;margin-bottom:var(--space-3);">
-          <div class="card-v2" style="padding:var(--space-3);display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-color:var(--color-primary);">
-            <span style="font-weight:var(--fw-bold);color:var(--color-primary);">مختار <span id="lp-count">0</span> ليد</span>
-            <button onclick="lpClaim()" class="btn btn-primary btn-sm"><span>✅</span><span>استلام المحدد</span></button>
-            <button onclick="lpClear()" class="btn btn-ghost btn-sm">إلغاء التحديد</button>
+        <!-- ⚠️ «تحديد الكل» كان جوه شريط الفلاتر — وده **فعل** مش
+             فلتر. مكانه هنا مع باقي أفعال الاختيار.
+             الشريط بقى ظاهر دايماً (مش `hidden`) عشان «تحديد
+             الصفحة» يبقى متاح قبل ما تحدد أي حاجة — ومن غيره
+             المستخدم لازم يدوس على ليد واحد الأول عشان الشريط يبان. -->
+        <div id="lp-bar" style="position:sticky;top:6px;z-index:6;margin-bottom:var(--space-3);">
+          <div class="card-v2" style="padding:var(--space-3);display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span id="lp-selinfo" style="font-weight:var(--fw-bold);color:var(--color-text-muted);">مفيش حاجة محددة</span>
+            <button onclick="lpSelectPage()" class="btn btn-ghost btn-sm">تحديد الصفحة</button>
+            <button onclick="lpSelectAll()" class="btn btn-ghost btn-sm">تحديد الكل</button>
+            <span id="lp-actions" class="hidden" style="display:flex;gap:8px;flex-wrap:wrap;margin-inline-start:auto;">
+              <button onclick="lpClear()" class="btn btn-ghost btn-sm">إلغاء التحديد</button>
+              <button onclick="lpClaim()" class="btn btn-primary btn-sm"><span>✅</span><span>استلام المحدد</span></button>
+            </span>
           </div>
         </div>
+        <div id="lp-table-wrap" class="hidden card-v2" style="padding:0;overflow-x:auto;margin-bottom:var(--space-3);"></div>
 
         <div id="lp-list" class="space-y-2"></div>
         <div id="lp-pager" class="flex items-center justify-center gap-2 flex-wrap" style="margin-top:var(--space-4);"></div>
@@ -12982,7 +13035,13 @@ function renderMonthlyBars(monthly) {
 // أرشيف الليدز (بنك ليدز مشترك)
 // ============================================================
 const LP_PER = 50;
-const _lp = { tab:'pool', page:1, sel:new Set(), mineSel:new Set(), t:null };
+const _lp = {
+  tab:'pool', page:1, sel:new Set(), mineSel:new Set(), t:null,
+  rows: [],                              // صفوف الصفحة الحالية
+  // وضع العرض بيتفضّل ويتحفظ — الجدول للمسح السريع، الكروت للتفاصيل
+  view: (() => { try { return localStorage.getItem('alsaeb_lp_view') || 'cards'; }
+                 catch(e){ return 'cards'; } })(),
+};
 
 function loadLeadPool(){
   const btns = document.querySelectorAll('[data-view="lead-pool"] .acc-subtab');
@@ -12996,13 +13055,27 @@ function setLPTab(tab, btn){
   if (tab === 'pool') loadLPPool(); else loadLPMine();
 }
 
+// وضع العرض بيتحفظ — المستخدم اللي بيفضّل الجدول مايختارهوش كل مرة
+function setLPView(mode){
+  _lp.view = mode;
+  try { localStorage.setItem('alsaeb_lp_view', mode); } catch(e){}
+  $('#lp-view-cards')?.classList.toggle('active', mode === 'cards');
+  $('#lp-view-table')?.classList.toggle('active', mode === 'table');
+  $('#lp-list')?.classList.toggle('hidden', mode === 'table');
+  $('#lp-table-wrap')?.classList.toggle('hidden', mode !== 'table');
+  loadLPPoolRepaintOnly();
+}
+
 async function loadLPPool(){
   const wrap = $('#lp-list'); if (!wrap) return;
   wrap.innerHTML = '<div style="padding:var(--space-5);text-align:center;color:var(--color-text-dim);">جاري التحميل…</div>';
   try {
-    const qs = new URLSearchParams({ page:String(_lp.page), per_page:String(LP_PER) });
+    const per = parseInt($('#lp-per')?.value || LP_PER, 10) || LP_PER;
+    const qs = new URLSearchParams({ page:String(_lp.page), per_page:String(per) });
     const s = $('#lp-search')?.value.trim(); if (s) qs.set('search', s);
-    ['status','source','quality'].forEach(k => { const v = $('#lp-'+k)?.value; if (v) qs.set(k, v); });
+    ['status','source','quality','named','sort'].forEach(k => {
+      const v = $('#lp-'+k)?.value; if (v) qs.set(k, v);
+    });
     const d = await api('/api/lead-pool?' + qs.toString());
     const leads = d.leads || [], total = d.total ?? leads.length;
 
@@ -13013,11 +13086,54 @@ async function loadLPPool(){
       ['في الصفحة', leads.length, 'var(--color-text-muted)'],
     ].map(([l,v,c]) => `<div class="kpi-card"><div class="kpi-label">${l}</div><div class="kpi-value" style="color:${c};">${Number(v).toLocaleString()}</div></div>`).join('');
 
-    wrap.innerHTML = leads.length ? leads.map(l => lpCard(l)).join('')
-      : '<div class="card-v2" style="padding:var(--space-6);text-align:center;color:var(--color-text-dim);">مفيش ليدز متاحة في الأرشيف حاليًا 🎉</div>';
+    _lp.rows = leads;   // محفوظة عشان تبديل العرض مايعملش طلب جديد
+    lpPaint();
     lpRenderPager(total);
     lpSyncBar();
   } catch(e){ wrap.innerHTML = `<div class="card-v2" style="padding:var(--space-5);color:var(--color-danger);text-align:center;">${esc(e.message)}</div>`; }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  الرسم — كروت أو جدول من نفس البيانات
+// ═══════════════════════════════════════════════════════════
+function lpPaint(){
+  const leads = _lp.rows || [];
+  const empty = '<div class="card-v2" style="padding:var(--space-6);text-align:center;color:var(--color-text-dim);">مفيش ليدز مطابقة — جرّب تغيّر الفلاتر</div>';
+  if (_lp.view === 'table') {
+    const t = $('#lp-table-wrap');
+    if (t) t.innerHTML = leads.length ? lpTable(leads) : empty;
+    const l = $('#lp-list'); if (l) l.innerHTML = '';
+  } else {
+    const l = $('#lp-list');
+    if (l) l.innerHTML = leads.length ? leads.map(x => lpCard(x)).join('') : empty;
+  }
+}
+
+// ⚠️ الجدول هو الفرق الحقيقي في الكثافة: ٢٠+ ليد في الشاشة بدل ٥.
+// إنت بتختار من ٩٨٠٠+ — الكروت شكلها أحلى، بس المسح بيها بطيء.
+function lpTable(leads){
+  const head = ['', 'الاسم', 'الموبايل', 'الحالة', 'التقييم', 'الجودة', 'المصدر', 'إضافة', ''];
+  const rows = leads.map(l => {
+    const sel = _lp.sel.has(l.id);
+    const sc = l.lead_score;
+    return `<tr class="${sel ? 'lp-tr-sel' : ''}" onclick="lpToggle('${l.id}',false)" style="cursor:pointer;">
+      <td style="text-align:center;">${sel ? '✅' : '⬜'}</td>
+      <td style="font-weight:var(--fw-bold);">${esc(l.name || '—')}</td>
+      <td style="font-family:var(--font-mono);font-size:var(--fs-xs);white-space:nowrap;">${esc(l.phone || '')}</td>
+      <td><span class="chip status-${l.status}">${STATUS_LABELS[l.status] || l.status || ''}</span></td>
+      <td style="text-align:center;">${sc != null
+        ? `<span style="display:inline-block;min-width:32px;padding:2px 8px;border-radius:999px;font-weight:var(--fw-bold);font-size:var(--fs-xs);color:${scoreColorFor(sc)};border:1px solid ${scoreColorFor(sc)};">${sc}</span>`
+        : '<span style="color:var(--color-text-dim);">—</span>'}</td>
+      <td style="text-align:center;">${{hot:'🔥',warm:'🌤️',cold:'❄️'}[l.quality] || '—'}</td>
+      <td style="font-size:var(--fs-xs);color:var(--color-text-muted);">${esc(l.source || '—')}</td>
+      <td style="font-size:10px;color:var(--color-text-dim);white-space:nowrap;">${l.created_at ? _ofAgo(l.created_at) : '—'}</td>
+      <td onclick="event.stopPropagation()"><button onclick="openLeadDetail('${l.id}')" class="btn btn-ghost btn-sm" title="تفاصيل" aria-label="تفاصيل الليد">👁️</button></td>
+    </tr>`;
+  }).join('');
+  return `<table class="w-full" style="border-collapse:collapse;font-size:var(--fs-sm);">
+    <thead><tr style="border-bottom:1px solid var(--color-divider);">
+      ${head.map(h => `<th style="padding:10px 8px;text-align:start;font-size:var(--fs-xs);color:var(--color-text-muted);font-weight:var(--fw-semibold);white-space:nowrap;">${h}</th>`).join('')}
+    </tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 function lpCard(l, mine){
@@ -13043,13 +13159,20 @@ function lpCard(l, mine){
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
         <span style="font-weight:var(--fw-bold);color:var(--color-text);">${esc(l.name||'—')}</span>
         <span class="chip status-${l.status}">${STATUS_LABELS[l.status]||l.status||''}</span>
-        ${l.lead_score!=null?`<span style="font-size:11px;color:${scoreColorFor(l.lead_score)};font-weight:bold;">${l.lead_score}</span>`:''}
       </div>
       <div style="font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--color-text-muted);margin-top:2px;">${esc(l.phone||'')}</div>
       ${tags.length?`<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;">${tags.map(t=>`<span class="lp-tag">${esc(String(t))}</span>`).join('')}</div>`:''}
     </div>
+    <!-- ⚠️ التقييم كان رقم ملوّن عريان جنب الحالة — المستخدم شايف
+         «90» ومش عارف 90 إيه. كارت صفحة الليدز بيحط فوقه كلمة
+         «التقييم»، وده اللي مطبّق هنا: اللون لوحده مايكفيش لنقل
+         المعنى (قاعدة color-not-decorative-only). -->
+    ${l.lead_score != null ? `<div class="lc-hidemobile" style="text-align:center;flex-shrink:0;">
+      <div style="font-size:10px;color:var(--color-text-dim);margin-bottom:3px;">التقييم</div>
+      <span style="display:inline-block;min-width:34px;padding:3px 9px;border-radius:999px;font-weight:var(--fw-bold);font-size:var(--fs-xs);color:${scoreColorFor(l.lead_score)};border:1px solid ${scoreColorFor(l.lead_score)};">${l.lead_score}</span>
+    </div>` : ''}
     <div style="text-align:end;flex-shrink:0;font-size:10px;color:var(--color-text-dim);white-space:nowrap;">${when}</div>
-    <button onclick="event.stopPropagation();openLeadDetail('${l.id}')" class="btn btn-ghost btn-sm" title="تفاصيل">👁️</button>
+    <button onclick="event.stopPropagation();openLeadDetail('${l.id}')" class="btn btn-ghost btn-sm" title="تفاصيل" aria-label="تفاصيل الليد">👁️</button>
   </div>`;
 }
 
@@ -13058,33 +13181,69 @@ function lpToggle(id, mine){
   set.has(id) ? set.delete(id) : set.add(id);
   mine ? loadLPMineRender() : (lpSyncBar(), loadLPPoolRepaintOnly());
 }
-function loadLPPoolRepaintOnly(){
-  // إعادة رسم خفيفة للتحديد بدون طلب جديد
-  document.querySelectorAll('#lp-list .lp-card').forEach(card => {
-    const oc = card.getAttribute('onclick') || '';
-    const m = oc.match(/lpToggle\('([^']+)'/);
-    if (!m) return;
-    const on = _lp.sel.has(m[1]);
-    card.classList.toggle('sel', on);
-    const box = card.firstElementChild; if (box) box.textContent = on ? '✅' : '⬜';
-  });
-}
+// ⚠️ النسخة القديمة كانت بتدوّر على `.lp-card` في الـDOM وتطلّع
+// الـid بـregex من خاصية `onclick`. ده بيتكسر تماماً مع وضع الجدول
+// (مفيش `.lp-card` أصلاً)، وبيربط منطق التحديد بشكل الـHTML.
+//
+// `lpPaint()` بترسم من `_lp.rows` المحفوظة — بتشتغل في العرضين،
+// ومن غير أي طلب شبكة. الاسم القديم باقي عشان النداءات الموجودة.
+function loadLPPoolRepaintOnly(){ lpPaint(); }
 function lpSyncBar(){
   const n = _lp.sel.size;
-  $('#lp-count').textContent = n;
-  $('#lp-bar').classList.toggle('hidden', n === 0);
+  const info = $('#lp-selinfo');
+  if (info) info.textContent = n ? `مختار ${n} ليد` : 'مفيش حاجة محددة';
+  if (info) info.style.color = n ? 'var(--color-primary)' : 'var(--color-text-muted)';
+  $('#lp-actions')?.classList.toggle('hidden', n === 0);
+  $('#lp-bar')?.style.setProperty('--x', '');   // الشريط بقى ظاهر دايماً
 }
-function lpClear(){ _lp.sel.clear(); lpSyncBar(); loadLPPoolRepaintOnly(); }
-function lpSelectAll(){
-  document.querySelectorAll('#lp-list .lp-card').forEach(card => {
-    const m = (card.getAttribute('onclick')||'').match(/lpToggle\('([^']+)'/);
-    if (m) _lp.sel.add(m[1]);
-  });
-  lpSyncBar(); loadLPPoolRepaintOnly();
+function lpClear(){ _lp.sel.clear(); lpSyncBar(); lpPaint(); }
+
+// تحديد الصفحة الحالية — من البيانات المحمّلة مش من الـDOM.
+// ⚠️ النسخة القديمة كانت بتقرا `onclick` بتاع كل كارت بـregex عشان
+// تطلّع الـid. ده بيتكسر مع وضع الجدول (مفيش `.lp-card`)، وبيربط
+// المنطق بشكل الـHTML. الصفوف محفوظة في `_lp.rows` أصلاً.
+function lpSelectPage(){
+  (_lp.rows || []).forEach(l => _lp.sel.add(l.id));
+  lpSyncBar(); lpPaint();
+}
+
+// تحديد **كل** نتايج الفلتر الحالي — مش الصفحة بس.
+// بيجيب الـids من السيرفر عشان الاختيار يشمل الصفحات اللي
+// المستخدم مشافهاش. بحد أقصى ٥٠٠ — استلام أكتر من كده دفعة
+// واحدة قرار كبير مايتاخدش بضغطة.
+const LP_SELECT_ALL_CAP = 500;
+async function lpSelectAll(){
+  const btn = event?.currentTarget;
+  if (btn) { btn.disabled = true; btn.textContent = 'بيحمّل…'; }
+  try {
+    const qs = new URLSearchParams({ page:'1', per_page:String(LP_SELECT_ALL_CAP) });
+    const s = $('#lp-search')?.value.trim(); if (s) qs.set('search', s);
+    ['status','source','quality','named','sort'].forEach(k => {
+      const v = $('#lp-'+k)?.value; if (v) qs.set(k, v);
+    });
+    const d = await api('/api/lead-pool?' + qs.toString());
+    const ids = (d.leads || []).map(l => l.id);
+    ids.forEach(id => _lp.sel.add(id));
+    const total = d.total ?? ids.length;
+    if (total > ids.length) {
+      toast(`اتحدد ${ids.length} من ${total} — الحد الأقصى ${LP_SELECT_ALL_CAP} في المرة`, 'warn');
+    } else {
+      toast(`اتحدد ${ids.length} ليد`);
+    }
+    lpSyncBar(); lpPaint();
+  } catch(e){
+    toast('مقدرتش أحدد الكل: ' + e.message, 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'تحديد الكل'; }
+  }
 }
 function lpRenderPager(total){
   const wrap = $('#lp-pager'); if (!wrap) return;
-  const pages = Math.max(1, Math.ceil(total / LP_PER));
+  // ⚠️ كان بيقسم على `LP_PER` الثابت — ومع اختيار «في الصفحة»
+  // بقى العدد متغيّر، فعدد الصفحات كان هيطلع غلط ويخلّي «التالي»
+  // يوصل لصفحات فاضية.
+  const per = parseInt($('#lp-per')?.value || LP_PER, 10) || LP_PER;
+  const pages = Math.max(1, Math.ceil(total / per));
   if (pages <= 1) { wrap.innerHTML = ''; return; }
   let h = `<button onclick="lpGo(${_lp.page-1})" class="btn btn-secondary btn-sm" ${_lp.page<=1?'disabled':''}>السابق</button>`;
   h += `<span style="align-self:center;font-size:var(--fs-sm);color:var(--color-text-muted);">صفحة ${_lp.page} من ${pages}</span>`;
@@ -13136,8 +13295,9 @@ async function lpRelease(){
   } catch(e){ toast(e.message, 'error'); }
 }
 
-// بحث/فلاتر الأرشيف
-['lp-search','lp-status','lp-source','lp-quality'].forEach(id => {
+// بحث/فلاتر/فرز الأرشيف — `named` و`sort` و`per` انضمّوا للقايمة،
+// وكلهم بيرجّعوا لصفحة ١ لأن نتايجهم بتغيّر الترتيب كله.
+['lp-search','lp-status','lp-source','lp-quality','lp-named','lp-sort','lp-per'].forEach(id => {
   const el = document.getElementById(id); if (!el) return;
   const ev = el.tagName === 'SELECT' ? 'change' : 'input';
   el.addEventListener(ev, () => {
@@ -13145,6 +13305,22 @@ async function lpRelease(){
     _lp.t = setTimeout(() => { _lp.page = 1; _lp.sel.clear(); loadLPPool(); }, ev === 'input' ? 400 : 0);
   });
 });
+
+// الافتراضي «الأعلى تقييماً»: إنت بتختار من ٩٨٠٠+ ليد، فالسؤال
+// الحقيقي «مين أحسن واحد؟» مش «مين آخر واحد اتضاف؟».
+// ووضع العرض المحفوظ بيتطبّق على الشاشة قبل أول تحميل.
+(function lpInitDefaults(){
+  const sort = document.getElementById('lp-sort');
+  if (sort) sort.value = 'score';
+  const cards = document.getElementById('lp-view-cards');
+  const table = document.getElementById('lp-view-table');
+  if (cards && table) {
+    cards.classList.toggle('active', _lp.view === 'cards');
+    table.classList.toggle('active', _lp.view === 'table');
+    document.getElementById('lp-list')?.classList.toggle('hidden', _lp.view === 'table');
+    document.getElementById('lp-table-wrap')?.classList.toggle('hidden', _lp.view !== 'table');
+  }
+})();
 
 // ============================================================
 // الملف الشخصي والمستندات (موظفين + عملاء)

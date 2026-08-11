@@ -6260,6 +6260,28 @@ def lead_pool_list():
 
         start = (page - 1) * per_page
 
+        # ─── الفرز ───
+        # ⚠️ كان `created_at desc` مثبت. والشاشة دي بتتصفّح ٩٨٠٠+ ليد
+        # عشان تختار منهم — يعني الترتيب الزمني بيوريك أحدث ليد
+        # اتضاف، مش أحسن ليد موجود. الفرز بالتقييم هو اللي بيخلّي
+        # الشاشة مفيدة أصلاً.
+        #
+        # `nullsfirst=False` مهمة: الليدز بلا تقييم لازم تنزل تحت،
+        # وإلا الفرز التنازلي بيبدأ بـNULL في PostgreSQL.
+        _SORTS = {
+            'score':    ('lead_score', True),
+            'newest':   ('created_at', True),
+            'oldest':   ('created_at', False),
+            'released': ('released_at', True),
+        }
+        sort_key = request.args.get('sort') or 'newest'
+        sort_col, sort_desc = _SORTS.get(sort_key, _SORTS['newest'])
+
+        # ─── فلتر «له اسم» ───
+        # نص الأرشيف تقريباً ليدز `excel_import` بلا اسم — بتاخد نص
+        # الشاشة وهي أقل حاجة تستاهل وقت المندوب.
+        named = (request.args.get('named') or '').strip()
+
         def _build(cols):
             q = db.table('leads').select(cols, count='exact').is_(
                 'assigned_to', 'null').eq('is_active', True)
@@ -6268,7 +6290,12 @@ def lead_pool_list():
             for arg in ('status', 'source', 'quality'):
                 if request.args.get(arg):
                     q = q.eq(arg, request.args[arg])
-            return q.order('created_at', desc=True).range(start, start + per_page - 1)
+            if named == 'yes':
+                q = q.not_.is_('name', 'null').neq('name', '')
+            elif named == 'no':
+                q = q.or_('name.is.null,name.eq.')
+            return q.order(sort_col, desc=sort_desc, nullsfirst=False) \
+                    .range(start, start + per_page - 1)
 
         full = ('id, name, phone, email, status, source, quality, lead_score, budget, '
                 'property_type, bedrooms, preferred_location, nationality, notes, '
@@ -6284,7 +6311,7 @@ def lead_pool_list():
         return success_response({
             'leads': res.data or [],
             'total': res.count if res.count is not None else len(res.data or []),
-            'page': page, 'per_page': per_page,
+            'page': page, 'per_page': per_page, 'sort': sort_key,
         })
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
