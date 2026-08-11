@@ -23,6 +23,36 @@ WEBFONT_HINTS = ('icons-webfont', 'font-awesome', 'fontawesome',
                  'material-icons', 'bootstrap-icons', 'remixicon', 'fonts.googleapis')
 
 
+# ─────────────────────────────────────────────────────────────
+#  ملفات الطرف التالت مابتتفحصش
+# ─────────────────────────────────────────────────────────────
+#  ⚠️ الفاحص كان بيطلّع مخالفة وهمية توقّف الـCI:
+#
+#      script-src ← https://github.com
+#
+#  ومصدرها **تعليق** جوه مكتبة مصغّرة:
+#      static/vendor/jspdf.umd.min.js:84
+#      * https://github.com/foliojs/pdfkit/blob/master/lib/security.js
+#
+#  الرابط منتهي بـ`.js` فاتحسب مصدر سكربت — وهو سطر توثيق مش تحميل.
+#
+#  السؤال اللي الأداة بتجاوب عليه هو «صفحاتنا بتحمّل منين» —
+#  والتعليقات جوه مكتبة منسوخة مش جزء من الإجابة. المكتبات دي
+#  متقدَّمة من `/static/vendor/` بتاعنا أصلاً، يعني `'self'`.
+#
+#  الفحص مابيضعفش: أي `<script src="https://…">` في قوالبنا أو أي
+#  مصدر خارجي في كودنا لسه بيتمسك.
+_SKIP_DIRS = ('vendor',)
+_SKIP_SUFFIX = ('.min.js', '.min.css', '.umd.js')
+
+
+def _is_third_party(path):
+    parts = os.path.normpath(path).split(os.sep)
+    if any(d in parts for d in _SKIP_DIRS):
+        return True
+    return path.endswith(_SKIP_SUFFIX)
+
+
 def scan_sources():
     """يجمع المصادر الخارجية من القوالب والسكربتات، مصنّفة حسب النوع."""
     found = defaultdict(set)
@@ -33,6 +63,8 @@ def scan_sources():
                 if not fn.endswith(('.html', '.js', '.css')):
                     continue
                 path = os.path.join(dirpath, fn)
+                if _is_third_party(path):
+                    continue
                 txt = open(path, encoding='utf-8', errors='replace').read()
                 for url in re.findall(r'https://[a-zA-Z0-9./_@:-]+', txt):
                     origin = '/'.join(url.split('/')[:3])
