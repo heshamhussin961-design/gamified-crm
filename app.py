@@ -332,17 +332,39 @@ def add_security_headers(response):
     if not request.path.startswith(('/static/', '/api/')):
         response.headers['Content-Security-Policy'] = '; '.join([
             "default-src 'self'",
-            "script-src 'self' 'unsafe-inline' 'unsafe-eval' "
-            "https://cdn.tailwindcss.com https://cdn.jsdelivr.net "
-            "https://cdnjs.cloudflare.com https://unpkg.com",
+            # ⚠️ `'unsafe-eval'` **اتشالت**.
+            #
+            # التعليق فوق كان بيقول إنها مطلوبة لأن «Tailwind CDN
+            # بيولّد ستايل وقت التشغيل» — بس Tailwind CDN اتشال
+            # خلاص والـCSS بقى مبني مسبقاً (`tailwind.min.css`).
+            # التبرير فضل مكتوب بعد ما السبب اختفى.
+            #
+            # اتأكدنا: **صفر** `eval()` و**صفر** `new Function()` في
+            # القوالب و`static/js` و`static/game` وكل المكتبات
+            # المورّدة. فالسماح كان بيوسّع سطح الهجوم من غير مقابل.
+            #
+            # المكسب حقيقي: مع `'unsafe-inline'` لسه موجودة (بسبب
+            # ٤٣٧ معالج inline)، شيل `'unsafe-eval'` بيمنع المهاجم
+            # من بناء كود من نص وقت التشغيل — وده أهم أداة في
+            # حمولات XSS المتقدّمة.
+            #
+            # ⚠️ لو ضفت مكتبة بتستخدم eval، الصفحة هتقع. شغّل
+            # `tools/check_csp.py` وجرّب الصفحات في المتصفح.
+            #
+            # `cdn.tailwindcss.com` اتشال (ذِكره الوحيد في تعليق)،
+            # و`cdnjs.cloudflare.com` اتشال (صفر استخدام في المشروع).
+            # الباقي مستخدم فعلاً: jsdelivr لـsupabase-js وأيقونات
+            # Tabler، وunpkg لـThree.js في `world.html`.
+            "script-src 'self' 'unsafe-inline' "
+            "https://cdn.jsdelivr.net https://unpkg.com",
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com "
-            "https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com",
+            "https://cdn.jsdelivr.net https://unpkg.com",
             # jsdelivr لازم يبقى هنا كمان مش في style-src بس: ملف
             # CSS بتاع Tabler بيجيب الـ.woff2 من نفس المصدر، وإغفاله
             # بيحوّل كل الأيقونات لمربعات فاضية.
             # شغّل tools/check_csp.py قبل أي تعديل على السطر ده.
             "font-src 'self' data: https://fonts.gstatic.com "
-            "https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com",
+            "https://cdn.jsdelivr.net https://unpkg.com",
             "img-src 'self' data: blob: https:",
             "connect-src 'self' https://*.supabase.co wss://*.supabase.co "
             "https://ipapi.co https://hooks.zapier.com",
