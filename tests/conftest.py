@@ -206,6 +206,9 @@ def _clear_perf_caches():
         with contextlib.suppress(Exception):
             import core
             core.invalidate_role_cache()
+        with contextlib.suppress(Exception):
+            import agent_brain
+            agent_brain.invalidate_suggestions_cache()
     _clear()
     yield
     _clear()

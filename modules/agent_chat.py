@@ -19,6 +19,7 @@ modules/agent_chat.py — مسارات شات الوكيل (صائب).
 """
 
 import os
+from datetime import datetime
 
 from flask import Blueprint, request
 
@@ -119,8 +120,14 @@ def agent_briefing():
         'opener': opener,
         'suggestions': sug,
         'has_llm': _has_llm(),
-        'quick_questions': ['النظام خلص؟', 'فاضل إيه تقنياً؟', 'إنت قد إيه؟',
-                            'نعمل إيه؟', 'الليدز عاملة إيه؟', 'مين شغّال؟'],
+        # الأوامر اللي بتغيّر بيانات بتظهر للأونر والمدير بس — المندوب
+        # لو دوسها هياخد رفض، وعرض زرار بيرفض مش تجربة كويسة.
+        'quick_questions': (
+            ['حلّل الوضع', 'الليدز عاملة إيه؟', 'مين شغّال؟',
+             'نعمل إيه؟', 'إنت قد إيه؟']
+            + (['اسحب الليدز الخاملة', 'وزّع الليدز', 'وقف السحب']
+               if role in ('admin', 'manager', 'owner') else [])
+        ),
     })
 
 
@@ -150,6 +157,9 @@ def agent_act():
         import lead_watchdog
         if key == 'reclaim_leads':
             done = lead_watchdog.reclaim_untouched_leads(db)
+            # الحالة اتغيّرت — الكاش لازم يتشال وإلا صائب هيفضل يقترح
+            # سحب ليدز اتسحبت خلاص لمدة دقيقة.
+            agent_brain.invalidate_suggestions_cache()
             return success_response(
                 {'reclaimed': len(done)},
                 f'تمام، رجّعت {len(done)} ليد للبول ✅')
@@ -170,6 +180,37 @@ def agent_act():
             return success_response({'notified': sent},
                                     f'نبّهت {sent} مندوب ✅')
 
+        if key == 'pause_watchdog':
+            # ⚠️ **بنعيد استخدام قفل السحب اليومي بدل ما نخترع مفتاح
+            # جديد.** `modules/messaging._reclaim_due()` بيشوف لو فيه
+            # صف `watchdog_reclaim` النهاردة → مايسحبش. فكتابة الصف ده
+            # بإيدنا معناها «السحب اتعمل خلاص» — يعني اتقفل لباقي اليوم.
+            #
+            # الفايدة إن مفيش حالة تانية تتنسى: نفس القفل، نفس الجدول،
+            # ونفس السلوك بكرة الصبح. ومفيش migration.
+            from modules.messaging import _RECLAIM_EVENT
+            existing = db.table('activity_feed').select('id').eq(
+                'event_type', _RECLAIM_EVENT).gte(
+                'created_at', datetime.utcnow().date().isoformat()
+            ).limit(1).execute().data or []
+            if existing:
+                return success_response(
+                    {'already': True},
+                    'السحب التلقائي مقفول أصلاً النهاردة ✅')
+            db.table('activity_feed').insert({
+                'employee_id': request.user_id,
+                'event_type': _RECLAIM_EVENT,
+                'title': 'إيقاف السحب التلقائي',
+                'message': 'الأونر أوقف السحب لباقي اليوم',
+                'icon': '⏸️', 'is_public': False,
+                'metadata': {'paused_by': request.user_id, 'source': 'agent'},
+            }).execute()
+            agent_brain.invalidate_suggestions_cache()
+            return success_response(
+                {'paused': True},
+                'اتقفل ⏸️ مفيش أي سحب تلقائي لباقي النهاردة. '
+                'التنبيهات شغّالة عادي، وبيرجع لوحده بكرة.')
+
         if key == 'inactive_report':
             rows = lead_watchdog.find_inactive_employees(db)
             return success_response({'inactive': rows},
@@ -184,6 +225,7 @@ def agent_act():
             res = db.rpc('distribute_leads_to_agents',
                          {'p_project_id': None, 'p_limit': limit}).execute()
             n = (res.data or {}).get('leads_assigned', 0)
+            agent_brain.invalidate_suggestions_cache()
             return success_response({'assigned': n},
                                     f'وزّعت {n} ليد على {len(agents)} مندوب ✅')
 

@@ -476,3 +476,187 @@ def test_gaps_list_does_not_claim_backup_is_missing(fake_supabase):
     for g in gaps:
         assert 'نسخة احتياطية' not in g['what'], (
             'النسخة الاحتياطية اتعملت — لازم تتشال من قايمة الناقص')
+
+
+# ══════════════════════════════════════════════════════════════
+#  أوامر التنفيذ بالكتابة
+# ══════════════════════════════════════════════════════════════
+#  ⚠️ القاعدة اللي الاختبارات دي بتحرسها:
+#  **الكتابة بتجهّز الزرار، ومابتنفّذش.**
+#
+#  السحب بيشيل ليدز من إيد ناس شغالين عليها، والتوزيع بيغيّر شغل
+#  الفريق كله في لحظة — والاتنين مفيش «تراجع» بعدهم. أمر اتفهم غلط
+#  من كلمة مكتوبة بيبقى ضرر دايم. عشان كده الرد بيرجع **اقتراح**
+#  والأونر بيدوس.
+
+def test_reclaim_command_prepares_a_button_not_an_action(fake_supabase,
+                                                         monkeypatch):
+    """«اسحب» بيرجّع اقتراح — ومابيسحبش."""
+    _empty(fake_supabase)
+    import lead_watchdog
+    called = {'dry': None}
+
+    def fake_reclaim(db, dry_run=False, **kw):
+        called['dry'] = dry_run
+        return [{'lead_id': f'l{i}'} for i in range(4)]
+
+    monkeypatch.setattr(lead_watchdog, 'reclaim_untouched_leads', fake_reclaim)
+    r = agent_brain.answer(fake_supabase, 'اسحب الليدز الخاملة', role='admin')
+
+    assert r['topic'] == 'reclaim'
+    assert called['dry'] is True, 'لازم يبقى جاف — مايلمسش أي ليد'
+    assert r['suggestions'][0]['key'] == 'reclaim_leads'
+    assert '4' in r['text'] or '٤' in r['text']
+
+
+def test_reclaim_command_is_privileged(fake_supabase):
+    """المندوب مايقدرش يطلب سحب — ولا حتى يشوف الزرار."""
+    _empty(fake_supabase)
+    r = agent_brain.answer(fake_supabase, 'اسحب الليدز', role='sales_agent')
+    assert r['suggestions'] == []
+    assert 'صلاحية' in r['text']
+
+
+def test_reclaim_says_nothing_to_do_when_clean(fake_supabase, monkeypatch):
+    _empty(fake_supabase)
+    import lead_watchdog
+    monkeypatch.setattr(lead_watchdog, 'reclaim_untouched_leads',
+                        lambda db, dry_run=False, **kw: [])
+    r = agent_brain.answer(fake_supabase, 'اسحب', role='admin')
+    assert r['suggestions'] == []
+
+
+def test_reclaim_admits_when_the_count_failed(fake_supabase, monkeypatch):
+    """
+    ⚠️ فشل العدّ **مش** صفر.
+
+    لو الاستعلام وقع، إحنا مانعرفش فيه كام ليد خامل — مش عارفين إن
+    مفيش. رد «كله تمام» هنا بيخلّي الأونر يسيب ليدز خاملة وهو مطمّن.
+    """
+    _empty(fake_supabase)
+    import lead_watchdog
+
+    def boom(db, dry_run=False, **kw):
+        raise RuntimeError('الاستعلام وقع')
+
+    monkeypatch.setattr(lead_watchdog, 'reclaim_untouched_leads', boom)
+    r = agent_brain.answer(fake_supabase, 'اسحب', role='admin')
+    assert r['suggestions'] == []
+    assert 'وقع' in r['text'] or 'ماقدرتش' in r['text']
+
+
+def test_stop_beats_reclaim_in_routing(fake_supabase):
+    """
+    ⚠️ «وقف السحب» لازم تتفهم **إيقاف** مش **تشغيل**.
+
+    الجملة فيها كلمة «السحب»، ولو التوجيه فحص `reclaim` الأول كان
+    هيرجّع زرار سحب — يعني الأونر يطلب إيقاف فيتعرضله زرار بينفّذ
+    عكس طلبه بالظبط. ترتيب `_TOPICS` هو اللي بيمنع ده.
+    """
+    _empty(fake_supabase)
+    r = agent_brain.answer(fake_supabase, 'وقف السحب', role='admin')
+    assert r['topic'] == 'stop'
+    assert r['suggestions'][0]['key'] == 'pause_watchdog'
+
+
+def test_stop_is_privileged(fake_supabase):
+    _empty(fake_supabase)
+    r = agent_brain.answer(fake_supabase, 'وقف السحب', role='sales_agent')
+    assert r['suggestions'] == []
+
+
+def test_analyze_reads_numbers_without_a_model(fake_supabase):
+    """التحليل قراءة بحتة — بينفّذ على طول من غير تأكيد ومن غير موديل."""
+    _empty(fake_supabase)
+    r = agent_brain.answer(fake_supabase, 'حلّل الوضع', role='admin')
+    assert r['topic'] == 'analyze'
+    assert 'الليدز' in r['text'] and 'الفريق' in r['text']
+
+
+def test_analyze_flags_a_frozen_team(fake_supabase, monkeypatch):
+    """صفر حركة من الفريق كله = مشكلة في النظام، مش تقصير فردي."""
+    monkeypatch.setattr(agent_brain, 'system_status', lambda db: {
+        'leads': {'total': 100, 'unassigned': 10},
+        'team': {'agents': 5, 'active_this_week': 0, 'actions_this_week': 0},
+        'gaps': [],
+    })
+    monkeypatch.setattr(agent_brain, '_dry_reclaim_count', lambda db: 0)
+    txt = agent_brain.analyze_reply(fake_supabase, role='admin')
+    assert 'صفر حركة' in txt
+
+
+def test_analyze_flags_orphan_leads(fake_supabase, monkeypatch):
+    monkeypatch.setattr(agent_brain, 'system_status', lambda db: {
+        'leads': {'total': 100, 'unassigned': 80},
+        'team': {'agents': 5, 'active_this_week': 4, 'actions_this_week': 40},
+        'gaps': [],
+    })
+    monkeypatch.setattr(agent_brain, '_dry_reclaim_count', lambda db: 0)
+    txt = agent_brain.analyze_reply(fake_supabase, role='admin')
+    assert 'نص الليدز' in txt
+
+
+def test_pause_watchdog_needs_a_privileged_role(client, fake_supabase):
+    fake_supabase.set_table_default('employees', {'role': 'sales_agent'})
+    res = client.post('/api/agent/act', json={'key': 'pause_watchdog'},
+                      headers=_auth())
+    assert res.status_code == 403
+
+
+# ══════════════════════════════════════════════════════════════
+#  الصدق عن حالة النظام
+# ══════════════════════════════════════════════════════════════
+
+def test_prompt_does_not_hardcode_that_the_system_is_done():
+    """
+    ⚠️ البرومبت كان مكتوب فيه «النظام خلص وشغّال ✅ — قول أه بثقة».
+
+    ده نص **ثابت**: لو النظام وقع أو فيه ثغرة، صائب كان هيقول «خلص»
+    بثقة — وده يناقض أول قاعدة اتبنى عليها الملف («بيقول الحقيقة عن
+    النظام»). الحالة لازم تيجي من الأرقام مش من نص محفوظ.
+    """
+    assert 'قول أه بثقة' not in agent_brain._OMAR_SYSTEM
+    assert 'متقولش «خلص» من نفسك' in agent_brain._OMAR_SYSTEM
+
+
+def test_facts_block_shows_the_model_the_real_gaps(fake_supabase):
+    """الموديل لازم يشوف الناقص، مش الأرقام الحلوة بس."""
+    _empty(fake_supabase)
+    block = agent_brain._facts_block(fake_supabase, 'admin')
+    assert 'الناقص المسجّل' in block
+    assert 'RLS' in block
+
+
+# ══════════════════════════════════════════════════════════════
+#  كاش الاقتراحات
+# ══════════════════════════════════════════════════════════════
+
+def test_suggestions_are_cached(fake_supabase, monkeypatch):
+    """
+    `suggestions` بتشغّل الحارس كامل، وبتتنده من كل رد تقريباً.
+    القياس قبل الكاش: `/api/agent/briefing` = ٤٣٩ مللي.
+    """
+    _empty(fake_supabase)
+    agent_brain.invalidate_suggestions_cache()
+    calls = {'n': 0}
+
+    def counted(db, role='sales_agent'):
+        calls['n'] += 1
+        return [{'key': 'none', 'urgency': 'مفيش', 'text': 'x', 'action': None}]
+
+    monkeypatch.setattr(agent_brain, '_suggestions_uncached', counted)
+    agent_brain.suggestions(fake_supabase, 'admin')
+    agent_brain.suggestions(fake_supabase, 'admin')
+    agent_brain.suggestions(fake_supabase, 'admin')
+    assert calls['n'] == 1, 'التلات ندهات لازم يطلعوا استعلام واحد'
+
+
+def test_cache_is_per_role(fake_supabase, monkeypatch):
+    """⚠️ المندوب مايشوفش اقتراحات الأدمن من كاش مشترك."""
+    _empty(fake_supabase)
+    agent_brain.invalidate_suggestions_cache()
+    monkeypatch.setattr(agent_brain, '_suggestions_uncached',
+                        lambda db, role='sales_agent': [{'key': role}])
+    assert agent_brain.suggestions(fake_supabase, 'admin')[0]['key'] == 'admin'
+    assert agent_brain.suggestions(
+        fake_supabase, 'sales_agent')[0]['key'] == 'sales_agent'
