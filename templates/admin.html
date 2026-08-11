@@ -9659,12 +9659,103 @@ async function loadDevelopers() {
   } catch (err) { c.innerHTML = `<div class="col-span-full text-center text-crm-danger">${esc(err.message)}</div>`; }
 }
 
+// ═══════════════════════════════════════════════════════════════
+//  رسم مُرقَّم — الصفحة الحالية بس
+// ═══════════════════════════════════════════════════════════════
+//
+// ⚠️ **المشكلة اللي الدالة دي اتعملت لها، بالأرقام:**
+//
+// `static/js/pagination.js` كان بيرقّم بطريقة «ارسم الكل وبعدين
+// اخفي». يعني الرسم بيبني كروت **كل** السجلات، والمرقّم بيصحى
+// بعدها ويحط `display:none` على اللي بعد الـ٢٠.
+//
+// على السيرفر كان فيه **١,٠١٥ مشروع** و**٣٩١ مطوّر**. المشاريع
+// وحدها = ~١٥ ألف عنصر DOM بيتبنوا في لحظة واحدة عشان يتعرض ٢٠.
+// القياس: `TBT = 3,370ms` والنتيجة ٤٩ من ١٠٠ — أسوأ شاشة في النظام.
+//
+// الدالة دي بترسم **الشريحة المطلوبة بس**. الفرق مش تحسين، ده
+// اختلاف في الترتيب: ٢٠ كارت مهما كان حجم البيانات.
+//
+// الحاوية بتتعلّم بـ`data-paged` عشان `pagination.js` مايتدخّلش
+// ويحط مرقّم تاني فوق ده.
+function renderPaged(container, items, cardFn, emptyHtml, pageSize) {
+  const c = (typeof container === 'string') ? document.getElementById(container) : container;
+  if (!c) return;
+  c.setAttribute('data-paged', '1');
+  const SIZE = pageSize || 20;
+
+  if (!items.length) {
+    c.innerHTML = emptyHtml || '<div class="col-span-full text-center text-slate-500/40 py-8">لا توجد نتائج</div>';
+    _pagedBar(c, 0, 1, SIZE, null);
+    return;
+  }
+  const pages = Math.ceil(items.length / SIZE);
+  // الصفحة المحفوظة ممكن تبقى بره النطاق بعد فلترة — بنردّها للأخيرة
+  let cur = Math.min(Math.max(c._pgPage || 1, 1), pages);
+  c._pgPage = cur;
+
+  // ⚠️ `fromClick` مش تفصيلة. `scrollIntoView` لازم تجري **بس** لما
+  // المستخدم يدوس رقم صفحة. لو جرت في أول رسمة كمان، فتح الشاشة كان
+  // هيزقّ الصفحة لمكان تاني من غير ما حد يطلب — والمستخدم بيقرا ده
+  // على إنه عطل مش ميزة.
+  const draw = (p, fromClick) => {
+    cur = Math.min(Math.max(p, 1), pages);
+    c._pgPage = cur;
+    c.innerHTML = items.slice((cur - 1) * SIZE, cur * SIZE).map(cardFn).join('');
+    _pagedBar(c, items.length, cur, SIZE, (n) => draw(n, true));
+    if (fromClick) { try { c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {} }
+  };
+  draw(cur, false);
+}
+
+// شريط الأرقام. بيستخدم نفس كلاسات `pagination.js` (`rd-pager`) عشان
+// الشكل يفضل واحد في كل الشاشات — الستايل متحقون من هناك.
+function _pagedBar(c, total, cur, size, onGo) {
+  let bar = c.nextElementSibling;
+  if (!bar || !bar.classList || !bar.classList.contains('rd-pager')) {
+    bar = document.createElement('div');
+    bar.className = 'rd-pager';
+    c.parentNode.insertBefore(bar, c.nextSibling);
+  }
+  const pages = Math.ceil(total / size);
+  if (pages <= 1) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
+  bar.style.display = '';
+  bar.innerHTML = '';
+  const btn = (label, page, o) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'rd-pg-btn' + (o && o.active ? ' active' : '');
+    b.textContent = label;
+    if (o && o.disabled) b.disabled = true;
+    else b.addEventListener('click', () => onGo(page));
+    bar.appendChild(b);
+  };
+  btn('‹', cur - 1, { disabled: cur <= 1 });
+  const win = [];
+  [1, 2, cur - 1, cur, cur + 1, pages - 1, pages].forEach(p => {
+    if (p >= 1 && p <= pages && win.indexOf(p) === -1) win.push(p);
+  });
+  win.sort((a, b) => a - b);
+  let last = 0;
+  win.forEach(p => {
+    if (last && p - last > 1) {
+      const e = document.createElement('span');
+      e.className = 'rd-pg-ell'; e.textContent = '…'; bar.appendChild(e);
+    }
+    btn(String(p), p, { active: p === cur });
+    last = p;
+  });
+  btn('›', cur + 1, { disabled: cur >= pages });
+}
+
 function renderDevelopers() {
   const c = document.getElementById('developers-list');
   const term = (document.getElementById('dev-search')?.value || '').trim().toLowerCase();
   const list = (window._devCache || []).filter(d => !term || (d.name || '').toLowerCase().includes(term));
-  if (!list.length) { c.innerHTML = '<div class="col-span-full text-center text-slate-500/40 py-8">لا يوجد مطوّرين بهذا الاسم</div>'; return; }
-  c.innerHTML = list.map(d => {
+  // البحث بيرجّعنا للصفحة الأولى — غير كده اللي بيدوّر بيلاقي
+  // نتيجة فاضية وهو واقف على صفحة ٧ من نتيجة فيها صفحتين.
+  if (c) c._pgPage = 1;
+  renderPaged(c, list, d => {
     const nm = (d.name || '').replace(/'/g, "\\'");
     return `
     <div class="card rounded-xl p-4 flex flex-col" style="cursor:pointer" onclick="viewDeveloperProjects('${nm}')">
@@ -9679,7 +9770,7 @@ function renderDevelopers() {
       </div>
       <button onclick="event.stopPropagation();viewDeveloperProjects('${nm}')" class="btn btn-secondary btn-sm mt-3">🏗️ مشاريعه</button>
     </div>`;
-  }).join('');
+  }, '<div class="col-span-full text-center text-slate-500/40 py-8">لا يوجد مطوّرين بهذا الاسم</div>');
 }
 
 function viewDeveloperProjects(name) {
@@ -9729,8 +9820,10 @@ async function loadOffplan() {
 // النتيجة المقاسة (Lighthouse على الشاشة دي): `LCP = 112.4 ثانية`
 // و`TBT = 3,330 مللي` والنتيجة ٣٥ من ١٠٠ — أسوأ شاشة في النظام كله.
 //
-// الصورة الكسلانة جوّه عنصر مخفي **مابتتحمّلش خالص**، فالإصلاح بيشتغل
-// مع الترقيم الموجود من غير ما يلمسه.
+// الصورة الكسلانة جوّه عنصر مخفي **مابتتحمّلش خالص** — ده صلّح الـLCP
+// (١١٢ ثانية → ٢.٣). لكن الـTBT فضل زي ما هو، لأنه من بناء الـDOM مش
+// من الصور. عشان كده الرسم بقى بيعدّي على `renderPaged` اللي بيرسم
+// الصفحة المطلوبة بس. الاتنين لازمين: الكسل للشبكة والترقيم للمعالج.
 function renderOffplanCards() {
   const container = $('#offplan-list');
   const projects = window._offplanCache || [];
@@ -9738,7 +9831,9 @@ function renderOffplanCards() {
   const statusLabels = { upcoming: 'قادم', active: 'نشط', sold_out: 'نفد', handed_over: 'تم التسليم' };
   const statusColors = { upcoming: 'crm-secondary', active: 'crm-success', sold_out: 'crm-danger', handed_over: 'sky-400' };
   const items = projects.map((p, i) => ({ p, i })).filter(x => !dev || x.p.developer === dev);
-  container.innerHTML = items.length ? items.map(({ p, i }) => `
+  // تغيير فلتر المطوّر بيرجّعنا لأول صفحة — نفس منطق البحث في المطورين.
+  if (container) container._pgPage = 1;
+  renderPaged(container, items, ({ p, i }) => `
       <div class="card rounded-xl p-5" style="cursor:pointer" onclick="openOffplanDetail(${i})">
         ${(p.images && p.images.length) ? `<img loading="lazy" decoding="async" src="${p.images[0]}" style="width:100%;height:140px;object-fit:cover;border-radius:10px;margin-bottom:10px" />` : ''}
         <div class="flex items-center justify-between mb-3">
@@ -9756,7 +9851,7 @@ function renderOffplanCards() {
           <button onclick="event.stopPropagation();editOffplan(${i})" class="btn btn-secondary btn-sm">✏️ تعديل</button>
           <button onclick="event.stopPropagation();openOffplanDetail(${i})" class="btn btn-ghost btn-sm">👁️ التفاصيل</button>
         </div>
-      </div>`).join('') : '<div class="col-span-full text-center text-slate-500/40 py-8">لا توجد مشاريع لهذا المطوّر</div>';
+      </div>`, '<div class="col-span-full text-center text-slate-500/40 py-8">لا توجد مشاريع لهذا المطوّر</div>');
 }
 
 // ===== Off-plan (BeHomes-style) =====

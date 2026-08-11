@@ -20,7 +20,15 @@
     win.sort(function(a,b){ return a-b; }); var last=0;
     win.forEach(function(p){ if(last&&p-last>1){ var e=document.createElement('span'); e.className='rd-pg-ell'; e.textContent='…'; pager.appendChild(e); } btn(String(p),p,{active:p===cur}); last=p; });
     btn('›',cur+1,{disabled:cur>=pages}); }
-  function paginate(c){ try{ var cards=getCards(c); var pager=ensurePager(c);
+  // ⚠️ الحاويات اللي بترقّم نفسها بتتعلّم بـ`data-paged` (شوف
+  // `renderPaged` في `admin.html`). الملف ده بيرقّم بطريقة «ارسم الكل
+  // وبعدين اخفي» — وهي الطريقة اللي خلّت شاشة المشاريع تبني ١٥ ألف
+  // عنصر عشان تعرض ٢٠ (`TBT = 3,370ms`).
+  //
+  // من غير الحارس ده هيبقى فيه مرقّمين على نفس الحاوية: بتاعنا
+  // بيرسم ٢٠، وده يشوف ٢٠ فيقول «أقل من الحد» ويخفي شريطه — يعني
+  // مايكسرش حاجة، بس بيفضل يراقب ويعيد الحساب على الفاضي مع كل رندر.
+  function paginate(c){ try{ if(c.hasAttribute('data-paged')) return; var cards=getCards(c); var pager=ensurePager(c);
     if(cards.length<=PAGE_SIZE){ pager.style.display='none'; cards.forEach(function(el){ el.style.display=''; }); return; }
     pager.style.display=''; var pages=Math.ceil(cards.length/PAGE_SIZE); var cur=c._rdPage||1; if(cur>pages)cur=pages; if(cur<1)cur=1; c._rdPage=cur;
     showPage(cards,cur);
