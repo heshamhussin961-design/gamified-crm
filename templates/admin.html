@@ -13111,6 +13111,19 @@ function lpPaint(){
 
 // ⚠️ الجدول هو الفرق الحقيقي في الكثافة: ٢٠+ ليد في الشاشة بدل ٥.
 // إنت بتختار من ٩٨٠٠+ — الكروت شكلها أحلى، بس المسح بيها بطيء.
+//
+// ⚠️ فخّان في الدالة دي، الاتنين وقعوا فعلاً:
+//
+//   ١. الدولار-قوس ملزوق بقوس كائن جافاسكربت بينتج قوسين
+//      متتاليين — وJinja بيفسّرهم كبداية تعبير قالب، فالصفحة
+//      كلها بتقع. عشان كده فيه مسافة في سطر الجودة تحت.
+//      وJinja مابيعرفش تعليقات HTML، فالشرح جوه تعليق بيقع برضه.
+//
+//   ٢. جسم الدالة كله نص محاط بعلامة تنصيص مائلة (template
+//      literal). أي علامة زيها جوه الشرح بتقفل النص وتكسر
+//      الجافاسكربت. عشان كده الشرح هنا فوق مش جوه.
+//
+// اللي مسكهم: اختبار رسم الصفحة، وفحص صياغة الـJS المستخرج.
 function lpTable(leads){
   const head = ['', 'الاسم', 'الموبايل', 'الحالة', 'التقييم', 'الجودة', 'المصدر', 'إضافة', ''];
   const rows = leads.map(l => {
@@ -13124,12 +13137,6 @@ function lpTable(leads){
       <td style="text-align:center;">${sc != null
         ? `<span style="display:inline-block;min-width:32px;padding:2px 8px;border-radius:999px;font-weight:var(--fw-bold);font-size:var(--fs-xs);color:${scoreColorFor(sc)};border:1px solid ${scoreColorFor(sc)};">${sc}</span>`
         : '<span style="color:var(--color-text-dim);">—</span>'}</td>
-      <!-- ⚠️ المسافة بعد الدولار-قوس مقصودة. من غيرها القوسين
-           بيلزقوا في بعض، وJinja بيفسّرهم كبداية تعبير قالب —
-           فالصفحة كلها بتقع بـTemplateSyntaxError.
-           وملاحظة: Jinja مابيعرفش تعليقات HTML، فحتى لو كتبت
-           القوسين جوه تعليق زي ده هيقع برضه.
-           الاختبار `test_rendered_page_has_real_versions` مسكها. -->
       <td style="text-align:center;">${ {hot:'🔥',warm:'🌤️',cold:'❄️'}[l.quality] || '—' }</td>
       <td style="font-size:var(--fs-xs);color:var(--color-text-muted);">${esc(l.source || '—')}</td>
       <td style="font-size:10px;color:var(--color-text-dim);white-space:nowrap;">${l.created_at ? _ofAgo(l.created_at) : '—'}</td>
