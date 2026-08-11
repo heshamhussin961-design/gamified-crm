@@ -1024,9 +1024,26 @@ p,span,div,a,li,td,th{line-height:1.55;}
       </div>
 
       <!-- KPI cards (4 main metrics — Pixxi-style) -->
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="dash-quick-stats" style="margin-bottom: var(--space-6);"></div>
+      <!-- ⚠️ الحاوية دي كانت **فاضية** لحد ما البيانات توصل. ارتفاعها
+           صفر في أول رسمة، وبعدين بتقفز لارتفاع الكروت الكاملة وتزقّ
+           كل اللي تحتها. ده أكبر مصدر لـ`CLS` في الصفحة (Lighthouse
+           رصد ٧ قفزات، والمقياس ٠.٢٤٤ والمستهدف تحت ٠.١).
 
-      <!-- Pipeline status chips (7 statuses, smaller) -->
+           الكروت اللي تحت **نفس الهيكل ونفس الكلاسات** بتاعة الكروت
+           الحقيقية (شوف `$('#dash-quick-stats').innerHTML` في
+           `loadDashboard`) — عشان الارتفاع يبقى مطابق بالظبط من غير
+           ما نكتب رقم بكسل يبوظ أول ما التصميم يتغيّر.
+
+           ⚠️ لو زوّدت أو نقّصت كارت في `loadDashboard`، عدّل هنا كمان
+           وإلا القفزة هترجع. -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="dash-quick-stats" style="margin-bottom: var(--space-6);">
+        <div class="kpi-card" aria-hidden="true"><div class="kpi-label">إجمالي الليدز</div><div class="kpi-value">—</div><div style="font-size: var(--fs-xs); color: var(--color-text-muted);">&nbsp;</div></div>
+        <div class="kpi-card" aria-hidden="true"><div class="kpi-label">صفقات مغلقة</div><div class="kpi-value">—</div><div style="font-size: var(--fs-xs); color: var(--color-text-muted);">&nbsp;</div></div>
+        <div class="kpi-card" aria-hidden="true"><div class="kpi-label">معدل التحويل</div><div class="kpi-value">—</div><div style="font-size: var(--fs-xs); color: var(--color-text-muted);">&nbsp;</div></div>
+        <div class="kpi-card" aria-hidden="true"><div class="kpi-label">فريق نشط</div><div class="kpi-value">—</div><div style="font-size: var(--fs-xs); color: var(--color-text-muted);">&nbsp;</div></div>
+      </div>
+
+      <!-- Pipeline status chips (١٠ حالات — الرقم كان مكتوب ٧ غلط) -->
       <div class="card-v2" style="padding: var(--space-4); margin-bottom: var(--space-6);">
         <div class="flex items-center justify-between flex-wrap gap-2" style="margin-bottom: var(--space-3);">
           <div style="font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.06em;">المسار</div>
@@ -1034,7 +1051,22 @@ p,span,div,a,li,td,th{line-height:1.55;}
                و2 بس عند مناديب. التلاتة جنب بعض بيوضّحوا الفرق. -->
           <div id="pipeline-split" style="display:flex; gap:var(--space-4); font-size:var(--fs-xs);"></div>
         </div>
-        <div id="pipeline-cards" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3"></div>
+        <!-- ⚠️ نفس حكاية `dash-quick-stats` فوق: كانت فاضية فبتقفز.
+             الحاويات دي بتتملى من `STATUS_LABELS` — **١٠ حالات** مش ٧
+             زي ما التعليق القديم بيقول، يعني صفّين على الشاشة الكبيرة.
+             الهيكل تحت مطابق للكارت الحقيقي في `loadDashboard`. -->
+        <div id="pipeline-cards" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+          <div style="padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);" aria-hidden="true"><div style="font-size: 11px; color: var(--color-text-muted); margin-bottom: 4px;">&nbsp;</div><div style="font-size: var(--fs-2xl); font-weight: var(--fw-extrabold); font-family: var(--font-heading); line-height: 1;">—</div><span class="chip" style="margin-top: var(--space-2); display: inline-block;">&nbsp;</span></div>
+          <div style="padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);" aria-hidden="true"><div style="font-size: 11px; color: var(--color-text-muted); margin-bottom: 4px;">&nbsp;</div><div style="font-size: var(--fs-2xl); font-weight: var(--fw-extrabold); font-family: var(--font-heading); line-height: 1;">—</div><span class="chip" style="margin-top: var(--space-2); display: inline-block;">&nbsp;</span></div>
+          <div style="padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);" aria-hidden="true"><div style="font-size: 11px; color: var(--color-text-muted); margin-bottom: 4px;">&nbsp;</div><div style="font-size: var(--fs-2xl); font-weight: var(--fw-extrabold); font-family: var(--font-heading); line-height: 1;">—</div><span class="chip" style="margin-top: var(--space-2); display: inline-block;">&nbsp;</span></div>
+          <div style="padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);" aria-hidden="true"><div style="font-size: 11px; color: var(--color-text-muted); margin-bottom: 4px;">&nbsp;</div><div style="font-size: var(--fs-2xl); font-weight: var(--fw-extrabold); font-family: var(--font-heading); line-height: 1;">—</div><span class="chip" style="margin-top: var(--space-2); display: inline-block;">&nbsp;</span></div>
+          <div style="padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);" aria-hidden="true"><div style="font-size: 11px; color: var(--color-text-muted); margin-bottom: 4px;">&nbsp;</div><div style="font-size: var(--fs-2xl); font-weight: var(--fw-extrabold); font-family: var(--font-heading); line-height: 1;">—</div><span class="chip" style="margin-top: var(--space-2); display: inline-block;">&nbsp;</span></div>
+          <div style="padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);" aria-hidden="true"><div style="font-size: 11px; color: var(--color-text-muted); margin-bottom: 4px;">&nbsp;</div><div style="font-size: var(--fs-2xl); font-weight: var(--fw-extrabold); font-family: var(--font-heading); line-height: 1;">—</div><span class="chip" style="margin-top: var(--space-2); display: inline-block;">&nbsp;</span></div>
+          <div style="padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);" aria-hidden="true"><div style="font-size: 11px; color: var(--color-text-muted); margin-bottom: 4px;">&nbsp;</div><div style="font-size: var(--fs-2xl); font-weight: var(--fw-extrabold); font-family: var(--font-heading); line-height: 1;">—</div><span class="chip" style="margin-top: var(--space-2); display: inline-block;">&nbsp;</span></div>
+          <div style="padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);" aria-hidden="true"><div style="font-size: 11px; color: var(--color-text-muted); margin-bottom: 4px;">&nbsp;</div><div style="font-size: var(--fs-2xl); font-weight: var(--fw-extrabold); font-family: var(--font-heading); line-height: 1;">—</div><span class="chip" style="margin-top: var(--space-2); display: inline-block;">&nbsp;</span></div>
+          <div style="padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);" aria-hidden="true"><div style="font-size: 11px; color: var(--color-text-muted); margin-bottom: 4px;">&nbsp;</div><div style="font-size: var(--fs-2xl); font-weight: var(--fw-extrabold); font-family: var(--font-heading); line-height: 1;">—</div><span class="chip" style="margin-top: var(--space-2); display: inline-block;">&nbsp;</span></div>
+          <div style="padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);" aria-hidden="true"><div style="font-size: 11px; color: var(--color-text-muted); margin-bottom: 4px;">&nbsp;</div><div style="font-size: var(--fs-2xl); font-weight: var(--fw-extrabold); font-family: var(--font-heading); line-height: 1;">—</div><span class="chip" style="margin-top: var(--space-2); display: inline-block;">&nbsp;</span></div>
+        </div>
       </div>
 
       <!-- Trend chart (full width) -->
@@ -5648,6 +5680,13 @@ function startOnlineUsersPolling() {
 async function loadMyDashboard() {
   const host = document.querySelector('.view[data-view="dashboard"]');
   if (!host) return;
+  // ⚠️ الشاشة كلها بتتمسح وتتحط مكانها سطر «جاري التحميل» — يعني
+  // ارتفاع الصفحة بينهار لسطر واحد وبعدين يرجع كامل. قفزة مضمونة
+  // في كل مرة المندوب يفتح الداشبورد.
+  //
+  // `min-height` بتمسك الطول لحد ما المحتوى الحقيقي ييجي. الرقم
+  // تقريبي عن قصد — مش لازم يبقى مظبوط، لازم بس يمنع الانهيار.
+  host.style.minHeight = '70vh';
   host.innerHTML = '<div class="text-slate-400 text-sm p-4">جاري التحميل...</div>';
   try {
     const d = await api('/api/me/summary');
