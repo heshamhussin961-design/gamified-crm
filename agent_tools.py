@@ -40,7 +40,7 @@ agent_tools.py — الأدوات اللي صائب يقدر ينديها.
 import json
 from datetime import datetime, timedelta
 
-from core import db, logger, quiet
+from core import db, logger
 
 # ═══════════════════════════════════════════════════════════════
 #  عزل البيانات الراجعة للموديل
@@ -75,20 +75,28 @@ def _iso_days_ago(days):
 
 def leads_overview(**_):
     """أرقام الليدز: الإجمالي، حسب الحالة، وغير الموزّع."""
+    # ⚠️ **من غير `quiet()` هنا عن قصد.**
+    #
+    # أول نسخة كانت ملفوفة كلها في `quiet('leads_overview')`، يعني
+    # لو الاستعلام فشل الدالة بترجّع `{}` — والموديل بيقراها
+    # «صفر ليد» ويقولها للمستخدم **كحقيقة**. رد غلط بثقة أسوأ من
+    # رد «مش عارف».
+    #
+    # الاستثناء بيطلع لـ`run()` اللي بيحوّله لـ`{'error': …}` —
+    # فالموديل يعرف إن الأداة فشلت ويقول كده بدل ما يخترع رقم.
     out = {}
-    with quiet('leads_overview'):
-        total = db.table('leads').select('id', count='exact').limit(0).execute()
-        out['total'] = getattr(total, 'count', 0) or 0
-        unassigned = db.table('leads').select('id', count='exact').is_(
-            'assigned_to', 'null').eq('is_active', True).limit(0).execute()
-        out['unassigned'] = getattr(unassigned, 'count', 0) or 0
-        by_status = {}
-        for st in ('new', 'contacted', 'interested', 'meeting_set',
-                   'negotiation', 'closed_won', 'closed_lost', 'no_answer'):
-            r = db.table('leads').select('id', count='exact').eq(
-                'status', st).limit(0).execute()
-            by_status[st] = getattr(r, 'count', 0) or 0
-        out['by_status'] = by_status
+    total = db.table('leads').select('id', count='exact').limit(0).execute()
+    out['total'] = getattr(total, 'count', 0) or 0
+    unassigned = db.table('leads').select('id', count='exact').is_(
+        'assigned_to', 'null').eq('is_active', True).limit(0).execute()
+    out['unassigned'] = getattr(unassigned, 'count', 0) or 0
+    by_status = {}
+    for st in ('new', 'contacted', 'interested', 'meeting_set',
+               'negotiation', 'closed_won', 'closed_lost', 'no_answer'):
+        r = db.table('leads').select('id', count='exact').eq(
+            'status', st).limit(0).execute()
+        by_status[st] = getattr(r, 'count', 0) or 0
+    out['by_status'] = by_status
     return out
 
 
@@ -127,23 +135,24 @@ def team_performance(days=30, **_):
     people = _rows(emps, 40)
     since = _iso_days_ago(days)
     ids = [p['id'] for p in people if p.get('id')]
+    # ⚠️ من غير `quiet()`: لو العدّ فشل، «صفر ليد مفتوح لكل مندوب»
+    # بتتقرا كأن الفريق فاضي — والموديل ممكن يقترح توزيع أو يحكم
+    # على حد إنه واقف. الفشل لازم يوصل كفشل.
     open_by = {}
     acts_by = {}
     if ids:
-        with quiet('عدّ الليدز المفتوحة'):
-            for p in people:
-                r = db.table('leads').select('id', count='exact').eq(
-                    'assigned_to', p['id']).not_.in_(
-                    'status', ['closed_won', 'closed_lost', 'rejected']
-                ).limit(0).execute()
-                open_by[p['id']] = getattr(r, 'count', 0) or 0
-        with quiet('عدّ الأفعال'):
-            acts = db.table('actions_log').select(
-                'employee_id').gte('created_at', since).limit(5000).execute()
-            for a in (getattr(acts, 'data', None) or []):
-                eid = a.get('employee_id')
-                if eid:
-                    acts_by[eid] = acts_by.get(eid, 0) + 1
+        for p in people:
+            r = db.table('leads').select('id', count='exact').eq(
+                'assigned_to', p['id']).not_.in_(
+                'status', ['closed_won', 'closed_lost', 'rejected']
+            ).limit(0).execute()
+            open_by[p['id']] = getattr(r, 'count', 0) or 0
+        acts = db.table('actions_log').select(
+            'employee_id').gte('created_at', since).limit(5000).execute()
+        for a in (getattr(acts, 'data', None) or []):
+            eid = a.get('employee_id')
+            if eid:
+                acts_by[eid] = acts_by.get(eid, 0) + 1
     for p in people:
         p['open_leads'] = open_by.get(p.get('id'), 0)
         p['actions_in_period'] = acts_by.get(p.get('id'), 0)

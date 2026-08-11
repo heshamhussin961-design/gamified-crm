@@ -136,6 +136,29 @@ def test_field_sanitiser_truncates_long_values():
     assert len(out) < 300
 
 
+def test_tools_report_failure_instead_of_returning_zeros(monkeypatch):
+    """
+    ⚠️ أخطر نمط في وكيل بيقرا بيانات: **رقم غلط بثقة**.
+
+    أول نسخة من `leads_overview` كانت ملفوفة في `quiet()`، فلو
+    الاستعلام فشل بترجّع `{}` — والموديل بيقراها «صفر ليد» ويقولها
+    للمستخدم كحقيقة. رد غلط بثقة أسوأ بكتير من «مش عارف».
+
+    الاختبار بيكسر القاعدة عمداً ويتأكد إن الفشل بيوصل **كفشل**.
+    """
+    class _Broken:
+        def table(self, *_a, **_k):
+            raise RuntimeError('القاعدة واقعة')
+
+    monkeypatch.setattr(agent_tools, 'db', _Broken())
+    for name in ('leads_overview', 'team_performance', 'stale_leads',
+                 'revenue_summary', 'attendance_today'):
+        out = json.loads(agent_tools.run(name, {}, 'owner'))
+        assert 'error' in out, (
+            f'{name} بلعت العطل ورجّعت {out} — الموديل هيقولها كحقيقة.'
+        )
+
+
 def test_field_sanitiser_keeps_numbers_usable():
     """الأرقام لازم تفضل أرقام — الموديل بيحسب عليها."""
     assert agent_tools._safe(42) == 42
