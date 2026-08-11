@@ -11,9 +11,12 @@ Env vars:
   WA_GATEWAY_SECRET  -- shared secret sent as X-Gateway-Secret
 """
 
+import logging
 import os
 
 import requests
+
+log = logging.getLogger('alsaeb')
 
 GATEWAY_URL    = os.getenv('WA_GATEWAY_URL', '').rstrip('/')
 GATEWAY_SECRET = os.getenv('WA_GATEWAY_SECRET', '')
@@ -105,6 +108,14 @@ def fetch_media(rel_path: str) -> bytes | None:
         r = requests.get(f"{GATEWAY_URL}{rel_path}",
                          headers={'X-Gateway-Secret': GATEWAY_SECRET},
                          timeout=20)
-        return r.content if r.ok else None
-    except requests.RequestException:
+        if not r.ok:
+            # ⚠️ `return None` صامت هنا هو **نفس العطل** اللي خلّى
+            # تفريغ الصوت وقراءة الـCV يفشلوا شهور من غير ما حد
+            # يعرف. الرد الفاضي بيتقرا كـ«مفيش ميديا» مش كـ«فشل».
+            # ٤٠١ هنا معناها سر الجيتواي مش متطابق بين الطرفين.
+            log.warning('wa gateway media %s رجّع %s', rel_path, r.status_code)
+            return None
+        return r.content
+    except requests.RequestException as e:
+        log.warning('تعذّر سحب الوسائط %s من الجيتواي: %s', rel_path, e)
         return None

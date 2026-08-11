@@ -94,8 +94,31 @@ def test_stripe_webhook_accepts_valid_signature(client, fake_supabase, monkeypat
     assert res.status_code == 200
 
 
-def test_stripe_webhook_accepts_unsigned_in_dev_mode(client, fake_supabase, monkeypatch):
+def test_stripe_webhook_rejects_unsigned_when_secret_missing(
+        client, fake_supabase, monkeypatch):
+    """
+    ⚠️ الاختبار ده كان اسمه `..._accepts_unsigned_in_dev_mode`
+    وكان بيثبّت **الثغرة** نفسها: `_verify_stripe_signature` كانت
+    بترجّع `True` صريحة لما السر ناقص، بتعليق «dev mode».
+
+    والمسار ده بيكتب في جدول `subscriptions`. الطلب اللي تحت — من
+    غير أي توقيع — كان بيدّي أي شركة خطة مدفوعة ومفعّلة، من غير أي
+    تعامل مع سترايب أصلاً.
+
+    «وضع التطوير» مش عذر: نفس الكود بيتنشر على السيرفر، والفرق
+    الوحيد متغيّر بيئة ممكن يُنسى — وده بالظبط سيناريو الفشل.
+    """
     monkeypatch.delenv('STRIPE_WEBHOOK_SECRET', raising=False)
-    res = client.post('/api/billing/webhooks/stripe',
-                      json={'id': 'evt_dev', 'type': 'ping', 'data': {'object': {}}})
-    assert res.status_code == 200
+    res = client.post('/api/billing/webhooks/stripe', json={
+        'id': 'evt_dev',
+        'type': 'customer.subscription.created',
+        'data': {'object': {
+            'id': 'sub_forged',
+            'metadata': {'organization_id': 'victim-org'},
+            'status': 'active',
+        }},
+    })
+    assert res.status_code == 400, (
+        f'رد بـ{res.status_code} من غير سر — '
+        'الخطط المدفوعة لسه بتتوزّع ببلاش.'
+    )
