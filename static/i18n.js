@@ -896,3 +896,46 @@ window.applyI18n = applyI18n;
 window.setLang = setLang;
 window.toggleLang = toggleLang;
 window.getLang = getLang;
+
+/* ═══════════════════════════════════════════════════════════
+   لغة التواريخ والأرقام
+   ═══════════════════════════════════════════════════════════
+   ⚠️ كان فيه **٤١ موضع** مكتوب فيهم `toLocaleString('ar-EG')`
+   بالنص. يعني حتى وإنت شغّال إنجليزي، التواريخ بتفضل عربية
+   بأرقام هندية:
+
+       ١٢‏/٨‏/٢٠٢٦ ١٠:٤١:٤٨ ص
+
+   ودي كانت **أكبر كتلة** في النصوص اللي مش بتتترجم — لأن
+   محرك الترجمة بيشتغل على قاموس نصوص، والتاريخ نص متولّد
+   وقت التشغيل فمستحيل يبقى في قاموس.
+
+   الحل مش ترجمة — الحل إن التاريخ يتولّد باللغة الصح من الأول.
+
+   `window.LOC` بترجّع الـlocale الحالي، والدوال تحتها بدائل
+   مباشرة لـ`toLocale*String` بتتبع اللغة لوحدها.
+
+   ⚠️ ماتكتبش `'ar-EG'` في كود جديد — استخدم الدوال دي. فيه
+   اختبار بيمنع رجوع النمط. */
+function LOC(){ return getLang() === 'en' ? 'en-GB' : 'ar-EG'; }
+window.LOC = LOC;
+
+/* بدائل بتتبع اللغة. كلها بتتحمّل قيمة فاضية/غلط وترجّع '' —
+   تاريخ ناقص مايصحّش يوقّع رسم صف في جدول. */
+window.fmtDateTime = function (v, opts) {
+  if (!v) return '';
+  try { return new Date(v).toLocaleString(LOC(), opts); } catch (e) { return ''; }
+};
+window.fmtDate = function (v, opts) {
+  if (!v) return '';
+  try { return new Date(v).toLocaleDateString(LOC(), opts); } catch (e) { return ''; }
+};
+window.fmtTime = function (v, opts) {
+  if (!v) return '';
+  try { return new Date(v).toLocaleTimeString(LOC(), opts || { hour: '2-digit', minute: '2-digit' }); }
+  catch (e) { return ''; }
+};
+window.fmtNum = function (v) {
+  if (v == null || v === '') return '';
+  try { return Number(v).toLocaleString(LOC()); } catch (e) { return String(v); }
+};

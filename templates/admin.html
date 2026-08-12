@@ -5028,7 +5028,7 @@ async function loadStaffReport() {
                 <div class="pb-2 border-b border-slate-800/60 last:border-0">
                   <div class="text-slate-300">${esc(f.text)}</div>
                   <div class="text-[10px] text-slate-600 mt-0.5">
-                    ${f.at ? new Date(f.at).toLocaleString('ar-EG') : ''}
+                    ${f.at ? new Date(f.at).toLocaleString(LOC()) : ''}
                   </div>
                 </div>`).join('')
             : '<div class="text-slate-500 text-center py-4">مفيش حركة في الفترة دي.</div>'}
@@ -5943,7 +5943,7 @@ async function loadDashboard() {
           <div style="font-size: var(--fs-lg); line-height: 1; padding-top: 2px;">${e.icon || '📌'}</div>
           <div style="flex: 1; min-width: 0;">
             <div style="font-size: var(--fs-sm); color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(e.title)}</div>
-            <div style="font-size: 10px; color: var(--color-text-dim); margin-top: 2px;">${new Date(e.created_at).toLocaleString('ar-EG')}</div>
+            <div style="font-size: 10px; color: var(--color-text-dim); margin-top: 2px;">${new Date(e.created_at).toLocaleString(LOC())}</div>
           </div>
         </div>`).join('') : '<div style="text-align:center; padding: var(--space-6); color: var(--color-text-dim); font-size: var(--fs-sm);">لا توجد أحداث</div>';
     } catch { $('#dash-recent-feed').innerHTML = '<div style="text-align:center; padding: var(--space-6); color: var(--color-text-dim); font-size: var(--fs-sm);">لا توجد أحداث</div>'; }
@@ -6132,7 +6132,7 @@ function subscribeRealtime() {
                   <div class="text-lg mt-0.5">${e.icon || '📌'}</div>
                   <div class="flex-1 min-w-0">
                     <div class="text-sm text-slate-300 truncate">${esc(e.title)}</div>
-                    <div class="text-[10px] text-sky-400/30">${new Date(e.created_at).toLocaleString('ar-EG')}</div>
+                    <div class="text-[10px] text-sky-400/30">${new Date(e.created_at).toLocaleString(LOC())}</div>
                   </div>
                 </div>`).join('') : '';
             }).catch(() => {});
@@ -6372,7 +6372,7 @@ function renderLeadsCards(leads) {
     const score = l.lead_score;
     const sc = scoreColorFor(score);
     const scoreLabel = score == null ? '—' : score;
-    const dateCell = l.created_at ? new Date(l.created_at).toLocaleDateString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit' }) : '';
+    const dateCell = l.created_at ? new Date(l.created_at).toLocaleDateString(LOC(), { year: 'numeric', month: '2-digit', day: '2-digit' }) : '';
     const src = l.source || '';
     const meta = [];
     if (l.projects?.name) meta.push(`<span class="lc-badge">📁 ${esc(l.projects.name)}</span>`);
@@ -6563,10 +6563,10 @@ function renderLeadsTable(leads) {
     const isChecked = selectedLeadIds.has(l.id) ? 'checked' : '';
     const rank = _startRank + _i + 1;
     const dateCell = l.created_at
-      ? new Date(l.created_at).toLocaleString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+      ? new Date(l.created_at).toLocaleString(LOC(), { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
       : '—';
     const assignedAtCell = l.assigned_at
-      ? new Date(l.assigned_at).toLocaleString('ar-EG', { weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+      ? new Date(l.assigned_at).toLocaleString(LOC(), { weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
       : '—';
     return `
     <tr onclick="openLeadDetail('${l.id}')" style="cursor: pointer;">
@@ -6903,7 +6903,7 @@ function renderLeadViews(views) {
     return;
   }
   wrap.innerHTML = '<div class="space-y-2">' + views.map(v => {
-    const when = v.at ? new Date(v.at).toLocaleString('ar-EG') : '—';
+    const when = v.at ? new Date(v.at).toLocaleString(LOC()) : '—';
     return `<div style="display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); padding:var(--space-3); border-radius:var(--radius-md); background:var(--color-bg); border:1px solid var(--color-divider);">
       <div style="display:flex; align-items:center; gap:var(--space-3); min-width:0;">
         <div class="avatar" style="width:34px;height:34px;font-size:var(--fs-sm);">${esc((v.name||'?').charAt(0))}</div>
@@ -6931,7 +6931,7 @@ function renderLeadHandlers(handlers) {
   };
   const viaColor = { 'تحويل': '#60a5fa', 'مسند': '#2563EB', 'تواصل': '#34d399' };
   wrap.innerHTML = '<div class="space-y-2">' + handlers.map(h => {
-    const when = h.at ? new Date(h.at).toLocaleString('ar-EG') : '';
+    const when = h.at ? new Date(h.at).toLocaleString(LOC()) : '';
     const col = viaColor[h.via] || 'var(--color-text-muted)';
     return `<div style="display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); padding:var(--space-3); border-radius:var(--radius-md); background:var(--color-bg); border:1px solid var(--color-divider);">
       <div style="display:flex; align-items:center; gap:var(--space-3); min-width:0;">
@@ -6999,7 +6999,7 @@ async function loadLeadDetail(id) {
               <button onclick="deleteLeadNote('${n.id}')" title="مسح" style="background:none; border:none; cursor:pointer; font-size: var(--fs-sm);">🗑️</button>
             </div>
           </div>
-          <div style="font-size: var(--fs-xs); color: var(--color-text-dim); margin-top: var(--space-1);">${n.employees?.full_name ? esc(n.employees.full_name) + ' · ' : ''}${n.created_at ? new Date(n.created_at).toLocaleString('ar-EG') : ''}</div>
+          <div style="font-size: var(--fs-xs); color: var(--color-text-dim); margin-top: var(--space-1);">${n.employees?.full_name ? esc(n.employees.full_name) + ' · ' : ''}${n.created_at ? new Date(n.created_at).toLocaleString(LOC()) : ''}</div>
         </div>`).join('') :
         '<div style="font-size: var(--fs-xs); color: var(--color-text-dim); text-align: center; padding: var(--space-3);">لا توجد ملاحظات بعد</div>';
     }
@@ -7025,7 +7025,7 @@ async function loadLeadDetail(id) {
     $('#ld-assigned').textContent = data.assigned_name || (lead.assigned_to ? empName(lead.assigned_to) : 'غير مسند');
     renderLeadHandlers(data.handlers || []);
     renderLeadViews(data.views || []);
-    $('#ld-created').textContent = lead.created_at ? new Date(lead.created_at).toLocaleString('ar-EG') : '—';
+    $('#ld-created').textContent = lead.created_at ? new Date(lead.created_at).toLocaleString(LOC()) : '—';
     $('#ld-source').textContent = lead.source || '—';
 
     // Score + sentiment
@@ -7065,7 +7065,7 @@ async function loadLeadDetail(id) {
     // Lock state
     if (lead.is_locked) {
       $('#ld-lock-card').style.display = '';
-      const until = lead.lock_until ? new Date(lead.lock_until).toLocaleString('ar-EG') : '—';
+      const until = lead.lock_until ? new Date(lead.lock_until).toLocaleString(LOC()) : '—';
       $('#ld-lock-info').textContent = `الليد مقفول على موظف. ينتهي القفل: ${until}`;
     } else {
       $('#ld-lock-card').style.display = 'none';
@@ -7102,7 +7102,7 @@ async function loadLeadDetail(id) {
         <div class="timeline-icon">${t.icon}</div>
         <div class="timeline-body">
           <div class="timeline-title">${esc(t.title)}</div>
-          <div class="timeline-meta">${new Date(t.at).toLocaleString('ar-EG')}</div>
+          <div class="timeline-meta">${new Date(t.at).toLocaleString(LOC())}</div>
           ${t.text ? `<div class="timeline-text">${esc(t.text)}</div>` : ''}
         </div>
       </div>`).join('') :
@@ -7257,7 +7257,7 @@ async function loadAudit() {
     }
     body.innerHTML = entries.map(e => `
       <tr class="border-t border-slate-700/30 hover:bg-crm-surface/40 cursor-pointer" ondblclick="viewOwner(window._ownersCache.find(x=>x.id==='${o.id}'))">
-        <td class="p-3 text-xs text-slate-500 whitespace-nowrap">${new Date(e.created_at).toLocaleString('ar-EG')}</td>
+        <td class="p-3 text-xs text-slate-500 whitespace-nowrap">${new Date(e.created_at).toLocaleString(LOC())}</td>
         <td class="p-3">${esc(e.admin?.full_name || '—')}</td>
         <td class="p-3"><span class="chip status-new">${e.action}</span></td>
         <td class="p-3 text-xs">${e.target_type || ''} ${e.target_id ? e.target_id.slice(0,8) : ''}</td>
@@ -7513,7 +7513,7 @@ async function toggleEmpLeads(empId, rowEl) {
         <td class="p-2">${lbl(l.status)}</td>
         <td class="p-2 text-xs">${l.developer || '—'}</td>
         <td class="p-2 text-xs">${l.source || '—'}</td>
-        <td class="p-2 text-xs">${l.assigned_at ? new Date(l.assigned_at).toLocaleString('ar-EG') : '—'}</td>
+        <td class="p-2 text-xs">${l.assigned_at ? new Date(l.assigned_at).toLocaleString(LOC()) : '—'}</td>
       </tr>`).join('');
     cell.innerHTML = `<div style="overflow-x:auto" class="bg-crm-bg/40 rounded-lg p-2">
         <div class="text-crm-primary font-bold mb-2">👥 عملاء ${empName} (${leads.length})</div>
@@ -7808,7 +7808,7 @@ async function loadBotChats() {
     list.innerHTML = convs.map(c => {
       const bot = botInfo[c.current_bot] || botInfo.khaled;
       const data = c.customer_data || {};
-      const last = c.last_message_at ? new Date(c.last_message_at).toLocaleString('ar-EG') : '';
+      const last = c.last_message_at ? new Date(c.last_message_at).toLocaleString(LOC()) : '';
       const dataPreview = Object.entries(data).slice(0, 3).map(([k,v]) => `<b>${esc(k)}:</b> ${esc(String(v).substring(0,30))}`).join(' · ');
       const isChecked = selectedBotChatIds.has(c.id) ? 'checked' : '';
       return `<div class="card rounded-xl p-4 cursor-pointer hover:border-amber-500/40 relative" onclick="openBotChat('${c.id}', '${esc(c.whatsapp_number)}', '${c.current_bot}')">
@@ -7982,7 +7982,7 @@ async function loadJobApps() {
       const stCls = statusColors[a.status] || statusColors.pending;
       const stLabel = statusLabels[a.status] || a.status;
       const scoreColor = (a.ai_score || 0) >= 70 ? '#22c55e' : (a.ai_score || 0) >= 40 ? '#2563EB' : '#ef4444';
-      const date = a.created_at ? new Date(a.created_at).toLocaleDateString('ar-EG') : '';
+      const date = a.created_at ? new Date(a.created_at).toLocaleDateString(LOC()) : '';
       return `<div class="card rounded-xl p-4">
         <div class="flex items-start justify-between mb-2">
           <div class="flex items-start gap-2 flex-1 min-w-0">
@@ -8069,7 +8069,7 @@ function renderArchive() {
     grid.innerHTML = docs.map(d => {
       const isImage = (d.mime_type || '').startsWith('image/');
       const sizeKB = d.file_size ? Math.round(d.file_size / 1024) : 0;
-      const dateStr = d.uploaded_at ? new Date(d.uploaded_at).toLocaleString('ar-EG') : '';
+      const dateStr = d.uploaded_at ? new Date(d.uploaded_at).toLocaleString(LOC()) : '';
       const entityLabels = { employee: '👤 موظف', lead: '🎯 ليد', transaction: '💰 عملية', property: '🏠 عقار', contract: '📜 عقد', general: '📋 عام' };
       return `<div class="card rounded-xl overflow-hidden border border-slate-700/40 hover:border-amber-500/40 transition-all">
         ${isImage
@@ -8302,7 +8302,7 @@ async function openEmployeeProfile(empId) {
         ${returns.length ? `<div class="space-y-1 max-h-40 overflow-y-auto">${returns.map(rt=>`
           <div class="text-xs bg-slate-800/30 rounded-lg p-2 flex justify-between">
             <span class="text-slate-400">${rt.reason?esc(rt.reason):'بدون سبب'}</span>
-            <span class="text-slate-500">${new Date(rt.returned_at).toLocaleString('ar-EG')}</span>
+            <span class="text-slate-500">${new Date(rt.returned_at).toLocaleString(LOC())}</span>
           </div>`).join('')}</div>` : '<div class="text-xs text-slate-500 text-center py-2">لم يُرجَع منه أي ليد</div>'}
       </div>
 
@@ -8312,7 +8312,7 @@ async function openEmployeeProfile(empId) {
         ${notes.length ? `<div class="space-y-2 max-h-60 overflow-y-auto">${notes.map(n=>`
           <div class="text-xs bg-slate-800/30 rounded-lg p-2">
             <div class="text-slate-200 whitespace-pre-wrap">${esc(n.note_text||'')}</div>
-            <div class="text-[10px] text-slate-500 mt-1">${(n.leads&&(n.leads.name||n.leads.phone))?('👤 '+esc(n.leads.name||n.leads.phone)+' · '):''}${new Date(n.created_at).toLocaleString('ar-EG')}</div>
+            <div class="text-[10px] text-slate-500 mt-1">${(n.leads&&(n.leads.name||n.leads.phone))?('👤 '+esc(n.leads.name||n.leads.phone)+' · '):''}${new Date(n.created_at).toLocaleString(LOC())}</div>
           </div>`).join('')}</div>` : '<div class="text-xs text-slate-500 text-center py-2">لا توجد ملاحظات</div>'}
       </div>
 
@@ -8622,7 +8622,7 @@ async function loadAttendanceTab() {
 function _attFmt(iso) {
   if (!iso) return '\u2014';
   try { const d = new Date((iso.includes('Z') || iso.includes('+')) ? iso : iso + 'Z');
-    return d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return '\u2014'; }
+    return d.toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit' }); } catch (e) { return '\u2014'; }
 }
 
 async function loadMyAttendance() {
@@ -8717,8 +8717,8 @@ async function loadAdminAttendance() {
       const emp = r.employees || {};
       const initial = (emp.full_name || '?')[0].toUpperCase();
       const color = emp.avatar_color || '#2563EB';
-      const checkInTime = r.check_in ? new Date(r.check_in).toLocaleTimeString('ar-EG', {hour:'2-digit', minute:'2-digit'}) : '—';
-      const checkOutTime = r.check_out ? new Date(r.check_out).toLocaleTimeString('ar-EG', {hour:'2-digit', minute:'2-digit'}) : '—';
+      const checkInTime = r.check_in ? new Date(r.check_in).toLocaleTimeString(LOC(), {hour:'2-digit', minute:'2-digit'}) : '—';
+      const checkOutTime = r.check_out ? new Date(r.check_out).toLocaleTimeString(LOC(), {hour:'2-digit', minute:'2-digit'}) : '—';
       const hrsNum = parseFloat(r.hours_worked) || 0;
       const hours = r.hours_worked ? hrsNum.toFixed(1) + ' ساعة' : 'لا يزال في العمل';
       const working = r.check_in && !r.check_out;
@@ -8772,7 +8772,7 @@ async function viewEmployeeAttendance(empId, empName) {
     const hist = data.history || [];
     const body = modal.querySelector('#emp-att-body');
     if (!hist.length) { body.innerHTML = '<div class="text-slate-500 py-4 text-center">مفيش سجلات حضور.</div>'; return; }
-    const fmt = t => t ? new Date(t).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}) : '—';
+    const fmt = t => t ? new Date(t).toLocaleTimeString(LOC(),{hour:'2-digit',minute:'2-digit'}) : '—';
     const rows = hist.map(h => {
       const late = h.status === 'late';
       const hrs = h.hours_worked ? parseFloat(h.hours_worked).toFixed(1) : '—';
@@ -9028,7 +9028,7 @@ async function fetchFeed() {
           <div class="font-medium">${esc(e.title)}</div>
           <div class="text-xs text-slate-500">${esc(e.message || '')}</div>
         </div>
-        <div class="text-xs text-slate-500/40 whitespace-nowrap">${new Date(e.created_at).toLocaleString('ar-EG')}</div>
+        <div class="text-xs text-slate-500/40 whitespace-nowrap">${new Date(e.created_at).toLocaleString(LOC())}</div>
       </div>`).join('') : '<div class="text-slate-500/40">لسه مفيش أحداث.</div>';
   } catch (err) { console.error(err); }
 }
@@ -9526,7 +9526,7 @@ async function openOwnerDetail(id){
     h+= props.length ? '<div class="space-y-1">'+props.map(function(pr){ return '<div class="card p-2 rounded flex justify-between text-xs"><span>'+esc(pr.title||'عقار')+'</span><span class="text-slate-400">'+(pr.price?Number(pr.price).toLocaleString():'')+' '+(pr.currency||'')+' · '+(pr.city||'')+' · '+(pr.status||'')+'</span></div>'; }).join('')+'</div>' : '<div class="text-xs text-slate-500">لا توجد عقارات</div>';
     h+='</div>';
     h+='<div class="mb-5"><div class="font-bold text-crm-primary mb-2">💼 معاملاته ('+txns.length+')</div>';
-    h+= txns.length ? '<div class="space-y-1">'+txns.map(function(x){ return '<div class="card p-2 rounded flex justify-between text-xs"><span>'+(x.created_at?new Date(x.created_at).toLocaleDateString('ar-EG'):'')+'</span><span class="text-slate-400">'+(x.amount?Number(x.amount).toLocaleString():(x.deal_value?Number(x.deal_value).toLocaleString():''))+' '+(x.currency||'')+' · '+(x.status||'')+'</span></div>'; }).join('')+'</div>' : '<div class="text-xs text-slate-500">لا توجد معاملات</div>';
+    h+= txns.length ? '<div class="space-y-1">'+txns.map(function(x){ return '<div class="card p-2 rounded flex justify-between text-xs"><span>'+(x.created_at?new Date(x.created_at).toLocaleDateString(LOC()):'')+'</span><span class="text-slate-400">'+(x.amount?Number(x.amount).toLocaleString():(x.deal_value?Number(x.deal_value).toLocaleString():''))+' '+(x.currency||'')+' · '+(x.status||'')+'</span></div>'; }).join('')+'</div>' : '<div class="text-xs text-slate-500">لا توجد معاملات</div>';
     h+='</div>';
     h+='<div><div class="font-bold text-crm-primary mb-2">📝 ملاحظات</div><textarea id="od-notes" rows="3" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 text-sm">'+esc(o.notes||'')+'</textarea><button onclick="saveOwnerNotes(\''+o.id+'\')" class="mt-2 bg-crm-primary/10 border border-crm-primary/30 text-crm-primary px-3 py-1.5 rounded-lg text-sm">حفظ الملاحظات</button></div>';
     $('#od-body').innerHTML=h;
@@ -10233,7 +10233,7 @@ function viewTransaction(id) {
   const html = '<div style="font-family:Cairo,sans-serif;padding:20px;min-width:300px">'+
     '<h3 style="font-size:18px;font-weight:700;margin-bottom:16px;color:var(--color-primary)">🧾 تفاصيل العملية</h3>'+
     '<div style="line-height:2.2;font-size:14px">'+
-    '📅 <b>التاريخ:</b> '+(t.created_at ? new Date(t.created_at).toLocaleDateString('ar-EG') : '—')+'<br>'+
+    '📅 <b>التاريخ:</b> '+(t.created_at ? new Date(t.created_at).toLocaleDateString(LOC()) : '—')+'<br>'+
     '🏠 <b>العقار:</b> '+((t.listings && t.listings.title) || '—')+'<br>'+
     '👤 <b>المشتري/المستأجر:</b> '+((t.leads && t.leads.name) || '—')+'<br>'+
     '🔖 <b>النوع:</b> '+typeLabel+'<br>'+
@@ -10308,7 +10308,7 @@ async function loadTransactions() {
       const canCollect = (t.status === 'approved' || t.status === 'completed') && t.payment_status !== 'collected';
       return `
       <tr onclick="viewTransaction('${t.id}')" style="cursor:pointer">
-        <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${new Date(t.created_at).toLocaleDateString('ar-EG')}</td>
+        <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${new Date(t.created_at).toLocaleDateString(LOC())}</td>
         <td><div style="font-weight: var(--fw-semibold); font-size: var(--fs-sm);">${esc(t.listings?.title || '—')}</div></td>
         <td style="font-size: var(--fs-sm);" onclick="event.stopPropagation()">${t.owner_id ? `<span onclick="openOwnerDetail('${t.owner_id}')" style="cursor:pointer;color:var(--color-primary);text-decoration:underline">${esc(t.owners?.name || 'المالك')}</span>` : '—'}</td>
         <td style="font-size: var(--fs-sm);">${esc(t.leads?.name || '—')}</td>
@@ -10657,7 +10657,7 @@ async function loadWorkflow() {
             <span class="chip bg-crm-primary/10 text-crm-primary border border-crm-primary/20">${typeLabels[w.type]||w.type}</span>
             <span class="chip bg-${statusColors[w.status]||'sky-500'}/12 text-${statusColors[w.status]||'sky-500'} border border-${statusColors[w.status]||'sky-500'}/25 mr-2">${statusLabels[w.status]||w.status}</span>
           </div>
-          <span class="text-xs text-slate-500">${new Date(w.created_at).toLocaleString('ar-EG')}</span>
+          <span class="text-xs text-slate-500">${new Date(w.created_at).toLocaleString(LOC())}</span>
         </div>
         <div class="text-sm text-sky-300">${esc(w.notes || 'بدون ملاحظات')}</div>
         <div class="text-xs text-slate-500 mt-1">طلب: ${esc(w.requester?.full_name || '—')}</div>
@@ -11364,10 +11364,10 @@ function uiPrompt(message, def){
   });
 }
 async function createWaAccount() {
-  let label = await uiPrompt('اسم حساب الواتساب (مثلاً: مبيعات دبي):', 'واتساب ' + new Date().toLocaleDateString('ar-EG'));
+  let label = await uiPrompt('اسم حساب الواتساب (مثلاً: مبيعات دبي):', 'واتساب ' + new Date().toLocaleDateString(LOC()));
   if (label === null) return;
   label = (label || '').trim();
-  if (!label) label = 'واتساب ' + new Date().toLocaleString('ar-EG');
+  if (!label) label = 'واتساب ' + new Date().toLocaleString(LOC());
   try {
     const r = await api('/api/wa/accounts', { method: 'POST', body: { label } });
     // لو البوابة مش شغّالة، الحساب بيتعمل بس مفيش QR — لازم يعرف
@@ -12397,7 +12397,7 @@ async function generateAIReport() {
       <div class="card rounded-xl p-5 border border-purple-500/20">
         <div class="flex items-center gap-2 mb-3"><span class="text-xl">🤖</span><h3 class="font-bold text-purple-400 font-heading">تحليل الـ AI</h3></div>
         <p class="text-sm text-slate-300 leading-relaxed whitespace-pre-line">${esc(d.ai_report)}</p>
-        <div class="text-[10px] text-slate-600 mt-3">تم التوليد: ${d.generated_at ? new Date(d.generated_at).toLocaleString('ar-EG') : '—'}</div>
+        <div class="text-[10px] text-slate-600 mt-3">تم التوليد: ${d.generated_at ? new Date(d.generated_at).toLocaleString(LOC()) : '—'}</div>
       </div>` : '<div class="card rounded-xl p-4 text-slate-500 text-sm text-center">لا يوجد AI API Key — الـ fallback text فقط</div>'}`;
   } catch (e) {
     loading.classList.add('hidden');
@@ -12622,7 +12622,7 @@ async function loadAgentFeed() {
     box.innerHTML = rows.length ? rows.map(f => `
       <div class="pb-2 border-b border-slate-800/60 last:border-0">
         <div class="text-slate-300">${esc(f.text)}</div>
-        <div class="text-[10px] text-slate-600 mt-0.5">${f.at ? new Date(f.at).toLocaleString('ar-EG') : ''}</div>
+        <div class="text-[10px] text-slate-600 mt-0.5">${f.at ? new Date(f.at).toLocaleString(LOC()) : ''}</div>
       </div>`).join('')
       : '<div class="text-slate-500 text-center py-6">مفيش حركة لسه.</div>';
   } catch (e) {
@@ -12648,7 +12648,7 @@ async function loadMLModelStatus() {
       statusBadge.textContent = window.t ? window.t('ml_status_trained') : 'نشِط ويعمل ✅';
       statusBadge.className = 'font-bold text-crm-success';
       const dt = new Date(data.trained_at);
-      document.getElementById('ml-trained-at').textContent = dt.toLocaleString(window.getLang() === 'ar' ? 'ar-EG' : 'en-US');
+      document.getElementById('ml-trained-at').textContent = dt.toLocaleString(window.getLang() === 'ar' ? LOC() : 'en-US');
       document.getElementById('ml-samples').textContent = (data.samples || 0) + ' ' + (window.getLang() === 'ar' ? 'عميل' : 'leads');
       document.getElementById('ml-accuracy').textContent = ((data.accuracy || 0) * 100).toFixed(1) + '%';
       document.getElementById('ml-precision').textContent = ((data.precision || 0) * 100).toFixed(1) + '%';
@@ -13422,7 +13422,7 @@ function renderPRDocs(docs){
       <span style="font-size:20px;">${(PR_DOC_LABELS[d.category]||'📎').split(' ')[0]}</span>
       <div style="flex:1;min-width:0;">
         <div style="font-weight:var(--fw-semibold);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(d.title||d.file_name)}</div>
-        <div style="font-size:11px;color:var(--color-text-muted);">${PR_DOC_LABELS[d.category]||d.category||''} · ${d.uploaded_at?new Date(d.uploaded_at).toLocaleDateString('ar-EG'):''}</div>
+        <div style="font-size:11px;color:var(--color-text-muted);">${PR_DOC_LABELS[d.category]||d.category||''} · ${d.uploaded_at?new Date(d.uploaded_at).toLocaleDateString(LOC()):''}</div>
       </div>
       <button type="button" title="عرض" class="btn btn-ghost btn-sm"
               onclick="viewFile('${esc(d.file_url)}','${esc(d.title||d.file_name||'مستند')}')">👁️</button>
@@ -13516,7 +13516,7 @@ async function loadOffers(){
     ].map(([l,v,c,sub]) => `<div class="kpi-card"><div class="kpi-label">${l}</div><div class="kpi-value" style="color:${c};">${v}</div><div style="font-size:var(--fs-xs);color:var(--color-text-muted);">${sub}</div></div>`).join('');
 
     $('#of-body').innerHTML = all.length ? all.map(o => `<tr>
-        <td style="font-size:var(--fs-xs);color:var(--color-text-muted);white-space:nowrap;">${o.created_at?new Date(o.created_at).toLocaleDateString('ar-EG'):'—'}</td>
+        <td style="font-size:var(--fs-xs);color:var(--color-text-muted);white-space:nowrap;">${o.created_at?new Date(o.created_at).toLocaleDateString(LOC()):'—'}</td>
         <td style="font-weight:var(--fw-semibold);font-size:var(--fs-sm);">${esc(o.title||'عرض')}</td>
         <td style="font-size:var(--fs-sm);">${esc(o.client_name || o.leads?.name || '—')}<div style="font-size:11px;color:var(--color-text-muted);font-family:var(--font-mono);">${esc(o.client_phone||'')}</div></td>
         <td style="text-align:center;">${o.items_count ?? '—'}</td>
@@ -13537,7 +13537,7 @@ function _ofAgo(iso){
   if (m < 60) return `من ${m} دقيقة`;
   const h = Math.floor(m/60); if (h < 24) return `من ${h} ساعة`;
   const dd = Math.floor(h/24); if (dd < 30) return `من ${dd} يوم`;
-  return d.toLocaleDateString('ar-EG');
+  return d.toLocaleDateString(LOC());
 }
 function offerTracking(o){
   const sent = !!o.sent_at, opened = (o.view_count||0) > 0, responded = (o.interested_count||0)+(o.rejected_count||0) > 0;
@@ -13896,7 +13896,7 @@ async function loadMyTasks(){
           <div class="t" style="font-weight:var(--fw-semibold);color:var(--color-text);font-size:var(--fs-sm);">${esc(t.title||'مهمة')}</div>
           <div style="font-size:var(--fs-xs);color:var(--color-text-muted);margin-top:2px;">
             ${t.leads?.name ? '👤 '+esc(t.leads.name)+' · ' : ''}
-            ${due ? `<span style="color:${overdue?'var(--color-danger)':'inherit'};">📅 ${due.toLocaleDateString('ar-EG')}${overdue?' (متأخرة)':''}</span>` : ''}
+            ${due ? `<span style="color:${overdue?'var(--color-danger)':'inherit'};">📅 ${due.toLocaleDateString(LOC())}${overdue?' (متأخرة)':''}</span>` : ''}
             ${rewards.length ? ' · '+rewards.join(' ') : ''}
           </div>
         </div>

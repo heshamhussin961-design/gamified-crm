@@ -8,7 +8,7 @@
   function overrideView(){ if(window.viewTransaction&&window.viewTransaction._tx) return;
     window.viewTransaction=function(id){ try{ var t=(window._txnsCache||[]).find(function(x){ return String(x.id)===String(id); }); if(!t) return;
       var sc=stColor(t.status), sl=stLabel(t.status); var typeLabel=t.type==='sale'?'🏠 بيع':'🔑 إيجار'; var prop=(t.listings&&t.listings.title)||'—', buyer=(t.leads&&t.leads.name)||'—';
-      var rows=''; rows+='<div class="txm-row"><span class="k">📅 التاريخ</span><span class="v">'+(t.created_at?new Date(t.created_at).toLocaleDateString('ar-EG'):'—')+'</span></div>';
+      var rows=''; rows+='<div class="txm-row"><span class="k">📅 التاريخ</span><span class="v">'+(t.created_at?new Date(t.created_at).toLocaleDateString(LOC()):'—')+'</span></div>';
       rows+='<div class="txm-row"><span class="k">🏠 العقار</span><span class="v">'+prop+'</span></div>';
       rows+='<div class="txm-row"><span class="k">👤 المشتري/المستأجر</span><span class="v">'+buyer+'</span></div>';
       rows+='<div class="txm-row"><span class="k">🔖 النوع</span><span class="v">'+typeLabel+'</span></div>';

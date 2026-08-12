@@ -2,7 +2,7 @@
 (function () {
   const isEn = () => localStorage.getItem('alsaeb_lang') === 'en';
   const t = (ar, en) => (isEn() ? en : ar);
-  const locale = () => (isEn() ? 'en-US' : 'ar-EG');
+  const locale = () => (isEn() ? 'en-US' : LOC());
   const dfmt = d => d ? new Date(d).toLocaleDateString(locale()) : '—';
 
   const statusEn = {new:'New',contacted:'Contacted',interested:'Interested',meeting_set:'Meeting Set',negotiation:'Negotiation',closed_won:'Won',closed_lost:'Lost',no_answer:'No Answer',not_interested:'Not Interested',rejected:'Rejected',junk:'Junk',qualified:'Qualified',callback:'Callback',follow_up:'Follow-up'};
