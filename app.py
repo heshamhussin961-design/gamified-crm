@@ -5736,6 +5736,61 @@ def update_listing(listing_id):
         return error_response(f'خطأ: {str(e)}', 500)
 
 
+@app.route('/api/listings/<listing_id>', methods=['DELETE'])
+@check_role(['admin', 'manager'])
+@audit_log('listing_delete', target_type='listing')
+def delete_listing(listing_id):
+    """
+    حذف عقار.
+
+    ⚠️ المسار ده **مكانش موجود خالص**. `/api/listings` كان فيه
+    GET وPOST وPATCH وبس — يعني عقار اتضاف بالغلط مفيش طريقة
+    تشيله من الواجهة. الليدز عندها حذف والمشاريع عندها حذف،
+    العقارات لأ. (اكتشفناها لما احتجنا نمسح عقار اختبار
+    واضطرينا ننزل على قاعدة البيانات مباشرةً.)
+
+    ⚠️ **مش حذف أعمى.** جدولين بيشاوروا على العقار:
+        transactions.listing_id   — معاملة مالية
+        offer_items.listing_id    — بند في عرض مبعوت للعميل
+
+    حذف عقار وراه معاملة معناه سجل مالي بيشاور على حاجة مش
+    موجودة — وده أسوأ من إن العقار يفضل. فبنرفض ونقول السبب،
+    والمستخدم يقرر: يمسح المعاملة الأول، أو يغيّر حالة العقار
+    لـ`sold`/`archived` بدل الحذف.
+    """
+    try:
+        cur = db.table('listings').select('id, title').eq(
+            'id', listing_id).limit(1).execute()
+        if not cur.data:
+            return error_response('العقار غير موجود', 404)
+
+        blockers = []
+        with quiet('فحص ارتباطات العقار'):
+            t = db.table('transactions').select('id', count='exact').eq(
+                'listing_id', listing_id).limit(0).execute()
+            n = getattr(t, 'count', 0) or 0
+            if n:
+                blockers.append(f'{n} معاملة')
+        with quiet('فحص بنود العروض'):
+            o = db.table('offer_items').select('id', count='exact').eq(
+                'listing_id', listing_id).limit(0).execute()
+            n = getattr(o, 'count', 0) or 0
+            if n:
+                blockers.append(f'{n} بند في عروض')
+
+        if blockers:
+            return error_response(
+                'مينفعش تمسح العقار ده — مرتبط بـ' + ' و'.join(blockers) +
+                '. امسحهم الأول، أو غيّر حالة العقار بدل ما تمسحه.', 409)
+
+        db.table('listings').delete().eq('id', listing_id).execute()
+        return success_response(
+            {'deleted': listing_id}, 'تم حذف العقار ✅')
+    except Exception as e:
+        logger.exception('حذف العقار %s فشل', listing_id)
+        return error_response(f'خطأ في الحذف: {e}', 500)
+
+
 def scrape_listing_from_url(url):
     """
     Scrapes listing data from a public URL (Property Finder, Bayut, etc.).
