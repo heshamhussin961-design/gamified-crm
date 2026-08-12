@@ -25,12 +25,19 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# نداءات الواجهة: api('/api/x/'+id, { method: 'DELETE' })
-#              أو api(`/api/x/${id}`, { method: 'DELETE' })
-_UI_CALL = re.compile(
-    r"""api\(\s*[`'"](/api/[^`'"$]+)[^,]*,\s*\{[^}]*method:\s*['"](\w+)['"]""",
-    re.S,
-)
+# بداية نداء: api('/api/…  أو  api(`/api/…
+#
+# ⚠️ **مافيش regex واحد بيقرا النداء كامل.**
+#
+# أول نسخة كانت regex بـre.S بيمتد من المسار لحد أول
+# `method:` — والنقطة بتقطع السطور، فكان بيلقط `method:` من نداء
+# **تاني** بعديه. النتيجة: `api('/api/attendance/status')` (نداء
+# قراءة عادي بلا خيارات) اتحسب POST لأن فيه POST تحته بسطور.
+#
+# الحل إننا نقرا وسيط النداء بأقواس متوازنة، وندوّر على
+# `method:` **جوّه النداء ده بس**.
+_CALL_START = re.compile(r"""\bapi\(\s*[`'"](/api/[^`'"$?]+)""")
+_METHOD = re.compile(r"""method\s*:\s*['"](\w+)['"]""")
 
 # مسارات الباك إند
 _ROUTE = re.compile(
@@ -60,8 +67,21 @@ def _ui_calls():
     for f in files:
         if not f.exists():
             continue
-        for m in _UI_CALL.finditer(f.read_text(encoding='utf-8')):
-            path, meth = m.group(1), m.group(2).upper()
+        src = f.read_text(encoding='utf-8')
+        for m in _CALL_START.finditer(src):
+            path = m.group(1)
+            # اقرا وسيط النداء بأقواس متوازنة، بحد أقصى ٦٠٠ حرف
+            i, depth = m.end(), 1
+            end = min(len(src), i + 600)
+            while i < end and depth:
+                if src[i] == '(':
+                    depth += 1
+                elif src[i] == ')':
+                    depth -= 1
+                i += 1
+            arg = src[m.end():i]
+            mm = _METHOD.search(arg)
+            meth = (mm.group(1).upper() if mm else 'GET')
             if meth == 'GET':
                 continue        # القراءات كتير ومتغيّرة — التركيز على التغيير
             out.add((path.split('?')[0].rstrip('/'), meth, f.name))
