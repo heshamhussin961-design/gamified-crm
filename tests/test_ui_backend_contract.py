@@ -64,23 +64,34 @@ def _ui_calls():
             path, meth = m.group(1), m.group(2).upper()
             if meth == 'GET':
                 continue        # القراءات كتير ومتغيّرة — التركيز على التغيير
-            # '/api/listings/'+id  →  /api/listings/*
-            norm = path.rstrip('/')
-            if path.endswith('/'):
-                norm = path.rstrip('/') + '/*'
-            out.add((norm, meth, f.name))
+            out.add((path.split('?')[0].rstrip('/'), meth, f.name))
     return out
 
 
-def _matches(ui_path, ui_meth, routes):
-    """هل فيه مسار بيغطي النداء ده؟"""
+def _matches(ui_prefix, ui_meth, routes):
+    """
+    هل فيه مسار في الباك إند بيغطي النداء ده؟
+
+    ⚠️ المطابقة **بالبادئة** عن قصد، مش بالمسار الكامل.
+
+    السبب إن نداء الواجهة بيتقطع عند أول متغيّر: النص
+    `api('/api/x/'+id+'/status', …)` اللي بنقدر نقراه منه هو
+    `/api/x/` وبس — الجزء اللي بعد المتغيّر ضايع.
+
+    أول نسخة كانت بتطابق المسار الكامل، فطلّعت **٨ مخالفات
+    وهمية** (job-applications/status، quests/complete،
+    partnerships/accept …) — كلهم موجودين فعلاً بس بمسار فرعي
+    بعد المتغيّر.
+
+    المطابقة بالبادئة أقل صرامة، بس لسه بتمسك الحالة اللي
+    اتكتب الاختبار عشانها: `/api/listings` مكانش عنده **ولا**
+    مسار DELETE من أي نوع.
+    """
     for r_path, r_meth in routes:
         if r_meth != ui_meth:
             continue
-        if r_path == ui_path:
-            return True
-        # /api/listings/*  يغطي  /api/listings  +  بارامتر
-        if r_path.replace('/*', '') == ui_path.replace('/*', ''):
+        base = r_path.replace('/*', '').rstrip('/')
+        if base.startswith(ui_prefix) or ui_prefix.startswith(base):
             return True
     return False
 
@@ -114,6 +125,24 @@ def test_listings_delete_exists():
     assert ('/api/listings/*', 'DELETE') in routes, (
         'مسار حذف العقار اختفى — زرار 🗑️ في جدول العقارات هيفشل تاني.'
     )
+
+
+def test_prefix_matching_still_catches_a_fully_missing_route():
+    """
+    ⚠️ المطابقة بالبادئة متساهلة — لازم نثبت إنها لسه بتشوف.
+
+    من غير الاختبار ده، لو حد وسّع المطابقة أكتر شوية الاختبار
+    كله بيبقى أخضر دايماً وهو أعمى — وده أسوأ من عدم وجوده.
+
+    بنحاكي الحالة الأصلية: كيان مالوش ولا مسار DELETE.
+    """
+    routes = {('/api/listings/*', 'PATCH'), ('/api/listings', 'POST'),
+              ('/api/listings', 'GET')}
+    assert not _matches('/api/listings', 'DELETE', routes), (
+        'المطابقة بقت متساهلة لدرجة إنها مابتشوفش مسار ناقص تماماً.'
+    )
+    routes.add(('/api/listings/*', 'DELETE'))
+    assert _matches('/api/listings', 'DELETE', routes)
 
 
 def test_the_scanner_actually_finds_calls():
