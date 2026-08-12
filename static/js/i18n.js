@@ -33,7 +33,26 @@
     [/عرض\s*([0-9٠-٩,]+)\s*[–-]\s*([0-9٠-٩,]+)\s*من\s*([0-9٠-٩,]+)/g,
      'Showing $1–$2 of $3'],
     [/متأخر\s*\(([0-9٠-٩]+%)\)/g, 'Overdue ($1)'],
-    [/بدون فريق/g, 'No team']
+    [/صفحة\s*([0-9٠-٩]+)\s*\/\s*([0-9٠-٩,]+)/g, 'Page $1 / $2'],
+    [/بدون فريق/g, 'No team'],
+    /* المسمّيات والحالات جوّه نص مركّب — القاموس بيطابق العقدة
+       كاملة، فـ«موظف مبيعات · Level 1» مابيوصلهاش. القواعد بتشتغل
+       على جزء من النص. */
+    [/مندوب مبيعات نشط/g, 'Active sales agents'],
+    [/موظف مبيعات/g, 'Sales agent'],
+    [/مدير مبيعات/g, 'Sales manager'],
+    [/غير موزّعة/g, 'Unassigned'],
+    [/توزيع تلقائي بالتساوي/g, 'Auto-distribute evenly'],
+    [/إجمالي الليدز/g, 'Total leads'],
+    [/بياناتي الشخصية/g, 'My personal data'],
+    [/اتضاف\s+([0-9٠-٩\/\-]+)/g, 'added $1'],
+    [/\(متأخرة\)/g, '(overdue)'],
+    [/غيّر حالة ليد/g, 'changed a lead status'],
+    [/^\s*مسحوب\s*$/, 'Claimed'],
+    [/^\s*أرشيف\s*$/, 'Archive'],
+    [/^\s*كلاينت\s*$/, 'Client'],
+    [/عقار\s*·\s*listings/g, 'Property · listings'],
+    [/عام\s*·\s*other/g, 'General · other']
   ];
 
   var lang = localStorage.getItem('alsaeb_lang') || 'ar';
