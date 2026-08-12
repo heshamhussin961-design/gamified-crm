@@ -190,8 +190,15 @@ function _sbApply(collapsed) {
   const lb = document.getElementById('sb-collapse-label');
   // السهم بيشاور على اللي هيحصل — والواجهة RTL فالاتجاه معكوس
   if (ic) ic.className = 'ti ' + (collapsed ? 'ti-chevrons-left' : 'ti-chevrons-right');
-  if (bt) bt.title = collapsed ? 'فتح القايمة' : 'طي القايمة';
-  if (lb) lb.textContent = collapsed ? 'فتح القايمة' : 'طي القايمة';
+  // النص ده بيتكتب بالـ JS بعد ما محرّك الترجمة يخلّص، والمراقب
+  // بيشوف العُقد الجديدة بس — مش تغيير نص عقدة موجودة. فلازم
+  // نختار اللغة هنا بنفسنا.
+  const _en = (window.getLang && window.getLang() === 'en');
+  const _lbl = collapsed
+    ? (_en ? 'Expand menu' : 'فتح القايمة')
+    : (_en ? 'Collapse menu' : 'طي القايمة');
+  if (bt) bt.title = _lbl;
+  if (lb) lb.textContent = _lbl;
   // نحمّل التلميحات من نص كل عنصر عشان تظهر وهي مطويّة
   document.querySelectorAll('#main-nav .sidebar-link').forEach(a => {
     if (!a.dataset.tip) {
