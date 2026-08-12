@@ -141,12 +141,25 @@ def team_performance(days=30, **_):
     open_by = {}
     acts_by = {}
     if ids:
-        for p in people:
-            r = db.table('leads').select('id', count='exact').eq(
-                'assigned_to', p['id']).not_.in_(
-                'status', ['closed_won', 'closed_lost', 'rejected']
-            ).limit(0).execute()
-            open_by[p['id']] = getattr(r, 'count', 0) or 0
+        # ⚠️ كان استعلام **منفصل لكل موظف** — ١٦ استعلام لـ١٦ موظف،
+        # و٥٠ لفريق من ٥٠. نفس نمط N+1 اللي اتصلّح في
+        # `/api/positions`، وبيكبر خطّيًا مع الفريق.
+        #
+        # استعلام واحد بيجيب مالك كل ليد مفتوح، والعدّ بيتعمل هنا.
+        # `.in_(ids)` بيحصر الناتج على الفريق النشط بس، فمابنسحبش
+        # ليدز موظفين مؤرشفين على الفاضي.
+        #
+        # السقف ٢٠٠٠٠: أعلى من كل الليدز المفتوحة الحالية بكتير،
+        # وبيمنع سحب غير محدود لو الجدول كبر فجأة.
+        owners = db.table('leads').select('assigned_to').in_(
+            'assigned_to', ids).not_.in_(
+            'status', ['closed_won', 'closed_lost', 'rejected']
+        ).limit(20000).execute()
+        for row in (getattr(owners, 'data', None) or []):
+            eid = row.get('assigned_to')
+            if eid:
+                open_by[eid] = open_by.get(eid, 0) + 1
+
         acts = db.table('actions_log').select(
             'employee_id').gte('created_at', since).limit(5000).execute()
         for a in (getattr(acts, 'data', None) or []):

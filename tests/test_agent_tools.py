@@ -16,6 +16,7 @@
 """
 
 import json
+import types
 
 import pytest
 
@@ -118,6 +119,54 @@ def test_proposal_keys_match_agent_act_handlers():
 
 
 # ─── عزل البيانات ────────────────────────────────────────────────
+
+def test_team_performance_query_count_does_not_grow_with_team_size(monkeypatch):
+    """
+    ⚠️ كان استعلام منفصل لكل موظف — ١٦ استعلام لـ١٦ موظف.
+
+    نفس نمط N+1 اللي اتصلّح في `/api/positions`. مش محسوس بفريق
+    صغير، بس بيكبر خطّيًا: فريق ٥٠ = ٥٠ استعلام لسؤال واحد من
+    صائب.
+
+    الاختبار بيقارن فريق ٥ بفريق ٤٠ — العدد لازم يفضل واحد.
+    """
+    class _Q:
+        def __init__(self, counter, rows):
+            self._c, self._rows = counter, rows
+        def select(self, *_a, **_k): return self
+        def eq(self, *_a, **_k): return self
+        def in_(self, *_a, **_k): return self
+        def gte(self, *_a, **_k): return self
+        def limit(self, *_a, **_k): return self
+        @property
+        def not_(self): return self
+        def execute(self):
+            self._c[0] += 1
+            return types.SimpleNamespace(data=self._rows, count=len(self._rows))
+
+    def make_db(n_people):
+        counter = [0]
+        people = [{'id': f'e{i}', 'full_name': f'p{i}'} for i in range(n_people)]
+        class _DB:
+            def table(self, name):
+                rows = people if name == 'employees' else []
+                return _Q(counter, rows)
+        return _DB(), counter
+
+    db5, c5 = make_db(5)
+    monkeypatch.setattr(agent_tools, 'db', db5)
+    agent_tools.team_performance(days=30)
+
+    db40, c40 = make_db(40)
+    monkeypatch.setattr(agent_tools, 'db', db40)
+    agent_tools.team_performance(days=30)
+
+    assert c5[0] == c40[0], (
+        f'٥ موظفين = {c5[0]} استعلام، ٤٠ موظف = {c40[0]}. '
+        'العدد بيزيد مع الفريق — الاستعلام رجع جوه الحلقة.'
+    )
+    assert c40[0] <= 4, f'{c40[0]} استعلامات لنداء واحد — كتير.'
+
 
 def test_field_sanitiser_strips_prompt_boundaries():
     """
