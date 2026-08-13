@@ -130,12 +130,27 @@ def main():
                     'note', 'message', 'text', 'title', 'description', 'email',
                     'phone', 'address', 'company', 'reason', 'comment')
     xss_safe = xss_bad = 0
-    tpl_dir = os.path.join(ROOT, 'templates')
-    if os.path.isdir(tpl_dir):
-        for fn in os.listdir(tpl_dir):
-            if not fn.endswith('.html'):
+    # ⚠️ الفحص ده كان بيقرا `templates/` **بس**. منطق الواجهة (٥٢٠ ك،
+    # وفيه أغلب الـtemplate literals) اتنقل لـ`static/js/app-admin.js`،
+    # فالفاحص فضل بيقول ٦٠٪ وهو شايف ٢٣ تعبير من أصل مئات — أداة أمنية
+    # عمياء بترجّع رقم مطمئن أخطر من أداة مش موجودة.
+    xss_bad_at = []
+    scan_dirs = [
+        (os.path.join(ROOT, 'templates'), ('.html',)),
+        (os.path.join(ROOT, 'static', 'js'), ('.js',)),
+    ]
+    for base, exts in scan_dirs:
+        if not os.path.isdir(base):
+            continue
+        for fn in sorted(os.listdir(base)):
+            if not fn.endswith(exts):
                 continue
-            for ln in open(os.path.join(tpl_dir, fn), encoding='utf-8', errors='replace'):
+            # مكتبات موردة — مش كودنا ومش بتعرض بياناتنا
+            if fn in ('xlsx.min.js', 'supabase.js', 'i18n-dict.js') or '.min.' in fn:
+                continue
+            path = os.path.join(base, fn)
+            rel_f = os.path.relpath(path, ROOT)
+            for i, ln in enumerate(open(path, encoding='utf-8', errors='replace')):
                 for expr in re.findall(r'\$\{([^{}]*)\}', ln):
                     if not any(re.search(r'\b' + f + r'\b', expr) for f in RISKY_FIELDS):
                         continue
@@ -143,6 +158,7 @@ def main():
                         xss_safe += 1
                     else:
                         xss_bad += 1
+                        xss_bad_at.append(f'{rel_f}:{i+1}  ${{{expr.strip()[:60]}}}')
     xss_total = xss_safe + xss_bad
     xss_pct = xss_safe * 100 // max(xss_total, 1)
 
@@ -182,9 +198,11 @@ def main():
     sec('API2', 'أسرار مكتوبة في الكود',
         not secrets, secrets[:8])
 
-    sec('—   ', 'هروب XSS في القوالب',
+    sec('—   ', 'هروب XSS (قوالب + static/js)',
         xss_pct >= 90,
-        [f'{xss_safe}/{xss_total} تعبير فيه بيانات مستخدم متغلّف بـesc() ({xss_pct}%)'])
+        [f'{xss_safe}/{xss_total} تعبير فيه بيانات مستخدم متغلّف بـesc() ({xss_pct}%)']
+        + ([f'أول {min(len(xss_bad_at), 15)} موضع من غير هروب:'] + xss_bad_at[:15]
+           if xss_bad_at else []))
 
     sec('—   ', 'حقن SQL',
         not sqli, sqli[:8] if sqli else ['PostgREST بيعمل تحضير للاستعلامات'])
