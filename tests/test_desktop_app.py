@@ -117,7 +117,7 @@ def test_location_requirement_is_off_by_default():
     assert 'REQUIRE_GPS_CHECKIN=false' in env
 
 
-def test_home_button_is_not_a_dead_link():
+def test_home_button_is_not_a_dead_link(admin_ui_src):
     """
     ⚠️ زرار «الرئيسية» كان `href="/"`. بعد ما صفحة الهبوط اتقفلت
     بقى `/` مايوديش لحاجة — فالزرار بيرجّعك لنفس مكانك.
@@ -129,7 +129,9 @@ def test_home_button_is_not_a_dead_link():
     i = html.index('id="home-btn"')
     tag = html[i - 200:i + 200]
     assert 'href="/"' not in tag, 'الزرار رجع يشاور على الجذر الميت'
-    assert 'goHome' in tag
+    # ⚠️ `goHome` مابقاش في الوسم — الوسم بقى `data-h-click="N"`
+    # والنداء في `handlers-generated.js`. الفحص على كود الصفحة كله.
+    assert 'goHome' in admin_ui_src(), 'نداء goHome اتشال'
 
 
 def test_home_button_hidden_outside_the_desktop_app(admin_ui_src):

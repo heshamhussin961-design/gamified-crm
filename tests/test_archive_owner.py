@@ -89,12 +89,15 @@ def test_search_filters_locally_not_per_keystroke(admin_ui_src):
     assert '_archiveDocs' in html
 
 
-def test_archive_links_to_the_protected_file():
+def test_archive_links_to_the_protected_file(admin_ui_src):
     """
     الحاجز بيخفي المستندات الشخصية، فلازم يبقى فيه طريق واضح
     لملف الموظف الكامل — الإخفاء من غير طريق بديل بيبقى ضياع.
+
+    ⚠️ النداء بقى في `handlers-generated.js` مش في الوسم: الـ٣١٤
+    معالج `onclick` اتنقلوا لتفويض أحداث عشان الـCSP.
     """
-    html = open('templates/admin.html', encoding='utf-8').read()
+    html = admin_ui_src()
     assert "openPR('employee'" in html
 
 
