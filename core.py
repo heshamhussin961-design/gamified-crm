@@ -498,21 +498,52 @@ _LOCKED_CACHE_TTL = 30  # 30s — short so unlock takes effect quickly
 
 
 def _is_user_locked(user_id):
+    """
+    بيرجّع سبب المنع كنص، أو None لو الحساب مسموح له.
+
+    ⚠️ **العَلَمين لازم يتفحصوا مع بعض.** الجدول فيه `is_locked`
+    و`is_active`، والتوثيق كان بيفحص `is_locked` **بس** — يعني حساب
+    `is_active = false` بيدخل عادي ويشوف كل حاجة.
+
+    ده مش افتراضي: حساب `test` كان `is_active = false` وكان بيجيب
+    `/api/leads` بـ`is_admin_view: true` على كل الـ١٠,٤٩١ ليد.
+    وقتها كان حساب واحد، بس القاعدة نفسها غلط — أول ما توقف موظف من
+    الواجهة (وهي بتكتب `is_active = false`) هو بيفضل داخل لحد ما حد
+    يفتكر يقفل العَلَم التاني كمان.
+
+    الرجوع نص مش بوليان عشان الرسالة تفرق: «مقفول» بيتفهم إن فيه
+    إجراء تأديبي، و«موقوف» إن الحساب اتشال من الخدمة. المستخدم اللي
+    بيتصل بالأدمن محتاج يقول الجملة الصح.
+    """
     if not user_id:
-        return False
+        return None
     now_ts = time.time()
     with _locked_cache_lock:
         entry = _locked_cache.get(user_id)
         if entry and entry[1] > now_ts:
             return entry[0]
     try:
-        r = db.table('employees').select('is_locked').eq('id', user_id).single().execute()
-        locked = bool((r.data or {}).get('is_locked'))
+        r = db.table('employees').select('is_locked, is_active').eq(
+            'id', user_id).single().execute()
+        row = r.data or {}
+        if row.get('is_locked'):
+            reason = 'حسابك مقفول — تواصل مع الأدمن لفتحه'
+        # ⚠️ `is False` بالتحديد مش `not`: لو العمود مش موجود في الرد
+        # (سكيما قديمة، أو `select` اتغيّر) القيمة بتبقى None — ووقتها
+        # `not None` كان هيقفل **كل** الموظفين بره النظام.
+        elif row.get('is_active') is False:
+            reason = 'حسابك موقوف — تواصل مع الأدمن'
+        else:
+            reason = None
     except Exception:
-        locked = False
+        # الفشل بيفتح مش بيقفل: عطل في القراءة مايمنعش الفريق من
+        # الشغل. القفل الحقيقي بيتفحص تاني بعد ٣٠ ثانية.
+        logger.warning('فحص حالة الحساب %s فشل — سمحنا بالمرور', user_id,
+                       exc_info=True)
+        reason = None
     with _locked_cache_lock:
-        _locked_cache[user_id] = (locked, now_ts + _LOCKED_CACHE_TTL)
-    return locked
+        _locked_cache[user_id] = (reason, now_ts + _LOCKED_CACHE_TTL)
+    return reason
 
 
 def _invalidate_lock_cache(user_id):
@@ -542,9 +573,11 @@ def require_auth(f):
             if not org:
                 return error_response('حسابك مش مربوط بشركة', 403)
             set_tenant(org)
-        # Block locked employees from accessing anything except their /api/me
-        if _is_user_locked(result[0]):
-            return error_response('حسابك مقفول — تواصل مع الأدمن لفتحه', 403)
+        # منع الحسابات المقفولة **والموقوفة**. الرسالة جاية من الفحص
+        # نفسه عشان تفرّق بين الاتنين.
+        blocked = _is_user_locked(result[0])
+        if blocked:
+            return error_response(blocked, 403)
         request.user_id = result[0]
         request.user = result[1]
         # Update last_seen_at (cheap — only every ~60s to avoid DB hammering)
