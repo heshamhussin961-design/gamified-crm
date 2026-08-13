@@ -691,6 +691,31 @@ def public_config():
         'vapid_public_key':  os.getenv('VAPID_PUBLIC_KEY', ''),
     })
 
+
+@app.route('/api/csp-report', methods=['POST'])
+def csp_report():
+    """
+    مستقبِل تقارير CSP في وضع المراقبة (nginx-csp-report-only.conf).
+
+    مفتوح من غير توثيق **بقصد**: المتصفح بيبعت التقرير من غير أي
+    هيدرز مننا. عشان كده الرد ٢٠٤ دايمًا ومفيش أي كتابة في القاعدة —
+    اللوج بس، فأسوأ حالة إن حد يزنّق الملف مش الجدول.
+    """
+    try:
+        body = request.get_json(force=True, silent=True) or {}
+        r = body.get('csp-report', body)
+        logger.warning(
+            'CSP-VIOLATION directive=%s blocked=%s doc=%s line=%s sample=%.120s',
+            r.get('violated-directive') or r.get('effective-directive'),
+            r.get('blocked-uri'),
+            r.get('document-uri'),
+            r.get('line-number'),
+            (r.get('script-sample') or ''),
+        )
+    except Exception:
+        pass
+    return '', 204
+
 # ملحوظة أمان: /api/debug/stats اتشال — كان مسار عام بيكشف إحصائيات
 # المسار كله بدون تسجيل دخول (وكان مكتوب في وصفه "Remove in production").
 # لو محتاج نفس البيانات استخدم /api/kpi أو لوحة التحكم.
