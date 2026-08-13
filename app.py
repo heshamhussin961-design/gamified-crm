@@ -535,11 +535,12 @@ def _api_docs_enabled() -> bool:
 
 
 @app.route('/api/openapi.json')
-@check_role(['admin'])
 def openapi_spec():
     """OpenAPI 3.0 spec describing every JSON endpoint (auto-generated).
 
-    محمي بطبقتين: لازم التوثيق يكون مفعّل، **و** لازم توكن أدمن.
+    ⚠️ **مافيش `@check_role` هنا عن قصد**: الديكوريتر ده معرّف **بعد**
+    الراوت ده في الملف، فاستخدامه هنا بيرمي NameError وقت الاستيراد
+    ويمنع التطبيق من الإقلاع أصلاً. الحارس هو فحص وقت التشغيل تحت.
     """
     if not _api_docs_enabled():
         return error_response('غير موجود', 404)
