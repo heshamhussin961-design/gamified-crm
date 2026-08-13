@@ -437,6 +437,11 @@ async function _ensureFreshToken() {
   return _refreshing;
 }
 
+// مسارات ردّت 403 → متمنوعة لحد الوقت ده. بتتمسح مع أي تحميل للصفحة،
+// فتغيير دور المستخدم بيسري بعد أول ريفريش.
+const _forbiddenUntil = new Map();
+const _FORBIDDEN_TTL = 5 * 60 * 1000;
+
 async function api(path, opts = {}) {
   await _ensureFreshToken();
 
@@ -449,6 +454,30 @@ async function api(path, opts = {}) {
     const err = new Error('الجلسة لسه بتتحمّل — حاول تاني');
     err.code = 'NO_SESSION';
     throw err;
+  }
+
+  // ⚠️ قاطع دورة الـ403 — عطل حقيقي اتقاس على الإنتاج.
+  //
+  // لوج nginx: **١٥٢ طلب في دقيقة واحدة** على `/api/admin/employees`،
+  // كلهم 403، من متصفح مستخدم واحد (٩٠٤ إجمالاً). المستخدم مانيجر
+  // أو مندوب، وشاشة بتعيد الرسم بتنده الدالة اللي بتجيب الموظفين في
+  // كل مرة — كل مرة 403، وكل مرة تتنده تاني.
+  //
+  // نفس عيلة الباگ اللي فوق: الـ401 كان بيعمل لوب لحد ما اتحطّ حد.
+  // الفرق إن الـ403 **مش هيتحل بإعادة المحاولة أصلاً** — الدور
+  // مابيتغيّرش وسط الجلسة. فالمحاولة التانية مضمون فشلها.
+  //
+  // على GET بس: الرسم المتكرر هو اللي بيعمل اللوب، وطلب المستخدم
+  // (POST/PATCH/DELETE) لازم يوصل ويجاوب فورًا مهما حصل.
+  const _isGet = !opts.method || opts.method.toUpperCase() === 'GET';
+  if (_isGet) {
+    const until = _forbiddenUntil.get(path);
+    if (until && Date.now() < until) {
+      const err = new Error('مالكش صلاحية على ده');
+      err.status = 403;
+      err.suppressed = true;   // اللي بينده يقدر يفرّق بين ده وبين 403 جديد
+      throw err;
+    }
   }
 
   const send = (token) => fetch(path, {
@@ -470,6 +499,9 @@ async function api(path, opts = {}) {
     const fresh = await _freshToken();
     if (fresh) res = await send(fresh);
   }
+
+  // سجّل المنع عشان الطلب الجاي على نفس المسار مايطلعش أصلاً
+  if (res.status === 403 && _isGet) _forbiddenUntil.set(path, Date.now() + _FORBIDDEN_TTL);
 
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -2019,14 +2051,24 @@ function renderLeadsKanban(leads) {
 
 // كاش أسماء الموظفين عشان نعرض الاسم بدل الـ ID في كل الجداول
 let EMP_NAMES = null;
+let _empNamesInFlight = null;
 async function ensureEmpNames() {
   if (EMP_NAMES) return EMP_NAMES;
-  try {
-    const r = await api('/api/admin/employees');
-    EMP_NAMES = {};
-    (r.employees || []).forEach(e => { EMP_NAMES[e.id] = e.full_name || e.email || e.id.slice(0, 8); });
-  } catch (e) { EMP_NAMES = {}; }
-  return EMP_NAMES;
+  // ⚠️ الكاش لوحده مابيمنعش الطلبات المتوازية: الكاش بيتحط **بعد**
+  // الـawait، فأي نداء تاني بيجي في الوقت ده بيلاقيه لسه null ويبعت
+  // طلب جديد. مشاركة نفس الوعد بتخلّي عشر نداءات = طلب واحد.
+  if (_empNamesInFlight) return _empNamesInFlight;
+  _empNamesInFlight = (async () => {
+    try {
+      const r = await api('/api/admin/employees');
+      const map = {};
+      (r.employees || []).forEach(e => { map[e.id] = e.full_name || e.email || e.id.slice(0, 8); });
+      EMP_NAMES = map;
+    } catch (e) { EMP_NAMES = {}; }   // الفشل بيتكاش برضه — مش هنعيد المحاولة
+    finally { _empNamesInFlight = null; }
+    return EMP_NAMES;
+  })();
+  return _empNamesInFlight;
 }
 function empName(id) { return id ? ((EMP_NAMES && EMP_NAMES[id]) || id.slice(0, 8)) : '—'; }
 
@@ -2036,8 +2078,20 @@ function empName(id) { return id ? ((EMP_NAMES && EMP_NAMES[id]) || id.slice(0, 
 let AGENTS_PANEL = null;      // كاش قائمة الموظفين
 let AGENTS_UNASSIGNED = 0;    // ليدز مش مخصّصة لحد
 let selectedAgentId = '';     // '' = الكل
+let _agentsPanelInFlight = null;
 async function ensureAgentsPanel(force) {
   if (AGENTS_PANEL && !force) return AGENTS_PANEL;
+  // نفس سبب `_empNamesInFlight`: `loadLeads()` بتنده الدالة دي، وكل
+  // تغيير فلتر أو صفحة بيندهها تاني. من غير مشاركة الوعد، كل نداء
+  // بيبعت طلبين (`employees` + `employees/report`) حتى لو اللي قبله
+  // لسه شغّال.
+  if (_agentsPanelInFlight && !force) return _agentsPanelInFlight;
+  _agentsPanelInFlight = _loadAgentsPanel();
+  try { return await _agentsPanelInFlight; }
+  finally { _agentsPanelInFlight = null; }
+}
+
+async function _loadAgentsPanel() {
   try {
     // employees.total_leads عمود مهجور (بيفضل 0 دايماً — محدش بيحدّثه)،
     // فبناخد الأعداد الحقيقية من تقرير الموظفين اللي بيعدّ من جدول الليدز.
