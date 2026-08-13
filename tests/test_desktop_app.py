@@ -9,7 +9,6 @@
 
 import ast
 import re
-from conftest import admin_ui_src
 
 
 def _main_js():
@@ -86,7 +85,7 @@ def test_no_hidden_window_claiming_auto_checkin():
     assert "bg.loadURL" not in js, 'النافذة الخفية رجعت'
 
 
-def test_checkin_never_blocks_on_location():
+def test_checkin_never_blocks_on_location(admin_ui_src):
     """
     الموقع مساعد مش شرط. الكمبيوتر المكتبي مافيهوش GPS، فانتظار
     قراءة مش هتيجي بيخلّي الزرار يبان واقف.
@@ -98,7 +97,7 @@ def test_checkin_never_blocks_on_location():
     assert 'send({})' in body, 'فشل الموقع بقى بيمنع تسجيل الحضور'
 
 
-def test_checkin_cannot_fire_twice():
+def test_checkin_cannot_fire_twice(admin_ui_src):
     """
     بعض المتصفحات بتنده النجاح والفشل مع بعض. من غير الحارس ده،
     الموظف بيسجّل حضورين والسيرفر بيرفض التاني برسالة محيّرة.

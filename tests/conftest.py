@@ -244,8 +244,16 @@ def admin_supabase(fake_supabase):
 # لازم تفضل بتقرا `templates/admin.html` لوحده — الماركب مكانه
 # القالب، وفحصه في مصدر مدموج بيخفي لو اتحط في الجافاسكربت بالغلط.
 
+# ⚠️ فكسچر مش دالة عادية: `from conftest import ...` كان بيشتغل
+# بالصدفة لأن `conftest.py` كان في جذر المشروع (وهو على sys.path).
+# بعد ما اتشال، الاستيراد وقع بـModuleNotFoundError — `tests/` نفسها
+# مش على المسار. الفكسچر بيوصل عن طريق pytest نفسه فمالوش علاقة
+# بالمسارات خالص.
+
+@pytest.fixture
 def admin_ui_src():
     """القالب + الجافاسكربت المستخرج منه — كود الواجهة اللي بيتنفّذ."""
+    def _read():
     with open('templates/admin.html', encoding='utf-8') as fh:
         html = fh.read()
     with open('static/js/app-admin.js', encoding='utf-8') as fh:

@@ -15,7 +15,6 @@
 """
 
 import ast
-from conftest import admin_ui_src
 
 
 def _app_src():
@@ -80,7 +79,7 @@ def test_owner_is_the_subject_not_the_uploader():
     assert 'uploaded_by' not in body, 'الاسم اتاخد من اللي رفع مش من صاحب الملف'
 
 
-def test_search_filters_locally_not_per_keystroke():
+def test_search_filters_locally_not_per_keystroke(admin_ui_src):
     """
     البحث بينده الخادم مع كل حرف = طلب لكل ضغطة زرار على مكتبة
     ممكن توصل لآلاف الملفات.
@@ -107,7 +106,7 @@ def test_employee_filter_label_is_honest():
     assert '<option value="employee">ملفات الموظفين</option>' in html
 
 
-def test_lead_pool_is_untouched():
+def test_lead_pool_is_untouched(admin_ui_src):
     """
     «أرشيف الليدز» حاجة تانية خالص (بنك ليدز مشترك) وطُلب صراحةً
     إنها تفضل زي ما هي.

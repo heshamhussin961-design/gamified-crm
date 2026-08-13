@@ -11,7 +11,6 @@
 """
 
 import ast
-from conftest import admin_ui_src
 
 
 def _src():
@@ -94,7 +93,7 @@ def test_table_exists():
     assert 'idx_lead_views_lead' in schema
 
 
-def test_ui_says_a_view_is_not_a_followup():
+def test_ui_says_a_view_is_not_a_followup(admin_ui_src):
     """
     «٣ ناس فتحوه» مش معناها إن حد كلّمه. الواجهة لازم تقول كده
     صراحةً — رقم من غير سياق بيتقرا غلط ويتبني عليه قرار غلط.
