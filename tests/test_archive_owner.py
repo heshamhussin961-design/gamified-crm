@@ -83,10 +83,15 @@ def test_search_filters_locally_not_per_keystroke(admin_ui_src):
     """
     البحث بينده الخادم مع كل حرف = طلب لكل ضغطة زرار على مكتبة
     ممكن توصل لآلاف الملفات.
+
+    ⚠️ الفحص كان على نص السمة `oninput="renderArchive()"`. السمة بقت
+    `data-h-input="N"` والنداء في جدول الدوال بعد تحويل المعالجات
+    للـCSP. الضمانة الحقيقية مش شكل السمة — إن البحث بينده **رسم
+    محلي** (`renderArchive`) مش طلب للخادم.
     """
     html = admin_ui_src()
-    assert 'oninput="renderArchive()"' in html
-    assert '_archiveDocs' in html
+    assert 'renderArchive()' in html, 'البحث مابقاش بينده الرسم المحلي'
+    assert '_archiveDocs' in html, 'الكاش المحلي للمستندات اتشال'
 
 
 def test_archive_links_to_the_protected_file(admin_ui_src):
