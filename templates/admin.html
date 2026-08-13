@@ -796,22 +796,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
   table td, .card, .card-v2, .lead-phone, td, .chip { unicode-bidi: plaintext; }
   a[href^="tel:"], a[href^="https://wa.me"], a[href*="wa.me"], [style*="font-mono"], .font-mono { direction: ltr !important; unicode-bidi: plaintext !important; }
 </style>
-<link rel="stylesheet" href="{{ asset('/static/css/redesign-sales.css') }}" />
-<script src="{{ asset('/static/js/redesign-sales.js') }}" defer></script>
-<script src="{{ asset('/static/js/context-menu.js') }}" defer></script>
-<script src="{{ asset('/static/js/quick-actions.js') }}" defer></script>
-<link rel="stylesheet" href="{{ asset('/static/css/redesign-distribute.css') }}" />
-<script src="{{ asset('/static/js/distribute.js') }}" defer></script>
-<link rel="stylesheet" href="{{ asset('/static/css/redesign-dashboard.css') }}" />
-<script src="{{ asset('/static/js/dashboard.js') }}" defer></script>
-<link rel="stylesheet" href="{{ asset('/static/css/redesign-global.css') }}" />
-<script src="{{ asset('/static/js/polish.js') }}" defer></script>
-<script src="{{ asset('/static/js/realestate.js') }}" defer></script>
-<script src="{{ asset('/static/js/pagination.js') }}" defer></script>
-<script src="{{ asset('/static/js/realestate-filters.js') }}" defer></script>
-<link rel="stylesheet" href="{{ asset('/static/css/redesign-realestate.css') }}" />
-<link rel="stylesheet" href="{{ asset('/static/css/realestate-detail.css') }}" />
-<script src="{{ asset('/static/js/realestate-detail.js') }}" defer></script>
+{# الـ١٣ سكربت والـ٩ ستايل اللي كانوا هنا اتنقلوا تحت في حزمتين —
+   شوف التعليق عند `bundle_ready('css_main')`. #}
 <style id="map-anim-styles">
 /* fade only — for elements Leaflet positions via transform (NEVER animate their transform) */
 @keyframes ssFadeIn{from{opacity:0}to{opacity:1}}
@@ -834,21 +820,41 @@ p,span,div,a,li,td,th{line-height:1.55;}
 @keyframes ssSpin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.custom-marker>div,.leaflet-popup,.leaflet-popup .leaflet-popup-content-wrapper,.marker-cluster{animation:none!important}.custom-marker>div:hover{animation:none!important}}
 </style>
-<link rel="stylesheet" href="{{ asset('/static/css/map-boost.css') }}" />
-<link rel="stylesheet" href="{{ asset('/static/css/redesign-transactions.css') }}" />
-<script src="{{ asset('/static/js/transactions-boost.js') }}" defer></script>
-<script src="{{ asset('/static/js/transactions-pro.js') }}" defer></script>
-<link rel="stylesheet" href="{{ asset('/static/css/attendance.css') }}" />
-<script src="{{ asset('/static/js/attendance-boost.js') }}" defer></script>
-  <script src="{{ asset('/static/js/my-performance.js') }}"></script>
-  <script src="{{ asset('/static/js/notify-poll.js') }}"></script>
-  <script src="{{ asset('/static/js/personal-dashboard.js') }}"></script>
-  <script src="{{ asset('/static/js/account-settings.js') }}"></script>
-  <script src="{{ asset('/static/js/leads-actions.js') }}"></script>
-  <script src="{{ asset('/static/js/leads-extras.js') }}"></script>
-  <script src="{{ asset('/static/js/transactions-extras.js') }}"></script>
-  <script src="{{ asset('/static/js/txn-docs.js') }}"></script>
-  <script src="{{ asset('/static/js/txn-edit-docs.js') }}"></script>
+{# ══════════════════════════════════════════════════════════════════
+   الأصول المدمَجة — ٣١ طلب بقوا ٣
+   ══════════════════════════════════════════════════════════════════
+   القايمة في `static/bundles.json` (القالب والسكربت بيقروا من نفس
+   الملف، فمايقدروش يختلفوا). لو الحزمة مبنية → تاج واحد، لو لأ →
+   الملفات المنفصلة. يعني التطوير المحلي شغّال من غير خطوة بناء.
+
+   ⚠️ مكان الحزم هنا **مقصود** مش عشوائي:
+
+   • الـCSS كان في مجموعتين، واحدة قبل `<style id="map-anim-styles">`
+     وواحدة بعده. لمّينا الكل هنا (بعد الـstyle) لأن `map-boost.css`
+     بيعرّف نفس سيليكتورات الـstyle ده (`.custom-marker`,
+     `.leaflet-popup`, `#map-loader`) ولازم يفضل بعده وإلا الخريطة
+     ترجع لشكلها القديم. اتأكدنا إن باقي الـ٨ ملفات مالهمش أي تقاطع
+     مع سيليكتوراته، فنقلهم لبعده مالوش أثر.
+
+   • `defer` والعادي في حزمتين منفصلتين: العادي بيتنفّذ لحظة تحليله،
+     والـdefer بعد ما الصفحة تخلص. دمجهم في ملف واحد كان هيقلب ترتيب
+     التنفيذ — الـ٩ ملفات اللي تحت بتشتغل **قبل** الـ١٣ اللي فوقها.
+   ══════════════════════════════════════════════════════════════════ #}
+{%- if bundle_ready('css_main') %}
+<link rel="stylesheet" href="{{ asset(bundle_out('css_main')) }}" />
+{%- else %}{% for f in bundle_files('css_main') %}
+<link rel="stylesheet" href="{{ asset(f) }}" />
+{%- endfor %}{% endif %}
+{%- if bundle_ready('js_defer') %}
+<script src="{{ asset(bundle_out('js_defer')) }}" defer></script>
+{%- else %}{% for f in bundle_files('js_defer') %}
+<script src="{{ asset(f) }}" defer></script>
+{%- endfor %}{% endif %}
+{%- if bundle_ready('js_main') %}
+<script src="{{ asset(bundle_out('js_main')) }}"></script>
+{%- else %}{% for f in bundle_files('js_main') %}
+<script src="{{ asset(f) }}"></script>
+{%- endfor %}{% endif %}
 <style id="txm-modal-fix">
 .txm-overlay{position:fixed!important;inset:0!important;z-index:99999!important;background:rgba(0,0,0,.55)!important;display:flex!important;align-items:flex-start!important;justify-content:center!important;overflow:auto!important;padding:32px 16px!important}
 .txm-box{background:var(--color-surface,#fff)!important;color:var(--color-text,#0f172a)!important;border-radius:16px!important;max-width:680px!important;width:100%!important;margin:0 auto!important;box-shadow:0 24px 60px rgba(0,0,0,.35)!important;max-height:none!important;height:auto!important}
@@ -6005,6 +6011,14 @@ async function loadDashboard() {
   if (currentRole() === 'sales_agent') { loadMyDashboard(); return; }
   startOnlineUsersPolling();
   try {
+    // ⚠️ النداءين كانوا بالتتابع: stats (~٥٠٠ms) → ١٢٠ سطر رسم →
+    // feed (~٤٠٠ms) → رسم. يعني المستخدم بيستنى مجموع الاتنين.
+    // دلوقتي الـfeed بيطلع من هنا ويتعمله await في مكانه بعدين، فبيرجع
+    // في الوقت اللي الرسم شغّال فيه أصلاً.
+    //
+    // `.catch` هنا **مش زيادة**: من غيره لو الـfeed فشل قبل ما نوصل
+    // لنقطة الـawait، المتصفح بيرمي unhandledrejection.
+    const feedPromise = api('/api/feed?limit=8').catch(() => null);
     const data = await api('/api/admin/dashboard/stats');
     const pipeline = (data.pipeline || []).reduce((acc, r) => { acc[r.status] = r.count; return acc; }, {});
     const cards = Object.keys(STATUS_LABELS).map(s => `
@@ -6123,7 +6137,8 @@ async function loadDashboard() {
 
     // Recent Feed
     try {
-      const feedData = await api('/api/feed?limit=8');
+      const feedData = await feedPromise;   // اتبعت من أول الدالة
+      if (!feedData) throw new Error('feed unavailable');
       const events = feedData.events || [];
       $('#dash-recent-feed').innerHTML = events.length ? events.map(e => `
         <div style="display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider); transition: border-color var(--t-fast);"

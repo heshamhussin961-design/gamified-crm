@@ -1,0 +1,66 @@
+{
+  "_readme": [
+    "المصدر الوحيد لحقيقة دمج الأصول. القالب بيقرا منه، وسكربت البناء",
+    "(tools/build_assets.py) بيقرا منه. فمستحيل يحصل اختلاف بينهم.",
+    "",
+    "الترتيب جوّه كل حزمة **مهم**: الـCSS بيعتمد على ترتيب الكاسكيد،",
+    "والـJS بيعتمد على إن الملف اللي بيعرّف دالة يسبق اللي بيناديها.",
+    "الترتيب هنا مطابق للترتيب اللي كان في admin.html بالظبط.",
+    "",
+    "⚠️ الـdefer والـغير-defer في حزمتين منفصلتين بقصد. السكربت العادي",
+    "بيتنفّذ في لحظة تحليله، والـdefer بعد ما الصفحة تخلص — فدمجهم في",
+    "ملف واحد كان هيقلب ترتيب التنفيذ الحقيقي رأسًا على عقب.",
+    "",
+    "لإضافة ملف: حطه في المكان الصح في القايمة، خلاص. القالب هيلقطه",
+    "لوحده في وضع التطوير، وسكربت البناء هيضمّه في الحزمة."
+  ],
+
+  "css_main": {
+    "out": "/static/css/bundle-main.css",
+    "files": [
+      "/static/css/redesign-sales.css",
+      "/static/css/redesign-distribute.css",
+      "/static/css/redesign-dashboard.css",
+      "/static/css/redesign-global.css",
+      "/static/css/redesign-realestate.css",
+      "/static/css/realestate-detail.css",
+      "/static/css/map-boost.css",
+      "/static/css/redesign-transactions.css",
+      "/static/css/attendance.css"
+    ]
+  },
+
+  "js_defer": {
+    "out": "/static/js/bundle-defer.js",
+    "files": [
+      "/static/js/redesign-sales.js",
+      "/static/js/context-menu.js",
+      "/static/js/quick-actions.js",
+      "/static/js/distribute.js",
+      "/static/js/dashboard.js",
+      "/static/js/polish.js",
+      "/static/js/realestate.js",
+      "/static/js/pagination.js",
+      "/static/js/realestate-filters.js",
+      "/static/js/realestate-detail.js",
+      "/static/js/transactions-boost.js",
+      "/static/js/transactions-pro.js",
+      "/static/js/attendance-boost.js"
+    ]
+  },
+
+  "js_main": {
+    "out": "/static/js/bundle-main.js",
+    "files": [
+      "/static/js/my-performance.js",
+      "/static/js/notify-poll.js",
+      "/static/js/personal-dashboard.js",
+      "/static/js/account-settings.js",
+      "/static/js/leads-actions.js",
+      "/static/js/leads-extras.js",
+      "/static/js/transactions-extras.js",
+      "/static/js/txn-docs.js",
+      "/static/js/txn-edit-docs.js"
+    ]
+  }
+}

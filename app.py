@@ -318,6 +318,55 @@ def asset(path: str) -> str:
 app.jinja_env.globals['asset'] = asset
 
 
+# ==================== دمج الأصول ====================
+#
+# ٤٣ طلب وقت فتح `/admin`، ٣٣ منهم ملفات أصغر من ٥ كيلوبايت. الحجم
+# المجموع تافه — بس كل واحد فيهم رحلة ذهاب وعودة، وده اللي بيتحسّ على
+# موبايل بشبكة ضعيفة.
+#
+# `static/bundles.json` هو المصدر الوحيد للقايمة: القالب بيقرا منه
+# و`tools/build_assets.py` بيقرا منه. فمستحيل يختلفوا.
+#
+# لو الحزمة مبنية → تاج واحد. لو لأ → الملفات المنفصلة زي الأول.
+# يعني التطوير المحلي شغّال من غير أي خطوة بناء، ونسيان السكربت في
+# النشر بيبطّأ الصفحة مابيكسرهاش.
+
+# ⚠️ `quiet` مستورد من core تحت (سطر ~٧٨٣) — بعد النقطة دي. الكود هنا
+# بيتنفّذ وقت الاستيراد مش جوّه دالة، فاستخدامه هيرمي NameError.
+# try/except عادي هو الصح هنا مش الأداة المشتركة.
+_BUNDLES = {}
+try:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           'static', 'bundles.json'), encoding='utf-8') as _fh:
+        _BUNDLES = {k: v for k, v in json.load(_fh).items() if not k.startswith('_')}
+except Exception as _e:
+    logging.getLogger('alsaeb').warning('static/bundles.json مش مقروء (%s) — الأصول هتتحمّل منفصلة', _e)
+
+
+def bundle_files(name):
+    """الملفات المنفصلة بترتيبها — للاستخدام لما الحزمة مش مبنية."""
+    return _BUNDLES.get(name, {}).get('files', [])
+
+
+def bundle_ready(name):
+    """هل الحزمة اتبنت فعلاً على القرص؟"""
+    spec = _BUNDLES.get(name)
+    if not spec:
+        return False
+    out = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                       spec['out'].lstrip('/').replace('/', os.sep))
+    return os.path.exists(out)
+
+
+def bundle_out(name):
+    return _BUNDLES.get(name, {}).get('out', '')
+
+
+app.jinja_env.globals['bundle_files'] = bundle_files
+app.jinja_env.globals['bundle_ready'] = bundle_ready
+app.jinja_env.globals['bundle_out'] = bundle_out
+
+
 @app.after_request
 def add_security_headers(response):
     response.headers['X-Content-Type-Options'] = 'nosniff'
@@ -859,14 +908,37 @@ def get_leads():
         date_from = request.args.get('date_from')
         date_to = request.args.get('date_to')
         page = int(request.args.get('page', 1))
-        per_page = int(request.args.get('per_page', 20))
+        # `limit` مرادف لـ`per_page`. المسارات التانية (`/api/feed`،
+        # `/api/admin/audit-log`) بتستخدم `limit`، وده كان بيتجاهَل هنا
+        # في صمت: `?limit=5` كان بيرجّع ٢٠ صف. الاتنين شغّالين دلوقتي.
+        per_page = int(request.args.get('per_page') or request.args.get('limit') or 20)
 
         # تحقق من الدور — الأدمن والمانيجر يشوفوا كل الليدز
         emp = db.table('employees').select('role').eq('id', request.user_id).single().execute()
         is_admin = emp.data and emp.data.get('role') in ('admin', 'manager', 'owner')
 
+        # ⚠️ كان `*` — ٥٧ عمود لكل ليد × ٢٠ صف = ٢٨ كيلوبايت للصفحة.
+        #
+        # ٢٣ عمود منهم **مالهمش أي ذِكر** في `templates/`، `static/js/`،
+        # ولا تطبيق الموبايل (`apps/mobile/`): `utm` الداخلية،
+        # `lock_expires`/`locked_at`/`locked_by` (آلية القفل شغّالة على
+        # السيرفر)، `phone_clean` (البحث بيستخدمه في الاستعلام مش في
+        # الرد)، `hot_score`، `snooze_until`، `followup_*`... إلخ.
+        #
+        # كانوا بيتنقلوا على الشبكة ويتحلّلوا في المتصفح من غير ما حد
+        # يقراهم. القايمة تحت مشتقّة من بحث فعلي عن كل اسم عمود في كل
+        # الملفات اللي بتستهلك المسار ده — مش من تخمين.
+        #
+        # ⚠️ لو ضفت عمود جديد والواجهة محتاجاه، لازم يتضاف هنا كمان،
+        # وإلا هيوصل `undefined` من غير أي خطأ.
         query = db.table('leads').select(
-            '*, projects(name, slug)', count='exact'
+            'id, name, phone, email, status, quality, source, source_detail, '
+            'assigned_to, assigned_at, released_at, project_id, offplan_project_id, '
+            'ad_campaign_id, facebook_form_id, budget, bedrooms, property_type, '
+            'developer, preferred_location, nationality, language, notes, '
+            'pinned_note, ai_summary, lead_score, contact_count, is_active, '
+            'created_at, updated_at, utm_source, utm_medium, utm_campaign, '
+            'projects(name, slug)', count='exact'
         ).eq('is_active', True)
 
         if not is_admin:

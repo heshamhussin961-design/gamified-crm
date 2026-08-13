@@ -64,3 +64,7 @@ firebase-credentials.json
 
 # مفتاح رفع جوجل بلاي — سر، ميدخلش git أبدًا
 apps/mobile/play-service-account.json
+
+# حزم الأصول المولّدة (tools/build_assets.py) — بتتبني وقت النشر
+static/css/bundle-*.css
+static/js/bundle-*.js
