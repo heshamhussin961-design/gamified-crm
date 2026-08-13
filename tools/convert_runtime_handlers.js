@@ -1,38 +1,62 @@
 /* ══════════════════════════════════════════════════════════════════
- *  تحويل المعالجات المتولّدة وقت التشغيل (جوّه template literals)
+ *  تحويل المعالجات المتولّدة وقت التشغيل — **بدون `${}` بس**
  * ══════════════════════════════════════════════════════════════════
  *
- *  المعالجات اللي في `static/js/app-admin.js` مختلفة عن اللي في
- *  القالب: بتتكتب جوّه نصوص بتتحقن بـ`innerHTML`، وقيمها بتتغيّر مع
- *  كل صف:
+ *  المعالجات اللي في `static/js/app-admin.js` بتتكتب جوّه template
+ *  literals بتتحقن بـ`innerHTML`:
  *      `<div onclick="selectAgent('${e.id}')">`
  *
- *  فمينفعش جدول ثابت زي القالب — القيمة مش معروفة وقت البناء.
+ *  ─── محاولة أولى وقعت ───
  *
- *  ─── الحل: إغلاق (closure) بدل نص ───
+ *  أول نسخة من الأداة دي حاولت تحوّل **كل** المعالجات، وفكّت الـ`${}`
+ *  بـregex: `'${x}'` → `(x)`. حوّلت ١٩٦ من ٢٠٩ وبعدين `node --check`
+ *  وقع على:
+ *      onclick="openEditEmployee(${JSON.stringify(m).replace(/"/g,'&quot;')})"
+ *  لأن `\$\{([^}]*)\}` بيقف عند أول `}` — واللي هنا جوّه regex
+ *  literal مش نهاية التعبير. `${…}` متداخلة مايتقراش بـregex، نقطة.
  *
- *      `<div ${__on('click', () => selectAgent(e.id))}>`
+ *  ─── محاولة تانية وقعت كمان ───
  *
- *  `__on` (في `handlers.js`) بيسجّل الدالة ويرجّع `data-h-click="d7"`.
- *  الإغلاق ماسك `e` من السياق، فمفيش أي تسلسل للقيمة في نص.
+ *  ضيّقت النطاق للمعالجات اللي مافيهاش `${}` خالص (٩٧ من ٢٠٩) —
+ *  حالتهم مطابقة لمعالجات القالب اللي اتحوّلت بنجاح. وقعت برضه:
  *
- *  ─── القاعدة الميكانيكية ───
+ *      modal.innerHTML = '<button onclick="this.closest(\'.fixed\').remove()">…'
  *
- *  جوّه كود المعالج:
- *      '${EXPR}'  →  (EXPR)      اقتباس حوالين قيمة محقونة
- *      "${EXPR}"  →  (EXPR)
- *      ${EXPR}    →  (EXPR)      قيمة محقونة خام
- *  وبعدين نلف الناتج في دالة.
+ *  الماركب ده جوّه نص **بعلامة اقتباس عادية** مش backtick. و`${…}`
+ *  مالهاش أي معنى جوّه `'...'` — بتتكتب كنص حرفي، والاقتباسات
+ *  المهرّبة بتكسر السطر.
  *
- *  ⚠️ **ودي مكسب أمني في حد ذاتها**، مش تحويل شكلي: القديم كان
- *  بيحط قيمة العميل جوّه نص جافاسكربت. اسم فيه `'` كان بيكسر الوسم
- *  ويحقن كود — `onclick="del('O'Brien')"`. الإغلاق بيمرّر القيمة
- *  كمرجع، فمفيش نص يتكسر أصلاً.
+ *  يعني الأداة محتاجة تعرف **نوع النص المحيط** بكل معالج — وده
+ *  تمييز مايتعملش بـregex كمان (نصوص متداخلة، هروب، تعليقات).
+ *
+ *  ─── الخلاصة بعد محاولتين ───
+ *
+ *  الملف ده محتاج **محلّل جافاسكربت حقيقي** (acorn — مش متنصّب في
+ *  المشروع) يمشي على الشجرة ويعرف: ده TemplateLiteral ولا String،
+ *  وفين حدود كل `${}`. أو تحويل بالإيد على دفعات مع فتح كل شاشة
+ *  في المتصفح.
+ *
+ *  الاتنين اترجّعوا بالكامل. الملف ده متسجّل عشان الحدود تبقى
+ *  مكتوبة — مش عشان يتشغّل.
+ *
+ *  ─── النطاق (لو اتكمّلت يوم) ───
+ *
+ *  الأداة بقت تحوّل **بس** المعالجات اللي كودها مافيهوش `${` خالص.
+ *  دول ٩٧ من ٢٠٩، وحالتهم مطابقة تمامًا لمعالجات القالب: نص ثابت
+ *  بيتلف في دالة من غير أي إعادة كتابة. صفر تفسير = صفر مفاجآت.
+ *
+ *  الباقي (١١٢ فيهم `${}`) محتاجين محلّل جافاسكربت حقيقي أو تحويل
+ *  بالإيد. الأداة بترفضهم صراحةً بدل ما تحاول وتغلط.
+ *
+ *  ─── ليه `__on` مش جدول ثابت ───
+ *  المعالجات دي بتتولّد لكل صف بقيم مختلفة، فمفيش id ثابت وقت
+ *  البناء. `__on` (في `handlers.js`) بيسجّل الدالة وقت التشغيل
+ *  ويرجّع `data-h-click="d7"`.
  *
  *  ─── نوع الدالة ───
- *  • الكود فيه `this`   →  `function () { … }`   (السهمية مالهاش this)
- *  • الكود فيه `event`  →  `function (event) { … }`
- *  • غير كده          →  `() => { … }`
+ *  • فيه `this`   →  `function (event) { … }`   (السهمية مالهاش this)
+ *  • فيه `event`  →  `(event) => { … }`
+ *  • غير كده     →  `() => { … }`
  *
  *  الاستخدام:
  *      node tools/convert_runtime_handlers.js --dry
@@ -49,66 +73,36 @@ const RENAME = { focus: 'focusin', blur: 'focusout' };
 const DELEGATED = new Set(['click', 'change', 'input', 'submit', 'dblclick',
   'mouseover', 'mouseout', 'keydown', 'keyup', 'focusin', 'focusout', 'error']);
 
-/* ⚠️⚠️ الأداة دي **مش جاهزة للاستخدام** — اتجرّبت ووقعت.
- *
- *  شغّلتها على `app-admin.js` فحوّلت ١٩٦ من ٢٠٩ وسابت ١٣، وبعدين
- *  `node --check` وقع. السبب في السطر ده:
- *
- *      onclick="openEditEmployee(${JSON.stringify(m).replace(/"/g,'&quot;')})"
- *
- *  الـregex `\$\{([^}]*)\}` بيقف عند **أول** `}` — واللي هنا جوّه
- *  الـregex literal `/"/g` مش نهاية التعبير. فالناتج طلع مكسور.
- *
- *  ─── الدرس ───
- *  `${…}` متداخلة مايتقراش بـregex. محتاج محلّل جافاسكربت حقيقي
- *  (acorn/esprima) يمشي على الشجرة ويطلّع حدود التعبير بالظبط، أو
- *  تحويل الـ٢٠٩ بالإيد.
- *
- *  الحراسات اللي تحت مسكت ١٣ حالة خطرة — بس فاتها دي. وده كفاية
- *  عشان الأداة مايتوثقش فيها: مسك ٩٥٪ من الحالات الخطرة معناه
- *  إن ٥٪ بتعدّي في صمت، وكل واحدة فيهم زرار واقف عند العميل.
- *
- *  الحالة: التحويل اترجّع، والملف ده متسجّل كتوثيق للمحاولة وحدودها.
- */
-
-// '${x}' → (x)   |   "${x}" → (x)   |   ${x} → (x)
-function unwrap(code) {
-  return code
-    .replace(/'\$\{([^}]*)\}'/g, '($1)')
-    .replace(/"\$\{([^}]*)\}"/g, '($1)')
-    .replace(/\$\{([^}]*)\}/g, '($1)');
-}
-
 const src = fs.readFileSync(SRC, 'utf8');
-let converted = 0, skipped = [];
+let converted = 0;
+const deferred = [];
 
 const out = src.replace(/\bon([a-z]+)\s*=\s*"([^"]*)"/g, (full, ev, code) => {
   const target = RENAME[ev] || ev;
-  if (!DELEGATED.has(target)) { skipped.push(full.slice(0, 60)); return full; }
+  if (!DELEGATED.has(target)) { deferred.push(['حدث مش مفوّض', full]); return full; }
 
-  // ${} متداخلة جوّه ${} — التحويل الميكانيكي مش أمين هنا
-  if (/\$\{[^}]*\$\{/.test(code)) { skipped.push(full.slice(0, 60)); return full; }
-  // اقتباس مفرد جوّه القيمة المحقونة نفسها — محتاج مراجعة بالعين
-  if (/\$\{[^}]*'[^}]*\}/.test(code)) { skipped.push(full.slice(0, 60)); return full; }
+  // ⚠️ الحارس الوحيد اللي بيهم: أي `${` = الأداة مابتلمسوش.
+  if (code.includes('${')) { deferred.push(['فيه ${}', full]); return full; }
 
-  const body = unwrap(code).trim();
-  const usesThis = /\bthis\b/.test(body);
-  const usesEvent = /\bevent\b/.test(body);
-
-  let fn;
-  if (usesThis) fn = `function (event) { ${body} }`;
-  else if (usesEvent) fn = `(event) => { ${body} }`;
-  else fn = `() => { ${body} }`;
+  // الكود بيتنقل بالحرف — زي تحويل القالب بالظبط
+  const body = code.trim();
+  const fn = /\bthis\b/.test(body) ? `function (event) { ${body} }`
+    : /\bevent\b/.test(body) ? `(event) => { ${body} }`
+    : `() => { ${body} }`;
 
   converted++;
   return '${__on(\'' + target + '\', ' + fn + ')}';
 });
 
+const byReason = {};
+for (const [r] of deferred) byReason[r] = (byReason[r] || 0) + 1;
+
 console.log('اتحوّل: ' + converted);
-console.log('اتساب:  ' + skipped.length);
-for (const s of skipped.slice(0, 12)) console.log('   ' + s);
+console.log('اتأجّل: ' + deferred.length);
+for (const [r, n] of Object.entries(byReason)) console.log('   ' + String(n).padStart(4) + '  ' + r);
 
 if (!dry) {
   fs.writeFileSync(SRC, out, 'utf8');
   console.log('✅ ' + path.relative(ROOT, SRC) + ' اتحدّث');
+  console.log('   شغّل: node --check ' + path.relative(ROOT, SRC));
 }
