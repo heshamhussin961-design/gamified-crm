@@ -104,7 +104,10 @@ class _LocalDB:
         if not _JWT_SECRET:
             return                      # مفيش سر → مفيش توكن، الوضع القديم
         if not org_id:
-            self._client.auth(None)
+            # ⚠️ مش `auth(None)` — دي بترمي ValueError في postgrest 0.19
+            # ("Neither bearer token or basic authentication scheme is
+            # provided"). شيل الهيدر مباشرةً هو الطريقة الوحيدة للمسح.
+            self._client.session.headers.pop('Authorization', None)
             return
         token = jwt.encode(
             {
