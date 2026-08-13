@@ -47,15 +47,45 @@
   // مسجّل للمعالجات اللي بتتولّد وقت التشغيل (الماركب اللي جاي من
   // template literals جوّه الجافاسكربت). بيرجّع سمة جاهزة للحقن.
   var dynId = 0;
+  var dynCount = 0;
   window.__on = function (ev, fn) {
     var id = 'd' + (++dynId);
     H[id] = fn;
+    if (++dynCount >= SWEEP_EVERY) sweep();
     return 'data-h-' + ev + '="' + id + '"';
   };
+
+  // ─── كنس المعالجات الميتة ───
+  //
+  // ⚠️ من غير الكنس ده فيه تسريب مؤكّد: كل رسم لجدول بيسجّل معالج
+  // جديد لكل صف، والقديم بيفضل في `H` للأبد حتى بعد ما العنصر
+  // بتاعه يتشال بـ`innerHTML`. جدول ٢٥ صف بيتفلتر ٤٠ مرة في الجلسة
+  // = ١٠٠٠ إغلاق محبوس، وكل واحد ماسك الصف اللي اتقفل عليه.
+  //
+  // الكنس بيلف على الـDOM مرة، يجمع الـid اللي لسه موجودة، ويمسح
+  // الباقي. مرة كل ٥٠٠ تسجيل — رخيص وبيمنع النمو.
+  var SWEEP_EVERY = 500;
+  function sweep() {
+    dynCount = 0;
+    var live = Object.create(null);
+    var nodes = document.querySelectorAll('[' + ATTR_ANY + ']');
+    for (var i = 0; i < nodes.length; i++) {
+      var a = nodes[i].attributes;
+      for (var j = 0; j < a.length; j++) {
+        if (a[j].name.indexOf('data-h-') === 0) live[a[j].value] = 1;
+      }
+    }
+    for (var k in H) {
+      if (k.charAt(0) === 'd' && !live[k]) delete H[k];
+    }
+  }
 
   var EVENTS = ['click', 'change', 'input', 'submit', 'dblclick',
                 'mouseover', 'mouseout', 'keydown', 'keyup', 'focusin',
                 'focusout', 'error'];
+
+  // محدّد بيلقط أي عنصر عليه أي معالج — للكنس
+  var ATTR_ANY = EVENTS.map(function (e) { return 'data-h-' + e; }).join('],[');
 
   EVENTS.forEach(function (ev) {
     document.addEventListener(ev, function (event) {
