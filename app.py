@@ -259,6 +259,25 @@ CSRF_EXEMPT_PATHS = {'/api/_clientlog', '/api/webhooks/whatsapp', '/webhook/face
                      '/api/backup/alert'}
 
 @app.before_request
+def reset_tenant_context():
+    """
+    مسح سياق الشركة من الخيط في أول كل طلب.
+
+    ⚠️ ده مش تنظيف تجميلي — هو الحاجز الوحيد بين طلب وطلب.
+
+    عميل PostgREST بتاع الخيط بيمسك توكن الشركة (شوف
+    `_LocalDB.set_org`)، وجونيكورن بيعيد استخدام الخيوط. من غير
+    المسح ده، طلب مالوش توثيق — أو طلب لمستخدم من شركة تانية —
+    بيرث توكن اللي قبله على نفس الخيط ويقرا بياناته.
+
+    بيتسجّل **قبل** `csrf_check` عشان يشتغل قبل أي حاجة تانية.
+    """
+    with contextlib.suppress(Exception):
+        import db_client
+        db_client.db.set_org(None)
+
+
+@app.before_request
 def csrf_check():
     if request.method in CSRF_SAFE_METHODS:
         return

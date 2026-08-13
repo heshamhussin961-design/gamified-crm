@@ -18,6 +18,10 @@ Usage in app.py:
 
 import logging
 import os
+import threading
+import time
+
+import jwt
 from dotenv import load_dotenv
 
 # Ensure env vars are loaded before initializing module-level variables
@@ -39,15 +43,82 @@ supabase_auth = None  # initialized lazily or by init_clients()
 # ─── Local PostgREST (all data) ─────────────────────────────────────
 _LOCAL_POSTGREST_URL = os.getenv('LOCAL_POSTGREST_URL', 'http://localhost:3000')
 
+# سر توقيع الـJWT اللي بيروح لـPostgREST. نفس القيمة اللي في
+# PGRST_JWT_SECRET بتاعة الكونتينر — لو الاتنين اختلفوا، PostgREST
+# بيرفض كل طلب بـ401. لو السر مش موجود، `set_org` بتسكت والنظام
+# بيشتغل زي الأول من غير سياق شركة (الوضع الحالي قبل تفعيل RLS).
+_JWT_SECRET = os.getenv('POSTGREST_JWT_SECRET', '').strip()
+
+# الدور اللي الطلب بيتنفّذ بيه في القاعدة. لازم يطابق
+# PGRST_DB_ANON_ROLE في docker-compose.yml.
+_PGRST_ROLE = os.getenv('POSTGREST_DB_ROLE', 'alsaeb_api').strip()
+
 db = None  # initialized lazily or by init_clients()
 
 
 class _LocalDB:
-    """Thin wrapper around SyncPostgrestClient that mimics supabase.table() / supabase.rpc()."""
+    """
+    غلاف رفيع حوالين SyncPostgrestClient بنفس واجهة supabase.table()/rpc().
+
+    ⚠️ العميل **لكل خيط (thread)** مش واحد مشترك.
+
+    السبب أمني مش أدائي. عزل المستأجرين في القاعدة (RLS) محتاج إن كل
+    طلب يوصل ومعاه شركته، والطريقة الوحيدة لده في PostgREST هي هيدر
+    Authorization لكل طلب. و`SyncPostgrestClient.auth()` بيغيّر الهيدر
+    على **العميل نفسه** — يعني لو العميل مشترك بين الخيوط، الطلب اللي
+    بيتنفّذ في نفس اللحظة على خيط تاني بياخد توكن الشركة الغلط.
+
+    جونيكورن هنا شغّال ٤ عمّال × ٨ خيوط = ٣٢ خيط متوازي. عميل مشترك
+    مع `auth()` لكل طلب = تسريب بيانات بين الشركات تحت الحِمل، وهو
+    **بالظبط** النوع اللي مابيظهرش في الاختبارات ولا في التطوير.
+
+    عميل لكل خيط بيحل ده من أصله: التوكن بيتحط على الخيط اللي بيخدم
+    الطلب، ومحدش تاني بيشوفه. التكلفة ٣٢ اتصال pool بدل واحد.
+    """
 
     def __init__(self, base_url: str):
-        from postgrest import SyncPostgrestClient
-        self._client = SyncPostgrestClient(base_url=base_url)
+        self._base_url = base_url
+        self._local = threading.local()
+
+    @property
+    def _client(self):
+        c = getattr(self._local, 'client', None)
+        if c is None:
+            from postgrest import SyncPostgrestClient
+            c = SyncPostgrestClient(base_url=self._base_url)
+            self._local.client = c
+        return c
+
+    def set_org(self, org_id):
+        """
+        بيربط الطلبات الجاية على **الخيط ده** بالشركة دي.
+
+        بيوقّع JWT قصير العمر بـPOSTGREST_JWT_SECRET وفيه claim اسمه
+        `organization_id` — وده اللي `app.current_org()` في القاعدة
+        بيقراه (شوف migrations/2026_08_13_rls_tenant_isolation.sql).
+
+        `org_id=None` بيشيل التوكن — الطلب بيرجع للدور المجهول
+        (`alsaeb_api`) من غير سياق شركة. مع RLS مفعّل ده معناه
+        **صفر صفوف**، وده المطلوب: مفيش سياق = مفيش وصول.
+        """
+        if not _JWT_SECRET:
+            return                      # مفيش سر → مفيش توكن، الوضع القديم
+        if not org_id:
+            self._client.auth(None)
+            return
+        token = jwt.encode(
+            {
+                'organization_id': str(org_id),
+                # الدور لازم يبقى صريح: من غيره PostgREST بيرجع للدور
+                # المجهول، وده شغّال دلوقتي بس بيبقى اعتماد على إعداد
+                # في docker-compose بدل حاجة مكتوبة في الكود.
+                'role': _PGRST_ROLE,
+                'exp': int(time.time()) + 60,   # عمره دقيقة — بيتولّد لكل طلب
+            },
+            _JWT_SECRET,
+            algorithm='HS256',
+        )
+        self._client.auth(token)
 
     def table(self, name: str):
         """Returns a SyncRequestBuilder — same type as supabase.table()."""
@@ -95,6 +166,12 @@ class _SupabaseFallback:
 
     def __init__(self, client):
         self._client = client
+
+    def set_org(self, org_id):
+        """
+        بلا عمل — وضع Supabase الاحتياطي مالوش سياق شركة على مستوى
+        القاعدة. موجودة عشان اللي بينادي مايحتاجش يسأل هو في أنهي وضع.
+        """
 
     def table(self, name: str):
         return self._client.table(name)

@@ -138,6 +138,17 @@ class TenantContextMissing(RuntimeError):
 
 def set_tenant(org_id):
     _tenant.org_id = org_id
+    # ⚠️ الشركة لازم تتبلّغ للقاعدة كمان، مش للتطبيق بس.
+    #
+    # الفلترة في `_ScopedQuery` بتحمي المسارات اللي بتعدّي عليها. RLS
+    # بيحمي **كل** حاجة — راوت نسي الـscoped query، أو حد وصل
+    # لـPostgREST مباشرة. عشان RLS يشتغل لازم القاعدة تعرف الشركة،
+    # والطريقة الوحيدة لده هي توكن لكل طلب.
+    #
+    # بيتنادى هنا مش في `require_auth` عشان أي مسار تاني بيغيّر
+    # الشركة (سكربتات، مهام خلفية) ياخد نفس المعاملة تلقائيًا.
+    with contextlib.suppress(Exception):
+        db_client.db.set_org(org_id)
 
 
 def get_tenant():
@@ -147,6 +158,12 @@ def get_tenant():
 
 def clear_tenant():
     _tenant.org_id = None
+    # ⚠️ التنظيف ده **مش شكلي**. الخيوط في جونيكورن بتتعاد استخدامها،
+    # فتوكن الطلب اللي فات بيفضل على العميل بتاع الخيط لو مامسحناش.
+    # يعني طلب من غير توثيق بعده على نفس الخيط كان هيستعلم بشركة
+    # المستخدم اللي قبله.
+    with contextlib.suppress(Exception):
+        db_client.db.set_org(None)
 
 
 _org_cache = {}          # user_id -> (org_id, expires_at)
