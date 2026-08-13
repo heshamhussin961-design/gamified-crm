@@ -1299,7 +1299,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         .lead-tab:hover{color:var(--color-text)}
         .lead-tab.active{background:var(--color-card);color:var(--color-primary);border-color:var(--color-border);border-bottom:2px solid var(--color-primary)}
       </style>
-      <div class="flex items-center gap-1 flex-wrap" style="margin-bottom: var(--space-3); border-bottom: 1px solid var(--color-border); padding-bottom: 0;">
+      <div id="leads-tabs-row" class="flex items-center gap-1 flex-wrap" style="margin-bottom: var(--space-3); border-bottom: 1px solid var(--color-border); padding-bottom: 0;">
         <button id="leadtab-all" class="lead-tab active" onclick="setLeadGroup('', this)">📋 الكل</button>
         <button id="leadtab-active" class="lead-tab" onclick="setLeadGroup('active', this)">🔵 نشط</button>
         <button id="leadtab-deal" class="lead-tab" onclick="setLeadGroup('deal', this)">🏆 صفقات</button>
@@ -1436,7 +1436,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         </div>
       </div>
       <!-- TABLE VIEW -->
-      <div class="flex gap-2 justify-end" style="margin-bottom: var(--space-2);">
+      <div id="leads-table-scrollbtns" class="flex gap-2 justify-end" style="margin-bottom: var(--space-2);">
         <button onclick="scrollLeadsTable(-400)" class="btn btn-secondary btn-sm" title="يسار">◀</button>
         <button onclick="scrollLeadsTable(400)" class="btn btn-secondary btn-sm" title="يمين">▶</button>
       </div>
@@ -1526,7 +1526,25 @@ p,span,div,a,li,td,th{line-height:1.55;}
   .lead-rowcard{padding:14px 12px!important;gap:10px}
   .lc-avatar{width:44px!important;height:44px!important;font-size:17px!important}
 
-  /* ٤ ── الإجراء الأساسي في متناول الإبهام */
+  /* ٤ ── ضغط الهيدر: أول ليد كان على بُعد ٤٨٧ بكسل من ٨٤٤ — يعني نص
+     الشاشة أزرار قبل أي داتا. الوصف والعنوان الضخم مالهمش لازمة على
+     تليفون، والتابات كانت بتلف على سطرين. */
+  section[data-view="leads"] > .flex > div > p{display:none}
+  section[data-view="leads"] > .flex > div > h1{font-size:var(--fs-xl)!important}
+  section[data-view="leads"] > .flex{margin-bottom:var(--space-2)!important}
+  #leads-total-badge{font-size:var(--fs-sm)!important;padding:4px 12px!important;margin-top:4px!important}
+  .lead-tab{
+    flex:0 0 auto;padding:9px 14px!important;font-size:var(--fs-xs)!important;
+    min-height:40px!important;
+  }
+  section[data-view="leads"] .lead-tab:first-child{margin-inline-start:0}
+  #leads-tabs-row{
+    flex-wrap:nowrap!important;overflow-x:auto;overflow-y:hidden;
+    scrollbar-width:none;-webkit-overflow-scrolling:touch;
+  }
+  #leads-tabs-row::-webkit-scrollbar{display:none}
+
+  /* ٥ ── الإجراء الأساسي في متناول الإبهام */
   #leads-export-group{display:none}
   #leads-fab{
     display:flex;align-items:center;justify-content:center;
