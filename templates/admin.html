@@ -156,115 +156,8 @@ tbody tr:nth-child(n+13){animation-delay:178ms}
      الترجمة وقت التحليل — اتفحصت العشر بلوكات كلها. -->
 <script defer src="{{ asset('/static/i18n_extra.js') }}"></script>
 <script defer src="{{ asset('/static/i18n.js') }}"></script>
-<script>
-// Apply saved theme BEFORE first paint to avoid flash
-(function() {
-  // الوضع الداكن هو الافتراضي — كان 'light' فالسيستم كان بيفتح أبيض دايماً
-  const saved = localStorage.getItem('alsaeb_theme') || 'dark';
-  document.documentElement.setAttribute('data-theme', saved);
-})();
-function toggleTheme() {
-  const cur = document.documentElement.getAttribute('data-theme') || 'dark';
-  const next = cur === 'dark' ? 'light' : 'dark';
-  document.documentElement.setAttribute('data-theme', next);
-  localStorage.setItem('alsaeb_theme', next);
-  const icon = document.getElementById('theme-icon');
-  const label = document.getElementById('theme-label');
-  const btn = document.getElementById('theme-toggle-btn');
-  // الأيقونة بتوضّح اللي هيحصل لو دوست تاني
-  if (icon) icon.className = 'ti ' + (next === 'dark' ? 'ti-sun' : 'ti-moon');
-  if (label) label.textContent = next === 'dark' ? 'الوضع الداكن' : 'الوضع الفاتح';
-  if (btn) btn.title = next === 'dark' ? 'التحويل للوضع الفاتح' : 'التحويل للوضع الداكن';
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', next === 'dark' ? '#0a0a0a' : '#ffffff');
-  // الرسوم البيانية محتاجة تتعاد رسمها بألوان الثيم الجديد
-  if (typeof loadAccOverview === 'function' && !document.getElementById('acc-overview')?.classList.contains('hidden')) {
-    try { loadAccOverview(); } catch (e) {}
-  }
-}
-/* ─── طي القايمة الجانبية (محفوظ) ─── */
-function _sbApply(collapsed) {
-  document.documentElement.setAttribute('data-sidebar', collapsed ? 'collapsed' : 'expanded');
-  const ic = document.getElementById('sb-collapse-icon');
-  const bt = document.getElementById('sb-collapse-btn');
-  const lb = document.getElementById('sb-collapse-label');
-  // السهم بيشاور على اللي هيحصل — والواجهة RTL فالاتجاه معكوس
-  if (ic) ic.className = 'ti ' + (collapsed ? 'ti-chevrons-left' : 'ti-chevrons-right');
-  // النص ده بيتكتب بالـ JS بعد ما محرّك الترجمة يخلّص، والمراقب
-  // بيشوف العُقد الجديدة بس — مش تغيير نص عقدة موجودة. فلازم
-  // نختار اللغة هنا بنفسنا.
-  const _en = (window.getLang && window.getLang() === 'en');
-  const _lbl = collapsed
-    ? (_en ? 'Expand menu' : 'فتح القايمة')
-    : (_en ? 'Collapse menu' : 'طي القايمة');
-  if (bt) bt.title = _lbl;
-  if (lb) lb.textContent = _lbl;
-  // نحمّل التلميحات من نص كل عنصر عشان تظهر وهي مطويّة
-  document.querySelectorAll('#main-nav .sidebar-link').forEach(a => {
-    if (!a.dataset.tip) {
-      const sp = a.querySelector('span');
-      if (sp) a.dataset.tip = sp.textContent.trim();
-    }
-  });
-}
-function toggleSidebarCollapse() {
-  const now = document.documentElement.getAttribute('data-sidebar') === 'collapsed';
-  const next = !now;
-  try { localStorage.setItem('alsaeb_sidebar', next ? 'collapsed' : 'expanded'); } catch (e) {}
-  _sbApply(next);
-}
-(function(){
-  let v = 'expanded';
-  try { v = localStorage.getItem('alsaeb_sidebar') || 'expanded'; } catch (e) {}
-  document.documentElement.setAttribute('data-sidebar', v);
-})();
-
-document.addEventListener('DOMContentLoaded', () => {
-  _sbApply(document.documentElement.getAttribute('data-sidebar') === 'collapsed');
-  const t = document.documentElement.getAttribute('data-theme') || 'dark';
-  const icon = document.getElementById('theme-icon');
-  const label = document.getElementById('theme-label');
-  const btn = document.getElementById('theme-toggle-btn');
-  // الأيقونة توضّح اللي هيحصل لو دوست: في الداكن نوريه شمس (يروح للفاتح)
-  if (icon) icon.className = 'ti ' + (t === 'dark' ? 'ti-sun' : 'ti-moon');
-  if (label) label.textContent = t === 'dark' ? 'الوضع الداكن' : 'الوضع الفاتح';
-  if (btn) btn.title = t === 'dark' ? 'التحويل للوضع الفاتح' : 'التحويل للوضع الداكن';
-});
-</script>
-<script>
-// Collapsible sidebar sections (persisted)
-function toggleNavGroup(g) {
-  const grp = document.getElementById('grp-' + g);
-  const btn = document.querySelector('.sidebar-section[data-group="' + g + '"]');
-  if (!grp || !btn) return;
-  grp.classList.toggle('collapsed');
-  btn.classList.toggle('collapsed');
-  const st = JSON.parse(localStorage.getItem('alsaeb_navgroups') || '{}');
-  st[g] = grp.classList.contains('collapsed');
-  localStorage.setItem('alsaeb_navgroups', JSON.stringify(st));
-}
-document.addEventListener('DOMContentLoaded', () => {
-  const groups = ['sales', 'realestate', 'marketing', 'wa', 'team', 'integrations', 'reports', 'settings'];
-  let st = JSON.parse(localStorage.getItem('alsaeb_navgroups') || 'null');
-  if (!st) st = { sales: false, realestate: false, marketing: true, wa: false, team: true, integrations: true, reports: true, settings: true };
-  groups.forEach(g => {
-    const grp = document.getElementById('grp-' + g);
-    const btn = document.querySelector('.sidebar-section[data-group="' + g + '"]');
-    if (!grp || !btn) return;
-    if (st[g]) { grp.classList.add('collapsed'); btn.classList.add('collapsed'); }
-  });
-  const active = document.querySelector('.sidebar-link.active');
-  if (active) {
-    const grp = active.closest('.nav-group');
-    if (grp && grp.classList.contains('collapsed')) {
-      grp.classList.remove('collapsed');
-      const g = grp.id.replace('grp-', '');
-      const btn = document.querySelector('.sidebar-section[data-group="' + g + '"]');
-      if (btn) btn.classList.remove('collapsed');
-    }
-  }
-});
-</script>
+<script src="{{ asset('/static/js/inline/admin-01.js') }}"></script>
+<script src="{{ asset('/static/js/inline/admin-02.js') }}"></script>
 <!-- إعداد Tailwind اتنقل لـ`tailwind.config.js` في جذر المشروع —
      نفس القيم بالحرف. مابقاش لازم هنا لأن الـCSS مبني مسبقاً. -->
 <script src="{{ asset('/static/js/supabase.js') }}"></script>
@@ -980,16 +873,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <a href="#" id="home-btn" onclick="goHome(event)" title="القائمة الرئيسية" class="btn btn-ghost btn-sm" style="display:none;align-items:center;gap:5px;color:#2563EB;font-weight:700;text-decoration:none;border:1px solid rgba(37,99,235,.35);border-radius:var(--radius-full);padding:5px 12px;font-size:12px;">
           🏠 <span class="hidden sm:inline">الرئيسية</span>
         </a>
-        <script>
-          function goHome(e) {
-            e.preventDefault();
-            if (window.alsaeb && window.alsaeb.goLauncher) window.alsaeb.goLauncher();
-          }
-          // بيبان في برنامج الديسكتوب بس
-          if (window.alsaeb && window.alsaeb.goLauncher) {
-            document.getElementById('home-btn').style.display = 'flex';
-          }
-        </script>
+        <script src="{{ asset('/static/js/inline/admin-03.js') }}"></script>
 
         <!-- Notifications -->
         <button id="topbar-notifications" class="btn btn-icon btn-ghost btn-sm" title="الإشعارات" style="position: relative;">
@@ -5031,25 +4915,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
 <h3 id="obTitle"></h3><p id="obBody"></p><div id="obDots"></div>
 <div class="ob-btns"><button id="obSkip">تخطّي</button><button id="obNext">التالي</button></div>
 </div></div>
-<script>
-(function(){
-  if (localStorage.getItem('ob_admin_done')) return;
-  var steps=[
-   {e:'\uD83D\uDC4B',t:'أهلاً بيك في لوحة التحكم',b:'جولة سريعة (٥ خطوات) على أهم أقسام الإدارة. تقدر تتخطاها في أي وقت.'},
-   {e:'\uD83D\uDC65',t:'ابدأ بفريقك',b:'من «الفريق» ضيف موظفين المبيعات، عدّل أدوارهم، أو اقفل/افتح أي حساب بضغطة.'},
-   {e:'\uD83C\uDFAF',t:'وزّع الليدز',b:'استورد الليدز من Excel أو استقبلها من Webhooks، ووزّعها تلقائياً على الفريق.'},
-   {e:'\u2705',t:'اعتمد العمليات',b:'العمليات اللي بيرفعها المندوبين بتيجي لك للاعتماد من قسم «العمليات».'},
-   {e:'\uD83D\uDCCA',t:'تابع الأداء',b:'الـ Dashboard وKPI وتقارير الـ AI بيدّوك صورة كاملة عن أداء الفريق. بالتوفيق!'}
-  ];
-  var i=0,ov=document.getElementById('obOverlay'),dots=document.getElementById('obDots');
-  steps.forEach(function(_,k){var d=document.createElement('span');if(k===0)d.className='active';dots.appendChild(d);});
-  function render(){document.getElementById('obEmoji').textContent=steps[i].e;document.getElementById('obTitle').textContent=steps[i].t;document.getElementById('obBody').textContent=steps[i].b;[].forEach.call(dots.children,function(d,k){d.className=(k===i?'active':'');});document.getElementById('obNext').textContent=(i===steps.length-1?'تمام، يلا \uD83D\uDE80':'التالي');}
-  function done(){localStorage.setItem('ob_admin_done','1');ov.classList.remove('show');}
-  document.getElementById('obNext').onclick=function(){if(i<steps.length-1){i++;render();}else{done();}};
-  document.getElementById('obSkip').onclick=done;
-  render();ov.classList.add('show');
-})();
-</script>
+<script src="{{ asset('/static/js/inline/admin-04.js') }}"></script>
 <!-- SMART-SELECT-START :: searchable dropdowns for all filters (auto-injected) -->
 <style id="smart-select-styles">
 .ss-wrap{position:relative;display:inline-block;vertical-align:middle;box-sizing:border-box;}
@@ -5086,118 +4952,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
 .ss-empty{padding:14px 10px;text-align:center;color:var(--color-text-muted,#98A2B3);font-size:12.5px;}
 @media (prefers-reduced-motion:reduce){.ss-panel,.ss-trigger .ss-caret{transition:none!important;}}
 </style>
-<script id="smart-select-script">
-(function(){
-  if(window.__smartSelectInit) return; window.__smartSelectInit=true;
-  var openSel=null;
-  function norm(s){return (s||'').toString().toLowerCase()
-    .replace(/[ً-ْٰ]/g,'')
-    .replace(/[آأإ]/g,'ا')
-    .replace(/ى/g,'ي')
-    .replace(/ة/g,'ه')
-    .replace(/[‎‏]/g,'').trim();}
-  function isRTL(){var d=document.documentElement.getAttribute('dir')||document.body.getAttribute('dir')||getComputedStyle(document.body).direction;return d==='rtl';}
-  function selectedText(sel){var o=sel.options[sel.selectedIndex];return o?o.textContent.trim():'';}
-  function isPlaceholder(sel){var o=sel.options[sel.selectedIndex];return !o||o.value==='';}
-  function syncLabel(sel){var w=sel.__ssWrap;if(!w)return;var lbl=w.querySelector('.ss-label');
-    lbl.textContent=selectedText(sel)||(sel.options[0]?sel.options[0].textContent.trim():'');
-    w.querySelector('.ss-trigger').classList.toggle('ss-placeholder',isPlaceholder(sel));}
-  function buildList(sel,filter){var list=sel.__ssPanel.querySelector('.ss-list');var q=norm(filter);
-    list.innerHTML='';var any=false;
-    for(var i=0;i<sel.options.length;i++){var o=sel.options[i];var txt=o.textContent.trim();
-      if(q&&norm(txt).indexOf(q)===-1)continue;any=true;
-      var d=document.createElement('div');d.className='ss-opt'+(i===sel.selectedIndex?' ss-sel':'');
-      if(o.disabled)d.setAttribute('data-disabled','1');d.setAttribute('data-idx',i);d.textContent=txt;list.appendChild(d);}
-    if(!any){var e=document.createElement('div');e.className='ss-empty';e.textContent='لا توجد نتائج';list.appendChild(e);}}
-  function place(sel){var w=sel.__ssWrap,p=sel.__ssPanel,t=w.querySelector('.ss-trigger');
-    var r=t.getBoundingClientRect();
-    p.style.minWidth=r.width+'px';
-    var pw=p.offsetWidth,ph=p.offsetHeight,vw=window.innerWidth,vh=window.innerHeight,rtl=isRTL();
-    var left=rtl?(r.right-pw):r.left;
-    if(left+pw>vw-8)left=vw-pw-8;
-    if(left<8)left=8;
-    var top=r.bottom+6;
-    if(top+ph>vh-8 && (r.top-ph-6)>8)top=r.top-ph-6;
-    p.style.left=left+'px';p.style.top=top+'px';}
-  function triggerOffscreen(sel){var r=sel.__ssWrap.querySelector('.ss-trigger').getBoundingClientRect();
-    return r.bottom<0||r.top>window.innerHeight||r.right<0||r.left>window.innerWidth;}
-  function open(sel){if(openSel)close();openSel=sel;
-    var w=sel.__ssWrap,p=sel.__ssPanel,inp=p.querySelector('.ss-search');
-    syncLabel(sel);inp.value='';buildList(sel,'');
-    place(sel);
-    w.classList.add('ss-open');p.classList.add('ss-open');
-    var s=p.querySelector('.ss-opt.ss-sel');if(s)s.scrollIntoView({block:'nearest'});
-    setTimeout(function(){inp.focus();},20);}
-  function close(){if(!openSel)return;var s=openSel;openSel=null;
-    s.__ssWrap.classList.remove('ss-open');s.__ssPanel.classList.remove('ss-open');}
-  function pick(sel,idx){if(sel.options[idx]&&sel.options[idx].disabled)return;
-    if(sel.selectedIndex!==idx){sel.selectedIndex=idx;
-      sel.dispatchEvent(new Event('input',{bubbles:true}));sel.dispatchEvent(new Event('change',{bubbles:true}));}
-    syncLabel(sel);close();}
-  function moveActive(p,dir){var opts=[].slice.call(p.querySelectorAll('.ss-opt'));if(!opts.length)return;
-    var cur=p.querySelector('.ss-opt.ss-active');var i=cur?opts.indexOf(cur):-1;i+=dir;
-    if(i<0)i=opts.length-1;if(i>=opts.length)i=0;
-    opts.forEach(function(o){o.classList.remove('ss-active');});opts[i].classList.add('ss-active');
-    opts[i].scrollIntoView({block:'nearest'});}
-  function enhance(sel){if(sel.__ss||sel.multiple||sel.size>1)return;if(sel.hasAttribute('data-no-smart'))return;sel.__ss=true;
-    var wrap=document.createElement('div');wrap.className='ss-wrap';
-    var st=sel.getAttribute('style')||'';var mw=st.match(/max-width\s*:\s*[^;]+/i);var ww=st.match(/(?:^|;)\s*width\s*:\s*[^;]+/i);
-    if(mw)wrap.style.maxWidth=mw[0].split(':')[1].trim();if(ww)wrap.style.width=ww[0].split(':').pop().trim();
-    sel.parentNode.insertBefore(wrap,sel);wrap.appendChild(sel);sel.__ssWrap=wrap;
-    var origCls=sel.className;sel.classList.add('ss-native');
-    var trig=document.createElement('button');trig.type='button';trig.className='ss-trigger '+origCls;
-    trig.setAttribute('aria-haspopup','listbox');
-    trig.innerHTML='<span class="ss-label"></span><span class="ss-caret">▾</span>';
-    wrap.appendChild(trig);
-    var panel=document.createElement('div');panel.className='ss-panel';
-    panel.innerHTML='<div class="ss-search-box"><span class="ss-mag">🔍</span>'+
-      '<input type="text" class="ss-search" placeholder="بحث..." autocomplete="off" spellcheck="false"></div>'+
-      '<div class="ss-list" role="listbox"></div>';
-    document.body.appendChild(panel);                 // <-- anchored to body, escapes overflow/transform
-    sel.__ssPanel=panel;syncLabel(sel);
-    trig.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();
-      if(panel.classList.contains('ss-open'))close();else open(sel);});
-    var inp=panel.querySelector('.ss-search');
-    inp.addEventListener('input',function(){buildList(sel,inp.value);place(sel);});
-    inp.addEventListener('keydown',function(e){
-      if(e.key==='ArrowDown'){e.preventDefault();moveActive(panel,1);}
-      else if(e.key==='ArrowUp'){e.preventDefault();moveActive(panel,-1);}
-      else if(e.key==='Enter'){e.preventDefault();var a=panel.querySelector('.ss-opt.ss-active')||panel.querySelector('.ss-opt');if(a)pick(sel,+a.getAttribute('data-idx'));}
-      else if(e.key==='Escape'){e.preventDefault();close();trig.focus();}});
-    panel.querySelector('.ss-list').addEventListener('click',function(e){
-      var o=e.target.closest('.ss-opt');if(!o||o.getAttribute('data-disabled')==='1')return;
-      pick(sel,+o.getAttribute('data-idx'));});
-    sel.addEventListener('change',function(){syncLabel(sel);});
-    new MutationObserver(function(){syncLabel(sel);}).observe(sel,{childList:true});}
-  document.addEventListener('mousedown',function(e){
-    if(openSel && !openSel.__ssWrap.contains(e.target) && !openSel.__ssPanel.contains(e.target))close();});
-  document.addEventListener('keydown',function(e){if(e.key==='Escape')close();});
-  window.addEventListener('resize',function(){if(openSel)place(openSel);},{passive:true});
-  window.addEventListener('scroll',function(e){
-    if(!openSel)return;
-    if(openSel.__ssPanel.contains(e.target))return;   // ignore scrolling inside the results list
-    if(triggerOffscreen(openSel)){close();return;}
-    place(openSel);                                    // keep panel glued under its filter
-  },true);
-  function scan(root){var list=(root||document).querySelectorAll('select:not(.ss-native)');for(var i=0;i<list.length;i++)enhance(list[i]);}
-  // ⚠️ كان بيعمل `scan(document)` — يعني `querySelectorAll` على
-  // **الصفحة كلها** بعد أي تغيير في أي مكان. والصفحة دي ٨٩١ كيلوبايت،
-  // فكل رندر لجدول ليدز كان بيمشي على كل عنصر `select` في النظام من
-  // أوله. دلوقتي بنفحص العناصر اللي **اتضافت** بس.
-  function boot(){scan(document);var pending=[],queued=false;
-    var mo=new MutationObserver(function(muts){
-      for(var i=0;i<muts.length;i++){var a=muts[i].addedNodes;
-        for(var j=0;j<a.length;j++){if(a[j].nodeType===1)pending.push(a[j]);}}
-      if(queued||!pending.length)return;queued=true;
-      requestAnimationFrame(function(){queued=false;
-        var batch=pending;pending=[];
-        for(var k=0;k<batch.length;k++){
-          var n=batch[k];
-          if(n.tagName==='SELECT')enhance(n);else scan(n);}});});
-    mo.observe(document.body,{childList:true,subtree:true});}
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
-})();
-</script>
+<script src="{{ asset('/static/js/inline/admin-05.js') }}" id="smart-select-script"></script>
 <!-- SMART-SELECT-END -->
 
 <!-- SS-ERR-CATCHER-START :: runtime error/network logger for admin (auto-injected) -->
@@ -5223,140 +4978,11 @@ p,span,div,a,li,td,th{line-height:1.55;}
 <!-- SS-ERR-CATCHER-END -->
 
 <!-- SS-DEVLOGO-START :: graceful fallback for missing developer logos -->
-<script id="ss-devlogo-fallback">
-(function(){
-  if(window.__ssDevLogo) return; window.__ssDevLogo=true;
-  function initials(name){
-    name=(name||'').trim(); if(!name) return '';
-    return name.replace(/[^A-Za-z؀-ۿ ]/g,' ').split(/\s+/).filter(Boolean).slice(0,2).map(function(w){return w[0];}).join('').toUpperCase();
-  }
-  function fix(img){
-    if(img.__ssFixed) return; img.__ssFixed=true;
-    var name=(img.getAttribute('alt')||img.getAttribute('title')||'').trim();
-    var cs; try{ cs=getComputedStyle(img); }catch(e){ cs={}; }
-    var w=(img.width||0)||parseInt(cs.width)||40, h=(img.height||0)||parseInt(cs.height)||40;
-    var span=document.createElement('span');
-    span.textContent = initials(name) || '🏢';
-    span.title = name||'مطوّر';
-    if(img.className) span.className=img.className;
-    span.style.cssText='display:inline-flex;align-items:center;justify-content:center;'+
-      'background:#1e293b;color:#93c5fd;font-weight:700;font-family:Cairo,sans-serif;'+
-      'border-radius:8px;overflow:hidden;vertical-align:middle;line-height:1;'+
-      'width:'+w+'px;height:'+h+'px;font-size:'+Math.max(10,Math.round(Math.min(w,h)*0.42))+'px;';
-    if(img.parentNode) img.parentNode.replaceChild(span,img);
-  }
-  document.addEventListener('error', function(e){
-    var t=e.target;
-    if(t && t.tagName==='IMG' && /\/developers\//.test(t.src||'')){ fix(t); }
-  }, true);
-})();
-</script>
+<script src="{{ asset('/static/js/inline/admin-06.js') }}" id="ss-devlogo-fallback"></script>
 <!-- SS-DEVLOGO-END -->
 
-<script>
-// ptAutoChecklist — قايمة الليدز تظهر تلقائيًا في صفحة الشراكات
-window.ptShareLeadPrompt = async function () {
-  var box = document.getElementById('pt-sharebox');
-  if (!box) return;
-  var sl = document.getElementById('pt-shared-list'); if (sl) sl.style.display = 'none';
-  box.innerHTML = '<div class="text-slate-400 text-sm" style="padding:8px;">جاري تحميل ليدزك...</div>';
-  var leads = [], shared = [];
-  try {
-    var r = await api('/api/leads?per_page=300'); leads = r.leads || (r.data && r.data.leads) || [];
-    var sr = await api('/api/partnerships/shared-leads'); shared = (sr.leads || []).map(function (l) { return l.id; });
-  } catch (e) {}
-  if (!Array.isArray(leads)) leads = [];
-  var sharedSet = new Set(shared);
-  var rows = leads.length ? leads.map(function (l) {
-    return '<label style="display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--color-divider);cursor:pointer;">' +
-      '<input type="checkbox" ' + (sharedSet.has(l.id) ? 'checked' : '') + ' onchange="ptToggleShare(\'' + l.id + '\', this.checked)">' +
-      '<span style="flex:1;">' + esc(l.name || 'بدون اسم') + ' <span class="text-xs text-slate-400" dir="ltr">' + esc(l.phone || '') + '</span></span>' +
-      '</label>';
-  }).join('') : '<div class="text-slate-400 text-sm" style="padding:12px;">مفيش ليدز عندك</div>';
-  box.innerHTML =
-    '<div class="text-xs text-slate-400" style="margin-bottom:6px;">اختار الليدز اللي عايز تشاركها مع شريكك (علّم ✓):</div>' +
-    '<div style="border:1px solid var(--color-divider);border-radius:10px;max-height:320px;overflow:auto;">' + rows + '</div>';
-};
-window.ptToggleShare = async function (leadId, checked) {
-  try {
-    if (checked) await api('/api/partnerships/share-lead', { method: 'POST', body: { lead_id: leadId } });
-    else await api('/api/partnerships/unshare-lead', { method: 'POST', body: { lead_id: leadId } });
-    toast(checked ? 'تمت المشاركة \u2705' : 'تم إلغاء المشاركة');
-  } catch (err) { toast(err.message, 'error'); }
-};
-(function () {
-  var _orig = window.loadPartnerships;
-  if (_orig && _orig._autochk) return;
-  window.loadPartnerships = async function () {
-    var r; try { r = _orig ? await _orig.apply(this, arguments) : undefined; } catch (e) {}
-    setTimeout(function () {
-      var box = document.getElementById('pt-sharebox');
-      var manual = document.querySelector('[onclick*=\"ptShareLeadPrompt\"]');
-      if (box && manual && !box.querySelector('label') && typeof window.ptShareLeadPrompt === 'function') {
-        try { window.ptShareLeadPrompt(); } catch (e) {}
-      }
-    }, 300);
-    return r;
-  };
-  window.loadPartnerships._autochk = true;
-})();
-</script>
-<script>
-// ptInviteLeads — قايمة الليدز جوه فورم دعوة الشريك
-window.openPartnerInvite = async function () {
-  var host = document.getElementById('pt-content');
-  if (!host) return;
-  var cols = [], leads = [];
-  try { cols = (await api('/api/partnerships/colleagues')).colleagues || []; } catch (e) {}
-  try { var r = await api('/api/leads?per_page=300'); leads = r.leads || (r.data && r.data.leads) || []; } catch (e) {}
-  var opts = cols.map(function (c) { return '<option value="' + c.id + '">' + esc(c.full_name || c.email) + '</option>'; }).join('');
-  var leadRows = leads.length ? leads.map(function (l) {
-    return '<label style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--color-divider);cursor:pointer;">' +
-      '<input type="checkbox" class="pt-inv-lead" value="' + l.id + '">' +
-      '<span style="flex:1;">' + esc(l.name || 'بدون اسم') + ' <span class="text-xs text-slate-400" dir="ltr">' + esc(l.phone || '') + '</span></span></label>';
-  }).join('') : '<div class="text-slate-400 text-sm" style="padding:12px;">مفيش ليدز عندك</div>';
-  var h =
-    '<div class="card-v2 mb-4" id="pt-invite-form" style="padding:18px;">' +
-      '<div class="font-bold mb-3">➕ دعوة شريك</div>' +
-      '<div class="mb-3"><label class="text-xs text-slate-400">الزميل</label>' +
-        '<select id="pt-partner" class="input w-full">' + (opts || '<option value="">مفيش زملاء متاحين</option>') + '</select></div>' +
-      '<div class="flex gap-3 mb-3" style="flex-wrap:wrap;">' +
-        '<div><label class="text-xs text-slate-400">نسبتك %</label>' +
-          '<input id="pt-my-share" type="number" min="0" max="100" value="50" class="input" style="width:110px;" oninput="document.getElementById(\'pt-his-share\').value=100-(+this.value||0)"></div>' +
-        '<div><label class="text-xs text-slate-400">نسبة الشريك %</label>' +
-          '<input id="pt-his-share" type="number" min="0" max="100" value="50" class="input" style="width:110px;" oninput="document.getElementById(\'pt-my-share\').value=100-(+this.value||0)"></div>' +
-      '</div>' +
-      '<label class="flex items-center gap-2 mb-3 text-sm"><input id="pt-share-all" type="checkbox" onchange="document.getElementById(\'pt-inv-leads-wrap\').style.display=this.checked?\'none\':\'block\'"> شارك كل الليدز أوتوماتيك (بدل اليدوي)</label>' +
-      '<div id="pt-inv-leads-wrap">' +
-        '<div class="text-xs text-slate-400" style="margin-bottom:6px;">اختار الليدز اللي هتشاركها معاه (علّم ✓):</div>' +
-        '<div style="border:1px solid var(--color-divider);border-radius:10px;max-height:240px;overflow:auto;margin-bottom:10px;">' + leadRows + '</div>' +
-      '</div>' +
-      '<div class="flex gap-2">' +
-        '<button onclick="ptInvite()" class="btn btn-primary btn-sm">إرسال الدعوة</button>' +
-        '<button onclick="loadPartnerships()" class="btn btn-ghost btn-sm">إلغاء</button>' +
-      '</div>' +
-    '</div>';
-  host.insertAdjacentHTML('afterbegin', h);
-};
-window.ptInvite = async function () {
-  var pe = document.getElementById('pt-partner');
-  var partner_id = pe && pe.value;
-  if (!partner_id) return toast('اختر زميل', 'error');
-  var requester_share = +(document.getElementById('pt-my-share').value || 50);
-  var partner_share = +(document.getElementById('pt-his-share').value || 50);
-  if (Math.round(requester_share + partner_share) !== 100) return toast('مجموع النسب لازم 100%', 'error');
-  var shareAll = document.getElementById('pt-share-all').checked;
-  var leadIds = Array.prototype.slice.call(document.querySelectorAll('.pt-inv-lead:checked')).map(function (c) { return c.value; });
-  try {
-    await api('/api/partnerships/invite', { method: 'POST', body: { partner_id: partner_id, requester_share: requester_share, partner_share: partner_share, share_all: shareAll } });
-    if (!shareAll && leadIds.length) {
-      for (var i = 0; i < leadIds.length; i++) { try { await api('/api/partnerships/share-lead', { method: 'POST', body: { lead_id: leadIds[i] } }); } catch (e) {} }
-    }
-    toast('تم إرسال الدعوة 🤝' + (leadIds.length ? ' + شاركت ' + leadIds.length + ' ليد' : ''));
-    loadPartnerships();
-  } catch (err) { toast(err.message, 'error'); }
-};
-</script>
+<script src="{{ asset('/static/js/inline/admin-07.js') }}"></script>
+<script src="{{ asset('/static/js/inline/admin-08.js') }}"></script>
 <style id="txm-page-fix">
 main { position: relative !important; }
 .txm-overlay { position: absolute !important; inset: 0 !important; z-index: 90 !important; background: var(--color-bg,#f8fafc) !important; display: block !important; overflow: auto !important; padding: 0 !important; margin: 0 !important; align-items: initial !important; justify-content: initial !important; }
@@ -5364,34 +4990,7 @@ main { position: relative !important; }
 .txm-back { position: sticky; top: 0; background: var(--color-surface,#fff); border-bottom: 1px solid var(--color-divider,#e5e7eb); padding: 12px 14px; display: flex; align-items: center; z-index: 5; margin: -22px -26px 18px; }
 .txm-back button { background: none; border: none; cursor: pointer; font-size: 15px; font-weight: 700; color: var(--color-primary,#2563eb); font-family: inherit; }
 </style>
-<script>
-// txm-page-fix — تفاصيل العملية كصفحة جوه <main> مش كارت
-(function () {
-  function relocate(ov) {
-    var mainEl = document.querySelector('main');
-    if (!mainEl || ov.parentNode === mainEl) return;
-    mainEl.appendChild(ov);
-    if (!ov.querySelector('.txm-back')) {
-      var box = ov.querySelector('.txm-box') || ov;
-      var bar = document.createElement('div');
-      bar.className = 'txm-back';
-      bar.innerHTML = '<button type="button">\u2190 رجوع للعمليات</button>';
-      bar.querySelector('button').onclick = function () { ov.remove(); };
-      box.insertBefore(bar, box.firstChild);
-    }
-  }
-  var obs = new MutationObserver(function (muts) {
-    muts.forEach(function (m) {
-      (m.addedNodes || []).forEach(function (n) {
-        if (n.nodeType === 1 && n.classList && n.classList.contains('txm-overlay')) {
-          try { relocate(n); } catch (e) {}
-        }
-      });
-    });
-  });
-  try { obs.observe(document.body, { childList: true }); } catch (e) {}
-})();
-</script>
+<script src="{{ asset('/static/js/inline/admin-09.js') }}"></script>
 <script src="{{ asset('/static/js/i18n-dict.js') }}"></script>
 <script src="{{ asset('/static/js/i18n.js') }}"></script>
 <!-- ⚠️ `xlsx.min.js` (٨٦١ ك) مابقاش بيتحمّل هنا — بقى في `_LIB_SRC`
