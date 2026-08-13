@@ -801,6 +801,7 @@ from core import (  # noqa: E402
     db, supabase, supabase_auth,
     success_response, error_response,
     require_auth, check_role, audit_log, rate_limit, cached_response,
+    paginated, paginated_response, PAGE_SIZE_MAX,  # noqa: F401
     _invalidate_lock_cache, invalidate_role_cache,
     # بنية تحتية مشتركة اتنقلت للنواة كمان
     send_email, fire_webhooks, send_push_to_employee, _ip_rate_ok, _client_ip,  # noqa: F401
@@ -917,6 +918,7 @@ def _render_template_vars(text, lead):
 @app.route('/api/leads', methods=['GET'])
 @rate_limit('leads_list', max_per_min=90)
 @require_auth
+@paginated()
 def get_leads():
     """جيب الليدز — الموظف يشوف بتوعه، الأدمن والمانيجر يشوفوا الكل"""
     try:
@@ -929,11 +931,14 @@ def get_leads():
         source = request.args.get('source')
         date_from = request.args.get('date_from')
         date_to = request.args.get('date_to')
-        page = int(request.args.get('page', 1))
-        # `limit` مرادف لـ`per_page`. المسارات التانية (`/api/feed`،
-        # `/api/admin/audit-log`) بتستخدم `limit`، وده كان بيتجاهَل هنا
-        # في صمت: `?limit=5` كان بيرجّع ٢٠ صف. الاتنين شغّالين دلوقتي.
-        per_page = int(request.args.get('per_page') or request.args.get('limit') or 20)
+        # `@paginated()` بيقرا `page` و(`per_page` أو `limit`) ويحطهم
+        # على الطلب. القراءة اليدوية اللي كانت هنا اتشالت عشان الحل
+        # يبقى واحد في كل المسارات — والسقف (٢٠٠) بيتفرض من مكان واحد.
+        #
+        # ⚠️ شكل الرد هنا **مش** `paginated_response`: الواجهة بتقرا
+        # `data.leads` و`data.total`، وتغييرها لـ`items` بيكسر جدول
+        # الليدز. التوحيد هنا في **قراءة** المعاملات مش في الرد.
+        page, per_page = request.page, request.per_page
 
         # تحقق من الدور — الأدمن والمانيجر يشوفوا كل الليدز
         emp = db.table('employees').select('role').eq('id', request.user_id).single().execute()
@@ -1085,7 +1090,7 @@ def get_leads():
             query = query.or_(",".join(or_parts))
 
         query = query.order('created_at', desc=True)
-        query = query.range((page - 1) * per_page, page * per_page - 1)
+        query = query.range(*request.page_range)
 
         result = query.execute()
         try:

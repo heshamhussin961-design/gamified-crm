@@ -840,6 +840,82 @@ def error_response(message, status=400):
     }), status
 
 
+# ==================== ترقيم الصفحات الموحّد ====================
+#
+# النظام فيه اسمين للحاجة الواحدة: `/api/leads` بياخد `per_page`،
+# و`/api/feed` و`/api/admin/audit-log` بياخدوا `limit`. اللي كان
+# بيكتب `?limit=5` على leads بياخد ٢٠ صف **في صمت** — مفيش خطأ ولا
+# تحذير، رد غلط وخلاص. الديكوريتر ده بيخلّي الاتنين مرادفين في أي
+# مسار بيستخدمه.
+#
+# ⚠️ السقف مش تجميلي: من غيره `?limit=999999` بيسحب الجدول كله في
+# طلب واحد — إسقاط خدمة من سطر عنوان.
+#
+# القيم الغلط (نص، سالب، صفر) بترجع للافتراضي بدل ما ترمي 500:
+# `int('abc')` كان بيوقّع المسار، والزائر مايقدرش يفرّق بين عطل
+# في السيرفر وبين إنه كتب حاجة غلط.
+
+PAGE_SIZE_DEFAULT = 20
+PAGE_SIZE_MAX = 200
+
+
+def paginated(default=PAGE_SIZE_DEFAULT, max_size=PAGE_SIZE_MAX):
+    """
+    بيحط `request.page` و`request.per_page` و`request.page_range`.
+
+        @app.route('/api/things')
+        @require_auth
+        @paginated()
+        def list_things():
+            r = db.table('things').select('*', count='exact') \
+                  .range(*request.page_range).execute()
+            return paginated_response(r.data, r.count)
+
+    بيقبل `per_page` و`limit` — الأول له الأولوية لو الاتنين اتبعتوا.
+    """
+    def deco(f):
+        @wraps(f)
+        def wrapper(*args, **kwargs):
+            def _clamp(name, raw, fallback, lo, hi):
+                if raw in (None, ''):
+                    return fallback
+                try:
+                    return max(lo, min(hi, int(raw)))
+                except (TypeError, ValueError):
+                    logger.debug('قيمة %s غير صالحة (%r) — استخدمنا %s',
+                                 name, raw, fallback)
+                    return fallback
+
+            page = _clamp('page', request.args.get('page'), 1, 1, 100_000)
+
+            raw_pp, src = request.args.get('per_page'), 'per_page'
+            if raw_pp in (None, ''):
+                raw_pp, src = request.args.get('limit'), 'limit'
+            per_page = _clamp(src, raw_pp, default, 1, max_size)
+
+            request.page = page
+            request.per_page = per_page
+            request.page_range = ((page - 1) * per_page, page * per_page - 1)
+            return f(*args, **kwargs)
+        return wrapper
+    return deco
+
+
+def paginated_response(rows, total=None, message='Success', **extra):
+    """رد موحّد لأي قايمة مقسّمة صفحات."""
+    page = getattr(request, 'page', 1)
+    per_page = getattr(request, 'per_page', PAGE_SIZE_DEFAULT)
+    return success_response({
+        'items': rows,
+        'total': total,
+        'page': page,
+        'per_page': per_page,
+        'pages': ((total + per_page - 1) // per_page) if total else None,
+        'has_more': (total is not None and page * per_page < total),
+        **extra,
+    }, message)
+
+
 
 # ==================== XP Configuration ====================
 
