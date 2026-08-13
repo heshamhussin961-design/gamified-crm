@@ -521,15 +521,40 @@ def _build_openapi_spec():
     }
 
 
+def _api_docs_enabled() -> bool:
+    """هل توثيق الـAPI مسموح؟
+
+    الافتراضي **مقفول**. ده كان مكشوف على الإنترنت وبيرجّع 200 من غير
+    توكن — يعني أي حد (ومنافس) يقدر يقرا خريطة كل الـendpoints
+    والمعاملات بتاعتها. ده مش تسريب بيانات لكنه بيوفّر على المهاجم
+    مرحلة الاستطلاع بالكامل.
+
+    للتشغيل محلياً: API_DOCS_ENABLED=1 في .env
+    """
+    return os.getenv('API_DOCS_ENABLED', '0').lower() in ('1', 'true', 'yes')
+
+
 @app.route('/api/openapi.json')
+@check_role(['admin'])
 def openapi_spec():
-    """OpenAPI 3.0 spec describing every JSON endpoint (auto-generated)."""
+    """OpenAPI 3.0 spec describing every JSON endpoint (auto-generated).
+
+    محمي بطبقتين: لازم التوثيق يكون مفعّل، **و** لازم توكن أدمن.
+    """
+    if not _api_docs_enabled():
+        return error_response('غير موجود', 404)
     return jsonify(_build_openapi_spec())
 
 
 @app.route('/api/docs')
 def api_docs():
-    """Interactive Swagger UI for the API (served from CDN)."""
+    """Interactive Swagger UI for the API (served from CDN).
+
+    بنرجّع 404 مش 403 لما يكون مقفول — 403 بتأكّد للمهاجم إن الصفحة
+    موجودة وتستاهل محاولة.
+    """
+    if not _api_docs_enabled():
+        return error_response('غير موجود', 404)
     return Response('''<!doctype html>
 <html lang="en">
 <head>
