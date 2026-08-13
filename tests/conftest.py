@@ -254,10 +254,18 @@ def admin_supabase(fake_supabase):
 def admin_ui_src():
     """القالب + الجافاسكربت المستخرج منه — كود الواجهة اللي بيتنفّذ."""
     def _read():
+        import glob
+        parts = []
         with open('templates/admin.html', encoding='utf-8') as fh:
-            html = fh.read()
-        with open('static/js/app-admin.js', encoding='utf-8') as fh:
-            return html + '\n' + fh.read()
+            parts.append(fh.read())
+        # ⚠️ لازم تشمل `static/js/inline/` كمان: الـ٩ بلوكات اللي كانت
+        # جوّه القالب اتنقلت هناك عشان `script-src-elem` يسيب الـCSP.
+        # من غيرها الاختبارات اللي بتدوّر على كود كان inline هتقع من
+        # غير ما يكون فيه أي عطل حقيقي — وده حصل فعلاً مرتين.
+        for path in ['static/js/app-admin.js'] + sorted(glob.glob('static/js/inline/*.js')):
+            with open(path, encoding='utf-8') as fh:
+                parts.append(fh.read())
+        return '\n'.join(parts)
     return _read
 
 

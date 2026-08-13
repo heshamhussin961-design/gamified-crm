@@ -132,7 +132,7 @@ def test_home_button_is_not_a_dead_link():
     assert 'goHome' in tag
 
 
-def test_home_button_hidden_outside_the_desktop_app():
+def test_home_button_hidden_outside_the_desktop_app(admin_ui_src):
     """
     في المتصفح مفيش «رئيسية» يروحها — فالزرار بيختفي بدل ما
     يبان ومايعملش حاجة.
@@ -140,7 +140,13 @@ def test_home_button_hidden_outside_the_desktop_app():
     html = open('templates/admin.html', encoding='utf-8').read()
     i = html.index('id="home-btn"')
     assert 'style="display:none' in html[i:i + 300]
-    assert 'window.alsaeb' in html[i:i + 1200]
+    # ⚠️ الفحص كان بيدوّر على `window.alsaeb` في الـ١٢٠٠ حرف اللي بعد
+    # الزرار — يعني بيفترض إن `goHome` مكتوبة inline جنبه. الدالة
+    # اتنقلت لـ`static/js/inline/admin-03.js` عشان الـCSP، فالمسافة
+    # بقت بلا معنى. اللي المفروض يتفحص إن **الشرط موجود في كود الصفحة**
+    # مش إنه على بُعد كذا حرف من الوسم.
+    assert 'window.alsaeb' in admin_ui_src(), \
+        'شرط إخفاء زرار الرئيسية خارج تطبيق الديسكتوب اتشال'
 
 
 def test_launcher_bridge_exists():
