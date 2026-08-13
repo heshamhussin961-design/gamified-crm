@@ -32,8 +32,17 @@ def test_list_accounts(client, admin_supabase):
     assert res.get_json()['data']['accounts']
 
 
-def test_get_qr_returns_gateway_payload(client, admin_supabase):
-    # gateway not configured → graceful skipped payload, still 200
+def test_get_qr_returns_gateway_payload(client, admin_supabase, monkeypatch):
+    """
+    الجيتواي مش متظبّط → رد «متخطّى» مهذّب، ولسه 200.
+
+    ⚠️ الاختبار كان بيفترض إن الجيتواي مش متظبّط في البيئة. على
+    السيرفر هو **متظبّط**، فالاختبار كان بيبعت طلب حقيقي للجيتواي
+    ويرجع `{'error': 'invalid account id'}` ويقع. دلوقتي بنطفّي
+    العنوان صراحةً — بنقيس سلوك الكود مش إعداد السيرفر.
+    """
+    import wa_gateway
+    monkeypatch.setattr(wa_gateway, 'GATEWAY_URL', '')
     res = client.get('/api/wa/accounts/acc-1/qr', headers=_auth())
     assert res.status_code == 200
     assert res.get_json()['data'].get('skipped') is True

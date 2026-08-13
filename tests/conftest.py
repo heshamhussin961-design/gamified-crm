@@ -250,3 +250,30 @@ def admin_ui_src():
         html = fh.read()
     with open('static/js/app-admin.js', encoding='utf-8') as fh:
         return html + '\n' + fh.read()
+
+
+# ─── وضع البوتات المتعدّدة ───────────────────────────────────────
+#
+# ⚠️ `BOT_SINGLE=yusuf` متظبّط على الإنتاج **بقصد**: بيقفل الواتساب
+# على بوت واحد بدل تلاتة بيحوّلوا لبعض. القفل ده بيطفّي التوجيه
+# بالكلمات والتوجيه من نص الرد — وده بالظبط اللي `test_bot_agents`
+# و`test_bot_enhancements` و`test_bot_routing` بيختبروه.
+#
+# النتيجة: ١٤ اختبار كانوا بيقعوا على السيرفر وبيعدّوا على جهاز
+# التطوير — مش لأن الكود مكسور، لأن الاختبار كان بيقرا إعداد البيئة
+# بدل ما يحدّد الوضع اللي بيختبره.
+#
+# الفكسچر دي بتفتح القفل صراحةً للاختبارات اللي محتاجة التوجيه
+# شغّال. `test_single_bot.py` عنده فكسچر `locked` بتاعته بتقفله تاني
+# لما يكون هو اللي بيختبر القفل نفسه.
+
+@pytest.fixture
+def multi_bot(monkeypatch):
+    """يفتح قفل البوت الواحد — عشان اختبارات التوجيه بين الشخصيات."""
+    import importlib
+
+    import bot_agents
+    monkeypatch.delenv('BOT_SINGLE', raising=False)
+    importlib.reload(bot_agents)
+    yield bot_agents
+    importlib.reload(bot_agents)   # رجّع الوضع الحقيقي لباقي الاختبارات

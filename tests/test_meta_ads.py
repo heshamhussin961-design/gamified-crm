@@ -105,14 +105,44 @@ def test_reads_only_never_changes_ads():
         assert forbidden not in src, f'الملف بقى بيغيّر على ميتا: {forbidden}'
 
 
-def test_failure_is_not_an_empty_list():
+def test_failure_is_not_an_empty_list(monkeypatch):
     """
     قايمة فاضية بتتقري «مفيش حملات». الفشل لازم يبان — الفرق
     بين «مفيش صرف» و«مقدرناش نشوف الصرف» بيتبني عليه قرار.
+
+    ⚠️ كان بينده `fetch_insights()` على البيئة زي ما هي. على جهاز
+    التطوير مفيش توكن فبيرجع ok=False والاختبار بيعدّي؛ على السيرفر
+    التوكن **متظبّط**، فالاختبار كان بيعمل **نداء شبكة حقيقي لميتا**
+    ويرجع ok=True ويقع. الاختبار كان بيقيس وجود الإعداد مش سلوك الكود.
     """
+    monkeypatch.setattr(meta_ads, 'is_configured', lambda: False)
     res = meta_ads.fetch_insights()
     assert res['ok'] is False
     assert res['error'], 'الفشل رجع من غير سبب'
+    assert res['campaigns'] == []
+
+
+def test_http_failure_is_not_an_empty_list(monkeypatch):
+    """
+    نفس القاعدة على المسار التاني: ميتا ردّت بخطأ (توكن خلص، صلاحية
+    ناقصة، حساب غلط) — لازم يبان السبب، مش قايمة فاضية.
+    """
+    class _Resp:
+        status_code = 190
+        text = 'Error validating access token'
+
+        def json(self):
+            return {'error': {'message': 'Error validating access token'}}
+
+    monkeypatch.setattr(meta_ads, 'is_configured', lambda: True)
+    monkeypatch.setattr(meta_ads, '_token', lambda: 'x')
+    monkeypatch.setattr(meta_ads, '_ad_account', lambda: 'act_1')
+    monkeypatch.setattr(meta_ads.requests, 'get', lambda *a, **k: _Resp())
+
+    res = meta_ads.fetch_insights()
+    assert res['ok'] is False
+    assert res['campaigns'] == []
+    assert 'access token' in res['error'], 'رسالة ميتا اتبلعت — السبب ضاع'
 
 
 def test_account_id_accepts_both_shapes(monkeypatch):

@@ -785,7 +785,10 @@ def csp_report():
             (r.get('script-sample') or ''),
         )
     except Exception:
-        pass
+        # الكتم هنا مقصود — التقرير جاي من المتصفح وممكن يبقى بأي شكل،
+        # ومش هنرجّع خطأ عليه. بس الكتم من غير تسجيل بيخفي لو الشكل
+        # اتغيّر وإحنا فاكرين إن مفيش مخالفات (`test_no_bare_pass_handler`).
+        logger.debug('تقرير CSP بشكل غير متوقّع', exc_info=True)
     return '', 204
 
 # ملحوظة أمان: /api/debug/stats اتشال — كان مسار عام بيكشف إحصائيات

@@ -65,9 +65,16 @@ def test_routing_still_works_when_unlocked(unlocked):
         'تمام، هوصّلك لزميلتي سارة في الموارد البشرية', 'yusuf') == 'sara'
 
 
-def test_off_by_default():
-    """من غير الإعداد، النظام بيفضل زي ما هو بالضبط."""
-    assert not os.getenv('BOT_SINGLE')
+def test_off_by_default(monkeypatch):
+    """
+    من غير الإعداد، النظام بيفضل زي ما هو بالضبط.
+
+    ⚠️ كان بيقول `assert not os.getenv('BOT_SINGLE')` — يعني بيفحص
+    إعداد السيرفر مش سلوك الكود. حسين شغّل `BOT_SINGLE=yusuf` على
+    الإنتاج بقصد، فالاختبار بقى بيفشل على قرار صح. اللي المفروض
+    يتفحص هو: **لو** الإعداد مش موجود، مفيش بوت بيتقفل.
+    """
+    monkeypatch.delenv('BOT_SINGLE', raising=False)
     import bot_agents
     importlib.reload(bot_agents)
     assert bot_agents._locked_bot() is None

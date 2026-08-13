@@ -4,6 +4,12 @@ import json
 
 import bot_agents
 import whatsapp_client
+import pytest
+
+# كل الاختبارات هنا بتفترض التوجيه بين تلات شخصيات شغّال —
+# يعني BOT_SINGLE مطفي. شوف الفكسچر في conftest.py.
+pytestmark = pytest.mark.usefixtures("multi_bot")
+
 
 # ── helpers ───────────────────────────────────────────────────────────
 

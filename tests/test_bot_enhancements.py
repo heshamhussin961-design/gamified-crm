@@ -9,6 +9,12 @@ import pytest
 """
 
 import bot_agents
+import pytest
+
+# كل الاختبارات هنا بتفترض التوجيه بين تلات شخصيات شغّال —
+# يعني BOT_SINGLE مطفي. شوف الفكسچر في conftest.py.
+pytestmark = pytest.mark.usefixtures("multi_bot")
+
 
 
 def _conv(bot='khaled', state='active', customer_data=None, phone='201000'):
