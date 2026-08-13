@@ -9,6 +9,7 @@
 
 import ast
 import re
+from conftest import admin_ui_src
 
 
 def _main_js():
@@ -90,7 +91,7 @@ def test_checkin_never_blocks_on_location():
     الموقع مساعد مش شرط. الكمبيوتر المكتبي مافيهوش GPS، فانتظار
     قراءة مش هتيجي بيخلّي الزرار يبان واقف.
     """
-    html = open('templates/admin.html', encoding='utf-8').read()
+    html = admin_ui_src()
     i = html.index('async function doCheckin')
     body = html[i:i + 1800]
     assert 'timeout: 3000' in body, 'المهلة لسه طويلة على جهاز مفيهوش GPS'
@@ -102,7 +103,7 @@ def test_checkin_cannot_fire_twice():
     بعض المتصفحات بتنده النجاح والفشل مع بعض. من غير الحارس ده،
     الموظف بيسجّل حضورين والسيرفر بيرفض التاني برسالة محيّرة.
     """
-    html = open('templates/admin.html', encoding='utf-8').read()
+    html = admin_ui_src()
     i = html.index('async function doCheckin')
     assert 'sent = false' in html[i:i + 1800]
 

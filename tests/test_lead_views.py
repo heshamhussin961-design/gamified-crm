@@ -11,6 +11,7 @@
 """
 
 import ast
+from conftest import admin_ui_src
 
 
 def _src():
@@ -98,6 +99,6 @@ def test_ui_says_a_view_is_not_a_followup():
     «٣ ناس فتحوه» مش معناها إن حد كلّمه. الواجهة لازم تقول كده
     صراحةً — رقم من غير سياق بيتقرا غلط ويتبني عليه قرار غلط.
     """
-    html = open('templates/admin.html', encoding='utf-8').read()
+    html = admin_ui_src()
     assert 'renderLeadViews' in html
     assert 'الفتح مش متابعة' in html

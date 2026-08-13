@@ -227,3 +227,26 @@ def admin_supabase(fake_supabase):
     """FakeSupabase configured to pass admin role checks."""
     fake_supabase.set_table_default('employees', {'role': 'admin', 'id': 'test-user-id'})
     return fake_supabase
+
+
+# ─── مصدر واجهة الأدمن ───────────────────────────────────────────
+#
+# منطق الواجهة كان بلوك <script> بـ٥٢٠ ك جوّه `templates/admin.html`،
+# واتنقل لـ`static/js/app-admin.js` (القالب اتقلّ ٥٥٪ والملف بقى
+# قابل للتخزين المؤقت). الاختبارات اللي بتفحص **سلوك** الواجهة كانت
+# بتقرا القالب لوحده، فوقعت كلها مع إن ولا سطر كود اتغيّر.
+#
+# الدالة دي بترجّع الاتنين مع بعض: «الكود اللي بيوصل للمتصفح فعلاً»
+# — وده هو السؤال اللي الاختبارات دي بتسأله أصلاً. فأي نقل تاني بين
+# الملفين مايكسرش حاجة.
+#
+# ⚠️ الاختبارات اللي بتفحص **ماركب** (وسم، option، نص في الصفحة)
+# لازم تفضل بتقرا `templates/admin.html` لوحده — الماركب مكانه
+# القالب، وفحصه في مصدر مدموج بيخفي لو اتحط في الجافاسكربت بالغلط.
+
+def admin_ui_src():
+    """القالب + الجافاسكربت المستخرج منه — كود الواجهة اللي بيتنفّذ."""
+    with open('templates/admin.html', encoding='utf-8') as fh:
+        html = fh.read()
+    with open('static/js/app-admin.js', encoding='utf-8') as fh:
+        return html + '\n' + fh.read()

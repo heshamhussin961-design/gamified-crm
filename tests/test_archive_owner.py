@@ -15,6 +15,7 @@
 """
 
 import ast
+from conftest import admin_ui_src
 
 
 def _app_src():
@@ -84,7 +85,7 @@ def test_search_filters_locally_not_per_keystroke():
     البحث بينده الخادم مع كل حرف = طلب لكل ضغطة زرار على مكتبة
     ممكن توصل لآلاف الملفات.
     """
-    html = open('templates/admin.html', encoding='utf-8').read()
+    html = admin_ui_src()
     assert 'oninput="renderArchive()"' in html
     assert '_archiveDocs' in html
 
@@ -111,6 +112,6 @@ def test_lead_pool_is_untouched():
     «أرشيف الليدز» حاجة تانية خالص (بنك ليدز مشترك) وطُلب صراحةً
     إنها تفضل زي ما هي.
     """
-    html = open('templates/admin.html', encoding='utf-8').read()
+    html = admin_ui_src()
     assert 'أرشيف الليدز' in html
     assert "{ v:'lead-pool'," in html
