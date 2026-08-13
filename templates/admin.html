@@ -1249,7 +1249,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">إدارة العملاء المحتملين عبر مراحل المسار</p>
           <div id="leads-total-badge" style="display:inline-block;margin-top:var(--space-2);background:rgba(37,99,235,.12);color:var(--color-primary);font-weight:var(--fw-bold);font-size:var(--fs-lg);padding:6px 16px;border-radius:999px;">📋 إجمالي الليدز: …</div>
         </div>
-        <div class="flex items-center gap-2 flex-wrap">
+        <div id="leads-export-group" class="flex items-center gap-2 flex-wrap">
           <button onclick="showAddLeadModal()" class="btn btn-primary btn-sm">
             <span>➕</span><span>إضافة ليد</span>
           </button>
@@ -1264,6 +1264,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
           </button>
         </div>
       </div>
+      <!-- على الموبايل أزرار الهيدر بتتخفي، والإضافة بتيجي هنا في متناول الإبهام -->
+      <button type="button" id="leads-fab" onclick="showAddLeadModal()" aria-label="إضافة ليد">＋</button>
 
       <!-- Leads layout: agents side panel + main content -->
       <style>
@@ -1306,7 +1308,20 @@ p,span,div,a,li,td,th{line-height:1.55;}
 
       <!-- Toolbar -->
       <style>.lead-quickchip{cursor:pointer;opacity:.65;transition:all .15s}.lead-quickchip:hover{opacity:.9}.lead-quickchip.active{opacity:1;background:var(--color-primary-soft);color:var(--color-primary);border-color:var(--color-primary)}</style>
-      <div class="card-v2" style="padding: var(--space-3); margin-bottom: var(--space-4);">
+      <!-- شريط الموبايل: بحث + زرار فلترة واحد. مخفي على الديسكتوب. -->
+      <div id="leads-mobile-bar">
+        <div id="leads-search-slot"></div>
+        <button type="button" onclick="toggleLeadsSheet()" class="btn btn-secondary" id="leads-filter-btn">
+          <span>⚙️</span><span>فلترة</span><span id="leads-filter-dot"></span>
+        </button>
+      </div>
+      <div id="leads-sheet-scrim" onclick="toggleLeadsSheet(false)"></div>
+
+      <div id="leads-toolbar" class="card-v2" style="padding: var(--space-3); margin-bottom: var(--space-4);">
+        <div id="leads-sheet-head">
+          <div id="leads-sheet-grip"></div>
+          <button type="button" onclick="toggleLeadsSheet(false)" class="btn btn-primary" style="width:100%">عرض النتائج</button>
+        </div>
         <div class="flex items-center gap-2 flex-wrap" style="margin-bottom: var(--space-3);">
           <button class="chip lead-quickchip active" onclick="leadsQuickFilter('all', this)">الكل</button>
           <button class="chip lead-quickchip" onclick="leadsQuickFilter('hot', this)">🔥 ساخنة</button>
@@ -1439,6 +1454,103 @@ p,span,div,a,li,td,th{line-height:1.55;}
 #leads-table-wrap::-webkit-scrollbar{height:9px;width:9px}
 #leads-table-wrap::-webkit-scrollbar-thumb{background:var(--color-border-strong);border-radius:8px}
 #leads-table-wrap::-webkit-scrollbar-track{background:transparent}
+
+/* ══════════════ الموبايل ══════════════
+   الوسيط العقاري شغال من تليفونه في العربية وفي المعاينة. قبل كده كان
+   بيعدّي ١١ صف أزرار قبل ما يشوف ليد واحد. دلوقتي: بحث + زرار فلترة،
+   والباقي كله في شيت بيطلع من تحت. الكتلة دي مابتشتغلش فوق 767px
+   فالديسكتوب ما اتغيّرش فيه ولا بكسل. */
+#leads-mobile-bar{display:none}
+#leads-sheet-scrim{display:none}
+#leads-sheet-head{display:none}
+#leads-fab{display:none}
+
+@media (max-width:767px){
+  /* ١ ── كروت بس. الجدول أفقي ومستحيل يتقرا على تليفون. */
+  #leads-table-wrap,#leads-kanban,#leads-table-scrollbtns{display:none!important}
+  #leads-cards{display:block!important}
+  .view-toggle-group{display:none!important}
+
+  /* ٢ ── الفلاتر تتلم في شيت */
+  #leads-mobile-bar{
+    display:flex;gap:8px;align-items:center;
+    position:sticky;top:0;z-index:60;
+    padding:10px 0;margin-bottom:10px;
+    background:var(--color-bg,#0b0b0d);
+  }
+  #leads-search-slot{flex:1;min-width:0}
+  #leads-search-slot .input{width:100%;min-width:0!important;margin:0}
+  #leads-filter-btn{flex-shrink:0;position:relative}
+  #leads-filter-dot{
+    display:none;position:absolute;top:6px;inset-inline-end:6px;
+    width:8px;height:8px;border-radius:50%;background:#fb923c;
+  }
+  #leads-filter-btn.has-filters #leads-filter-dot{display:block}
+
+  #leads-toolbar{
+    position:fixed!important;inset:auto 0 0 0;z-index:1200;
+    margin:0!important;max-height:85vh;overflow-y:auto;
+    border-radius:20px 20px 0 0;
+    transform:translateY(102%);visibility:hidden;
+    transition:transform .26s cubic-bezier(.32,.72,0,1),visibility .26s;
+    box-shadow:0 -10px 40px rgba(0,0,0,.55);
+    padding-bottom:calc(16px + env(safe-area-inset-bottom))!important;
+  }
+  body.leads-sheet-open #leads-toolbar{transform:translateY(0);visibility:visible}
+  body.leads-sheet-open{overflow:hidden}
+  body.leads-sheet-open #leads-sheet-scrim{
+    display:block;position:fixed;inset:0;z-index:1199;background:rgba(0,0,0,.6);
+  }
+  #leads-sheet-head{
+    display:block;position:sticky;top:0;z-index:2;
+    background:var(--color-card);padding-bottom:12px;margin-bottom:6px;
+  }
+  #leads-sheet-grip{
+    width:42px;height:4px;border-radius:99px;margin:2px auto 12px;
+    background:var(--color-border-strong,#444);
+  }
+  /* الفلاتر المتقدمة تفضل مفتوحة جوّه الشيت — مفيش داعي لطبقة تانية */
+  #leads-advanced-filters{display:block!important}
+  #leads-adv-toggle{display:none!important}
+  #leads-toolbar .select,#leads-toolbar .input{max-width:none!important;width:100%}
+
+  /* ٣ ── كل حاجة تتدوس ≥ 44px */
+  section[data-view="leads"] .btn,
+  section[data-view="leads"] .chip,
+  section[data-view="leads"] .lead-tab,
+  section[data-view="leads"] .select,
+  section[data-view="leads"] .input,
+  section[data-view="leads"] button{min-height:44px}
+  section[data-view="leads"] .btn-sm{padding:10px 16px;font-size:var(--fs-sm)}
+  section[data-view="leads"] input[type=checkbox]{width:22px;height:22px}
+  .lead-rowcard{padding:14px 12px!important;gap:10px}
+  .lc-avatar{width:44px!important;height:44px!important;font-size:17px!important}
+
+  /* ٤ ── الإجراء الأساسي في متناول الإبهام */
+  #leads-export-group{display:none}
+  #leads-fab{
+    display:flex;align-items:center;justify-content:center;
+    position:fixed;z-index:1100;
+    inset-block-end:calc(20px + env(safe-area-inset-bottom));
+    inset-inline-end:18px;
+    width:58px;height:58px;border-radius:50%;border:none;
+    background:var(--color-primary);color:#fff;font-size:27px;line-height:1;
+    box-shadow:0 6px 22px rgba(37,99,235,.5);cursor:pointer;
+  }
+  #leads-fab:active{transform:scale(.93)}
+  body.leads-sheet-open #leads-fab{display:none}
+
+  /* أزرار الاتصال والواتساب — أهم زرارين لوسيط على تليفونه */
+  .lc-act{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:44px;height:44px;border-radius:12px;border:1px solid var(--color-border);
+    background:var(--color-surface);font-size:19px;text-decoration:none;
+  }
+  .lc-act:active{transform:scale(.92)}
+  .lc-act-wa{border-color:rgba(37,211,102,.45);background:rgba(37,211,102,.12)}
+  .lc-act-tel{border-color:rgba(59,130,246,.45);background:rgba(59,130,246,.12)}
+}
+@media (min-width:768px){ .lc-act{display:none} }
 </style>
 <div id="leads-table-wrap" class="card-v2" style="overflow-x: auto; scroll-behavior: smooth;">
         <table class="table-v2" style="min-width: 700px;">
@@ -6381,6 +6493,9 @@ function renderLeadsCards(leads) {
     const scoreLabel = score == null ? '—' : score;
     const dateCell = l.created_at ? new Date(l.created_at).toLocaleDateString(LOC(), { year: 'numeric', month: '2-digit', day: '2-digit' }) : '';
     const src = l.source || '';
+    const _t = leadTel(l.phone);
+    const telHref = _t ? _t.tel : '';
+    const waHref = _t ? _t.wa : '';
     const meta = [];
     if (l.projects?.name) meta.push(`<span class="lc-badge">📁 ${esc(l.projects.name)}</span>`);
     if (l.property_type) meta.push(`<span class="lc-badge">🏠 ${esc(l.property_type)}</span>`);
@@ -6410,13 +6525,77 @@ function renderLeadsCards(leads) {
         <div style="font-size:var(--fs-xs);color:var(--color-text);font-weight:var(--fw-medium);">${empName(l.assigned_to)}</div>
         <div style="font-size:10px;color:var(--color-text-dim);margin-top:2px;">${dateCell}</div>
       </div>
-      <div onclick="event.stopPropagation()" style="flex-shrink:0;white-space:nowrap;">
-        <button onclick="openEditLead('${l.id}')" class="btn btn-ghost btn-sm" title="تعديل">✏️</button>
-        <button onclick="openReassign('${l.id}')" class="btn btn-ghost btn-sm" title="تحويل لموظف">↪️</button>
+      <div onclick="event.stopPropagation()" style="flex-shrink:0;white-space:nowrap;display:flex;gap:6px;align-items:center;">
+        ${telHref ? `<a href="tel:${telHref}" class="lc-act lc-act-tel" title="اتصال" aria-label="اتصال بـ${esc(l.name || '')}">📞</a>` : ''}
+        ${telHref ? `<a href="https://wa.me/${waHref}" target="_blank" rel="noopener" class="lc-act lc-act-wa" title="واتساب" aria-label="واتساب لـ${esc(l.name || '')}">💬</a>` : ''}
+        <button onclick="openEditLead('${l.id}')" class="btn btn-ghost btn-sm lc-hidemobile" title="تعديل">✏️</button>
+        <button onclick="openReassign('${l.id}')" class="btn btn-ghost btn-sm lc-hidemobile" title="تحويل لموظف">↪️</button>
       </div>
     </div>`;
   }).join('');
 }
+
+/* ــ تنضيف رقم الموبايل قبل ما يتحط في tel: أو wa.me ــ
+   الأرقام في القاعدة جاية من استيراد إكسل ومن الپورتالز، فبتيجي بمسافات
+   وشرطات و(٠٠) بدل (+). ولازم تتنضّف قبل ما تتحط في لينك.
+   وبنفلتر أي حاجة مش رقم عشان ما يتحقنش حاجة في الـhref. */
+function leadTel(raw){
+  let s = String(raw || '').replace(/[^\d+]/g, '');
+  if (s.startsWith('00')) s = '+' + s.slice(2);
+  const digits = s.replace(/\D/g, '');
+  return digits.length >= 7 ? { tel: s, wa: digits } : null;
+}
+
+/* ═══════════ وضع الموبايل لشاشة الليدز ═══════════
+   كل ده مشروط بـ ≤767px. على الديسكتوب الدوال دي بترجع من غير ما
+   تعمل حاجة، فالسلوك القديم زي ما هو بالحرف. */
+function leadsIsMobile(){ return window.matchMedia('(max-width:767px)').matches; }
+
+function toggleLeadsSheet(force){
+  const open = (force === undefined) ? !document.body.classList.contains('leads-sheet-open') : !!force;
+  document.body.classList.toggle('leads-sheet-open', open);
+}
+
+/* نقطة برتقالي على زرار الفلترة لو في فلتر شغّال — من غيرها المستخدم
+   مش هيعرف إن في فلتر مخبّي جوّه الشيت وهيفتكر إن الداتا ناقصة. */
+function leadsSyncFilterDot(){
+  const btn = document.getElementById('leads-filter-btn');
+  if (!btn) return;
+  const box = document.getElementById('leads-toolbar');
+  if (!box) return;
+  const active = [...box.querySelectorAll('select, input[type=text], input[type=number], input[type=date]')]
+    .some(el => el.id !== 'leads-search' && el.value && el.value !== '');
+  const chip = box.querySelector('.lead-quickchip.active:not([onclick*="\'all\'"])');
+  btn.classList.toggle('has-filters', active || !!chip);
+}
+
+function leadsMobileInit(){
+  const sec = document.querySelector('section[data-view="leads"]');
+  if (!sec || sec.dataset.mobileReady) return;
+
+  // بننقل خانة البحث نفسها (مش نسخة) عشان كل المستمعين عليها يفضلوا شغالين
+  const slot = document.getElementById('leads-search-slot');
+  const search = document.getElementById('leads-search');
+  if (slot && search && leadsIsMobile() && search.parentElement !== slot) {
+    slot.appendChild(search);
+  }
+  // على الموبايل الجدول مالوش معنى — كروت افتراضياً
+  if (leadsIsMobile() && typeof setLeadsView === 'function') {
+    try { setLeadsView('cards'); } catch (e) {}
+  }
+  const box = document.getElementById('leads-toolbar');
+  if (box) {
+    box.addEventListener('change', leadsSyncFilterDot);
+    box.addEventListener('click', () => setTimeout(leadsSyncFilterDot, 0));
+  }
+  // زرار الرجوع في الأندرويد يقفل الشيت بدل ما يخرج من الصفحة
+  window.addEventListener('popstate', () => toggleLeadsSheet(false));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleLeadsSheet(false); });
+  sec.dataset.mobileReady = '1';
+}
+
+document.addEventListener('DOMContentLoaded', leadsMobileInit);
+if (document.readyState !== 'loading') leadsMobileInit();
 
 function scoreColorFor(score) {
   if (score == null) return 'var(--color-text-dim)';
