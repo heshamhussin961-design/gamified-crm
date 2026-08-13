@@ -243,6 +243,10 @@ CSRF_SAFE_METHODS = {'GET', 'HEAD', 'OPTIONS'}
 CSRF_EXEMPT_PATHS = {'/api/_clientlog', '/api/webhooks/whatsapp', '/webhook/facebook', '/webhook/lead/',
                      '/api/billing/webhooks/stripe', '/api/health', '/api/wa/gateway/',
                      '/api/keepalive', '/api/admin/cleanup',
+                     # المتصفح بيبعت تقرير الـCSP من غير أي هيدرز مننا،
+                     # فحارس الـCSRF كان بيرجّع 403 على كل تقرير. الراوت
+                     # مابيكتبش أي حاجة (لوج + 204)، فالإعفاء مابيفتحش سطح هجوم.
+                     '/api/csp-report',
                      '/api/bot/followups/run', '/api/bot/outreach/run',
                      '/api/escalations/run',
                      # ⚠️ التلاتة دول بيتندهوا من `/root/alsaeb-cron.sh`
