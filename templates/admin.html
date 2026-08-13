@@ -1512,7 +1512,16 @@ p,span,div,a,li,td,th{line-height:1.55;}
   /* الفلاتر المتقدمة تفضل مفتوحة جوّه الشيت — مفيش داعي لطبقة تانية */
   #leads-advanced-filters{display:block!important}
   #leads-adv-toggle{display:none!important}
-  #leads-toolbar .select,#leads-toolbar .input{max-width:none!important;width:100%}
+  /* الفلاتر جوّه الشيت: عمود واحد. كانت flex-wrap فبتطلع مبعثرة
+     بعروض مختلفة حسب طول النص — شكلها كأنه بايظ مش مقصود. */
+  #leads-toolbar .select,#leads-toolbar .input{max-width:none!important;width:100%!important}
+  #leads-advanced-filters > div{display:grid!important;grid-template-columns:1fr;gap:10px}
+  #leads-toolbar > .flex:not(#leads-sheet-head){
+    display:grid!important;grid-template-columns:1fr;gap:10px;
+  }
+  #leads-toolbar > .flex:first-of-type{
+    display:flex!important;flex-wrap:wrap!important;gap:8px;
+  }
 
   /* ٣ ── كل حاجة تتدوس ≥ 44px */
   section[data-view="leads"] .btn,
