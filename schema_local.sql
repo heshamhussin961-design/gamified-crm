@@ -2975,3 +2975,46 @@ ALTER TABLE ONLY public.wa_holds
 -- whatsapp_messages
 
 -- workflows
+
+
+-- ─── استكمال ثانٍ ───
+-- الاستكمال الأول اتولّد بتحليل **نصي** للملف — وفاته ٣٣ عمود لأن
+-- المحلل حسب إنهم موجودين. دول اتولّدوا بمقارنة قاعدة **مبنية
+-- فعليًا** من الملف مع الإنتاج: البناء هو المرجع، مش القراية.
+--
+-- (أعمدة `organization_id` الباقية مقصود إنها مش هنا — مكانها
+--  migrations/tenancy_full.sql، وده الترتيب المكتوب في CLAUDE.md:
+--  السكيما الأول وبعدين الهجرات.)
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS note text;
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS last_lead_assigned_at timestamp with time zone;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS assigned_at timestamp with time zone;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS budget_currency text DEFAULT 'AED'::text;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS campaign_id uuid;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS developer text;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS followup_set_by uuid;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS hot_score integer DEFAULT 0;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS language text DEFAULT 'ar'::text;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS offplan_project_id uuid;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS priority text;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS referral_code text;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS snooze_until timestamp with time zone;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS source_detail text;
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS video_url text;
+ALTER TABLE offplan_projects ADD COLUMN IF NOT EXISTS lat numeric(10,7);
+ALTER TABLE offplan_projects ADD COLUMN IF NOT EXISTS lng numeric(10,7);
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS is_active boolean DEFAULT true;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS agent_commission numeric(15,2);
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS agent_commission_pct numeric(5,2);
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS company_commission_pct numeric(5,2);
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS external_sales_id uuid;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS partner_commission numeric(15,2);
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS partner_id uuid;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS partnership_id uuid;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS party2_email text;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS party2_id_number text;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS party2_name text;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS party2_nationality text;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS party2_phone text;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS party2_role text;
+ALTER TABLE wa_messages ADD COLUMN IF NOT EXISTS prev_hash text;
+ALTER TABLE wa_messages ADD COLUMN IF NOT EXISTS row_hash text;
