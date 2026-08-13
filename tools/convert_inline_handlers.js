@@ -68,6 +68,12 @@ if (verify) {
     if (at < 0) { console.error('مالقيتش ' + needle); process.exit(1); }
     cur = cur.slice(0, at) + h.orig + cur.slice(at + needle.length);
   }
+  // روابط الستايل اتحوّلت بالإيد (`onload` مالوش تفويض — `load` على
+  // `<link>` مابيطلعش لفوق). بنرجّعها هنا كمان عشان المقارنة تبقى
+  // بين "القالب كأن مفيش أي تحويل" وبين إعادة التركيب.
+  cur = cur.replace(/ data-swap-style/g,
+    ' onload="this.onload=null;this.rel=\'stylesheet\'"');
+
   const orig = fs.readFileSync(MAP.replace('.json', '.orig'), 'utf8');
   if (cur === orig) {
     console.log('✅ إعادة التركيب مطابقة للأصل حرفيًا — صفر تغيير في الكود');
