@@ -1579,6 +1579,48 @@ p,span,div,a,li,td,th{line-height:1.55;}
 }
 @media (min-width:768px){ .lc-act{display:none} }
 </style>
+
+<style id="empty-state-ux">
+/* ══════════ الحالة الفاضية الموحّدة ══════════
+   كل عميل جديد بيدخل النظام وكل شاشة عنده فاضية. لو الفاضي نص رمادي
+   صغير، الانطباع الأول «النظام ناقص» مش «النظام قوي». المكوّن ده
+   بيدّي: رسمة + جملة بتشرح الشاشة بتعمل إيه + زرار واحد يقوله يعمل إيه. */
+.es{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;padding:56px 24px;gap:2px;
+}
+.es-ico{
+  width:76px;height:76px;border-radius:22px;margin-bottom:16px;
+  display:flex;align-items:center;justify-content:center;
+  background:var(--color-primary-soft,rgba(37,99,235,.12));
+  color:var(--color-primary);
+}
+.es-ico svg{width:38px;height:38px;stroke-width:1.6}
+.es-ico.es-muted{background:rgba(148,163,184,.10);color:var(--color-text-dim)}
+.es-title{
+  font-family:var(--font-heading);font-size:var(--fs-lg);
+  font-weight:var(--fw-bold);color:var(--color-text);
+}
+.es-desc{
+  font-size:var(--fs-sm);color:var(--color-text-muted);
+  max-width:400px;line-height:1.75;margin-top:4px;
+}
+.es-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:20px}
+/* نسخة مصغّرة للكروت الجانبية والودجت الصغيرة */
+.es-sm{padding:30px 16px}
+.es-sm .es-ico{width:54px;height:54px;border-radius:15px;margin-bottom:10px}
+.es-sm .es-ico svg{width:26px;height:26px}
+.es-sm .es-title{font-size:var(--fs-md)}
+.es-sm .es-desc{font-size:var(--fs-xs)}
+@media (max-width:767px){
+  .es{padding:40px 18px}
+  .es-ico{width:64px;height:64px;margin-bottom:12px}
+  .es-ico svg{width:32px;height:32px}
+  .es .btn{min-height:44px}
+  .es-actions{flex-direction:column;width:100%;max-width:280px}
+  .es-actions .btn{width:100%;justify-content:center}
+}
+</style>
 <div id="leads-table-wrap" class="card-v2" style="overflow-x: auto; scroll-behavior: smooth;">
         <table class="table-v2" style="min-width: 700px;">
           <thead>
@@ -6497,11 +6539,110 @@ function setLeadsView(mode) {
 }
 
 // Pixxi-style rich horizontal cards
+/* ══════════════ الحالة الفاضية الموحّدة ══════════════
+   أيقونات SVG جوّه الملف — مفيش طلب شبكة، وبتاخد لون الثيم من
+   currentColor فبتشتغل في الفاتح والغامق من غير نسختين. */
+const ES_ICONS = {
+  leads:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  campaign:'<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+  building:'<rect width="16" height="20" x="4" y="2" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M16 6h.01M8 10h.01M16 10h.01M8 14h.01M16 14h.01M12 6h.01M12 10h.01M12 14h.01"/>',
+  team:'<path d="M18 21a8 8 0 0 0-12 0"/><circle cx="12" cy="11" r="4"/><circle cx="12" cy="12" r="10"/>',
+  search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="m14 8-6 6M8 8l6 6"/>',
+  inbox:'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+};
+
+/* renderEmptyState({icon,title,desc,cta,cta2,small,muted}) → HTML
+   cta = {label, emoji, onclick} أو {label, emoji, href}
+   بيرجّع نص HTML عشان يتحط في innerHTML زي باقي دوال الرسم في الملف. */
+function renderEmptyState(cfg) {
+  cfg = cfg || {};
+  const path = ES_ICONS[cfg.icon] || ES_ICONS.inbox;
+  const btn = (c, cls) => {
+    if (!c || !c.label) return '';
+    const inner = `${c.emoji ? `<span>${c.emoji}</span>` : ''}<span>${esc(c.label)}</span>`;
+    // href عشان اللينكات الخارجية، onclick عشان الأفعال جوّه الصفحة
+    return c.href
+      ? `<a href="${esc(c.href)}" class="btn ${cls}">${inner}</a>`
+      : `<button type="button" class="btn ${cls}" onclick="${c.onclick || ''}">${inner}</button>`;
+  };
+  return `
+  <div class="es${cfg.small ? ' es-sm' : ''}">
+    <div class="es-ico${cfg.muted ? ' es-muted' : ''}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>
+    </div>
+    <div class="es-title">${esc(cfg.title || '')}</div>
+    ${cfg.desc ? `<div class="es-desc">${esc(cfg.desc)}</div>` : ''}
+    ${(cfg.cta || cfg.cta2) ? `<div class="es-actions">
+      ${btn(cfg.cta, 'btn-primary')}${btn(cfg.cta2, 'btn-ghost')}
+    </div>` : ''}
+  </div>`;
+}
+
+/* زرار «إضافة موظف» الأصلي بينادي تعبير inline مش دالة مسمّاة.
+   تكرار التعبير جوّه سترنج onclick بيحتاج هروب اقتباسات وبيتكسر بسهولة،
+   فالأنضف دالة واحدة يستخدمها الاتنين. */
+function openEmployeeModal() {
+  document.getElementById('employee-modal')?.classList.remove('hidden');
+}
+
+/* نفس المكوّن بس جوّه صف جدول */
+function emptyStateRow(colspan, cfg) {
+  return `<tr><td colspan="${colspan}" style="padding:0;border:none;">${renderEmptyState(cfg)}</td></tr>`;
+}
+
+/* ⚠️ فرق مهم: «لسه مفيش داتا» غير «الفلتر مطلعش نتيجة».
+   عميل عنده ٦٠٨ ليد وفلتر لحد الصفر، لو قلتله «استورد ليدزك» تبقى
+   نصيحة غلط — هو محتاج يمسح الفلتر. الدالة دي بتفرّق بينهم. */
+function esFiltersActive(scopeSel, skipIds) {
+  const box = document.querySelector(scopeSel);
+  if (!box) return false;
+  const skip = skipIds || [];
+  return [...box.querySelectorAll('select,input[type=text],input[type=number],input[type=date],input:not([type])')]
+    .some(el => !skip.includes(el.id) && el.value && el.value !== '');
+}
+
+/* حالة الليدز الفاضية — الجدول والكروت بيستخدموا نفس الدالة عشان
+   الاتنين يقولوا نفس الكلام. */
+function esLeadsEmpty() {
+  const filtered = esFiltersActive('#leads-toolbar');
+  if (filtered) return {
+    icon:'search', muted:true,
+    title:'مفيش ليدز بالفلاتر دي',
+    desc:'جرّب توسّع البحث أو تشيل شوية فلاتر.',
+    cta:{ label:'امسح الفلاتر', emoji:'🧹', onclick:'resetLeadFilters()' },
+  };
+  return {
+    icon:'leads',
+    title:'لسه مفيش ليدز',
+    desc:'الليدز هي العملاء المحتملين اللي فريقك بيشتغل عليهم. ابدأ باستيراد ملف إكسل، أو ضيف ليد بإيدك.',
+    cta:{ label:'استورد ليدز من إكسل', emoji:'📤', onclick:'showLeadImportModal()' },
+    cta2:{ label:'ضيف ليد', emoji:'➕', onclick:'showAddLeadModal()' },
+  };
+}
+
+/* مسح الفلاتر — بيرجّع كل حاجة لأصلها وبيعيد التحميل.
+   بيشتغل على العناصر الموجودة بس، فلو اتشال فلتر بعدين مش هيقع. */
+function resetLeadFilters() {
+  const box = document.getElementById('leads-toolbar');
+  if (box) {
+    box.querySelectorAll('select').forEach(s => { s.value = ''; });
+    box.querySelectorAll('input[type=text],input[type=number],input[type=date],input:not([type])')
+       .forEach(i => { i.value = ''; });
+  }
+  const s = document.getElementById('leads-search'); if (s) s.value = '';
+  box?.querySelectorAll('.lead-quickchip').forEach((c, i) => c.classList.toggle('active', i === 0));
+  if (typeof leadsSyncFilterDot === 'function') leadsSyncFilterDot();
+  if (typeof toggleLeadsSheet === 'function') toggleLeadsSheet(false);
+  if (typeof leadsPage !== 'undefined') leadsPage = 1;
+  if (typeof loadLeads === 'function') loadLeads();
+}
+
 function renderLeadsCards(leads) {
   const wrap = $('#leads-cards');
   if (!wrap) return;
   if (!leads.length) {
-    wrap.innerHTML = '<div style="padding: var(--space-6); text-align: center; color: var(--color-text-dim);">لا توجد نتائج</div>';
+    wrap.innerHTML = renderEmptyState(esLeadsEmpty());
     return;
   }
   const statusColors = {
@@ -6762,7 +6903,7 @@ async function bulkStatusLeads(){
 function renderLeadsTable(leads) {
   const body = $('#leads-body');
   if (!leads.length) {
-    body.innerHTML = '<tr><td colspan="14" style="padding: var(--space-6); text-align: center; color: var(--color-text-dim);">لا توجد نتائج</td></tr>';
+    body.innerHTML = emptyStateRow(14, esLeadsEmpty());
     return;
   }
   const _startRank = (leadsPage - 1) * LEADS_PER_PAGE;  // الأحدث = 1
@@ -7631,7 +7772,12 @@ function renderProjectsList() {
           </button>
         </div>
       </div>`;
-    }).join('') : '<div class="text-slate-500/40 col-span-full">لا توجد حملات مطابقة</div>';
+    }).join('') : `<div class="col-span-full">${renderEmptyState({
+      icon:'campaign',
+      title:'لسه مفيش حملات',
+      desc:'الحملة بتجمّع ليدز مصدر واحد — إعلان فيسبوك، أو مشروع، أو معرض — عشان تعرف أنهي مصدر بيجيب صفقات فعلاً.',
+      cta:{ label:'اعمل أول حملة', emoji:'➕', onclick:'showProjectModal()' },
+    })}</div>`;
   }
 }
 
@@ -7824,7 +7970,12 @@ async function loadTeam() {
         <button onclick="openEditEmployee(${JSON.stringify(m).replace(/"/g,'&quot;')})" class="p-2 rounded-lg hover:bg-blue-500/20 text-slate-500 hover:text-blue-400 transition cursor-pointer" title="تعديل الموظف">✏️</button>
         <button onclick="deleteEmployee('${m.id}',${jsArg(m.full_name)})" class="p-2 rounded-lg hover:bg-red-500/20 text-slate-500 hover:text-red-400 transition cursor-pointer" title="حذف الموظف">🗑️</button>
       </div>`;
-    }).join('') : '<div class="text-center text-slate-500 py-8">لا يوجد موظفين. اضغط "+ إضافة موظف" لإضافة أول موظف.</div>';
+    }).join('') : renderEmptyState({
+      icon:'team',
+      title:'لسه مفيش موظفين',
+      desc:'ضيف فريق المبيعات عشان توزّع عليهم الليدز وتتابع أداء كل واحد وتقارن بينهم.',
+      cta:{ label:'ضيف أول موظف', emoji:'➕', onclick:'openEmployeeModal()' },
+    });
     loadExpiringDocs();
   } catch (err) { toast(err.message, 'error'); }
 }
@@ -9281,9 +9432,25 @@ const LISTING_STATUS_LABELS = {
 const LISTING_STATUS_BADGE = { available: 'badge-success', reserved: 'badge-warning', sold: 'badge-danger', rented: 'badge-primary', off_market: 'badge-muted' };
 const PROPERTY_TYPE_ICON = { apartment: '🏢', villa: '🏡', townhouse: '🏘️', penthouse: '🏙️', studio: '🛋️', office: '🏬', commercial: '🏛️', warehouse: '🏭', land: '🟫' };
 
+/* حالة العقارات — الجدول والشبكة بيستخدموا نفس الدالة */
+function esListingsEmpty() {
+  const filtered = esFiltersActive('section[data-view="listings"]');
+  if (filtered) return {
+    icon:'search', muted:true,
+    title:'مفيش عقارات بالفلاتر دي',
+    desc:'جرّب توسّع نطاق السعر أو تشيل فلتر المنطقة.',
+  };
+  return {
+    icon:'building',
+    title:'لسه مفيش عقارات',
+    desc:'ضيف وحداتك المعروضة عشان تربطها بالليدز وتصدّرها لـProperty Finder و Bayut من مكان واحد.',
+    cta:{ label:'ضيف أول عقار', emoji:'🏠', onclick:'showListingModal()' },
+  };
+}
+
 function renderListingsTable(listings) {
   const body = $('#listings-body');
-  if (!listings.length) { body.innerHTML = '<tr><td colspan="8" style="padding: var(--space-6); text-align: center; color: var(--color-text-dim);">لا توجد عقارات</td></tr>'; return; }
+  if (!listings.length) { body.innerHTML = emptyStateRow(8, esListingsEmpty()); return; }
   body.innerHTML = listings.map(l => `
     <tr>
       <td><div style="font-weight: var(--fw-semibold);">${esc(l.title)}</div><div style="font-size: 11px; color: var(--color-text-dim); font-family: var(--font-mono);">${l.reference_number || ''}</div></td>
@@ -9300,10 +9467,7 @@ function renderListingsTable(listings) {
 function renderListingsGrid(listings) {
   const grid = $('#listings-grid');
   if (!listings.length) {
-    grid.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: var(--space-12); color: var(--color-text-dim);">
-      <div style="font-size: 48px; margin-bottom: var(--space-2);">🏠</div>
-      <div style="font-size: var(--fs-sm);">لا توجد عقارات بالفلاتر الحالية</div>
-    </div>`;
+    grid.innerHTML = `<div style="grid-column:1 / -1;">${renderEmptyState(esListingsEmpty())}</div>`;
     return;
   }
   $('#lst-detail')?.classList.add('bh-hidden');
