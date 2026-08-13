@@ -2353,12 +2353,12 @@ DROP POLICY IF EXISTS wa_messages_read  ON wa_messages;
 -- Never expose the encrypted session blob to browser (anon/authenticated) keys.
 -- ⚠️ `anon` و`authenticated` أدوار **Supabase** — مش موجودة على
 -- PostgreSQL المحلي، فالسطر ده كان بيرمي "role anon does not exist".
-DO $
+DO $do$
 BEGIN
   EXECUTE 'REVOKE SELECT (session) ON wa_accounts FROM anon, authenticated';
 EXCEPTION WHEN undefined_object THEN
   RAISE NOTICE 'أدوار anon/authenticated مش موجودة — تخطّينا (طبيعي محليًا)';
-END $;
+END $do$;
 
 -- =====================================================================
 -- INVOICING + EMAIL LOG
@@ -2671,6 +2671,17 @@ ALTER TABLE ONLY public.developers
     ADD CONSTRAINT developers_pkey PRIMARY KEY (id);
 CREATE INDEX IF NOT EXISTS idx_developers_org ON public.developers USING btree (organization_id);
 ALTER TABLE ONLY public.developers
+
+-- ⚠️ سياسات العزل تحت بتنده `app.current_org()`، والسكيما `app`
+-- بتتعمل في هجرة RLS مش هنا. على قاعدة جديدة ده كان بيرمي
+-- "schema app does not exist" ٦ مرات والسياسات مااتعملتش.
+-- التعريف الكامل (قراية الـJWT claim والـGUC) في
+-- migrations/2026_08_13_rls_tenant_isolation.sql — ده أقل حاجة
+-- تخلّي الملف يبني لوحده.
+CREATE SCHEMA IF NOT EXISTS app;
+CREATE OR REPLACE FUNCTION app.current_org() RETURNS uuid
+LANGUAGE sql STABLE AS $fn$ SELECT NULL::uuid $fn$;
+
     ADD CONSTRAINT developers_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
 CREATE POLICY tenant_isolation ON public.developers TO alsaeb_api USING ((organization_id = app.current_org())) WITH CHECK ((organization_id = app.current_org()));
 \unrestrict SSNqHHRWo8C2i0C40LSfvekRtRa4dvNMbXyXFwPpTzjLZOtRUGjrAVzSKXhAOL3
