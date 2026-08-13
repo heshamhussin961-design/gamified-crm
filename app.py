@@ -936,7 +936,10 @@ def get_leads():
             'assigned_to, assigned_at, released_at, project_id, offplan_project_id, '
             'ad_campaign_id, facebook_form_id, budget, bedrooms, property_type, '
             'developer, preferred_location, nationality, language, notes, '
-            'pinned_note, ai_summary, lead_score, contact_count, is_active, '
+            # ⚠️ `pinned_note` **مش عمود** في الجدول — بيتحط على كل صف
+            # بعد الاستعلام من `lead_notes` (شوف الحلقة تحت). حطّه هنا
+            # بيرمي 42703 ويوقّع المسار كله.
+            'ai_summary, lead_score, contact_count, is_active, '
             'created_at, updated_at, utm_source, utm_medium, utm_campaign, '
             'projects(name, slug)', count='exact'
         ).eq('is_active', True)
