@@ -65,13 +65,6 @@ ALTER TABLE employees ADD COLUMN IF NOT EXISTS gdpr_deleted_at TIMESTAMPTZ;
 DO $$ BEGIN ALTER TABLE employees ADD COLUMN stamina INT DEFAULT 100; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 DO $$ BEGIN ALTER TABLE employees ADD COLUMN max_stamina INT DEFAULT 100; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 DO $$ BEGIN ALTER TABLE employees ADD COLUMN avatar_color TEXT DEFAULT '#3b82f6'; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
-DO $$ BEGIN ALTER TABLE leads ADD COLUMN email TEXT; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
-DO $$ BEGIN ALTER TABLE leads ADD COLUMN budget NUMERIC; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
-DO $$ BEGIN ALTER TABLE leads ADD COLUMN preferred_location TEXT; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
-DO $$ BEGIN ALTER TABLE leads ADD COLUMN property_type TEXT; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
-DO $$ BEGIN ALTER TABLE leads ADD COLUMN notes TEXT; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
-DO $$ BEGIN ALTER TABLE leads ADD COLUMN followup_deadline TIMESTAMPTZ; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
-DO $$ BEGIN ALTER TABLE leads ADD COLUMN followup_set_at TIMESTAMPTZ; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 -- v8: Lock employee (block login)
 DO $$ BEGIN ALTER TABLE employees ADD COLUMN is_locked BOOLEAN DEFAULT false; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 DO $$ BEGIN ALTER TABLE employees ADD COLUMN locked_at TIMESTAMPTZ; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
@@ -157,27 +150,6 @@ ALTER TABLE employees ADD COLUMN IF NOT EXISTS work_email TEXT;
 ALTER TABLE employees ADD COLUMN IF NOT EXISTS job_title TEXT;
 ALTER TABLE employees ADD COLUMN IF NOT EXISTS brn_number TEXT;
 
--- سجل تحويل العملاء للموظفين + التذكير لحد ما الموظف يستلم (visibility للمدير)
-CREATE TABLE IF NOT EXISTS lead_handoffs (
-    id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    lead_id            UUID REFERENCES leads(id) ON DELETE SET NULL,
-    employee_id        UUID REFERENCES employees(id) ON DELETE SET NULL,
-    customer_phone     TEXT NOT NULL,
-    customer_name      TEXT,
-    summary            TEXT,                       -- مواصفات العميل المجمّعة
-    recommended_action TEXT,                       -- call | whatsapp
-    ai_score           INT,
-    account_id         UUID,                       -- حساب الـ QR اللي يتبعت منه
-    chat_jid           TEXT,                       -- محادثة العميل الأصلية
-    status             TEXT DEFAULT 'pending' CHECK (status IN ('pending','acknowledged','expired','cancelled')),
-    reminders_sent     INT DEFAULT 0,
-    last_reminder_at   TIMESTAMPTZ,
-    acknowledged_at    TIMESTAMPTZ,
-    created_at         TIMESTAMPTZ DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS idx_handoff_status   ON lead_handoffs(status);
-CREATE INDEX IF NOT EXISTS idx_handoff_employee ON lead_handoffs(employee_id);
-CREATE INDEX IF NOT EXISTS idx_handoff_created  ON lead_handoffs(created_at DESC);
 
 CREATE TABLE IF NOT EXISTS job_applications (
     id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -229,6 +201,44 @@ CREATE TABLE IF NOT EXISTS leads (
   created_at      TIMESTAMPTZ DEFAULT now(),
   updated_at      TIMESTAMPTZ DEFAULT now()
 );
+
+-- ⚠️ الجدول ده كان **قبل** `leads` وهو بيراجعه (`REFERENCES leads(id)`).
+-- على قاعدة جديدة كان بيرمي "relation leads does not exist" ٣ مرات
+-- (الجدول + فهرسين)، فالجدول مايتعملش خالص. الإنتاج مش متأثر.
+-- سجل تحويل العملاء للموظفين + التذكير لحد ما الموظف يستلم (visibility للمدير)
+CREATE TABLE IF NOT EXISTS lead_handoffs (
+    id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    lead_id            UUID REFERENCES leads(id) ON DELETE SET NULL,
+    employee_id        UUID REFERENCES employees(id) ON DELETE SET NULL,
+    customer_phone     TEXT NOT NULL,
+    customer_name      TEXT,
+    summary            TEXT,                       -- مواصفات العميل المجمّعة
+    recommended_action TEXT,                       -- call | whatsapp
+    ai_score           INT,
+    account_id         UUID,                       -- حساب الـ QR اللي يتبعت منه
+    chat_jid           TEXT,                       -- محادثة العميل الأصلية
+    status             TEXT DEFAULT 'pending' CHECK (status IN ('pending','acknowledged','expired','cancelled')),
+    reminders_sent     INT DEFAULT 0,
+    last_reminder_at   TIMESTAMPTZ,
+    acknowledged_at    TIMESTAMPTZ,
+    created_at         TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_handoff_status   ON lead_handoffs(status);
+CREATE INDEX IF NOT EXISTS idx_handoff_employee ON lead_handoffs(employee_id);
+CREATE INDEX IF NOT EXISTS idx_handoff_created  ON lead_handoffs(created_at DESC);
+
+-- ⚠️ الأعمدة دي كانت **فوق** قبل `CREATE TABLE leads` بـ١٥٠ سطر.
+-- `EXCEPTION WHEN duplicate_column` مابيمسكش `undefined_table`، فعلى
+-- قاعدة جديدة السطور دي كانت بتقع في صمت والجدول يطلع ناقص ٧ أعمدة
+-- (email, budget, notes, property_type...). الإنتاج مش متأثر لأن
+-- قاعدته عندها الأعمدة — اللي كان بيتكسر **أي بيئة جديدة**.
+DO $$ BEGIN ALTER TABLE leads ADD COLUMN email TEXT; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE leads ADD COLUMN budget NUMERIC; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE leads ADD COLUMN preferred_location TEXT; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE leads ADD COLUMN property_type TEXT; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE leads ADD COLUMN notes TEXT; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE leads ADD COLUMN followup_deadline TIMESTAMPTZ; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE leads ADD COLUMN followup_set_at TIMESTAMPTZ; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS contact_count INT DEFAULT 0;
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS locked_by     UUID REFERENCES employees(id);
@@ -2341,7 +2351,14 @@ DROP POLICY IF EXISTS wa_messages_read  ON wa_messages;
 -- [Removed: service_all policy block — not needed for local DB]
 -- [Removed: service_all policy block — not needed for local DB]
 -- Never expose the encrypted session blob to browser (anon/authenticated) keys.
-REVOKE SELECT (session) ON wa_accounts FROM anon, authenticated;
+-- ⚠️ `anon` و`authenticated` أدوار **Supabase** — مش موجودة على
+-- PostgreSQL المحلي، فالسطر ده كان بيرمي "role anon does not exist".
+DO $
+BEGIN
+  EXECUTE 'REVOKE SELECT (session) ON wa_accounts FROM anon, authenticated';
+EXCEPTION WHEN undefined_object THEN
+  RAISE NOTICE 'أدوار anon/authenticated مش موجودة — تخطّينا (طبيعي محليًا)';
+END $;
 
 -- =====================================================================
 -- INVOICING + EMAIL LOG
@@ -2615,3 +2632,335 @@ CREATE TABLE IF NOT EXISTS meta_leadgen_events (
 );
 CREATE INDEX IF NOT EXISTS idx_meta_leadgen_status
     ON meta_leadgen_events(status, created_at DESC);
+
+
+-- ══════════════════════════════════════════════════════════════
+--  استكمال انحراف schema_local.sql عن القاعدة الحيّة
+--  مولّد من الإنتاج — 2026-08-13
+-- ══════════════════════════════════════════════════════════════
+--
+--  ⚠️ الملف ده هو اللي `docker-compose.yml` بيهيّئ بيه قاعدة
+--  جديدة. كان ناقص **٨ جداول و١٤٥ عمود** موجودين في الإنتاج —
+--  اتضافوا عبر هجرات على مدى شهور واتنسي إنهم يترجعوا للملف.
+--
+--  اللي ده معناه: أي بيئة جديدة (سيرفر تاني، تعافي من كارثة،
+--  عميل جديد بقاعدة منفصلة) كانت هتقوم بسكيما مكسورة والتطبيق
+--  هيقع على أول استعلام. الانحراف مابيبانش في الإنتاج لأنه شغّال
+--  من القاعدة القديمة — بيبان أول ما تحتاج تبني من الأول.
+--
+--  آمن لإعادة التشغيل بالكامل.
+-- ══════════════════════════════════════════════════════════════
+
+-- ─── جداول كاملة ناقصة ───
+\restrict SSNqHHRWo8C2i0C40LSfvekRtRa4dvNMbXyXFwPpTzjLZOtRUGjrAVzSKXhAOL3
+CREATE TABLE IF NOT EXISTS public.developers (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    name text NOT NULL,
+    logo_url text,
+    phone text,
+    email text,
+    website text,
+    description text,
+    source_id text,
+    organization_id uuid DEFAULT '00000000-0000-0000-0000-000000000001'::uuid
+);
+ALTER TABLE ONLY public.developers
+    ADD CONSTRAINT developers_name_key UNIQUE (name);
+ALTER TABLE ONLY public.developers
+    ADD CONSTRAINT developers_pkey PRIMARY KEY (id);
+CREATE INDEX IF NOT EXISTS idx_developers_org ON public.developers USING btree (organization_id);
+ALTER TABLE ONLY public.developers
+    ADD CONSTRAINT developers_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+CREATE POLICY tenant_isolation ON public.developers TO alsaeb_api USING ((organization_id = app.current_org())) WITH CHECK ((organization_id = app.current_org()));
+\unrestrict SSNqHHRWo8C2i0C40LSfvekRtRa4dvNMbXyXFwPpTzjLZOtRUGjrAVzSKXhAOL3
+\restrict 7QgA08AT2M1DlCwd9fsA7vELJltad6wuhAtFeDFahFFOf5HXeqwywYhum0L6gAX
+CREATE TABLE IF NOT EXISTS public.device_tokens (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    employee_id uuid NOT NULL,
+    token text NOT NULL,
+    platform text DEFAULT 'android'::text,
+    updated_at timestamp with time zone DEFAULT now(),
+    organization_id uuid DEFAULT '00000000-0000-0000-0000-000000000001'::uuid
+);
+ALTER TABLE ONLY public.device_tokens
+    ADD CONSTRAINT device_tokens_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.device_tokens
+    ADD CONSTRAINT device_tokens_token_key UNIQUE (token);
+CREATE INDEX IF NOT EXISTS idx_device_tokens_org ON public.device_tokens USING btree (organization_id);
+ALTER TABLE ONLY public.device_tokens
+    ADD CONSTRAINT device_tokens_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+CREATE POLICY tenant_isolation ON public.device_tokens TO alsaeb_api USING ((organization_id = app.current_org())) WITH CHECK ((organization_id = app.current_org()));
+\unrestrict 7QgA08AT2M1DlCwd9fsA7vELJltad6wuhAtFeDFahFFOf5HXeqwywYhum0L6gAX
+\restrict M4sFL86Pbm5w0QPdEgMj3Uhga2teknOdvFSiPNbkbVXJ7PnKfrPMpsk0PqE3u3q
+CREATE TABLE IF NOT EXISTS public.external_sales (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now(),
+    name text NOT NULL,
+    phone text,
+    email text,
+    nationality text,
+    id_number text,
+    company_name text,
+    company_details text,
+    alsaeb_pct numeric(5,2) DEFAULT 50,
+    sales_pct numeric(5,2) DEFAULT 50,
+    notes text,
+    agent_id uuid,
+    organization_id uuid DEFAULT '00000000-0000-0000-0000-000000000001'::uuid
+);
+ALTER TABLE ONLY public.external_sales
+    ADD CONSTRAINT external_sales_pkey PRIMARY KEY (id);
+CREATE INDEX IF NOT EXISTS idx_external_sales_org ON public.external_sales USING btree (organization_id);
+ALTER TABLE ONLY public.external_sales
+    ADD CONSTRAINT external_sales_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+CREATE POLICY tenant_isolation ON public.external_sales TO alsaeb_api USING ((organization_id = app.current_org())) WITH CHECK ((organization_id = app.current_org()));
+\unrestrict M4sFL86Pbm5w0QPdEgMj3Uhga2teknOdvFSiPNbkbVXJ7PnKfrPMpsk0PqE3u3q
+\restrict cGHHhvPaLszc14DlZhUY0Vv7NfvyT5eWavrKJYlIQcXGwWXM8qe0Q8MK5D1dbD6
+CREATE TABLE IF NOT EXISTS public.lead_return_log (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    lead_id uuid,
+    employee_id uuid,
+    returned_by uuid,
+    reason text,
+    returned_at timestamp with time zone DEFAULT now(),
+    organization_id uuid DEFAULT '00000000-0000-0000-0000-000000000001'::uuid
+);
+ALTER TABLE ONLY public.lead_return_log
+    ADD CONSTRAINT lead_return_log_pkey PRIMARY KEY (id);
+CREATE INDEX IF NOT EXISTS idx_lead_return_log_org ON public.lead_return_log USING btree (organization_id);
+CREATE INDEX IF NOT EXISTS idx_lret_emp ON public.lead_return_log USING btree (employee_id);
+ALTER TABLE ONLY public.lead_return_log
+    ADD CONSTRAINT lead_return_log_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+CREATE POLICY tenant_isolation ON public.lead_return_log TO alsaeb_api USING ((organization_id = app.current_org())) WITH CHECK ((organization_id = app.current_org()));
+\unrestrict cGHHhvPaLszc14DlZhUY0Vv7NfvyT5eWavrKJYlIQcXGwWXM8qe0Q8MK5D1dbD6
+\restrict TCihlY5GYF3ZWATP7UvifGuEushwyp7wbaJs2FlJQbdeQExgv0QSqJRcNB4xx8U
+CREATE TABLE IF NOT EXISTS public.partnerships (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    requester_id uuid NOT NULL,
+    partner_id uuid NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    requester_share numeric(5,2) DEFAULT 50.00 NOT NULL,
+    partner_share numeric(5,2) DEFAULT 50.00 NOT NULL,
+    share_all boolean DEFAULT false NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    accepted_at timestamp with time zone,
+    ended_at timestamp with time zone,
+    ended_by uuid,
+    organization_id uuid DEFAULT '00000000-0000-0000-0000-000000000001'::uuid,
+    CONSTRAINT partnership_not_self CHECK ((requester_id <> partner_id)),
+    CONSTRAINT partnerships_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'active'::text, 'ended'::text, 'rejected'::text])))
+);
+ALTER TABLE ONLY public.partnerships
+    ADD CONSTRAINT partnerships_pkey PRIMARY KEY (id);
+CREATE INDEX IF NOT EXISTS idx_partnerships_org ON public.partnerships USING btree (organization_id);
+CREATE INDEX IF NOT EXISTS idx_partnerships_partner ON public.partnerships USING btree (partner_id);
+CREATE INDEX IF NOT EXISTS idx_partnerships_requester ON public.partnerships USING btree (requester_id);
+CREATE INDEX IF NOT EXISTS idx_partnerships_status ON public.partnerships USING btree (status);
+CREATE UNIQUE INDEX uq_partnership_active_pair ON public.partnerships USING btree (LEAST(requester_id, partner_id), GREATEST(requester_id, partner_id)) WHERE (status = ANY (ARRAY['pending'::text, 'active'::text]));
+ALTER TABLE ONLY public.partnerships
+    ADD CONSTRAINT partnerships_ended_by_fkey FOREIGN KEY (ended_by) REFERENCES public.employees(id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.partnerships
+    ADD CONSTRAINT partnerships_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.partnerships
+    ADD CONSTRAINT partnerships_partner_id_fkey FOREIGN KEY (partner_id) REFERENCES public.employees(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.partnerships
+    ADD CONSTRAINT partnerships_requester_id_fkey FOREIGN KEY (requester_id) REFERENCES public.employees(id) ON DELETE CASCADE;
+CREATE POLICY tenant_isolation ON public.partnerships TO alsaeb_api USING ((organization_id = app.current_org())) WITH CHECK ((organization_id = app.current_org()));
+\unrestrict TCihlY5GYF3ZWATP7UvifGuEushwyp7wbaJs2FlJQbdeQExgv0QSqJRcNB4xx8U
+\restrict NnYXViW6Nlj4rdYbR0eTfUrFWCtgA31so1nvb6elqkimY2Jlo7BR1FXcyynARcw
+CREATE TABLE IF NOT EXISTS public.shared_leads (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    lead_id uuid NOT NULL,
+    partnership_id uuid NOT NULL,
+    shared_by uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    organization_id uuid DEFAULT '00000000-0000-0000-0000-000000000001'::uuid
+);
+ALTER TABLE ONLY public.shared_leads
+    ADD CONSTRAINT shared_leads_lead_id_partnership_id_key UNIQUE (lead_id, partnership_id);
+ALTER TABLE ONLY public.shared_leads
+    ADD CONSTRAINT shared_leads_pkey PRIMARY KEY (id);
+CREATE INDEX IF NOT EXISTS idx_shared_leads_lead ON public.shared_leads USING btree (lead_id);
+CREATE INDEX IF NOT EXISTS idx_shared_leads_org ON public.shared_leads USING btree (organization_id);
+CREATE INDEX IF NOT EXISTS idx_shared_leads_partnership ON public.shared_leads USING btree (partnership_id);
+ALTER TABLE ONLY public.shared_leads
+    ADD CONSTRAINT shared_leads_lead_id_fkey FOREIGN KEY (lead_id) REFERENCES public.leads(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.shared_leads
+    ADD CONSTRAINT shared_leads_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.shared_leads
+    ADD CONSTRAINT shared_leads_partnership_id_fkey FOREIGN KEY (partnership_id) REFERENCES public.partnerships(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.shared_leads
+    ADD CONSTRAINT shared_leads_shared_by_fkey FOREIGN KEY (shared_by) REFERENCES public.employees(id) ON DELETE CASCADE;
+CREATE POLICY tenant_isolation ON public.shared_leads TO alsaeb_api USING ((organization_id = app.current_org())) WITH CHECK ((organization_id = app.current_org()));
+\unrestrict NnYXViW6Nlj4rdYbR0eTfUrFWCtgA31so1nvb6elqkimY2Jlo7BR1FXcyynARcw
+\restrict anGRhfCa6lx56lCLZnixJcAZYWyMFALUx8Ck5CNztJhqQhRPkmxjE5eogNkIeDX
+CREATE TABLE IF NOT EXISTS public.wa_access_log (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    actor_id uuid,
+    action text NOT NULL,
+    chat_id uuid,
+    subject_id uuid,
+    reason text,
+    ip_address text,
+    created_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.wa_access_log
+    ADD CONSTRAINT wa_access_log_pkey PRIMARY KEY (id);
+CREATE INDEX IF NOT EXISTS idx_wa_access_actor ON public.wa_access_log USING btree (actor_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_wa_access_subject ON public.wa_access_log USING btree (subject_id, created_at DESC);
+ALTER TABLE ONLY public.wa_access_log
+    ADD CONSTRAINT wa_access_log_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.employees(id) ON DELETE SET NULL;
+\unrestrict anGRhfCa6lx56lCLZnixJcAZYWyMFALUx8Ck5CNztJhqQhRPkmxjE5eogNkIeDX
+\restrict 1rnzoiOcF1KkciFgprj8DjkSNaE9DpVBhZnNDhaQ3IBh3Z5Gomge4YUC69tzMcU
+CREATE TABLE IF NOT EXISTS public.wa_holds (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    subject_id uuid NOT NULL,
+    account_id uuid,
+    reason text NOT NULL,
+    started_by uuid,
+    started_at timestamp with time zone DEFAULT now() NOT NULL,
+    ended_by uuid,
+    ended_at timestamp with time zone,
+    active boolean DEFAULT true NOT NULL
+);
+ALTER TABLE ONLY public.wa_holds
+    ADD CONSTRAINT wa_holds_pkey PRIMARY KEY (id);
+CREATE UNIQUE INDEX idx_wa_hold_one_active ON public.wa_holds USING btree (account_id) WHERE active;
+CREATE INDEX IF NOT EXISTS idx_wa_hold_subject ON public.wa_holds USING btree (subject_id, active);
+ALTER TABLE ONLY public.wa_holds
+    ADD CONSTRAINT wa_holds_account_id_fkey FOREIGN KEY (account_id) REFERENCES public.wa_accounts(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.wa_holds
+    ADD CONSTRAINT wa_holds_ended_by_fkey FOREIGN KEY (ended_by) REFERENCES public.employees(id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.wa_holds
+    ADD CONSTRAINT wa_holds_started_by_fkey FOREIGN KEY (started_by) REFERENCES public.employees(id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.wa_holds
+    ADD CONSTRAINT wa_holds_subject_id_fkey FOREIGN KEY (subject_id) REFERENCES public.employees(id) ON DELETE CASCADE;
+\unrestrict 1rnzoiOcF1KkciFgprj8DjkSNaE9DpVBhZnNDhaQ3IBh3Z5Gomge4YUC69tzMcU
+
+-- ─── أعمدة ناقصة في جداول موجودة ───
+
+-- actions_log
+
+-- activity_feed
+
+-- ad_campaigns
+
+-- admin_audit_log
+
+-- attendance
+
+-- bot_conversations
+
+-- bot_messages
+
+-- bot_outreach
+
+-- branch_progress
+
+-- competition_participants
+
+-- competitions
+
+-- custom_field_values
+
+-- custom_fields
+
+-- daily_highlights
+
+-- documents
+
+-- email_log
+
+-- employee_purchases
+
+-- employee_skills
+
+-- employees
+
+-- expenses
+
+-- high_fives
+
+-- hot_lead_events
+
+-- invoices
+
+-- job_applications
+
+-- kpi_targets
+
+-- lead_handoffs
+
+-- lead_notes
+
+-- lead_rotation_rules
+
+-- lead_status_history
+
+-- leaderboard
+
+-- leads
+
+-- listings
+
+-- message_templates
+
+-- mfa_audit
+
+-- milestone_claims
+
+-- offer_items
+
+-- offers
+
+-- offplan_projects
+
+-- owners
+
+-- personal_records
+
+-- positions
+
+-- power_hours
+
+-- projects
+
+-- push_subscriptions
+
+-- quests
+
+-- rate_limit_log
+
+-- revenues
+
+-- season_participants
+
+-- seasons
+
+-- store_items
+
+-- system_error_logs
+
+-- team_members
+
+-- teams
+
+-- trade_offers
+
+-- transactions
+
+-- user_badges
+
+-- wa_accounts
+
+-- wa_chats
+
+-- wa_messages
+
+-- webhooks
+
+-- whatsapp_messages
+
+-- workflows
