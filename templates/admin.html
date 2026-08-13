@@ -154,6 +154,13 @@ tbody tr:nth-child(n+13){animation-delay:178ms}
      `DOMContentLoaded` (السطر ٨٥٨)، والسكربتات المؤجّلة بتنفّذ
      **قبل** الحدث ده. ومفيش أي سكربت inline في الصفحة بينده دوال
      الترجمة وقت التحليل — اتفحصت العشر بلوكات كلها. -->
+<!-- ⚠️ مبلّغ الأخطاء **أول سكربت في الصفحة** بقصد: أي خطأ في اللي
+     بعده لازم يتلقط، ولو اتحمّل بعديهم مش هيشوف اللي فات. وهو
+     `sync` مش `defer` لنفس السبب — الـdefer بيأجّله لبعد التحليل
+     كله، والأخطاء بتحصل وقت التحليل نفسه.
+     المسار `/api/_clientlog` موجود من زمان — بس مكانش فيه أي حاجة
+     في الواجهة بتنده عليه. -->
+<script src="{{ asset('/static/js/error-reporter.js') }}"></script>
 <script defer src="{{ asset('/static/i18n_extra.js') }}"></script>
 <script defer src="{{ asset('/static/i18n.js') }}"></script>
 <script src="{{ asset('/static/js/inline/admin-01.js') }}"></script>

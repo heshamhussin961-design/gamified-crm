@@ -9860,7 +9860,13 @@ def _client_error_log():
     try:
         import time as _t
         body = request.get_data(as_text=True) or ''
-        path = '/var/log/alsaeb-clienterr.log'
+        # ⚠️ `/var/log/` جوّه الكونتينر بيتمسح مع كل نشر — ونشرنا ١٥ مرة
+        # في يوم واحد. `/app/uploads` مربوط على القرص (`docker-compose`)
+        # فالسجل بيعيش. من غير كده الأخطاء اللي بنجمّعها بتضيع قبل ما
+        # حد يبصلها — نفس العطل اللي كان في تقارير الـCSP.
+        _dir = os.getenv('FILE_STORAGE_PATH', '/app/uploads')
+        path = os.path.join(_dir, 'clienterr.log') if os.path.isdir(_dir) \
+            else '/var/log/alsaeb-clienterr.log'
         # لو الملف كبر عن 20 ميجا نفضّيه (log rotation بسيط)
         with quiet():
             if os.path.exists(path) and os.path.getsize(path) > 20 * 1024 * 1024:
