@@ -254,10 +254,11 @@ def admin_supabase(fake_supabase):
 def admin_ui_src():
     """القالب + الجافاسكربت المستخرج منه — كود الواجهة اللي بيتنفّذ."""
     def _read():
-    with open('templates/admin.html', encoding='utf-8') as fh:
-        html = fh.read()
-    with open('static/js/app-admin.js', encoding='utf-8') as fh:
-        return html + '\n' + fh.read()
+        with open('templates/admin.html', encoding='utf-8') as fh:
+            html = fh.read()
+        with open('static/js/app-admin.js', encoding='utf-8') as fh:
+            return html + '\n' + fh.read()
+    return _read
 
 
 # ─── وضع البوتات المتعدّدة ───────────────────────────────────────
