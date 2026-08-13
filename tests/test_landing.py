@@ -13,16 +13,23 @@ import os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def test_landing_is_off_by_default(client, fake_supabase):
+def test_landing_is_off_by_default(client, fake_supabase, monkeypatch):
     """
     ⚠️ الصفحة **مطفية** دلوقتي. فيها رقم واتساب وهمي ونموذج
     مابيحفظش الليد — ونموذج مكسور على دومين عام أسوأ من مفيش
     صفحة: الزائر بيسيب بياناته ويفتكر إننا شفناها.
 
-    والجذر معاهم: الدومين لازم يبان كأن مفيهوش حاجة.
+    ⚠️ الاختبار كان بيحط الجذر مع `/landing` و`/pricing` في نفس
+    الحلقة. الاتنين دول لازم يفضلوا 404 دايمًا — الصفحة المكسورة
+    مش المفروض تتفتح بأي إعداد. أما الجذر فسلوكه **بقى إعداد**
+    (`LANDING_ROOT_REDIRECT`) بعد ما ٣٢٩ زائر كتبوا الدومين لوحده
+    ولاقوا صفحة خطأ. خلطهم في حلقة واحدة كان بيربط ضمانة أمنية
+    بقرار تسويقي — تغيير القرار كان بيكسر الضمانة.
     """
-    for path in ('/', '/landing', '/pricing'):
+    monkeypatch.delenv('LANDING_ROOT_REDIRECT', raising=False)
+    for path in ('/landing', '/pricing'):
         assert client.get(path).status_code == 404, path
+    assert client.get('/').status_code == 404
 
 
 def test_root_redirect_can_be_switched_on(client, fake_supabase, monkeypatch):
