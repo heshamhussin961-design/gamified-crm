@@ -2060,7 +2060,18 @@ async function ensureEmpNames() {
   if (_empNamesInFlight) return _empNamesInFlight;
   _empNamesInFlight = (async () => {
     try {
-      const r = await api('/api/admin/employees');
+      // ⚠️ كان `/api/admin/employees` — وده `@check_role(['admin','manager'])`.
+      //
+      // `loadLeads()` بتنده الدالة دي، و`loadLeads` بتشتغل لكل مستخدم
+      // بما فيهم المندوبين. النتيجة على الإنتاج: **٩٠٩ رد 403** لمندوب
+      // واحد، بمعدل وصل ١٥٢ في الدقيقة. اللوج بتاعه كان كله
+      // `/api/me/*` و`/api/quests` — مندوب مية في المية بيضرب في باب
+      // الأدمن مية مرة في الساعة.
+      //
+      // `/api/employees/names` بيرجّع نفس اللي محتاجينه هنا بالظبط
+      // (id + full_name) وهو `@require_auth` بس — متاح لكل الموظفين.
+      // نفس السبب المكتوب فوق عند `getEmployeeOptions`.
+      const r = await api('/api/employees/names');
       const map = {};
       (r.employees || []).forEach(e => { map[e.id] = e.full_name || e.email || e.id.slice(0, 8); });
       EMP_NAMES = map;
@@ -2080,6 +2091,17 @@ let AGENTS_UNASSIGNED = 0;    // ليدز مش مخصّصة لحد
 let selectedAgentId = '';     // '' = الكل
 let _agentsPanelInFlight = null;
 async function ensureAgentsPanel(force) {
+  // ⚠️ الشريط ده أداة إدارية بحتة: بيعرض كل الموظفين وعدد ليدز كل
+  // واحد عشان الأدمن يفلتر بيهم. المندوب لا بيشوفه ولا المفروض
+  // يشوفه — ومسارَيه (`/api/admin/employees` و`.../report`) محميين
+  // بـ`@check_role(['admin','manager'])`.
+  //
+  // بس `loadLeads()` كانت بتنده الدالة دي **قبل** أي فحص دور، فكل
+  // مندوب بيفتح صفحة الليدز كان بيبعت طلبين مضمون فشلهما.
+  //
+  // الفحص هنا مش أمان — الأمان في الباك إند. ده بس عشان مانبعتش
+  // طلب إحنا عارفين إنه هيترفض.
+  if (currentRole() === 'sales_agent') return (AGENTS_PANEL = []);
   if (AGENTS_PANEL && !force) return AGENTS_PANEL;
   // نفس سبب `_empNamesInFlight`: `loadLeads()` بتنده الدالة دي، وكل
   // تغيير فلتر أو صفحة بيندهها تاني. من غير مشاركة الوعد، كل نداء

@@ -776,14 +776,36 @@ def csp_report():
     try:
         body = request.get_json(force=True, silent=True) or {}
         r = body.get('csp-report', body)
+        directive = (r.get('violated-directive') or r.get('effective-directive') or '')[:120]
+        blocked = (r.get('blocked-uri') or '')[:300]
+        document = (r.get('document-uri') or '')[:300]
         logger.warning(
             'CSP-VIOLATION directive=%s blocked=%s doc=%s line=%s sample=%.120s',
-            r.get('violated-directive') or r.get('effective-directive'),
-            r.get('blocked-uri'),
-            r.get('document-uri'),
-            r.get('line-number'),
+            directive, blocked, document, r.get('line-number'),
             (r.get('script-sample') or ''),
         )
+
+        # ⚠️ اللوج لوحده مابيكفيش: `docker compose up --build` بيعمل
+        # كونتينر جديد فالـstdout بيروح معاه. نشرنا ١٢ مرة في يوم واحد
+        # والتقارير اتمسحت كلها — يعني «نجمّع أسبوع ونقرر» مكانتش
+        # هتشتغل. الجدول بيعيش في pgdata.
+        #
+        # التخزين **مجمّع** مش سطر لكل تقرير: الراوت عام بالضرورة
+        # (المتصفح مابيبعتش هيدرز مننا)، فسطر لكل طلب معناه إن أي حد
+        # يملا القاعدة بحلقة curl. المفتاح الفريد بيحوّل الإدراج
+        # لتحديث عدّاد — الحجم محدود بعدد المخالفات المختلفة.
+        if directive:
+            def _save():
+                with quiet('تسجيل مخالفة CSP', level='debug'):
+                    db.rpc('record_csp_violation', {
+                        'p_directive': directive,
+                        'p_blocked': blocked,
+                        'p_document': document,
+                        'p_sample': (r.get('script-sample') or '')[:200] or None,
+                        'p_line': r.get('line-number') if isinstance(
+                            r.get('line-number'), int) else None,
+                    }).execute()
+            threading.Thread(target=_save, daemon=True).start()
     except Exception:
         # الكتم هنا مقصود — التقرير جاي من المتصفح وممكن يبقى بأي شكل،
         # ومش هنرجّع خطأ عليه. بس الكتم من غير تسجيل بيخفي لو الشكل
