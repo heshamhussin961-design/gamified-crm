@@ -16,7 +16,8 @@
       "bundleIdentifier": "com.alsaeb.crm",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "googleServicesFile": "./GoogleService-Info.plist"
     },
     "android": {
       "package": "com.alsaeb.crm",
@@ -51,6 +52,16 @@
         {
           "icon": "./assets/icon.png",
           "color": "#D4AF37"
+        }
+      ],
+      "@react-native-firebase/app",
+      "@react-native-firebase/messaging",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "useFrameworks": "static"
+          }
         }
       ]
     ],

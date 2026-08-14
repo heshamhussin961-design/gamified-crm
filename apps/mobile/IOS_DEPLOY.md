@@ -20,7 +20,54 @@
 
 ---
 
-## 🔴 عطل هيظهر بعد أول بناء: الإشعارات مش هتشتغل على iOS
+## ✅ الإشعارات — اتصلّحت في الكود، ناقصها ملفين منك
+
+الكود خلص. الناقص **حاجتين إنت بس اللي تقدر تجيبهم**:
+
+### ١. `GoogleService-Info.plist`
+
+[Firebase Console](https://console.firebase.google.com) ← مشروعك ←
+⚙️ Project settings ← Your apps ← **Add app** ← iOS
+
+- **Bundle ID:** `com.alsaeb.crm` (لازم يطابق بالحرف)
+- نزّل `GoogleService-Info.plist`
+- حطه في `apps/mobile/GoogleService-Info.plist`
+
+⚠️ الملف ده فيه مفاتيح مشروعك — متحطوش في مستودع عام.
+(`app.json` بيشاور عليه من `ios.googleServicesFile` خلاص.)
+
+### ٢. مفتاح APNs في Firebase
+
+من غيره Firebase مش هيعرف يوصل لأجهزة آبل، والتوكن هيتولّد بس
+الإشعار مايوصلش:
+
+1. [Apple Developer](https://developer.apple.com/account/resources/authkeys/list)
+   ← Keys ← **+** ← علّم **Apple Push Notifications service (APNs)**
+2. نزّل ملف `.p8` — ⚠️ **بيتنزّل مرة واحدة بس، محصلش تاني**
+3. سجّل **Key ID** (١٠ خانات) و**Team ID** (من Membership)
+4. Firebase Console ← Project settings ← **Cloud Messaging**
+   ← Apple app configuration ← **APNs Authentication Key** ← ارفع الـ`.p8`
+
+### اللي اتغيّر في الكود
+
+| الملف | التغيير |
+|---|---|
+| `package.json` | `@react-native-firebase/app` + `messaging` + `expo-build-properties` |
+| `app.json` | `ios.googleServicesFile` · `useFrameworks: "static"` (شرط RNFirebase على iOS) |
+| `lib/push.js` | iOS بياخد التوكن من `messaging().getToken()` بدل `getDevicePushTokenAsync()` |
+
+**أندرويد ماتغيّرش ولا حرف** — عن قصد. هو شغّال ومتحقّق منه في
+الإنتاج (٤ أجهزة مسجّلة)، ومفيش سبب نحطّه في طريق التغيير.
+
+⚠️ **Expo Go مش هيشتغل بعد التغيير ده** — RNFirebase كود أصلي.
+لازم development build:
+```bash
+npx eas-cli@latest build -p ios --profile development
+```
+
+---
+
+## 🔴 العطل الأصلي (للتوثيق — اتصلّح فوق)
 
 **ده مش تخمين — ده تتبّع للكود:**
 

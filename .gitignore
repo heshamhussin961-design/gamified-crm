@@ -68,3 +68,6 @@ apps/mobile/play-service-account.json
 # حزم الأصول المولّدة (tools/build_assets.py) — بتتبني وقت النشر
 static/css/bundle-*.css
 static/js/bundle-*.js
+
+# مفاتيح Firebase لـiOS — سر، ميدخلش git
+apps/mobile/GoogleService-Info.plist

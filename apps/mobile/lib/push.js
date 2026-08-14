@@ -38,9 +38,34 @@ export async function registerForPush() {
     }
     if (status !== 'granted') return null;
 
-    // توكن FCM الأصلي (مش توكن Expo) — عشان يطابق السيرفر
-    const tokenData = await Notifications.getDevicePushTokenAsync();
-    const token = tokenData?.data;
+    // ─── التوكن ───────────────────────────────────────────────
+    //
+    // ⚠️ السيرفر بيبعت بـFirebase Admin (`firebase_client.send_fcm_push`
+    // → `messaging.Message(token=…)`) — وده **بيطلب توكن FCM** ويرفض
+    // أي حاجة تانية بـ`Invalid registration token`.
+    //
+    // `getDevicePushTokenAsync()` بيرجّع التوكن **الأصلي** بتاع
+    // المنصة:
+    //   • أندرويد → توكن FCM ✅  (ده اللي شغّال في الإنتاج دلوقتي)
+    //   • iOS     → توكن APNs ❌  (Firebase بيرفضه)
+    //
+    // عشان كده iOS بياخد التوكن من Firebase نفسه. `messaging()`
+    // بيرجّع توكن FCM على النظامين، بس **سايبين أندرويد زي ما هو**
+    // عن قصد: هو شغّال ومتحقّق منه في الإنتاج (٤ أجهزة مسجّلة)،
+    // ومفيش سبب نحطّه في طريق التغيير.
+    let token;
+    if (Platform.OS === 'ios') {
+      // الاستيراد جوّه الدالة مش فوق: المكتبة native، والاستيراد
+      // في أول الملف بيوقّع التطبيق في Expo Go (اللي مافيهوش الكود
+      // الأصلي) قبل ما أي كود يشتغل.
+      const messaging = require('@react-native-firebase/messaging').default;
+      // لازم يتسجّل عند APNs الأول، وإلا `getToken` بيرمي
+      await messaging().registerDeviceForRemoteMessages();
+      token = await messaging().getToken();
+    } else {
+      const tokenData = await Notifications.getDevicePushTokenAsync();
+      token = tokenData?.data;
+    }
     if (!token) return null;
 
     try { await Api.savePushToken(String(token)); } catch { /* تجاهل */ }
