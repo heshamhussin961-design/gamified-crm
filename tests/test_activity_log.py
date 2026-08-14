@@ -116,11 +116,17 @@ def test_disabled_under_testing():
 
 
 def test_unauthenticated_requests_are_not_logged():
-    """طلب من غير مستخدم مالوش صاحب — تسجيله بيلوّث السجل بصفوف يتيمة."""
-    src = _src()
-    i = src.index('def _activity_record')
-    block = src[i:i + 400]
-    assert 'if not uid' in block and 'return response' in block
+    """
+    طلب من غير مستخدم مالوش صاحب — تسجيله بيلوّث السجل بصفوف يتيمة.
+
+    ⚠️ الاختبار ده كان بياخد شريحة ٤٠٠ حرف، وأول ما اتضاف تعليق فوق
+    الشرط اتدفع برّا الشريحة والاختبار وقع من غير أي عطل حقيقي.
+    ده تالت اختبار في نفس الملف يقع لنفس السبب — القياس بالحروف
+    بيربط الاختبار بشكل الكود مش بسلوكه.
+    """
+    block = _func_body('_activity_record')
+    assert 'if not uid' in block
+    assert 'return response' in block
 
 
 # ─── سياسة الاحتفاظ ───────────────────────────────────────────────
