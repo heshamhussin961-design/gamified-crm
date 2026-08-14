@@ -196,6 +196,12 @@ def send_push(device_token: str, title: str, body: str,
 
     استخدم ده بدل `send_fcm_push` في أي كود جديد.
     """
+    # ⚠️ المعاملات بالاسم مش بالترتيب: `send_fcm_push` بتتراقب في
+    # `test_push_sentry.py` بتوقّع أسماء، والتمرير بالترتيب بيكسره
+    # من غير ما يكون فيه أي عطل حقيقي. والاسم أوضح على أي حال —
+    # `send(tok, a, b, c)` مش بتقول مين فيهم العنوان ومين النص.
     if is_expo_token(device_token):
-        return send_expo_push(device_token, title, body, data)
-    return send_fcm_push(device_token, title, body, data)
+        return send_expo_push(device_token=device_token, title=title,
+                              body=body, data=data)
+    return send_fcm_push(device_token=device_token, title=title,
+                         body=body, data=data)
