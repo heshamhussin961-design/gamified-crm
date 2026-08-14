@@ -1131,17 +1131,24 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
                     'employee_id', employee_id).execute().data or []):
                 if not row.get('token'):
                     continue
-                res = firebase_client.send_fcm_push(
+                # ⚠️ `send_push` مش `send_fcm_push`: بيوجّه حسب شكل
+                # التوكن. توكنات Expo الجديدة (`ExponentPushToken[…]`)
+                # بتروح لخدمة Expo، والتوكنات القديمة (٤ أجهزة أندرويد
+                # مسجّلة) بتفضل على Firebase — فمحدش بيقف عن استقبال
+                # الإشعارات لحد ما يحدّث التطبيق.
+                res = firebase_client.send_push(
                     device_token=row['token'], title=title, body=body,
                     data={'url': url})
                 # توكن ميت = امسحه. من غير ده الجدول بيتملا توكنات
                 # لأجهزة اتشالت أو نسخ تطبيق قديمة، والسيرفر بيفضل
                 # يحاول يبعتلها كل ساعة للأبد ويملا اللوج أخطاء.
-                #   NotRegistered   → التطبيق اتشال أو التوكن اتغيّر
-                #   SenderId mismatch → التوكن من مشروع فايربيز تاني
+                #   NotRegistered      → التطبيق اتشال أو التوكن اتغيّر
+                #   SenderId mismatch  → التوكن من مشروع فايربيز تاني
+                #   DeviceNotRegistered → نفس المعنى بس من خدمة Expo
                 err = str(res.get('error') or '')
                 if not res.get('ok') and (
                         'NotRegistered' in err or 'SenderId mismatch' in err
+                        or 'DeviceNotRegistered' in err
                         or 'Requested entity was not found' in err):
                     with contextlib.suppress(Exception):
                         db.table('device_tokens').delete().eq(
@@ -1158,7 +1165,7 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
                 if platform in ('android', 'ios'):
                     device_token = row.get('device_token')
                     if device_token:
-                        firebase_client.send_fcm_push(
+                        firebase_client.send_push(
                             device_token=device_token,
                             title=title,
                             body=body,

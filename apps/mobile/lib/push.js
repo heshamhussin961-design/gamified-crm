@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
+import Constants from 'expo-constants';
 import { Api } from './api';
 
 // إظهار الإشعار وهو التطبيق مفتوح
@@ -13,8 +14,7 @@ Notifications.setNotificationHandler({
   }),
 });
 
-// تسجيل الجهاز للإشعارات وإرسال توكن FCM للسيرفر
-// (السيرفر بيستخدم Firebase مباشرة، فمحتاجين توكن FCM أصلي مش توكن Expo)
+// تسجيل الجهاز للإشعارات وإرسال التوكن للسيرفر
 export async function registerForPush() {
   try {
     if (!Device.isDevice) return null; // المحاكي مش بيدعم
@@ -40,32 +40,35 @@ export async function registerForPush() {
 
     // ─── التوكن ───────────────────────────────────────────────
     //
-    // ⚠️ السيرفر بيبعت بـFirebase Admin (`firebase_client.send_fcm_push`
-    // → `messaging.Message(token=…)`) — وده **بيطلب توكن FCM** ويرفض
-    // أي حاجة تانية بـ`Invalid registration token`.
+    // ⚠️ ليه توكن Expo مش توكن المنصة الأصلي؟
     //
-    // `getDevicePushTokenAsync()` بيرجّع التوكن **الأصلي** بتاع
-    // المنصة:
-    //   • أندرويد → توكن FCM ✅  (ده اللي شغّال في الإنتاج دلوقتي)
-    //   • iOS     → توكن APNs ❌  (Firebase بيرفضه)
+    // الكود القديم كان بينده `getDevicePushTokenAsync()` اللي بيرجّع
+    // التوكن الأصلي: FCM على أندرويد ✅، وAPNs على iOS ❌ — والسيرفر
+    // بيبعت بـFirebase اللي بيرفض توكن APNs.
     //
-    // عشان كده iOS بياخد التوكن من Firebase نفسه. `messaging()`
-    // بيرجّع توكن FCM على النظامين، بس **سايبين أندرويد زي ما هو**
-    // عن قصد: هو شغّال ومتحقّق منه في الإنتاج (٤ أجهزة مسجّلة)،
-    // ومفيش سبب نحطّه في طريق التغيير.
-    let token;
-    if (Platform.OS === 'ios') {
-      // الاستيراد جوّه الدالة مش فوق: المكتبة native، والاستيراد
-      // في أول الملف بيوقّع التطبيق في Expo Go (اللي مافيهوش الكود
-      // الأصلي) قبل ما أي كود يشتغل.
-      const messaging = require('@react-native-firebase/messaging').default;
-      // لازم يتسجّل عند APNs الأول، وإلا `getToken` بيرمي
-      await messaging().registerDeviceForRemoteMessages();
-      token = await messaging().getToken();
-    } else {
-      const tokenData = await Notifications.getDevicePushTokenAsync();
-      token = tokenData?.data;
-    }
+    // الحل الأول كان `@react-native-firebase/messaging` عشان يجيب
+    // توكن FCM على iOS كمان. **وقع في البناء ٤ مرات**: المكتبة دي
+    // مش بتتجمّع مع Expo SDK 54 (النواة المبنية مسبقًا) — ٣ تقارير
+    // باگ مفتوحة في expo/expo و react-native-firebase.
+    //
+    // خدمة Expo بتحل ده من غير أي مكتبة native: بتاخد التوكن وتوصّله
+    // لـAPNs أو FCM حسب الجهاز. الفوايد:
+    //   • كود واحد للنظامين — مفيش فرع لكل منصة
+    //   • بتشتغل في Expo Go — تقدر تجرّب من غير بناء أصلاً
+    //   • صفر مكتبات native = صفر مشاكل ربط أو frameworks
+    //
+    // شكل التوكن: `ExponentPushToken[xxxxxxxx]` — والسيرفر بيفرّق
+    // بيه بين المسارين (شوف `firebase_client.send_push`).
+    //
+    // ⚠️ `projectId` **إجباري** في SDK 51+. من غيره الدالة بترمي،
+    // وبيبقى صعب تربط الخطأ بالسبب.
+    const projectId =
+      Constants?.expoConfig?.extra?.eas?.projectId ??
+      Constants?.easConfig?.projectId;
+    if (!projectId) return null;
+
+    const tokenData = await Notifications.getExpoPushTokenAsync({ projectId });
+    const token = tokenData?.data;
     if (!token) return null;
 
     try { await Api.savePushToken(String(token)); } catch { /* تجاهل */ }

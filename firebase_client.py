@@ -87,3 +87,115 @@ def send_fcm_push(device_token: str, title: str, body: str, data: dict | None = 
     except Exception as e:
         logger.error(f"FCM send failed for token {device_token[:10]}...: {e}")
         return {'ok': False, 'error': str(e)}
+
+
+# ═══════════════════════════════════════════════════════════════════
+#  خدمة Expo للإشعارات — المسار الجديد
+# ═══════════════════════════════════════════════════════════════════
+#
+#  ⚠️ ليه مسار تاني بدل Firebase لوحده؟
+#
+#  التطبيق كان بياخد توكن المنصة الأصلي: FCM على أندرويد ✅، وAPNs
+#  على iOS ❌ — و`send_fcm_push` بيرفض توكن APNs بـ
+#  `Invalid registration token`. يعني إشعارات iOS مكانتش هتشتغل خالص.
+#
+#  الحل الأول كان `@react-native-firebase/messaging` في التطبيق عشان
+#  يجيب توكن FCM على iOS كمان. **وقع في البناء ٤ مرات** — المكتبة
+#  مش بتتجمّع مع Expo SDK 54 (٣ تقارير باگ مفتوحة عند Expo وعند
+#  react-native-firebase).
+#
+#  خدمة Expo بتحل ده من غير أي مكتبة native في التطبيق: بتاخد التوكن
+#  وتوصّله لـAPNs أو FCM حسب الجهاز.
+#
+#  ─── ليه المساران مع بعض مش واحد؟ ───
+#
+#  في القاعدة **٤ توكنات أندرويد قديمة** بشكل FCM، مسجّلة من نسخة
+#  التطبيق الحالية اللي على أجهزة الفريق. لو شلنا مسار Firebase،
+#  الأجهزة دي بتقف عن استقبال الإشعارات لحد ما كل واحد يحدّث
+#  التطبيق — وده ممكن ياخد أسابيع.
+#
+#  `send_push` بيفرّق بالشكل: التوكن اللي بيبدأ بـ`ExponentPushToken[`
+#  يروح لـExpo، وأي حاجة تانية تفضل على Firebase. فالقديم والجديد
+#  شغّالين في نفس الوقت من غير ما حد يعمل حاجة.
+
+import json as _json
+import urllib.error as _urlerror
+import urllib.request as _urlrequest
+
+EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send'
+_EXPO_PREFIX = 'ExponentPushToken['
+_EXPO_TIMEOUT = 10
+
+
+def is_expo_token(token: str) -> bool:
+    """هل ده توكن من خدمة Expo؟ الشكل: ExponentPushToken[xxxxxxxx]"""
+    return bool(token) and str(token).startswith(_EXPO_PREFIX)
+
+
+def send_expo_push(device_token: str, title: str, body: str,
+                   data: dict | None = None) -> dict:
+    """
+    إرسال إشعار عبر خدمة Expo.
+
+    بيرجّع نفس شكل `send_fcm_push` بالظبط عشان اللي بينده مايفرقش.
+
+    ⚠️ Expo بترجّع **200 حتى لما الإرسال يفشل** — الفشل بيبقى جوّه
+    الجسم في `data.status == 'error'`. الاكتفاء بفحص كود HTTP معناه
+    إن كل إشعار «ينجح» وإحنا مش عارفين إنه مش بيوصل.
+    """
+    if not device_token:
+        return {'ok': False, 'error': 'missing_device_token'}
+
+    payload = {
+        'to': device_token,
+        'title': title,
+        'body': body,
+        'sound': 'default',
+        # القيم لازم تبقى نصوص — نفس شرط FCM، وبيوحّد الشكل للتطبيق
+        'data': {str(k): str(v) for k, v in (data or {}).items() if v is not None},
+        # لازم تطابق القناة اللي التطبيق بيعملها في `lib/push.js`،
+        # وإلا أندرويد بيستخدم القناة الافتراضية وبيتجاهل الأولوية.
+        'channelId': 'alsaeb_leads',
+    }
+
+    req = _urlrequest.Request(
+        EXPO_PUSH_URL,
+        data=_json.dumps(payload).encode('utf-8'),
+        headers={'Content-Type': 'application/json', 'Accept': 'application/json'},
+        method='POST',
+    )
+
+    try:
+        with _urlrequest.urlopen(req, timeout=_EXPO_TIMEOUT) as res:
+            out = _json.loads(res.read().decode('utf-8'))
+    except _urlerror.HTTPError as e:
+        logger.error('Expo push HTTP %s للتوكن %s…', e.code, device_token[:22])
+        return {'ok': False, 'error': f'http_{e.code}'}
+    except Exception as e:
+        logger.error('Expo push فشل الاتصال للتوكن %s…: %s', device_token[:22], e)
+        return {'ok': False, 'error': str(e)}
+
+    ticket = (out or {}).get('data') or {}
+    if isinstance(ticket, list):
+        ticket = ticket[0] if ticket else {}
+
+    if ticket.get('status') == 'error':
+        # `DeviceNotRegistered` معناها المستخدم شال التطبيق أو التوكن
+        # خلص — اللي بينده يقدر يمسحه من الجدول.
+        code = (ticket.get('details') or {}).get('error')
+        logger.warning('Expo push مرفوض: %s (%s)', ticket.get('message'), code)
+        return {'ok': False, 'error': code or ticket.get('message') or 'expo_error'}
+
+    return {'ok': True, 'message_id': ticket.get('id')}
+
+
+def send_push(device_token: str, title: str, body: str,
+              data: dict | None = None) -> dict:
+    """
+    الباب الوحيد للإرسال — بيوجّه للخدمة الصح حسب شكل التوكن.
+
+    استخدم ده بدل `send_fcm_push` في أي كود جديد.
+    """
+    if is_expo_token(device_token):
+        return send_expo_push(device_token, title, body, data)
+    return send_fcm_push(device_token, title, body, data)
