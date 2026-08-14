@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { Session } from './session';
 
 // عنوان الباك-إند — نفس السيرفر
@@ -86,7 +87,15 @@ export const Api = {
   login, loadConfig,
 
   async me() { return (await get('/api/me')).employee || {}; },
-  savePushToken(token) { return post('/api/me/push-token', { token, platform: 'android' }); },
+  // ⚠️ `platform` كانت مكتوبة ثابتة `'android'` من أيام ما التطبيق
+  // كان أندرويد بس. بعد ما اشتغل على iOS، أول توكن من أيفون اتسجّل
+  // على إنه أندرويد — والبلاغ من نفس الجهاز كان بيقول `ios` بوضوح.
+  //
+  // مابيمنعش الإشعار من الوصول (التوجيه على شكل التوكن مش على العمود)،
+  // بس بيخلّي أي إحصائية أو فلترة بالمنصة تكدب.
+  savePushToken(token) {
+    return post('/api/me/push-token', { token, platform: Platform.OS });
+  },
 
   async leads({ page = 1, perPage = 30, search = '', status = '' } = {}) {
     const q = new URLSearchParams({ page: String(page), per_page: String(perPage) });
