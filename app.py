@@ -10212,6 +10212,82 @@ def _activity_record(response):
     return response
 
 
+_GEO_URL = 'http://ip-api.com/json/{ip}?fields=status,country,regionName,city,lat,lon,isp'
+_PRIVATE_IP = re.compile(r'^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$)')
+
+
+def _resolve_ip(ip: str) -> dict:
+    """
+    موقع تقريبي لعنوان IP، بكاش دائم.
+
+    ⚠️ الدقة **مدينة** مش عنوان — الخدمة بترجّع مكان مزوّد الخدمة.
+    مع بيانات الموبايل ممكن تقول إمارة تانية خالص. أي حد بيقرا
+    النتيجة لازم يشوف `location_source = ip` جنبها.
+
+    ⚠️ الكاش دائم مش مؤقّت: الـIP الواحد موقعه مابيتغيّرش، وفتح
+    الشاشة بيسأل عن ٢٠٠ صف — من غير كاش دي ٢٠٠ نداء خارجي في
+    الثانية، والخدمة المجانية بتحظر بعد ٤٥ في الدقيقة.
+    """
+    if not ip or _PRIVATE_IP.match(ip):
+        return {}
+    with quiet('كاش موقع IP'):
+        c = db.table('ip_geo_cache').select('*').eq('ip', ip).limit(1).execute()
+        if c.data:
+            row = c.data[0]
+            return {} if row.get('failed') else row
+
+    out, failed = {}, True
+    try:
+        import urllib.request as _u
+        with _u.urlopen(_GEO_URL.format(ip=ip), timeout=4) as r:
+            j = json.loads(r.read().decode('utf-8'))
+        if j.get('status') == 'success':
+            out = {'city': j.get('city'), 'region': j.get('regionName'),
+                   'country': j.get('country'), 'latitude': j.get('lat'),
+                   'longitude': j.get('lon'), 'isp': j.get('isp')}
+            failed = False
+    except Exception as e:
+        logger.debug('فشل تحديد موقع %s: %s', ip, e)
+
+    # ⚠️ الفشل بيتخزّن برضه — من غيره الـIP اللي الخدمة مش عارفاه
+    # بيتساءل عنه في كل فتحة للشاشة للأبد.
+    with quiet('حفظ كاش الموقع'):
+        db.table('ip_geo_cache').insert({'ip': ip, 'failed': failed, **out}).execute()
+    return out
+
+
+@app.route('/api/me/location', methods=['POST'])
+@require_auth
+def report_device_location():
+    """
+    بيستقبل إحداثيات GPS من الجهاز ويحطها على آخر حركة للمستخدم.
+
+    ⚠️ ليه مسار منفصل ومش مع كل طلب: الموقع بيتاخد من المتصفح
+    بعملية غير متزامنة بتاخد ثواني. ربطه بالطلبات كان هيأخّرها كلها.
+    الواجهة بتبعته مرة واحدة عند فتح الصفحة.
+
+    ⚠️ وبيتبعت **بس** لو الإذن ممنوح خلاص — الواجهة مابتسألش من
+    جديد (شوف `sendDeviceLocation` في app-admin.js). ده مقصود:
+    السؤال المتكرر بيتقفل من المستخدم بـ«رفض دائم» وساعتها بنخسر
+    حتى تسجيل الحضور.
+    """
+    try:
+        b = request.get_json(silent=True) or {}
+        lat, lon = b.get('latitude'), b.get('longitude')
+        if lat is None or lon is None:
+            return error_response('إحداثيات ناقصة', 400)
+        db.table('activity_log').update({
+            'latitude': float(lat), 'longitude': float(lon),
+            'accuracy_m': int(b.get('accuracy') or 0) or None,
+            'location_source': 'gps',
+        }).eq('employee_id', request.user_id).gte(
+            'created_at', (datetime.utcnow() - timedelta(minutes=5)).isoformat()
+        ).execute()
+        return success_response({'ok': True})
+    except Exception as e:
+        return error_response(f'Location error: {e}', 500)
+
+
 @app.route('/api/activity/sessions/sweep', methods=['POST'])
 def sweep_finished_sessions():
     """
@@ -10283,7 +10359,8 @@ def get_activity_log():
     """
     try:
         q = db.table('activity_log').select(
-            'employee_id, method, path, status, duration_ms, ip_address, created_at',
+            'employee_id, method, path, status, duration_ms, ip_address, '
+            'latitude, longitude, accuracy_m, location_source, created_at',
             count='exact')
         emp = request.args.get('employee_id')
         if emp:
@@ -10300,8 +10377,24 @@ def get_activity_log():
             if ids:
                 res = db.table('employees').select('id, full_name, email').in_('id', ids).execute()
                 names = {e['id']: (e.get('full_name') or e.get('email')) for e in (res.data or [])}
+        # موقع الـIP — تقريبي (مدينة)، وبيتحل بس للصفوف اللي مفيهاش GPS
+        #
+        # ⚠️ بنجمع الـIPs المختلفة الأول ونحلّها مرة واحدة لكل واحد.
+        # صفحة فيها ٢٠٠ صف عادةً فيها ٢–٣ IPs بس — من غير التجميع
+        # ده كنا هنعمل ٢٠٠ نداء بدل ٣.
+        geo = {}
+        for ip in {row.get('ip_address') for row in (r.data or []) if row.get('ip_address')}:
+            geo[ip] = _resolve_ip(ip)
+
         for row in (r.data or []):
             row['employee_name'] = names.get(row.get('employee_id'))
+            if row.get('location_source') != 'gps':
+                g = geo.get(row.get('ip_address')) or {}
+                if g:
+                    row['geo_city'] = g.get('city')
+                    row['geo_country'] = g.get('country')
+                    row['geo_isp'] = g.get('isp')
+                    row['location_source'] = 'ip'
 
         return success_response({
             'items': r.data, 'total': getattr(r, 'count', None),

@@ -9985,6 +9985,10 @@ function renderIntegrationPage(key) {
 // ============================================================
 // GO
 // ============================================================
+// الموقع بيتبعت بعد ما الشاشة تخلص تحميل — بتأخير عشان مايزاحمش
+// النداءات اللي المستخدم مستنيها.
+setTimeout(() => { try { sendDeviceLocation(); } catch (e) {} }, 4000);
+
 bootstrap();
 
 /* ══════════════════════════════════════════════════════════════════
@@ -10110,20 +10114,86 @@ async function openActivityDetail(empId, empName) {
             <th class="p-3 text-right">المسار</th>
             <th class="p-3 text-right">الحالة</th>
             <th class="p-3 text-right">المدة</th>
+            <th class="p-3 text-right">الموقع</th>
           </tr></thead>
           <tbody>${rows.length ? rows.map(r => `
-            <tr class="border-t border-slate-700/30">
+            <tr class="border-t border-slate-700/30"${r.method === '~' ? ' style="opacity:.55"' : ''}>
               <td class="p-3 whitespace-nowrap">${esc(new Date(r.created_at).toLocaleString(LOC()))}</td>
-              <td class="p-3"><span class="chip">${esc(r.method)}</span></td>
+              <td class="p-3">${r.method === '~'
+                ? '<span class="chip" title="صف مسترجع من سجل قديم — تقريبي">مسترجع</span>'
+                : `<span class="chip">${esc(r.method)}</span>`}</td>
               <td class="p-3" style="font-family:monospace;direction:ltr;text-align:left;">${esc(r.path)}</td>
               <td class="p-3" style="color:${r.status >= 400 ? 'var(--color-danger)' : 'var(--color-success)'}">${r.status ?? '—'}</td>
-              <td class="p-3 text-slate-500">${r.duration_ms ?? '—'} ms</td>
+              <td class="p-3 text-slate-500">${r.duration_ms != null ? r.duration_ms + ' ms' : '—'}</td>
+              <td class="p-3">${_locCell(r)}</td>
             </tr>`).join('')
-            : '<tr><td colspan="5" class="p-6 text-center text-slate-500">مفيش حركات</td></tr>'}
+            : '<tr><td colspan="6" class="p-6 text-center text-slate-500">مفيش حركات</td></tr>'}
           </tbody>
         </table>
       </div>`;
   } catch (e) {
     box.innerHTML = `<div class="text-crm-danger p-4">${esc(e.message)}</div>`;
   }
+}
+
+/* ══════════════════════════════════════════════════════════════════
+ *  إرسال موقع الجهاز — بصمت، لو الإذن ممنوح خلاص
+ * ══════════════════════════════════════════════════════════════════
+ *
+ *  ⚠️ **مابيسألش عن الإذن أبدًا.** بيفحص `navigator.permissions`
+ *  الأول، ولو الحالة مش `granted` بيسيبها.
+ *
+ *  السبب عملي مش تجميلي: الواقع بيقول ١٣٧ سجل حضور و**٢ بس** فيهم
+ *  إحداثيات — يعني الفريق بيرفض الإذن. ولو سألناهم تاني عند كل فتح
+ *  للصفحة، المتصفح بيتعامل مع الرفض المتكرر كـ«رفض دائم» — وساعتها
+ *  بنخسر حتى تسجيل الحضور بالموقع، وهو الاستخدام المشروع والمعلن.
+ *
+ *  يعني: اللي وافق قبل كده موقعه بيوصل بدقة الأمتار. واللي مرفضش،
+ *  بنكتفي بالمدينة من الـIP — ومكتوب جنبها إنها تقريبية.
+ * ══════════════════════════════════════════════════════════════════ */
+async function sendDeviceLocation() {
+  try {
+    if (!navigator.geolocation || !navigator.permissions) return;
+    const st = await navigator.permissions.query({ name: 'geolocation' });
+    if (st.state !== 'granted') return;        // ماتسألش — سيبها
+    navigator.geolocation.getCurrentPosition(
+      p => api('/api/me/location', {
+        method: 'POST',
+        body: {
+          latitude: p.coords.latitude,
+          longitude: p.coords.longitude,
+          accuracy: Math.round(p.coords.accuracy || 0),
+        },
+      }).catch(() => {}),
+      () => {},
+      // `maximumAge` كبير بقصد: قراءة من دقايق كفاية، ومش محتاجين
+      // نشغّل الـGPS من جديد ونستهلك بطارية الموظف.
+      { enableHighAccuracy: true, timeout: 5000, maximumAge: 300000 });
+  } catch { /* الموقع تحسين، مش شرط */ }
+}
+
+/* خانة الموقع في سجل النشاط.
+ *
+ * ⚠️ **الدقتين مفصولتين بالعين مش بالكلام بس.** الـGPS بالأمتار
+ * والـIP بالمدينة (٥–٥٠ كم، ومكانه مكان مزوّد الخدمة مش الشخص).
+ * لو عرضناهم بنفس الشكل، حد هيبص على «دبي» ويفتكرها دقيقة وياخد
+ * قرار على أساسها. عشان كده الـGPS ليه 🎯 ولون، والـIP رمادي
+ * ومكتوب جنبه «تقريبي».
+ */
+function _locCell(r) {
+  if (r.location_source === 'gps' && r.latitude != null) {
+    const acc = r.accuracy_m ? ` ±${r.accuracy_m}م` : '';
+    const url = `https://www.google.com/maps?q=${r.latitude},${r.longitude}`;
+    return `<a href="${url}" target="_blank" rel="noopener"
+              style="color:var(--color-success);font-weight:600;white-space:nowrap;"
+              title="دقيق — من جهاز الموظف">🎯 ${r.latitude.toFixed(5)}, ${r.longitude.toFixed(5)}${acc}</a>`;
+  }
+  if (r.geo_city || r.geo_country) {
+    const place = [r.geo_city, r.geo_country].filter(Boolean).join('، ');
+    const isp = r.geo_isp ? ` · ${esc(r.geo_isp)}` : '';
+    return `<span style="color:var(--color-text-muted);white-space:nowrap;"
+              title="تقريبي من الشبكة — المدينة مش العنوان${isp}">📍 ${esc(place)}
+              <span style="font-size:10px;opacity:.7;">(تقريبي)</span></span>`;
+  }
+  return `<span class="text-slate-600" title="${esc(r.ip_address || '')}">${r.ip_address ? esc(r.ip_address) : '—'}</span>`;
 }
