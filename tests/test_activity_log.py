@@ -88,11 +88,14 @@ def _func_body(name):
     ⚠️ نسخة قبل كده كانت بتدوّر على `\\ndef ` و`\\n@app.` بس، فلما
     اتحطّ ثابت على مستوى الملف بعد الدالة (`_PRIVATE_IP`) الجسم
     امتدّ عليه والاختبار وقع. أي سطر مش مُزاح = الدالة خلصت.
+
+    ⚠️ والتعليق على الهامش نهاية برضه — نسخة استثنته، فلما اتكتب
+    تعليق قبل `_GEO_URL` امتدّ الجسم عليه ووقع بنفس الطريقة.
     """
     src = _src()
     i = src.index(f'def {name}')
     rest = src[i:]
-    m = re.search(r'\n(?=[^\s#])', rest[rest.index('\n'):])
+    m = re.search(r'\n(?=\S)', rest[rest.index('\n'):])
     return rest[:rest.index('\n') + m.start()] if m else rest
 
 
