@@ -10212,9 +10212,12 @@ def _activity_record(response):
     return response
 
 
-# `lang=ar` عشان الشاشة عربية: من غيرها بيرجّع "Abu Dhabi, United Arab
-# Emirates" جنب نص عربي — قراءة متقطّعة في جدول RTL.
-_GEO_URL = 'http://ip-api.com/json/{ip}?lang=ar&fields=status,country,regionName,city,lat,lon,isp'
+# ⚠️ **متضيفش `lang=ar` — الخدمة مابتدعمهاش وبتتجاهلها بصمت.**
+# اللغات المتاحة: en, de, es, fr, ja, pt-BR, ru, zh. جرّبتها ورجعت
+# إنجليزي زي ما هي، من غير أي خطأ يقول ليه. فأسماء المدن هتفضل
+# إنجليزي جوّه الجدول العربي، وده مقبول أكتر من ترجمة بجدول عندنا
+# بتبوظ على أول اسم مش في القايمة.
+_GEO_URL = 'http://ip-api.com/json/{ip}?fields=status,country,regionName,city,lat,lon,isp'
 _PRIVATE_IP = re.compile(r'^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$)')
 
 
