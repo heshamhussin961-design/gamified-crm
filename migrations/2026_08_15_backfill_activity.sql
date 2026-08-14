@@ -79,6 +79,11 @@ COMMIT;
 -- ومعاه عمود `tracked` بيفرّق بين حالتين كانوا بيتلخبطوا:
 --   • `false` = عمره ما دخل فعلاً (`last_seen_at IS NULL`)
 --   • `true` بس بصفر جلسات = دخل قبل ما التتبّع يبدأ
+-- ⚠️ DROP قبل CREATE: بوستجرس مابيسمحش بتغيير نوع الإرجاع بـ
+-- REPLACE، وإحنا بنضيف عمود `ever_seen`. من غير السطر ده الهجرة
+-- بتقع بـ"cannot change return type of existing function".
+DROP FUNCTION IF EXISTS employee_activity_overview(int);
+
 CREATE OR REPLACE FUNCTION employee_activity_overview(p_days int DEFAULT 7)
 RETURNS TABLE (
   employee_id   uuid,
