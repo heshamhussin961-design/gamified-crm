@@ -1,0 +1,16 @@
+{
+  "name": "alsaeb-crm-tools",
+  "private": true,
+  "description": "أدوات بناء وصيانة — مش تبعيات وقت التشغيل. المشروع نفسه بايثون + جافاسكربت عادي من غير خطوة بناء.",
+  "scripts": {
+    "build:assets": "python tools/build_assets.py",
+    "csp:convert-template": "node tools/convert_inline_handlers.js",
+    "csp:verify-template": "node tools/convert_inline_handlers.js --verify",
+    "csp:check-handlers": "node tools/check_handlers_resolve.js",
+    "csp:analyze-runtime": "node tools/analyze_runtime_handlers.js"
+  },
+  "devDependencies": {
+    "acorn": "^8.15.0",
+    "acorn-walk": "^8.3.4"
+  }
+}
