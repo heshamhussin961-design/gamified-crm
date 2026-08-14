@@ -587,6 +587,8 @@ const NAV_TABS = {
     { v:'staff-report', t:'الموظفين',          i:'ti-user-search' },
     { v:'ai-report',    t:'تقرير AI',          i:'ti-robot' },
     { v:'agent-chat',   t:'شات الوكيل',        i:'ti-message-chatbot' },
+    // للمالك وحده — `roleAllows` بيخفيها عن الأدمن عن طريق OWNER_ONLY
+    { v:'activity',     t:'سجل النشاط',        i:'ti-history' },
   ]},
   settings:   { label:'الإعدادات', tabs:[
     { v:'integrations', t:'المنصّات',          i:'ti-plug', int:'propertyfinder' },
@@ -614,7 +616,24 @@ function currentRoleRaw(){ const e = (currentUser && (currentUser.employee || cu
 // بالـowner لسه، فبنعامله كأدمن — نفس ROLE_ALIASES في core.py.
 // من غير التطبيع ده كل `role === 'admin'` في الصفحة بتفشل معاه.
 function currentRole(){ const r = currentRoleRaw(); return r === 'owner' ? 'admin' : r; }
-function roleAllows(view){ const s = ROLE_ALLOW[currentRole()]; return !s || s.has(view); }
+// ⚠️ شاشات للمالك **وحده** — مش للأدمن.
+//
+// `currentRole()` بيطبّع `owner` لـ`admin` (شوف التعليق فوق)،
+// و`ROLE_ALLOW.admin = null` يعني مفيش قيود. فأي شاشة تتضاف بالطريقة
+// العادية الأدمن بيشوفها.
+//
+// سجل النشاط استثناء: حسين طلبه «يظهر لحسابي أنا بس». الأدمن بيشوف
+// بيانات العملاء، لكن **مين بيراقب مين** قرار مالك النظام لوحده.
+// عشان كده بنقارن بالدور **الخام** قبل التطبيع.
+//
+// الواجهة بتخفي بس — المنع الحقيقي في `@check_role(['owner'])` على
+// المسار. الاتنين مطلوبين: من غير الإخفاء الأدمن بيشوف زرار بيرمي
+// 403، ومن غير المسار الإخفاء مجرد ديكور.
+const OWNER_ONLY = new Set(['activity']);
+function roleAllows(view){
+  if (OWNER_ONLY.has(view)) return currentRoleRaw() === 'owner';
+  const s = ROLE_ALLOW[currentRole()]; return !s || s.has(view);
+}
 function allowedTabs(sec){ return (NAV_TABS[sec] ? NAV_TABS[sec].tabs : []).filter(t => roleAllows(t.v)); }
 
 let _activeSection = null;
@@ -852,6 +871,7 @@ function navigate(name, fromPopState) {
     document.getElementById('sidebar-overlay')?.classList.add('hidden');
   }
   const loader = {
+    activity: loadActivity,
     dashboard: loadDashboard,
     distribute: loadDistribute,
     leads: loadLeads,
@@ -9966,3 +9986,87 @@ function renderIntegrationPage(key) {
 // GO
 // ============================================================
 bootstrap();
+
+/* ══════════════════════════════════════════════════════════════════
+ *  سجل النشاط — للمالك وحده
+ * ══════════════════════════════════════════════════════════════════
+ *
+ *  اتعمل بعد ما حسين سأل «عمر دخل عمل إيه بالظبط؟» ومكانش فيه
+ *  إجابة: النظام كان بيسجّل الأفعال اللي بتدّي XP بس، فمن يفتح
+ *  شاشة ويخرج مكانش بيسيب أي أثر.
+ *
+ *  ⚠️ الشاشة دي مخفية عن الأدمن (`OWNER_ONLY`)، والمنع الحقيقي على
+ *  المسار (`@check_role(['owner'])`). الإخفاء لوحده ديكور.
+ * ══════════════════════════════════════════════════════════════════ */
+let _actEmpsLoaded = false;
+
+async function loadActivity() {
+  // قايمة الموظفين مرة واحدة — مش مع كل تحديث
+  if (!_actEmpsLoaded) {
+    try {
+      const sel = document.getElementById('act-emp');
+      for (const e of await getEmployeeOptions()) {
+        const o = document.createElement('option');
+        o.value = e.id; o.textContent = e.name;
+        sel.appendChild(o);
+      }
+      _actEmpsLoaded = true;
+    } catch (e) { /* القايمة تحسين، مش شرط */ }
+  }
+
+  const empId = document.getElementById('act-emp')?.value || '';
+  const days = +(document.getElementById('act-days')?.value || 7);
+  const body = document.getElementById('act-body');
+  const sessWrap = document.getElementById('act-sessions');
+  body.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-slate-500">⏳ جاري التحميل…</td></tr>';
+  sessWrap.innerHTML = '';
+
+  // ── الجلسات: «دخل امتى وقعد قد إيه» ──
+  // بتتحسب في القاعدة (`employee_sessions`) لأنها نافذة على ترتيب
+  // زمني — حسابها في المتصفح معناه نجيب كل الصفوف الأول.
+  if (empId) {
+    try {
+      const s = await api(`/api/admin/activity/sessions/${empId}?days=${days}`);
+      const list = s.sessions || [];
+      sessWrap.innerHTML = list.length ? `
+        <div class="card-v2 p-4">
+          <div class="text-sm font-semibold text-crm-primary mb-3">الجلسات (${list.length})</div>
+          <div style="display:grid;gap:8px;">
+            ${list.map(x => `
+              <div style="display:flex;justify-content:space-between;gap:12px;padding:8px 12px;background:var(--color-surface);border:1px solid var(--color-divider);border-radius:8px;">
+                <span>${esc(new Date(x['بداية']).toLocaleString(LOC()))}</span>
+                <span style="color:var(--color-primary);font-weight:600;">${x['دقايق']} دقيقة</span>
+                <span style="color:var(--color-text-muted);">${x['طلبات']} طلب</span>
+              </div>`).join('')}
+          </div>
+          <div class="text-xs text-slate-500 mt-3">
+            ⚠️ المدة <b>نشاط</b> مش وقت فتح المتصفح — الويب مافيهوش «خروج».
+            جلسة جديدة بتبدأ بعد فجوة ٣٠ دقيقة.
+          </div>
+        </div>` : '<div class="text-sm text-slate-500 p-3">مفيش أي نشاط في الفترة دي.</div>';
+    } catch (e) {
+      sessWrap.innerHTML = `<div class="text-sm text-crm-danger p-3">${esc(e.message)}</div>`;
+    }
+  }
+
+  // ── السجل الخام ──
+  try {
+    const since = new Date(Date.now() - days * 864e5).toISOString();
+    const qs = new URLSearchParams({ since, limit: '200' });
+    if (empId) qs.set('employee_id', empId);
+    const d = await api(`/api/admin/activity?${qs}`);
+    const rows = d.items || [];
+    body.innerHTML = rows.length ? rows.map(r => `
+      <tr class="border-t border-slate-700/30">
+        <td class="p-3 whitespace-nowrap">${esc(new Date(r.created_at).toLocaleString(LOC()))}</td>
+        <td class="p-3">${esc(r.employee_name || '—')}</td>
+        <td class="p-3"><span class="chip">${esc(r.method)}</span></td>
+        <td class="p-3" style="font-family:monospace;direction:ltr;text-align:left;">${esc(r.path)}</td>
+        <td class="p-3" style="color:${r.status >= 400 ? 'var(--color-danger)' : 'var(--color-success)'}">${r.status ?? '—'}</td>
+        <td class="p-3 text-slate-500">${r.duration_ms ?? '—'} ms</td>
+      </tr>`).join('')
+      : '<tr><td colspan="6" class="p-6 text-center text-slate-500">مفيش نشاط في الفترة دي</td></tr>';
+  } catch (e) {
+    body.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-crm-danger">${esc(e.message)}</td></tr>`;
+  }
+}
