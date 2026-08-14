@@ -9992,81 +9992,126 @@ bootstrap();
  * ══════════════════════════════════════════════════════════════════
  *
  *  اتعمل بعد ما حسين سأل «عمر دخل عمل إيه بالظبط؟» ومكانش فيه
- *  إجابة: النظام كان بيسجّل الأفعال اللي بتدّي XP بس، فمن يفتح
+ *  إجابة: النظام كان بيسجّل الأفعال اللي بتدّي XP بس، فاللي يفتح
  *  شاشة ويخرج مكانش بيسيب أي أثر.
  *
- *  ⚠️ الشاشة دي مخفية عن الأدمن (`OWNER_ONLY`)، والمنع الحقيقي على
+ *  ⚠️ الشاشة مخفية عن الأدمن (`OWNER_ONLY`)، والمنع الحقيقي على
  *  المسار (`@check_role(['owner'])`). الإخفاء لوحده ديكور.
  * ══════════════════════════════════════════════════════════════════ */
-let _actEmpsLoaded = false;
+
+function _actDays() { return +(document.getElementById('act-days')?.value || 7); }
 
 async function loadActivity() {
-  // قايمة الموظفين مرة واحدة — مش مع كل تحديث
-  if (!_actEmpsLoaded) {
-    try {
-      const sel = document.getElementById('act-emp');
-      for (const e of await getEmployeeOptions()) {
-        const o = document.createElement('option');
-        o.value = e.id; o.textContent = e.name;
-        sel.appendChild(o);
-      }
-      _actEmpsLoaded = true;
-    } catch (e) { /* القايمة تحسين، مش شرط */ }
-  }
-
-  const empId = document.getElementById('act-emp')?.value || '';
-  const days = +(document.getElementById('act-days')?.value || 7);
-  const body = document.getElementById('act-body');
-  const sessWrap = document.getElementById('act-sessions');
-  body.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-slate-500">⏳ جاري التحميل…</td></tr>';
-  sessWrap.innerHTML = '';
-
-  // ── الجلسات: «دخل امتى وقعد قد إيه» ──
-  // بتتحسب في القاعدة (`employee_sessions`) لأنها نافذة على ترتيب
-  // زمني — حسابها في المتصفح معناه نجيب كل الصفوف الأول.
-  if (empId) {
-    try {
-      const s = await api(`/api/admin/activity/sessions/${empId}?days=${days}`);
-      const list = s.sessions || [];
-      sessWrap.innerHTML = list.length ? `
-        <div class="card-v2 p-4">
-          <div class="text-sm font-semibold text-crm-primary mb-3">الجلسات (${list.length})</div>
-          <div style="display:grid;gap:8px;">
-            ${list.map(x => `
-              <div style="display:flex;justify-content:space-between;gap:12px;padding:8px 12px;background:var(--color-surface);border:1px solid var(--color-divider);border-radius:8px;">
-                <span>${esc(new Date(x['بداية']).toLocaleString(LOC()))}</span>
-                <span style="color:var(--color-primary);font-weight:600;">${x['دقايق']} دقيقة</span>
-                <span style="color:var(--color-text-muted);">${x['طلبات']} طلب</span>
-              </div>`).join('')}
-          </div>
-          <div class="text-xs text-slate-500 mt-3">
-            ⚠️ المدة <b>نشاط</b> مش وقت فتح المتصفح — الويب مافيهوش «خروج».
-            جلسة جديدة بتبدأ بعد فجوة ٣٠ دقيقة.
-          </div>
-        </div>` : '<div class="text-sm text-slate-500 p-3">مفيش أي نشاط في الفترة دي.</div>';
-    } catch (e) {
-      sessWrap.innerHTML = `<div class="text-sm text-crm-danger p-3">${esc(e.message)}</div>`;
-    }
-  }
-
-  // ── السجل الخام ──
+  document.getElementById('act-detail')?.classList.add('hidden');
+  document.getElementById('act-main')?.classList.remove('hidden');
+  const wrap = document.getElementById('act-cards');
+  wrap.innerHTML = '<div class="text-slate-500 p-4">⏳ جاري التحميل…</div>';
   try {
-    const since = new Date(Date.now() - days * 864e5).toISOString();
-    const qs = new URLSearchParams({ since, limit: '200' });
-    if (empId) qs.set('employee_id', empId);
-    const d = await api(`/api/admin/activity?${qs}`);
-    const rows = d.items || [];
-    body.innerHTML = rows.length ? rows.map(r => `
-      <tr class="border-t border-slate-700/30">
-        <td class="p-3 whitespace-nowrap">${esc(new Date(r.created_at).toLocaleString(LOC()))}</td>
-        <td class="p-3">${esc(r.employee_name || '—')}</td>
-        <td class="p-3"><span class="chip">${esc(r.method)}</span></td>
-        <td class="p-3" style="font-family:monospace;direction:ltr;text-align:left;">${esc(r.path)}</td>
-        <td class="p-3" style="color:${r.status >= 400 ? 'var(--color-danger)' : 'var(--color-success)'}">${r.status ?? '—'}</td>
-        <td class="p-3 text-slate-500">${r.duration_ms ?? '—'} ms</td>
-      </tr>`).join('')
-      : '<tr><td colspan="6" class="p-6 text-center text-slate-500">مفيش نشاط في الفترة دي</td></tr>';
+    const d = await api(`/api/admin/activity/overview?days=${_actDays()}`);
+    const list = d.employees || [];
+    if (!list.length) { wrap.innerHTML = '<div class="text-slate-500 p-4">مفيش بيانات.</div>'; return; }
+
+    wrap.innerHTML = list.map(e => {
+      const mins = +e.total_minutes || 0;
+      const never = !e.last_seen;
+      // ⚠️ التمييز ده هو بيت القصيد: «دخل واشتغل» مقابل «دخل وخرج».
+      // من غيره الكروت بتبقى أرقام من غير معنى — وده اللي خلّى
+      // السؤال عن عمر صعب من الأول.
+      const idle = !never && mins > 0 && !+e.real_actions;
+      const color = never ? 'var(--color-text-dim)'
+        : idle ? 'var(--color-warning)' : 'var(--color-success)';
+      const badge = never ? 'عمره ما دخل'
+        : idle ? '⚠️ دخل من غير شغل' : `${e.real_actions} فعل`;
+      return `
+      <div ${__on('click', () => openActivityDetail(e.employee_id, e.employee_name))}
+           class="card-v2" style="padding:14px;cursor:pointer;border-right:3px solid ${color};">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div>
+            <div style="font-weight:700;color:var(--color-text);">${esc(e.employee_name)}</div>
+            <div style="font-size:11px;color:var(--color-text-muted);">${esc(e.role)}</div>
+          </div>
+          <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;">
+            <div style="text-align:center;">
+              <div style="font-size:11px;color:var(--color-text-muted);">جلسات</div>
+              <div style="font-weight:700;">${e.sessions || 0}</div>
+            </div>
+            <div style="text-align:center;">
+              <div style="font-size:11px;color:var(--color-text-muted);">إجمالي الوقت</div>
+              <div style="font-weight:700;">${mins} د</div>
+            </div>
+            <div style="text-align:center;">
+              <div style="font-size:11px;color:var(--color-text-muted);">آخر ظهور</div>
+              <div style="font-weight:700;font-size:12px;">${never ? '—' : esc(new Date(e.last_seen).toLocaleString(LOC()))}</div>
+            </div>
+            <span class="chip" style="color:${color};border-color:${color};">${badge}</span>
+          </div>
+        </div>
+      </div>`;
+    }).join('');
   } catch (e) {
-    body.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-crm-danger">${esc(e.message)}</td></tr>`;
+    wrap.innerHTML = `<div class="text-crm-danger p-4">${esc(e.message)}</div>`;
+  }
+}
+
+async function openActivityDetail(empId, empName) {
+  const main = document.getElementById('act-main');
+  const box = document.getElementById('act-detail');
+  main.classList.add('hidden');
+  box.classList.remove('hidden');
+  box.innerHTML = '<div class="text-slate-500 p-4">⏳ جاري التحميل…</div>';
+
+  const days = _actDays();
+  try {
+    const [sess, raw] = await Promise.all([
+      api(`/api/admin/activity/sessions/${empId}?days=${days}`),
+      api(`/api/admin/activity?employee_id=${empId}&since=${new Date(Date.now() - days * 864e5).toISOString()}&limit=200`),
+    ]);
+    const sessions = sess.sessions || [];
+    const rows = raw.items || [];
+
+    box.innerHTML = `
+      <button ${__on('click', () => loadActivity())}
+              class="mb-4 text-sm text-crm-primary cursor-pointer">← رجوع لكل الموظفين</button>
+      <h2 class="text-2xl font-bold text-crm-primary font-heading mb-1">${esc(empName)}</h2>
+      <p class="text-sm text-slate-400 mb-4">آخر ${days} يوم · ${sessions.length} جلسة · ${rows.length} حركة</p>
+
+      <div class="card-v2 p-4 mb-4">
+        <div class="text-sm font-semibold text-crm-primary mb-3">الجلسات — دخل امتى وقعد قد إيه</div>
+        ${sessions.length ? `<div style="display:grid;gap:8px;">${sessions.map(x => `
+          <div style="display:flex;justify-content:space-between;gap:12px;padding:8px 12px;background:var(--color-surface);border:1px solid var(--color-divider);border-radius:8px;flex-wrap:wrap;">
+            <span>${esc(new Date(x['بداية']).toLocaleString(LOC()))}</span>
+            <span style="color:var(--color-primary);font-weight:600;">${x['دقايق']} دقيقة</span>
+            <span style="color:var(--color-text-muted);">${x['طلبات']} حركة</span>
+          </div>`).join('')}</div>`
+        : '<div class="text-sm text-slate-500">مفيش أي نشاط في الفترة دي.</div>'}
+        <div class="text-xs text-slate-500 mt-3">
+          ⚠️ المدة <b>نشاط</b> مش وقت فتح المتصفح — الويب مافيهوش «خروج».
+          جلسة جديدة بتبدأ بعد فجوة ٣٠ دقيقة سكوت.
+        </div>
+      </div>
+
+      <div class="card-v2" style="overflow-x:auto;">
+        <table class="w-full text-sm">
+          <thead><tr class="text-slate-400">
+            <th class="p-3 text-right">الوقت</th>
+            <th class="p-3 text-right">الطريقة</th>
+            <th class="p-3 text-right">المسار</th>
+            <th class="p-3 text-right">الحالة</th>
+            <th class="p-3 text-right">المدة</th>
+          </tr></thead>
+          <tbody>${rows.length ? rows.map(r => `
+            <tr class="border-t border-slate-700/30">
+              <td class="p-3 whitespace-nowrap">${esc(new Date(r.created_at).toLocaleString(LOC()))}</td>
+              <td class="p-3"><span class="chip">${esc(r.method)}</span></td>
+              <td class="p-3" style="font-family:monospace;direction:ltr;text-align:left;">${esc(r.path)}</td>
+              <td class="p-3" style="color:${r.status >= 400 ? 'var(--color-danger)' : 'var(--color-success)'}">${r.status ?? '—'}</td>
+              <td class="p-3 text-slate-500">${r.duration_ms ?? '—'} ms</td>
+            </tr>`).join('')
+            : '<tr><td colspan="5" class="p-6 text-center text-slate-500">مفيش حركات</td></tr>'}
+          </tbody>
+        </table>
+      </div>`;
+  } catch (e) {
+    box.innerHTML = `<div class="text-crm-danger p-4">${esc(e.message)}</div>`;
   }
 }

@@ -2204,39 +2204,24 @@ p,span,div,a,li,td,th{line-height:1.55;}
          الإخفاء في `OWNER_ONLY` في app-admin.js، والمنع الحقيقي في
          `@check_role(['owner'])` على المسار. -->
     <section data-view="activity" class="view hidden">
-      <h2 class="text-2xl font-bold text-crm-primary font-heading mb-2">سجل النشاط 🔍</h2>
-      <p class="text-sm text-slate-400 mb-4">
-        كل طلب من أي موظف — مين فتح إيه وامتى وقعد قد إيه.
-        <span class="text-slate-500">(الاستطلاع المتكرر مستثنى · الاحتفاظ ٩٠ يوم)</span>
-      </p>
-
-      <div class="flex flex-wrap gap-2 mb-4">
-        <select id="act-emp" class="select bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
-          <option value="">كل الموظفين</option>
-        </select>
-        <select id="act-days" class="select bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
-          <option value="1">آخر ٢٤ ساعة</option>
-          <option value="7" selected>آخر ٧ أيام</option>
-          <option value="30">آخر ٣٠ يوم</option>
-        </select>
-        <button data-h-click="900" class="bg-crm-primary/10 text-crm-primary border border-crm-primary/20 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-crm-primary/20 transition-colors cursor-pointer">تحديث</button>
+      <div id="act-main">
+        <h2 class="text-2xl font-bold text-crm-primary font-heading mb-2">سجل النشاط 🔍</h2>
+        <p class="text-sm text-slate-400 mb-4">
+          مين فتح النظام وقعد قد إيه وعمل إيه. اضغط على موظف لتفاصيله الكاملة.
+          <span class="text-slate-500">(الاحتفاظ ٩٠ يوم)</span>
+        </p>
+        <div class="flex flex-wrap gap-2 mb-4">
+          <select id="act-days" class="select bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
+            <option value="1">آخر ٢٤ ساعة</option>
+            <option value="7" selected>آخر ٧ أيام</option>
+            <option value="30">آخر ٣٠ يوم</option>
+          </select>
+          <button data-h-click="900" class="bg-crm-primary/10 text-crm-primary border border-crm-primary/20 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-crm-primary/20 transition-colors cursor-pointer">تحديث</button>
+        </div>
+        <div id="act-cards" style="display:grid;gap:10px;"></div>
       </div>
 
-      <div id="act-sessions" class="mb-6"></div>
-
-      <div class="card-v2" style="overflow-x:auto;">
-        <table class="w-full text-sm">
-          <thead><tr class="text-slate-400">
-            <th class="p-3 text-right">الوقت</th>
-            <th class="p-3 text-right">الموظف</th>
-            <th class="p-3 text-right">الطريقة</th>
-            <th class="p-3 text-right">المسار</th>
-            <th class="p-3 text-right">الحالة</th>
-            <th class="p-3 text-right">المدة</th>
-          </tr></thead>
-          <tbody id="act-body"><tr><td colspan="6" class="p-6 text-center text-slate-500">اختر موظف واضغط تحديث</td></tr></tbody>
-        </table>
-      </div>
+      <div id="act-detail" class="hidden"></div>
     </section>
 
     <section data-view="team" class="view hidden">
