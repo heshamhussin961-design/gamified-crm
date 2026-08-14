@@ -82,15 +82,18 @@ def test_recording_runs_off_the_request_thread():
 
 
 def _func_body(name):
-    """جسم الدالة لحد أول تعريف/مزخرِف بعدها — مش شريحة بعدد حروف."""
+    """
+    جسم الدالة لحد أول سطر تاني على الهامش — مش شريحة بعدد حروف.
+
+    ⚠️ نسخة قبل كده كانت بتدوّر على `\\ndef ` و`\\n@app.` بس، فلما
+    اتحطّ ثابت على مستوى الملف بعد الدالة (`_PRIVATE_IP`) الجسم
+    امتدّ عليه والاختبار وقع. أي سطر مش مُزاح = الدالة خلصت.
+    """
     src = _src()
     i = src.index(f'def {name}')
     rest = src[i:]
-    end = min(
-        (x for x in (rest.find('\n@app.', 1), rest.find('\ndef ', 1),
-                     rest.find('\n# ====', 1)) if x > 0),
-        default=len(rest))
-    return rest[:end]
+    m = re.search(r'\n(?=[^\s#])', rest[rest.index('\n'):])
+    return rest[:rest.index('\n') + m.start()] if m else rest
 
 
 def test_recording_failure_cannot_break_the_request():
