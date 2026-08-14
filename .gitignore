@@ -69,5 +69,13 @@ apps/mobile/play-service-account.json
 static/css/bundle-*.css
 static/js/bundle-*.js
 
-# مفاتيح Firebase لـiOS — سر، ميدخلش git
-apps/mobile/GoogleService-Info.plist
+# ⚠️ GoogleService-Info.plist **مش** محجوب — عن قصد.
+#
+# حجبته أول مرة احتياطًا، فطلع تحذير من EAS إن الملف مش هيتحط في
+# البناء (EAS بيرفع المتتبَّع في git بس) — يعني Firebase مش هيتهيّأ
+# على iOS والتطبيق بيقع أول ما يفتح.
+#
+# وهو أصلاً مش سر: اللي فيه (مفتاح الـAPI، رقم المشروع، الـbundle
+# ID) بيتشحن جوّه الـIPA — أي حد ينزّل التطبيق يستخرجه. الحماية في
+# Firebase Security Rules مش في إخفاء الملف. ونظيره للأندرويد
+# (google-services.json) متتبَّع في المستودع من الأصل.
