@@ -256,6 +256,7 @@ CSRF_EXEMPT_PATHS = {'/api/_clientlog', '/api/webhooks/whatsapp', '/webhook/face
                      # بـ CRON_SECRET جوّه، فإعفاء الـCSRF مابيفتحش حاجة.
                      '/api/leads/followup-sweep',
                      '/api/attendance/auto-checkout',
+                     '/api/activity/sessions/sweep',
                      '/api/backup/alert'}
 
 @app.before_request
@@ -10134,6 +10135,15 @@ def _queue_notify_action(uid, actor, method, path):
 # ٣. **فشل التسجيل مايوقّعش الطلب.** سجل مراقبة بيكسّر الشغل اللي
 #    بيراقبه = عطل أسوأ من اللي بيحله.
 
+def _owner_ids():
+    """أصحاب النظام — دول اللي بيستقبلوا إشعارات النشاط."""
+    with quiet('جلب المالكين'):
+        r = db.table('employees').select('id').eq('role', 'owner').eq(
+            'is_active', True).execute()
+        return [e['id'] for e in (r.data or [])]
+    return []
+
+
 def _log_activity(uid, method, path, status, duration_ms, ip, ua):
     with quiet('تسجيل النشاط', level='debug'):
         db.table('activity_log').insert({
@@ -10141,6 +10151,32 @@ def _log_activity(uid, method, path, status, duration_ms, ip, ua):
             'status': status, 'duration_ms': duration_ms,
             'ip_address': ip, 'user_agent': (ua or '')[:200],
         }).execute()
+
+    # ─── فتح/تمديد الجلسة ───
+    #
+    # ⚠️ نداء واحد للقاعدة مش تلاتة: الدالة دي بتشتغل مع كل طلب
+    # موثّق، فقراءة-ثم-كتابة من هنا كانت هتخلّي كل نداء في النظام
+    # ٣ رحلات بدل واحدة.
+    with quiet('تحديث الجلسة', level='debug'):
+        r = db.rpc('touch_work_session', {'p_employee': uid}).execute()
+        is_new = r.data if isinstance(r.data, bool) else bool(r.data)
+        if not is_new:
+            return
+
+        # جلسة جديدة → «دخل النظام»
+        #
+        # ⚠️ المالك مستثنى من إشعارات نفسه. من غير ده، كل مرة تفتح
+        # النظام بيوصلك إشعار إنك فتحت النظام.
+        owners = _owner_ids()
+        if uid in owners:
+            return
+        emp = db.table('employees').select('full_name, email').eq(
+            'id', uid).single().execute()
+        name = (emp.data or {}).get('full_name') or (emp.data or {}).get('email') or 'موظف'
+        for oid in owners:
+            send_push_to_employee(
+                oid, '🔵 دخول للنظام', f'{name} فتح النظام دلوقتي',
+                url='/admin#activity')
 
 
 @app.before_request
@@ -10174,6 +10210,64 @@ def _activity_record(response):
     except Exception:
         logger.debug('عطل مكتوم في تسجيل النشاط', exc_info=True)
     return response
+
+
+@app.route('/api/activity/sessions/sweep', methods=['POST'])
+def sweep_finished_sessions():
+    """
+    بيبعت ملخّص «خرج» للجلسات اللي سكتت.
+
+    ⚠️ ليه كرون مش لحظي: الويب **مافيهوش خروج**. مفيش أي إشارة من
+    المتصفح إن المستخدم قفل الصفحة أو مشي. الطريقة الوحيدة إننا
+    نستنى سكوت ٣٠ دقيقة ونعتبرها انتهت.
+
+    محمي بـ`CRON_SECRET` زي باقي مهام الكرون، ومعفى من الـCSRF
+    (بيتنادى من `alsaeb-cron.sh` بهيدر مش بتوكن).
+    """
+    if request.headers.get('X-Cron-Secret') != os.getenv('CRON_SECRET', ''):
+        return error_response('غير مصرّح', 403)
+    try:
+        owners = _owner_ids()
+        if not owners:
+            return success_response({'sent': 0, 'reason': 'مفيش مالك'})
+
+        rows = (db.rpc('pending_session_summaries', {'p_gap_min': 30})
+                .execute().data or [])
+        sent = 0
+        for s in rows:
+            mins = s.get('minutes') or 0
+            reqs = s.get('requests') or 0
+            work = s.get('real_work') or 0
+            name = s.get('employee_name') or 'موظف'
+
+            # ⚠️ التمييز ده هو المفيد فعلاً: الفرق بين «دخل واشتغل»
+            # و«دخل وخرج». من غيره الإشعار بيقول رقم من غير معنى.
+            tail = (f'{work} فعل مسجّل' if work
+                    else '⚠️ مسجّلش أي مكالمة ولا واتساب')
+            body = f'قعد {mins} دقيقة · {reqs} طلب · {tail}'
+
+            for oid in owners:
+                send_push_to_employee(oid, f'⚪ {name} خرج', body,
+                                      url='/admin#activity')
+            with quiet('تعليم الجلسة'):
+                db.rpc('mark_session_notified',
+                       {'p_session': s['session_id']}).execute()
+            sent += 1
+        return success_response({'sent': sent})
+    except Exception as e:
+        return error_response(f'Sweep error: {e}', 500)
+
+
+@app.route('/api/admin/activity/overview', methods=['GET'])
+@check_role(['owner'])
+def get_activity_overview():
+    """ملخّص كل موظف — الصفحة الرئيسية للسجل."""
+    try:
+        days = max(1, min(90, int(request.args.get('days', 7))))
+        r = db.rpc('employee_activity_overview', {'p_days': days}).execute()
+        return success_response({'employees': r.data or [], 'days': days})
+    except Exception as e:
+        return error_response(f'Overview error: {e}', 500)
 
 
 @app.route('/api/admin/activity', methods=['GET'])
