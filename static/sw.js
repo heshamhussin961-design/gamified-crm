@@ -1,7 +1,7 @@
-// AlSaeb CRM - Service Worker v3
+// AlSaeb CRM - Service Worker v4
 // ⚠️ لازم يتغيّر مع أي تعديل في `/admin` — الـSW مخزّن الشِل، ومن غير
 // اسم جديد المستخدم يفضل شايف النسخة القديمة بعد النشر.
-const CACHE = 'alsaeb-vendor-local-1786305600';
+const CACHE = 'alsaeb-vendor-local-1786748400';
 const SHELL = [
   '/admin',
     '/static/manifest.json',
@@ -50,21 +50,46 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Stale-while-revalidate for app pages and static assets
-  if (e.request.method === 'GET') {
+  if (e.request.method !== 'GET') return;
+
+  // ⚠️ **صفحات HTML لازم network-first** — مش stale-while-revalidate.
+  //
+  // العطلة اللي كانت موجودة: `/admin` كانت بتتقدّم من الكاش الأول،
+  // والصفحة المخزّنة بتشاور على `app-admin.js?v=رقم_قديم`. فبعد أي
+  // نشر المستخدم يفضل شايف النسخة القديمة **نشرة كاملة ورا** —
+  // التحديث يوصل السيرفر وما يبانش عنده غير في الفتحة اللي بعدها.
+  //
+  // الحل: نجيب الـHTML من الشبكة الأول (وهو صغير)، فدايمًا معاه
+  // أحدث أرقام `?v=`. الكاش احتياطي للأوفلاين بس.
+  const isHTML = e.request.mode === 'navigate' ||
+                 (e.request.headers.get('accept') || '').includes('text/html');
+  if (isHTML) {
     e.respondWith(
-      caches.match(e.request).then((cached) => {
-        const networkFetch = fetch(e.request).then((res) => {
-          if (res.ok) {
-            const clone = res.clone();
-            caches.open(CACHE).then((c) => c.put(e.request, clone));
-          }
-          return res;
-        }).catch(() => cached);
-        return cached || networkFetch;
-      })
+      fetch(e.request).then((res) => {
+        if (res.ok) {
+          const clone = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, clone));
+        }
+        return res;
+      }).catch(() => caches.match(e.request).then((c) => c || caches.match('/admin')))
     );
+    return;
   }
+
+  // الأصول المرقّمة (`?v=`) ثابتة برقمها — cache-first للأبد. أي
+  // تعديل بيغيّر الرقم فيبقى URL جديد مش موجود في الكاش، فيتجاب.
+  e.respondWith(
+    caches.match(e.request).then((cached) => {
+      const networkFetch = fetch(e.request).then((res) => {
+        if (res.ok) {
+          const clone = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, clone));
+        }
+        return res;
+      }).catch(() => cached);
+      return cached || networkFetch;
+    })
+  );
 });
 
 // ==================== Push Notifications ====================
