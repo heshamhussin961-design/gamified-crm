@@ -10013,15 +10013,27 @@ async function loadActivity() {
 
     wrap.innerHTML = list.map(e => {
       const mins = +e.total_minutes || 0;
-      const never = !e.last_seen;
-      // ⚠️ التمييز ده هو بيت القصيد: «دخل واشتغل» مقابل «دخل وخرج».
-      // من غيره الكروت بتبقى أرقام من غير معنى — وده اللي خلّى
-      // السؤال عن عمر صعب من الأول.
-      const idle = !never && mins > 0 && !+e.real_actions;
+      const sessions = +e.sessions || 0;
+      const acts = +e.real_actions || 0;
+
+      // ⚠️ تلات حالات مختلفة كانت بتتلخبط في واحدة.
+      //
+      // النسخة الأولى قالت «عمره ما دخل» على ١٥ موظف — وده كذب:
+      // عمر دخل الصبح، بس التتبّع بدأ بعده بساعات. رقم غلط زي ده
+      // أخطر من مفيش رقم، لأنه بيتقرا كأنه حقيقة ويتبني عليه قرار.
+      //
+      // `ever_seen` جاي من `employees.last_seen_at` اللي بيتحدّث من
+      // يونيو — فهو اللي بيعرف مين دخل فعلاً ومين لأ.
+      const never = !e.ever_seen;                    // عمره ما دخل حقًا
+      const untracked = e.ever_seen && !sessions;    // دخل قبل التتبّع
+      const idle = sessions > 0 && !acts;            // دخل من غير شغل
+
       const color = never ? 'var(--color-text-dim)'
-        : idle ? 'var(--color-warning)' : 'var(--color-success)';
+        : untracked ? 'var(--color-text-muted)'
+          : idle ? 'var(--color-warning)' : 'var(--color-success)';
       const badge = never ? 'عمره ما دخل'
-        : idle ? '⚠️ دخل من غير شغل' : `${e.real_actions} فعل`;
+        : untracked ? 'قبل بداية التتبّع'
+          : idle ? '⚠️ دخل من غير شغل' : `${acts} فعل`;
       return `
       <div ${__on('click', () => openActivityDetail(e.employee_id, e.employee_name))}
            class="card-v2" style="padding:14px;cursor:pointer;border-right:3px solid ${color};">
