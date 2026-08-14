@@ -10212,7 +10212,9 @@ def _activity_record(response):
     return response
 
 
-_GEO_URL = 'http://ip-api.com/json/{ip}?fields=status,country,regionName,city,lat,lon,isp'
+# `lang=ar` عشان الشاشة عربية: من غيرها بيرجّع "Abu Dhabi, United Arab
+# Emirates" جنب نص عربي — قراءة متقطّعة في جدول RTL.
+_GEO_URL = 'http://ip-api.com/json/{ip}?lang=ar&fields=status,country,regionName,city,lat,lon,isp'
 _PRIVATE_IP = re.compile(r'^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$)')
 
 
