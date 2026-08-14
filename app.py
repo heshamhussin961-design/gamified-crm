@@ -386,6 +386,17 @@ app.jinja_env.globals['bundle_ready'] = bundle_ready
 app.jinja_env.globals['bundle_out'] = bundle_out
 
 
+# الصفحات اللي خلاص مافيهاش أي كود inline — دي اللي بتاخد CSP مشدود.
+# ⚠️ متضيفش صفحة هنا غير بعد ما تتأكد بـ:
+#     node -e "…"  (شوف tools/convert_inline_handlers.js)
+# صفحة فيها معالج inline واحد بتقف تمامًا مع الـCSP المشدود.
+_CSP_STRICT_PATHS = ('/admin', '/privacy')
+
+
+def _csp_strict(path: str) -> bool:
+    return path.rstrip('/') in _CSP_STRICT_PATHS or path.startswith('/admin/')
+
+
 @app.after_request
 def add_security_headers(response):
     response.headers['X-Content-Type-Options'] = 'nosniff'
@@ -427,8 +438,34 @@ def add_security_headers(response):
             # و`cdnjs.cloudflare.com` اتشال (صفر استخدام في المشروع).
             # الباقي مستخدم فعلاً: jsdelivr لـsupabase-js وأيقونات
             # Tabler، وunpkg لـThree.js في `world.html`.
-            "script-src 'self' 'unsafe-inline' "
-            "https://cdn.jsdelivr.net https://unpkg.com",
+            #
+            # ══════════════════════════════════════════════════════
+            #  ⚠️ `'unsafe-inline'` اتشالت من `script-src` — بس على
+            #  الصفحات اللي اتنضّفت فعلاً.
+            # ══════════════════════════════════════════════════════
+            #
+            #  دي الحماية الأساسية ضد XSS: من غيرها، أي نص بيتحقن في
+            #  الصفحة يقدر ينفّذ كود. معاها، الحقن بيقف عند الحقن.
+            #
+            #  اتشالت بعد ما `admin.html` بقى **صفر** معالج inline
+            #  و**صفر** بلوك `<script>` جوّاه:
+            #    • ٣١٦ معالج في القالب → تفويض أحداث على `document`
+            #    • ٢٠٦ معالج بيتولّدوا وقت التشغيل → إغلاقات (`__on`)
+            #    • ٩ بلوكات `<script>` → ملفات في `static/js/inline/`
+            #
+            #  ⚠️ الصفحات التانية **لسه مش نضيفة**: `map.html` (١٤
+            #  معالج + ٣٨ك سكربت)، `world.html` (٢٢)، `landing.html`
+            #  (١٦)، `offer.html` (٣)، `skills.html` (٢). تشديد
+            #  الـCSP عليها دلوقتي بيوقّفها.
+            #
+            #  فالقرار: نشدّ على اللي اتنضّف، ونسيب الباقي لحد ما
+            #  يتنضّف. الفصل ده مش حل وسط — `/admin` هو الصفحة اللي
+            #  فيها بيانات ١٠ آلاف عميل، والباقي عرض.
+            #
+            #  لما صفحة تتنضّف: ضيفها لـ`_CSP_STRICT_PATHS` وبس.
+            "script-src 'self' "
+            + ("" if _csp_strict(request.path) else "'unsafe-inline' ")
+            + "https://cdn.jsdelivr.net https://unpkg.com",
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com "
             "https://cdn.jsdelivr.net https://unpkg.com",
             # jsdelivr لازم يبقى هنا كمان مش في style-src بس: ملف

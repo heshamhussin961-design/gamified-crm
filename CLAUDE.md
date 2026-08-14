@@ -134,6 +134,13 @@ Auth is Supabase JWT via `Authorization: Bearer <token>`. The decorator attaches
 
 - `templates/admin.html` — **the unified SPA** for every role: admin, manager, and sales agent (Tailwind + Supabase JS SDK from CDN; PWA manifest in `static/manifest.json`, service worker in `static/sw.js`). Professional dark theme. What a user sees is gated by role, not by a separate page.
   - ⚠️ There is **no `templates/agent.html`** — the separate agent PWA was removed and merged here (commit `9c6bcf6` deleted 3,800 lines of dead code). `/agent` 302-redirects to `/admin`. Don't recreate it, and don't trust older docs that mention it.
+  - ⚠️ **`/admin` runs under a strict CSP with no `'unsafe-inline'` in `script-src`.** That means **zero** `onclick="…"` attributes and **zero** inline `<script>` blocks on this page. If you add either, the browser silently refuses to run it — the button just does nothing, with no error the user can see.
+    - The SPA logic lives in `static/js/app-admin.js` (520 KB, extracted from the template), plus nine small blocks in `static/js/inline/`.
+    - Event handlers go through delegation: `static/js/handlers.js` attaches one listener per event type on `document`. Static markup uses `data-h-click="17"` with the code in the generated `static/js/handlers-generated.js`; markup built at runtime inside template literals uses `${__on('click', () => …)}`, which registers a closure and returns the attribute.
+    - After editing handlers in the template, regenerate and verify:
+      `npm run csp:convert-template && npm run csp:verify-template && npm run csp:check-handlers`
+    - Strict-CSP routes are listed in `_CSP_STRICT_PATHS` in `app.py`. `map.html`, `world.html`, `landing.html`, `offer.html`, and `skills.html` still contain inline handlers, so they keep the permissive policy — **don't add them to that list before cleaning them.**
+    - Violations are collected in the `csp_reports` table (aggregated by signature, pruned after 30 days), and browser JS errors go to `/api/_clientlog` via `static/js/error-reporter.js`.
 - `templates/skills.html` — standalone skills-tree page (`/skills`).
 - `templates/privacy.html` — privacy policy (`/privacy`), required for Google Play submission.
 - `templates/world.html` — **3D open-world city game** (Three.js r0.160 via importmap; served at `/world`, `/game`, `/game3d`). The actual engine is a set of ES modules under `static/game/`, loaded by `static/game/main.js`:

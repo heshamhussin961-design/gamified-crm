@@ -27,8 +27,8 @@
      بيضا أسوأ من رمشة خط.
 
      `noscript` عشان اللي مقفّل الجافاسكربت ياخد الستايل عادي. -->
-<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
-<link rel="preload" as="style" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css" onload="this.onload=null;this.rel='stylesheet'" />
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" data-swap-style />
+<link rel="preload" as="style" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css" data-swap-style />
 <noscript>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css" />
@@ -161,6 +161,15 @@ tbody tr:nth-child(n+13){animation-delay:178ms}
      المسار `/api/_clientlog` موجود من زمان — بس مكانش فيه أي حاجة
      في الواجهة بتنده عليه. -->
 <script src="{{ asset('/static/js/error-reporter.js') }}"></script>
+<!-- ⚠️ تفويض الأحداث — بديل `onclick="..."` عشان الـCSP.
+     `handlers.js` بيركّب المستمعين على `document`، و
+     `handlers-generated.js` بيملّي جدول الدوال (مولّد آليًا من
+     القالب — شوف `tools/convert_inline_handlers.js`).
+     الترتيب: المفوّض الأول عشان الجدول يلاقيه جاهز.
+     الاتنين قبل أي ماركب — المستمع على `document` فبيشتغل على أي
+     عنصر يتحقن بعدين من غير أي ربط جديد. -->
+<script src="{{ asset('/static/js/handlers.js') }}"></script>
+<script src="{{ asset('/static/js/handlers-generated.js') }}"></script>
 <script defer src="{{ asset('/static/i18n_extra.js') }}"></script>
 <script defer src="{{ asset('/static/i18n.js') }}"></script>
 <script src="{{ asset('/static/js/inline/admin-01.js') }}"></script>
@@ -802,7 +811,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
 <section id="app-view" class="hidden flex min-h-screen">
 
   <!-- SIDEBAR OVERLAY (mobile) -->
-  <div id="sidebar-overlay" onclick="document.getElementById('sidebar').classList.add('hidden');this.classList.add('hidden')" class="hidden md:hidden fixed inset-0 bg-black/50 z-30"></div>
+  <div id="sidebar-overlay" data-h-click="1" class="hidden md:hidden fixed inset-0 bg-black/50 z-30"></div>
 
   <!-- SIDEBAR (Pixxi 3-section structure: FEATURES / SOLUTIONS / INTEGRATIONS + SYSTEM) -->
   <aside id="sidebar" class="hidden md:flex flex-col fixed md:static inset-y-0 right-0 z-40 shadow-2xl md:shadow-none scrollbar-thin"
@@ -835,7 +844,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
 
     <!-- Sidebar footer: زرار الطي + خروج -->
     <div class="px-3 py-3 flex-shrink-0" style="border-top: 1px solid var(--color-divider);">
-      <button id="sb-collapse-btn" onclick="toggleSidebarCollapse()" class="sidebar-link w-full"
+      <button id="sb-collapse-btn" data-h-click="2" class="sidebar-link w-full"
               title="طي القايمة" aria-label="طي القايمة الجانبية"
               data-tip="طي / فتح القايمة" style="color: var(--color-text-muted);">
         <i id="sb-collapse-icon" class="ti ti-chevrons-right"></i>
@@ -856,7 +865,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
 
       <!-- Mobile menu trigger -->
       <button class="md:hidden btn btn-icon btn-ghost btn-sm"
-              onclick="document.getElementById('sidebar').classList.toggle('hidden');document.getElementById('sidebar-overlay').classList.toggle('hidden')"
+              data-h-click="3"
               aria-label="القائمة">
         <i class="ti ti-menu-2" style="font-size: 19px;"></i>
       </button>
@@ -877,7 +886,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
              دلوقتي: في برنامج الديسكتوب بيرجّعك لشاشة الاختيار
              (اللعبة/الخريطة/المهارات)، وفي المتصفح **بيختفي** —
              لأن مفيش «رئيسية» يروحها أصلاً. -->
-        <a href="#" id="home-btn" onclick="goHome(event)" title="القائمة الرئيسية" class="btn btn-ghost btn-sm" style="display:none;align-items:center;gap:5px;color:#2563EB;font-weight:700;text-decoration:none;border:1px solid rgba(37,99,235,.35);border-radius:var(--radius-full);padding:5px 12px;font-size:12px;">
+        <a href="#" id="home-btn" data-h-click="4" title="القائمة الرئيسية" class="btn btn-ghost btn-sm" style="display:none;align-items:center;gap:5px;color:#2563EB;font-weight:700;text-decoration:none;border:1px solid rgba(37,99,235,.35);border-radius:var(--radius-full);padding:5px 12px;font-size:12px;">
           🏠 <span class="hidden sm:inline">الرئيسية</span>
         </a>
         <script src="{{ asset('/static/js/inline/admin-03.js') }}"></script>
@@ -889,19 +898,19 @@ p,span,div,a,li,td,th{line-height:1.55;}
         </button>
 
         <!-- Language toggle -->
-        <button id="lang-toggle-btn" onclick="toggleLang()" class="btn btn-ghost btn-sm" title="Language" style="min-width: 44px;">
+        <button id="lang-toggle-btn" data-h-click="5" class="btn btn-ghost btn-sm" title="Language" style="min-width: 44px;">
           <i class="ti ti-language" style="font-size: 16px;"></i>
           <span id="lang-toggle-label" style="font-weight: var(--fw-semibold);">EN</span>
         </button>
 
         <!-- Theme toggle -->
-        <button id="theme-toggle-btn" onclick="toggleTheme()" class="btn btn-icon btn-ghost btn-sm" title="تبديل المظهر">
+        <button id="theme-toggle-btn" data-h-click="6" class="btn btn-icon btn-ghost btn-sm" title="تبديل المظهر">
           <i id="theme-icon" class="ti ti-sun" style="font-size: 17px;"></i>
           <span id="theme-label" class="hidden"></span>
         </button>
 
         <!-- XP/Level badge (gamification, kept minimal in CRM) -->
-        <div id="topbar-xp" class="hidden md:flex" title="مستواك في اللعبة" style="align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--radius-full); background: linear-gradient(90deg, var(--color-primary-soft), transparent); border: 1px solid var(--color-primary-ring); cursor: pointer;" onclick="navigate('leaderboard')">
+        <div id="topbar-xp" class="hidden md:flex" title="مستواك في اللعبة" style="align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--radius-full); background: linear-gradient(90deg, var(--color-primary-soft), transparent); border: 1px solid var(--color-primary-ring); cursor: pointer;" data-h-click="7">
           <i class="ti ti-trophy" style="font-size: 14px;"></i>
           <span id="topbar-level" style="font-size: 11px; font-weight: var(--fw-bold); color: var(--color-primary); font-family: var(--font-heading);">Lv —</span>
           <span style="font-size: 10px; color: var(--color-text-muted);">·</span>
@@ -910,7 +919,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
 
         <!-- Profile -->
         <div class="flex items-center gap-2" style="padding-inline-start: var(--space-3); margin-inline-start: var(--space-2); border-inline-start: 1px solid var(--color-divider); height: 32px;">
-          <div class="avatar avatar-sm" id="me-avatar" title="الملف الشخصي" style="cursor:pointer;" onclick="navigate('my-account')">A</div>
+          <div class="avatar avatar-sm" id="me-avatar" title="الملف الشخصي" style="cursor:pointer;" data-h-click="8">A</div>
           <div class="hidden md:flex" style="flex-direction: column; line-height: 1.15;">
             <span id="me-name" style="font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--color-text); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">—</span>
             <span id="me-email" style="font-size: 11px; color: var(--color-text-muted); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">—</span>
@@ -942,10 +951,10 @@ p,span,div,a,li,td,th{line-height:1.55;}
             <span style="width: 6px; height: 6px; background: var(--color-success); border-radius: 50%;" class="animate-pulse"></span>
             <span>مباشر</span>
           </span>
-          <button onclick="loadDashboard()" class="btn btn-secondary btn-sm">
+          <button data-h-click="9" class="btn btn-secondary btn-sm">
             <span>♻️</span><span>تحديث</span>
           </button>
-          <button onclick="runAction('/api/admin/quests/generate-daily','POST')" class="btn btn-primary btn-sm">
+          <button data-h-click="10" class="btn btn-primary btn-sm">
             <span>🎯</span><span>توليد مهام اليوم</span>
           </button>
         </div>
@@ -1055,16 +1064,16 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <div class="card-v2" style="padding: var(--space-5);">
           <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-4) 0; color: var(--color-text);">⚡ أكشن سريع</h3>
           <div class="space-y-2">
-            <button onclick="runAction('/api/admin/leaderboard/refresh','POST',{period:'weekly'})" class="btn btn-secondary w-full" style="justify-content: flex-start;">
+            <button data-h-click="11" class="btn btn-secondary w-full" style="justify-content: flex-start;">
               <span>🔄</span><span>تحديث لوحة الشرف (أسبوعي)</span>
             </button>
-            <button onclick="runAction('/api/admin/leaderboard/refresh','POST',{period:'monthly'})" class="btn btn-secondary w-full" style="justify-content: flex-start;">
+            <button data-h-click="12" class="btn btn-secondary w-full" style="justify-content: flex-start;">
               <span>📅</span><span>تحديث لوحة الشرف (شهري)</span>
             </button>
-            <button onclick="navigate('distribute')" class="btn btn-secondary w-full" style="justify-content: flex-start;">
+            <button data-h-click="13" class="btn btn-secondary w-full" style="justify-content: flex-start;">
               <span>🚀</span><span>توزيع الليدز</span>
             </button>
-            <button onclick="navigate('team')" class="btn btn-ghost w-full" style="justify-content: flex-start;">
+            <button data-h-click="14" class="btn btn-ghost w-full" style="justify-content: flex-start;">
               <span>👥</span><span>إدارة الفريق</span>
             </button>
           </div>
@@ -1147,22 +1156,22 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <div id="leads-total-badge" style="display:inline-block;margin-top:var(--space-2);background:rgba(37,99,235,.12);color:var(--color-primary);font-weight:var(--fw-bold);font-size:var(--fs-lg);padding:6px 16px;border-radius:999px;">📋 إجمالي الليدز: …</div>
         </div>
         <div id="leads-export-group" class="flex items-center gap-2 flex-wrap">
-          <button onclick="showAddLeadModal()" class="btn btn-primary btn-sm">
+          <button data-h-click="15" class="btn btn-primary btn-sm">
             <span>➕</span><span>إضافة ليد</span>
           </button>
-          <button onclick="showLeadImportModal()" class="btn btn-secondary btn-sm">
+          <button data-h-click="16" class="btn btn-secondary btn-sm">
             <span>📤</span><span>استيراد Excel</span>
           </button>
-          <button onclick="exportLeadsCsv()" class="btn btn-ghost btn-sm">
+          <button data-h-click="17" class="btn btn-ghost btn-sm">
             <span>📥</span><span>CSV</span>
           </button>
-          <button onclick="exportLeadsPDF()" class="btn btn-ghost btn-sm">
+          <button data-h-click="18" class="btn btn-ghost btn-sm">
             <span>📄</span><span>PDF</span>
           </button>
         </div>
       </div>
       <!-- على الموبايل أزرار الهيدر بتتخفي، والإضافة بتيجي هنا في متناول الإبهام -->
-      <button type="button" id="leads-fab" onclick="showAddLeadModal()" aria-label="إضافة ليد">＋</button>
+      <button type="button" id="leads-fab" data-h-click="19" aria-label="إضافة ليد">＋</button>
 
       <!-- Leads layout: agents side panel + main content -->
       <style>
@@ -1185,7 +1194,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <span style="font-weight:var(--fw-bold);color:var(--color-text);font-size:var(--fs-sm);">👥 الموظفين</span>
           <span id="lead-agents-count" style="font-size:11px;color:var(--color-text-dim);"></span>
         </div>
-        <input id="lead-agents-search" class="input" style="width:100%;margin-bottom:8px;font-size:var(--fs-sm);" placeholder="🔍 دوّر على موظف..." oninput="renderAgentsPanel()" />
+        <input id="lead-agents-search" class="input" style="width:100%;margin-bottom:8px;font-size:var(--fs-sm);" placeholder="🔍 دوّر على موظف..." data-h-input="20" />
         <div id="lead-agents-list"></div>
       </aside>
       <div class="leads-main">
@@ -1197,10 +1206,10 @@ p,span,div,a,li,td,th{line-height:1.55;}
         .lead-tab.active{background:var(--color-card);color:var(--color-primary);border-color:var(--color-border);border-bottom:2px solid var(--color-primary)}
       </style>
       <div id="leads-tabs-row" class="flex items-center gap-1 flex-wrap" style="margin-bottom: var(--space-3); border-bottom: 1px solid var(--color-border); padding-bottom: 0;">
-        <button id="leadtab-all" class="lead-tab active" onclick="setLeadGroup('', this)">📋 الكل</button>
-        <button id="leadtab-active" class="lead-tab" onclick="setLeadGroup('active', this)">🔵 نشط</button>
-        <button id="leadtab-deal" class="lead-tab" onclick="setLeadGroup('deal', this)">🏆 صفقات</button>
-        <button id="leadtab-pool" class="lead-tab" onclick="setLeadGroup('pool', this)">📦 المخزن</button>
+        <button id="leadtab-all" class="lead-tab active" data-h-click="21">📋 الكل</button>
+        <button id="leadtab-active" class="lead-tab" data-h-click="22">🔵 نشط</button>
+        <button id="leadtab-deal" class="lead-tab" data-h-click="23">🏆 صفقات</button>
+        <button id="leadtab-pool" class="lead-tab" data-h-click="24">📦 المخزن</button>
       </div>
 
       <!-- Toolbar -->
@@ -1208,42 +1217,42 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <!-- شريط الموبايل: بحث + زرار فلترة واحد. مخفي على الديسكتوب. -->
       <div id="leads-mobile-bar">
         <div id="leads-search-slot"></div>
-        <button type="button" onclick="toggleLeadsSheet()" class="btn btn-secondary" id="leads-filter-btn">
+        <button type="button" data-h-click="25" class="btn btn-secondary" id="leads-filter-btn">
           <span>⚙️</span><span>فلترة</span><span id="leads-filter-dot"></span>
         </button>
       </div>
-      <div id="leads-sheet-scrim" onclick="toggleLeadsSheet(false)"></div>
+      <div id="leads-sheet-scrim" data-h-click="26"></div>
 
       <div id="leads-toolbar" class="card-v2" style="padding: var(--space-3); margin-bottom: var(--space-4);">
         <div id="leads-sheet-head">
           <div id="leads-sheet-grip"></div>
-          <button type="button" onclick="toggleLeadsSheet(false)" class="btn btn-primary" style="width:100%">عرض النتائج</button>
+          <button type="button" data-h-click="27" class="btn btn-primary" style="width:100%">عرض النتائج</button>
         </div>
         <div class="flex items-center gap-2 flex-wrap" style="margin-bottom: var(--space-3);">
-          <button class="chip lead-quickchip active" onclick="leadsQuickFilter('all', this)">الكل</button>
-          <button class="chip lead-quickchip" onclick="leadsQuickFilter('hot', this)">🔥 ساخنة</button>
-          <button class="chip lead-quickchip" onclick="leadsQuickFilter('new', this)">🆕 جديدة</button>
-          <button class="chip lead-quickchip" onclick="leadsQuickFilter('no_answer', this)">📞 لم يرد</button>
-          <button class="chip lead-quickchip" onclick="leadsQuickFilter('meeting_set', this)">📅 اجتماعات</button>
-          <button class="chip lead-quickchip" onclick="leadsQuickFilter('closed_won', this)">🏆 فاز</button>
+          <button class="chip lead-quickchip active" data-h-click="28">الكل</button>
+          <button class="chip lead-quickchip" data-h-click="29">🔥 ساخنة</button>
+          <button class="chip lead-quickchip" data-h-click="30">🆕 جديدة</button>
+          <button class="chip lead-quickchip" data-h-click="31">📞 لم يرد</button>
+          <button class="chip lead-quickchip" data-h-click="32">📅 اجتماعات</button>
+          <button class="chip lead-quickchip" data-h-click="33">🏆 فاز</button>
         </div>
         <div class="flex items-center gap-3 flex-wrap">
           <!-- View toggle -->
           <div class="view-toggle-group">
-            <button id="leads-view-table-btn" class="view-toggle active" onclick="setLeadsView('table')">
+            <button id="leads-view-table-btn" class="view-toggle active" data-h-click="34">
               <span>📋</span><span>جدول</span>
             </button>
-            <button id="leads-view-kanban-btn" class="view-toggle" onclick="setLeadsView('kanban')">
+            <button id="leads-view-kanban-btn" class="view-toggle" data-h-click="35">
               <span>📊</span><span>كانبان</span>
             </button>
-            <button id="leads-view-cards-btn" class="view-toggle" onclick="setLeadsView('cards')">
+            <button id="leads-view-cards-btn" class="view-toggle" data-h-click="36">
               <span>🗂️</span><span>كروت</span>
             </button>
           </div>
           <!-- Leads Bulk Actions -->
           <div id="leads-selection-actions" class="hidden flex items-center gap-2 flex-wrap">
             <select id="leads-bulk-emp" class="select" style="max-width:170px"><option value="">— اختر موظف —</option></select>
-            <button onclick="bulkAssignLeads()" class="btn btn-secondary btn-sm"><span>👤</span><span>إسناد المحدد</span></button>
+            <button data-h-click="37" class="btn btn-secondary btn-sm"><span>👤</span><span>إسناد المحدد</span></button>
             <select id="leads-bulk-status" class="select" style="max-width:140px">
               <option value="">— تغيير الحالة —</option>
               <option value="new">جديد</option><option value="contacted">تم التواصل</option>
@@ -1251,8 +1260,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
               <option value="rejected">غير مهتم</option><option value="meeting_set">اجتماع محدد</option>
               <option value="negotiation">تفاوض</option><option value="closed_won">فاز</option><option value="closed_lost">خسارة</option>
             </select>
-            <button onclick="bulkStatusLeads()" class="btn btn-secondary btn-sm"><span>🏷️</span><span>تطبيق</span></button>
-            <button onclick="deleteSelectedLeads()" class="btn btn-danger-ghost btn-sm" style="padding: 6px 12px; border-color: rgba(239, 68, 68, 0.3);">
+            <button data-h-click="38" class="btn btn-secondary btn-sm"><span>🏷️</span><span>تطبيق</span></button>
+            <button data-h-click="39" class="btn btn-danger-ghost btn-sm" style="padding: 6px 12px; border-color: rgba(239, 68, 68, 0.3);">
               <span>🗑️</span><span>مسح المحدد (<span id="leads-selected-count">0</span>)</span>
             </button>
           </div>
@@ -1271,7 +1280,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
           </select>
                     
           <input id="leads-search" class="input" style="flex: 1; min-width: 200px;" placeholder="🔍 بحث بالاسم، الموبايل، الإيميل..." />
-          <button id="leads-adv-toggle" onclick="toggleAdvancedFilters()" class="btn btn-ghost btn-sm" title="بحث متقدم">
+          <button id="leads-adv-toggle" data-h-click="40" class="btn btn-ghost btn-sm" title="بحث متقدم">
             <span>🔻</span><span>بحث متقدم</span>
           </button>
         </div>
@@ -1326,7 +1335,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
             <input id="leads-filter-date-from" type="date" class="input" style="max-width: 160px;" />
             <label style="font-size: var(--fs-sm); color: var(--color-text-muted);">إلى:</label>
             <input id="leads-filter-date-to" type="date" class="input" style="max-width: 160px;" />
-            <button onclick="clearAdvancedFilters()" class="btn btn-ghost btn-sm" style="margin-inline-start: auto;">
+            <button data-h-click="41" class="btn btn-ghost btn-sm" style="margin-inline-start: auto;">
               <span>✖</span><span>مسح الفلاتر</span>
             </button>
           </div>
@@ -1334,8 +1343,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
       </div>
       <!-- TABLE VIEW -->
       <div id="leads-table-scrollbtns" class="flex gap-2 justify-end" style="margin-bottom: var(--space-2);">
-        <button onclick="scrollLeadsTable(-400)" class="btn btn-secondary btn-sm" title="يسار">◀</button>
-        <button onclick="scrollLeadsTable(400)" class="btn btn-secondary btn-sm" title="يمين">▶</button>
+        <button data-h-click="42" class="btn btn-secondary btn-sm" title="يسار">◀</button>
+        <button data-h-click="43" class="btn btn-secondary btn-sm" title="يمين">▶</button>
       </div>
       <style id="leads-ux">
 /* الشاشات المتوسطة: نخفّي الحملة + المطور + تاريخ التوزيع */
@@ -1522,7 +1531,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <table class="table-v2" style="min-width: 700px;">
           <thead>
             <tr>
-              <th style="width: 40px;"><input type="checkbox" id="leads-select-all-cb" class="accent-amber-500 cursor-pointer" onclick="toggleSelectAllLeads()" /></th>
+              <th style="width: 40px;"><input type="checkbox" id="leads-select-all-cb" class="accent-amber-500 cursor-pointer" data-h-click="44" /></th>
               <th style="width: 48px;">#</th>
               <th>الاسم</th>
               <th>الموبايل</th>
@@ -1566,7 +1575,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <div id="leads-pagination" class="flex items-center gap-3 flex-wrap" style="margin-top: var(--space-4); padding: var(--space-3) 0; justify-content: space-between;">
         <div class="flex items-center gap-2 flex-wrap">
           <label style="font-size: var(--fs-sm); color: var(--color-text-muted);">صفوف في الصفحة:</label>
-          <select id="leads-per-page" class="select" style="max-width: 96px;" onchange="setLeadsPerPage(this.value)">
+          <select id="leads-per-page" class="select" style="max-width: 96px;" data-h-change="45">
             <option value="25">25</option>
             <option value="50">50</option>
             <option value="100">100</option>
@@ -1575,11 +1584,11 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <span id="leads-info" style="font-size: var(--fs-sm); color: var(--color-text-muted);"></span>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
-          <button id="leads-prev" onclick="if(leadsPage>1){leadsPage--;loadLeads();}" class="btn btn-secondary btn-sm">
+          <button id="leads-prev" data-h-click="46" class="btn btn-secondary btn-sm">
             <span>›</span><span>السابق</span>
           </button>
           <div id="leads-pages" class="flex items-center gap-1 flex-wrap"></div>
-          <button id="leads-next" onclick="leadsPage++; loadLeads()" class="btn btn-secondary btn-sm">
+          <button id="leads-next" data-h-click="47" class="btn btn-secondary btn-sm">
             <span>التالي</span><span>‹</span>
           </button>
         </div>
@@ -1596,10 +1605,10 @@ p,span,div,a,li,td,th{line-height:1.55;}
 
       <!-- Header bar: X close (top-left) + title + actions -->
       <div style="position: relative; margin-bottom: var(--space-5); min-height: 48px;">
-        <button onclick="navigate('leads')" title="رجوع" aria-label="رجوع"
+        <button data-h-click="48" title="رجوع" aria-label="رجوع"
           style="position: absolute; top: 0; left: 0; width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--color-surface); border: 1px solid var(--color-divider); color: var(--color-text-muted); font-size: 20px; cursor: pointer; transition: all .15s;"
-          onmouseover="this.style.color='var(--color-danger)';this.style.borderColor='var(--color-danger)';"
-          onmouseout="this.style.color='var(--color-text-muted)';this.style.borderColor='var(--color-divider)';">✕</button>
+          data-h-mouseover="49"
+          data-h-mouseout="50">✕</button>
         <div style="text-align: center; padding: 0 56px;">
           <h1 id="ld-title" style="font-size: var(--fs-2xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">—</h1>
           <p id="ld-subtitle" style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">جاري التحميل...</p>
@@ -1635,7 +1644,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
                   <span id="ld-status-chip" class="chip status-new" style="margin-top: var(--space-1); display: inline-block;">—</span>
                 </div>
               </div>
-              <button onclick="openEditLead(ldCurrentId)" class="btn btn-secondary btn-sm"><span>✏️</span><span>تعديل البيانات</span></button>
+              <button data-h-click="51" class="btn btn-secondary btn-sm"><span>✏️</span><span>تعديل البيانات</span></button>
             </div>
             <div class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));">
               <div><div class="field-label">📞 موبايل</div><div id="ld-phone" style="font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--color-text);">—</div></div>
@@ -1671,7 +1680,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
                   <option value="closed_lost">خسارة</option>
                 </select>
                 <input id="ld-status-reason" class="input" placeholder="السبب (اختياري)" style="flex: 2; min-width: 160px;" />
-                <button onclick="changeLeadStatus()" class="btn btn-primary"><span>✓</span><span>حفظ</span></button>
+                <button data-h-click="52" class="btn btn-primary"><span>✓</span><span>حفظ</span></button>
               </div>
             </div>
           </div>
@@ -1689,7 +1698,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
               <textarea id="ld-note-input" class="textarea" placeholder="اكتب ملاحظة عن المكالمة، الاجتماع، أو أي تفاعل..." style="min-height: 70px;"></textarea>
               <div class="flex items-center justify-between" style="margin-top: var(--space-2);">
                 <span style="font-size: var(--fs-xs); color: var(--color-text-dim);">تظهر تحت مباشرةً وفي الجدول الزمني</span>
-                <button onclick="submitLeadNote()" class="btn btn-primary btn-sm"><span>💾</span><span>حفظ</span></button>
+                <button data-h-click="53" class="btn btn-primary btn-sm"><span>💾</span><span>حفظ</span></button>
               </div>
               <!-- 📋 قائمة الملاحظات تحت الصندوق مباشرة -->
               <div class="flex items-center justify-between" style="margin-top: var(--space-4); margin-bottom: var(--space-2);">
@@ -1701,8 +1710,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
             <div style="flex: 1; min-width: 200px; padding: var(--space-5);">
               <div style="font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--color-text); margin-bottom: var(--space-2);">⚡ أكشن سريع</div>
               <div class="space-y-2">
-                <button onclick="openReassign(ldCurrentId)" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>↪️</span><span>تحويل لموظف</span></button>
-                <button onclick="archiveLeadDetail()" class="btn btn-danger-ghost w-full" style="justify-content: flex-start;"><span>📦</span><span>أرشفة الليد</span></button>
+                <button data-h-click="54" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>↪️</span><span>تحويل لموظف</span></button>
+                <button data-h-click="55" class="btn btn-danger-ghost w-full" style="justify-content: flex-start;"><span>📦</span><span>أرشفة الليد</span></button>
               </div>
             </div>
           </div>
@@ -1745,15 +1754,15 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <div class="flex items-center gap-2 flex-wrap">
           <!-- Bot Chats Bulk Actions -->
           <div id="bot-chats-selection-actions" class="hidden flex items-center gap-2">
-            <button onclick="deleteSelectedBotChats()" class="bg-red-500/10 text-red-400 border border-red-500/20 px-3 py-2 rounded-lg text-xs font-semibold hover:bg-red-500/20 transition-all flex items-center gap-1 cursor-pointer">
+            <button data-h-click="56" class="bg-red-500/10 text-red-400 border border-red-500/20 px-3 py-2 rounded-lg text-xs font-semibold hover:bg-red-500/20 transition-all flex items-center gap-1 cursor-pointer">
               <span>🗑️</span><span>مسح المحدد (<span id="bot-chats-selected-count">0</span>)</span>
             </button>
           </div>
-          <button onclick="toggleSelectAllBotChats()" class="bg-crm-surface border border-slate-700/40 px-3 py-2 rounded-lg text-xs text-slate-300 hover:border-slate-500 transition-all flex items-center gap-1 cursor-pointer">
+          <button data-h-click="57" class="bg-crm-surface border border-slate-700/40 px-3 py-2 rounded-lg text-xs text-slate-300 hover:border-slate-500 transition-all flex items-center gap-1 cursor-pointer">
             <input type="checkbox" id="bot-chats-select-all-cb" class="pointer-events-none accent-amber-500" style="margin-left: 4px;" />
             <span>تحديد الكل</span>
           </button>
-          <select id="bot-chats-filter" onchange="loadBotChats()" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-xs md:text-sm">
+          <select id="bot-chats-filter" data-h-change="58" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-xs md:text-sm">
             <option value="">كل المحادثات</option>
             <option value="active">نشطة الآن</option>
             <option value="handed_off">حُولت لموظف</option>
@@ -1787,15 +1796,15 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <div class="flex items-center gap-2 flex-wrap">
           <!-- Selection Actions -->
           <div id="job-apps-selection-actions" class="hidden flex items-center gap-2">
-            <button onclick="deleteSelectedJobApps()" class="bg-red-500/10 text-red-400 border border-red-500/20 px-3 py-2 rounded-lg text-xs font-semibold hover:bg-red-500/20 transition-all flex items-center gap-1 cursor-pointer">
+            <button data-h-click="59" class="bg-red-500/10 text-red-400 border border-red-500/20 px-3 py-2 rounded-lg text-xs font-semibold hover:bg-red-500/20 transition-all flex items-center gap-1 cursor-pointer">
               <span>🗑️</span><span>مسح المحدد (<span id="selected-count">0</span>)</span>
             </button>
           </div>
-          <button onclick="toggleSelectAllJobApps()" class="bg-crm-surface border border-slate-700/40 px-3 py-2 rounded-lg text-xs text-slate-300 hover:border-slate-500 transition-all flex items-center gap-1 cursor-pointer">
+          <button data-h-click="60" class="bg-crm-surface border border-slate-700/40 px-3 py-2 rounded-lg text-xs text-slate-300 hover:border-slate-500 transition-all flex items-center gap-1 cursor-pointer">
             <input type="checkbox" id="job-apps-select-all-cb" class="pointer-events-none accent-amber-500" style="margin-left: 4px;" />
             <span>تحديد الكل</span>
           </button>
-          <select id="job-apps-filter" onchange="loadJobApps()" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-xs md:text-sm">
+          <select id="job-apps-filter" data-h-change="61" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-xs md:text-sm">
             <option value="">كل الطلبات</option>
             <option value="qualified">مؤهلين</option>
             <option value="rejected">مرفوضين</option>
@@ -1811,7 +1820,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <div class="card rounded-xl w-full max-w-2xl max-h-[92vh] flex flex-col border-amber-500/30">
         <div class="flex items-center justify-between p-4 border-b border-slate-700/40">
           <h3 class="font-bold text-amber-400 font-heading" id="bot-modal-title">محادثة بوت</h3>
-          <button onclick="document.getElementById('bot-chat-modal').classList.add('hidden')" class="text-slate-500 hover:text-red-400 text-xl">✕</button>
+          <button data-h-click="62" class="text-slate-500 hover:text-red-400 text-xl">✕</button>
         </div>
         <div id="bot-modal-messages" class="flex-1 overflow-y-auto p-4 space-y-2"></div>
       </div>
@@ -1822,10 +1831,10 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-6">
         <h2 class="text-xl md:text-2xl font-bold text-crm-primary font-heading">📁 الأرشيف والمستندات</h2>
         <div class="flex flex-wrap gap-2">
-          <button onclick="showUploadModal()" class="bg-gradient-to-r from-amber-500 to-yellow-500 text-black font-bold hover:from-amber-400 px-4 py-2 rounded-lg text-xs md:text-sm">📤 رفع مستند</button>
-          <input id="archive-search" oninput="renderArchive()" placeholder="🔍 بحث بالاسم أو صاحب الملف..."
+          <button data-h-click="63" class="bg-gradient-to-r from-amber-500 to-yellow-500 text-black font-bold hover:from-amber-400 px-4 py-2 rounded-lg text-xs md:text-sm">📤 رفع مستند</button>
+          <input id="archive-search" data-h-input="64" placeholder="🔍 بحث بالاسم أو صاحب الملف..."
                  class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-xs md:text-sm" style="min-width:220px;" />
-          <select id="archive-filter-entity" onchange="loadArchive()" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-xs md:text-sm">
+          <select id="archive-filter-entity" data-h-change="65" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-xs md:text-sm">
             <option value="">كل الأنواع</option>
             <option value="employee">ملفات الموظفين</option>
             <option value="lead">مستندات ليدز</option>
@@ -1834,7 +1843,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
             <option value="contract">عقود</option>
             <option value="general">عام</option>
           </select>
-          <select id="archive-filter-cat" onchange="loadArchive()" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-xs md:text-sm">
+          <select id="archive-filter-cat" data-h-change="66" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-xs md:text-sm">
             <option value="">كل الفئات</option>
             <option value="photo">صور</option>
             <option value="contract">عقد</option>
@@ -1875,15 +1884,15 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <div class="flex items-center gap-2 flex-wrap">
           <!-- Projects Bulk Actions -->
           <div id="projects-selection-actions" class="hidden flex items-center gap-2">
-            <button onclick="deleteSelectedProjects()" class="bg-red-500/10 text-red-400 border border-red-500/20 px-3 py-2 rounded-lg text-xs font-semibold hover:bg-red-500/20 transition-all flex items-center gap-1 cursor-pointer">
+            <button data-h-click="67" class="bg-red-500/10 text-red-400 border border-red-500/20 px-3 py-2 rounded-lg text-xs font-semibold hover:bg-red-500/20 transition-all flex items-center gap-1 cursor-pointer">
               <span>🗑️</span><span>مسح المحدد (<span id="projects-selected-count">0</span>)</span>
             </button>
           </div>
-          <button onclick="toggleSelectAllProjects()" class="bg-crm-surface border border-slate-700/40 px-3 py-2 rounded-lg text-xs text-slate-300 hover:border-slate-500 transition-all flex items-center gap-1 cursor-pointer">
+          <button data-h-click="68" class="bg-crm-surface border border-slate-700/40 px-3 py-2 rounded-lg text-xs text-slate-300 hover:border-slate-500 transition-all flex items-center gap-1 cursor-pointer">
             <input type="checkbox" id="projects-select-all-cb" class="pointer-events-none accent-amber-500" style="margin-left: 4px;" />
             <span>تحديد الكل</span>
           </button>
-          <button onclick="showProjectModal()"
+          <button data-h-click="69"
                   class="bg-crm-primary/10 border border-crm-primary/30 text-crm-primary hover:bg-crm-primary/20 hover:shadow-glow px-4 py-2 rounded-lg text-sm font-semibold transition-all font-heading cursor-pointer">
             + حملة جديدة
           </button>
@@ -1893,7 +1902,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <div class="card-v2" style="padding: var(--space-3); margin-bottom: var(--space-3);">
         <div class="flex items-center gap-3 flex-wrap">
           <input id="projects-search" class="input" style="flex: 1; min-width: 200px;" placeholder="🔍 بحث بالاسم أو الكود..." />
-          <button id="projects-adv-toggle" onclick="toggleProjectsAdvFilters()" class="btn btn-ghost btn-sm" title="بحث متقدم">
+          <button id="projects-adv-toggle" data-h-click="70" class="btn btn-ghost btn-sm" title="بحث متقدم">
             <span>🔻</span><span>بحث متقدم</span>
           </button>
         </div>
@@ -1903,7 +1912,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
             <input id="projects-filter-date-from" type="date" class="input" style="max-width: 160px;" />
             <label style="font-size: var(--fs-sm); color: var(--color-text-muted);">إلى:</label>
             <input id="projects-filter-date-to" type="date" class="input" style="max-width: 160px;" />
-            <button onclick="clearProjectsAdvFilters()" class="btn btn-ghost btn-sm" style="margin-inline-start: auto;">
+            <button data-h-click="71" class="btn btn-ghost btn-sm" style="margin-inline-start: auto;">
               <span>✖</span><span>مسح الفلاتر</span>
             </button>
           </div>
@@ -1917,8 +1926,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-6">
         <h2 class="text-2xl font-bold text-crm-primary font-heading">الإعلانات</h2>
         <div class="flex flex-wrap gap-2">
-          <button onclick="showAdsDashboard()" class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-emerald-500/20 transition-colors cursor-pointer">📊 الداشبورد</button>
-          <button onclick="showAdForm()" class="bg-crm-primary/10 text-crm-primary border border-crm-primary/20 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-crm-primary/20 transition-colors cursor-pointer">+ إعلان جديد</button>
+          <button data-h-click="72" class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-emerald-500/20 transition-colors cursor-pointer">📊 الداشبورد</button>
+          <button data-h-click="73" class="bg-crm-primary/10 text-crm-primary border border-crm-primary/20 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-crm-primary/20 transition-colors cursor-pointer">+ إعلان جديد</button>
         </div>
       </div>
 
@@ -2020,8 +2029,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <textarea id="ad-notes" rows="2" placeholder="ملاحظات عن الإعلان..." class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm"></textarea>
         </div>
         <div class="flex gap-2">
-          <button onclick="saveAdCampaign()" class="bg-crm-primary text-white px-5 py-2 rounded-lg text-sm font-bold hover:bg-indigo-500 transition cursor-pointer">حفظ</button>
-          <button onclick="$('#ad-form').classList.add('hidden')" class="bg-crm-surface text-slate-400 px-5 py-2 rounded-lg text-sm hover:text-white transition cursor-pointer">إلغاء</button>
+          <button data-h-click="74" class="bg-crm-primary text-white px-5 py-2 rounded-lg text-sm font-bold hover:bg-indigo-500 transition cursor-pointer">حفظ</button>
+          <button data-h-click="75" class="bg-crm-surface text-slate-400 px-5 py-2 rounded-lg text-sm hover:text-white transition cursor-pointer">إلغاء</button>
         </div>
       </div>
 
@@ -2030,7 +2039,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <div class="bg-crm-card border border-slate-700/40 rounded-2xl max-w-lg w-full p-6 shadow-2xl">
           <div class="flex items-center justify-between mb-5">
             <h3 class="font-bold text-crm-primary font-heading text-sm">🔗 إعدادات الويب هوك</h3>
-            <button type="button" aria-label="إغلاق" onclick="$('#webhook-modal').classList.add('hidden')" class="text-slate-500 hover:text-white text-xl cursor-pointer">&times;</button>
+            <button type="button" aria-label="إغلاق" data-h-click="76" class="text-slate-500 hover:text-white text-xl cursor-pointer">&times;</button>
           </div>
           <input type="hidden" id="wh-campaign-id" />
           <div class="mb-4">
@@ -2043,13 +2052,13 @@ p,span,div,a,li,td,th{line-height:1.55;}
             <label class="text-xs text-slate-500 mb-2 block">🌐 رابط ويب هوك عام</label>
             <div class="flex gap-2">
               <input id="wh-url" type="text" readonly class="flex-1 bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-xs font-mono text-emerald-400 select-all" />
-              <button onclick="copyWebhookUrl()" class="bg-crm-primary/10 text-crm-primary border border-crm-primary/20 px-3 py-2 rounded-lg text-xs hover:bg-crm-primary/20 cursor-pointer">نسخ</button>
+              <button data-h-click="77" class="bg-crm-primary/10 text-crm-primary border border-crm-primary/20 px-3 py-2 rounded-lg text-xs hover:bg-crm-primary/20 cursor-pointer">نسخ</button>
             </div>
             <div class="text-[10px] text-slate-600 mt-1">استخدم هذا الرابط لأي منصة (Google Ads, Zapier, Make, ...)</div>
           </div>
 
           <div class="mb-4">
-            <button onclick="generateWebhookKey()" class="bg-amber-500/10 text-amber-400 border border-amber-500/20 px-4 py-2 rounded-lg text-xs font-semibold hover:bg-amber-500/20 cursor-pointer">🔑 توليد / تجديد المفتاح</button>
+            <button data-h-click="78" class="bg-amber-500/10 text-amber-400 border border-amber-500/20 px-4 py-2 rounded-lg text-xs font-semibold hover:bg-amber-500/20 cursor-pointer">🔑 توليد / تجديد المفتاح</button>
             <span id="wh-leads-count" class="mr-3 text-xs text-slate-500"></span>
           </div>
 
@@ -2085,12 +2094,12 @@ p,span,div,a,li,td,th{line-height:1.55;}
             </div>
             <!-- النص بيتحط من toggleAutoAssign() — فاضي وقت الرسم،
                  فمحتاج اسم ثابت للقارئ الصوتي. -->
-            <button type="button" id="wh-auto-assign-btn" aria-label="تفعيل أو إيقاف التوزيع التلقائي" onclick="toggleAutoAssign()" class="px-4 py-1.5 rounded-full text-xs font-bold cursor-pointer border transition-colors"></button>
+            <button type="button" id="wh-auto-assign-btn" aria-label="تفعيل أو إيقاف التوزيع التلقائي" data-h-click="79" class="px-4 py-1.5 rounded-full text-xs font-bold cursor-pointer border transition-colors"></button>
           </div>
 
           <div class="flex gap-2">
-            <button onclick="saveWebhookSettings()" class="bg-crm-primary text-white px-5 py-2 rounded-lg text-xs font-bold hover:bg-indigo-500 transition cursor-pointer">حفظ الإعدادات</button>
-            <button onclick="$('#webhook-modal').classList.add('hidden')" class="bg-crm-surface text-slate-400 px-5 py-2 rounded-lg text-xs hover:text-white transition cursor-pointer">إغلاق</button>
+            <button data-h-click="80" class="bg-crm-primary text-white px-5 py-2 rounded-lg text-xs font-bold hover:bg-indigo-500 transition cursor-pointer">حفظ الإعدادات</button>
+            <button data-h-click="81" class="bg-crm-surface text-slate-400 px-5 py-2 rounded-lg text-xs hover:text-white transition cursor-pointer">إغلاق</button>
           </div>
 
           <!-- Usage Examples -->
@@ -2114,11 +2123,11 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <div class="flex flex-wrap items-center gap-3 mb-4">
         <!-- Ads Bulk Actions -->
         <div id="ads-selection-actions" class="hidden flex items-center gap-2">
-          <button onclick="deleteSelectedAds()" class="bg-red-500/10 text-red-400 border border-red-500/20 px-3 py-2 rounded-lg text-xs font-semibold hover:bg-red-500/20 transition-all flex items-center gap-1 cursor-pointer">
+          <button data-h-click="82" class="bg-red-500/10 text-red-400 border border-red-500/20 px-3 py-2 rounded-lg text-xs font-semibold hover:bg-red-500/20 transition-all flex items-center gap-1 cursor-pointer">
             <span>🗑️</span><span>مسح المحدد (<span id="ads-selected-count">0</span>)</span>
           </button>
         </div>
-        <select id="ads-filter-platform" onchange="adsPage=1;loadAdCampaigns()" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
+        <select id="ads-filter-platform" data-h-change="83" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
           <option value="">كل المنصات</option>
           <option value="facebook">Facebook</option>
           <option value="google">Google</option>
@@ -2132,7 +2141,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <option value="email">الإيميل</option>
           <option value="other">أخرى</option>
         </select>
-        <select id="ads-filter-status" onchange="adsPage=1;loadAdCampaigns()" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
+        <select id="ads-filter-status" data-h-change="84" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
           <option value="">كل الحالات</option>
           <option value="active">نشط</option>
           <option value="paused">متوقف</option>
@@ -2147,7 +2156,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <table class="w-full text-sm min-w-[700px]">
           <thead class="bg-crm-surface/80 text-slate-500">
             <tr>
-              <th class="p-3 text-right" style="width: 40px;"><input type="checkbox" id="ads-select-all-cb" class="accent-amber-500 cursor-pointer" onclick="toggleSelectAllAds()" /></th>
+              <th class="p-3 text-right" style="width: 40px;"><input type="checkbox" id="ads-select-all-cb" class="accent-amber-500 cursor-pointer" data-h-click="85" /></th>
               <th class="p-3 text-right">الإعلان</th>
               <th class="p-3 text-right">المنصة</th>
               <th class="p-3 text-right">الحملة</th>
@@ -2165,9 +2174,9 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <div class="flex items-center justify-between mt-4">
         <div class="text-sm text-slate-500" id="ads-info"></div>
         <div class="flex gap-2">
-          <button id="ads-prev" onclick="adsPage > 1 && (adsPage--, loadAdCampaigns())" class="px-4 py-2 rounded-lg text-sm bg-crm-surface border border-slate-700/40 text-slate-400 hover:border-crm-primary/30 transition-all disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed">السابق</button>
+          <button id="ads-prev" data-h-click="86" class="px-4 py-2 rounded-lg text-sm bg-crm-surface border border-slate-700/40 text-slate-400 hover:border-crm-primary/30 transition-all disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed">السابق</button>
           <span id="ads-page-num" class="px-4 py-2 rounded-lg text-sm bg-crm-primary/10 text-crm-primary font-bold font-heading border border-crm-primary/20">1</span>
-          <button id="ads-next" onclick="adsPage++;loadAdCampaigns()" class="px-4 py-2 rounded-lg text-sm bg-crm-surface border border-slate-700/40 text-slate-400 hover:border-crm-primary/30 transition-all disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed">التالي</button>
+          <button id="ads-next" data-h-click="87" class="px-4 py-2 rounded-lg text-sm bg-crm-surface border border-slate-700/40 text-slate-400 hover:border-crm-primary/30 transition-all disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed">التالي</button>
         </div>
       </div>
     </section>
@@ -2177,7 +2186,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <h2 class="text-2xl font-bold text-crm-primary font-heading mb-2">تقرير الموظفين 📊</h2>
       <p class="text-sm text-slate-400 mb-4">مين أخد كام ليد + توزيع الحالات + النشاط. اضغط على موظف لتفاصيله.</p>
       <div id="emp-report-summary" class="text-sm text-slate-400 mb-3"></div>
-      <input id="emp-report-search" type="text" oninput="filterEmpReport()" placeholder="🔍 ابحث باسم الموظف…" class="w-full md:w-80 mb-3 bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" />
+      <input id="emp-report-search" type="text" data-h-input="88" placeholder="🔍 ابحث باسم الموظف…" class="w-full md:w-80 mb-3 bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" />
       <div class="card-v2" style="overflow-x:auto;">
         <table class="w-full text-sm">
           <thead><tr class="text-slate-400">
@@ -2195,8 +2204,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-6">
         <h2 class="text-2xl font-bold text-crm-primary font-heading">الفريق</h2>
         <div class="flex flex-wrap gap-2">
-          <button onclick="exportTeamPDF()" class="bg-red-500/10 text-red-400 border border-red-500/20 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-red-500/20 transition-colors cursor-pointer">PDF تقرير</button>
-          <button onclick="$('#employee-modal').classList.remove('hidden')" class="bg-crm-primary/10 text-crm-primary border border-crm-primary/20 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-crm-primary/20 transition-colors cursor-pointer">+ إضافة موظف</button>
+          <button data-h-click="89" class="bg-red-500/10 text-red-400 border border-red-500/20 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-red-500/20 transition-colors cursor-pointer">PDF تقرير</button>
+          <button data-h-click="90" class="bg-crm-primary/10 text-crm-primary border border-crm-primary/20 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-crm-primary/20 transition-colors cursor-pointer">+ إضافة موظف</button>
         </div>
       </div>
       <div id="expiring-docs" class="hidden" style="margin-bottom:var(--space-4);"></div>
@@ -2214,8 +2223,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
             <div id="my-att-meta" class="text-xs text-slate-400 mt-1"></div>
           </div>
           <div class="flex gap-2">
-            <button id="my-att-checkin" onclick="doCheckin()" class="btn btn-primary btn-sm">🟢 سجّل حضور</button>
-            <button id="my-att-checkout" onclick="doCheckout()" class="btn btn-secondary btn-sm hidden">🔴 سجّل انصراف</button>
+            <button id="my-att-checkin" data-h-click="91" class="btn btn-primary btn-sm">🟢 سجّل حضور</button>
+            <button id="my-att-checkout" data-h-click="92" class="btn btn-secondary btn-sm hidden">🔴 سجّل انصراف</button>
           </div>
         </div>
       </div>
@@ -2223,14 +2232,14 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <div id="att-admin-block">
       <div class="ld-tabs" style="border:1px solid var(--color-divider); border-radius: var(--radius-lg); margin-bottom: var(--space-4);">
         <button type="button" class="ld-tab active">📋 يومي</button>
-        <button type="button" class="ld-tab" onclick="navigate('att-monthly')">📅 شهري</button>
+        <button type="button" class="ld-tab" data-h-click="93">📅 شهري</button>
       </div>
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-6">
         <h2 class="text-2xl font-bold text-crm-primary font-heading">الحضور والانصراف 📋</h2>
         <div class="flex flex-wrap items-center gap-3">
           <input type="date" id="att-date" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm text-slate-200" />
-          <button onclick="loadAdminAttendance()" class="bg-crm-primary/10 text-crm-primary border border-crm-primary/20 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-crm-primary/20 transition-colors cursor-pointer">تحديث</button>
-          <button onclick="exportAttendancePDF()" class="bg-red-500/10 text-red-400 border border-red-500/20 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-red-500/20 transition-colors cursor-pointer">PDF تصدير</button>
+          <button data-h-click="94" class="bg-crm-primary/10 text-crm-primary border border-crm-primary/20 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-crm-primary/20 transition-colors cursor-pointer">تحديث</button>
+          <button data-h-click="95" class="bg-red-500/10 text-red-400 border border-red-500/20 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-red-500/20 transition-colors cursor-pointer">PDF تصدير</button>
         </div>
       </div>
       <!-- Summary Cards -->
@@ -2280,8 +2289,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
         <h2 class="text-2xl font-bold text-crm-primary font-heading">📲 واتساب (QR)</h2>
         <div class="flex gap-2">
-          <button onclick="createWaAccount()" class="btn btn-primary btn-sm">+ ربط حساب</button>
-          <button onclick="loadAllWaConversations()" class="btn btn-secondary btn-sm">💬 كل المحادثات</button>
+          <button data-h-click="96" class="btn btn-primary btn-sm">+ ربط حساب</button>
+          <button data-h-click="97" class="btn btn-secondary btn-sm">💬 كل المحادثات</button>
         </div>
       </div>
       <div class="card rounded-xl p-3 mb-4 border border-amber-500/20 bg-amber-500/5 text-xs text-amber-300">
@@ -2304,7 +2313,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
             <label class="text-xs text-slate-500">المدة (بالثواني)</label>
             <input id="hl-duration" type="number" value="60" min="15" max="300" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
           </div>
-          <button onclick="spawnHotLead()" class="w-full bg-amber-500/20 border border-amber-500/30 text-amber-400 rounded-lg px-4 py-2 text-sm font-bold hover:bg-amber-500/30 transition">أطلق ليد ساخن 🔥</button>
+          <button data-h-click="98" class="w-full bg-amber-500/20 border border-amber-500/30 text-amber-400 rounded-lg px-4 py-2 text-sm font-bold hover:bg-amber-500/30 transition">أطلق ليد ساخن 🔥</button>
           <div id="hl-status" class="text-xs text-slate-500 mt-2"></div>
         </div>
 
@@ -2322,7 +2331,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
             <label class="text-xs text-slate-500">المدة (بالدقائق)</label>
             <input id="ph-duration" type="number" value="60" min="15" max="180" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
           </div>
-          <button onclick="activatePowerHour()" class="w-full bg-orange-500/20 border border-orange-500/30 text-orange-400 rounded-lg px-4 py-2 text-sm font-bold hover:bg-orange-500/30 transition">فعّل ساعة القوة ⚡</button>
+          <button data-h-click="99" class="w-full bg-orange-500/20 border border-orange-500/30 text-orange-400 rounded-lg px-4 py-2 text-sm font-bold hover:bg-orange-500/30 transition">فعّل ساعة القوة ⚡</button>
           <div id="ph-status" class="text-xs text-slate-500 mt-2"></div>
         </div>
 
@@ -2334,7 +2343,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
             <label class="text-xs text-slate-500">المدة (بالدقائق)</label>
             <input id="ceo-duration" type="number" value="30" min="5" max="120" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
           </div>
-          <button onclick="startCeoVisit()" class="w-full bg-purple-500/20 border border-purple-500/30 text-purple-400 rounded-lg px-4 py-2 text-sm font-bold hover:bg-purple-500/30 transition">ابدأ زيارة المدير 🕴️</button>
+          <button data-h-click="100" class="w-full bg-purple-500/20 border border-purple-500/30 text-purple-400 rounded-lg px-4 py-2 text-sm font-bold hover:bg-purple-500/30 transition">ابدأ زيارة المدير 🕴️</button>
           <div id="ceo-status" class="text-xs text-slate-500 mt-2"></div>
         </div>
       </div>
@@ -2344,7 +2353,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <div class="card rounded-xl p-5">
           <h3 class="font-bold text-blue-400 mb-3 font-heading">🏆 ملخص اليوم</h3>
           <p class="text-xs text-slate-500 mb-3">اعمل ملخص نهاية اليوم - أفضل ديلر، أكتر مكالمات، MVP</p>
-          <button onclick="generateHighlights()" class="w-full bg-blue-500/20 border border-blue-500/30 text-blue-400 rounded-lg px-4 py-2 text-sm font-bold hover:bg-blue-500/30 transition mb-3">اعمل ملخص اليوم 🏆</button>
+          <button data-h-click="101" class="w-full bg-blue-500/20 border border-blue-500/30 text-blue-400 rounded-lg px-4 py-2 text-sm font-bold hover:bg-blue-500/30 transition mb-3">اعمل ملخص اليوم 🏆</button>
           <div id="highlights-result" class="text-xs text-slate-500 space-y-1"></div>
         </div>
       </div>
@@ -2359,7 +2368,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <div><label class="text-xs text-slate-500 mb-1 block">يبدأ</label><input id="season-start" type="datetime-local" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm"></div>
           <div><label class="text-xs text-slate-500 mb-1 block">ينتهي</label><input id="season-end" type="datetime-local" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm"></div>
         </div>
-        <button onclick="createSeason()" class="bg-pink-500/20 border border-pink-500/30 text-pink-400 rounded-lg px-4 py-2 text-sm font-bold hover:bg-pink-500/30 transition">إنشاء موسم 📅</button>
+        <button data-h-click="102" class="bg-pink-500/20 border border-pink-500/30 text-pink-400 rounded-lg px-4 py-2 text-sm font-bold hover:bg-pink-500/30 transition">إنشاء موسم 📅</button>
         <div id="season-admin-status" class="text-xs text-slate-500 mt-2"></div>
         <div id="season-admin-list" class="text-xs text-slate-400 mt-3 space-y-1"></div>
       </div>
@@ -2378,7 +2387,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <h2 class="text-xl font-bold font-heading">🤝 الشراكات</h2>
           <p class="text-sm text-slate-400">اشتغل مع زميل: ليدز مشتركة + تقسيم عمولة متفق عليه — بموافقة الطرفين من غير مدير.</p>
         </div>
-        <button id="pt-invite-btn" onclick="openPartnerInvite()" class="btn btn-primary btn-sm hidden"><span>➕</span><span>دعوة شريك</span></button>
+        <button id="pt-invite-btn" data-h-click="103" class="btn btn-primary btn-sm hidden"><span>➕</span><span>دعوة شريك</span></button>
       </div>
       <div id="pt-content"><div class="text-slate-400 text-sm">جاري التحميل...</div></div>
     </section>
@@ -2386,7 +2395,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
     <!-- Monthly Attendance Report -->
     <section data-view="att-monthly" class="view hidden">
       <div class="ld-tabs" style="border:1px solid var(--color-divider); border-radius: var(--radius-lg); margin-bottom: var(--space-4);">
-        <button type="button" class="ld-tab" onclick="navigate('attendance')">📋 يومي</button>
+        <button type="button" class="ld-tab" data-h-click="104">📋 يومي</button>
         <button type="button" class="ld-tab active">📅 شهري</button>
       </div>
       <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
@@ -2399,8 +2408,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
             <option value="7">يوليو</option><option value="8">أغسطس</option><option value="9">سبتمبر</option>
             <option value="10">أكتوبر</option><option value="11">نوفمبر</option><option value="12">ديسمبر</option>
           </select>
-          <button onclick="loadMonthlyAttendance()" class="bg-crm-primary/20 border border-crm-primary/30 text-crm-primary px-4 py-2 rounded-lg text-sm font-bold hover:bg-crm-primary/30 transition">تحديث</button>
-          <button onclick="exportMonthlyPDF()" class="bg-slate-700/60 border border-slate-600/40 text-slate-300 px-4 py-2 rounded-lg text-sm font-bold hover:bg-slate-700 transition">📄 PDF</button>
+          <button data-h-click="105" class="bg-crm-primary/20 border border-crm-primary/30 text-crm-primary px-4 py-2 rounded-lg text-sm font-bold hover:bg-crm-primary/30 transition">تحديث</button>
+          <button data-h-click="106" class="bg-slate-700/60 border border-slate-600/40 text-slate-300 px-4 py-2 rounded-lg text-sm font-bold hover:bg-slate-700 transition">📄 PDF</button>
         </div>
       </div>
       <!-- GPS office settings -->
@@ -2416,7 +2425,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
             </select>
           </div>
         </div>
-        <button onclick="saveGPSSettings()" class="bg-blue-500/20 border border-blue-500/30 text-blue-400 px-4 py-2 rounded-lg text-sm font-bold hover:bg-blue-500/30 transition">حفظ إعدادات GPS 📍</button>
+        <button data-h-click="107" class="bg-blue-500/20 border border-blue-500/30 text-blue-400 px-4 py-2 rounded-lg text-sm font-bold hover:bg-blue-500/30 transition">حفظ إعدادات GPS 📍</button>
         <span id="gps-save-status" class="text-xs text-slate-500 mr-3"></span>
       </div>
       <div id="att-monthly-table" class="overflow-x-auto">
@@ -2428,7 +2437,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
     <section data-view="webhooks" class="view hidden">
       <div class="flex items-center justify-between mb-6">
         <h2 class="text-2xl font-bold text-crm-primary font-heading">🔗 ويب هوك صادر</h2>
-        <button onclick="showWebhookForm()" class="bg-crm-primary/20 border border-crm-primary/30 text-crm-primary px-4 py-2 rounded-lg text-sm font-bold hover:bg-crm-primary/30 transition">+ إضافة</button>
+        <button data-h-click="108" class="bg-crm-primary/20 border border-crm-primary/30 text-crm-primary px-4 py-2 rounded-lg text-sm font-bold hover:bg-crm-primary/30 transition">+ إضافة</button>
       </div>
 
       <!-- WhatsApp Inbound Webhook Info -->
@@ -2440,7 +2449,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
             <label class="text-[10px] text-slate-500 mb-1 block">Webhook URL (أضفه إلى Meta Business App → WhatsApp → Configuration)</label>
             <div class="flex gap-2">
               <input id="wa-webhook-url" type="text" readonly class="flex-1 bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-xs font-mono text-emerald-400" />
-              <button onclick="navigator.clipboard.writeText($('#wa-webhook-url').value);toast('تم النسخ ✅')" class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-3 py-2 rounded-lg text-xs hover:bg-emerald-500/20 cursor-pointer">نسخ</button>
+              <button data-h-click="109" class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-3 py-2 rounded-lg text-xs hover:bg-emerald-500/20 cursor-pointer">نسخ</button>
             </div>
           </div>
           <div>
@@ -2478,8 +2487,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
             <label class="flex items-center gap-1 text-xs cursor-pointer"><input type="checkbox" value="ping" class="accent-crm-primary"> ping (test)</label>
           </div>
         </div>
-        <button onclick="createWebhook()" class="bg-crm-primary/20 border border-crm-primary/30 text-crm-primary px-4 py-2 rounded-lg text-sm font-bold hover:bg-crm-primary/30 transition">حفظ</button>
-        <button onclick="document.getElementById('webhook-form').classList.add('hidden')" class="mr-2 text-slate-500 text-sm hover:text-slate-300">إلغاء</button>
+        <button data-h-click="110" class="bg-crm-primary/20 border border-crm-primary/30 text-crm-primary px-4 py-2 rounded-lg text-sm font-bold hover:bg-crm-primary/30 transition">حفظ</button>
+        <button data-h-click="111" class="mr-2 text-slate-500 text-sm hover:text-slate-300">إلغاء</button>
       </div>
       <div id="webhooks-list" class="space-y-3">
         <div class="text-slate-500 text-sm text-center py-8">جاري التحميل...</div>
@@ -2502,7 +2511,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
                 <option value="14">آخر 14 يوم</option>
                 <option value="30">آخر 30 يوم</option>
               </select>
-              <button onclick="generateAIReport()" class="bg-gradient-to-r from-purple-600 to-blue-600 text-white px-4 py-2 rounded-lg text-sm font-bold hover:opacity-90 transition shadow-soft cursor-pointer">توليد التقرير 🤖</button>
+              <button data-h-click="112" class="bg-gradient-to-r from-purple-600 to-blue-600 text-white px-4 py-2 rounded-lg text-sm font-bold hover:opacity-90 transition shadow-soft cursor-pointer">توليد التقرير 🤖</button>
             </div>
           </div>
           
@@ -2577,7 +2586,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
 
             <!-- Retrain Button -->
             <div class="mt-6 border-t border-slate-700/30 pt-4">
-              <button id="ml-train-btn" onclick="trainMLModelUI()" class="w-full bg-crm-primary hover:bg-crm-secondary text-black font-bold py-2.5 rounded-lg text-sm shadow-gold cursor-pointer transition-all duration-300 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2">
+              <button id="ml-train-btn" data-h-click="113" class="w-full bg-crm-primary hover:bg-crm-secondary text-black font-bold py-2.5 rounded-lg text-sm shadow-gold cursor-pointer transition-all duration-300 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2">
                 <span>🔄</span>
                 <span id="ml-train-btn-text" data-i18n="ml_train_btn">إعادة تدريب الموديل</span>
               </button>
@@ -2602,7 +2611,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <h2 class="text-2xl font-bold text-crm-primary font-heading">الموظفين</h2>
           <div class="text-xs text-slate-500">كل مندوب عمل إيه بالظبط، ورأي صائب فيه</div>
         </div>
-        <button onclick="loadStaffReport()" class="btn btn-secondary btn-sm">
+        <button data-h-click="114" class="btn btn-secondary btn-sm">
           <i class="ti ti-refresh"></i><span>تحديث</span></button>
       </div>
       <div id="staff-summary" class="card-v2 mb-4" style="padding:16px"></div>
@@ -2632,8 +2641,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <div class="flex gap-2">
             <input id="agent-input" type="text" placeholder="اسأل صائب..."
                    class="flex-1 bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm text-slate-200"
-                   onkeydown="if(event.key==='Enter')sendToAgent()">
-            <button onclick="sendToAgent()"
+                   data-h-keydown="115">
+            <button data-h-click="116"
                     class="bg-gradient-to-r from-purple-600 to-blue-600 text-white px-5 py-2 rounded-lg text-sm font-bold hover:opacity-90 transition cursor-pointer">ابعت</button>
           </div>
         </div>
@@ -2642,7 +2651,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <div class="space-y-3">
           <div class="flex items-center justify-between">
             <h3 class="font-bold text-crm-primary font-heading text-sm">📡 صائب بيحكي</h3>
-            <button onclick="loadAgentFeed()" class="text-xs text-slate-500 hover:text-slate-300 cursor-pointer">تحديث ⟳</button>
+            <button data-h-click="117" class="text-xs text-slate-500 hover:text-slate-300 cursor-pointer">تحديث ⟳</button>
           </div>
           <div id="agent-feed" class="card rounded-xl p-3 space-y-2 overflow-y-auto text-xs"
                style="max-height:70vh"></div>
@@ -2663,11 +2672,11 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <div class="flex items-center gap-2 flex-wrap">
           <div class="flex items-center gap-1" style="background: var(--color-bg-alt); padding: 4px; border-radius: var(--radius-md); border: 1px solid var(--color-border); display: flex;">
             <input type="text" id="lst-import-url" class="input input-sm" style="min-width: 280px; font-size: var(--fs-xs); height: 32px;" placeholder="رابط العقار من Property Finder / Bayut..." />
-            <button onclick="importListingFromUrl()" class="btn btn-secondary btn-sm" id="btn-import-listing" style="height: 32px; padding: 0 var(--space-3); font-size: var(--fs-xs);">
+            <button data-h-click="118" class="btn btn-secondary btn-sm" id="btn-import-listing" style="height: 32px; padding: 0 var(--space-3); font-size: var(--fs-xs);">
               <span>⚡</span><span>استيراد تلقائي</span>
             </button>
           </div>
-          <button onclick="showListingModal()" class="btn btn-primary btn-sm">
+          <button data-h-click="119" class="btn btn-primary btn-sm">
             <span>➕</span><span>عقار جديد</span>
           </button>
         </div>
@@ -2678,10 +2687,10 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <div class="flex items-center gap-3 flex-wrap">
           <!-- View toggle -->
           <div class="view-toggle-group">
-            <button id="lst-view-grid-btn" class="view-toggle active" onclick="setListingsView('grid')">
+            <button id="lst-view-grid-btn" class="view-toggle active" data-h-click="120">
               <span>▦</span><span>شبكة</span>
             </button>
-            <button id="lst-view-table-btn" class="view-toggle" onclick="setListingsView('table')">
+            <button id="lst-view-table-btn" class="view-toggle" data-h-click="121">
               <span>📋</span><span>جدول</span>
             </button>
           </div>
@@ -2793,49 +2802,49 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <div id="owners-total-badge" style="display:inline-block;margin-top:var(--space-2);background:rgba(37,99,235,.12);color:var(--color-primary);font-weight:var(--fw-bold);font-size:var(--fs-lg);padding:6px 16px;border-radius:999px;">👤 إجمالي الملاك: <span id="own-total">0</span></div>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
-          <button onclick="showOwnerModal()" class="btn btn-primary btn-sm"><span>➕</span><span>إضافة مالك</span></button>
-          <button onclick="showOwnerImportModal()" class="btn btn-secondary btn-sm"><span>📤</span><span>استيراد Excel</span></button>
-          <button onclick="exportOwnersCSV()" class="btn btn-ghost btn-sm"><span>📥</span><span>CSV</span></button>
-          <button onclick="exportOwnersPDF()" class="btn btn-ghost btn-sm"><span>📄</span><span>PDF</span></button>
+          <button data-h-click="122" class="btn btn-primary btn-sm"><span>➕</span><span>إضافة مالك</span></button>
+          <button data-h-click="123" class="btn btn-secondary btn-sm"><span>📤</span><span>استيراد Excel</span></button>
+          <button data-h-click="124" class="btn btn-ghost btn-sm"><span>📥</span><span>CSV</span></button>
+          <button data-h-click="125" class="btn btn-ghost btn-sm"><span>📄</span><span>PDF</span></button>
         </div>
       </div>
 
       <!-- Toolbar -->
       <div class="card-v2" style="padding: var(--space-3); margin-bottom: var(--space-4);">
         <div class="flex items-center gap-2 flex-wrap" style="margin-bottom: var(--space-3);">
-          <button class="chip own-tab active" data-t="" onclick="ownersSetType('')">الكل</button>
-          <button class="chip own-tab" data-t="individual" onclick="ownersSetType('individual')">👤 أفراد</button>
-          <button class="chip own-tab" data-t="company" onclick="ownersSetType('company')">🏢 شركات</button>
+          <button class="chip own-tab active" data-t="" data-h-click="126">الكل</button>
+          <button class="chip own-tab" data-t="individual" data-h-click="127">👤 أفراد</button>
+          <button class="chip own-tab" data-t="company" data-h-click="128">🏢 شركات</button>
         </div>
         <div class="flex items-center gap-3 flex-wrap">
           <div class="view-toggle-group">
-            <button id="owners-view-table-btn" class="view-toggle active" onclick="setOwnersView('table')"><span>📋</span><span>جدول</span></button>
-            <button id="owners-view-kanban-btn" class="view-toggle" onclick="setOwnersView('kanban')"><span>📊</span><span>كانبان</span></button>
+            <button id="owners-view-table-btn" class="view-toggle active" data-h-click="129"><span>📋</span><span>جدول</span></button>
+            <button id="owners-view-kanban-btn" class="view-toggle" data-h-click="130"><span>📊</span><span>كانبان</span></button>
           </div>
           <div id="own-sel-bar" class="hidden flex items-center gap-2 flex-wrap">
             <span style="font-size:var(--fs-sm);color:var(--color-text-muted);">محدّد: <span id="own-sel-count" class="font-bold" style="color:var(--color-primary)">0</span></span>
-            <select id="owners-bulk-emp" class="select" style="max-width:150px" onfocus="if(this.options.length<=1){const src=document.getElementById('own-agent-filter'); if(src){this.innerHTML=src.innerHTML; if(this.options[0])this.options[0].text='— اختر موظف —';}}"><option value="">— اختر موظف —</option></select>
-            <button onclick="ownersBulkAssign()" class="btn btn-secondary btn-sm"><span>👤</span><span>إسناد المحدد</span></button>
+            <select id="owners-bulk-emp" class="select" style="max-width:150px" data-h-focusin="314"><option value="">— اختر موظف —</option></select>
+            <button data-h-click="131" class="btn btn-secondary btn-sm"><span>👤</span><span>إسناد المحدد</span></button>
             <select id="owners-bulk-type" class="select" style="max-width:140px"><option value="">— تغيير النوع —</option><option value="individual">فرد</option><option value="company">شركة</option></select>
-            <button onclick="ownersBulkType()" class="btn btn-secondary btn-sm"><span>🏷️</span><span>تطبيق</span></button>
-            <button onclick="exportOwnersCSV()" class="btn btn-ghost btn-sm"><span>📥</span><span>تصدير المحدد</span></button>
-            <button onclick="bulkDeleteOwners()" class="btn btn-danger-ghost btn-sm" style="padding:6px 12px;border-color:rgba(239,68,68,0.3);"><span>🗑️</span><span>مسح المحدد</span></button>
+            <button data-h-click="132" class="btn btn-secondary btn-sm"><span>🏷️</span><span>تطبيق</span></button>
+            <button data-h-click="133" class="btn btn-ghost btn-sm"><span>📥</span><span>تصدير المحدد</span></button>
+            <button data-h-click="134" class="btn btn-danger-ghost btn-sm" style="padding:6px 12px;border-color:rgba(239,68,68,0.3);"><span>🗑️</span><span>مسح المحدد</span></button>
           </div>
-          <input id="own-q" oninput="ownersOnSearch(this.value)" class="input" style="flex:1;min-width:200px;" placeholder="🔍 بحث بالاسم، الموبايل، الإيميل..." />
-          <button id="owners-adv-toggle" onclick="toggleOwnersAdvanced()" class="btn btn-ghost btn-sm" title="بحث متقدم"><span>🔻</span><span>بحث متقدم</span></button>
+          <input id="own-q" data-h-input="135" class="input" style="flex:1;min-width:200px;" placeholder="🔍 بحث بالاسم، الموبايل، الإيميل..." />
+          <button id="owners-adv-toggle" data-h-click="136" class="btn btn-ghost btn-sm" title="بحث متقدم"><span>🔻</span><span>بحث متقدم</span></button>
         </div>
         <div id="owners-advanced-filters" class="hidden" style="margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--color-border);">
           <div class="flex items-center gap-3 flex-wrap">
-            <select id="own-agent-filter" onchange="ownersSetAgent(this.value)" class="select" style="max-width:180px;"><option value="">كل الموظفين</option></select>
-            <select id="own-filter-type" onchange="ownersSetType(this.value)" class="select" style="max-width:160px;"><option value="">كل الأنواع</option><option value="individual">أفراد</option><option value="company">شركات</option></select>
-            <select id="own-filter-listings" onchange="ownersApplyClient()" class="select" style="max-width:180px;"><option value="">كل الملاك (عقارات)</option><option value="has">عنده عقارات</option><option value="none">بدون عقارات</option></select>
+            <select id="own-agent-filter" data-h-change="137" class="select" style="max-width:180px;"><option value="">كل الموظفين</option></select>
+            <select id="own-filter-type" data-h-change="138" class="select" style="max-width:160px;"><option value="">كل الأنواع</option><option value="individual">أفراد</option><option value="company">شركات</option></select>
+            <select id="own-filter-listings" data-h-change="139" class="select" style="max-width:180px;"><option value="">كل الملاك (عقارات)</option><option value="has">عنده عقارات</option><option value="none">بدون عقارات</option></select>
           </div>
           <div class="flex items-center gap-3 flex-wrap" style="margin-top: var(--space-2);">
             <label style="font-size:var(--fs-sm);color:var(--color-text-muted);">من:</label>
-            <input id="own-filter-date-from" type="date" class="input" style="max-width:160px;" onchange="ownersApplyClient()" />
+            <input id="own-filter-date-from" type="date" class="input" style="max-width:160px;" data-h-change="140" />
             <label style="font-size:var(--fs-sm);color:var(--color-text-muted);">إلى:</label>
-            <input id="own-filter-date-to" type="date" class="input" style="max-width:160px;" onchange="ownersApplyClient()" />
-            <button onclick="clearOwnersAdvanced()" class="btn btn-ghost btn-sm" style="margin-inline-start:auto;"><span>✖</span><span>مسح الفلاتر</span></button>
+            <input id="own-filter-date-to" type="date" class="input" style="max-width:160px;" data-h-change="141" />
+            <button data-h-click="142" class="btn btn-ghost btn-sm" style="margin-inline-start:auto;"><span>✖</span><span>مسح الفلاتر</span></button>
           </div>
         </div>
       </div>
@@ -2854,7 +2863,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <table class="table-v2" style="min-width:720px;">
           <thead>
             <tr>
-              <th style="width:40px;"><input type="checkbox" id="own-select-all" class="accent-amber-500 cursor-pointer" onclick="toggleAllOwners(this)" /></th>
+              <th style="width:40px;"><input type="checkbox" id="own-select-all" class="accent-amber-500 cursor-pointer" data-h-click="143" /></th>
               <th style="width:48px;">#</th>
               <th>الاسم</th>
               <th>الموبايل</th>
@@ -2884,7 +2893,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
     <section data-view="developers" class="view hidden">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-6">
         <h2 class="text-2xl font-bold text-crm-primary font-heading">دليل المطورين</h2>
-        <input id="dev-search" oninput="renderDevelopers()" placeholder="🔍 بحث باسم المطوّر..." class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm md:w-80" />
+        <input id="dev-search" data-h-input="144" placeholder="🔍 بحث باسم المطوّر..." class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm md:w-80" />
       </div>
       <div id="developers-list" class="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"></div>
     </section>
@@ -2986,17 +2995,17 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <div class="bh-head">
             <h1>المشاريع الجديدة (Off-plan)</h1>
             <span class="bh-count" id="bh-count">0 مشروع</span>
-            <button class="bh-add" onclick="showOffplanModal()">+ مشروع جديد</button>
+            <button class="bh-add" data-h-click="145">+ مشروع جديد</button>
           </div>
           <div class="bh-filterbar">
-            <div class="bh-search"><span class="ic">🔍</span><input id="bh-q" placeholder="اكتب اسم المشروع..." oninput="bhFilter()"></div>
-            <select id="bh-f-city" class="bh-sel" onchange="bhFilter()"><option value="">كل المدن</option></select>
-            <select id="bh-f-dev" class="bh-sel" onchange="bhFilter()"><option value="">كل المطورين</option></select>
-            <select id="bh-f-status" class="bh-sel" onchange="bhFilter()"><option value="">كل الحالات</option><option value="upcoming">قادم</option><option value="active">نشط</option><option value="sold_out">نفد</option><option value="handed_over">تم التسليم</option></select>
-            <select id="bh-f-price" class="bh-sel" onchange="bhFilter()"><option value="">كل الأسعار</option><option value="0-1000000">أقل من 1M</option><option value="1000000-2000000">1M – 2M</option><option value="2000000-5000000">2M – 5M</option><option value="5000000-9999999999">أكثر من 5M</option></select>
+            <div class="bh-search"><span class="ic">🔍</span><input id="bh-q" placeholder="اكتب اسم المشروع..." data-h-input="146"></div>
+            <select id="bh-f-city" class="bh-sel" data-h-change="147"><option value="">كل المدن</option></select>
+            <select id="bh-f-dev" class="bh-sel" data-h-change="148"><option value="">كل المطورين</option></select>
+            <select id="bh-f-status" class="bh-sel" data-h-change="149"><option value="">كل الحالات</option><option value="upcoming">قادم</option><option value="active">نشط</option><option value="sold_out">نفد</option><option value="handed_over">تم التسليم</option></select>
+            <select id="bh-f-price" class="bh-sel" data-h-change="150"><option value="">كل الأسعار</option><option value="0-1000000">أقل من 1M</option><option value="1000000-2000000">1M – 2M</option><option value="2000000-5000000">2M – 5M</option><option value="5000000-9999999999">أكثر من 5M</option></select>
           </div>
           <div class="bh-toolbar">
-            <div class="bh-views"><div class="bh-vbtn active">▦</div><div class="bh-vbtn">▤</div><div class="bh-vbtn" onclick="navigate('map')" title="خريطة">📍</div></div>
+            <div class="bh-views"><div class="bh-vbtn active">▦</div><div class="bh-vbtn">▤</div><div class="bh-vbtn" data-h-click="151" title="خريطة">📍</div></div>
             <span class="bh-results" id="bh-results">—</span>
           </div>
           <div class="bh-grid" id="offplan-list"></div>
@@ -3013,8 +3022,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <div><h2 class="text-2xl font-bold text-crm-primary font-heading">🤝 السيلز الخارجي</h2>
         <p class="text-xs text-slate-500/60">وسطاء خارج الشركة (مثل سامانا) — الإجمالي: <span id="es-total" class="text-crm-primary font-bold">0</span></p></div>
         <div class="flex flex-wrap gap-2">
-          <input id="es-search" oninput="esOnSearch(this.value)" placeholder="بحث بالاسم/الموبايل/الشركة" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" />
-          <button onclick="showESModal()" class="bg-crm-primary/10 border border-crm-primary/30 text-crm-primary hover:bg-crm-primary/20 px-4 py-2 rounded-lg text-sm font-semibold transition-all font-heading">+ سيلز جديد</button>
+          <input id="es-search" data-h-input="152" placeholder="بحث بالاسم/الموبايل/الشركة" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" />
+          <button data-h-click="153" class="bg-crm-primary/10 border border-crm-primary/30 text-crm-primary hover:bg-crm-primary/20 px-4 py-2 rounded-lg text-sm font-semibold transition-all font-heading">+ سيلز جديد</button>
         </div>
       </div>
       <div class="card rounded-xl overflow-x-auto">
@@ -3055,8 +3064,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
       </div>
 
       <div class="flex items-center gap-2 flex-wrap" style="margin-bottom:var(--space-4);">
-        <button class="acc-subtab active" onclick="setLPTab('pool',this)">📥 المتاح للكل</button>
-        <button class="acc-subtab" onclick="setLPTab('mine',this)">📤 اللي استلمته</button>
+        <button class="acc-subtab active" data-h-click="154">📥 المتاح للكل</button>
+        <button class="acc-subtab" data-h-click="155">📤 اللي استلمته</button>
       </div>
 
       <!-- POOL -->
@@ -3118,8 +3127,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
 
             <!-- عرض جدولي: ٢٠+ ليد في الشاشة بدل ٥ -->
             <div style="margin-inline-start:auto;display:flex;gap:4px;">
-              <button id="lp-view-cards" class="view-toggle active" onclick="setLPView('cards')" title="عرض كروت" aria-label="عرض كروت">▤ كروت</button>
-              <button id="lp-view-table" class="view-toggle" onclick="setLPView('table')" title="عرض جدول" aria-label="عرض جدول">☰ جدول</button>
+              <button id="lp-view-cards" class="view-toggle active" data-h-click="156" title="عرض كروت" aria-label="عرض كروت">▤ كروت</button>
+              <button id="lp-view-table" class="view-toggle" data-h-click="157" title="عرض جدول" aria-label="عرض جدول">☰ جدول</button>
             </div>
           </div>
         </div>
@@ -3132,11 +3141,11 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <div id="lp-bar" style="position:sticky;top:6px;z-index:6;margin-bottom:var(--space-3);">
           <div class="card-v2" style="padding:var(--space-3);display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
             <span id="lp-selinfo" style="font-weight:var(--fw-bold);color:var(--color-text-muted);">مفيش حاجة محددة</span>
-            <button onclick="lpSelectPage()" class="btn btn-ghost btn-sm">تحديد الصفحة</button>
-            <button onclick="lpSelectAll()" class="btn btn-ghost btn-sm">تحديد الكل</button>
+            <button data-h-click="158" class="btn btn-ghost btn-sm">تحديد الصفحة</button>
+            <button data-h-click="159" class="btn btn-ghost btn-sm">تحديد الكل</button>
             <span id="lp-actions" class="hidden" style="display:flex;gap:8px;flex-wrap:wrap;margin-inline-start:auto;">
-              <button onclick="lpClear()" class="btn btn-ghost btn-sm">إلغاء التحديد</button>
-              <button onclick="lpClaim()" class="btn btn-primary btn-sm"><span>✅</span><span>استلام المحدد</span></button>
+              <button data-h-click="160" class="btn btn-ghost btn-sm">إلغاء التحديد</button>
+              <button data-h-click="161" class="btn btn-primary btn-sm"><span>✅</span><span>استلام المحدد</span></button>
             </span>
           </div>
         </div>
@@ -3153,7 +3162,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
             <span style="font-weight:var(--fw-bold);">الليدز اللي معايا: <span id="lpm-total" style="color:var(--color-primary);">0</span></span>
             <div style="margin-inline-start:auto;display:flex;gap:8px;flex-wrap:wrap;">
               <span id="lpm-selinfo" style="align-self:center;font-size:var(--fs-sm);color:var(--color-text-muted);"></span>
-              <button onclick="lpRelease()" class="btn btn-secondary btn-sm"><span>↩️</span><span>رجّع المحدد للأرشيف</span></button>
+              <button data-h-click="162" class="btn btn-secondary btn-sm"><span>↩️</span><span>رجّع المحدد للأرشيف</span></button>
             </div>
           </div>
         </div>
@@ -3162,11 +3171,11 @@ p,span,div,a,li,td,th{line-height:1.55;}
     </section>
 
     <!-- ═══════════════ PERSONAL RECORD MODAL (الملف الشخصي والمستندات) ═══════════════ -->
-    <div id="pr-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" onclick="if(event.target===this)hidePR()">
-      <div class="modal-box card-v2" style="max-width:820px;width:100%;max-height:92vh;overflow-y:auto;padding:var(--space-5);" onclick="event.stopPropagation()">
+    <div id="pr-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" data-h-click="163">
+      <div class="modal-box card-v2" style="max-width:820px;width:100%;max-height:92vh;overflow-y:auto;padding:var(--space-5);" data-h-click="164">
         <div class="flex items-center justify-between gap-3" style="margin-bottom:var(--space-4);">
           <h3 style="font-size:var(--fs-lg);font-weight:var(--fw-bold);margin:0;">🗂️ الملف الشخصي — <span id="pr-who">—</span></h3>
-          <button onclick="hidePR()" class="btn btn-ghost btn-sm">✕</button>
+          <button data-h-click="165" class="btn btn-ghost btn-sm">✕</button>
         </div>
         <div id="pr-locked" class="hidden" style="padding:var(--space-4);border-radius:10px;background:rgba(245,158,11,.12);border:1px solid var(--color-warning);color:var(--color-warning);font-size:var(--fs-sm);margin-bottom:var(--space-4);">
           🔒 الملف الشخصي متاح لصاحبه وللأدمن فقط.
@@ -3176,13 +3185,13 @@ p,span,div,a,li,td,th{line-height:1.55;}
         </div>
 
         <div class="flex items-center gap-2 flex-wrap" style="margin-bottom:var(--space-4);">
-          <button class="acc-chip active" onclick="setPRTab('info',this)">بيانات شخصية</button>
-          <button class="acc-chip" onclick="setPRTab('docs',this)">الجواز والهوية</button>
-          <button class="acc-chip" id="pr-tab-fin" onclick="setPRTab('fin',this)">مالية ووظيفية</button>
-          <button class="acc-chip" onclick="setPRTab('files',this)">📎 المستندات</button>
+          <button class="acc-chip active" data-h-click="166">بيانات شخصية</button>
+          <button class="acc-chip" data-h-click="167">الجواز والهوية</button>
+          <button class="acc-chip" id="pr-tab-fin" data-h-click="168">مالية ووظيفية</button>
+          <button class="acc-chip" data-h-click="169">📎 المستندات</button>
         </div>
 
-        <form id="pr-form" onsubmit="savePR(event)">
+        <form id="pr-form" data-h-submit="170">
           <!-- بيانات شخصية -->
           <div class="pr-panel" data-pr="info">
             <div class="grid grid-cols-2 gap-3">
@@ -3267,14 +3276,14 @@ p,span,div,a,li,td,th{line-height:1.55;}
                 <option value="other">📎 أخرى</option>
               </select>
               <input id="pr-doc-file" type="file" class="input" style="flex:1;min-width:180px;" accept="image/*,application/pdf" />
-              <button type="button" onclick="uploadPRDoc()" class="btn btn-primary btn-sm">⬆ رفع</button>
+              <button type="button" data-h-click="171" class="btn btn-primary btn-sm">⬆ رفع</button>
             </div>
             <div id="pr-docs" class="space-y-2"></div>
           </div>
 
           <div class="flex gap-2" style="margin-top:var(--space-5);" id="pr-actions">
             <button type="submit" class="btn btn-primary" style="flex:1;">حفظ الملف</button>
-            <button type="button" onclick="hidePR()" class="btn btn-ghost">إغلاق</button>
+            <button type="button" data-h-click="172" class="btn btn-ghost">إغلاق</button>
           </div>
         </form>
       </div>
@@ -3295,18 +3304,18 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">📤 عروض العقارات</h1>
           <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">اعمل عرض بمجموعة عقارات وابعته للعميل — واتابع فتحه ورده</p>
         </div>
-        <button onclick="showOfferModal()" class="btn btn-primary btn-sm"><span>➕</span><span>عرض جديد</span></button>
+        <button data-h-click="173" class="btn btn-primary btn-sm"><span>➕</span><span>عرض جديد</span></button>
       </div>
 
       <div data-kpi-grid class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="of-kpis" style="margin-bottom: var(--space-4);"></div>
 
       <div class="card-v2" style="padding: var(--space-3); margin-bottom: var(--space-4);">
         <div class="flex items-center gap-2 flex-wrap">
-          <button class="acc-chip active" onclick="setOfferFilter('', this)">الكل</button>
-          <button class="acc-chip" onclick="setOfferFilter('sent', this)">مُرسل</button>
-          <button class="acc-chip" onclick="setOfferFilter('viewed', this)">اتفتح</button>
-          <button class="acc-chip" onclick="setOfferFilter('responded', this)">رد العميل</button>
-          <button class="acc-chip" onclick="setOfferFilter('draft', this)">مسودة</button>
+          <button class="acc-chip active" data-h-click="174">الكل</button>
+          <button class="acc-chip" data-h-click="175">مُرسل</button>
+          <button class="acc-chip" data-h-click="176">اتفتح</button>
+          <button class="acc-chip" data-h-click="177">رد العميل</button>
+          <button class="acc-chip" data-h-click="178">مسودة</button>
         </div>
       </div>
 
@@ -3318,14 +3327,14 @@ p,span,div,a,li,td,th{line-height:1.55;}
       </div>
 
       <!-- Create offer modal -->
-      <div id="offer-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" onclick="if(event.target===this)hideOfferModal()">
-        <div class="modal-box card-v2" style="max-width:760px;width:100%;max-height:90vh;overflow-y:auto;padding:var(--space-5);" onclick="event.stopPropagation()">
+      <div id="offer-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" data-h-click="179">
+        <div class="modal-box card-v2" style="max-width:760px;width:100%;max-height:90vh;overflow-y:auto;padding:var(--space-5);" data-h-click="180">
           <h3 style="font-size:var(--fs-lg);font-weight:var(--fw-bold);margin:0 0 var(--space-4) 0;">📤 عرض عقاري جديد</h3>
-          <form onsubmit="submitOffer(event)" class="space-y-3">
+          <form data-h-submit="181" class="space-y-3">
             <div class="grid grid-cols-2 gap-3">
               <div><label class="block text-sm mb-1">عنوان العرض</label><input id="of-title" class="input w-full" placeholder="عرض شقق مارينا" /></div>
               <div><label class="block text-sm mb-1">العميل (ليد)</label>
-                <select id="of-lead" class="select w-full" onchange="offerLeadPicked()"><option value="">— اختر عميل —</option></select></div>
+                <select id="of-lead" class="select w-full" data-h-change="182"><option value="">— اختر عميل —</option></select></div>
             </div>
             <div class="grid grid-cols-3 gap-3">
               <div><label class="block text-sm mb-1">اسم العميل</label><input id="of-cname" class="input w-full" /></div>
@@ -3336,7 +3345,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
 
             <div>
               <label class="block text-sm mb-1">اختر العقارات <span id="of-count" style="color:var(--color-primary);font-weight:bold;"></span></label>
-              <input id="of-search" class="input w-full" placeholder="🔍 دوّر على عقار..." oninput="renderOfferPicker()" style="margin-bottom:8px;" />
+              <input id="of-search" class="input w-full" placeholder="🔍 دوّر على عقار..." data-h-input="183" style="margin-bottom:8px;" />
               <div id="of-picker" style="max-height:230px;overflow-y:auto;display:grid;gap:6px;padding:4px;border:1px solid var(--color-divider);border-radius:10px;"></div>
             </div>
 
@@ -3349,27 +3358,27 @@ p,span,div,a,li,td,th{line-height:1.55;}
             <div>
               <label class="block text-sm mb-1">خطة السداد (اختياري)</label>
               <div id="of-plan-rows" class="space-y-2"></div>
-              <button type="button" onclick="addPlanRow()" class="btn btn-ghost btn-sm" style="margin-top:6px;">➕ دفعة</button>
+              <button type="button" data-h-click="184" class="btn btn-ghost btn-sm" style="margin-top:6px;">➕ دفعة</button>
             </div>
 
             <div class="flex gap-2" style="margin-top:var(--space-4);">
               <button type="submit" class="btn btn-primary" style="flex:1;">حفظ العرض</button>
-              <button type="button" onclick="hideOfferModal()" class="btn btn-ghost">إلغاء</button>
+              <button type="button" data-h-click="185" class="btn btn-ghost">إلغاء</button>
             </div>
           </form>
         </div>
       </div>
 
       <!-- Send offer modal -->
-      <div id="offer-send-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" onclick="if(event.target===this)hideOfferSend()">
-        <div class="modal-box card-v2" style="max-width:480px;width:100%;padding:var(--space-5);" onclick="event.stopPropagation()">
+      <div id="offer-send-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" data-h-click="186">
+        <div class="modal-box card-v2" style="max-width:480px;width:100%;padding:var(--space-5);" data-h-click="187">
           <h3 style="font-size:var(--fs-lg);font-weight:var(--fw-bold);margin:0 0 var(--space-4) 0;">📨 إرسال العرض</h3>
           <div style="background:var(--color-surface);border:1px solid var(--color-divider);border-radius:10px;padding:10px;margin-bottom:var(--space-3);">
             <div style="font-size:var(--fs-xs);color:var(--color-text-muted);margin-bottom:4px;">لينك العرض</div>
             <div style="display:flex;gap:6px;">
               <input id="of-link" class="input" style="flex:1;font-size:12px;" readonly />
-              <button type="button" onclick="copyOfferLink()" class="btn btn-secondary btn-sm">نسخ</button>
-              <button type="button" onclick="window.open($('#of-link').value,'_blank')" class="btn btn-ghost btn-sm">فتح</button>
+              <button type="button" data-h-click="188" class="btn btn-secondary btn-sm">نسخ</button>
+              <button type="button" data-h-click="189" class="btn btn-ghost btn-sm">فتح</button>
             </div>
           </div>
           <div class="space-y-2" style="margin-bottom:var(--space-4);">
@@ -3377,8 +3386,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="of-ch-email" /> <span>إيميل</span></label>
           </div>
           <div class="flex gap-2">
-            <button onclick="doSendOffer()" class="btn btn-primary" style="flex:1;">إرسال</button>
-            <button onclick="hideOfferSend()" class="btn btn-ghost">إغلاق</button>
+            <button data-h-click="190" class="btn btn-primary" style="flex:1;">إرسال</button>
+            <button data-h-click="191" class="btn btn-ghost">إغلاق</button>
           </div>
         </div>
       </div>
@@ -3420,10 +3429,10 @@ p,span,div,a,li,td,th{line-height:1.55;}
               <div style="flex:1;text-align:center;"><div id="ma-deals" style="font-weight:var(--fw-bold);color:var(--color-success);font-family:var(--font-heading);">0</div><div style="font-size:10px;color:var(--color-text-muted);">صفقات</div></div>
             </div>
             <div style="display:flex;gap:8px;margin-top:var(--space-4);width:100%;">
-              <button onclick="showMyProfileModal()" class="btn btn-secondary btn-sm" style="flex:1;">✏️ تعديل</button>
-              <button onclick="showMyPasswordModal()" class="btn btn-ghost btn-sm" style="flex:1;">🔑 كلمة السر</button>
+              <button data-h-click="192" class="btn btn-secondary btn-sm" style="flex:1;">✏️ تعديل</button>
+              <button data-h-click="193" class="btn btn-ghost btn-sm" style="flex:1;">🔑 كلمة السر</button>
             </div>
-            <button onclick="openPR('employee', _myEmp.id, _myEmp.full_name||'')" class="btn btn-ghost btn-sm" style="width:100%;margin-top:8px;">🗂️ ملفي ومستنداتي</button>
+            <button data-h-click="194" class="btn btn-ghost btn-sm" style="width:100%;margin-top:8px;">🗂️ ملفي ومستنداتي</button>
           </div>
 
           <!-- بياناتي الشخصية — بتتقرا من الملف الشخصي وبتبان لصاحبها بس -->
@@ -3445,7 +3454,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <div class="card-v2" style="padding: var(--space-5); grid-column: span 2;">
           <div class="flex items-center justify-between" style="margin-bottom: var(--space-4);">
             <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin:0;">📊 نشاطي</h3>
-            <select id="ma-days" class="select" style="max-width:130px;" onchange="loadMyAccount()">
+            <select id="ma-days" class="select" style="max-width:130px;" data-h-change="195">
               <option value="7">آخر 7 أيام</option><option value="30">آخر 30 يوم</option><option value="90">آخر 90 يوم</option>
             </select>
           </div>
@@ -3458,11 +3467,11 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <div class="flex items-center justify-between gap-3 flex-wrap" style="margin-bottom: var(--space-4);">
           <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin:0;">✅ مهامي</h3>
           <div class="flex items-center gap-2 flex-wrap">
-            <button id="ma-tab-pending" class="acc-chip active" onclick="setMyTaskTab('pending', this)">الحالية</button>
-            <button id="ma-tab-completed" class="acc-chip" onclick="setMyTaskTab('completed', this)">المكتملة</button>
+            <button id="ma-tab-pending" class="acc-chip active" data-h-click="196">الحالية</button>
+            <button id="ma-tab-completed" class="acc-chip" data-h-click="197">المكتملة</button>
           </div>
         </div>
-        <form onsubmit="addMyTask(event)" class="flex items-center gap-2 flex-wrap" style="margin-bottom: var(--space-4);">
+        <form data-h-submit="198" class="flex items-center gap-2 flex-wrap" style="margin-bottom: var(--space-4);">
           <input id="ma-task-title" class="input" style="flex:1;min-width:200px;" placeholder="اكتب مهمة جديدة..." required />
           <input id="ma-task-due" type="date" class="input" style="max-width:160px;" title="موعد التسليم" />
           <button type="submit" class="btn btn-primary btn-sm"><span>➕</span><span>إضافة</span></button>
@@ -3471,10 +3480,10 @@ p,span,div,a,li,td,th{line-height:1.55;}
       </div>
 
       <!-- Profile modal -->
-      <div id="my-profile-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" onclick="if(event.target===this)hideMyProfileModal()">
-        <div class="modal-box card-v2" style="max-width:420px;width:100%;padding:var(--space-5);" onclick="event.stopPropagation()">
+      <div id="my-profile-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" data-h-click="199">
+        <div class="modal-box card-v2" style="max-width:420px;width:100%;padding:var(--space-5);" data-h-click="200">
           <h3 style="font-size:var(--fs-lg);font-weight:var(--fw-bold);margin:0 0 var(--space-4) 0;">✏️ تعديل بياناتي</h3>
-          <form onsubmit="submitMyProfile(event)" class="space-y-3">
+          <form data-h-submit="201" class="space-y-3">
             <div><label class="block text-sm mb-1">الاسم</label><input id="ma-edit-name" class="input w-full" required /></div>
             <div><label class="block text-sm mb-1">المسمى الوظيفي</label><input id="ma-edit-job" class="input w-full" placeholder="مستشار عقاري" /></div>
             <div class="grid grid-cols-2 gap-3">
@@ -3491,23 +3500,23 @@ p,span,div,a,li,td,th{line-height:1.55;}
             </div>
             <div class="flex gap-2" style="margin-top:var(--space-4);">
               <button type="submit" class="btn btn-primary" style="flex:1;">حفظ</button>
-              <button type="button" onclick="hideMyProfileModal()" class="btn btn-ghost">إلغاء</button>
+              <button type="button" data-h-click="202" class="btn btn-ghost">إلغاء</button>
             </div>
           </form>
         </div>
       </div>
 
       <!-- Password modal -->
-      <div id="my-password-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" onclick="if(event.target===this)hideMyPasswordModal()">
-        <div class="modal-box card-v2" style="max-width:420px;width:100%;padding:var(--space-5);" onclick="event.stopPropagation()">
+      <div id="my-password-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" data-h-click="203">
+        <div class="modal-box card-v2" style="max-width:420px;width:100%;padding:var(--space-5);" data-h-click="204">
           <h3 style="font-size:var(--fs-lg);font-weight:var(--fw-bold);margin:0 0 var(--space-4) 0;">🔑 تغيير كلمة السر</h3>
-          <form onsubmit="submitMyPassword(event)" class="space-y-3">
+          <form data-h-submit="205" class="space-y-3">
             <div><label class="block text-sm mb-1">كلمة السر الجديدة</label><input id="ma-pw1" type="password" class="input w-full" minlength="8" required /></div>
             <div><label class="block text-sm mb-1">تأكيد كلمة السر</label><input id="ma-pw2" type="password" class="input w-full" minlength="8" required /></div>
             <p style="font-size:var(--fs-xs);color:var(--color-text-muted);">8 حروف على الأقل.</p>
             <div class="flex gap-2" style="margin-top:var(--space-4);">
               <button type="submit" class="btn btn-primary" style="flex:1;">حفظ</button>
-              <button type="button" onclick="hideMyPasswordModal()" class="btn btn-ghost">إلغاء</button>
+              <button type="button" data-h-click="206" class="btn btn-ghost">إلغاء</button>
             </div>
           </form>
         </div>
@@ -3532,23 +3541,23 @@ p,span,div,a,li,td,th{line-height:1.55;}
       </div>
 
       <div class="flex items-center gap-2 flex-wrap" style="margin-bottom: var(--space-4);">
-        <button class="acc-subtab active" data-acctab="overview" onclick="setAccTab('overview')">نظرة عامة</button>
-        <button class="acc-subtab" data-acctab="expenses" onclick="setAccTab('expenses')">المصروفات</button>
-        <button class="acc-subtab" data-acctab="revenue" onclick="setAccTab('revenue')">الإيرادات</button>
+        <button class="acc-subtab active" data-acctab="overview" data-h-click="207">نظرة عامة</button>
+        <button class="acc-subtab" data-acctab="expenses" data-h-click="208">المصروفات</button>
+        <button class="acc-subtab" data-acctab="revenue" data-h-click="209">الإيرادات</button>
       </div>
 
       <!-- ===== OVERVIEW ===== -->
       <div id="acc-overview" class="acc-panel">
         <div class="flex items-center gap-2 flex-wrap" style="margin-bottom: var(--space-4);">
           <span style="font-size: var(--fs-sm); color: var(--color-text-muted);">الفترة الزمنية:</span>
-          <select id="acc-period" class="select" style="max-width:160px;" onchange="loadAccOverview()">
+          <select id="acc-period" class="select" style="max-width:160px;" data-h-change="210">
             <option value="all">كل الوقت</option>
             <option value="6m">آخر 6 شهور</option>
             <option value="month">هذا الشهر</option>
           </select>
           <div style="margin-inline-start:auto;display:flex;gap:8px;">
-            <button onclick="exportLedgerPdf('overview')" class="btn btn-secondary btn-sm"><span>PDF</span><span>⬇</span></button>
-            <button onclick="exportLedgerCsv('overview')" class="btn btn-success btn-sm"><span>Excel</span><span>⬇</span></button>
+            <button data-h-click="211" class="btn btn-secondary btn-sm"><span>PDF</span><span>⬇</span></button>
+            <button data-h-click="212" class="btn btn-success btn-sm"><span>Excel</span><span>⬇</span></button>
           </div>
         </div>
         <div id="acc-ov-banner" style="margin-bottom: var(--space-4);"></div>
@@ -3581,17 +3590,17 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <div class="card-v2" style="padding: var(--space-3); margin-bottom: var(--space-4);">
           <div class="flex items-center gap-3 flex-wrap">
             <div class="flex items-center gap-2 flex-wrap">
-              <button class="acc-chip active" data-lstatus="" onclick="setLedgerStatus('expense','',this)">الكل</button>
-              <button class="acc-chip" data-lstatus="paid" onclick="setLedgerStatus('expense','paid',this)">مدفوع</button>
-              <button class="acc-chip" data-lstatus="pending" onclick="setLedgerStatus('expense','pending',this)">معلّق</button>
-              <button class="acc-chip" data-lstatus="cancelled" onclick="setLedgerStatus('expense','cancelled',this)">ملغي</button>
+              <button class="acc-chip active" data-lstatus="" data-h-click="213">الكل</button>
+              <button class="acc-chip" data-lstatus="paid" data-h-click="214">مدفوع</button>
+              <button class="acc-chip" data-lstatus="pending" data-h-click="215">معلّق</button>
+              <button class="acc-chip" data-lstatus="cancelled" data-h-click="216">ملغي</button>
             </div>
-            <input id="exp-search" class="input" style="flex:1;min-width:160px;" placeholder="🔍 بحث" oninput="_acc.expPage=1;renderExpensesTable()" />
-            <select id="exp-cat-filter" class="select" style="max-width:150px;" onchange="_acc.expPage=1;renderExpensesTable()"><option value="">كل الفئات</option></select>
-            <input id="exp-month-filter" type="month" class="input" style="max-width:150px;" onchange="loadAccExpenses()" />
-            <button onclick="showExpenseModal()" class="btn btn-primary btn-sm"><span>➕</span><span>إضافة مصروف</span></button>
-            <button onclick="exportLedgerPdf('expense')" class="btn btn-secondary btn-sm">PDF ⬇</button>
-            <button onclick="exportLedgerCsv('expense')" class="btn btn-success btn-sm">Excel ⬇</button>
+            <input id="exp-search" class="input" style="flex:1;min-width:160px;" placeholder="🔍 بحث" data-h-input="217" />
+            <select id="exp-cat-filter" class="select" style="max-width:150px;" data-h-change="218"><option value="">كل الفئات</option></select>
+            <input id="exp-month-filter" type="month" class="input" style="max-width:150px;" data-h-change="219" />
+            <button data-h-click="220" class="btn btn-primary btn-sm"><span>➕</span><span>إضافة مصروف</span></button>
+            <button data-h-click="221" class="btn btn-secondary btn-sm">PDF ⬇</button>
+            <button data-h-click="222" class="btn btn-success btn-sm">Excel ⬇</button>
           </div>
         </div>
         <div class="card-v2" style="overflow-x:auto;">
@@ -3609,17 +3618,17 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <div class="card-v2" style="padding: var(--space-3); margin-bottom: var(--space-4);">
           <div class="flex items-center gap-3 flex-wrap">
             <div class="flex items-center gap-2 flex-wrap">
-              <button class="acc-chip active" data-lstatus="" onclick="setLedgerStatus('revenue','',this)">الكل</button>
-              <button class="acc-chip" data-lstatus="paid" onclick="setLedgerStatus('revenue','paid',this)">مدفوع</button>
-              <button class="acc-chip" data-lstatus="pending" onclick="setLedgerStatus('revenue','pending',this)">معلّق</button>
-              <button class="acc-chip" data-lstatus="cancelled" onclick="setLedgerStatus('revenue','cancelled',this)">ملغي</button>
+              <button class="acc-chip active" data-lstatus="" data-h-click="223">الكل</button>
+              <button class="acc-chip" data-lstatus="paid" data-h-click="224">مدفوع</button>
+              <button class="acc-chip" data-lstatus="pending" data-h-click="225">معلّق</button>
+              <button class="acc-chip" data-lstatus="cancelled" data-h-click="226">ملغي</button>
             </div>
-            <input id="rev-search" class="input" style="flex:1;min-width:160px;" placeholder="🔍 بحث" oninput="_acc.revPage=1;renderRevenueTable()" />
-            <select id="rev-cat-filter" class="select" style="max-width:150px;" onchange="_acc.revPage=1;renderRevenueTable()"><option value="">كل الفئات</option></select>
-            <input id="rev-month-filter" type="month" class="input" style="max-width:150px;" onchange="loadAccRevenue()" />
-            <button onclick="showRevenueModal()" class="btn btn-primary btn-sm"><span>➕</span><span>إضافة إيراد</span></button>
-            <button onclick="exportLedgerPdf('revenue')" class="btn btn-secondary btn-sm">PDF ⬇</button>
-            <button onclick="exportLedgerCsv('revenue')" class="btn btn-success btn-sm">Excel ⬇</button>
+            <input id="rev-search" class="input" style="flex:1;min-width:160px;" placeholder="🔍 بحث" data-h-input="227" />
+            <select id="rev-cat-filter" class="select" style="max-width:150px;" data-h-change="228"><option value="">كل الفئات</option></select>
+            <input id="rev-month-filter" type="month" class="input" style="max-width:150px;" data-h-change="229" />
+            <button data-h-click="230" class="btn btn-primary btn-sm"><span>➕</span><span>إضافة إيراد</span></button>
+            <button data-h-click="231" class="btn btn-secondary btn-sm">PDF ⬇</button>
+            <button data-h-click="232" class="btn btn-success btn-sm">Excel ⬇</button>
           </div>
         </div>
         <div class="card-v2" style="overflow-x:auto;">
@@ -3632,10 +3641,10 @@ p,span,div,a,li,td,th{line-height:1.55;}
       </div>
 
       <!-- Expense add/edit modal -->
-      <div id="expense-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" onclick="if(event.target===this)hideExpenseModal()">
-        <div class="modal-box card-v2" style="max-width: 460px; width: 100%; padding: var(--space-5);" onclick="event.stopPropagation()">
+      <div id="expense-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" data-h-click="233">
+        <div class="modal-box card-v2" style="max-width: 460px; width: 100%; padding: var(--space-5);" data-h-click="234">
           <h3 id="exp-modal-title" style="font-size: var(--fs-lg); font-weight: var(--fw-bold); margin: 0 0 var(--space-4) 0;">➕ إضافة مصروف</h3>
-          <form id="expense-form" onsubmit="submitExpense(event)" class="space-y-3">
+          <form id="expense-form" data-h-submit="235" class="space-y-3">
             <div><label class="block text-sm mb-1">البند</label><input id="exp-label" class="input w-full" placeholder="مثال: رواتب يوليو (دفعة 1)" /></div>
             <div><label class="block text-sm mb-1">الفئة</label>
               <select id="exp-category" class="select w-full">
@@ -3661,17 +3670,17 @@ p,span,div,a,li,td,th{line-height:1.55;}
             <div><label class="block text-sm mb-1">التاريخ</label><input id="exp-date" type="date" class="input w-full" /></div>
             <div class="flex gap-2" style="margin-top: var(--space-4);">
               <button type="submit" class="btn btn-primary" style="flex:1;">حفظ</button>
-              <button type="button" onclick="hideExpenseModal()" class="btn btn-ghost">إلغاء</button>
+              <button type="button" data-h-click="236" class="btn btn-ghost">إلغاء</button>
             </div>
           </form>
         </div>
       </div>
 
       <!-- Revenue add/edit modal -->
-      <div id="revenue-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" onclick="if(event.target===this)hideRevenueModal()">
-        <div class="modal-box card-v2" style="max-width:460px;width:100%;padding:var(--space-5);" onclick="event.stopPropagation()">
+      <div id="revenue-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" data-h-click="237">
+        <div class="modal-box card-v2" style="max-width:460px;width:100%;padding:var(--space-5);" data-h-click="238">
           <h3 id="rev-modal-title" style="font-size: var(--fs-lg); font-weight: var(--fw-bold); margin: 0 0 var(--space-4) 0;">➕ إضافة إيراد</h3>
-          <form id="revenue-form" onsubmit="submitRevenue(event)" class="space-y-3">
+          <form id="revenue-form" data-h-submit="239" class="space-y-3">
             <div><label class="block text-sm mb-1">البند</label><input id="rev-label" class="input w-full" placeholder="مثال: عمولة بيع فيلا" /></div>
             <div><label class="block text-sm mb-1">الفئة</label>
               <select id="rev-category" class="select w-full">
@@ -3693,7 +3702,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
             <div><label class="block text-sm mb-1">التاريخ</label><input id="rev-date" type="date" class="input w-full" /></div>
             <div class="flex gap-2" style="margin-top:var(--space-4);">
               <button type="submit" class="btn btn-primary" style="flex:1;">حفظ</button>
-              <button type="button" onclick="hideRevenueModal()" class="btn btn-ghost">إلغاء</button>
+              <button type="button" data-h-click="240" class="btn btn-ghost">إلغاء</button>
             </div>
           </form>
         </div>
@@ -3709,7 +3718,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">إدارة كل العمليات: البيع، الإيجار، العمولات، والموافقات</p>
         </div>
         <div class="flex items-center gap-2">
-          <button onclick="showTransactionModal()" class="btn btn-primary btn-sm">
+          <button data-h-click="241" class="btn btn-primary btn-sm">
             <span>➕</span><span>عملية جديدة</span>
           </button>
         </div>
@@ -3773,7 +3782,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
     <section data-view="rotation" class="view hidden">
       <div class="flex items-center justify-between mb-6">
         <h2 class="text-2xl font-bold text-crm-primary font-heading">التدوير التلقائي للليدز</h2>
-        <button onclick="showRotationModal()" class="bg-crm-primary/10 border border-crm-primary/30 text-crm-primary hover:bg-crm-primary/20 hover:shadow-glow px-4 py-2 rounded-lg text-sm font-semibold transition-all font-heading">+ قاعدة جديدة</button>
+        <button data-h-click="242" class="bg-crm-primary/10 border border-crm-primary/30 text-crm-primary hover:bg-crm-primary/20 hover:shadow-glow px-4 py-2 rounded-lg text-sm font-semibold transition-all font-heading">+ قاعدة جديدة</button>
       </div>
       <div id="rotation-rules" class="space-y-3"></div>
     </section>
@@ -3796,7 +3805,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
     <section data-view="kpi" class="view hidden">
       <div class="flex items-center justify-between mb-6">
         <h2 class="text-2xl font-bold text-crm-primary font-heading">مؤشرات الأداء</h2>
-        <button onclick="runLeadScoring()" class="bg-crm-primary/10 border border-crm-primary/30 text-crm-primary hover:bg-crm-primary/20 hover:shadow-glow px-4 py-2 rounded-lg text-sm font-semibold transition-all font-heading">🤖 تقييم الليدز</button>
+        <button data-h-click="243" class="bg-crm-primary/10 border border-crm-primary/30 text-crm-primary hover:bg-crm-primary/20 hover:shadow-glow px-4 py-2 rounded-lg text-sm font-semibold transition-all font-heading">🤖 تقييم الليدز</button>
       </div>
       <div data-kpi-grid class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6" id="kpi-cards"></div>
       <div class="grid lg:grid-cols-2 gap-6 mb-6">
@@ -3845,7 +3854,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
           </select>
           <select id="map-region-filter" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" style="max-width:200px"><option value="">كل المناطق</option></select>
           <span id="map-count" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm text-slate-500">0 عقار</span>
-          <button id="map-style-btn" onclick="toggleMapStyle()" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm text-slate-500 hover:border-crm-primary transition cursor-pointer">🛰️ قمر صناعي</button>
+          <button id="map-style-btn" data-h-click="244" class="bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm text-slate-500 hover:border-crm-primary transition cursor-pointer">🛰️ قمر صناعي</button>
         </div>
       </div>
       <div class="card rounded-xl overflow-hidden" style="height: 600px">
@@ -3860,13 +3869,13 @@ p,span,div,a,li,td,th{line-height:1.55;}
     <section data-view="customfields" class="view hidden">
       <div class="flex items-center justify-between mb-6">
         <h2 class="text-2xl font-bold text-crm-primary font-heading">حقول مخصصة</h2>
-        <button onclick="showCustomFieldModal()" class="bg-crm-primary/10 border border-crm-primary/30 text-crm-primary hover:bg-crm-primary/20 hover:shadow-glow px-4 py-2 rounded-lg text-sm font-semibold transition-all font-heading">+ حقل جديد</button>
+        <button data-h-click="245" class="bg-crm-primary/10 border border-crm-primary/30 text-crm-primary hover:bg-crm-primary/20 hover:shadow-glow px-4 py-2 rounded-lg text-sm font-semibold transition-all font-heading">+ حقل جديد</button>
       </div>
       <div class="flex gap-2 mb-4">
-        <button onclick="loadCustomFields('lead')" class="cf-tab chip bg-crm-primary/10 text-crm-primary border border-crm-primary/20" data-entity="lead">الليدز</button>
-        <button onclick="loadCustomFields('listing')" class="cf-tab chip bg-crm-surface text-slate-500 border border-transparent" data-entity="listing">العقارات</button>
-        <button onclick="loadCustomFields('owner')" class="cf-tab chip bg-crm-surface text-slate-500 border border-transparent" data-entity="owner">الملاك</button>
-        <button onclick="loadCustomFields('transaction')" class="cf-tab chip bg-crm-surface text-slate-500 border border-transparent" data-entity="transaction">العمليات</button>
+        <button data-h-click="246" class="cf-tab chip bg-crm-primary/10 text-crm-primary border border-crm-primary/20" data-entity="lead">الليدز</button>
+        <button data-h-click="247" class="cf-tab chip bg-crm-surface text-slate-500 border border-transparent" data-entity="listing">العقارات</button>
+        <button data-h-click="248" class="cf-tab chip bg-crm-surface text-slate-500 border border-transparent" data-entity="owner">الملاك</button>
+        <button data-h-click="249" class="cf-tab chip bg-crm-surface text-slate-500 border border-transparent" data-entity="transaction">العمليات</button>
       </div>
       <div id="customfields-list" class="space-y-2"></div>
     </section>
@@ -3878,17 +3887,17 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <div class="card rounded-xl p-5">
         <h3 class="font-semibold mb-4 text-crm-primary font-heading text-sm tracking-wider">أدوات</h3>
         <div class="grid md:grid-cols-3 gap-3">
-          <button onclick="dbAction('backup')" class="bg-crm-surface border border-slate-700/40 hover:border-crm-primary/30 hover:shadow-glow rounded-lg p-4 text-right transition-all">
+          <button data-h-click="250" class="bg-crm-surface border border-slate-700/40 hover:border-crm-primary/30 hover:shadow-glow rounded-lg p-4 text-right transition-all">
             <div class="text-2xl mb-1">💾</div>
             <div class="font-medium text-slate-300">نسخة احتياطية</div>
             <div class="text-xs text-slate-500">تصدير كل البيانات CSV</div>
           </button>
-          <button onclick="dbAction('cleanup')" class="bg-crm-surface border border-slate-700/40 hover:border-crm-primary/30 hover:shadow-glow rounded-lg p-4 text-right transition-all">
+          <button data-h-click="251" class="bg-crm-surface border border-slate-700/40 hover:border-crm-primary/30 hover:shadow-glow rounded-lg p-4 text-right transition-all">
             <div class="text-2xl mb-1">🧹</div>
             <div class="font-medium text-slate-300">تنظيف</div>
             <div class="text-xs text-slate-500">حذف البيانات القديمة</div>
           </button>
-          <button onclick="dbAction('stats')" class="bg-crm-surface border border-slate-700/40 hover:border-crm-primary/30 hover:shadow-glow rounded-lg p-4 text-right transition-all">
+          <button data-h-click="252" class="bg-crm-surface border border-slate-700/40 hover:border-crm-primary/30 hover:shadow-glow rounded-lg p-4 text-right transition-all">
             <div class="text-2xl mb-1">📊</div>
             <div class="font-medium text-slate-300">إحصائيات</div>
             <div class="text-xs text-slate-500">عدد السجلات لكل جدول</div>
@@ -3911,12 +3920,12 @@ p,span,div,a,li,td,th{line-height:1.55;}
     <section data-view="solutions" class="view hidden">
       <div class="card-v2" style="overflow: hidden; margin-bottom: var(--space-4);">
         <div class="ld-tabs">
-            <button type="button" class="ld-tab active" data-soltab="management" onclick="selectSolTab('management')">الإدارة</button>
-            <button type="button" class="ld-tab" data-soltab="sales" onclick="selectSolTab('sales')">المبيعات</button>
-            <button type="button" class="ld-tab" data-soltab="marketing" onclick="selectSolTab('marketing')">التسويق</button>
-            <button type="button" class="ld-tab" data-soltab="admin" onclick="selectSolTab('admin')">الإدارة المساندة</button>
-            <button type="button" class="ld-tab" data-soltab="accounts" onclick="selectSolTab('accounts')">الحسابات</button>
-            <button type="button" class="ld-tab" data-soltab="it" onclick="selectSolTab('it')">تقنية المعلومات</button>
+            <button type="button" class="ld-tab active" data-soltab="management" data-h-click="253">الإدارة</button>
+            <button type="button" class="ld-tab" data-soltab="sales" data-h-click="254">المبيعات</button>
+            <button type="button" class="ld-tab" data-soltab="marketing" data-h-click="255">التسويق</button>
+            <button type="button" class="ld-tab" data-soltab="admin" data-h-click="256">الإدارة المساندة</button>
+            <button type="button" class="ld-tab" data-soltab="accounts" data-h-click="257">الحسابات</button>
+            <button type="button" class="ld-tab" data-soltab="it" data-h-click="258">تقنية المعلومات</button>
             </div>
       </div>
     <!-- 1) MANAGEMENT — Executive overview -->
@@ -3948,7 +3957,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">💼 لوحة المبيعات</h1>
           <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">عرض شخصي بيركز على ليدز الموظفين، اجتماعاتهم، وأهدافهم الشهرية</p>
         </div>
-        <button onclick="navigate('leads')" class="btn btn-primary btn-sm"><span>🎯</span><span>عرض كل الليدز</span></button>
+        <button data-h-click="259" class="btn btn-primary btn-sm"><span>🎯</span><span>عرض كل الليدز</span></button>
       </div>
       <div data-kpi-grid class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="sols-kpis" style="margin-bottom: var(--space-5);"></div>
       <div class="grid lg:grid-cols-2 gap-5">
@@ -3971,8 +3980,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">أداء الحملات، تكلفة الليد، معدلات التحويل، والـ ROAS لكل قناة</p>
         </div>
         <div class="flex gap-2">
-          <button onclick="navigate('projects')" class="btn btn-secondary btn-sm"><span>📁</span><span>الحملات</span></button>
-          <button onclick="navigate('ads')" class="btn btn-secondary btn-sm"><span>📢</span><span>الإعلانات</span></button>
+          <button data-h-click="260" class="btn btn-secondary btn-sm"><span>📁</span><span>الحملات</span></button>
+          <button data-h-click="261" class="btn btn-secondary btn-sm"><span>📢</span><span>الإعلانات</span></button>
         </div>
       </div>
       <div data-kpi-grid class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="solmk-kpis" style="margin-bottom: var(--space-5);"></div>
@@ -3993,7 +4002,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">🛠️ الإدارة المساندة</h1>
           <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">إدارة المستخدمين، الصلاحيات، الفروع، والتراخيص</p>
         </div>
-        <button onclick="navigate('team')" class="btn btn-primary btn-sm"><span>👥</span><span>إدارة الفريق</span></button>
+        <button data-h-click="262" class="btn btn-primary btn-sm"><span>👥</span><span>إدارة الفريق</span></button>
       </div>
       <div data-kpi-grid class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="sola-kpis" style="margin-bottom: var(--space-5);"></div>
       <div class="grid lg:grid-cols-2 gap-5">
@@ -4004,10 +4013,10 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <div class="card-v2" style="padding: var(--space-5);">
           <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">⚡ روابط سريعة</h3>
           <div class="space-y-2">
-            <button onclick="navigate('audit')" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>🛡️</span><span>سجل أنشطة الأدمن</span></button>
-            <button onclick="navigate('webhooks')" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>🔗</span><span>إعدادات الويب هوك</span></button>
-            <button onclick="navigate('archive')" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>📦</span><span>أرشيف الوثائق</span></button>
-            <button onclick="navigate('customfields')" class="btn btn-ghost w-full" style="justify-content: flex-start;"><span>🔧</span><span>الحقول المخصصة</span></button>
+            <button data-h-click="263" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>🛡️</span><span>سجل أنشطة الأدمن</span></button>
+            <button data-h-click="264" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>🔗</span><span>إعدادات الويب هوك</span></button>
+            <button data-h-click="265" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>📦</span><span>أرشيف الوثائق</span></button>
+            <button data-h-click="266" class="btn btn-ghost w-full" style="justify-content: flex-start;"><span>🔧</span><span>الحقول المخصصة</span></button>
           </div>
         </div>
       </div>
@@ -4021,9 +4030,9 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">الإيرادات، العمولات، التحصيل، المصروفات، صافي الربح، والعائد على الإعلانات</p>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
-          <button onclick="navigate('transactions')" class="btn btn-primary btn-sm"><span>💰</span><span>كل العمليات</span></button>
-          <button onclick="showExpenseModal()" class="btn btn-secondary btn-sm"><span>➕</span><span>مصروف</span></button>
-          <button onclick="exportAccountsCsv()" class="btn btn-ghost btn-sm"><span>📥</span><span>تصدير CSV</span></button>
+          <button data-h-click="267" class="btn btn-primary btn-sm"><span>💰</span><span>كل العمليات</span></button>
+          <button data-h-click="268" class="btn btn-secondary btn-sm"><span>➕</span><span>مصروف</span></button>
+          <button data-h-click="269" class="btn btn-ghost btn-sm"><span>📥</span><span>تصدير CSV</span></button>
         </div>
       </div>
       <div data-kpi-grid class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="solacc-kpis" style="margin-bottom: var(--space-5);"></div>
@@ -4065,7 +4074,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">💻 تقنية المعلومات</h1>
           <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">حالة النظام، الويب هوك، الأخطاء، أنشطة الأمان</p>
         </div>
-        <button onclick="loadSolIT()" class="btn btn-secondary btn-sm"><span>♻️</span><span>تحديث</span></button>
+        <button data-h-click="270" class="btn btn-secondary btn-sm"><span>♻️</span><span>تحديث</span></button>
       </div>
       <div data-kpi-grid class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="solit-kpis" style="margin-bottom: var(--space-5);"></div>
       <div class="grid lg:grid-cols-2 gap-5">
@@ -4076,10 +4085,10 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <div class="card-v2" style="padding: var(--space-5);">
           <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">⚡ روابط مفيدة</h3>
           <div class="space-y-2">
-            <button onclick="navigate('webhooks')" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>🔗</span><span>سجل وصلات الربط</span></button>
-            <button onclick="navigate('database')" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>🗄️</span><span>قاعدة البيانات</span></button>
-            <button onclick="navigate('audit')" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>🛡️</span><span>سجل التدقيق</span></button>
-            <button onclick="navigate('feed')" class="btn btn-ghost w-full" style="justify-content: flex-start;"><span>📡</span><span>البث المباشر</span></button>
+            <button data-h-click="271" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>🔗</span><span>سجل وصلات الربط</span></button>
+            <button data-h-click="272" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>🗄️</span><span>قاعدة البيانات</span></button>
+            <button data-h-click="273" class="btn btn-secondary w-full" style="justify-content: flex-start;"><span>🛡️</span><span>سجل التدقيق</span></button>
+            <button data-h-click="274" class="btn btn-ghost w-full" style="justify-content: flex-start;"><span>📡</span><span>البث المباشر</span></button>
           </div>
         </div>
       </div>
@@ -4101,14 +4110,14 @@ p,span,div,a,li,td,th{line-height:1.55;}
     <section data-view="integrations" class="view hidden">
       <div class="card-v2" style="overflow: hidden; margin-bottom: var(--space-4);">
         <div class="ld-tabs">
-            <button type="button" class="ld-tab active" data-inttab="propertyfinder" onclick="selectIntTab('propertyfinder')">Property Finder</button>
-            <button type="button" class="ld-tab" data-inttab="bayut" onclick="selectIntTab('bayut')">Bayut</button>
-            <button type="button" class="ld-tab" data-inttab="dubizzle" onclick="selectIntTab('dubizzle')">Dubizzle</button>
-            <button type="button" class="ld-tab" data-inttab="meta" onclick="selectIntTab('meta')">Meta Ads</button>
-            <button type="button" class="ld-tab" data-inttab="google" onclick="selectIntTab('google')">Google Ads</button>
-            <button type="button" class="ld-tab" data-inttab="calendar" onclick="selectIntTab('calendar')">Google Calendar</button>
-            <button type="button" class="ld-tab" data-inttab="zapier" onclick="selectIntTab('zapier')">Zapier</button>
-            <button type="button" class="ld-tab" data-inttab="whatsapp" onclick="selectIntTab('whatsapp')">واتساب Business</button>
+            <button type="button" class="ld-tab active" data-inttab="propertyfinder" data-h-click="275">Property Finder</button>
+            <button type="button" class="ld-tab" data-inttab="bayut" data-h-click="276">Bayut</button>
+            <button type="button" class="ld-tab" data-inttab="dubizzle" data-h-click="277">Dubizzle</button>
+            <button type="button" class="ld-tab" data-inttab="meta" data-h-click="278">Meta Ads</button>
+            <button type="button" class="ld-tab" data-inttab="google" data-h-click="279">Google Ads</button>
+            <button type="button" class="ld-tab" data-inttab="calendar" data-h-click="280">Google Calendar</button>
+            <button type="button" class="ld-tab" data-inttab="zapier" data-h-click="281">Zapier</button>
+            <button type="button" class="ld-tab" data-inttab="whatsapp" data-h-click="282">واتساب Business</button>
             </div>
       </div>
           <div id="int-propertyfinder-mount" class="int-panel" style="display:block;"></div>
@@ -4134,7 +4143,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <input id="p-name" placeholder="اسم الحملة" required class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 placeholder-sky-600" />
       <input id="p-slug" placeholder="slug (a-z0-9_-)" required class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 placeholder-sky-600" />
       <div class="flex gap-2">
-        <button type="button" onclick="hideProjectModal()" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-sky-300 hover:border-crm-primary/30 transition-all">إلغاء</button>
+        <button type="button" data-h-click="283" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-sky-300 hover:border-crm-primary/30 transition-all">إلغاء</button>
         <button type="submit" id="project-submit-btn" class="flex-1 bg-crm-primary hover:bg-blue-600 text-white font-bold rounded-lg py-2 shadow-soft">حفظ</button>
       </div>
     </form>
@@ -4150,8 +4159,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <option value="">— اختر موظف —</option>
     </select>
     <div class="flex gap-2">
-      <button onclick="hideReassign()" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-sky-300 hover:border-crm-primary/30 transition-all">إلغاء</button>
-      <button onclick="confirmReassign()" class="flex-1 bg-crm-primary hover:bg-blue-600 text-white font-bold rounded-lg py-2 shadow-soft">تعيين</button>
+      <button data-h-click="284" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-sky-300 hover:border-crm-primary/30 transition-all">إلغاء</button>
+      <button data-h-click="285" class="flex-1 bg-crm-primary hover:bg-blue-600 text-white font-bold rounded-lg py-2 shadow-soft">تعيين</button>
     </div>
   </div>
 </div>
@@ -4213,7 +4222,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <label class="block text-xs text-sky-300 mt-1">🎥 فيديو العقار</label>
       <input id="ls-video" type="file" accept="video/*" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-sm text-slate-200" />
       <div class="flex gap-2">
-        <button type="button" onclick="hideListingModal()" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-sky-300 hover:border-crm-primary/30 transition-all">إلغاء</button>
+        <button type="button" data-h-click="286" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-sky-300 hover:border-crm-primary/30 transition-all">إلغاء</button>
         <button type="submit" class="flex-1 bg-crm-primary hover:bg-blue-600 text-white font-bold rounded-lg py-2 shadow-soft">حفظ</button>
       </div>
     </form>
@@ -4225,7 +4234,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
   <div class="card rounded-2xl w-full max-w-3xl my-8 p-6 border border-slate-700/40">
     <div class="flex items-center justify-between mb-4">
       <h3 id="od-title" class="text-lg font-bold text-crm-primary font-heading">تفاصيل المالك</h3>
-      <button onclick="closeOwnerDetail()" class="text-slate-400 hover:text-slate-200 text-xl">✕</button>
+      <button data-h-click="287" class="text-slate-400 hover:text-slate-200 text-xl">✕</button>
     </div>
     <div id="od-body"></div>
   </div>
@@ -4246,7 +4255,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <div><label class="block text-xs mb-1 text-slate-400">نسبة عمولة السيلز %</label><input id="es-sales" type="number" step="0.01" value="50" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-sm"/></div>
       <div class="md:col-span-2"><label class="block text-xs mb-1 text-slate-400">ملاحظات</label><textarea id="es-notes" rows="2" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-sm"></textarea></div>
       <div class="md:col-span-2 flex gap-2 pt-2">
-        <button type="button" onclick="hideESModal()" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-sky-300">إلغاء</button>
+        <button type="button" data-h-click="288" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-sky-300">إلغاء</button>
         <button type="submit" class="flex-1 bg-crm-primary hover:bg-blue-600 text-white font-bold rounded-lg py-2">حفظ</button>
       </div>
     </form>
@@ -4267,7 +4276,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <input id="ow-company" placeholder="اسم الشركة (اختياري)" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 placeholder-sky-600" />
       <textarea id="ow-notes" placeholder="ملاحظات" rows="2" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 placeholder-sky-600"></textarea>
       <div class="flex gap-2">
-        <button type="button" onclick="hideOwnerModal()" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-sky-300 hover:border-crm-primary/30 transition-all">إلغاء</button>
+        <button type="button" data-h-click="289" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-sky-300 hover:border-crm-primary/30 transition-all">إلغاء</button>
         <button type="submit" class="flex-1 bg-crm-primary hover:bg-blue-600 text-white font-bold rounded-lg py-2 shadow-soft">حفظ</button>
       </div>
     </form>
@@ -4292,8 +4301,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
       </div>
       <div id="owner-import-result" class="hidden bg-crm-surface/50 rounded-lg p-3 text-xs"></div>
       <div class="flex gap-2">
-        <button onclick="hideOwnerImportModal()" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-sky-300 hover:border-crm-primary/30 transition-all cursor-pointer">إلغاء</button>
-        <button onclick="uploadOwnerExcel()" id="owner-import-btn" class="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-lg py-2 shadow-soft cursor-pointer">📥 استيراد</button>
+        <button data-h-click="290" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-sky-300 hover:border-crm-primary/30 transition-all cursor-pointer">إلغاء</button>
+        <button data-h-click="291" id="owner-import-btn" class="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-lg py-2 shadow-soft cursor-pointer">📥 استيراد</button>
       </div>
     </div>
   </div>
@@ -4318,8 +4327,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
       </div>
       <div id="lead-import-result" class="hidden bg-crm-surface/50 rounded-lg p-3 text-xs"></div>
       <div class="flex gap-2">
-        <button onclick="hideLeadImportModal()" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-sky-300 hover:border-crm-primary/30 transition-all cursor-pointer">إلغاء</button>
-        <button onclick="uploadLeadExcel()" id="lead-import-btn" class="flex-1 bg-crm-primary hover:bg-blue-600 text-white font-bold rounded-lg py-2 shadow-soft cursor-pointer">📤 استيراد</button>
+        <button data-h-click="292" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-sky-300 hover:border-crm-primary/30 transition-all cursor-pointer">إلغاء</button>
+        <button data-h-click="293" id="lead-import-btn" class="flex-1 bg-crm-primary hover:bg-blue-600 text-white font-bold rounded-lg py-2 shadow-soft cursor-pointer">📤 استيراد</button>
       </div>
     </div>
   </div>
@@ -4364,7 +4373,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <label class="block text-xs text-slate-400">📷 صور المشروع</label>
       <input id="op-images" type="file" accept="image/*" multiple class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 text-sm" />
       <div class="flex gap-2">
-        <button type="button" onclick="hideOffplanModal()" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-sky-300 hover:border-crm-primary/30 transition-all">إلغاء</button>
+        <button type="button" data-h-click="294" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-sky-300 hover:border-crm-primary/30 transition-all">إلغاء</button>
         <button type="submit" class="flex-1 bg-crm-primary hover:bg-blue-600 text-white font-bold rounded-lg py-2 shadow-soft">حفظ</button>
       </div>
     </form>
@@ -4376,17 +4385,17 @@ p,span,div,a,li,td,th{line-height:1.55;}
   <div class="card rounded-xl p-6 w-full max-w-3xl border-amber-500/30 max-h-[92vh] overflow-y-auto">
     <div class="flex items-center justify-between mb-4">
       <h3 class="font-bold text-amber-400 font-heading text-lg">💰 عملية جديدة</h3>
-      <button onclick="hideTransactionModal()" class="text-slate-500 hover:text-red-400 text-xl">✕</button>
+      <button data-h-click="295" class="text-slate-500 hover:text-red-400 text-xl">✕</button>
     </div>
     <form id="transaction-form" class="space-y-4">
       <!-- Step tabs -->
       <div class="flex gap-2 border-b border-slate-700/40 pb-2 mb-2 overflow-x-auto">
-        <button type="button" onclick="showTxnTab('basic')" class="txn-tab-btn active px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap" data-tab="basic">💵 الأساسيات</button>
-        <button type="button" onclick="showTxnTab('property')" class="txn-tab-btn px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap" data-tab="property">🏠 العقار</button>
-        <button type="button" onclick="showTxnTab('party')" class="txn-tab-btn px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap" data-tab="party">👤 الطرف الأول</button>
-        <button type="button" onclick="showTxnTab('party2')" class="txn-tab-btn px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap" data-tab="party2">👥 الطرف الثاني</button>
-        <button type="button" onclick="showTxnTab('broker')" class="txn-tab-btn px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap" data-tab="broker">🤝 البروكر</button>
-        <button type="button" onclick="showTxnTab('docs')" class="txn-tab-btn px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap" data-tab="docs">📎 المستندات</button>
+        <button type="button" data-h-click="296" class="txn-tab-btn active px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap" data-tab="basic">💵 الأساسيات</button>
+        <button type="button" data-h-click="297" class="txn-tab-btn px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap" data-tab="property">🏠 العقار</button>
+        <button type="button" data-h-click="298" class="txn-tab-btn px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap" data-tab="party">👤 الطرف الأول</button>
+        <button type="button" data-h-click="299" class="txn-tab-btn px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap" data-tab="party2">👥 الطرف الثاني</button>
+        <button type="button" data-h-click="300" class="txn-tab-btn px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap" data-tab="broker">🤝 البروكر</button>
+        <button type="button" data-h-click="301" class="txn-tab-btn px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap" data-tab="docs">📎 المستندات</button>
       </div>
 
       <!-- Basic tab -->
@@ -4554,7 +4563,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div class="md:col-span-2">
             <label class="block text-xs mb-1 text-slate-400">🔗 اختر سيلز خارجي (يملأ البيانات تلقائياً)</label>
-            <select id="tx-broker-external" onchange="fillBrokerFromExternal(this.value)" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
+            <select id="tx-broker-external" data-h-change="302" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm">
               <option value="">— بدون / إدخال يدوي —</option>
             </select>
           </div>
@@ -4601,8 +4610,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
             <label class="block text-xs mb-1 text-slate-400">ملاحظة على الملف (اختياري)</label>
             <input id="txd-note" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" placeholder="ملاحظة..."/>
           </div>
-          <input type="file" id="txd-file" accept="image/*,application/pdf" onchange="txdOnFile()" style="display:none"/>
-          <button type="button" onclick="txdPick()" class="bg-crm-primary/10 border border-crm-primary/30 text-crm-primary px-4 py-2 rounded-lg text-sm font-semibold">📤 اختر ملف وأضِف</button>
+          <input type="file" id="txd-file" accept="image/*,application/pdf" data-h-change="303" style="display:none"/>
+          <button type="button" data-h-click="304" class="bg-crm-primary/10 border border-crm-primary/30 text-crm-primary px-4 py-2 rounded-lg text-sm font-semibold">📤 اختر ملف وأضِف</button>
         </div>
         <div id="txd-list"></div>
         <div class="mt-3">
@@ -4611,7 +4620,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         </div>
       </div>
       <div class="flex gap-2 pt-3 border-t border-slate-700/40">
-        <button type="button" onclick="hideTransactionModal()" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2.5 text-slate-300">إلغاء</button>
+        <button type="button" data-h-click="305" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2.5 text-slate-300">إلغاء</button>
         <button type="submit" class="flex-1 bg-gradient-to-r from-amber-500 to-yellow-500 text-black hover:from-amber-400 font-bold rounded-lg py-2.5 shadow-gold">💾 حفظ العملية</button>
       </div>
     </form>
@@ -4636,7 +4645,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
       </select>
       <div id="rot-agents" class="space-y-2"></div>
       <div class="flex gap-2">
-        <button type="button" onclick="hideRotationModal()" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-sky-300 hover:border-crm-primary/30 transition-all">إلغاء</button>
+        <button type="button" data-h-click="306" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-sky-300 hover:border-crm-primary/30 transition-all">إلغاء</button>
         <button type="submit" class="flex-1 bg-crm-primary hover:bg-blue-600 text-white font-bold rounded-lg py-2 shadow-soft">حفظ</button>
       </div>
     </form>
@@ -4665,7 +4674,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
       </select>
       <input id="cf-options" placeholder="خيارات القائمة (مفصولة بفاصلة)" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 placeholder-sky-600" />
       <div class="flex gap-2">
-        <button type="button" onclick="hideCustomFieldModal()" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-sky-300 hover:border-crm-primary/30 transition-all">إلغاء</button>
+        <button type="button" data-h-click="307" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-sky-300 hover:border-crm-primary/30 transition-all">إلغاء</button>
         <button type="submit" class="flex-1 bg-crm-primary hover:bg-blue-600 text-white font-bold rounded-lg py-2 shadow-soft">حفظ</button>
       </div>
     </form>
@@ -4677,7 +4686,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
   <div class="card rounded-xl p-6 w-full max-w-lg border-amber-500/30 max-h-[92vh] overflow-y-auto">
     <div class="flex items-center justify-between mb-4">
       <h3 class="font-bold text-amber-400 font-heading text-lg">📤 رفع مستند جديد</h3>
-      <button onclick="document.getElementById('upload-doc-modal').classList.add('hidden')" class="text-slate-500 hover:text-red-400 text-xl">✕</button>
+      <button data-h-click="308" class="text-slate-500 hover:text-red-400 text-xl">✕</button>
     </div>
     <form id="upload-doc-form" class="space-y-3">
       <div>
@@ -4723,7 +4732,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
       </div>
       <div class="text-[10px] text-slate-500" id="up-progress"></div>
       <div class="flex gap-2 pt-2">
-        <button type="button" onclick="document.getElementById('upload-doc-modal').classList.add('hidden')" class="flex-1 bg-crm-surface border border-slate-700/40 hover:bg-slate-700/20 text-slate-300 rounded-lg py-2">إلغاء</button>
+        <button type="button" data-h-click="309" class="flex-1 bg-crm-surface border border-slate-700/40 hover:bg-slate-700/20 text-slate-300 rounded-lg py-2">إلغاء</button>
         <button type="submit" class="flex-1 bg-gradient-to-r from-amber-500 to-yellow-500 text-black hover:from-amber-400 font-bold rounded-lg py-2">📤 رفع</button>
       </div>
     </form>
@@ -4744,7 +4753,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
   <div class="card rounded-xl p-6 w-full max-w-2xl border-slate-700/40 max-h-[90vh] overflow-y-auto">
     <div class="flex items-center justify-between mb-4">
       <h3 id="add-lead-title" class="font-bold text-crm-primary font-heading text-lg">➕ إضافة ليد جديد يدوياً</h3>
-      <button type="button" onclick="document.getElementById('add-lead-modal').classList.add('hidden')" class="text-slate-500 hover:text-red-400 text-xl">✕</button>
+      <button type="button" data-h-click="310" class="text-slate-500 hover:text-red-400 text-xl">✕</button>
     </div>
     <form id="add-lead-form" class="grid grid-cols-1 md:grid-cols-2 gap-3">
       <input type="hidden" id="al-id" value="" />
@@ -4829,7 +4838,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <textarea id="al-notes" rows="2" class="w-full bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm" placeholder="أي معلومات إضافية..."></textarea>
       </div>
       <div class="md:col-span-2 flex gap-2 mt-2">
-        <button type="button" onclick="document.getElementById('add-lead-modal').classList.add('hidden')" class="flex-1 bg-crm-surface border border-slate-700/40 hover:bg-slate-700/20 text-slate-300 font-bold rounded-lg py-2.5">إلغاء</button>
+        <button type="button" data-h-click="311" class="flex-1 bg-crm-surface border border-slate-700/40 hover:bg-slate-700/20 text-slate-300 font-bold rounded-lg py-2.5">إلغاء</button>
         <button type="submit" id="add-lead-submit-btn" class="flex-1 bg-gradient-to-r from-amber-500 to-yellow-500 text-black hover:from-amber-400 font-bold rounded-lg py-2.5 shadow-gold">✅ إنشاء الليد</button>
       </div>
     </form>
@@ -4851,7 +4860,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
       </select>
       <input id="emp-title" placeholder="المسمى الوظيفي (اختياري)" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 placeholder-slate-600" />
       <div class="flex gap-2">
-        <button type="button" onclick="$('#employee-modal').classList.add('hidden')" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-slate-300 hover:border-crm-primary/30 transition-all cursor-pointer">إلغاء</button>
+        <button type="button" data-h-click="312" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-slate-300 hover:border-crm-primary/30 transition-all cursor-pointer">إلغاء</button>
         <button type="submit" class="flex-1 bg-crm-primary hover:bg-blue-600 text-white font-bold rounded-lg py-2 shadow-soft cursor-pointer">إنشاء الموظف</button>
       </div>
       <p id="emp-error" class="text-red-400 text-sm hidden text-center"></p>
@@ -4890,7 +4899,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <input id="edit-emp-password" type="text" placeholder="كلمة سر جديدة (اختياري)" minlength="8" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 placeholder-slate-600" />
       </div>
       <div class="flex gap-2">
-        <button type="button" onclick="$('#edit-employee-modal').classList.add('hidden')" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-slate-300 hover:border-crm-primary/30 transition-all cursor-pointer">إلغاء</button>
+        <button type="button" data-h-click="313" class="flex-1 bg-crm-surface border border-slate-700/30 rounded-lg py-2 text-slate-300 hover:border-crm-primary/30 transition-all cursor-pointer">إلغاء</button>
         <button type="submit" class="flex-1 bg-crm-primary hover:bg-blue-600 text-white font-bold rounded-lg py-2 shadow-soft cursor-pointer">💾 حفظ التعديلات</button>
       </div>
     </form>

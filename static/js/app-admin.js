@@ -1064,7 +1064,7 @@ async function loadDashboard() {
     const pipeline = (data.pipeline || []).reduce((acc, r) => { acc[r.status] = r.count; return acc; }, {});
     const cards = Object.keys(STATUS_LABELS).map(s => `
       <div style="padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider); transition: border-color var(--t-fast);"
-           onmouseover="this.style.borderColor='var(--color-primary-ring)'" onmouseout="this.style.borderColor='var(--color-divider)'">
+           ${__on('mouseover', function (event) { this.style.borderColor='var(--color-primary-ring)' })} ${__on('mouseout', function (event) { this.style.borderColor='var(--color-divider)' })}>
         <div style="font-size: 11px; color: var(--color-text-muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.04em;">${STATUS_LABELS[s]}</div>
         <div style="font-size: var(--fs-2xl); font-weight: var(--fw-extrabold); color: var(--color-text); font-family: var(--font-heading); line-height: 1;">${pipeline[s] || 0}</div>
         <span class="chip status-${s}" style="margin-top: var(--space-2); display: inline-block;">${s}</span>
@@ -1095,7 +1095,7 @@ async function loadDashboard() {
     const hunters = data.leaderboard_mini || [];
     $('#top-hunters').innerHTML = hunters.length ? hunters.map((h, i) => `
       <div style="display: flex; align-items: center; justify-content: space-between; padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider); transition: all var(--t-fast);"
-           onmouseover="this.style.borderColor='var(--color-primary-ring)'; this.style.background='var(--color-primary-soft)'" onmouseout="this.style.borderColor='var(--color-divider)'; this.style.background='var(--color-surface)'">
+           ${__on('mouseover', function (event) { this.style.borderColor='var(--color-primary-ring)'; this.style.background='var(--color-primary-soft)' })} ${__on('mouseout', function (event) { this.style.borderColor='var(--color-divider)'; this.style.background='var(--color-surface)' })}>
         <div style="display: flex; align-items: center; gap: var(--space-3);">
           <div style="font-size: var(--fs-xl);">${['🥇','🥈','🥉'][i] || '🎖'}</div>
           <div>
@@ -1183,7 +1183,7 @@ async function loadDashboard() {
       const events = feedData.events || [];
       $('#dash-recent-feed').innerHTML = events.length ? events.map(e => `
         <div style="display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider); transition: border-color var(--t-fast);"
-             onmouseover="this.style.borderColor='var(--color-primary-ring)'" onmouseout="this.style.borderColor='var(--color-divider)'">
+             ${__on('mouseover', function (event) { this.style.borderColor='var(--color-primary-ring)' })} ${__on('mouseout', function (event) { this.style.borderColor='var(--color-divider)' })}>
           <div style="font-size: var(--fs-lg); line-height: 1; padding-top: 2px;">${e.icon || '📌'}</div>
           <div style="flex: 1; min-width: 0;">
             <div style="font-size: var(--fs-sm); color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(e.title)}</div>
@@ -1619,7 +1619,7 @@ function renderEmptyState(cfg) {
     // href عشان اللينكات الخارجية، onclick عشان الأفعال جوّه الصفحة
     return c.href
       ? `<a href="${esc(c.href)}" class="btn ${cls}">${inner}</a>`
-      : `<button type="button" class="btn ${cls}" onclick="${c.onclick || ''}">${inner}</button>`;
+      : `<button type="button" class="btn ${cls}" ${__on('click', () => { (c.onclick || '') })}>${inner}</button>`;
   };
   return `
   <div class="es${cfg.small ? ' es-sm' : ''}">
@@ -1728,7 +1728,7 @@ function renderLeadsCards(leads) {
     if (l.nationality) meta.push(`<span class="lc-badge">🌍 ${esc(l.nationality)}</span>`);
     if (src) meta.push(`<span class="lc-badge">${srcIcon[src] || '📥'} ${esc(src)}</span>`);
     return `
-    <div class="lead-rowcard" style="--lc:${color};" onclick="openLeadDetail('${l.id}')">
+    <div class="lead-rowcard" style="--lc:${color};" ${__on('click', () => { openLeadDetail((l.id)) })}>
       <div style="flex-shrink:0;font-family:var(--font-heading);color:var(--color-text-dim);font-size:var(--fs-xs);min-width:26px;text-align:center;">${rank}</div>
       <div class="lc-avatar" style="background:${color};">${initial}</div>
       <div style="flex:1;min-width:0;">
@@ -1749,11 +1749,11 @@ function renderLeadsCards(leads) {
         <div style="font-size:var(--fs-xs);color:var(--color-text);font-weight:var(--fw-medium);">${empName(l.assigned_to)}</div>
         <div style="font-size:10px;color:var(--color-text-dim);margin-top:2px;">${dateCell}</div>
       </div>
-      <div onclick="event.stopPropagation()" style="flex-shrink:0;white-space:nowrap;display:flex;gap:6px;align-items:center;">
+      <div ${__on('click', (event) => { event.stopPropagation() })} style="flex-shrink:0;white-space:nowrap;display:flex;gap:6px;align-items:center;">
         ${telHref ? `<a href="tel:${telHref}" class="lc-act lc-act-tel" title="اتصال" aria-label="اتصال بـ${esc(l.name || '')}">📞</a>` : ''}
         ${telHref ? `<a href="https://wa.me/${waHref}" target="_blank" rel="noopener" class="lc-act lc-act-wa" title="واتساب" aria-label="واتساب لـ${esc(l.name || '')}">💬</a>` : ''}
-        <button onclick="openEditLead('${l.id}')" class="btn btn-ghost btn-sm lc-hidemobile" title="تعديل">✏️</button>
-        <button onclick="openReassign('${l.id}')" class="btn btn-ghost btn-sm lc-hidemobile" title="تحويل لموظف">↪️</button>
+        <button ${__on('click', () => { openEditLead((l.id)) })} class="btn btn-ghost btn-sm lc-hidemobile" title="تعديل">✏️</button>
+        <button ${__on('click', () => { openReassign((l.id)) })} class="btn btn-ghost btn-sm lc-hidemobile" title="تحويل لموظف">↪️</button>
       </div>
     </div>`;
   }).join('');
@@ -1979,8 +1979,8 @@ function renderLeadsTable(leads) {
       ? new Date(l.assigned_at).toLocaleString(LOC(), { weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
       : '—';
     return `
-    <tr onclick="openLeadDetail('${l.id}')" style="cursor: pointer;">
-      <td onclick="event.stopPropagation()"><input type="checkbox" data-id="${l.id}" class="lead-checkbox accent-amber-500 cursor-pointer" ${isChecked} onchange="updateLeadSelectionState()" /></td>
+    <tr ${__on('click', () => { openLeadDetail((l.id)) })} style="cursor: pointer;">
+      <td ${__on('click', (event) => { event.stopPropagation() })}><input type="checkbox" data-id="${l.id}" class="lead-checkbox accent-amber-500 cursor-pointer" ${isChecked} ${__on('change', () => { updateLeadSelectionState() })} /></td>
       <td style="font-family: var(--font-heading); color: var(--color-text-dim); font-size: var(--fs-xs);">${rank}</td>
       <td>${nameCell}</td>
       <td style="font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--color-text-muted);">${esc(l.phone || '—')}</td>
@@ -1993,10 +1993,10 @@ function renderLeadsTable(leads) {
       <td>${l.pinned_note ? `<span title="${esc(l.pinned_note)}" style="display:inline-block;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;color:var(--color-text);font-size:var(--fs-xs);background:var(--color-surface);border:1px solid var(--color-divider);border-radius:6px;padding:2px 8px;">📌 ${esc(l.pinned_note)}</span>` : '<span style=\'color:var(--color-text-dim);\'>—</span>'}</td>
       <td style="color: var(--color-text-muted); font-size: var(--fs-xs); white-space: nowrap;">${dateCell}</td>
       <td style="color: ${l.assigned_at ? 'var(--color-primary, #2563EB)' : 'var(--color-text-dim)'}; font-size: var(--fs-xs); white-space: nowrap;">${assignedAtCell}</td>
-      <td onclick="event.stopPropagation()" style="white-space: nowrap;">
-        <button onclick="openEditLead('${l.id}')" class="btn btn-ghost btn-sm" title="تعديل">✏️</button>
-        <button onclick="openReassign('${l.id}')" class="btn btn-ghost btn-sm" title="تحويل لموظف">↪️</button>
-        <button onclick="deleteLead('${l.id}')" class="btn btn-danger-ghost btn-sm" style="padding: var(--space-1) var(--space-2);" title="حذف">🗑️</button>
+      <td ${__on('click', (event) => { event.stopPropagation() })} style="white-space: nowrap;">
+        <button ${__on('click', () => { openEditLead((l.id)) })} class="btn btn-ghost btn-sm" title="تعديل">✏️</button>
+        <button ${__on('click', () => { openReassign((l.id)) })} class="btn btn-ghost btn-sm" title="تحويل لموظف">↪️</button>
+        <button ${__on('click', () => { deleteLead((l.id)) })} class="btn btn-danger-ghost btn-sm" style="padding: var(--space-1) var(--space-2);" title="حذف">🗑️</button>
       </td>
     </tr>`;
   }).join('');
@@ -2022,7 +2022,7 @@ function renderLeadsKanban(leads) {
           const sc = scoreColorFor(score);
           const scoreLabel = score == null ? '—' : score;
           return `
-          <div class="kanban-card" onclick="openLeadDetail('${l.id}')">
+          <div class="kanban-card" ${__on('click', () => { openLeadDetail((l.id)) })}>
             <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2);">
               <div style="flex: 1; min-width: 0;">
                 <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${esc(l.name || '—')}</div>
@@ -2146,20 +2146,20 @@ function renderAgentsPanel() {
     .filter(e => !q || (e.full_name || e.email || '').toLowerCase().includes(q));
   const cnt = document.getElementById('lead-agents-count'); if (cnt) cnt.textContent = AGENTS_PANEL.length + ' موظف';
   const totalAssigned = AGENTS_PANEL.reduce((s, e) => s + (e.leads_count || 0), 0);
-  let html = `<div class="agent-item ${selectedAgentId === '' ? 'active' : ''}" onclick="selectAgent('')">
+  let html = `<div class="agent-item ${selectedAgentId === '' ? 'active' : ''}" ${__on('click', () => { selectAgent('') })}>
       <div class="ag-av" style="background:var(--color-primary);">∗</div>
       <div class="ag-name">👥 كل الموظفين</div>
       <div class="ag-count">${Number(totalAssigned).toLocaleString()}</div>
-    </div>` + (AGENTS_UNASSIGNED ? `<div class="agent-item" onclick="navigate('lead-pool')" title="ليدز مش مخصّصة لحد — في أرشيف الليدز">
+    </div>${AGENTS_UNASSIGNED ? `<div class="agent-item" ${__on('click', () => { navigate('lead-pool') })} title="ليدز مش مخصّصة لحد — في أرشيف الليدز">
       <div class="ag-av" style="background:var(--color-warning);">📦</div>
       <div class="ag-name" style="color:var(--color-warning);">غير موزّعة</div>
       <div class="ag-count" style="color:var(--color-warning);border-color:var(--color-warning);">${Number(AGENTS_UNASSIGNED).toLocaleString()}</div>
-    </div>` : '');
+    </div>` : ''}`;
   html += list.map(e => {
     const name = e.full_name || e.email || '—';
     const initial = (name.trim().charAt(0) || '؟').toUpperCase();
     const active = selectedAgentId === e.id ? 'active' : '';
-    return `<div class="agent-item ${active}" onclick="selectAgent('${e.id}')" title="${esc(name)}">
+    return `<div class="agent-item ${active}" ${__on('click', () => { selectAgent((e.id)) })} title="${esc(name)}">
       <div class="ag-av" style="background:${e.avatar_color || '#D4A847'};">${esc(initial)}</div>
       <div class="ag-name">${esc(name)}</div>
       <div class="ag-count">${Number(e.leads_count || 0).toLocaleString()}</div>
@@ -2207,12 +2207,12 @@ async function runMSearch() {
   if (_mMode === 'emp') {
     if (!_mEmps) { res.innerHTML = '<div class="text-slate-500 py-3 text-center">⏳ جاري التحميل…</div>'; try { _mEmps = (await api('/api/admin/employees')).employees || []; } catch(e) { res.innerHTML = '<div class="text-crm-danger py-3">'+e.message+'</div>'; return; } }
     const list = _mEmps.filter(e => !q || ((e.full_name||'')+' '+(e.email||'')).toLowerCase().includes(ql));
-    res.innerHTML = list.length ? '<div class="space-y-2">' + list.map(e =>
-      `<div onclick="openEmployeeProfile('${e.id}')" class="card rounded-xl p-3 flex items-center gap-3 cursor-pointer hover:bg-crm-surface/50">
+    res.innerHTML = list.length ? `<div class="space-y-2">${list.map(e =>
+      `<div ${__on('click', () => { openEmployeeProfile((e.id)) })} class="card rounded-xl p-3 flex items-center gap-3 cursor-pointer hover:bg-crm-surface/50">
         <div class="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold" style="background:${e.avatar_color||'#2563EB'}">${esc((e.full_name||e.email||'?')[0].toUpperCase())}</div>
         <div class="flex-1 min-w-0"><div class="font-semibold text-slate-200">${esc(e.full_name||'—')}</div><div class="text-xs text-slate-500">${esc(e.email||'')} · ${esc(e.role||'agent')}</div></div>
         <div class="text-crm-primary text-sm font-bold">عرض الصفحة ←</div>
-      </div>`).join('') + '</div>' : '<div class="text-slate-500 text-center py-4">مفيش موظفين بالاسم ده</div>';
+      </div>`).join('')}</div>` : '<div class="text-slate-500 text-center py-4">مفيش موظفين بالاسم ده</div>';
     return;
   }
   if (_mMode === 'proj') {
@@ -2319,7 +2319,7 @@ function gotoLeadsPage(p) { if (p && p !== leadsPage) { leadsPage = p; loadLeads
 
 function _leadsPageBtn(p) {
   const active = p === leadsPage;
-  return `<button onclick="gotoLeadsPage(${p})" class="btn btn-sm ${active ? 'btn-primary' : 'btn-secondary'}" style="min-width: 38px;">${p}</button>`;
+  return `<button ${__on('click', () => { gotoLeadsPage((p)) })} class="btn btn-sm ${active ? 'btn-primary' : 'btn-secondary'}" style="min-width: 38px;">${p}</button>`;
 }
 
 function renderLeadsPager(total, hasMore) {
@@ -2448,9 +2448,9 @@ async function loadLeadDetail(id) {
           <div class="flex items-start justify-between" style="gap: var(--space-2);">
             <div data-note-text="${n.id}" style="white-space: pre-wrap; color: var(--color-text); font-size: var(--fs-sm); flex: 1;">${n.is_pinned ? '📌 ' : ''}${esc(n.note_text || '')}</div>
             <div class="flex items-center" style="gap: 4px; flex-shrink: 0;">
-              <button onclick="togglePinNote('${n.id}', ${n.is_pinned ? 'true':'false'})" title="${n.is_pinned ? 'إلغاء التثبيت':'تثبيت'}" style="background:none; border:none; cursor:pointer; font-size: var(--fs-sm); ${n.is_pinned ? '' : 'opacity:0.35;'}">📌</button>
-              <button onclick="editLeadNote('${n.id}', this)" title="تعديل" style="background:none; border:none; cursor:pointer; font-size: var(--fs-sm);">✏️</button>
-              <button onclick="deleteLeadNote('${n.id}')" title="مسح" style="background:none; border:none; cursor:pointer; font-size: var(--fs-sm);">🗑️</button>
+              <button ${__on('click', () => { togglePinNote((n.id), (n.is_pinned ? 'true':'false')) })} title="${n.is_pinned ? 'إلغاء التثبيت':'تثبيت'}" style="background:none; border:none; cursor:pointer; font-size: var(--fs-sm); ${n.is_pinned ? '' : 'opacity:0.35;'}">📌</button>
+              <button ${__on('click', function (event) { editLeadNote((n.id), this) })} title="تعديل" style="background:none; border:none; cursor:pointer; font-size: var(--fs-sm);">✏️</button>
+              <button ${__on('click', () => { deleteLeadNote((n.id)) })} title="مسح" style="background:none; border:none; cursor:pointer; font-size: var(--fs-sm);">🗑️</button>
             </div>
           </div>
           <div style="font-size: var(--fs-xs); color: var(--color-text-dim); margin-top: var(--space-1);">${n.employees?.full_name ? esc(n.employees.full_name) + ' · ' : ''}${n.created_at ? new Date(n.created_at).toLocaleString(LOC()) : ''}</div>
@@ -2710,7 +2710,7 @@ async function loadAudit() {
       return;
     }
     body.innerHTML = entries.map(e => `
-      <tr class="border-t border-slate-700/30 hover:bg-crm-surface/40 cursor-pointer" ondblclick="viewOwner(window._ownersCache.find(x=>x.id==='${o.id}'))">
+      <tr class="border-t border-slate-700/30 hover:bg-crm-surface/40 cursor-pointer" ${__on('dblclick', () => { viewOwner(window._ownersCache.find(x=>x.id===(o.id))) })}>
         <td class="p-3 text-xs text-slate-500 whitespace-nowrap">${new Date(e.created_at).toLocaleString(LOC())}</td>
         <td class="p-3">${esc(e.admin?.full_name || '—')}</td>
         <td class="p-3"><span class="chip status-new">${e.action}</span></td>
@@ -2852,21 +2852,21 @@ function renderProjectsList() {
       const isChecked = selectedProjectIds.has(p.id) ? 'checked' : '';
       return `
       <div class="card rounded-xl p-4 relative">
-        <div class="absolute top-4 left-4" onclick="event.stopPropagation()">
-          <input type="checkbox" data-id="${p.id}" class="project-checkbox accent-amber-500 cursor-pointer" ${isChecked} onchange="updateProjectSelectionState()" />
+        <div class="absolute top-4 left-4" ${__on('click', (event) => { event.stopPropagation() })}>
+          <input type="checkbox" data-id="${p.id}" class="project-checkbox accent-amber-500 cursor-pointer" ${isChecked} ${__on('change', () => { updateProjectSelectionState() })} />
         </div>
         <div class="font-bold mb-1 pl-6">${esc(p.name)}</div>
         <div class="text-xs text-slate-500 font-mono mb-3 pl-6">${esc(p.slug)}</div>
         <div class="flex gap-2">
-          <button onclick="viewProjectStats('${p.id}')"
+          <button ${__on('click', () => { viewProjectStats((p.id)) })}
                   class="text-xs bg-crm-surface border border-slate-700/40 hover:border-crm-primary/30 px-3 py-1.5 rounded text-crm-primary transition-all cursor-pointer">
             📊 إحصائيات
           </button>
-          <button onclick="openEditProject('${p.id}', ${jsArg(p.name)}, '${p.slug}')"
+          <button ${__on('click', () => { openEditProject((p.id), (jsArg(p.name)), (p.slug)) })}
                   class="text-xs bg-crm-surface border border-slate-700/40 hover:border-amber-500/30 px-3 py-1.5 rounded text-amber-400 transition-all cursor-pointer">
             ✏️ تعديل
           </button>
-          <button onclick="deleteProject('${p.id}')"
+          <button ${__on('click', () => { deleteProject((p.id)) })}
                   class="text-xs bg-crm-surface border border-red-500/20 hover:border-red-500/50 px-2 py-1.5 rounded text-red-400 transition-all cursor-pointer">
             🗑️
           </button>
@@ -2996,7 +2996,7 @@ async function loadEmployeesReport() {
     const st = (r, k) => (r.by_status && r.by_status[k]) || 0;
     if (!rep.length) { body.innerHTML = '<tr><td colspan="11" class="p-6 text-center text-slate-500">لا توجد بيانات</td></tr>'; return; }
     body.innerHTML = rep.map(r => `
-      <tr class="border-t border-slate-700/30 hover:bg-crm-surface/40" style="cursor:pointer" onclick="toggleEmpLeads('${r.id}', this)">
+      <tr class="border-t border-slate-700/30 hover:bg-crm-surface/40" style="cursor:pointer" ${__on('click', function (event) { toggleEmpLeads((r.id), this) })}>
         <td class="p-3 font-semibold text-slate-200 text-right">${esc(r.name)}</td>
         <td class="p-3 text-center font-bold text-crm-primary">${r.total_leads}</td>
         <td class="p-3 text-center">${st(r,'new')}</td>
@@ -3052,7 +3052,7 @@ async function loadTeam() {
         : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/20 text-blue-400 border border-blue-500/30">Agent</span>';
       const statusDot = m.status === 'active' ? '🟢' : '🔴';
       return `
-      <div class="card rounded-xl p-4 flex items-center gap-4 cursor-pointer" onclick="if(!event.target.closest('button')) openEmployeeProfile('${m.id}')">
+      <div class="card rounded-xl p-4 flex items-center gap-4 cursor-pointer" ${__on('click', (event) => { if(!event.target.closest('button')) openEmployeeProfile((m.id)) })}>
         <div class="w-11 h-11 rounded-full flex items-center justify-center text-white font-bold text-lg" style="background:${color}; box-shadow:0 0 12px ${color}44">${initial}</div>
         <div class="flex-1 min-w-0">
           <div class="font-semibold truncate text-slate-200">${statusDot} ${esc(m.full_name || '—')}</div>
@@ -3064,11 +3064,11 @@ async function loadTeam() {
           <div><div class="text-crm-success font-bold font-heading">${m.total_deals||0}</div><div class="text-[10px] text-slate-500">صفقة</div></div>
           <div><div class="text-yellow-400 font-bold font-heading">${(m.syb_coins||0).toLocaleString()}</div><div class="text-[10px] text-slate-500">عملات</div></div>
         </div>
-        <button onclick="toggleEmpMode('${m.id}', ${!m.professional_mode})" class="p-2 rounded-lg hover:bg-crm-primary/20 text-slate-500 hover:text-crm-primary transition cursor-pointer" title="${m.professional_mode ? 'وضع احترافي — اضغط للتبديل للعب' : 'وضع لعب — اضغط للتبديل لاحترافي'}">${m.professional_mode ? '💼' : '🎮'}</button>
-        <button onclick="toggleLockEmployee('${m.id}', ${m.is_locked ? 'true' : 'false'}, ${jsArg(m.full_name)})" class="p-2 rounded-lg ${m.is_locked ? 'bg-red-500/20 text-red-400' : 'hover:bg-amber-500/20 text-slate-500 hover:text-amber-400'} transition cursor-pointer" title="${m.is_locked ? 'مقفول — اضغط لفتح الموظف' : 'اقفل دخول الموظف'}">${m.is_locked ? '🔒' : '🔓'}</button>
-        ${(currentRole()==='admin' || String(m.id)===String(currentUser?.employee?.id || currentUser?.id)) ? `<button onclick="openPR('employee','${m.id}',${jsArg(m.full_name)})" class="p-2 rounded-lg hover:bg-emerald-500/20 text-slate-500 hover:text-emerald-400 transition cursor-pointer" title="الملف الشخصي والمستندات">🗂️</button>` : ''}
-        <button onclick="openEditEmployee(${JSON.stringify(m).replace(/"/g,'&quot;')})" class="p-2 rounded-lg hover:bg-blue-500/20 text-slate-500 hover:text-blue-400 transition cursor-pointer" title="تعديل الموظف">✏️</button>
-        <button onclick="deleteEmployee('${m.id}',${jsArg(m.full_name)})" class="p-2 rounded-lg hover:bg-red-500/20 text-slate-500 hover:text-red-400 transition cursor-pointer" title="حذف الموظف">🗑️</button>
+        <button ${__on('click', () => { toggleEmpMode((m.id), (!m.professional_mode)) })} class="p-2 rounded-lg hover:bg-crm-primary/20 text-slate-500 hover:text-crm-primary transition cursor-pointer" title="${m.professional_mode ? 'وضع احترافي — اضغط للتبديل للعب' : 'وضع لعب — اضغط للتبديل لاحترافي'}">${m.professional_mode ? '💼' : '🎮'}</button>
+        <button ${__on('click', () => { toggleLockEmployee((m.id), (m.is_locked ? 'true' : 'false'), (jsArg(m.full_name))) })} class="p-2 rounded-lg ${m.is_locked ? 'bg-red-500/20 text-red-400' : 'hover:bg-amber-500/20 text-slate-500 hover:text-amber-400'} transition cursor-pointer" title="${m.is_locked ? 'مقفول — اضغط لفتح الموظف' : 'اقفل دخول الموظف'}">${m.is_locked ? '🔒' : '🔓'}</button>
+        ${(currentRole()==='admin' || String(m.id)===String(currentUser?.employee?.id || currentUser?.id)) ? `<button ${__on('click', () => { openPR('employee',(m.id),(jsArg(m.full_name))) })} class="p-2 rounded-lg hover:bg-emerald-500/20 text-slate-500 hover:text-emerald-400 transition cursor-pointer" title="الملف الشخصي والمستندات">🗂️</button>` : ''}
+        <button ${__on('click', () => { openEditEmployee((JSON.stringify(m).replace(/"/g,'&quot;'))) })} class="p-2 rounded-lg hover:bg-blue-500/20 text-slate-500 hover:text-blue-400 transition cursor-pointer" title="تعديل الموظف">✏️</button>
+        <button ${__on('click', () => { deleteEmployee((m.id),(jsArg(m.full_name))) })} class="p-2 rounded-lg hover:bg-red-500/20 text-slate-500 hover:text-red-400 transition cursor-pointer" title="حذف الموظف">🗑️</button>
       </div>`;
     }).join('') : renderEmptyState({
       icon:'team',
@@ -3100,7 +3100,7 @@ async function loadExpiringDocs(){
         </div>
         <span style="font-size:var(--fs-xs);color:var(--color-text-muted);">${x.expiry}</span>
         <span style="color:${col};font-weight:var(--fw-bold);font-size:var(--fs-xs);white-space:nowrap;">${txt}</span>
-        <button onclick="openPR('${x.subject_type}','${x.subject_id}','${esc(x.name).replace(/'/g,"")}')" class="btn btn-ghost btn-sm">🗂️</button>
+        <button ${__on('click', () => { openPR((x.subject_type),(x.subject_id),(esc(x.name).replace(/'/g,""))) })} class="btn btn-ghost btn-sm">🗂️</button>
       </div>`;
     }).join('');
     box.innerHTML = `<div class="card-v2" style="padding:var(--space-4);border-color:var(--color-warning);">
@@ -3275,10 +3275,10 @@ async function loadBotChats() {
       const last = c.last_message_at ? new Date(c.last_message_at).toLocaleString(LOC()) : '';
       const dataPreview = Object.entries(data).slice(0, 3).map(([k,v]) => `<b>${esc(k)}:</b> ${esc(String(v).substring(0,30))}`).join(' · ');
       const isChecked = selectedBotChatIds.has(c.id) ? 'checked' : '';
-      return `<div class="card rounded-xl p-4 cursor-pointer hover:border-amber-500/40 relative" onclick="openBotChat('${c.id}', '${esc(c.whatsapp_number)}', '${c.current_bot}')">
+      return `<div class="card rounded-xl p-4 cursor-pointer hover:border-amber-500/40 relative" ${__on('click', () => { openBotChat((c.id), (esc(c.whatsapp_number)), (c.current_bot)) })}>
         <div class="flex items-center gap-3 mb-2">
-          <div onclick="event.stopPropagation()" style="margin-left: 4px;">
-            <input type="checkbox" data-id="${c.id}" class="bot-chat-checkbox accent-amber-500 cursor-pointer" ${isChecked} onchange="updateBotChatSelectionState()" />
+          <div ${__on('click', (event) => { event.stopPropagation() })} style="margin-left: 4px;">
+            <input type="checkbox" data-id="${c.id}" class="bot-chat-checkbox accent-amber-500 cursor-pointer" ${isChecked} ${__on('change', () => { updateBotChatSelectionState() })} />
           </div>
           <div style="width:36px;height:36px;border-radius:50%;background:${bot.color}22;border:1px solid ${bot.color}44;display:flex;align-items:center;justify-content:center;font-size:18px">${bot.icon}</div>
           <div class="flex-1 min-w-0">
@@ -3286,8 +3286,8 @@ async function loadBotChats() {
             <div class="text-[10px] text-slate-500">${esc(c.whatsapp_number)} · مع ${esc(bot.name)}</div>
           </div>
           <span class="text-[10px] px-2 py-0.5 rounded-full" style="background:rgba(37,99,235,0.15);color:#2563EB">${stateLabel[c.state] || c.state}</span>
-          <button onclick="event.stopPropagation(); resetBotChat('${c.id}')" class="text-amber-400 hover:text-amber-300 p-1 rounded transition-colors cursor-pointer" title="تصفير المحادثة (لاختبار جديد)">🔄</button>
-          <button onclick="event.stopPropagation(); deleteBotChat('${c.id}')" class="text-red-400 hover:text-red-300 p-1 rounded transition-colors cursor-pointer" title="حذف">🗑️</button>
+          <button ${__on('click', (event) => { event.stopPropagation(); resetBotChat((c.id)) })} class="text-amber-400 hover:text-amber-300 p-1 rounded transition-colors cursor-pointer" title="تصفير المحادثة (لاختبار جديد)">🔄</button>
+          <button ${__on('click', (event) => { event.stopPropagation(); deleteBotChat((c.id)) })} class="text-red-400 hover:text-red-300 p-1 rounded transition-colors cursor-pointer" title="حذف">🗑️</button>
         </div>
         ${dataPreview ? `<div class="text-[11px] text-slate-400 mt-1">${dataPreview}</div>` : ''}
         ${c.handoff_summary ? `<div class="mt-2 text-[11px] text-green-400 bg-green-500/10 border border-green-500/20 rounded p-2"><b>📋 ملخص التحويل:</b> ${esc(c.handoff_summary)}</div>` : ''}
@@ -3450,7 +3450,7 @@ async function loadJobApps() {
       return `<div class="card rounded-xl p-4">
         <div class="flex items-start justify-between mb-2">
           <div class="flex items-start gap-2 flex-1 min-w-0">
-            <input type="checkbox" data-id="${a.id}" class="job-app-checkbox mt-1 accent-amber-500 cursor-pointer" onchange="updateJobAppSelectionState()" />
+            <input type="checkbox" data-id="${a.id}" class="job-app-checkbox mt-1 accent-amber-500 cursor-pointer" ${__on('change', () => { updateJobAppSelectionState() })} />
             <div class="min-w-0">
               <div class="font-bold text-slate-100">${esc(a.applicant_name || 'متقدم')}</div>
               <div class="text-[10px] text-slate-500" dir="ltr">${esc(a.whatsapp_number || '')}</div>
@@ -3465,7 +3465,7 @@ async function loadJobApps() {
         </div>
         ${a.ai_evaluation ? `<div class="mt-3 p-2 bg-amber-500/8 border border-amber-500/20 rounded text-[11px] text-slate-300"><b class="text-amber-400">📋 تقييم سارة:</b> ${esc(a.ai_evaluation)}</div>` : ''}
         <div class="flex gap-2 mt-3">
-          <select onchange="changeJobAppStatus('${a.id}', this.value)" class="flex-1 bg-crm-surface border border-slate-700/40 rounded-lg px-2 py-1.5 text-xs">
+          <select ${__on('change', function (event) { changeJobAppStatus((a.id), this.value) })} class="flex-1 bg-crm-surface border border-slate-700/40 rounded-lg px-2 py-1.5 text-xs">
             <option value="">تغيير الحالة...</option>
             <option value="screening">📞 تحت الفحص</option>
             <option value="qualified">✅ مؤهل</option>
@@ -3473,7 +3473,7 @@ async function loadJobApps() {
             <option value="hired">🎯 تعيين</option>
             <option value="archived">📦 أرشفة</option>
           </select>
-          <button onclick="deleteJobApp('${a.id}')" class="bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500/20 px-2 py-1.5 rounded-lg text-xs transition-all flex items-center justify-center cursor-pointer" title="حذف">
+          <button ${__on('click', () => { deleteJobApp((a.id)) })} class="bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500/20 px-2 py-1.5 rounded-lg text-xs transition-all flex items-center justify-center cursor-pointer" title="حذف">
             <span>🗑️</span>
           </button>
         </div>
@@ -3548,10 +3548,10 @@ function renderArchive() {
           <div class="text-[10px] text-slate-600 mb-2">${dateStr}</div>
           <div class="flex gap-2">
             ${d.entity_type === 'employee' && d.entity_id
-              ? `<button onclick="openPR('employee','${esc(d.entity_id)}',${jsArg(d.owner_name || '')})" class="text-xs bg-slate-700/40 border border-slate-600/40 text-slate-300 rounded-lg px-3 py-1.5 hover:bg-slate-700/70" title="ملف الموظف الكامل — فيه المستندات الشخصية المحمية">🗂️</button>`
+              ? `<button ${__on('click', () => { openPR('employee',(esc(d.entity_id)),(jsArg(d.owner_name || ''))) })} class="text-xs bg-slate-700/40 border border-slate-600/40 text-slate-300 rounded-lg px-3 py-1.5 hover:bg-slate-700/70" title="ملف الموظف الكامل — فيه المستندات الشخصية المحمية">🗂️</button>`
               : ''}
             <a href="${esc(d.file_url)}" target="_blank" class="flex-1 text-center text-xs bg-amber-500/15 border border-amber-500/30 text-amber-400 rounded-lg py-1.5 hover:bg-amber-500/25">📥 تحميل</a>
-            <button onclick="deleteDocument('${d.id}')" class="text-xs bg-red-500/15 border border-red-500/30 text-red-400 rounded-lg px-3 py-1.5 hover:bg-red-500/25">🗑️</button>
+            <button ${__on('click', () => { deleteDocument((d.id)) })} class="text-xs bg-red-500/15 border border-red-500/30 text-red-400 rounded-lg px-3 py-1.5 hover:bg-red-500/25">🗑️</button>
           </div>
         </div>
       </div>`;
@@ -3667,7 +3667,7 @@ async function openEmployeeProfile(empId) {
             <div class="text-xs text-slate-500">${esc(e.email || '')} · ${esc(e.role || 'agent')}</div>
           </div>
         </div>
-        <button onclick="document.getElementById('emp-profile-modal').classList.add('hidden')" class="text-slate-500 hover:text-red-400 text-2xl">✕</button>
+        <button ${__on('click', () => { document.getElementById('emp-profile-modal').classList.add('hidden') })} class="text-slate-500 hover:text-red-400 text-2xl">✕</button>
       </div>
 
       <!-- Top stats row -->
@@ -3761,7 +3761,7 @@ async function openEmployeeProfile(empId) {
       <div class="card rounded-xl p-4 mb-5">
         <div class="flex items-center justify-between mb-3">
           <h3 class="font-bold text-amber-400 text-sm">↩️ سجل إرجاع الليدز (${returns.length})</h3>
-          <button onclick="returnEmpLeads('${e.id}', ${jsArg(e.full_name)})" class="text-[11px] px-2 py-1 rounded bg-red-500/15 text-red-400 hover:bg-red-500/25">↩️ إرجاع كل ليدزه</button>
+          <button ${__on('click', () => { returnEmpLeads((e.id), (jsArg(e.full_name))) })} class="text-[11px] px-2 py-1 rounded bg-red-500/15 text-red-400 hover:bg-red-500/25">↩️ إرجاع كل ليدزه</button>
         </div>
         ${returns.length ? `<div class="space-y-1 max-h-40 overflow-y-auto">${returns.map(rt=>`
           <div class="text-xs bg-slate-800/30 rounded-lg p-2 flex justify-between">
@@ -4204,7 +4204,7 @@ async function loadAdminAttendance() {
       const locBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${loc.c}">${loc.t}</span>`;
       const dot = working ? '<span style="position:absolute;bottom:-1px;left:-1px;width:11px;height:11px;border-radius:50%;background:#22c55e;border:2px solid #0b1020"></span>' : '';
       return `
-      <div onclick="viewEmployeeAttendance('${r.employee_id}',${jsArg(emp.full_name)})" class="card rounded-xl p-4 flex items-center gap-4 cursor-pointer hover:bg-crm-surface/40 transition" style="border-right:4px solid ${edge}">
+      <div ${__on('click', () => { viewEmployeeAttendance((r.employee_id),(jsArg(emp.full_name))) })} class="card rounded-xl p-4 flex items-center gap-4 cursor-pointer hover:bg-crm-surface/40 transition" style="border-right:4px solid ${edge}">
         <div style="position:relative" class="shrink-0">
           <div class="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold" style="background:${color}; box-shadow:0 0 10px ${color}44">${initial}</div>${dot}
         </div>
@@ -4229,7 +4229,7 @@ async function viewEmployeeAttendance(empId, empName) {
   const modal = document.createElement('div');
   modal.className = 'fixed inset-0 bg-black/60 flex items-center justify-center z-[999]';
   modal.onclick = e => { if (e.target === modal) modal.remove(); };
-  modal.innerHTML = '<div class="card rounded-xl max-w-2xl w-full mx-4" style="max-height:85vh;overflow-y:auto"><div style="padding:20px"><h3 style="font-size:18px;font-weight:700;margin-bottom:12px;color:var(--color-primary)">🗓️ سجل حضور: '+(empName||'')+'</h3><div id="emp-att-body" style="font-size:13px">جاري التحميل…</div><div style="margin-top:16px;text-align:left"><button onclick="this.closest(\'.fixed\').remove()" class="btn btn-ghost btn-sm">إغلاق</button></div></div></div>';
+  modal.innerHTML = `<div class="card rounded-xl max-w-2xl w-full mx-4" style="max-height:85vh;overflow-y:auto"><div style="padding:20px"><h3 style="font-size:18px;font-weight:700;margin-bottom:12px;color:var(--color-primary)">🗓️ سجل حضور: ${empName||''}</h3><div id="emp-att-body" style="font-size:13px">جاري التحميل…</div><div style="margin-top:16px;text-align:left"><button ${__on('click', function (event) { this.closest('.fixed').remove() })} class="btn btn-ghost btn-sm">إغلاق</button></div></div></div>`;
   document.body.appendChild(modal);
   try {
     const data = await api('/api/admin/attendance/employee/' + empId + '?limit=90');
@@ -4278,8 +4278,8 @@ async function loadPartnerships() {
           <div><div class="font-semibold">${esc(r.full_name || r.email || 'زميل')}</div>
           <div class="text-xs text-slate-400">نسبتك: ${inv.partner_share}% · نسبته: ${inv.requester_share}%${inv.share_all ? ' · مشاركة كل الليدز' : ''}</div></div>
           <div class="flex gap-2">
-            <button onclick="ptAct('${inv.id}','accept')" class="btn btn-primary btn-sm">قبول</button>
-            <button onclick="ptAct('${inv.id}','reject')" class="btn btn-ghost btn-sm">رفض</button>
+            <button ${__on('click', () => { ptAct((inv.id),'accept') })} class="btn btn-primary btn-sm">قبول</button>
+            <button ${__on('click', () => { ptAct((inv.id),'reject') })} class="btn btn-ghost btn-sm">رفض</button>
           </div></div>`;
       });
       html += '</div>';
@@ -4295,13 +4295,13 @@ async function loadPartnerships() {
           <div class="text-lg font-bold">${esc((partner && (partner.full_name || partner.email)) || '—')}</div></div>
           <div style="text-align:center;"><div class="text-xs text-slate-400">تقسيم العمولة</div>
           <div class="font-bold">إنت ${myShare}% · هو ${theirShare}%</div></div>
-          <button onclick="ptAct('${p.id}','end')" class="btn btn-danger btn-sm">فسخ الشراكة</button>
+          <button ${__on('click', () => { ptAct((p.id),'end') })} class="btn btn-danger btn-sm">فسخ الشراكة</button>
         </div>
         <div class="mt-3 text-xs text-slate-400">${p.share_all ? '✅ مشاركة كل الليدز مفعّلة' : 'مشاركة يدوية — تشارك الليدز اللي تختارها بس'}</div>
       </div>`;
       html += `<div class="card-v2" style="padding:16px;"><div class="flex items-center justify-between mb-2">
         <div class="font-bold">الليدز المشتركة (${data.shared_count || 0})</div>
-        ${!p.share_all ? '<button onclick="ptShareLeadPrompt()" class="btn btn-secondary btn-sm">+ شارك ليد</button>' : ''}</div>
+        ${!p.share_all ? `<button ${__on('click', () => { ptShareLeadPrompt() })} class="btn btn-secondary btn-sm">+ شارك ليد</button>` : ''}</div>
         <div id="pt-sharebox"></div>
         <div id="pt-shared-list" class="text-sm text-slate-400">جاري...</div></div>`;
     } else if (p && p.status === 'pending') {
@@ -4309,14 +4309,14 @@ async function loadPartnerships() {
       html += `<div class="card-v2 mb-4" style="padding:18px;">
         <div class="font-bold mb-1">⏳ دعوة معلّقة</div>
         <div class="text-sm text-slate-400 mb-3">في انتظار رد ${esc((partner && (partner.full_name || partner.email)) || 'الزميل')}.</div>
-        <button onclick="ptAct('${p.id}','end')" class="btn btn-ghost btn-sm">إلغاء الدعوة</button>
+        <button ${__on('click', () => { ptAct((p.id),'end') })} class="btn btn-ghost btn-sm">إلغاء الدعوة</button>
       </div>`;
     } else {
       inviteBtn && inviteBtn.classList.remove('hidden');
       if (!incoming.length) html += `<div class="card-v2" style="padding:24px; text-align:center;"><div style="font-size:34px;" class="mb-2">🤝</div>
         <div class="font-bold mb-1">لسه مفيش شراكة</div>
         <div class="text-sm text-slate-400 mb-3">ادعُ زميل تشتغلوا سوا وتتقاسموا العمولة.</div>
-        <button onclick="openPartnerInvite()" class="btn btn-primary btn-sm">➕ دعوة شريك</button></div>`;
+        <button ${__on('click', () => { openPartnerInvite() })} class="btn btn-primary btn-sm">➕ دعوة شريك</button></div>`;
     }
 
     host.innerHTML = html || '';
@@ -4340,14 +4340,14 @@ async function openPartnerInvite() {
         <select id="pt-partner" class="input w-full">${opts || '<option value="">مفيش زملاء متاحين</option>'}</select></div>
       <div class="flex gap-3 mb-3" style="flex-wrap:wrap;">
         <div><label class="text-xs text-slate-400">نسبتك %</label>
-          <input id="pt-my-share" type="number" min="0" max="100" value="50" class="input" style="width:110px;" oninput="document.getElementById('pt-his-share').value=100-(+this.value||0)"></div>
+          <input id="pt-my-share" type="number" min="0" max="100" value="50" class="input" style="width:110px;" ${__on('input', function (event) { document.getElementById('pt-his-share').value=100-(+this.value||0) })}></div>
         <div><label class="text-xs text-slate-400">نسبة الشريك %</label>
-          <input id="pt-his-share" type="number" min="0" max="100" value="50" class="input" style="width:110px;" oninput="document.getElementById('pt-my-share').value=100-(+this.value||0)"></div>
+          <input id="pt-his-share" type="number" min="0" max="100" value="50" class="input" style="width:110px;" ${__on('input', function (event) { document.getElementById('pt-my-share').value=100-(+this.value||0) })}></div>
       </div>
       <label class="flex items-center gap-2 mb-3 text-sm"><input id="pt-share-all" type="checkbox"> شارك كل الليدز أوتوماتيك (بدل اليدوي)</label>
       <div class="flex gap-2">
-        <button onclick="ptInvite()" class="btn btn-primary btn-sm">إرسال الدعوة</button>
-        <button onclick="loadPartnerships()" class="btn btn-ghost btn-sm">إلغاء</button>
+        <button ${__on('click', () => { ptInvite() })} class="btn btn-primary btn-sm">إرسال الدعوة</button>
+        <button ${__on('click', () => { loadPartnerships() })} class="btn btn-ghost btn-sm">إلغاء</button>
       </div>
     </div>`);
 }
@@ -4385,7 +4385,7 @@ async function ptLoadShared(p) {
     el.innerHTML = leads.map(l => `<div class="flex items-center justify-between gap-2 py-2" style="border-bottom:1px solid var(--color-divider);">
       <div><span class="font-semibold">${esc(l.name || 'بدون اسم')}</span>
       <span class="text-xs text-slate-400" dir="ltr">${esc(l.phone || '')}</span></div>
-      ${!data.share_all ? `<button onclick="ptUnshare('${l.id}')" class="btn btn-ghost btn-sm">إلغاء</button>` : '<span class="text-xs text-slate-400">تلقائي</span>'}
+      ${!data.share_all ? `<button ${__on('click', () => { ptUnshare((l.id)) })} class="btn btn-ghost btn-sm">إلغاء</button>` : '<span class="text-xs text-slate-400">تلقائي</span>'}
     </div>`).join('');
   } catch (err) { el.innerHTML = `<div class="text-red-400 text-sm">${esc(err.message || '')}</div>`; }
 }
@@ -4401,8 +4401,8 @@ async function ptShareLeadPrompt() {
   box.innerHTML = `<div class="flex gap-2 mb-3" style="flex-wrap:wrap; align-items:flex-end;">
     <div style="flex:1; min-width:200px;"><label class="text-xs text-slate-400">اختر ليد من ليدزك</label>
       <select id="pt-lead-sel" class="input w-full">${opts || '<option value="">مفيش ليدز</option>'}</select></div>
-    <button onclick="ptDoShare()" class="btn btn-primary btn-sm">شارك</button>
-    <button onclick="document.getElementById('pt-sharebox').innerHTML=''" class="btn btn-ghost btn-sm">إغلاق</button>
+    <button ${__on('click', () => { ptDoShare() })} class="btn btn-primary btn-sm">شارك</button>
+    <button ${__on('click', () => { document.getElementById('pt-sharebox').innerHTML='' })} class="btn btn-ghost btn-sm">إغلاق</button>
   </div>`;
 }
 
@@ -4466,7 +4466,7 @@ async function loadLeaderboard() {
           <div class="text-xs text-slate-500">${row.deals_closed||0} صفقة · ${row.messages_sent||0} رسالة</div>
         </div>
       </div>`;
-    }).join('') : `<div class="text-slate-500/40">لا توجد بيانات. حاول <button class="underline" onclick="runAction('/api/admin/leaderboard/refresh','POST',{period:'${period}'})">تحديث</button>.</div>`;
+    }).join('') : `<div class="text-slate-500/40">لا توجد بيانات. حاول <button class="underline" ${__on('click', () => { runAction('/api/admin/leaderboard/refresh','POST',{period:(period)}) })}>تحديث</button>.</div>`;
   } catch (err) { toast(err.message, 'error'); }
 }
 
@@ -4557,10 +4557,10 @@ function renderListingsTable(listings) {
       <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${l.property_type || '—'} · ${l.listing_type === 'sale' ? 'بيع' : 'إيجار'}</td>
       <td style="font-family: var(--font-mono); color: var(--color-primary); font-weight: var(--fw-bold);">${money(l.price)}</td>
       <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${l.location || '—'}</td>
-      <td style="font-size: var(--fs-xs);">${l.owner_id ? `<span onclick="openOwnerDetail('${l.owner_id}')" style="cursor:pointer;color:var(--color-primary);text-decoration:underline">${esc(l.owners?.name || 'المالك')}</span>` : '—'}</td>
+      <td style="font-size: var(--fs-xs);">${l.owner_id ? `<span ${__on('click', () => { openOwnerDetail((l.owner_id)) })} style="cursor:pointer;color:var(--color-primary);text-decoration:underline">${esc(l.owners?.name || 'المالك')}</span>` : '—'}</td>
       <td><span class="badge ${LISTING_STATUS_BADGE[l.status] || 'badge-muted'}">${LISTING_STATUS_LABELS[l.status] || l.status}</span></td>
       <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${esc(l.agents?.full_name || '—')}</td>
-      <td><button onclick="editListing('${l.id}')" class="btn btn-ghost btn-sm" title="تعديل">✏️</button><button onclick="deleteListing('${l.id}')" class="btn btn-ghost btn-sm" title="حذف" style="color:var(--color-danger)">🗑️</button></td>
+      <td><button ${__on('click', () => { editListing((l.id)) })} class="btn btn-ghost btn-sm" title="تعديل">✏️</button><button ${__on('click', () => { deleteListing((l.id)) })} class="btn btn-ghost btn-sm" title="حذف" style="color:var(--color-danger)">🗑️</button></td>
     </tr>`).join('');
 }
 
@@ -4584,7 +4584,7 @@ function renderListingsGrid(listings) {
     const specs = [bd, ba, ar].filter(Boolean).join('');
     return `<div class="bh-card" data-i="${idx}">
       <div class="bh-media">
-        ${img?`<img loading="lazy" decoding="async" src="${img}" alt="" onerror="this.style.display='none'">`:''}
+        ${img?`<img loading="lazy" decoding="async" src="${img}" alt="" ${__on('error', function (event) { this.style.display='none' })}>`:''}
         <span class="bh-ribbon" style="background:${SC[l.status]||'#6b7280'}">${sl}</span>
         <span class="bh-type">${tp}</span>
       </div>
@@ -4645,31 +4645,31 @@ function openListingDetail(i){
   // المصغّرات دي **قابلة للضغط** — يعني عناصر تفاعلية، ولازم يبقى
   // ليها اسم مقروء. الصور المزخرفة تحتها بتاخد alt="" عشان القارئ
   // الصوتي يعدّيها بدل ما يقرا الرابط.
-  const thumbs=_lstGal.map((g,k)=>`<img loading="lazy" decoding="async" src="${g}" alt="صورة العقار ${k+1}" class="${k===0?'active':''}" onclick="lstGalSet(${k})" onerror="this.style.opacity=.4">`).join('');
+  const thumbs=_lstGal.map((g,k)=>`<img loading="lazy" decoding="async" src="${g}" alt="صورة العقار ${k+1}" class="${k===0?'active':''}" ${__on('click', () => { lstGalSet((k)) })} ${__on('error', function (event) { this.style.opacity=.4 })}>`).join('');
   const feats=bhArr(l.features);
   const featHtml=feats.length?feats.map(f=>`<div class="bh-amen-item"><span class="ai">✓</span>${f}</div>`).join(''):'<div class="bh-amen-item"><span class="ai">ℹ️</span>لا توجد سمات مضافة</div>';
-  const media=(l.video_url?`<a href="${l.video_url}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">🎬 فيديو العقار</a>`:'')+(_lstGal.length?`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">${_lstGal.map(g=>`<img loading="lazy" decoding="async" src="${g}" alt="" style="width:200px;height:140px;object-fit:cover;border-radius:10px;border:1px solid var(--color-border)" onerror="this.style.display='none'">`).join('')}</div>`:'');
+  const media=(l.video_url?`<a href="${l.video_url}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">🎬 فيديو العقار</a>`:'')+(_lstGal.length?`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">${_lstGal.map(g=>`<img loading="lazy" decoding="async" src="${g}" alt="" style="width:200px;height:140px;object-fit:cover;border-radius:10px;border:1px solid var(--color-border)" ${__on('error', function (event) { this.style.display='none' })}>`).join('')}</div>`:'');
   const mediaHtml=media||'<div class="bh-about">لا توجد وسائط.</div>';
   $('#lst-detail').innerHTML=`
-    <div class="bh-back" onclick="closeListingDetail()">‹ رجوع للعقارات</div>
+    <div class="bh-back" ${__on('click', () => { closeListingDetail() })}>‹ رجوع للعقارات</div>
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap">
       <div><div class="bh-dtitle">${esc(l.title||'—')}</div>
         <div style="display:flex;gap:8px;margin-top:9px"><span class="bh-pill" style="background:var(--l-brand)">${l.listing_type==='sale'?'بيع':'إيجار'}</span><span class="bh-pill" style="background:${SC[l.status]||'#6b7280'}">${sl}</span></div>
       </div>
-      <button class="bh-back" style="margin:0" onclick="editListing('${l.id}')">✏️ تعديل</button>
+      <button class="bh-back" style="margin:0" ${__on('click', () => { editListing((l.id)) })}>✏️ تعديل</button>
     </div>
     <div class="bh-dtabs">
-      <div class="bh-dtab active" data-sec="lstsec-info" onclick="lstScrollSec('lstsec-info')">المعلومات</div>
-      <div class="bh-dtab" data-sec="lstsec-desc" onclick="lstScrollSec('lstsec-desc')">الوصف</div>
-      <div class="bh-dtab" data-sec="lstsec-feat" onclick="lstScrollSec('lstsec-feat')">السمات</div>
-      <div class="bh-dtab" data-sec="lstsec-map" onclick="lstScrollSec('lstsec-map')">الموقع</div>
-      <div class="bh-dtab" data-sec="lstsec-media" onclick="lstScrollSec('lstsec-media')">الوسائط</div>
+      <div class="bh-dtab active" data-sec="lstsec-info" ${__on('click', () => { lstScrollSec('lstsec-info') })}>المعلومات</div>
+      <div class="bh-dtab" data-sec="lstsec-desc" ${__on('click', () => { lstScrollSec('lstsec-desc') })}>الوصف</div>
+      <div class="bh-dtab" data-sec="lstsec-feat" ${__on('click', () => { lstScrollSec('lstsec-feat') })}>السمات</div>
+      <div class="bh-dtab" data-sec="lstsec-map" ${__on('click', () => { lstScrollSec('lstsec-map') })}>الموقع</div>
+      <div class="bh-dtab" data-sec="lstsec-media" ${__on('click', () => { lstScrollSec('lstsec-media') })}>الوسائط</div>
     </div>
     <div id="lstsec-info" class="bh-dmain">
       <div>${rows.map(r=>`<div class="bh-irow"><div class="k">${r[0]}</div><div class="v">${r[1]}</div></div>`).join('')}</div>
       <div>
-        <div class="bh-gal">${_lstGal.length?`<img id="lst-galmain" alt="الصورة الرئيسية للعقار" src="${_lstGal[0]}" onerror="this.style.display='none'">`:''}
-          ${_lstGal.length>1?'<div class="bh-gnav prev" onclick="lstGalStep(-1)">‹</div><div class="bh-gnav next" onclick="lstGalStep(1)">›</div>':''}</div>
+        <div class="bh-gal">${_lstGal.length?`<img id="lst-galmain" alt="الصورة الرئيسية للعقار" src="${_lstGal[0]}" ${__on('error', function (event) { this.style.display='none' })}>`:''}
+          ${_lstGal.length>1?`<div class="bh-gnav prev" ${__on('click', () => { lstGalStep(-1) })}>‹</div><div class="bh-gnav next" ${__on('click', () => { lstGalStep(1) })}>›</div>`:''}</div>
         ${_lstGal.length?`<div class="bh-thumbs">${thumbs}</div>`:''}
       </div>
     </div>
@@ -4904,12 +4904,12 @@ async function loadOwners() {
     if (!owners.length) { body.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-slate-500/40">لا يوجد ملاك</td></tr>'; return; }
     body.innerHTML = owners.map(o => `
       <tr class="border-t border-slate-700/30 hover:bg-crm-surface/40">
-        <td class="p-3 font-medium"><span onclick="viewOwner((window._ownersCache||[]).find(x=>String(x.id)===String('${o.id}')))" class="cursor-pointer text-crm-primary hover:underline" title="عرض التفاصيل">${esc(o.name)}</span></td>
+        <td class="p-3 font-medium"><span ${__on('click', () => { viewOwner((window._ownersCache||[]).find(x=>String(x.id)===String((o.id)))) })} class="cursor-pointer text-crm-primary hover:underline" title="عرض التفاصيل">${esc(o.name)}</span></td>
         <td class="p-3 font-mono text-xs">${esc(o.phone || '—')}</td>
         <td class="p-3 text-xs text-slate-500">${esc(o.email || '—')}</td>
         <td class="p-3"><span class="chip bg-crm-primary/10 text-crm-primary border border-crm-primary/20">${o.type === 'company' ? 'شركة' : 'فرد'}</span></td>
         <td class="p-3 text-center font-bold text-crm-primary">${o.listings_count || 0}</td>
-        <td class="p-3 flex gap-1"><button onclick="editOwner('${o.id}')" class="text-xs text-crm-primary hover:text-indigo-300" title="تعديل">✏️</button><button onclick="deleteOwner('${o.id}')" class="text-xs text-red-400 hover:text-red-300" title="حذف">🗑️</button></td>
+        <td class="p-3 flex gap-1"><button ${__on('click', () => { editOwner((o.id)) })} class="text-xs text-crm-primary hover:text-indigo-300" title="تعديل">✏️</button><button ${__on('click', () => { deleteOwner((o.id)) })} class="text-xs text-red-400 hover:text-red-300" title="حذف">🗑️</button></td>
       </tr>`).join('');
   } catch (err) { body.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-crm-danger">${esc(err.message)}</td></tr>`; }
 }
@@ -4952,24 +4952,11 @@ function renderOwnersTable(){
   body.innerHTML=_ownersVisible().map(function(o,i){
     var checked=selectedOwnerIds.has(o.id)?'checked':'';
     var wa=(o.phone||'').replace(/[^0-9]/g,'');
-    return '<tr class="border-t border-slate-700/30 hover:bg-crm-surface/40 cursor-pointer" onclick="openOwnerDetail(\''+o.id+'\')">'
-      +'<td class="p-3" onclick="event.stopPropagation()"><input type="checkbox" class="owner-cb accent-amber-500 cursor-pointer" '+checked+' onchange="toggleOwnerSel(\''+o.id+'\')"></td>'
-      +'<td class="p-3 text-xs text-slate-500">'+(start+i+1)+'</td>'
-      +'<td class="p-3 font-medium"><span onclick="openOwnerDetail(\''+o.id+'\')" class="cursor-pointer text-crm-primary hover:underline">'+esc(o.name||'—')+'</span>'+(o.company_name?'<div class="text-[10px] text-slate-500">'+esc(o.company_name)+'</div>':'')+'</td>'
-      +'<td class="p-3 font-mono text-xs">'+(o.phone||'—')+'</td>'
-      +'<td class="p-3 text-xs text-slate-500">'+(o.email||'—')+'</td>'
-      +'<td class="p-3"><span class="chip bg-crm-primary/10 text-crm-primary border border-crm-primary/20">'+(o.type==='company'?'شركة':'فرد')+'</span></td>'
-      +'<td class="p-3 text-xs text-slate-400">'+empName(o.agent_id)+'</td>'
-      +'<td class="p-3 text-center font-bold text-crm-primary">'+(o.listings_count||0)+'</td>'
-      +'<td class="p-3 whitespace-nowrap" onclick="event.stopPropagation()">'
-        +(wa?'<a href="tel:'+o.phone+'" title="اتصال">📞</a> <a href="https://wa.me/'+wa+'" target="_blank" title="واتساب">💬</a> ':'')
-        +'<button onclick="editOwner(\''+o.id+'\')" class="text-crm-primary" title="تعديل">✏️</button> '
-        +'<button onclick="deleteOwner(\''+o.id+'\')" class="text-red-400" title="حذف">🗑️</button>'
-      +'</td></tr>';
+    return `<tr class="border-t border-slate-700/30 hover:bg-crm-surface/40 cursor-pointer" ${__on('click', () => { openOwnerDetail((o.id)) })}><td class="p-3" ${__on('click', (event) => { event.stopPropagation() })}><input type="checkbox" class="owner-cb accent-amber-500 cursor-pointer" ${checked} ${__on('change', () => { toggleOwnerSel((o.id)) })}></td><td class="p-3 text-xs text-slate-500">${start}${i}${1}</td><td class="p-3 font-medium"><span ${__on('click', () => { openOwnerDetail((o.id)) })} class="cursor-pointer text-crm-primary hover:underline">${esc(o.name||'—')}</span>${o.company_name?'<div class="text-[10px] text-slate-500">'+esc(o.company_name)+'</div>':''}</td><td class="p-3 font-mono text-xs">${o.phone||'—'}</td><td class="p-3 text-xs text-slate-500">${o.email||'—'}</td><td class="p-3"><span class="chip bg-crm-primary/10 text-crm-primary border border-crm-primary/20">${o.type==='company'?'شركة':'فرد'}</span></td><td class="p-3 text-xs text-slate-400">${empName(o.agent_id)}</td><td class="p-3 text-center font-bold text-crm-primary">${o.listings_count||0}</td><td class="p-3 whitespace-nowrap" ${__on('click', (event) => { event.stopPropagation() })}>${wa?'<a href="tel:'+o.phone+'" title="اتصال">📞</a> <a href="https://wa.me/'+wa+'" target="_blank" title="واتساب">💬</a> ':''}<button ${__on('click', () => { editOwner((o.id)) })} class="text-crm-primary" title="تعديل">✏️</button> <button ${__on('click', () => { deleteOwner((o.id)) })} class="text-red-400" title="حذف">🗑️</button></td></tr>`;
   }).join('');
   var pg=$('#own-pager');
   if(pg){ var pages=Math.max(1,Math.ceil(ownersState.total/ownersState.per_page));
-    pg.innerHTML='<button '+(ownersState.page<=1?'disabled':'')+' onclick="ownersPage(-1)" class="px-3 py-1 rounded bg-crm-surface disabled:opacity-30">‹</button> <span class="text-xs text-slate-400">صفحة '+ownersState.page+' / '+pages+'</span> <button '+(ownersState.page>=pages?'disabled':'')+' onclick="ownersPage(1)" class="px-3 py-1 rounded bg-crm-surface disabled:opacity-30">›</button>';
+    pg.innerHTML=`<button ${ownersState.page<=1?'disabled':''} ${__on('click', () => { ownersPage(-1) })} class="px-3 py-1 rounded bg-crm-surface disabled:opacity-30">‹</button> <span class="text-xs text-slate-400">صفحة ${ownersState.page} / ${pages}</span> <button ${ownersState.page>=pages?'disabled':''} ${__on('click', () => { ownersPage(1) })} class="px-3 py-1 rounded bg-crm-surface disabled:opacity-30">›</button>`;
   }
   updateOwnerSelBar();
 }
@@ -4991,7 +4978,7 @@ async function openOwnerDetail(id){
     var h='';
     h+='<div class="flex flex-wrap items-center justify-between gap-3 mb-4">';
     h+='<div><div class="text-2xl font-bold text-crm-primary">'+esc(o.name||'—')+'</div><div class="text-xs text-slate-500">'+(o.type==='company'?'شركة':'فرد')+(o.company_name?' · '+esc(o.company_name):'')+' · مسؤول: '+empName(o.agent_id)+'</div></div>';
-    h+='<div class="flex gap-2">'+(wa?'<a href="tel:'+o.phone+'" class="chip bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">📞 اتصال</a> <a href="https://wa.me/'+wa+'" target="_blank" class="chip bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">💬 واتساب</a> ':'')+'<button onclick="closeOwnerDetail(); editOwner(\''+o.id+'\')" class="chip bg-crm-primary/10 text-crm-primary border border-crm-primary/30">✏️ تعديل</button></div>';
+    h+=`<div class="flex gap-2">${wa?'<a href="tel:'+o.phone+'" class="chip bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">📞 اتصال</a> <a href="https://wa.me/'+wa+'" target="_blank" class="chip bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">💬 واتساب</a> ':''}<button ${__on('click', () => { closeOwnerDetail(); editOwner((o.id)) })} class="chip bg-crm-primary/10 text-crm-primary border border-crm-primary/30">✏️ تعديل</button></div>`;
     h+='</div>';
     h+='<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">';
     h+='<div class="card p-3 rounded-lg"><div class="text-[10px] text-slate-500">الموبايل</div><div class="font-mono text-sm">'+(o.phone||'—')+'</div></div>';
@@ -5005,7 +4992,7 @@ async function openOwnerDetail(id){
     h+='<div class="mb-5"><div class="font-bold text-crm-primary mb-2">💼 معاملاته ('+txns.length+')</div>';
     h+= txns.length ? '<div class="space-y-1">'+txns.map(function(x){ return '<div class="card p-2 rounded flex justify-between text-xs"><span>'+(x.created_at?new Date(x.created_at).toLocaleDateString(LOC()):'')+'</span><span class="text-slate-400">'+(x.amount?Number(x.amount).toLocaleString():(x.deal_value?Number(x.deal_value).toLocaleString():''))+' '+(x.currency||'')+' · '+(x.status||'')+'</span></div>'; }).join('')+'</div>' : '<div class="text-xs text-slate-500">لا توجد معاملات</div>';
     h+='</div>';
-    h+='<div><div class="font-bold text-crm-primary mb-2">📝 ملاحظات</div><textarea id="od-notes" rows="3" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 text-sm">'+esc(o.notes||'')+'</textarea><button onclick="saveOwnerNotes(\''+o.id+'\')" class="mt-2 bg-crm-primary/10 border border-crm-primary/30 text-crm-primary px-3 py-1.5 rounded-lg text-sm">حفظ الملاحظات</button></div>';
+    h+=`<div><div class="font-bold text-crm-primary mb-2">📝 ملاحظات</div><textarea id="od-notes" rows="3" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 text-sm">${esc(o.notes||'')}</textarea><button ${__on('click', () => { saveOwnerNotes((o.id)) })} class="mt-2 bg-crm-primary/10 border border-crm-primary/30 text-crm-primary px-3 py-1.5 rounded-lg text-sm">حفظ الملاحظات</button></div>`;
     $('#od-body').innerHTML=h;
   }catch(e){ $('#od-body').innerHTML='<div class="p-10 text-center text-crm-danger">'+e.message+'</div>'; }
 }
@@ -5059,13 +5046,7 @@ function renderOwnersKanban(){
     var items=groups[key]; var title=key==='__none__'?'غير مُسند':empName(key);
     var cards=items.map(function(o){
       var badge=o.type==='company'?'🏢 شركة':'👤 فرد';
-      return '<div class="kanban-card" onclick="openOwnerDetail(\''+o.id+'\')">'
-        +'<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-2);margin-bottom:var(--space-2);">'
-        +'<div style="flex:1;min-width:0;"><div style="font-weight:var(--fw-semibold);color:var(--color-text);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+esc(o.name||'—')+'</div>'
-        +(o.email?'<div style="font-size:10px;color:var(--color-text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+esc(o.email)+'</div>':'')+'</div>'
-        +'<div style="flex-shrink:0;padding:2px 8px;border-radius:var(--radius-full);background:rgba(37,99,235,.1);color:var(--color-primary);font-size:11px;font-weight:var(--fw-bold);">'+(o.listings_count||0)+'</div></div>'
-        +(o.phone?'<div style="font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--color-text-muted);margin-bottom:var(--space-2);">'+o.phone+'</div>':'')
-        +'<div style="font-size:11px;color:var(--color-text-muted);">'+badge+'</div></div>';
+      return `<div class="kanban-card" ${__on('click', () => { openOwnerDetail((o.id)) })}><div style="display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-2);margin-bottom:var(--space-2);"><div style="flex:1;min-width:0;"><div style="font-weight:var(--fw-semibold);color:var(--color-text);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(o.name||'—')}</div>${o.email?'<div style="font-size:10px;color:var(--color-text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+esc(o.email)+'</div>':''}</div><div style="flex-shrink:0;padding:2px 8px;border-radius:var(--radius-full);background:rgba(37,99,235,.1);color:var(--color-primary);font-size:11px;font-weight:var(--fw-bold);">${o.listings_count||0}</div></div>${o.phone?'<div style="font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--color-text-muted);margin-bottom:var(--space-2);">'+o.phone+'</div>':''}<div style="font-size:11px;color:var(--color-text-muted);">${badge}</div></div>`;
     }).join('')||'<div class="kanban-empty">لا يوجد ملاك</div>';
     return '<div class="kanban-column"><div class="kanban-column-header"><div class="kanban-column-title"><span style="width:8px;height:8px;background:var(--color-primary);border-radius:50%;"></span><span>'+esc(title)+'</span></div><span class="kanban-column-count">'+items.length+'</span></div><div class="kanban-column-body scrollbar-thin">'+cards+'</div></div>';
   }).join('');
@@ -5328,17 +5309,17 @@ function renderDevelopers() {
   renderPaged(c, list, d => {
     const nm = (d.name || '').replace(/'/g, "\\'");
     return `
-    <div class="card rounded-xl p-4 flex flex-col" style="cursor:pointer" onclick="viewDeveloperProjects('${nm}')">
+    <div class="card rounded-xl p-4 flex flex-col" style="cursor:pointer" ${__on('click', () => { viewDeveloperProjects((nm)) })}>
       <div style="height:64px;display:flex;align-items:center;justify-content:center;background:#fff;border-radius:8px;margin-bottom:10px;padding:6px">
-        ${d.logo_url ? `<img loading="lazy" decoding="async" src="${esc(d.logo_url)}" alt="شعار ${esc(d.name)}" style="max-height:52px;max-width:100%;object-fit:contain" onerror="this.style.display='none'"/>` : `<span style="color:#888">${esc(d.name)}</span>`}
+        ${d.logo_url ? `<img loading="lazy" decoding="async" src="${esc(d.logo_url)}" alt="شعار ${esc(d.name)}" style="max-height:52px;max-width:100%;object-fit:contain" ${__on('error', function (event) { this.style.display='none' })}/>` : `<span style="color:#888">${esc(d.name)}</span>`}
       </div>
       <div class="font-bold text-slate-200 text-center">${esc(d.name)}</div>
       <div class="text-xs text-slate-500 mt-2 space-y-1">
         ${d.phone ? `<div>📞 <span dir="ltr">${esc(d.phone)}</span></div>` : ''}
         ${d.email ? `<div>✉️ <span dir="ltr">${esc(d.email)}</span></div>` : ''}
-        ${d.website ? `<div>🌐 <a href="${d.website}" target="_blank" onclick="event.stopPropagation()" class="text-crm-primary hover:underline">الموقع</a></div>` : ''}
+        ${d.website ? `<div>🌐 <a href="${d.website}" target="_blank" ${__on('click', (event) => { event.stopPropagation() })} class="text-crm-primary hover:underline">الموقع</a></div>` : ''}
       </div>
-      <button onclick="event.stopPropagation();viewDeveloperProjects('${nm}')" class="btn btn-secondary btn-sm mt-3">🏗️ مشاريعه</button>
+      <button ${__on('click', (event) => { event.stopPropagation();viewDeveloperProjects((nm)) })} class="btn btn-secondary btn-sm mt-3">🏗️ مشاريعه</button>
     </div>`;
   }, '<div class="col-span-full text-center text-slate-500/40 py-8">لا يوجد مطوّرين بهذا الاسم</div>');
 }
@@ -5404,7 +5385,7 @@ function renderOffplanCards() {
   // تغيير فلتر المطوّر بيرجّعنا لأول صفحة — نفس منطق البحث في المطورين.
   if (container) container._pgPage = 1;
   renderPaged(container, items, ({ p, i }) => `
-      <div class="card rounded-xl p-5" style="cursor:pointer" onclick="openOffplanDetail(${i})">
+      <div class="card rounded-xl p-5" style="cursor:pointer" ${__on('click', () => { openOffplanDetail((i)) })}>
         ${(p.images && p.images.length) ? `<img loading="lazy" decoding="async" src="${p.images[0]}" alt="" style="width:100%;height:140px;object-fit:cover;border-radius:10px;margin-bottom:10px" />` : ''}
         <div class="flex items-center justify-between mb-3">
           <h3 class="font-bold text-slate-200">${esc(p.name)}</h3>
@@ -5418,8 +5399,8 @@ function renderOffplanCards() {
           ${p.price_from ? `<div>💰 ${p.price_to ? ('من ' + Number(p.price_from).toLocaleString() + ' إلى ' + Number(p.price_to).toLocaleString()) : ('تبدأ من ' + Number(p.price_from).toLocaleString())} AED</div>` : ''}
         </div>
         <div class="flex gap-2 mt-3">
-          <button onclick="event.stopPropagation();editOffplan(${i})" class="btn btn-secondary btn-sm">✏️ تعديل</button>
-          <button onclick="event.stopPropagation();openOffplanDetail(${i})" class="btn btn-ghost btn-sm">👁️ التفاصيل</button>
+          <button ${__on('click', (event) => { event.stopPropagation();editOffplan((i)) })} class="btn btn-secondary btn-sm">✏️ تعديل</button>
+          <button ${__on('click', (event) => { event.stopPropagation();openOffplanDetail((i)) })} class="btn btn-ghost btn-sm">👁️ التفاصيل</button>
         </div>
       </div>`, '<div class="col-span-full text-center text-slate-500/40 py-8">لا توجد مشاريع لهذا المطوّر</div>');
 }
@@ -5479,7 +5460,7 @@ function bhRenderCards(projects){
     const imgs=bhImgs(p); const img=imgs[0]||'';
     return `<div class="bh-card" data-i="${idx}">
       <div class="bh-media">
-        ${img?`<img src="${img}" alt="" onerror="this.style.display='none'">`:''}
+        ${img?`<img src="${img}" alt="" ${__on('error', function (event) { this.style.display='none' })}>`:''}
         <span class="bh-ribbon">${BH_STATUS[p.status]||'مشروع'}</span>
         <div class="bh-acts"><span class="bh-act">＋</span><span class="bh-act">♡</span><span class="bh-act">↗</span></div>
         ${p.handover_date?`<span class="bh-handover">${bhQuarter(p.handover_date)}</span>`:''}
@@ -5531,34 +5512,34 @@ function bhShowDetail(p){
     ['الحالة', BH_STATUS[p.status] || p.status || '—'],
     ['ID', p.id]
   ];
-  const thumbs = _bhGal.map((g, i) => `<img loading="lazy" decoding="async" src="${g}" alt="مخطط أو صورة ${i + 1}" class="${i === 0 ? 'active' : ''}" onclick="bhGalSet(${i})" onerror="this.style.opacity=.4">`).join('');
+  const thumbs = _bhGal.map((g, i) => `<img loading="lazy" decoding="async" src="${g}" alt="مخطط أو صورة ${i + 1}" class="${i === 0 ? 'active' : ''}" ${__on('click', () => { bhGalSet((i)) })} ${__on('error', function (event) { this.style.opacity=.4 })}>`).join('');
   const amenHtml = amen.length ? amen.map(a => `<div class="bh-amen-item"><span class="ai">✓</span>${a}</div>`).join('') : '<div class="bh-amen-item"><span class="ai">ℹ️</span>لا توجد سمات مضافة</div>';
   const brochure = p.brochure_url ? `<a href="${p.brochure_url}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">📄 تحميل البروشور</a>` : '<div class="bh-about">لا يوجد بروشور مرفوع.</div>';
-  const planImgs = _bhGal.length ? `<div style="display:flex;gap:10px;flex-wrap:wrap">${_bhGal.map(g => `<img loading="lazy" decoding="async" src="${g}" alt="" style="width:220px;height:150px;object-fit:cover;border-radius:10px;border:1px solid var(--color-border)" onerror="this.style.display='none'">`).join('')}</div>` : '<div class="bh-about">لا توجد مخططات/صور مرفوعة.</div>';
+  const planImgs = _bhGal.length ? `<div style="display:flex;gap:10px;flex-wrap:wrap">${_bhGal.map(g => `<img loading="lazy" decoding="async" src="${g}" alt="" style="width:220px;height:150px;object-fit:cover;border-radius:10px;border:1px solid var(--color-border)" ${__on('error', function (event) { this.style.display='none' })}>`).join('')}</div>` : '<div class="bh-about">لا توجد مخططات/صور مرفوعة.</div>';
   $('#bh-detail').innerHTML = `
     <div class="bh-dtop">
       <div style="display:flex;gap:14px;align-items:flex-start">
-        <div class="bh-back" onclick="closeOffplanDetail()">‹</div>
+        <div class="bh-back" ${__on('click', () => { closeOffplanDetail() })}>‹</div>
         <div><div class="bh-dtitle">${esc(p.name || '—')}</div>
           <div style="display:flex;gap:8px;margin-top:9px"><span class="bh-pill bh-pill-off">Off-plan</span><span class="bh-pill bh-pill-hot">${BH_STATUS[p.status] || 'مشروع'}</span></div>
         </div>
       </div>
-      <button class="bh-add" onclick="editOffplan('${p.id}')">✏️ تعديل</button>
+      <button class="bh-add" ${__on('click', () => { editOffplan((p.id)) })}>✏️ تعديل</button>
     </div>
     <div class="bh-dtabs">
-      <div class="bh-dtab active" data-sec="bhsec-info" onclick="bhScrollSec('bhsec-info')">معلومات المشروع</div>
-      <div class="bh-dtab" data-sec="bhsec-about" onclick="bhScrollSec('bhsec-about')">عن</div>
-      <div class="bh-dtab" data-sec="bhsec-amen" onclick="bhScrollSec('bhsec-amen')">سمات</div>
-      <div class="bh-dtab" data-sec="bhsec-map" onclick="bhScrollSec('bhsec-map')">الموقع</div>
-      <div class="bh-dtab" data-sec="bhsec-files" onclick="bhScrollSec('bhsec-files')">الملفات</div>
-      <div class="bh-dtab" data-sec="bhsec-plans" onclick="bhScrollSec('bhsec-plans')">المخططات</div>
-      <div class="bh-dtab" data-sec="bhsec-dev" onclick="bhScrollSec('bhsec-dev')">المطوّر</div>
+      <div class="bh-dtab active" data-sec="bhsec-info" ${__on('click', () => { bhScrollSec('bhsec-info') })}>معلومات المشروع</div>
+      <div class="bh-dtab" data-sec="bhsec-about" ${__on('click', () => { bhScrollSec('bhsec-about') })}>عن</div>
+      <div class="bh-dtab" data-sec="bhsec-amen" ${__on('click', () => { bhScrollSec('bhsec-amen') })}>سمات</div>
+      <div class="bh-dtab" data-sec="bhsec-map" ${__on('click', () => { bhScrollSec('bhsec-map') })}>الموقع</div>
+      <div class="bh-dtab" data-sec="bhsec-files" ${__on('click', () => { bhScrollSec('bhsec-files') })}>الملفات</div>
+      <div class="bh-dtab" data-sec="bhsec-plans" ${__on('click', () => { bhScrollSec('bhsec-plans') })}>المخططات</div>
+      <div class="bh-dtab" data-sec="bhsec-dev" ${__on('click', () => { bhScrollSec('bhsec-dev') })}>المطوّر</div>
     </div>
     <div id="bhsec-info" class="bh-dmain">
       <div>${rows.map(r => `<div class="bh-irow"><div class="k">${r[0]}</div><div class="v">${r[1]}</div></div>`).join('')}</div>
       <div>
-        <div class="bh-gal">${_bhGal.length ? `<img id="bh-galmain" alt="الصورة الرئيسية للمشروع" src="${_bhGal[0]}" onerror="this.style.display='none'">` : ''}
-          ${_bhGal.length > 1 ? '<div class="bh-gnav prev" onclick="bhGalStep(-1)">‹</div><div class="bh-gnav next" onclick="bhGalStep(1)">›</div>' : ''}
+        <div class="bh-gal">${_bhGal.length ? `<img id="bh-galmain" alt="الصورة الرئيسية للمشروع" src="${_bhGal[0]}" ${__on('error', function (event) { this.style.display='none' })}>` : ''}
+          ${_bhGal.length > 1 ? `<div class="bh-gnav prev" ${__on('click', () => { bhGalStep(-1) })}>‹</div><div class="bh-gnav next" ${__on('click', () => { bhGalStep(1) })}>›</div>` : ''}
         </div>
         ${_bhGal.length ? `<div class="bh-thumbs">${thumbs}</div>` : ''}
       </div>
@@ -5610,7 +5591,7 @@ function openOffplanDetail(i){
   document.getElementById('offplan-detail-content').innerHTML=`
     <div class="flex items-center justify-between mb-3">
       <h3 class="text-xl font-bold text-crm-primary">${esc(p.name||'—')}</h3>
-      <button onclick="document.getElementById('offplan-detail-modal').classList.add('hidden')" class="text-slate-500 hover:text-red-400 text-2xl">✕</button>
+      <button ${__on('click', () => { document.getElementById('offplan-detail-modal').classList.add('hidden') })} class="text-slate-500 hover:text-red-400 text-2xl">✕</button>
     </div>
     ${imgs}
     <div class="space-y-2 text-sm text-slate-300">
@@ -5623,8 +5604,8 @@ function openOffplanDetail(i){
       ${p.description?`<div style="white-space:pre-wrap;margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,.2)">${esc(p.description)}</div>`:''}
     </div>
     <div class="flex gap-2 mt-4">
-      <button onclick="document.getElementById('offplan-detail-modal').classList.add('hidden');editOffplan(${i})" class="btn btn-primary btn-sm">✏️ تعديل</button>
-      <button onclick="document.getElementById('offplan-detail-modal').classList.add('hidden')" class="btn btn-secondary btn-sm">إغلاق</button>
+      <button ${__on('click', () => { document.getElementById('offplan-detail-modal').classList.add('hidden');editOffplan((i)) })} class="btn btn-primary btn-sm">✏️ تعديل</button>
+      <button ${__on('click', () => { document.getElementById('offplan-detail-modal').classList.add('hidden') })} class="btn btn-secondary btn-sm">إغلاق</button>
     </div>`;
   document.getElementById('offplan-detail-modal').classList.remove('hidden');
 }
@@ -5722,12 +5703,7 @@ function viewTransaction(id) {
   const modal = document.createElement('div');
   modal.className = 'fixed inset-0 bg-black/60 flex items-center justify-center z-[999]';
   modal.onclick = e => { if (e.target === modal) modal.remove(); };
-  modal.innerHTML = '<div class="card rounded-xl max-w-md w-full mx-4" style="max-height:80vh;overflow-y:auto">'+html+
-    '<div style="padding:0 20px 20px;display:flex;gap:8px">'+
-    '<button onclick="editTransaction(\''+t.id+'\');this.closest(\'.fixed\').remove()" class="btn btn-primary btn-sm">✏️ تعديل</button>'+
-    '<button onclick="deleteTransaction(\''+t.id+'\');this.closest(\'.fixed\').remove()" class="btn btn-sm" style="color:var(--color-danger)">🗑️ حذف</button>'+
-    '<button onclick="this.closest(\'.fixed\').remove()" class="btn btn-ghost btn-sm">إغلاق</button>'+
-    '</div></div>';
+  modal.innerHTML = `<div class="card rounded-xl max-w-md w-full mx-4" style="max-height:80vh;overflow-y:auto">${html}<div style="padding:0 20px 20px;display:flex;gap:8px"><button ${__on('click', function (event) { editTransaction((t.id));this.closest('.fixed').remove() })} class="btn btn-primary btn-sm">✏️ تعديل</button><button ${__on('click', function (event) { deleteTransaction((t.id));this.closest('.fixed').remove() })} class="btn btn-sm" style="color:var(--color-danger)">🗑️ حذف</button><button ${__on('click', function (event) { this.closest('.fixed').remove() })} class="btn btn-ghost btn-sm">إغلاق</button></div></div>`;
   document.body.appendChild(modal);
 }
 
@@ -5784,20 +5760,20 @@ async function loadTransactions() {
       const pm = payMap[t.payment_status || 'due'] || payMap.due;
       const canCollect = (t.status === 'approved' || t.status === 'completed') && t.payment_status !== 'collected';
       return `
-      <tr onclick="viewTransaction('${t.id}')" style="cursor:pointer">
+      <tr ${__on('click', () => { viewTransaction((t.id)) })} style="cursor:pointer">
         <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${new Date(t.created_at).toLocaleDateString(LOC())}</td>
         <td><div style="font-weight: var(--fw-semibold); font-size: var(--fs-sm);">${esc(t.listings?.title || '—')}</div></td>
-        <td style="font-size: var(--fs-sm);" onclick="event.stopPropagation()">${t.owner_id ? `<span onclick="openOwnerDetail('${t.owner_id}')" style="cursor:pointer;color:var(--color-primary);text-decoration:underline">${esc(t.owners?.name || 'المالك')}</span>` : '—'}</td>
+        <td style="font-size: var(--fs-sm);" ${__on('click', (event) => { event.stopPropagation() })}>${t.owner_id ? `<span ${__on('click', () => { openOwnerDetail((t.owner_id)) })} style="cursor:pointer;color:var(--color-primary);text-decoration:underline">${esc(t.owners?.name || 'المالك')}</span>` : '—'}</td>
         <td style="font-size: var(--fs-sm);">${esc(t.leads?.name || '—')}</td>
         <td><span class="badge ${typeBadge}">${typeLabel}</span></td>
         <td style="text-align: end; font-family: var(--font-mono); font-weight: var(--fw-bold); color: var(--color-text);">${Number(t.amount||0).toLocaleString()}</td>
         <td style="text-align: end; font-family: var(--font-mono); color: var(--color-success); font-weight: var(--fw-semibold);">${Number(t.commission_amount||0).toLocaleString()}</td>
         <td><span class="badge ${statusBadge}">${statusLabel}</span><br><span class="badge ${pm[0]}" style="font-size:10px;margin-top:3px;display:inline-block;">${pm[1]}</span></td>
-        <td style="display:flex;gap:4px;align-items:center;flex-wrap:wrap" onclick="event.stopPropagation()">
-          <button onclick="editTransaction('${t.id}')" class="btn btn-ghost btn-sm" title="تعديل">✏️</button>
-          <button onclick="deleteTransaction('${t.id}')" class="btn btn-ghost btn-sm" title="حذف" style="color:var(--color-danger)">🗑️</button>
-          ${t.status === 'pending' ? `<button onclick="approveTxn('${t.id}')" class="btn btn-success btn-sm" title="موافقة">✅</button>` : ''}
-          ${canCollect ? `<button onclick="collectTxn('${t.id}', ${Number(t.commission_amount||0)}, ${Number(t.collected_amount||0)})" class="btn btn-secondary btn-sm" title="تسجيل تحصيل">💵</button>` : ''}
+        <td style="display:flex;gap:4px;align-items:center;flex-wrap:wrap" ${__on('click', (event) => { event.stopPropagation() })}>
+          <button ${__on('click', () => { editTransaction((t.id)) })} class="btn btn-ghost btn-sm" title="تعديل">✏️</button>
+          <button ${__on('click', () => { deleteTransaction((t.id)) })} class="btn btn-ghost btn-sm" title="حذف" style="color:var(--color-danger)">🗑️</button>
+          ${t.status === 'pending' ? `<button ${__on('click', () => { approveTxn((t.id)) })} class="btn btn-success btn-sm" title="موافقة">✅</button>` : ''}
+          ${canCollect ? `<button ${__on('click', () => { collectTxn((t.id), (Number(t.commission_amount||0)), (Number(t.collected_amount||0))) })} class="btn btn-secondary btn-sm" title="تسجيل تحصيل">💵</button>` : ''}
         </td>
       </tr>`;
     }).join('');
@@ -5862,12 +5838,7 @@ function viewOwner(o) {
   const modal = document.createElement('div');
   modal.className = 'fixed inset-0 bg-black/60 flex items-center justify-center z-[999]';
   modal.onclick = e => { if (e.target === modal) modal.remove(); };
-  modal.innerHTML = '<div class="card rounded-xl max-w-md w-full mx-4" style="max-height:80vh;overflow-y:auto">'+html+
-    '<div style="padding:0 20px 20px;display:flex;gap:8px">'+
-    '<button onclick="editOwner(\''+o.id+'\');this.closest(\'.fixed\').remove()" class="btn btn-primary btn-sm">✏️ تعديل</button>'+
-    '<button onclick="deleteOwner(\''+o.id+'\');this.closest(\'.fixed\').remove()" class="btn btn-sm" style="color:var(--color-danger)">🗑️ حذف</button>'+
-    '<button onclick="this.closest(\'.fixed\').remove()" class="btn btn-ghost btn-sm">إغلاق</button>'+
-    '</div></div>';
+  modal.innerHTML = `<div class="card rounded-xl max-w-md w-full mx-4" style="max-height:80vh;overflow-y:auto">${html}<div style="padding:0 20px 20px;display:flex;gap:8px"><button ${__on('click', function (event) { editOwner((o.id));this.closest('.fixed').remove() })} class="btn btn-primary btn-sm">✏️ تعديل</button><button ${__on('click', function (event) { deleteOwner((o.id));this.closest('.fixed').remove() })} class="btn btn-sm" style="color:var(--color-danger)">🗑️ حذف</button><button ${__on('click', function (event) { this.closest('.fixed').remove() })} class="btn btn-ghost btn-sm">إغلاق</button></div></div>`;
   document.body.appendChild(modal);
 }
 
@@ -5886,17 +5857,7 @@ async function loadExternalSales(search){
     if(!esData.length){ body.innerHTML='<tr><td colspan="6" class="p-6 text-center text-slate-500/40">لا يوجد سيلز خارجي</td></tr>'; return; }
     body.innerHTML=esData.map(function(x){
       var wa=(x.phone||'').replace(/[^0-9]/g,'');
-      return '<tr class="border-t border-slate-700/30 hover:bg-crm-surface/40">'
-        +'<td class="p-3 font-medium">'+esc(x.name||'—')+'</td>'
-        +'<td class="p-3 font-mono text-xs">'+(x.phone||'—')+'</td>'
-        +'<td class="p-3 text-xs text-slate-400">'+esc(x.company_name||'—')+'</td>'
-        +'<td class="p-3 text-center text-crm-primary font-bold">'+(x.alsaeb_pct!=null?x.alsaeb_pct+'%':'—')+'</td>'
-        +'<td class="p-3 text-center text-emerald-400 font-bold">'+(x.sales_pct!=null?x.sales_pct+'%':'—')+'</td>'
-        +'<td class="p-3 whitespace-nowrap">'
-          +(wa?'<a href="tel:'+x.phone+'" title="اتصال">📞</a> <a href="https://wa.me/'+wa+'" target="_blank" title="واتساب">💬</a> ':'')
-          +'<button onclick="editES(\''+x.id+'\')" class="text-crm-primary" title="تعديل">✏️</button> '
-          +'<button onclick="deleteES(\''+x.id+'\')" class="text-red-400" title="حذف">🗑️</button>'
-        +'</td></tr>';
+      return `<tr class="border-t border-slate-700/30 hover:bg-crm-surface/40"><td class="p-3 font-medium">${esc(x.name||'—')}</td><td class="p-3 font-mono text-xs">${x.phone||'—'}</td><td class="p-3 text-xs text-slate-400">${esc(x.company_name||'—')}</td><td class="p-3 text-center text-crm-primary font-bold">${x.alsaeb_pct!=null?x.alsaeb_pct+'%':'—'}</td><td class="p-3 text-center text-emerald-400 font-bold">${x.sales_pct!=null?x.sales_pct+'%':'—'}</td><td class="p-3 whitespace-nowrap">${wa?'<a href="tel:'+x.phone+'" title="اتصال">📞</a> <a href="https://wa.me/'+wa+'" target="_blank" title="واتساب">💬</a> ':''}<button ${__on('click', () => { editES((x.id)) })} class="text-crm-primary" title="تعديل">✏️</button> <button ${__on('click', () => { deleteES((x.id)) })} class="text-red-400" title="حذف">🗑️</button></td></tr>`;
     }).join('');
   }catch(e){ body.innerHTML='<tr><td colspan="6" class="p-6 text-center text-crm-danger">'+e.message+'</td></tr>'; }
 }
@@ -5938,11 +5899,7 @@ function txdRender(){
   var l=document.getElementById('txd-list'); if(!l) return;
   if(!window._txnDocs.length){ l.innerHTML='<div class="text-xs text-slate-500 text-center py-2">لا توجد مستندات مرفقة</div>'; return; }
   l.innerHTML=window._txnDocs.map(function(d,i){
-    return '<div class="card p-2 rounded mb-2" style="border:1px solid rgba(148,163,184,.2)">'
-      +'<div class="flex items-center justify-between gap-2"><div class="text-xs"><span class="chip bg-crm-primary/10 text-crm-primary border border-crm-primary/20">'+txdCatLabel(d.category)+'</span> '+esc(d.name)+'</div>'
-      +'<button type="button" onclick="txdRemove('+i+')" class="text-red-400 text-xs">🗑️</button></div>'
-      +'<input value="'+esc(d.note||'')+'" oninput="txdNoteEdit('+i+',this.value)" placeholder="ملاحظة على الملف..." class="w-full mt-1 bg-crm-bg border border-slate-700/40 rounded px-2 py-1 text-xs"/>'
-      +'</div>';
+    return `<div class="card p-2 rounded mb-2" style="border:1px solid rgba(148,163,184,.2)"><div class="flex items-center justify-between gap-2"><div class="text-xs"><span class="chip bg-crm-primary/10 text-crm-primary border border-crm-primary/20">${txdCatLabel(d.category)}</span> ${esc(d.name)}</div><button type="button" ${__on('click', () => { txdRemove((i)) })} class="text-red-400 text-xs">🗑️</button></div><input value="${esc(d.note||'')}" ${__on('input', function (event) { txdNoteEdit((i),this.value) })} placeholder="ملاحظة على الملف..." class="w-full mt-1 bg-crm-bg border border-slate-700/40 rounded px-2 py-1 text-xs"/></div>`;
   }).join('');
 }
 async function txdUploadAll(txId){
@@ -6059,10 +6016,10 @@ async function loadRotation() {
           <div class="text-xs text-slate-500">${methodLabels[r.method]||r.method} · ${(r.agents||[]).length} وكيل</div>
         </div>
         <label class="flex items-center gap-2 cursor-pointer">
-          <input type="checkbox" ${r.active ? 'checked' : ''} onchange="toggleRotation('${r.id}', this.checked)" class="accent-blue-500" />
+          <input type="checkbox" ${r.active ? 'checked' : ''} ${__on('change', function (event) { toggleRotation((r.id), this.checked) })} class="accent-blue-500" />
           <span class="text-xs text-slate-500">مفعّل</span>
         </label>
-        <button onclick="deleteRotation('${r.id}')" class="text-xs text-crm-danger hover:text-pink-300">🗑️</button>
+        <button ${__on('click', () => { deleteRotation((r.id)) })} class="text-xs text-crm-danger hover:text-pink-300">🗑️</button>
       </div>`).join('') : '<div class="text-center text-slate-500/40 py-8">لا توجد قواعد تدوير</div>';
   } catch (err) { container.innerHTML = `<div class="text-center text-crm-danger">${esc(err.message)}</div>`; }
 }
@@ -6140,8 +6097,8 @@ async function loadWorkflow() {
         <div class="text-xs text-slate-500 mt-1">طلب: ${esc(w.requester?.full_name || '—')}</div>
         ${w.status === 'pending' ? `
           <div class="flex gap-2 mt-3">
-            <button onclick="approveWorkflow('${w.id}')" class="text-xs bg-crm-success/15 border border-crm-success/30 text-crm-success px-3 py-1 rounded-lg hover:bg-crm-success/25">✅ موافقة</button>
-            <button onclick="rejectWorkflow('${w.id}')" class="text-xs bg-crm-danger/10 border border-crm-danger/30 text-crm-danger px-3 py-1 rounded-lg hover:bg-crm-danger/20">❌ رفض</button>
+            <button ${__on('click', () => { approveWorkflow((w.id)) })} class="text-xs bg-crm-success/15 border border-crm-success/30 text-crm-success px-3 py-1 rounded-lg hover:bg-crm-success/25">✅ موافقة</button>
+            <button ${__on('click', () => { rejectWorkflow((w.id)) })} class="text-xs bg-crm-danger/10 border border-crm-danger/30 text-crm-danger px-3 py-1 rounded-lg hover:bg-crm-danger/20">❌ رفض</button>
           </div>` : ''}
       </div>`).join('') : '<div class="text-center text-slate-500/40 py-8">لا توجد طلبات موافقة</div>';
   } catch (err) { container.innerHTML = `<div class="text-center text-crm-danger">${esc(err.message)}</div>`; }
@@ -6448,7 +6405,7 @@ const _typeIcons = { apartment: '🏢', villa: '🏡', office: '🏛️', shop: 
 
 function buildListingPopup(l, color, real){
   const lI = Array.isArray(l.images)?l.images:[];
-  const lImg = lI[0]?`<img loading="lazy" decoding="async" src="${lI[0]}" alt="" style="width:100%;height:120px;object-fit:cover;border-radius:8px 8px 0 0;margin-bottom:8px" onerror="this.style.display='none'"/>`:'';
+  const lImg = lI[0]?`<img loading="lazy" decoding="async" src="${lI[0]}" alt="" style="width:100%;height:120px;object-fit:cover;border-radius:8px 8px 0 0;margin-bottom:8px" ${__on('error', function (event) { this.style.display='none' })}/>`:'';
   return `
     <div style="font-family:Cairo,sans-serif; min-width:240px; color:#e0e7ff">
       ${lImg}
@@ -6463,23 +6420,14 @@ function buildListingPopup(l, color, real){
         ${l.reference_number ? `<br>🔖 ${l.reference_number}` : ''}
         ${real ? '' : '<br><span style="color:#f59e0b">⚠️ موقع تقريبي (مفيش إحداثيات)</span>'}
       </div>
-      <button onclick="mapOpenListing('${l.id}')" style="margin-top:8px;width:100%;background:#D4A847;color:#000;border:none;border-radius:8px;padding:7px;font-weight:700;cursor:pointer">فتح التفاصيل ›</button>
+      <button ${__on('click', () => { mapOpenListing((l.id)) })} style="margin-top:8px;width:100%;background:#D4A847;color:#000;border:none;border-radius:8px;padding:7px;font-weight:700;cursor:pointer">فتح التفاصيل ›</button>
     </div>`;
 }
 function buildOffplanPopup(p){
   const stMap = {active:'🟢 نشط',upcoming:'🔵 قريباً',completed:'✅ مكتمل',sold_out:'🔴 نفذ'};
   const pI = Array.isArray(p.images)?p.images:[];
-  const pImg = pI[0]?'<img loading="lazy" decoding="async" src="'+pI[0]+'" alt="" style="width:100%;height:120px;object-fit:cover;border-radius:8px 8px 0 0;margin-bottom:8px" onerror="this.style.display=\'none\'"/>':'';
-  return '<div style="font-family:Cairo,sans-serif;min-width:260px;color:#e0e7ff">'+pImg+
-    '<span style="background:#8b5cf6;color:#fff;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600">مشروع</span>'+
-    '<div style="font-weight:700;font-size:15px;margin:6px 0 4px;color:#c4b5fd">'+(p.name||'—')+'</div>'+
-    '<div style="font-size:12px;color:#94a3b8;line-height:1.8">'+
-    '🏢 '+(p.developer||'—')+'<br>'+
-    '📍 '+(p.location||'—')+'<br>'+
-    (p.price_from?'💰 من <span style="color:#22c55e;font-weight:700">'+Number(p.price_from).toLocaleString()+' AED</span><br>':'')+
-    (p.total_units?'🏠 '+p.total_units+' وحدة<br>':'')+
-    (stMap[p.status]||p.status||'')+
-    '</div><button onclick="mapOpenOffplan(\''+p.id+'\')" style="margin-top:8px;width:100%;background:#8b5cf6;color:#fff;border:none;border-radius:8px;padding:7px;font-weight:700;cursor:pointer">فتح التفاصيل ›</button></div>';
+  const pImg = pI[0]?`<img loading="lazy" decoding="async" src="${pI[0]}" alt="" style="width:100%;height:120px;object-fit:cover;border-radius:8px 8px 0 0;margin-bottom:8px" ${__on('error', function (event) { this.style.display='none' })}/>`:'';
+  return `<div style="font-family:Cairo,sans-serif;min-width:260px;color:#e0e7ff">${pImg}<span style="background:#8b5cf6;color:#fff;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600">مشروع</span><div style="font-weight:700;font-size:15px;margin:6px 0 4px;color:#c4b5fd">${p.name||'—'}</div><div style="font-size:12px;color:#94a3b8;line-height:1.8">🏢 ${p.developer||'—'}<br>📍 ${p.location||'—'}<br>${p.price_from?'💰 من <span style="color:#22c55e;font-weight:700">'+Number(p.price_from).toLocaleString()+' AED</span><br>':''}${p.total_units?'🏠 '+p.total_units+' وحدة<br>':''}${stMap[p.status]||p.status||''}</div><button ${__on('click', () => { mapOpenOffplan((p.id)) })} style="margin-top:8px;width:100%;background:#8b5cf6;color:#fff;border:none;border-radius:8px;padding:7px;font-weight:700;cursor:pointer">فتح التفاصيل ›</button></div>`;
 }
 
 function filterMapMarkers() {
@@ -6616,12 +6564,12 @@ function renderMapSelection(items){
         <div class="font-semibold text-slate-200 truncate">${it.kind==='offplan'?'🏗️':'🏠'} ${esc(it.title)}</div>
         <div class="text-xs text-slate-500 truncate">📍 ${it.loc} · ${it.status||''}${it.real?'':' · <span style=\"color:#f59e0b\">موقع تقريبي</span>'}</div>
       </div>
-      <button onclick="${it.kind==='offplan'?'mapOpenOffplan':'mapOpenListing'}('${it.id}')" class="bg-crm-primary/15 text-crm-primary border border-crm-primary/30 rounded-lg px-3 py-1 text-xs font-semibold whitespace-nowrap cursor-pointer">فتح ›</button>
+      <button ${__on('click', () => { (it.kind==='offplan'?'mapOpenOffplan':'mapOpenListing')((it.id)) })} class="bg-crm-primary/15 text-crm-primary border border-crm-primary/30 rounded-lg px-3 py-1 text-xs font-semibold whitespace-nowrap cursor-pointer">فتح ›</button>
     </div>`).join('');
   panel.innerHTML = `
     <div class="flex items-center justify-between mb-2">
       <div class="font-bold text-crm-primary font-heading">📍 العقارات داخل المنطقة المحددة (${items.length})</div>
-      <button onclick="clearMapSelection()" class="text-xs text-slate-500 hover:text-crm-danger cursor-pointer">✕ مسح التحديد</button>
+      <button ${__on('click', () => { clearMapSelection() })} class="text-xs text-slate-500 hover:text-crm-danger cursor-pointer">✕ مسح التحديد</button>
     </div>
     <div style="max-height:320px;overflow:auto">${rows}</div>`;
 }
@@ -6649,7 +6597,7 @@ async function loadCustomFields(entity) {
           <div class="text-xs text-slate-500 font-mono">${f.field_name} · ${typeLabels[f.field_type]||f.field_type}${f.required ? ' · مطلوب' : ''}</div>
           ${f.options?.length ? `<div class="text-xs text-sky-400/30 mt-1">خيارات: ${f.options.join(', ')}</div>` : ''}
         </div>
-        <button onclick="deleteCustomField('${f.id}')" class="text-xs text-crm-danger hover:text-pink-300">🗑️</button>
+        <button ${__on('click', () => { deleteCustomField((f.id)) })} class="text-xs text-crm-danger hover:text-pink-300">🗑️</button>
       </div>`).join('') : '<div class="text-center text-slate-500/40 py-4">لا توجد حقول مخصصة لهذا النوع</div>';
   } catch (err) { container.innerHTML = `<div class="text-center text-crm-danger">${esc(err.message)}</div>`; }
 }
@@ -6778,19 +6726,19 @@ function renderWaAccount(a) {
     <div class="text-xs text-slate-400 mb-2">${a.phone ? '📞 ' + esc(a.phone) : '—'}</div>
     <div class="mb-2">${modeBadge}</div>
     <label class="block text-xs text-slate-400 mb-1">صاحب الرقم</label>
-    <select onchange="waSetOwner('${a.id}', this.value)"
+    <select ${__on('change', function (event) { waSetOwner((a.id), this.value) })}
             class="w-full mb-2 text-sm rounded-lg p-2"
             style="background:var(--color-bg,#0a0a0a);border:1px solid var(--color-border,#333);color:var(--color-text,#eee)">${opts}</select>
     <div id="wa-qr-${a.id}" class="mb-2"></div>
     <div class="flex gap-2 flex-wrap">
-      <button onclick="loadWaChats('${a.id}','${safe}')" class="btn btn-secondary btn-sm">المحادثات</button>
+      <button ${__on('click', () => { loadWaChats((a.id),(safe)) })} class="btn btn-secondary btn-sm">المحادثات</button>
       ${owned
         ? '<span class="text-xs text-slate-500 self-center">رقم موظف — البوت مايردش عليه</span>'
-        : `<button onclick="waToggleBot('${a.id}', ${a.bot_enabled ? 'false' : 'true'})" class="btn ${a.bot_enabled ? 'btn-ghost' : 'btn-primary'} btn-sm">${a.bot_enabled ? '🔇 وقّف الرد' : '🤖 خلّيه يرد'}</button>`}
+        : `<button ${__on('click', () => { waToggleBot((a.id), (a.bot_enabled ? 'false' : 'true')) })} class="btn ${a.bot_enabled ? 'btn-ghost' : 'btn-primary'} btn-sm">${a.bot_enabled ? '🔇 وقّف الرد' : '🤖 خلّيه يرد'}</button>`}
       ${a.status === 'connected'
-        ? `<button onclick="waLogout('${a.id}')" class="btn btn-ghost btn-sm">فصل</button>`
-        : `<button onclick="waReconnect('${a.id}')" class="btn btn-primary btn-sm">🔌 وصول</button>`}
-      <button onclick="waDelete('${a.id}')" class="btn btn-ghost btn-sm" style="color:#f87171">حذف</button>
+        ? `<button ${__on('click', () => { waLogout((a.id)) })} class="btn btn-ghost btn-sm">فصل</button>`
+        : `<button ${__on('click', () => { waReconnect((a.id)) })} class="btn btn-primary btn-sm">🔌 وصول</button>`}
+      <button ${__on('click', () => { waDelete((a.id)) })} class="btn btn-ghost btn-sm" style="color:#f87171">حذف</button>
     </div></div>`;
 }
 
@@ -7358,9 +7306,9 @@ async function loadWebhooks() {
           <div class="flex gap-1 flex-wrap">${(w.events||['*']).map(e => `<span class="text-[10px] bg-crm-primary/10 text-crm-primary rounded px-1.5 py-0.5">${e}</span>`).join('')}</div>
         </div>
         <div class="flex items-center gap-2">
-          <button onclick="testWebhook('${w.id}')" class="text-[11px] bg-blue-500/10 text-blue-400 border border-blue-500/20 px-2 py-1 rounded hover:bg-blue-500/20 transition">اختبار</button>
-          <button onclick="toggleWebhook('${w.id}',${!w.is_active})" class="text-[11px] bg-slate-700/60 text-slate-300 border border-slate-600/30 px-2 py-1 rounded hover:bg-slate-700 transition">${w.is_active ? 'تعطيل' : 'تفعيل'}</button>
-          <button onclick="deleteWebhook('${w.id}')" class="text-[11px] bg-red-500/10 text-crm-danger border border-crm-danger/20 px-2 py-1 rounded hover:bg-red-500/20 transition">حذف</button>
+          <button ${__on('click', () => { testWebhook((w.id)) })} class="text-[11px] bg-blue-500/10 text-blue-400 border border-blue-500/20 px-2 py-1 rounded hover:bg-blue-500/20 transition">اختبار</button>
+          <button ${__on('click', () => { toggleWebhook((w.id),(!w.is_active)) })} class="text-[11px] bg-slate-700/60 text-slate-300 border border-slate-600/30 px-2 py-1 rounded hover:bg-slate-700 transition">${w.is_active ? 'تعطيل' : 'تفعيل'}</button>
+          <button ${__on('click', () => { deleteWebhook((w.id)) })} class="text-[11px] bg-red-500/10 text-crm-danger border border-crm-danger/20 px-2 py-1 rounded hover:bg-red-500/20 transition">حذف</button>
         </div>
       </div>`).join('');
   } catch (e) { container.innerHTML = `<div class="text-crm-danger text-sm">${esc(e.message)}</div>`; }
@@ -7560,7 +7508,7 @@ async function loadAdCampaigns() {
       const isChecked = selectedAdIds.has(c.id) ? 'checked' : '';
       return `
       <tr class="border-t border-slate-700/30 hover:bg-crm-surface/40">
-        <td class="p-3" onclick="event.stopPropagation()"><input type="checkbox" data-id="${c.id}" class="ad-checkbox accent-amber-500 cursor-pointer" ${isChecked} onchange="updateAdSelectionState()" /></td>
+        <td class="p-3" ${__on('click', (event) => { event.stopPropagation() })}><input type="checkbox" data-id="${c.id}" class="ad-checkbox accent-amber-500 cursor-pointer" ${isChecked} ${__on('change', () => { updateAdSelectionState() })} /></td>
         <td class="p-3">
           <div class="font-semibold text-slate-200">${esc(c.name)}</div>
           ${c.platform_campaign_id ? `<div class="text-[10px] text-slate-500 font-mono">${c.platform_campaign_id}</div>` : ''}
@@ -7574,10 +7522,10 @@ async function loadAdCampaigns() {
         <td class="p-3 text-center font-mono text-xs text-amber-400">${cpl}</td>
         <td class="p-3">
           <div class="flex gap-1">
-            <button onclick="editAdCampaign('${c.id}')" class="text-[10px] text-crm-primary hover:text-indigo-300 cursor-pointer">تعديل</button>
-            <button onclick="showWebhookModal('${c.id}',${jsArg(c.name)})" class="text-[10px] text-cyan-400 hover:text-cyan-300 cursor-pointer">🔗</button>
-            <button onclick="updateAdStats('${c.id}')" class="text-[10px] text-amber-400 hover:text-amber-300 cursor-pointer">📊</button>
-            <button onclick="deleteAdCampaign('${c.id}')" class="text-[10px] text-red-400 hover:text-red-300 cursor-pointer">حذف</button>
+            <button ${__on('click', () => { editAdCampaign((c.id)) })} class="text-[10px] text-crm-primary hover:text-indigo-300 cursor-pointer">تعديل</button>
+            <button ${__on('click', () => { showWebhookModal((c.id),(jsArg(c.name))) })} class="text-[10px] text-cyan-400 hover:text-cyan-300 cursor-pointer">🔗</button>
+            <button ${__on('click', () => { updateAdStats((c.id)) })} class="text-[10px] text-amber-400 hover:text-amber-300 cursor-pointer">📊</button>
+            <button ${__on('click', () => { deleteAdCampaign((c.id)) })} class="text-[10px] text-red-400 hover:text-red-300 cursor-pointer">حذف</button>
           </div>
         </td>
       </tr>`;
@@ -7917,7 +7865,7 @@ function _renderSuggestions(list) {
     const urgent = s.urgency === 'عالية';
     return `<div class="card rounded-lg p-3 mt-2" style="${urgent ? 'border:1px solid rgba(239,68,68,.35)' : ''}">
       <div class="text-sm text-slate-300 mb-2">${_agentFmt(s.text)}</div>
-      <button onclick="agentAct('${esc(s.key)}', this)"
+      <button ${__on('click', function (event) { agentAct((esc(s.key)), this) })}
               class="text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer
                      ${urgent ? 'bg-red-500/20 text-red-300' : 'bg-crm-primary/20 text-crm-primary'}">
         ${esc(s.action)}
@@ -7953,7 +7901,7 @@ async function loadAgentChat() {
 
     const q = document.getElementById('agent-quick');
     if (q) q.innerHTML = (b.quick_questions || []).map(t =>
-      `<button onclick="sendToAgent(${jsArg(t)})"
+      `<button ${__on('click', () => { sendToAgent((jsArg(t))) })}
         class="text-xs px-3 py-1.5 rounded-full bg-crm-surface border border-slate-700/40 text-slate-300 hover:border-crm-primary/40 cursor-pointer">${esc(t)}</button>`
     ).join('');
   } catch (e) {
@@ -7986,7 +7934,7 @@ function _renderConfirmations(list) {
       <div class="text-sm font-bold text-crm-primary mb-1">${esc(c.title || 'إجراء')}</div>
       ${c.detail ? `<div class="text-xs text-slate-300 mb-1">${esc(c.detail)}</div>` : ''}
       ${c.impact ? `<div class="text-[11px] text-amber-300/90 mb-2">⚠️ ${esc(c.impact)}</div>` : ''}
-      <button onclick="agentAct(${jsArg(c.key)}, this)"
+      <button ${__on('click', function (event) { agentAct((jsArg(c.key)), this) })}
               class="text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer
                      bg-crm-primary/20 text-crm-primary hover:bg-crm-primary/30">
         نفّذ
@@ -8314,7 +8262,7 @@ async function loadSolSales() {
     const leads = r.leads || [];
     $('#sols-active').innerHTML = leads.length
       ? leads.map(l => `
-        <div onclick="openLeadDetail('${l.id}')" style="cursor:pointer; display:flex; align-items:center; justify-content:space-between; padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);">
+        <div ${__on('click', () => { openLeadDetail((l.id)) })} style="cursor:pointer; display:flex; align-items:center; justify-content:space-between; padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);">
           <div>
             <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm);">${esc(l.name || '—')}</div>
             <div style="font-size: var(--fs-xs); color: var(--color-text-muted); font-family: var(--font-mono);">${esc(l.phone || '—')}</div>
@@ -8328,7 +8276,7 @@ async function loadSolSales() {
     const meetings = m.leads || [];
     $('#sols-meetings').innerHTML = meetings.length
       ? meetings.map(l => `
-        <div onclick="openLeadDetail('${l.id}')" style="cursor:pointer; display:flex; align-items:center; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);">
+        <div ${__on('click', () => { openLeadDetail((l.id)) })} style="cursor:pointer; display:flex; align-items:center; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);">
           <div style="font-size: var(--fs-xl);">📅</div>
           <div style="flex: 1;">
             <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm);">${esc(l.name || '—')}</div>
@@ -8466,7 +8414,7 @@ async function loadSolAccounts() {
         <div style="font-size: var(--fs-xs); color: var(--color-text-muted);">${e.expense_date||''} ${e.note?('· '+esc(e.note)):''}</div></div>
         <div style="display:flex; align-items:center; gap:8px;">
           <span style="font-family: var(--font-mono); font-weight: var(--fw-bold); color: var(--color-danger);">-${_fmtAED(e.amount)}</span>
-          <button onclick="deleteExpense('${e.id}')" class="btn btn-danger-ghost btn-sm" style="padding:2px 7px;" title="حذف">🗑️</button>
+          <button ${__on('click', () => { deleteExpense((e.id)) })} class="btn btn-danger-ghost btn-sm" style="padding:2px 7px;" title="حذف">🗑️</button>
         </div>
       </div>`).join('') : _emptyMsg('لا توجد مصروفات — اضغط «مصروف» للإضافة');
     // ── Pending approvals ──
@@ -8476,7 +8424,7 @@ async function loadSolAccounts() {
         <div style="padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-warning);">
           <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm);">${esc(t.listings?.title || t.leads?.name || 'عملية')}</div>
           <div style="font-family: var(--font-mono); color: var(--color-warning); font-size: var(--fs-sm); margin-top: 2px;">${_fmtAED(t.amount)} AED</div>
-          <button onclick="approveTxn('${t.id}')" class="btn btn-success btn-sm w-full" style="margin-top: var(--space-2);">✅ موافقة</button>
+          <button ${__on('click', () => { approveTxn((t.id)) })} class="btn btn-success btn-sm w-full" style="margin-top: var(--space-2);">✅ موافقة</button>
         </div>`).join('')
       : _emptyMsg('لا توجد موافقات معلقة 🎉');
   } catch (e) {
@@ -8606,7 +8554,7 @@ function lpTable(leads){
   const rows = leads.map(l => {
     const sel = _lp.sel.has(l.id);
     const sc = l.lead_score;
-    return `<tr class="${sel ? 'lp-tr-sel' : ''}" onclick="lpToggle('${l.id}',false)" style="cursor:pointer;">
+    return `<tr class="${sel ? 'lp-tr-sel' : ''}" ${__on('click', () => { lpToggle((l.id),false) })} style="cursor:pointer;">
       <td style="text-align:center;">${sel ? '✅' : '⬜'}</td>
       <td style="font-weight:var(--fw-bold);">${esc(l.name || '—')}</td>
       <td style="font-family:var(--font-mono);font-size:var(--fs-xs);white-space:nowrap;">${esc(l.phone || '')}</td>
@@ -8617,7 +8565,7 @@ function lpTable(leads){
       <td style="text-align:center;">${ {hot:'🔥',warm:'🌤️',cold:'❄️'}[l.quality] || '—' }</td>
       <td style="font-size:var(--fs-xs);color:var(--color-text-muted);">${esc(l.source || '—')}</td>
       <td style="font-size:10px;color:var(--color-text-dim);white-space:nowrap;">${l.created_at ? _ofAgo(l.created_at) : '—'}</td>
-      <td onclick="event.stopPropagation()"><button onclick="openLeadDetail('${l.id}')" class="btn btn-ghost btn-sm" title="تفاصيل" aria-label="تفاصيل الليد">👁️</button></td>
+      <td ${__on('click', (event) => { event.stopPropagation() })}><button ${__on('click', () => { openLeadDetail((l.id)) })} class="btn btn-ghost btn-sm" title="تفاصيل" aria-label="تفاصيل الليد">👁️</button></td>
     </tr>`;
   }).join('');
   return `<table class="w-full" style="border-collapse:collapse;font-size:var(--fs-sm);">
@@ -8642,7 +8590,7 @@ function lpCard(l, mine){
   const when = mine ? (l.assigned_at ? 'استلمته '+_ofAgo(l.assigned_at) : '')
                     : (l.released_at ? 'رجع للأرشيف '+_ofAgo(l.released_at)
                        : (l.created_at ? 'اتضاف '+_ofAgo(l.created_at) : ''));
-  return `<div class="lp-card ${sel?'sel':''}" style="--lpc:${col};" onclick="lpToggle('${l.id}',${mine?'true':'false'})">
+  return `<div class="lp-card ${sel?'sel':''}" style="--lpc:${col};" ${__on('click', () => { lpToggle((l.id),(mine?'true':'false')) })}>
     <div style="font-size:18px;flex-shrink:0;">${sel?'✅':'⬜'}</div>
     <div class="lp-av" style="background:${col};">${esc(init)}</div>
     <div style="flex:1;min-width:0;">
@@ -8662,7 +8610,7 @@ function lpCard(l, mine){
       <span style="display:inline-block;min-width:34px;padding:3px 9px;border-radius:999px;font-weight:var(--fw-bold);font-size:var(--fs-xs);color:${scoreColorFor(l.lead_score)};border:1px solid ${scoreColorFor(l.lead_score)};">${l.lead_score}</span>
     </div>` : ''}
     <div style="text-align:end;flex-shrink:0;font-size:10px;color:var(--color-text-dim);white-space:nowrap;">${when}</div>
-    <button onclick="event.stopPropagation();openLeadDetail('${l.id}')" class="btn btn-ghost btn-sm" title="تفاصيل" aria-label="تفاصيل الليد">👁️</button>
+    <button ${__on('click', (event) => { event.stopPropagation();openLeadDetail((l.id)) })} class="btn btn-ghost btn-sm" title="تفاصيل" aria-label="تفاصيل الليد">👁️</button>
   </div>`;
 }
 
@@ -8735,9 +8683,9 @@ function lpRenderPager(total){
   const per = parseInt($('#lp-per')?.value || LP_PER, 10) || LP_PER;
   const pages = Math.max(1, Math.ceil(total / per));
   if (pages <= 1) { wrap.innerHTML = ''; return; }
-  let h = `<button onclick="lpGo(${_lp.page-1})" class="btn btn-secondary btn-sm" ${_lp.page<=1?'disabled':''}>السابق</button>`;
+  let h = `<button ${__on('click', () => { lpGo((_lp.page-1)) })} class="btn btn-secondary btn-sm" ${_lp.page<=1?'disabled':''}>السابق</button>`;
   h += `<span style="align-self:center;font-size:var(--fs-sm);color:var(--color-text-muted);">صفحة ${_lp.page} من ${pages}</span>`;
-  h += `<button onclick="lpGo(${_lp.page+1})" class="btn btn-secondary btn-sm" ${_lp.page>=pages?'disabled':''}>التالي</button>`;
+  h += `<button ${__on('click', () => { lpGo((_lp.page+1)) })} class="btn btn-secondary btn-sm" ${_lp.page>=pages?'disabled':''}>التالي</button>`;
   wrap.innerHTML = h;
 }
 function lpGo(p){ if (p>=1) { _lp.page = p; _lp.sel.clear(); loadLPPool(); } }
@@ -8902,9 +8850,9 @@ function renderPRDocs(docs){
         <div style="font-size:11px;color:var(--color-text-muted);">${PR_DOC_LABELS[d.category]||d.category||''} · ${d.uploaded_at?new Date(d.uploaded_at).toLocaleDateString(LOC()):''}</div>
       </div>
       <button type="button" title="عرض" class="btn btn-ghost btn-sm"
-              onclick="viewFile('${esc(d.file_url)}','${esc(d.title||d.file_name||'مستند')}')">👁️</button>
+              ${__on('click', () => { viewFile((esc(d.file_url)),(esc(d.title||d.file_name||'مستند'))) })}>👁️</button>
       <a href="${esc(d.file_url)}" download title="تحميل" class="btn btn-ghost btn-sm">⬇️</a>
-      ${_pr.canEdit?`<button type="button" onclick="deletePRDoc('${d.id}')" class="btn btn-ghost btn-sm" style="color:var(--color-danger);">🗑️</button>`:''}
+      ${_pr.canEdit?`<button type="button" ${__on('click', () => { deletePRDoc((d.id)) })} class="btn btn-ghost btn-sm" style="color:var(--color-danger);">🗑️</button>`:''}
     </div>`).join('') : '<div style="padding:var(--space-4);text-align:center;color:var(--color-text-dim);font-size:var(--fs-sm);">لا توجد مستندات مرفوعة</div>';
 }
 async function uploadPRDoc(){
@@ -9000,9 +8948,9 @@ async function loadOffers(){
         <td style="font-size:var(--fs-sm);">${esc(o.agents?.full_name || '—')}</td>
         <td style="min-width:230px;">${offerTracking(o)}</td>
         <td style="white-space:nowrap;">
-          <button onclick="openOfferSend('${o.id}','${esc(o.public_url||'')}')" class="btn btn-primary btn-sm" title="إرسال">📨</button>
-          <button onclick="openPublicUrl('${esc(o.public_url||'')}')" class="btn btn-ghost btn-sm" title="معاينة">👁️</button>
-          <button onclick="deleteOffer('${o.id}')" class="btn btn-ghost btn-sm" style="color:var(--color-danger);" title="حذف">🗑️</button>
+          <button ${__on('click', () => { openOfferSend((o.id),(esc(o.public_url||''))) })} class="btn btn-primary btn-sm" title="إرسال">📨</button>
+          <button ${__on('click', () => { openPublicUrl((esc(o.public_url||''))) })} class="btn btn-ghost btn-sm" title="معاينة">👁️</button>
+          <button ${__on('click', () => { deleteOffer((o.id)) })} class="btn btn-ghost btn-sm" style="color:var(--color-danger);" title="حذف">🗑️</button>
         </td></tr>`).join('') : `<tr><td colspan="7" style="padding:var(--space-6);text-align:center;color:var(--color-text-dim);">لا توجد عروض — اضغط «عرض جديد»</td></tr>`;
   } catch(e){ $('#of-body').innerHTML = `<tr><td colspan="8" style="color:var(--color-danger);text-align:center;padding:var(--space-4);">${esc(e.message)}</td></tr>`; }
 }
@@ -9098,7 +9046,7 @@ function renderOfferPicker(){
   $('#of-picker').innerHTML = list.length ? list.slice(0,80).map(l => {
     const img = Array.isArray(l.images)&&l.images.length ? (typeof l.images[0]==='string'?l.images[0]:l.images[0].url) : null;
     const sel = _of.picked.has(l.id);
-    return `<div class="of-pick ${sel?'sel':''}" onclick="toggleOfferPick('${l.id}')">
+    return `<div class="of-pick ${sel?'sel':''}" ${__on('click', () => { toggleOfferPick((l.id)) })}>
       ${img?`<img loading="lazy" decoding="async" src="${esc(img)}" alt="">`:'<div class="of-noimg">🏢</div>'}
       <div style="flex:1;min-width:0;">
         <div style="font-weight:var(--fw-semibold);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(l.title||'عقار')}</div>
@@ -9121,7 +9069,7 @@ function addPlanRow(){
     <input class="input pl-pct" type="number" min="0" max="100" placeholder="%" />
     <input class="input pl-amt" type="number" min="0" placeholder="المبلغ" />
     <div style="display:flex;gap:4px;"><input class="input pl-due" placeholder="الموعد" style="flex:1;" />
-    <button type="button" onclick="this.closest('.grid').remove()" class="btn btn-ghost btn-sm" style="color:var(--color-danger);">✕</button></div>`;
+    <button type="button" ${__on('click', function (event) { this.closest('.grid').remove() })} class="btn btn-ghost btn-sm" style="color:var(--color-danger);">✕</button></div>`;
   wrap.appendChild(div);
 }
 async function submitOffer(ev){
@@ -9238,7 +9186,7 @@ function viewFile(url, title){
                    color:var(--color-text);font-weight:var(--fw-semibold);">${esc(title)}</span>
       <a href="${esc(url)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">↗ تاب جديد</a>
       <a href="${esc(url)}" download class="btn btn-ghost btn-sm">⬇️ تحميل</a>
-      <button type="button" onclick="closeFileViewer()" class="btn btn-ghost btn-sm">✕</button>
+      <button type="button" ${__on('click', () => { closeFileViewer() })} class="btn btn-ghost btn-sm">✕</button>
     </div>
     <div style="flex:1;min-height:0;display:flex;padding:12px;">${body}</div>`;
   host.style.display = 'flex';
@@ -9288,7 +9236,7 @@ async function loadMyPersonalCard(empId){
             <span>${(PR_DOC_LABELS[doc.category]||'📎').split(' ')[0]}</span>
             <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(doc.title||doc.file_name||'مستند')}</span>
             <button type="button" title="عرض" class="btn btn-ghost btn-sm" style="padding:2px 8px;"
-                    onclick="viewFile('${esc(doc.file_url)}','${esc(doc.title||doc.file_name||'مستند')}')">👁️</button>
+                    ${__on('click', () => { viewFile((esc(doc.file_url)),(esc(doc.title||doc.file_name||'مستند'))) })}>👁️</button>
             <a href="${esc(doc.file_url)}" download title="تحميل" class="btn btn-ghost btn-sm" style="padding:2px 8px;">⬇️</a>
           </div>`).join('');
         dw.classList.remove('hidden');
@@ -9368,7 +9316,7 @@ async function loadMyTasks(){
       if (t.coin_reward) rewards.push(`+${t.coin_reward} 🪙`);
       return `<div class="ma-task ${done?'done':''}">
         ${done ? '<span style="font-size:18px;">✅</span>'
-               : `<button onclick="completeMyTask('${t.id}')" title="إنهاء" style="width:22px;height:22px;border-radius:50%;border:2px solid var(--color-primary);background:transparent;cursor:pointer;flex-shrink:0;"></button>`}
+               : `<button ${__on('click', () => { completeMyTask((t.id)) })} title="إنهاء" style="width:22px;height:22px;border-radius:50%;border:2px solid var(--color-primary);background:transparent;cursor:pointer;flex-shrink:0;"></button>`}
         <div style="flex:1;min-width:0;">
           <div class="t" style="font-weight:var(--fw-semibold);color:var(--color-text);font-size:var(--fs-sm);">${esc(t.title||'مهمة')}</div>
           <div style="font-size:var(--fs-xs);color:var(--color-text-muted);margin-top:2px;">
@@ -9377,7 +9325,7 @@ async function loadMyTasks(){
             ${rewards.length ? ' · '+rewards.join(' ') : ''}
           </div>
         </div>
-        <button onclick="deleteMyTask('${t.id}')" class="btn btn-ghost btn-sm" style="color:var(--color-danger);" title="حذف">🗑️</button>
+        <button ${__on('click', () => { deleteMyTask((t.id)) })} class="btn btn-ghost btn-sm" style="color:var(--color-danger);" title="حذف">🗑️</button>
       </div>`;
     }).join('');
   } catch (e) { wrap.innerHTML = `<div style="color:var(--color-danger);padding:var(--space-3);">${esc(e.message)}</div>`; }
@@ -9640,9 +9588,9 @@ function _ledgerRows(rows, kind, dateKey){
       <td style="font-size:var(--fs-sm);">${esc(who)}</td>
       <td><span class="badge ${st[1]}">${st[0]}</span></td>
       <td style="text-align:end;font-family:var(--font-mono);font-weight:var(--fw-bold);color:${tone};">${sign}${_fmtAED(r.amount)} د.إ</td>
-      <td onclick="event.stopPropagation()" style="white-space:nowrap;">
-        <button onclick="${kind==='expense'?`editExpense('${r.id}')`:`editRevenue('${r.id}')`}" class="btn btn-ghost btn-sm" title="تعديل">✏️</button>
-        <button onclick="${kind==='expense'?`deleteExpense('${r.id}')`:`deleteRevenue('${r.id}')`}" class="btn btn-ghost btn-sm" style="color:var(--color-danger);" title="حذف">🗑️</button>
+      <td ${__on('click', (event) => { event.stopPropagation() })} style="white-space:nowrap;">
+        <button ${__on('click', () => { (kind==='expense'?`editExpense('${r.id}')`:`editRevenue('${r.id}')`) })} class="btn btn-ghost btn-sm" title="تعديل">✏️</button>
+        <button ${__on('click', () => { (kind==='expense'?`deleteExpense('${r.id}')`:`deleteRevenue('${r.id}')`) })} class="btn btn-ghost btn-sm" style="color:var(--color-danger);" title="حذف">🗑️</button>
       </td></tr>`;
   }).join('') : `<tr><td colspan="8" style="padding:var(--space-6);text-align:center;color:var(--color-text-dim);">لا توجد نتائج</td></tr>`;
   const shown = list.reduce((s,r)=> s + (r.status!=='cancelled'? Number(r.amount||0):0), 0);
@@ -9652,9 +9600,9 @@ function _accPager(kind, page, pages){
   if (pages <= 1) return '';
   const fn = kind==='expense' ? 'accGoExp' : 'accGoRev';
   return `<div style="display:flex;align-items:center;gap:8px;">
-    <button onclick="${fn}(${page-1})" class="btn btn-secondary btn-sm" ${page<=1?'disabled':''}>السابق</button>
+    <button ${__on('click', () => { (fn)((page-1)) })} class="btn btn-secondary btn-sm" ${page<=1?'disabled':''}>السابق</button>
     <span style="font-size:var(--fs-sm);color:var(--color-text-muted);">صفحة ${page} من ${pages}</span>
-    <button onclick="${fn}(${page+1})" class="btn btn-secondary btn-sm" ${page>=pages?'disabled':''}>التالي</button>
+    <button ${__on('click', () => { (fn)((page+1)) })} class="btn btn-secondary btn-sm" ${page>=pages?'disabled':''}>التالي</button>
   </div>`;
 }
 function accGoExp(p){ if (p>=1) { _acc.expPage = p; renderExpensesTable(); } }
@@ -9977,19 +9925,19 @@ function renderIntegrationPage(key) {
               <label class="field-label">${f.label}</label>
               <div class="flex gap-2">
                 <input type="text" class="input flex-1" value="${val}" placeholder="${f.placeholder || ''}" ${f.readonly ? 'readonly style="background: var(--color-bg-alt); cursor: text;"' : ''} />
-                ${f.readonly ? `<button onclick="navigator.clipboard.writeText('${val}'); toast('تم نسخ رابط الـ XML Feed بنجاح!')" class="btn btn-secondary btn-sm" style="flex-shrink:0;">نسخ</button>` : ''}
+                ${f.readonly ? `<button ${__on('click', () => { navigator.clipboard.writeText((val)); toast('تم نسخ رابط الـ XML Feed بنجاح!') })} class="btn btn-secondary btn-sm" style="flex-shrink:0;">نسخ</button>` : ''}
               </div>
             </div>`;
           }).join('')}
         </div>
         <div class="flex items-center gap-2 flex-wrap" style="margin-top: var(--space-5);">
-          <button onclick="toast('🚧 الـ Connect flow هيتفعّل لما يتعمل OAuth backend')" class="btn btn-primary btn-sm">
+          <button ${__on('click', () => { toast('🚧 الـ Connect flow هيتفعّل لما يتعمل OAuth backend') })} class="btn btn-primary btn-sm">
             <span>🔌</span><span>${cfg.connected ? 'إعادة الاتصال' : 'ربط الحساب'}</span>
           </button>
-          <button onclick="toast('🔍 الـ Test connection هيتفعّل بعد ضبط الـ credentials')" class="btn btn-secondary btn-sm">
+          <button ${__on('click', () => { toast('🔍 الـ Test connection هيتفعّل بعد ضبط الـ credentials') })} class="btn btn-secondary btn-sm">
             <span>🧪</span><span>اختبار الاتصال</span>
           </button>
-          ${cfg.connected ? `<button onclick="toast('⚠️ Disconnect غير مفعّل في هذه النسخة')" class="btn btn-danger-ghost btn-sm"><span>🔓</span><span>قطع الاتصال</span></button>` : ''}
+          ${cfg.connected ? `<button ${__on('click', () => { toast('⚠️ Disconnect غير مفعّل في هذه النسخة') })} class="btn btn-danger-ghost btn-sm"><span>🔓</span><span>قطع الاتصال</span></button>` : ''}
         </div>
       </div>
 
@@ -10000,7 +9948,7 @@ function renderIntegrationPage(key) {
           <a href="${cfg.docs}" target="_blank" rel="noopener" class="btn btn-secondary w-full" style="justify-content: flex-start;">
             <span>📖</span><span>التوثيق الرسمي</span>
           </a>
-          ${isWA ? `<button onclick="navigate('bot-chats')" class="btn btn-secondary w-full" style="justify-content: flex-start; margin-top: var(--space-2);"><span>🤖</span><span>محادثات البوتات</span></button>` : ''}
+          ${isWA ? `<button ${__on('click', () => { navigate('bot-chats') })} class="btn btn-secondary w-full" style="justify-content: flex-start; margin-top: var(--space-2);"><span>🤖</span><span>محادثات البوتات</span></button>` : ''}
         </div>
         <div class="card-v2" style="padding: var(--space-5);">
           <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0; color: var(--color-warning);">⚠️ ملاحظة</h3>

@@ -262,7 +262,13 @@ def admin_ui_src():
         # جوّه القالب اتنقلت هناك عشان `script-src-elem` يسيب الـCSP.
         # من غيرها الاختبارات اللي بتدوّر على كود كان inline هتقع من
         # غير ما يكون فيه أي عطل حقيقي — وده حصل فعلاً مرتين.
-        for path in ['static/js/app-admin.js'] + sorted(glob.glob('static/js/inline/*.js')):
+        # ⚠️ `handlers-generated.js` لازم يبقى هنا: الـ٣١٤ معالج
+        # `onclick="..."` اتنقلوا لجواه لما شلنا `unsafe-inline` من
+        # الـCSP. الاختبارات اللي بتدوّر على نص المعالج بتلاقيه هنا.
+        for path in (['static/js/app-admin.js',
+                      'static/js/handlers.js',
+                      'static/js/handlers-generated.js']
+                     + sorted(glob.glob('static/js/inline/*.js'))):
             with open(path, encoding='utf-8') as fh:
                 parts.append(fh.read())
         return '\n'.join(parts)
