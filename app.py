@@ -10114,6 +10114,122 @@ def _queue_notify_action(uid, actor, method, path):
                        method, path)
 
 
+# ==================== سجل النشاط ====================
+#
+# ⚠️ ليه اتعمل: حسين سأل «عمر دخل عمل إيه بالظبط؟» ومكانش فيه
+# إجابة. اللي طلعناه كان ٧ صفوف من `rate_limit_log` — دخل دقيقة
+# و١١ ثانية وفتح شاشة الليدز ٣ مرات. أي حاجة تانية عملها كانت
+# هتضيع، لأن مفيش تتبّع طلبات لكل موظف في النظام.
+#
+# ─── ثلاث قرارات في التصميم ───
+#
+# ١. **الكتابة في خيط منفصل.** الهوك ده بيشتغل على كل طلب موثّق.
+#    كتابة متزامنة في القاعدة معناها إن كل نداء في النظام بيستنى
+#    كتابة زيادة — يعني بطّأنا الفريق كله عشان نراقبه.
+#
+# ٢. **`_ACT_DENY` بيستثني الاستطلاع المتكرر** (إشعارات، presence،
+#    heartbeat). من غيره ٧٠٪ من الصفوف بتبقى «التطبيق بيسأل هل فيه
+#    جديد» — ضجيج بيغرق النشاط الحقيقي ويضخّم الجدول.
+#
+# ٣. **فشل التسجيل مايوقّعش الطلب.** سجل مراقبة بيكسّر الشغل اللي
+#    بيراقبه = عطل أسوأ من اللي بيحله.
+
+def _log_activity(uid, method, path, status, duration_ms, ip, ua):
+    with quiet('تسجيل النشاط', level='debug'):
+        db.table('activity_log').insert({
+            'employee_id': uid, 'method': method, 'path': path,
+            'status': status, 'duration_ms': duration_ms,
+            'ip_address': ip, 'user_agent': (ua or '')[:200],
+        }).execute()
+
+
+@app.before_request
+def _activity_start():
+    request._t0 = time.time()
+
+
+@app.after_request
+def _activity_record(response):
+    try:
+        uid = getattr(request, 'user_id', None)
+        if not uid:
+            return response                     # مش موثّق — مفيش صاحب للحركة
+        path = request.path
+        if not path.startswith('/api/') or _ACT_DENY.search(path):
+            return response
+        dur = int((time.time() - getattr(request, '_t0', time.time())) * 1000)
+        threading.Thread(
+            target=_log_activity,
+            args=(uid, request.method, path[:300], response.status_code,
+                  dur, _client_ip(), request.headers.get('User-Agent')),
+            daemon=True).start()
+    except Exception:
+        logger.debug('عطل مكتوم في تسجيل النشاط', exc_info=True)
+    return response
+
+
+@app.route('/api/admin/activity', methods=['GET'])
+@check_role(['owner'])
+@paginated(default=50, max_size=200)
+def get_activity_log():
+    """
+    سجل النشاط الخام.
+
+    ⚠️ `@check_role(['owner'])` مش `['admin','owner']` — ده مقصود.
+    حسين طلبه «يظهر لحسابي أنا بس». الأدمن بيشوف بيانات العملاء،
+    لكن **مين بيراقب مين** قرار مالك النظام لوحده.
+    """
+    try:
+        q = db.table('activity_log').select(
+            'employee_id, method, path, status, duration_ms, ip_address, created_at',
+            count='exact')
+        emp = request.args.get('employee_id')
+        if emp:
+            q = q.eq('employee_id', emp)
+        since = request.args.get('since')
+        if since:
+            q = q.gte('created_at', since)
+        r = q.order('created_at', desc=True).range(*request.page_range).execute()
+
+        # اسم الموظف بدل الرقم — الرقم مالوش معنى للي بيقرا
+        names = {}
+        with quiet('جلب أسماء الموظفين'):
+            ids = list({row['employee_id'] for row in (r.data or []) if row.get('employee_id')})
+            if ids:
+                res = db.table('employees').select('id, full_name, email').in_('id', ids).execute()
+                names = {e['id']: (e.get('full_name') or e.get('email')) for e in (res.data or [])}
+        for row in (r.data or []):
+            row['employee_name'] = names.get(row.get('employee_id'))
+
+        return success_response({
+            'items': r.data, 'total': getattr(r, 'count', None),
+            'page': request.page, 'per_page': request.per_page,
+        })
+    except Exception as e:
+        return error_response(f'Activity log error: {e}', 500)
+
+
+@app.route('/api/admin/activity/sessions/<employee_id>', methods=['GET'])
+@check_role(['owner'])
+def get_activity_sessions(employee_id):
+    """
+    جلسات الموظف — «دخل امتى وقعد قد إيه».
+
+    ⚠️ المدة **نشاط** مش وقت فتح المتصفح: الويب مافيهوش «خروج»،
+    فالجلسة معرّفة بفجوة أقل من ٣٠ دقيقة بين الطلبات. لو الموظف
+    ساب الشاشة مفتوحة من غير ما يعمل حاجة، مش هيتحسب — وده الصح،
+    الرقم اللي يهم هو الشغل مش الجلوس.
+    """
+    try:
+        days = max(1, min(90, int(request.args.get('days', 7))))
+        r = db.rpc('employee_sessions', {
+            'p_employee': employee_id, 'p_days': days, 'p_gap_min': 30,
+        }).execute()
+        return success_response({'sessions': r.data or [], 'days': days})
+    except Exception as e:
+        return error_response(f'Sessions error: {e}', 500)
+
+
 @app.after_request
 def _admin_action_notify(response):
     try:
