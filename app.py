@@ -10151,6 +10151,14 @@ def _activity_start():
 @app.after_request
 def _activity_record(response):
     try:
+        # ⚠️ متسجّلش في الاختبارات. المسجّل بيكتب على **كل** طلب
+        # موثّق، وفي الاختبارات بيشارك نفس عميل القاعدة الوهمي —
+        # فكل اختبار بيعدّ عمليات الكتابة بيلاقي صف زيادة ويقع.
+        # (حصل فعلاً: `test_push_subscribe_web` و`_native`.)
+        # السلوك نفسه متغطّى باختبارات على المصدر في
+        # `test_activity_log.py`.
+        if app.config.get('TESTING'):
+            return response
         uid = getattr(request, 'user_id', None)
         if not uid:
             return response                     # مش موثّق — مفيش صاحب للحركة

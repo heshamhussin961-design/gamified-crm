@@ -81,13 +81,38 @@ def test_recording_runs_off_the_request_thread():
     assert 'threading.Thread' in src[i:i + 900], 'التسجيل بيتم على خيط الطلب'
 
 
-def test_recording_failure_cannot_break_the_request():
-    """سجل مراقبة بيكسّر الشغل اللي بيراقبه = عطل أسوأ من اللي بيحله."""
+def _func_body(name):
+    """جسم الدالة لحد أول تعريف/مزخرِف بعدها — مش شريحة بعدد حروف."""
     src = _src()
-    i = src.index('def _activity_record')
-    block = src[i:i + 900]
+    i = src.index(f'def {name}')
+    rest = src[i:]
+    end = min(
+        (x for x in (rest.find('\n@app.', 1), rest.find('\ndef ', 1),
+                     rest.find('\n# ====', 1)) if x > 0),
+        default=len(rest))
+    return rest[:end]
+
+
+def test_recording_failure_cannot_break_the_request():
+    """
+    سجل مراقبة بيكسّر الشغل اللي بيراقبه = عطل أسوأ من اللي بيحله.
+
+    ⚠️ النسخة الأولى من الاختبار ده أخدت شريحة ٩٠٠ حرف — وعدّت على
+    الدالة اللي بعدها فوقعت. الحدود بتتقرا من الكود مش بالعد.
+    """
+    block = _func_body('_activity_record')
     assert 'except Exception' in block
     assert block.rstrip().endswith('return response')
+
+
+def test_disabled_under_testing():
+    """
+    المسجّل بيكتب على كل طلب موثّق وبيشارك عميل القاعدة الوهمي في
+    الاختبارات — فأي اختبار بيعدّ عمليات الكتابة كان بيلاقي صف زيادة.
+    (وقع فعلاً في `test_push_subscribe_web` و`_native`.)
+    """
+    block = _func_body('_activity_record')
+    assert "config.get('TESTING')" in block
 
 
 def test_unauthenticated_requests_are_not_logged():
