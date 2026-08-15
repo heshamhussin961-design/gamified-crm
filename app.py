@@ -9477,6 +9477,55 @@ def update_webhook_settings(ad_id):
         return error_response(f"Webhook Settings Error: {str(e)}", 500)
 
 
+# ==================== IN-APP NOTIFICATIONS (الجرس 🔔) ====================
+#
+# الإشعارات بتتبعت كـ«بانر» على الموبايل من `send_push_to_employee`،
+# وبتتسجّل نسخة في جدول `notifications`. المسارات دي بتخلّي الجرس
+# يعرض القايمة ويعدّ اللي ماتقراش. كل موظف بيشوف بتاعه هو بس
+# (request.user_id) — مفيش دور خاص، أي حساب مسجّل بيقرا إشعاراته.
+
+@app.route('/api/notifications', methods=['GET'])
+@require_auth
+def list_notifications():
+    """آخر إشعارات الموظف + عدد اللي لسه ماتقراش."""
+    try:
+        limit = min(int(request.args.get('limit', 30)), 100)
+    except (TypeError, ValueError):
+        limit = 30
+    try:
+        r = db.table('notifications').select(
+            'id, title, body, url, is_read, created_at').eq(
+            'employee_id', request.user_id).order(
+            'created_at', desc=True).limit(limit).execute()
+        rows = r.data or []
+        unread = sum(1 for n in rows if not n.get('is_read'))
+        return success_response({'notifications': rows, 'unread': unread})
+    except Exception as e:
+        logger.debug('عطل في جلب الإشعارات', exc_info=True)
+        return error_response(str(e), 500)
+
+
+@app.route('/api/notifications/read', methods=['POST'])
+@require_auth
+def mark_notifications_read():
+    """تعليم إشعارات كمقروءة. بـ id واحد، أو الكل لو مفيش id."""
+    body = request.get_json() or {}
+    nid = body.get('id')
+    try:
+        q = db.table('notifications').update({'is_read': True}).eq(
+            'employee_id', request.user_id)
+        # الفلتر على employee_id إجباري: من غيره ممكن حد يعلّم إشعارات
+        # غيره. التعليم بالـ id بيتفلتر عليه كمان، فحد ميعلّمش إلا بتاعه.
+        if nid is not None:
+            q = q.eq('id', nid)
+        else:
+            q = q.eq('is_read', False)
+        q.execute()
+        return success_response({'ok': True})
+    except Exception as e:
+        return error_response(str(e), 500)
+
+
 # ==================== EMAIL / CALENDAR / INVOICING ====================
 
 @app.route('/api/notifications/email', methods=['POST'])

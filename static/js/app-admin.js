@@ -82,6 +82,87 @@ function showApp() {
   } catch (e) {}
 }
 
+/* ══════════════════════════════════════════════════════════════
+   الإشعارات داخل التطبيق (الجرس 🔔)
+   ──────────────────────────────────────────────────────────────
+   الإشعار بيتبعت كـ«بانر» على الموبايل من السيرفر، وبيتسجّل نسخة في
+   جدول `notifications`. هنا بنعرضه: الجرس بيفتح قايمة، والنقطة
+   الحمرا بتبان لو فيه إشعارات ماتقراش. الفتح بيعلّمهم مقروءين.
+
+   ⚠️ CSP صارم على /admin: مفيش onclick ولا inline script. المعالجات
+   كلها addEventListener من هنا (زي login-form فوق بالظبط).
+   ══════════════════════════════════════════════════════════════ */
+let _notifTimer = null;
+function _notifPanel() {
+  let el = document.getElementById('notif-panel');
+  if (el) return el;
+  const btn = document.getElementById('topbar-notifications');
+  if (!btn) return null;
+  el = document.createElement('div');
+  el.id = 'notif-panel';
+  el.className = 'hidden';
+  el.style.cssText = 'position:absolute;top:44px;inset-inline-end:0;width:340px;max-height:420px;overflow-y:auto;'
+    + 'background:var(--color-surface);border:1px solid var(--color-divider);border-radius:12px;'
+    + 'box-shadow:0 12px 32px rgba(0,0,0,.4);z-index:1000;padding:6px;';
+  el.addEventListener('click', (e) => e.stopPropagation());
+  btn.appendChild(el);
+  return el;
+}
+function _renderNotifs(list) {
+  const el = _notifPanel(); if (!el) return;
+  if (!list.length) {
+    el.innerHTML = '<div style="padding:24px 12px;text-align:center;color:var(--color-text-muted);font-size:13px;">مفيش إشعارات</div>';
+    return;
+  }
+  el.innerHTML = list.map((n) => {
+    const when = new Date(n.created_at).toLocaleString(LOC());
+    const dot = n.is_read ? '' : '<span style="width:7px;height:7px;border-radius:50%;background:var(--color-primary);flex:0 0 auto;margin-top:6px;"></span>';
+    return `<div class="notif-row" data-url="${esc(n.url || '')}" style="display:flex;gap:9px;align-items:flex-start;padding:10px;border-radius:8px;cursor:pointer;">
+      ${dot || '<span style="width:7px;flex:0 0 auto;"></span>'}
+      <div style="min-width:0;">
+        <div style="font-weight:600;font-size:13px;color:var(--color-text);">${esc(n.title || '')}</div>
+        <div style="font-size:12px;color:var(--color-text-muted);word-break:break-word;">${esc(n.body || '')}</div>
+        <div style="font-size:10px;color:var(--color-text-dim);margin-top:2px;">${esc(when)}</div>
+      </div></div>`;
+  }).join('');
+  el.querySelectorAll('.notif-row').forEach((row) => {
+    row.addEventListener('click', () => {
+      const u = row.dataset.url;
+      if (u && u.startsWith('#')) location.hash = u;
+      else if (u && u.startsWith('/')) { const v = u.replace('/admin', '').replace('#', '').replace(/^\//, ''); if (v) location.hash = v; }
+    });
+  });
+}
+async function loadNotifications(openAfter) {
+  try {
+    const d = await api('/api/notifications?limit=30');
+    const list = d.notifications || d.data?.notifications || [];
+    const unread = d.unread != null ? d.unread : (d.data?.unread || 0);
+    const badge = document.getElementById('notif-badge');
+    if (badge) badge.classList.toggle('hidden', !unread);
+    _renderNotifs(list);
+    if (openAfter && unread) { try { await api('/api/notifications/read', { method: 'POST', body: {} }); if (badge) badge.classList.add('hidden'); } catch (e) {} }
+  } catch (e) { /* الجرس ما يكسرش الصفحة */ }
+}
+function toggleNotifPanel() {
+  const el = _notifPanel(); if (!el) return;
+  const opening = el.classList.contains('hidden');
+  el.classList.toggle('hidden');
+  if (opening) loadNotifications(true);   // الفتح بيعلّمهم مقروءين
+}
+function initNotifications() {
+  const btn = document.getElementById('topbar-notifications');
+  if (btn && !btn._wired) {
+    btn._wired = true;
+    btn.addEventListener('click', (e) => { e.stopPropagation(); toggleNotifPanel(); });
+    // إقفال بالضغط برّه
+    document.addEventListener('click', () => { const el = document.getElementById('notif-panel'); if (el) el.classList.add('hidden'); });
+  }
+  loadNotifications(false);                        // البادج عند الدخول
+  if (_notifTimer) clearInterval(_notifTimer);
+  _notifTimer = setInterval(() => loadNotifications(false), 60000);   // تحديث كل دقيقة
+}
+
 $('#login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const email = $('#login-email').value;
@@ -142,6 +223,7 @@ async function loadMe() {
     showApp();
     try { applyRoleGating(); } catch (e) {}
     try { initPush(); } catch (e) {}
+    try { initNotifications(); } catch (e) {}
     var _h = (location.hash || '').replace('#', '').split('/')[0];
     navigate(_h && document.querySelector('[data-view="' + _h + '"]') ? _h : 'dashboard');
   } catch (err) {

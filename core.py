@@ -1117,6 +1117,17 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
     vapid_private = os.getenv('VAPID_PRIVATE_KEY', '')
     vapid_email = os.getenv('VAPID_EMAIL', 'mailto:admin@al-saeb-crm.online')
 
+    # ── سجّل نسخة داخلية للجرس 🔔 ──
+    # الإشعار بيتبعت كـ«بانر» على الموبايل، بس لازم يتسجّل كمان عشان
+    # يظهر في قايمة الإشعارات جوّه التطبيق. بنكتبه هنا **قبل** الإرسال
+    # عشان يتسجّل حتى لو الموظف مالوش أجهزة مسجّلة أو الدفع فشل — قايمة
+    # الجرس مالهاش علاقة بوصول البانر.
+    with contextlib.suppress(Exception):
+        db.table('notifications').insert({
+            'employee_id': employee_id, 'title': title,
+            'body': body, 'url': url,
+        }).execute()
+
     def _send():
         # ── تطبيق الأندرويد ──
         # ⚠️ التطبيق بيسجّل توكن FCM في جدول `device_tokens` (عن طريق
