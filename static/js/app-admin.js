@@ -1545,10 +1545,17 @@ async function getEmployeeOptions(force) {
     const d = await api('/api/employees/names');
     list = d.employees || [];
   } catch (e) {
-    try {   // احتياطي للأدمن
-      const d2 = await api('/api/admin/employees');
-      list = d2.employees || [];
-    } catch (e2) { list = []; }
+    // احتياطي للأدمن بس. `/api/admin/employees` محمي بـ
+    // `@check_role(['admin','manager'])` — فلو نديناه للمندوب بيرجّع
+    // 403 مؤكّد، وبيتكتب في الكونسول كل مرة كأنه عطلة. المندوب
+    // مصدره الوحيد `/api/employees/names` فوق؛ لو فشل نسيبها فاضية.
+    const r = currentRole();
+    if (r === 'admin' || r === 'owner' || r === 'manager') {
+      try {
+        const d2 = await api('/api/admin/employees');
+        list = d2.employees || [];
+      } catch (e2) { list = []; }
+    }
   }
   _EMP_OPTIONS = list
     .filter(m => m && m.id)
