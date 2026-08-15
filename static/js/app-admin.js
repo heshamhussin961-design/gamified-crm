@@ -3120,6 +3120,11 @@ async function loadTeam() {
 async function loadExpiringDocs(){
   const box = document.getElementById('expiring-docs');
   if (!box) return;
+  // المسار `@check_role(['admin'])` — المدير بيفتح قسم الفريق فبتتنده
+  // الدالة وترجّع 403 في كونسوله. أدمن/مالك بس. (الأمان في الباك
+  // إند؛ ده عشان مانبعتش طلب عارفينه هيترفض ويلخبط اللوج.)
+  const _r = currentRoleRaw();
+  if (_r !== 'admin' && _r !== 'owner') { box.classList.add('hidden'); return; }
   try {
     const d = await api('/api/personal-records/expiring?days=30');
     const list = d.expiring || [];
@@ -8103,6 +8108,11 @@ async function loadAIReportTab() {
 async function loadMLModelStatus() {
   const statusBadge = document.getElementById('ml-status-badge');
   if (!statusBadge) return;
+  // `/api/admin/ml/status` أدمن بس. المدير بيشوف تبويب «تقرير AI»
+  // فبتتنده وترجّع 403. نخفي شارة حالة الموديل للمدير بدل ما نبعت
+  // طلب مرفوض. (تدريب/حالة الموديل قرار أدمن.)
+  const _r = currentRoleRaw();
+  if (_r !== 'admin' && _r !== 'owner') { statusBadge.classList.add('hidden'); return; }
   try {
     const data = await api('/api/admin/ml/status');
     if (data && data.trained_at) {
