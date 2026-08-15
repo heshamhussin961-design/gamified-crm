@@ -5,7 +5,12 @@
     var sel = document.getElementById('tx-agent'); if (!sel || sel.options.length > 1) return;
     var src = document.getElementById('leads-filter-employee');
     if (src && src.options.length > 1) { for (var i = 1; i < src.options.length; i++) { var o = src.options[i]; if (o.value) sel.add(new Option(o.text, o.value)); } return; }
-    api('/api/admin/employees').then(function (r) { var list = (r && r.employees) || (r && r.data && r.data.employees) || []; list.forEach(function (e) { sel.add(new Option(e.full_name || e.email, e.id)); }); }).catch(function () {});
+    // ⚠️ `/api/employees/names` مش `/api/admin/employees`: التاني محمي
+    // بـ check_role(['admin','manager']) فبيرجّع 403 للمندوب كل ٧٠٠ مللي
+    // (الـinterval تحت) ويملأ الكونسول. الأول متاح لكل موظف وبنفس
+    // الشكل {employees:[{id,full_name,email}]}. نفس النمط اللي اتصلح
+    // بيه طوفان الـ١٥٢ طلب في app-admin.
+    api('/api/employees/names').then(function (r) { var list = (r && r.employees) || (r && r.data && r.data.employees) || []; list.forEach(function (e) { sel.add(new Option(e.full_name || e.email, e.id)); }); }).catch(function () {});
   }
   function inject() {
     var basic = document.querySelector('.txn-tab[data-tab="basic"]'); if (!basic || document.getElementById('tx-agent')) { fillAgents(); return; }
