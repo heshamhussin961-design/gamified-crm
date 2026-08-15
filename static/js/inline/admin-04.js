@@ -10,7 +10,15 @@
  *  السبب: `script-src-elem` كان بيتخالف على /admin، وده بيمنع
  *  شيل `unsafe-inline` من الـCSP. المحتوى اتنقل حرفيًا.
  * ══════════════════════════════════════════════════════════════ */
-(function(){
+// ⚠️ **متشتغلش لوحدها عند التحميل** — بتتنده من `showApp()` في
+// app-admin.js بعد الدخول وللأدمن/المدير بس.
+//
+// العطلة اللي كانت موجودة: الجولة كانت IIFE بتشتغل فور تحميل
+// `/admin`، يعني **قبل تسجيل الدخول** — فكانت بتطبّ فوق شاشة
+// الدخول وتغطّي زرارها (z-index 99999)، وبمحتوى إداري («أقسام
+// الإدارة») بيتعرض حتى لمندوب المبيعات. أول موظف جديد كان
+// هيتفرمل على أول شاشة.
+window.__startAdminOnboarding = function(){
   if (localStorage.getItem('ob_admin_done')) return;
   var steps=[
    {e:'\uD83D\uDC4B',t:'أهلاً بيك في لوحة التحكم',b:'جولة سريعة (٥ خطوات) على أهم أقسام الإدارة. تقدر تتخطاها في أي وقت.'},
@@ -26,4 +34,4 @@
   document.getElementById('obNext').onclick=function(){if(i<steps.length-1){i++;render();}else{done();}};
   document.getElementById('obSkip').onclick=done;
   render();ov.classList.add('show');
-})();
+};

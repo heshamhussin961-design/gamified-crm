@@ -71,6 +71,15 @@ function showLogin() {
 function showApp() {
   $('#login-view').classList.add('hidden');
   $('#app-view').classList.remove('hidden');
+  // جولة الترحيب: **بعد** الدخول بس، وللأدمن/المدير بس. محتواها عن
+  // «أقسام الإدارة» — مالوش لازمة لمندوب المبيعات، وكان بيظهر فوق
+  // شاشة الدخول قبل كده ويغطّيها. دلوقتي بيتنده من هنا والدور معروف.
+  try {
+    const r = currentRoleRaw();
+    if ((r === 'owner' || r === 'admin' || r === 'manager') && window.__startAdminOnboarding) {
+      window.__startAdminOnboarding();
+    }
+  } catch (e) {}
 }
 
 $('#login-form').addEventListener('submit', async (e) => {
