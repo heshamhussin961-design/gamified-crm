@@ -169,8 +169,17 @@ export const Api = {
   completeQuest(id) { return post(`/api/quests/${id}/complete`); },
 
   async notifications(limit = 20) {
+    // ⚠️ المسار بيرجّع `events` مش `notifications` — كان بيدوّر على مفتاح
+    // مش موجود فيرجّع [] دايمًا، وشاشة الإشعارات في التطبيق تفضل فاضية
+    // على طول رغم إن الإشعارات بتوصل كبانر. المصدر نفسه هو `activity_feed`
+    // (نفس اللي بيقراه جرس الويب).
     const j = await get(`/api/my/notifications?limit=${limit}`);
-    return j.data?.notifications || j.notifications || [];
+    const events = j.data?.events || j.events || [];
+    // شكل activity_feed: {title, message, created_at}. شاشة الإشعارات
+    // بتعرض body، فبنطابق message → body عشان النص يبان.
+    return events.map((e) => ({
+      id: e.id, title: e.title, body: e.message, created_at: e.created_at,
+    }));
   },
 
   async ptMy() { const j = await get('/api/partnerships/my'); return j.data || j; },
