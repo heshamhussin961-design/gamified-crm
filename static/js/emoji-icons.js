@@ -121,7 +121,10 @@
     if (!root) return;
     if (root.nodeType === 3) { processText(root); return; }
     if (root.nodeType !== 1) return;
-    if (SKIP[root.tagName] || root.isContentEditable) return;
+    // ⚠️ نتخطّى عناصر الترجمة (`data-i18n`): `i18n.js` بيعيد كتابة نصّها
+    // عند أي تغيير. لو حوّلنا الإيموجي جوّاها، هو يرجّعه، فنحوّله تاني —
+    // حلقة لا نهائية بين المراقبين. نسيبها له (إيموجي في عناوين قليلة).
+    if (SKIP[root.tagName] || root.isContentEditable || root.hasAttribute('data-i18n')) return;
     // النصوص الأول (استبدالها بيغيّر childNodes)
     var texts = [], k = root.childNodes;
     for (var i = 0; i < k.length; i++) if (k[i].nodeType === 3) texts.push(k[i]);
@@ -130,20 +133,36 @@
     for (var c = 0; c < kids.length; c++) walk(kids[c]);
   }
 
-  // المحتوى الديناميكي (toast، كروت بتترندر) — نلحقه بالمراقب
-  var queue = [], scheduled = false;
-  function flush() {
-    scheduled = false;
-    var q = queue; queue = [];
-    for (var i = 0; i < q.length; i++) walk(q[i]);
-  }
+  // المحتوى الديناميكي (toast، كروت بتترندر) — نلحقه بالمراقب.
+  //
+  // ⚠️ **الأمان ضد التجمّد**: التطبيق فيه مراقبات DOM تانية على كل
+  // الصفحة (i18n, polish, dashboard) وبعضها بيعدّل النص وقت التغيير.
+  // من غير الحمايات دي، تعديلنا بيشغّلهم وتعديلهم بيشغّلنا → حلقة
+  // لا نهائية بتجمّد الصفحة (اتصادت في «العقارات»). الحمايات:
+  //   ١. فصل مراقبنا وقت الكتابة (مانشغّلش نفسنا).
+  //   ٢. تهدئة ١٥٠ مللي (نسيب موجات المراقبين التانيين تهدأ).
+  //   ٣. قاطع دائرة: لو المعالجة اتكررت بجنون في نافذة قصيرة =
+  //      حلقة، نطفي المراقب خالص. الصفحة تفضل شغّالة — أهون
+  //      بمليون مرة من التجمّد.
+  var queue = [], timer = null, disabled = false, hits = 0, winStart = Date.now();
   var obs = new MutationObserver(function (muts) {
+    if (disabled) return;
     for (var i = 0; i < muts.length; i++) {
       var a = muts[i].addedNodes;
       for (var j = 0; j < a.length; j++) queue.push(a[j]);
     }
-    if (!scheduled) { scheduled = true; requestAnimationFrame(flush); }
+    if (!timer) timer = setTimeout(flush, 150);
   });
+  function flush() {
+    timer = null;
+    var now = Date.now();
+    if (now - winStart > 4000) { winStart = now; hits = 0; }
+    if (++hits > 40) { disabled = true; obs.disconnect(); return; }  // قاطع الدائرة
+    var q = queue; queue = [];
+    obs.disconnect();
+    try { for (var i = 0; i < q.length; i++) walk(q[i]); } catch (e) { /* ما نكسرش الصفحة */ }
+    if (!disabled) obs.observe(document.body, { childList: true, subtree: true });
+  }
 
   function injectStyle() {
     if (document.getElementById('ei-style')) return;
