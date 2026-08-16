@@ -4120,6 +4120,14 @@ def update_employee(user_id):
         body = request.get_json() or {}
         allowed = ['role', 'professional_mode', 'title', 'full_name', 'team', 'team_id', 'email']
         updates = {k: body[k] for k in allowed if k in body}
+        # تحقّق قيمة الدور: من غيره الأدمن يقدر يحط أي نص كدور، والأخطر
+        # إنه يرفّع نفسه أو غيره لـ`owner` (أعلى صلاحية). القيمة لازم من
+        # القايمة، و`owner` مايمنحهاش إلا `owner` نفسه — منع تصعيد الأدمن.
+        if 'role' in updates:
+            if updates['role'] not in ('sales_agent', 'manager', 'admin', 'owner'):
+                return error_response('دور غير صالح', 400)
+            if updates['role'] == 'owner' and _my_role() != 'owner':
+                return error_response('صلاحية «owner» لا يمنحها إلا مالك النظام', 403)
         # تحديث كلمة السر في Supabase Auth — لو فشلت نرجّع خطأ واضح مش نجاح كاذب
         if body.get('password'):
             if len(body['password']) < 8:
