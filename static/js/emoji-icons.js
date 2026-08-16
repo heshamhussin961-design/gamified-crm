@@ -63,7 +63,17 @@
     '🚗': 'car', '☕': 'coffee', '🔔': 'bell', '🚧': 'barrier-block',
     '🧪': 'flask', '📚': 'books', '🏅': 'medal', '❓': 'help-circle',
     '◀': 'caret-left', '📲': 'device-mobile', '🏦': 'building-bank', '🛠': 'tools',
-    '💸': 'cash-banknote', '💻': 'device-laptop', '🎥': 'video'
+    '💸': 'cash-banknote', '💻': 'device-laptop', '🎥': 'video',
+    // صفحات اللعبة/الخريطة/الهبوط (دبي-ثيم: طعام، طبيعة، معالم)
+    '👑': 'crown', '🎁': 'gift', '🌙': 'moon', '☀': 'sun', '🌳': 'tree',
+    '🫖': 'cup', '💎': 'diamond', '🛣': 'road', '🍽': 'tools-kitchen-2', '🥙': 'bread',
+    '🍛': 'bowl', '🥐': 'bread', '🌆': 'building-skyscraper', '🎨': 'palette', '🌅': 'sunrise',
+    '🕌': 'building-mosque', '🐟': 'fish', '🌿': 'plant-2', '🥗': 'salad', '🛥': 'sailboat',
+    '🍕': 'pizza', '🏖': 'beach', '🍰': 'cake', '🌴': 'beach', '🍜': 'bowl',
+    '🥂': 'glass-full', '🍾': 'bottle', '🧑': 'user', '🙌': 'mood-happy', '💃': 'music',
+    '👏': 'thumb-up', '👉': 'arrow-right', '🧘': 'yoga', '🏀': 'ball-basketball', '🌇': 'sunset',
+    '🔁': 'repeat', '💪': 'barbell', '📩': 'mail', '☎': 'phone', '🎙': 'microphone',
+    '🌱': 'seeding', '💫': 'sparkles', '🌲': 'tree', '💳': 'credit-card', '🅿': 'parking'
   };
 
   // لون للأشكال الملوّنة عشان المعنى مايضيعش (نقطة أونلاين خضرا مثلاً)
