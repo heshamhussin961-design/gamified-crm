@@ -135,7 +135,17 @@
     if (!scheduled) { scheduled = true; requestAnimationFrame(flush); }
   });
 
+  function injectStyle() {
+    if (document.getElementById('ei-style')) return;
+    var st = document.createElement('style');
+    st.id = 'ei-style';
+    // محاذاة الأيقونة مع النص المجاور
+    st.textContent = '.ei{font-style:normal;display:inline-block;line-height:1;vertical-align:-0.125em}';
+    (document.head || document.documentElement).appendChild(st);
+  }
+
   function init() {
+    injectStyle();
     try { walk(document.body); } catch (e) { /* الطبقة ما تكسرش الصفحة */ }
     obs.observe(document.body, { childList: true, subtree: true });
   }
