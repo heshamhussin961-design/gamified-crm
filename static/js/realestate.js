@@ -15,8 +15,7 @@
     var body=tbl.querySelector('tbody'); if(!body) return; var n=0;
     Array.prototype.forEach.call(body.children,function(tr){ if(tr.tagName!=='TR') return; if(tr.classList.contains('rd-skel-row')) return; var firstCell=tr.querySelector('td'); if(firstCell&&firstCell.hasAttribute('colspan')) return; if(tr.querySelector('.rd-num-td')){ n++; return; } n++; var td=document.createElement('td'); td.className='rd-num-td'; td.textContent=n; tr.insertBefore(td,tr.firstChild); }); }catch(e){} }
   function numberAllTables(){ RE_VIEWS.forEach(function(v){ try{ var sec=document.querySelector('section[data-view="'+v+'"]'); if(!sec) return; Array.prototype.forEach.call(sec.querySelectorAll('table'),numberOneTable); }catch(e){} }); }
-  var pending=false;
-  function runAll(){ if(pending) return; pending=true; requestAnimationFrame(function(){ pending=false; fixCloseBtn(); numberGrid(); numberAllTables(); }); }
-  function init(){ injectStyle(); fixCloseBtn(); numberGrid(); numberAllTables(); try{ new MutationObserver(runAll).observe(document.body,{childList:true,subtree:true}); }catch(e){} }
+  function runAll(){ fixCloseBtn(); numberGrid(); numberAllTables(); }
+  function init(){ injectStyle(); fixCloseBtn(); numberGrid(); numberAllTables(); rdWatch(document.body,{childList:true,subtree:true},runAll); }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
 })();

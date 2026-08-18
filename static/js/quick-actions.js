@@ -48,7 +48,7 @@
     wrap.appendChild(wa); wrap.appendChild(call); wrap.appendChild(st); last.insertBefore(wrap,last.firstChild); tr._rdQa=true; }catch(e){} }
   function scan(){ try{ var rows=document.querySelectorAll('#leads-body tr'); Array.prototype.forEach.call(rows,decorate); }catch(e){} }
   function init(){ injectStyle(); var body=document.getElementById('leads-body'); if(!body) return; scan();
-    new MutationObserver(function(){ scan(); }).observe(body,{childList:true});
+    rdWatch(body,{childList:true},scan);
     document.addEventListener('click',function(e){ if(menu&&(!e.target||(e.target.closest&&e.target.closest('#rd-qa-menu')==null)&&(e.target.closest('.rd-qa-status')==null))) hideMenu(); },true);
     document.addEventListener('scroll',hideMenu,true); window.addEventListener('resize',hideMenu); document.addEventListener('keydown',function(e){ if(e.key==='Escape') hideMenu(); }); }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();

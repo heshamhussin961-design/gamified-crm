@@ -33,6 +33,7 @@
   "js_defer": {
     "out": "/static/js/bundle-defer.js",
     "files": [
+      "/static/js/dom-watch.js",
       "/static/js/redesign-sales.js",
       "/static/js/context-menu.js",
       "/static/js/quick-actions.js",

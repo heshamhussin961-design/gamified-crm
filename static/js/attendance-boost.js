@@ -21,6 +21,6 @@
     btn.addEventListener('click',function(){ var open=card.style.display!=='none'; card.style.display=open?'none':''; btn.textContent=open?'⚙️ إعدادات موقع المكتب (GPS)':'▴ إخفاء إعدادات الموقع'; }); card.parentNode.insertBefore(btn,card); }
   var pend=false;
   function refresh(){ try{ augmentMonthly(); }catch(e){} try{ augmentDaily(); }catch(e){} try{ collapseGps(); }catch(e){} }
-  function init(){ refresh(); ['att-monthly-table','attendance-list'].forEach(function(id){ var el=document.getElementById(id); if(el) new MutationObserver(function(){ if(pend) return; pend=true; requestAnimationFrame(function(){ pend=false; refresh(); }); }).observe(el,{childList:true,subtree:true}); }); var n=0; var iv=setInterval(function(){ refresh(); if(++n>15) clearInterval(iv); },700); }
+  function init(){ refresh(); ['att-monthly-table','attendance-list'].forEach(function(id){ var el=document.getElementById(id); if(el) rdWatch(el,{childList:true,subtree:true},refresh); }); var n=0; var iv=setInterval(function(){ refresh(); if(++n>15) clearInterval(iv); },700); }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
 })();

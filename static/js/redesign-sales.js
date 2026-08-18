@@ -8,7 +8,7 @@
   function isLoading(body){ try{ var t=body.textContent||''; return t.indexOf('جاري التحميل')!==-1||t.indexOf('جارٍ التحميل')!==-1; }catch(e){ return false; } }
   function watchSkeleton(){ var body=document.getElementById('leads-body'); if(!body) return;
     var apply=function(){ try{ if(isLoading(body)&&!body.querySelector('.rd-skel-row')){ body.innerHTML=buildSkeletonRows(8); } }catch(e){} };
-    apply(); new MutationObserver(function(){ apply(); }).observe(body,{childList:true,subtree:true,characterData:true}); }
+    apply(); rdWatch(body,{childList:true,subtree:true,characterData:true},apply); }
   function animateBadge(el){ try{ if(el._rdBusy) return; var raw=el.textContent||''; var m=raw.match(/[\d,]+/); if(!m) return;
       var target=parseInt(m[0].replace(/,/g,''),10); if(isNaN(target)||target<=0) return; if(el._rdLast===target) return; el._rdLast=target; el._rdBusy=true;
       var prefix=raw.slice(0,m.index), suffix=raw.slice(m.index+m[0].length); var dur=750,start=performance.now(),from=0;
@@ -16,7 +16,7 @@
         el.textContent=prefix+val.toLocaleString('en-US')+suffix; if(p<1){ requestAnimationFrame(tick); } else { el.textContent=prefix+target.toLocaleString('en-US')+suffix; el._rdBusy=false; } }
       requestAnimationFrame(tick); }catch(e){ el._rdBusy=false; } }
   function watchBadge(){ var el=document.getElementById('leads-total-badge'); if(!el) return; animateBadge(el);
-    new MutationObserver(function(){ animateBadge(el); }).observe(el,{childList:true,subtree:true,characterData:true}); }
+    rdWatch(el,{childList:true,subtree:true,characterData:true},function(){ animateBadge(el); }); }
   var focusIdx=-1;
   function injectStyle(){ if(document.getElementById('rd-sales-style')) return; var s=document.createElement('style'); s.id='rd-sales-style';
     s.textContent='#leads-body tr.rd-kbd-focus{ background: rgba(37,99,235,.08) !important; box-shadow: inset 4px 0 0 var(--color-primary,#2563EB), inset 0 0 0 1px rgba(37,99,235,.22) !important; }'+
@@ -37,7 +37,7 @@
   function onKey(e){ try{ if(typing()||e.ctrlKey||e.metaKey||e.altKey) return; if(!leadsVisible()) return; var code=e.code, key=e.key;
     if(code==='KeyJ'||key==='ArrowDown'){ move(1); e.preventDefault(); } else if(code==='KeyK'||key==='ArrowUp'){ move(-1); e.preventDefault(); }
     else if(key==='Enter'){ if(focusIdx>=0){ openFocused(); e.preventDefault(); } } else if(code==='Digit1'){ clickView('table'); } else if(code==='Digit2'){ clickView('kanban'); } else if(key==='Escape'){ clearFocus(); } }catch(err){} }
-  function watchKeyboard(){ document.addEventListener('keydown',onKey,true); var body=document.getElementById('leads-body'); if(body) new MutationObserver(function(){ clearFocus(); }).observe(body,{childList:true}); }
+  function watchKeyboard(){ document.addEventListener('keydown',onKey,true); var body=document.getElementById('leads-body'); if(body) rdWatch(body,{childList:true},clearFocus); }
   var STATUSES=['new','contacted','interested','meeting_set','negotiation','closed_won','closed_lost']; var dragCard=null, fromBody=null;
   function extractId(card){ try{ var oc=card.getAttribute('onclick')||''; var m=oc.match(/openLeadDetail\('([^']+)'\)/); return m?m[1]:null; }catch(e){ return null; } }
   function cols(kb){ return Array.prototype.slice.call(kb.querySelectorAll('.kanban-column')); }
@@ -60,7 +60,7 @@
     kb.addEventListener('drop',function(e){ var dst=e.target&&e.target.closest?e.target.closest('.kanban-column-body'):null; if(!dst) return; e.preventDefault(); dst.classList.remove('rd-drag-over'); if(dragCard&&fromBody){ try{ moveCard(kb,dragCard,fromBody,dst); }catch(er){} } }); }
   function watchKanban(){ var kb=document.getElementById('leads-kanban'); if(!kb) return;
     var enable=function(){ try{ bindKanban(kb); kb.querySelectorAll('.kanban-card').forEach(function(c){ c.setAttribute('draggable','true'); }); }catch(e){} };
-    enable(); new MutationObserver(function(){ enable(); }).observe(kb,{childList:true,subtree:true}); }
+    enable(); rdWatch(kb,{childList:true,subtree:true},enable); }
   function init(){ injectStyle(); try{ watchSkeleton(); }catch(e){} try{ watchBadge(); }catch(e){} try{ watchKeyboard(); }catch(e){} try{ watchKanban(); }catch(e){} }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
 })();
