@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   function animateKpi(el){ try{ var node=el.firstChild; if(!node||node.nodeType!==3) return; var m=(node.nodeValue||'').match(/[\d,]+/); if(!m) return; var target=parseInt(m[0].replace(/,/g,''),10); if(isNaN(target)) return; if(el._txT===target) return; el._txT=target; var dur=850,s=performance.now(); function tick(now){ var p=Math.min(1,(now-s)/dur), e=1-Math.pow(1-p,3); node.nodeValue=Math.round(target*e).toLocaleString('en-US'); if(p<1) requestAnimationFrame(tick); else node.nodeValue=target.toLocaleString('en-US'); } requestAnimationFrame(tick); }catch(e){} }
-  function watchKpi(){ var g=document.getElementById('txn-summary'); if(!g) return; var run=function(){ try{ g.querySelectorAll('.kpi-value').forEach(animateKpi); }catch(e){} }; run(); new MutationObserver(run).observe(g,{childList:true,subtree:true}); }
+  function watchKpi(){ var g=document.getElementById('txn-summary'); if(!g) return; var run=function(){ try{ g.querySelectorAll('.kpi-value').forEach(animateKpi); }catch(e){} }; run(); rdWatch(g,{childList:true,subtree:true},run); }
   function stColor(s){ return {pending:'#a16207',approved:'#1d4ed8',completed:'#15803d',cancelled:'#b91c1c'}[s]||'#475569'; }
   function stBg(s){ return {pending:'rgba(234,179,8,.16)',approved:'rgba(37,99,235,.12)',completed:'rgba(22,163,74,.14)',cancelled:'rgba(239,68,68,.12)'}[s]||'rgba(100,116,139,.14)'; }
   function stLabel(s){ return (window.TXN_STATUS_LABELS&&window.TXN_STATUS_LABELS[s])||s||'—'; }

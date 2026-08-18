@@ -35,7 +35,7 @@
     var onGo=function(p){ if(p<1||p>pages)return; c._rdPage=p; showPage(cards,p); buildPager(pager,pages,p,onGo); try{ c.scrollIntoView({block:'nearest',behavior:'smooth'}); }catch(e){} };
     buildPager(pager,pages,cur,onGo); }catch(e){} }
   function setup(){ TARGETS.forEach(function(id){ var c=document.getElementById(id); if(!c) return; paginate(c);
-    if(!c._rdPgObs){ c._rdPgObs=true; var pend=false; new MutationObserver(function(){ if(pend)return; pend=true; requestAnimationFrame(function(){ pend=false; c._rdPage=1; paginate(c); }); }).observe(c,{childList:true}); } }); }
+    if(!c._rdPgObs){ c._rdPgObs=true; rdWatch(c,{childList:true},function(){ c._rdPage=1; paginate(c); }); } }); }
   function init(){ injectStyle(); setup(); }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
 })();

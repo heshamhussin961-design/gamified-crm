@@ -52,6 +52,6 @@
 
   var pend=false;
   function refresh(){ try{ ensureToolbar(); }catch(e){} try{ ensureChartCard(); }catch(e){} try{ setupSort(); }catch(e){} try{ addPct(); }catch(e){} try{ var f=document.getElementById('txp-from'),t=document.getElementById('txp-to'); var active=f&&t&&(f.value||t.value); renderChart(active?visibleTxns():txns()); }catch(e){} }
-  function init(){ refresh(); var body=document.getElementById('txn-body'); if(body) new MutationObserver(function(){ if(pend) return; pend=true; requestAnimationFrame(function(){ pend=false; refresh(); }); }).observe(body,{childList:true}); var n=0; var iv=setInterval(function(){ refresh(); if(++n>14) clearInterval(iv); },600); }
+  function init(){ refresh(); var body=document.getElementById('txn-body'); if(body) rdWatch(body,{childList:true},refresh); var n=0; var iv=setInterval(function(){ refresh(); if(++n>14) clearInterval(iv); },600); }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
 })();

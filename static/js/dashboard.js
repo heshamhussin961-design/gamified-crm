@@ -7,8 +7,8 @@
     var dur=800,start=performance.now();
     function tick(now){ var p=Math.min(1,(now-start)/dur), e=1-Math.pow(1-p,3); node.nodeValue=Math.round(target*e).toLocaleString('en-US'); if(p<1) requestAnimationFrame(tick); else node.nodeValue=target.toLocaleString('en-US'); }
     requestAnimationFrame(tick); }catch(er){} }
-  function watchKpi(){ var grid=document.getElementById('dash-quick-stats'); if(!grid) return; var run=function(){ try{ grid.querySelectorAll('.kpi-value').forEach(animateKpi); }catch(e){} }; run(); new MutationObserver(run).observe(grid,{childList:true,subtree:true}); }
-  function watchPipeline(){ var box=document.getElementById('pipeline-cards'); if(!box) return; var run=function(){ try{ box.querySelectorAll('.chip[class*="status-"]').forEach(function(ch){ var t=(ch.textContent||'').trim(); if(LABELS[t]) ch.textContent=statusLabel(t); }); }catch(e){} }; run(); new MutationObserver(run).observe(box,{childList:true,subtree:true}); }
+  function watchKpi(){ var grid=document.getElementById('dash-quick-stats'); if(!grid) return; var run=function(){ try{ grid.querySelectorAll('.kpi-value').forEach(animateKpi); }catch(e){} }; run(); rdWatch(grid,{childList:true,subtree:true},run); }
+  function watchPipeline(){ var box=document.getElementById('pipeline-cards'); if(!box) return; var run=function(){ try{ box.querySelectorAll('.chip[class*="status-"]').forEach(function(ch){ var t=(ch.textContent||'').trim(); if(LABELS[t]) ch.textContent=statusLabel(t); }); }catch(e){} }; run(); rdWatch(box,{childList:true,subtree:true},run); }
   function init(){ try{ watchKpi(); }catch(e){} try{ watchPipeline(); }catch(e){} }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
 })();

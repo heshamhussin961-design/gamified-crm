@@ -16,8 +16,7 @@
   var EMPTY_RE=/^\s*(لا (توجد|يوجد)|مفيش|لا توجد نتائج)/;
   function enhanceEmpty(){ try{ Array.prototype.forEach.call(document.querySelectorAll('table tbody td[colspan]'),function(td){ if(td._rdEmpty) return; var t=(td.textContent||'').trim();
     if(EMPTY_RE.test(t)&&!loadingText(td)){ td._rdEmpty=true; td.classList.add('rd-empty-cell'); if(!td.querySelector('.rd-empty-ic')) td.innerHTML='<span class="rd-empty-ic">🗒️</span>'+t; } }); }catch(e){} }
-  var pending=false;
-  function runAll(){ if(pending) return; pending=true; requestAnimationFrame(function(){ pending=false; scanTables(); enhanceEmpty(); }); }
-  function init(){ injectStyle(); scanTables(); enhanceEmpty(); try{ new MutationObserver(runAll).observe(document.body,{childList:true,subtree:true}); }catch(e){} }
+  function runAll(){ scanTables(); enhanceEmpty(); }
+  function init(){ injectStyle(); scanTables(); enhanceEmpty(); rdWatch(document.body,{childList:true,subtree:true},runAll); }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
 })();
