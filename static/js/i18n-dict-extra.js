@@ -87,5 +87,17 @@
       '👁️ This is your profile — you can see all your data; edits go through',
     'مين فتح النظام وقعد قد إيه وعمل إيه. اضغط على موظف لتفاصيله':
       'Who opened the system, how long they stayed and what they did. Tap an employee for details',
+    'العميل': 'The client',
+    'العميل (ليد)': 'The client (lead)',
+    'رد العميل': 'Client reply',
+    'رد عليها العميل': 'The client replied',
+    'اسم العميل': 'Client name',
+    '— اختر العميل —': '— Select client —',
+    'رسالة للعميل (اختياري)': 'Message to client (optional)',
+    'البيانات دي بتظهر للعميل في عروض العقارات اللي بتبعتها.':
+      'This data is shown to the client in the property offers you send.',
+    'اعمل عرض بمجموعة عقارات وابعته للعميل — واتابع فتحه ورده':
+      'Build an offer with a set of properties and send it to the client — then track opens and replies',
+    'رسائل': 'Messages',
   });
 })();
