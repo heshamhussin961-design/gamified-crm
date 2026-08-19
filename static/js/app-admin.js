@@ -2171,12 +2171,34 @@ async function _loadAgentsPanel() {
   renderAgentsPanel();
   return AGENTS_PANEL;
 }
+// تحديث أرقام الموظفين شبه اللحظي.
+//
+// المشكلة: الأعداد كانت بتتحمّل مرة واحدة وتتكاش، فتفضل ثابتة لحد
+// إعادة تحميل الصفحة — رغم إن الليدز بتتوزّع وتتنقل طول الوقت.
+// الحل: نحدّثها دوريًا **وهي ظاهرة بس**. بتقف لما:
+//   • التبويب مخفي (مانحمّلش السيرفر على الفاضي).
+//   • الشريط مش ظاهر (مش في صفحة الليدز).
+//   • المستخدم مش أدمن/مدير (المسار محمي أصلاً).
+// ٢٠ ثانية توازن بين «لحظي» وبين عدم إرهاق القاعدة (كل نبضة =
+// عدّ الليدز لكل موظف على ١٠ آلاف صف).
+let _agentsPollTimer = null;
+function _agentsPollTick() {
+  try {
+    const panel = document.getElementById('lead-agents-panel');
+    if (!panel || panel.style.display === 'none' || document.hidden) return;
+    const r = currentRole();
+    if (r !== 'admin' && r !== 'owner' && r !== 'manager') return;
+    ensureAgentsPanel(true);   // إعادة تحميل الأعداد وإعادة الرسم
+  } catch (e) { /* التحديث ما يكسرش الصفحة */ }
+}
+
 function renderAgentsPanel() {
   const panel = document.getElementById('lead-agents-panel');
   const wrap = document.getElementById('lead-agents-list');
   if (!wrap || !panel) return;
   if (!AGENTS_PANEL || !AGENTS_PANEL.length) { panel.style.display = 'none'; return; }
   panel.style.display = '';
+  if (!_agentsPollTimer) _agentsPollTimer = setInterval(_agentsPollTick, 20000);
   const q = (document.getElementById('lead-agents-search')?.value || '').trim().toLowerCase();
   const list = AGENTS_PANEL.slice().sort((a, b) => (b.leads_count || 0) - (a.leads_count || 0))
     .filter(e => !q || (e.full_name || e.email || '').toLowerCase().includes(q));
