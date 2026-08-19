@@ -72,7 +72,18 @@
     [/(.+?)\s*رفع السماعة ودق لـ\s*(.+?)\.?\s*ده اللي بنستناه\.?/g, '$1 picked up and called $2. Exactly what we want.'],
     [/(.+?)\s*سجّل حضور/g, '$1 checked in'],
     [/(.+?)\s*سجّل انصراف/g, '$1 checked out'],
-    [/رسالة من\s*(.+?)\s*لـ\s*(.+?)\s*—\s*ماشي كده/g, 'Message from $1 to $2 — good']
+    [/رسالة من\s*(.+?)\s*لـ\s*(.+?)\s*—\s*ماشي كده/g, 'Message from $1 to $2 — good'],
+    [/📞\s*مكالمة من\s*(.+?)\s*لـ\s*(.+?)\s*—\s*تسجّلت عندي/g, '📞 Call from $1 to $2 — logged'],
+    [/(.+?):\s*عمل مكالمة/g, '$1: made a call'],
+    [/([0-9٠-٩]+)\s*مندوب/g, '$1 agents'],
+    [/تغيير حالة:/g, 'Status changes:'],
+    [/ملاحظات:/g, 'Notes:'],
+    [/حضور:/g, 'Attendance:'],
+    [/انصراف:/g, 'Check-outs:'],
+    [/([0-9٠-٩]+)\s*يوم/g, '$1 days'],
+    /* «عميل» جوّه رسالة نشاط = عميل عام مش اسم. بيتشغّل بعد قواعد
+       الـfeed فوق، فبيمسك اللي فضل. (لوحده في القاموس = Client.) */
+    [/عميل/g, 'a lead']
   ];
 
   var lang = localStorage.getItem('alsaeb_lang') || 'ar';

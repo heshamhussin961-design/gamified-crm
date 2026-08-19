@@ -77,5 +77,15 @@
       "Only the UUID of the employee/lead/property — not a name or text.",
     'الحملة بتجمّع ليدز مصدر واحد — إعلان فيسبوك، أو مشروع، أو مع':
       'A campaign gathers leads from one source — a Facebook ad, a project, or a',
+    'سجل النشاط 🔍': 'Activity log 🔍',
+    'صائب': 'Saeb',
+    '🧠 صائب:': '🧠 Saeb:',
+    'تحديث ⟳': 'Refresh ⟳',
+    '👥 كل الموظفين': '👥 All employees',
+    'عندك': 'you have',
+    '👁️ ده ملفك — تقدر تشوف بياناتك كاملة، والتعديل بيتم عن طريق':
+      '👁️ This is your profile — you can see all your data; edits go through',
+    'مين فتح النظام وقعد قد إيه وعمل إيه. اضغط على موظف لتفاصيله':
+      'Who opened the system, how long they stayed and what they did. Tap an employee for details',
   });
 })();
