@@ -99,5 +99,13 @@
     'اعمل عرض بمجموعة عقارات وابعته للعميل — واتابع فتحه ورده':
       'Build an offer with a set of properties and send it to the client — then track opens and replies',
     'رسائل': 'Messages',
+    'مين فتح النظام وقعد قد إيه وعمل إيه. اضغط على موظف لتفاصيله الكاملة.':
+      'Who opened the system, how long they stayed and what they did. Tap an employee for full details.',
+    '👁️ ده ملفك — تقدر تشوف بياناتك كاملة، والتعديل بيتم عن طريق الإدارة.':
+      '👁️ This is your profile — you can see all your data; edits are done through management.',
+    'الحملة بتجمّع ليدز مصدر واحد — إعلان فيسبوك، أو مشروع، أو معرض — عشان تعرف أنهي مصدر بيجيب صفقات فعلاً.':
+      'A campaign gathers leads from a single source — a Facebook ad, a project, or an exhibition — so you know which source actually brings deals.',
+    'مالوش ولا ليد واحد. ده مش تقصير منه — ده شغل مامتوزّعش. لو هيفضل كده، وجوده في النظام بلا معنى.':
+      "He has not a single lead. That's not his fault — it's unassigned work. If it stays this way, his presence in the system is meaningless.",
   });
 })();

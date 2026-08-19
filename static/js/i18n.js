@@ -80,7 +80,30 @@
     [/ملاحظات:/g, 'Notes:'],
     [/حضور:/g, 'Attendance:'],
     [/انصراف:/g, 'Check-outs:'],
-    [/([0-9٠-٩]+)\s*يوم/g, '$1 days']
+    [/([0-9٠-٩]+)\s*يوم/g, '$1 days'],
+    /* لوحة الشرف / رأي «صائب» — أجزاء ثابتة فيها أرقام/أسماء متغيّرة */
+    [/([0-9٠-٩]+)\s*حركة محسوبة/g, '$1 actions counted'],
+    [/\/\s*يوم/g, '/day'],
+    [/آخر حركة/g, 'last action'],
+    [/شغّال:\s*([0-9٠-٩]+)\s*حركة في أسبوعين\s*\(([0-9٠-٩.]+)\/day\)،?\s*فوق الحد\.?/g,
+     'Active: $1 actions in two weeks ($2/day), over the limit.'],
+    [/الحد\s*([0-9٠-٩]+)\s*حركة\/day/g, 'limit $1 actions/day'],
+    [/الحد\s*([0-9٠-٩]+)\/day\s*·\s*محسوب من وسيط\s*([0-9٠-٩.]+)\s*لـ/g,
+     'Limit $1/day · from a $2 median for'],
+    [/التقييم من\s*([0-9٠-٩]+)\s*leads\s*فأكتر/g, 'Rating from $1+ leads'],
+    [/([0-9٠-٩]+)\s*agents\s*على\s*([0-9٠-٩]+)\s*days/g, '$1 agents over $2 days'],
+    [/معاه\s*([0-9٠-٩]+)\s*leads\s*وصفر حركة محسوبة في أسبوعين\.\s*ده أوضح حالة تستاهل وقفة معاه\.?/g,
+     'Has $1 leads and zero counted actions in two weeks. The clearest case worth pausing on.'],
+    [/معاهم شغل ومش بيلمسوه:/g, "have work but aren't touching it:"],
+    [/أنشط واحد:/g, 'Most active:'],
+    [/معاهم ليدز وصفر حركة الأسبوع ده\.\s*أجيبلك أسماءهم؟/g,
+     'They have leads and zero activity this week. Want me to fetch their names?'],
+    [/ملهمش صاحب\.\s*أوزّع دفعة\s*([0-9٠-٩]+)\s*لكل مندوب؟\s*السقف هيحميك من الإغراق\.?/g,
+     'No owner. Distribute a batch of $1 per agent? The cap protects you from overload.'],
+    [/مفيش حاجة بتولّع،?\s*بس عندي كلمتين تستاهلوا:/g,
+     'Nothing is on fire, but I have a couple of things worth noting:'],
+    [/✅ الشركة رابحة خلال الفترة المحددة — صافي الربح:/g,
+     '✅ Company is profitable in the selected period — net profit:']
   ];
 
   var lang = localStorage.getItem('alsaeb_lang') || 'ar';
