@@ -52,7 +52,27 @@
     [/^\s*أرشيف\s*$/, 'Archive'],
     [/^\s*كلاينت\s*$/, 'Client'],
     [/عقار\s*·\s*listings/g, 'Property · listings'],
-    [/عام\s*·\s*other/g, 'General · other']
+    [/عام\s*·\s*other/g, 'General · other'],
+    /* ── قواعد إضافية: سدّ ثغرات الترجمة (نصوص فيها أسماء/أرقام
+       متغيّرة، فمستحيل تبقى في القاموس). القالب بيتترجم، الاسم يفضل. ── */
+    [/آخر\s*([0-9٠-٩]+)\s*(?:أيام|يوم)/g, 'Last $1 days'],
+    [/آخر\s*([0-9٠-٩]+)\s*(?:hours|ساعة|ساعات)/g, 'Last $1 hours'],
+    [/النهاردة\s*\(آخر\s*([0-9٠-٩]+)\s*hours\)/g, 'Today (last $1 hours)'],
+    [/([0-9٠-٩]+)\s*leads\s*مفتوح/g, '$1 leads open'],
+    [/([0-9٠-٩]+)\s*leads\s*موزّعة/g, '$1 leads assigned'],
+    [/([0-9٠-٩]+)\s*فعل/g, '$1 actions'],
+    [/([0-9٠-٩]+)\s*حمام/g, '$1 bath'],
+    [/([0-9٠-٩.]+)\s*د(?=\s|$|،|\.|·)/g, '$1 min'],
+    [/·\s*إيجار/g, '· Rent'],
+    [/·\s*بيع/g, '· Sale'],
+    /* رسائل النشاط (feed) — القالب ثابت والاسم متغيّر */
+    [/(.+?)\s*كتب ملاحظة على\s*(.+)/g, '$1 wrote a note on $2'],
+    [/(.+?)\s*حرّك حالة\s*(.+)/g, '$1 moved the status of $2'],
+    [/(.+?)\s*اتغيّرت حالته على إيد\s*(.+)/g, "$1's status changed by $2"],
+    [/(.+?)\s*رفع السماعة ودق لـ\s*(.+?)\.?\s*ده اللي بنستناه\.?/g, '$1 picked up and called $2. Exactly what we want.'],
+    [/(.+?)\s*سجّل حضور/g, '$1 checked in'],
+    [/(.+?)\s*سجّل انصراف/g, '$1 checked out'],
+    [/رسالة من\s*(.+?)\s*لـ\s*(.+?)\s*—\s*ماشي كده/g, 'Message from $1 to $2 — good']
   ];
 
   var lang = localStorage.getItem('alsaeb_lang') || 'ar';

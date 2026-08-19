@@ -1,0 +1,81 @@
+/* ══════════════════════════════════════════════════════════════
+ *  i18n-dict-extra.js — سدّ ثغرات الترجمة (AR→EN)
+ * ══════════════════════════════════════════════════════════════
+ *  نصوص واجهة كانت لسه بتظهر بالعربي في الوضع الإنجليزي (قِستها
+ *  بزحف على كل الصفحات). بنضيفها للقاموس الموجود بدل ما نلمس الملف
+ *  الكبير — إضافة بحتة، آمنة على المستخدمين الشغّالين.
+ *
+ *  ⚠️ الأسماء والبيانات (أسماء عملاء/مشاريع/موظفين) **مش هنا** —
+ *  دي محتوى بيتكتب من المستخدم، مالوش ترجمة. الجداول دي للواجهة بس.
+ * ══════════════════════════════════════════════════════════════ */
+(function () {
+  window.I18N_AR_EN = window.I18N_AR_EN || {};
+  Object.assign(window.I18N_AR_EN, {
+    'فلترة': 'Filter',
+    'عرض النتائج': 'Show results',
+    'تحويل لزميل': 'Transfer to colleague',
+    'إرجاع للسيستم': 'Return to system',
+    'صفوف في الصفحة:': 'Rows per page:',
+    'ملفات الموظفين': 'Employee files',
+    'سجل النشاط': 'Activity log',
+    'رسائل': 'Messages',
+    'ابعت': 'Send',
+    'صيانة': 'Maintenance',
+    'متنوع': 'Misc',
+    'ملفاتي': 'My files',
+    '📎 ملفاتي': '📎 My files',
+    'شات الوكيل': 'Agent chat',
+    'جلسات': 'Sessions',
+    'إجمالي الوقت': 'Total time',
+    'آخر ظهور': 'Last seen',
+    'مفيش حركات': 'No activity',
+    'مفيش حركة في الفترة دي.': 'No activity in this period.',
+    'مش متقيّم': 'Not rated',
+    'قبل بداية التتبّع': 'Before tracking started',
+    'عمره ما دخل': 'Never logged in',
+    '⚠️ دخل من غير شغل': '⚠️ Logged in, no work',
+    'الفريق:': 'Team:',
+    'التنفيذ مفعّل': 'Execution enabled',
+    'تمام': 'OK',
+    'وريني مين': 'Show me who',
+    'وزّع دفعة': 'Distribute a batch',
+    'عندنا كام ليد؟': 'How many leads do we have?',
+    'مين جه الشغل النهاردة؟': 'Who showed up today?',
+    'فيه ليدز مامحدش لمسها من أسبوع؟': 'Any leads untouched for a week?',
+    'الفلوس عاملة إيه؟': "How's revenue doing?",
+    'مين شغّال ومين واقف؟': "Who's active and who's idle?",
+    'اسحب الليدز الخاملة': 'Pull idle leads',
+    'وقف السحب': 'Stop pulling',
+    'صائب بيحكي شغله': 'Saeb narrates the work',
+    '📡 صائب بيحكي': '📡 Saeb speaks',
+    'صائب بيحكي': 'Saeb speaks',
+    'وكيل AL SAEB': 'AL SAEB agent',
+    'وكيل الصائب · موديل لغوي متاح': 'AlSaeb agent · language model available',
+    'عدد النتائج: 0': 'Results: 0',
+    'لا توجد إيرادات': 'No revenue',
+    'لا توجد مصروفات': 'No expenses',
+    'لسه مفيش حملات': 'No campaigns yet',
+    'اعمل أول حملة': 'Create the first campaign',
+    '▲ ربح': '▲ Profit',
+    '👁️ مين فتح العميل ده': '👁️ Who opened this lead',
+    '👤 الموظف اللي عمل البيعة': '👤 Employee who made the sale',
+    '🔒 الملف الشخصي متاح لصاحبه وللأدمن فقط.': '🔒 Profile visible to its owner and the admin only.',
+    '(الاحتفاظ ٩٠ يوم)': '(90-day retention)',
+    'آخر ٧ أيام': 'Last 7 days',
+    'آخر ٣٠ يوم': 'Last 30 days',
+    '— من المُرسل': '— by sender',
+    '— من اللي اتفتح': '— by opener',
+    '0 إجمالي': '0 total',
+    'وارد 0 · صادر 0': 'In 0 · Out 0',
+    'مين فتح النظام وقعد قد إيه وعمل إيه. اضغط على موظف لتفاصيله':
+      'Who opened the system, how long they stayed, and what they did. Tap an employee for details.',
+    'كل مندوب عمل إيه بالظبط، ورأي صائب فيه':
+      "What each agent did exactly, and Saeb's take on it.",
+    'ID المرتبط (اختياري — سيبها فاضية لو مش متأكد)':
+      'Linked ID (optional — leave blank if unsure)',
+    'رقم UUID بتاع الموظف/الليد/العقار بس — مش اسم ولا كلام.':
+      "Only the UUID of the employee/lead/property — not a name or text.",
+    'الحملة بتجمّع ليدز مصدر واحد — إعلان فيسبوك، أو مشروع، أو مع':
+      'A campaign gathers leads from one source — a Facebook ad, a project, or a',
+  });
+})();
