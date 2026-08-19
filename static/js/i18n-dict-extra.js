@@ -109,5 +109,9 @@
       "He has not a single lead. That's not his fault — it's unassigned work. If it stays this way, his presence in the system is meaningless.",
     'بياناتك الشخصية, إحصائياتك, ومهامك': 'Your personal data, stats, and tasks',
     'بياناتك الشخصية، إحصائياتك، ومهامك': 'Your personal data, stats, and tasks',
+    'ليدز متاحة للكل — اختار اللي يعجبك واستلمه, ولو مش مناسب رجّعه للأرشيف':
+      'Leads open to everyone — pick what you like and claim it; if it does not fit, return it to the archive',
+    'ليدز متاحة للكل — اختار اللي يعجبك واستلمه، ولو مش مناسب رجّعه للأرشيف':
+      'Leads open to everyone — pick what you like and claim it; if it does not fit, return it to the archive',
   });
 })();
