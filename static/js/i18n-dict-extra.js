@@ -107,5 +107,7 @@
       'A campaign gathers leads from a single source — a Facebook ad, a project, or an exhibition — so you know which source actually brings deals.',
     'مالوش ولا ليد واحد. ده مش تقصير منه — ده شغل مامتوزّعش. لو هيفضل كده، وجوده في النظام بلا معنى.':
       "He has not a single lead. That's not his fault — it's unassigned work. If it stays this way, his presence in the system is meaningless.",
+    'بياناتك الشخصية, إحصائياتك, ومهامك': 'Your personal data, stats, and tasks',
+    'بياناتك الشخصية، إحصائياتك، ومهامك': 'Your personal data, stats, and tasks',
   });
 })();
