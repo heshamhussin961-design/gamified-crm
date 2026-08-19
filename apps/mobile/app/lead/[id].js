@@ -36,7 +36,11 @@ export default function LeadDetail() {
   // بتبان، والغلط بيتصدّق ويتبني عليه.
   async function call() {
     const ph = digits(lead.phone); if (!ph) return;
-    Linking.openURL(`tel:${ph}`);
+    // ⚠️ الـ+ صراحةً: `digits()` بيشيله، فـ`tel:971...` الأندرويد
+    // بيتصل بيه محلّي/غلط (زي ما ظهر لحسين)، والآيفون بيتصرّف لوحده.
+    // `tel:+971...` بيخلّي الاتنين يتصلوا دولي صح، زي بعض بالظبط.
+    // (واتساب فوق بيفضل من غير + — wa.me بيطلب أرقام بس.)
+    Linking.openURL(`tel:+${ph}`);
     setTimeout(askOutcome, 800);
   }
 
