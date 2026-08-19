@@ -2179,8 +2179,9 @@ async function _loadAgentsPanel() {
 //   • التبويب مخفي (مانحمّلش السيرفر على الفاضي).
 //   • الشريط مش ظاهر (مش في صفحة الليدز).
 //   • المستخدم مش أدمن/مدير (المسار محمي أصلاً).
-// ٢٠ ثانية توازن بين «لحظي» وبين عدم إرهاق القاعدة (كل نبضة =
-// عدّ الليدز لكل موظف على ١٠ آلاف صف).
+// ٥ ثواني (طلب حسين تحديث أسرع). آمن لأنه للأدمن/المدير بس وبيقف
+// لما التبويب مخفي — بس كل نبضة بتعدّ الليدز لكل موظف على ١٠ آلاف
+// صف، فلو الأداء اتأثّر بعدين نرجّعها أبطأ.
 let _agentsPollTimer = null;
 function _agentsPollTick() {
   try {
@@ -2198,7 +2199,7 @@ function renderAgentsPanel() {
   if (!wrap || !panel) return;
   if (!AGENTS_PANEL || !AGENTS_PANEL.length) { panel.style.display = 'none'; return; }
   panel.style.display = '';
-  if (!_agentsPollTimer) _agentsPollTimer = setInterval(_agentsPollTick, 20000);
+  if (!_agentsPollTimer) _agentsPollTimer = setInterval(_agentsPollTick, 5000);
   const q = (document.getElementById('lead-agents-search')?.value || '').trim().toLowerCase();
   const list = AGENTS_PANEL.slice().sort((a, b) => (b.leads_count || 0) - (a.leads_count || 0))
     .filter(e => !q || (e.full_name || e.email || '').toLowerCase().includes(q));
