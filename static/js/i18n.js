@@ -103,7 +103,11 @@
     [/مفيش حاجة بتولّع،?\s*بس عندي كلمتين تستاهلوا:/g,
      'Nothing is on fire, but I have a couple of things worth noting:'],
     [/✅ الشركة رابحة خلال الفترة المحددة — صافي الربح:/g,
-     '✅ Company is profitable in the selected period — net profit:']
+     '✅ Company is profitable in the selected period — net profit:'],
+    [/سحب الليدز الساكتة/g, 'Pull dormant leads'],
+    [/(.+?)\s*بعت واتساب لـ\s*(.+)/g, '$1 sent a WhatsApp to $2'],
+    /* الفاصلة العربية → لاتينية في الوضع الإنجليزي (تجميلي) */
+    [/،/g, ',']
   ];
 
   var lang = localStorage.getItem('alsaeb_lang') || 'ar';
