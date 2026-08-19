@@ -37,7 +37,7 @@
     "production": {
       "android": {
         "serviceAccountKeyPath": "./play-service-account.json",
-        "track": "alpha"
+        "track": "internal"
       },
       "ios": {
         "appleId": "hussin.1120@icloud.com",
