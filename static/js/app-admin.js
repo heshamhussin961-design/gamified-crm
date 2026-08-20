@@ -7624,7 +7624,8 @@ async function loadAdCampaigns() {
         <td class="p-3 text-center"><span class="font-bold text-emerald-400">${c.leads_count || 0}</span>${c.won_count ? `<span class="text-[10px] text-amber-400 mr-1">(${c.won_count} won)</span>` : ''}</td>
         <td class="p-3 text-center font-mono text-xs text-amber-400">${cpl}</td>
         <td class="p-3">
-          <div class="flex gap-1">
+          <div class="flex gap-1 items-center">
+            ${c.platform_campaign_id ? `<button ${__on('click', () => { toggleAdLive((jsArg(c.platform_campaign_id)),(jsArg(c.name)),true) })} class="text-[11px] text-emerald-400 hover:text-emerald-300 cursor-pointer" title="تشغيل الحملة على فيسبوك">▶️</button><button ${__on('click', () => { toggleAdLive((jsArg(c.platform_campaign_id)),(jsArg(c.name)),false) })} class="text-[11px] text-orange-400 hover:text-orange-300 cursor-pointer" title="إيقاف الحملة على فيسبوك">⏸️</button>` : ''}
             <button ${__on('click', () => { editAdCampaign((c.id)) })} class="text-[10px] text-crm-primary hover:text-indigo-300 cursor-pointer">تعديل</button>
             <button ${__on('click', () => { showWebhookModal((c.id),(jsArg(c.name))) })} class="text-[10px] text-cyan-400 hover:text-cyan-300 cursor-pointer">🔗</button>
             <button ${__on('click', () => { updateAdStats((c.id)) })} class="text-[10px] text-amber-400 hover:text-amber-300 cursor-pointer">📊</button>
@@ -7730,6 +7731,19 @@ async function deleteAdCampaign(id) {
     selectedAdIds.delete(id);
     loadAdCampaigns();
   } catch (e) { toast(e.message, 'error'); }
+}
+
+// تشغيل/إيقاف حملة فيسبوك الحيّة (المرحلة A). تأكيد صريح قبل الصرف.
+async function toggleAdLive(campaignId, name, active) {
+  const msg = active
+    ? `⚠️ تشغيل حملة «${name}» على فيسبوك؟\nالإعلان هيبدأ يصرف فلوس فورًا.`
+    : `إيقاف حملة «${name}» على فيسبوك؟\nالإعلان هيقف عن الصرف.`;
+  if (!confirm(msg)) return;
+  try {
+    await api('/api/admin/ads/' + campaignId + '/status', { method: 'POST', body: { active } });
+    toast(active ? '▶️ تم تشغيل الحملة على فيسبوك' : '⏸️ تم إيقاف الحملة على فيسبوك');
+    loadAdCampaigns();
+  } catch (err) { toast(err.message, 'error'); }
 }
 
 async function updateAdStats(id) {
