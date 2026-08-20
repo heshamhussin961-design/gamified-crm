@@ -895,7 +895,7 @@ function navigate(name, fromPopState) {
     'lead-pool': loadLeadPool,
     'my-account': loadMyAccount,
     projects: loadProjects,
-    ads: loadAdCampaigns,
+    ads: () => { loadAdCampaigns(); loadLiveAds(); },
     team: loadTeam,
     'emp-report': loadEmployeesReport,
     attendance: loadAttendanceTab,
@@ -7639,6 +7639,100 @@ async function loadAdCampaigns() {
   }
 }
 
+// ═══════════ حملات فيسبوك المباشرة (حقيقية من ميتا) ═══════════
+let _liveAdsBound = false;
+const LIVE_ST = {
+  ACTIVE:   ['نشطة', 'emerald'],
+  PAUSED:   ['موقوفة', 'slate'],
+  DELETED:  ['محذوفة', 'red'],
+  ARCHIVED: ['مؤرشفة', 'slate'],
+};
+
+async function loadLiveAds() {
+  const box = document.getElementById('ads-live-list');
+  if (!box) return;
+  // ربط زر التحديث مرة واحدة (CSP: من غير onclick)
+  if (!_liveAdsBound) {
+    const btn = document.getElementById('ads-live-refresh');
+    if (btn) btn.addEventListener('click', () => loadLiveAds());
+    _liveAdsBound = true;
+  }
+  box.innerHTML = '<div class="p-6 text-center text-slate-500 text-sm">جاري تحميل الحملات من فيسبوك...</div>';
+  let data;
+  try {
+    data = await api('/api/admin/ads/live');
+  } catch (e) {
+    box.innerHTML = `<div class="p-5 text-center text-red-400 text-sm">تعذّر الاتصال بفيسبوك: ${esc(e.message)}</div>`;
+    return;
+  }
+  if (!data.ok) {
+    box.innerHTML = `<div class="p-5 text-center text-amber-400/90 text-sm">⚠️ ${esc(data.error || 'ربط فيسبوك مش متظبّط')}</div>`;
+    return;
+  }
+  const camps = data.campaigns || [];
+  if (!camps.length) {
+    box.innerHTML = '<div class="p-6 text-center text-slate-500 text-sm">لا توجد حملات على حساب فيسبوك المربوط.</div>';
+    return;
+  }
+  box.innerHTML = camps.map(renderLiveAdCard).join('');
+}
+
+function renderLiveAdCard(c) {
+  const eff = c.effective_status || c.status;
+  const [stLabel, stColor] = LIVE_ST[c.status] || [c.status, 'slate'];
+  const isActive = c.status === 'ACTIVE';
+  const budget = c.budget ? `${Number(c.budget).toLocaleString()} AED` : '—';
+  const btype = c.budget_type === 'daily' ? 'يومي' : (c.budget_type === 'lifetime' ? 'إجمالي' : '');
+  // تحذير لو الحالة الفعلية مختلفة (مثلاً تحت المراجعة / الحساب موقوف)
+  const effNote = (eff && eff !== c.status)
+    ? `<span class="text-[10px] text-amber-400/80" title="الحالة الفعلية على فيسبوك">(${esc(eff)})</span>` : '';
+  return `
+  <div class="border border-slate-700/40 rounded-lg p-4 bg-crm-surface/40 flex flex-col md:flex-row md:items-center gap-3">
+    <div class="flex-1 min-w-0">
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-${stColor}-500/10 text-${stColor}-400 border border-${stColor}-500/20">${stLabel}</span>
+        ${effNote}
+        <span class="font-semibold text-slate-200 truncate">${esc(c.name || '—')}</span>
+      </div>
+      <div class="text-[11px] text-slate-500 mt-1 flex flex-wrap gap-x-4 gap-y-0.5">
+        <span>🎯 ${esc(c.objective || '—')}</span>
+        <span>💰 ${budget}${btype ? ' · ' + btype : ''}</span>
+        <span class="font-mono">${esc(c.id)}</span>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      ${isActive
+        ? `<button ${__on('click', () => { toggleAdLive((jsArg(c.id)),(jsArg(c.name)),false); })} class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-orange-500/10 text-orange-400 border border-orange-500/20 hover:bg-orange-500/20 cursor-pointer">⏸️ إيقاف</button>`
+        : `<button ${__on('click', () => { toggleAdLive((jsArg(c.id)),(jsArg(c.name)),true); })} class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 cursor-pointer">▶️ تشغيل</button>`}
+      <button ${__on('click', () => { duplicateLiveAd((jsArg(c.id)),(jsArg(c.name))); })} class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-crm-primary/10 text-crm-primary border border-crm-primary/20 hover:bg-crm-primary/20 cursor-pointer" title="اعمل حملة جديدة زي دي (موقوفة)">📄 نسخة</button>
+      <button ${__on('click', () => { deleteLiveAd((jsArg(c.id)),(jsArg(c.name))); })} class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500/20 cursor-pointer">🗑️ حذف</button>
+    </div>
+  </div>`;
+}
+
+async function duplicateLiveAd(campaignId, name) {
+  const newName = prompt(`اسم الحملة الجديدة (نسخة من «${name}»)؟\nهتتعمل موقوفة — تراجعها وتشغّلها بنفسك.`, `${name} - نسخة`);
+  if (newName === null) return;
+  try {
+    toast('جاري إنشاء النسخة على فيسبوك...');
+    const r = await api(`/api/admin/ads/live/${campaignId}/duplicate`, { method: 'POST', body: { name: newName.trim() } });
+    const d = r.data || r;
+    let msg = '✅ اتعملت نسخة موقوفة';
+    if (d.adsets_failed) msg += ` — ${d.adsets_copied} مجموعة نجحت و${d.adsets_failed} فشلت (راجعها في مدير الإعلانات)`;
+    toast(msg);
+    loadLiveAds();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function deleteLiveAd(campaignId, name) {
+  if (!confirm(`⚠️ حذف حملة «${name}» من فيسبوك نهائيًا؟\nمفيش رجوع — الحملة وإعلاناتها هتتمسح.`)) return;
+  try {
+    await api(`/api/admin/ads/live/${campaignId}`, { method: 'DELETE' });
+    toast('تم حذف الحملة من فيسبوك');
+    loadLiveAds();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
 function showAdForm(clear = true) {
   const form = $('#ad-form');
   form.classList.remove('hidden');
@@ -7743,6 +7837,7 @@ async function toggleAdLive(campaignId, name, active) {
     await api('/api/admin/ads/' + campaignId + '/status', { method: 'POST', body: { active } });
     toast(active ? '▶️ تم تشغيل الحملة على فيسبوك' : '⏸️ تم إيقاف الحملة على فيسبوك');
     loadAdCampaigns();
+    if (document.getElementById('ads-live-list')) loadLiveAds();
   } catch (err) { toast(err.message, 'error'); }
 }
 

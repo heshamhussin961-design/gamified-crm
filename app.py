@@ -8719,6 +8719,35 @@ def ads_set_status(campaign_id):
     return success_response(r, 'تم تفعيل الحملة' if active else 'تم تعطيل الحملة')
 
 
+@app.route('/api/admin/ads/live/<campaign_id>', methods=['DELETE'])
+@check_role(['admin'])
+@audit_log('ad_campaign_delete_live', target_type='campaign')
+def ads_delete_live(campaign_id):
+    """يمسح حملة نهائيًا من ميتا. محمي admin + مسجّل. لا رجعة فيه."""
+    import meta_ads
+    r = meta_ads.delete_campaign(campaign_id)
+    if not r.get('ok'):
+        return error_response(r.get('error') or 'فشل حذف الحملة', 502)
+    return success_response(r, 'تم حذف الحملة من فيسبوك')
+
+
+@app.route('/api/admin/ads/live/<campaign_id>/duplicate', methods=['POST'])
+@check_role(['admin'])
+@audit_log('ad_campaign_duplicate_live', target_type='campaign')
+def ads_duplicate_live(campaign_id):
+    """
+    ينشئ حملة جديدة بنسخ حملة مُجرّبة — كلها PAUSED (مفيش صرف).
+    body: {name?: اسم النسخة}. ده أضمن طريق لإنشاء إعلان من السيستم.
+    """
+    body = request.get_json() or {}
+    new_name = (body.get('name') or '').strip() or None
+    import meta_ads
+    r = meta_ads.duplicate_campaign(campaign_id, new_name)
+    if not r.get('ok'):
+        return error_response(r.get('error') or 'فشل إنشاء النسخة', 502)
+    return success_response(r, 'اتعملت نسخة موقوفة — راجعها وشغّلها لما تجهز')
+
+
 @app.route('/api/admin/ads', methods=['GET'])
 @check_role(['admin', 'manager', 'sales_agent'])
 def list_ad_campaigns():
