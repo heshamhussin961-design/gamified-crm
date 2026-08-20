@@ -7655,6 +7655,8 @@ async function loadLiveAds() {
   if (!_liveAdsBound) {
     const btn = document.getElementById('ads-live-refresh');
     if (btn) btn.addEventListener('click', () => loadLiveAds());
+    const pull = document.getElementById('ads-pull-leads');
+    if (pull) pull.addEventListener('click', () => pullFacebookLeads());
     _liveAdsBound = true;
   }
   box.innerHTML = '<div class="p-6 text-center text-slate-500 text-sm">جاري تحميل الحملات من فيسبوك...</div>';
@@ -7708,6 +7710,21 @@ function renderLiveAdCard(c) {
       <button ${__on('click', () => { deleteLiveAd((jsArg(c.id)),(jsArg(c.name))); })} class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500/20 cursor-pointer">🗑️ حذف</button>
     </div>
   </div>`;
+}
+
+async function pullFacebookLeads() {
+  const btn = document.getElementById('ads-pull-leads');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ جاري السحب...'; }
+  try {
+    const r = await api('/api/admin/ads/pull-leads', { method: 'POST', body: { days: 30 } });
+    const d = r.data || r;
+    toast(`✅ اتسحب ${d.created} ليد جديد من فيسبوك${d.updated ? ` (${d.updated} كانوا موجودين)` : ''}`);
+    if (typeof loadLeads === 'function' && document.querySelector('[data-view="leads"]:not(.hidden)')) loadLeads();
+  } catch (e) {
+    toast(e.message, 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '⬇️ سحب ليدز فيسبوك'; }
+  }
 }
 
 async function duplicateLiveAd(campaignId, name) {

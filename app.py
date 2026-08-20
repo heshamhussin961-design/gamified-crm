@@ -8748,6 +8748,65 @@ def ads_duplicate_live(campaign_id):
     return success_response(r, 'اتعملت نسخة موقوفة — راجعها وشغّلها لما تجهز')
 
 
+@app.route('/api/admin/ads/pull-leads', methods=['POST'])
+@check_role(['admin', 'manager'])
+@audit_log('ad_pull_leads', target_type='campaign')
+def ads_pull_leads():
+    """
+    يسحب ليدز إعلانات فيسبوك مباشرة (بديل/باك-أب للويبهوك) ويضيفها
+    للـCRM موزّعة على العدلي. body: {days?: 30}. بيرجّع أعداد.
+    """
+    body = request.get_json(silent=True) or {}
+    days = int(body.get('days') or 30)
+    import meta_ads
+    res = meta_ads.pull_recent_leads(days=days)
+    if not res.get('ok'):
+        return error_response(res.get('error') or 'فشل سحب الليدز', 502)
+
+    owner = os.getenv('FB_LEADS_ASSIGN_TO', '').strip()
+    created = updated = skipped = 0
+    for ld in res.get('leads', []):
+        phone = ld.get('phone') or ''
+        row = {
+            'phone': phone or None,
+            'phone_clean': re.sub(r'\D', '', phone) if phone else None,
+            'name': ld.get('name'),
+            'email': ld.get('email'),
+            'source': 'facebook_lead_ad',
+            'status': 'new',
+            'quality': 'warm',
+            'imported_from': f"fb_leadgen_{ld.get('leadgen_id')}",
+        }
+        if owner:
+            row['assigned_to'] = owner
+        try:
+            lead_row, was_created = upsert_lead(db, row)
+        except Exception as e:
+            logger.warning('سحب ليدز: فشل حفظ %s: %s', ld.get('leadgen_id'), e)
+            skipped += 1
+            continue
+        if was_created:
+            created += 1
+            # ملخّص إجابات الفورم (ميزانية/هدف/توقيت) كملاحظة
+            extra = ld.get('extra') or {}
+            if extra and lead_row and lead_row.get('id'):
+                summary = ' • '.join(f'{k}: {v}' for k, v in extra.items())
+                note = f"من فورم فيسبوك «{ld.get('form_name') or '—'}» — {summary}"
+                try:
+                    db.table('lead_notes').insert({
+                        'lead_id': lead_row['id'], 'note_text': note,
+                    }).execute()
+                except Exception:
+                    pass
+        else:
+            updated += 1
+    return success_response(
+        {'fetched': len(res.get('leads', [])), 'created': created,
+         'updated': updated, 'skipped': skipped,
+         'forms_scanned': res.get('forms_scanned', 0)},
+        f'اتسحب {created} ليد جديد ({updated} موجود قبل كده)')
+
+
 @app.route('/api/admin/ads', methods=['GET'])
 @check_role(['admin', 'manager', 'sales_agent'])
 def list_ad_campaigns():

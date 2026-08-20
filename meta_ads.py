@@ -361,3 +361,96 @@ def delete_campaign(campaign_id):
         msg = (r.json().get('error', {}) or {}).get('message', r.text[:200])
         return {'ok': False, 'error': f'ميتا ردّت {r.status_code}: {msg}'}
     return {'ok': True, 'error': None}
+
+
+# ══════════════════════════════════════════════════════════════
+#  سحب ليدز فيسبوك مباشرة (بديل الويبهوك)
+# ══════════════════════════════════════════════════════════════
+#
+# الويبهوك بيحتاج FB_APP_SECRET + اشتراك من ميتا. لحد ما ده يتظبّط
+# (أو حتى بعده كباك-أب)، بنسحب الليدز مباشرة من فورمات الصفحات
+# بالتوكن (اللي عنده leads_retrieval). ده بيخلّي الليدز **تبان**
+# من غير انتظار أي بلمبة. دالة نقية بترجّع ليدز متطبّعة — المسار
+# اللي بينده هو اللي يكتبها في الـDB ويوزّعها.
+
+# أسماء حقول ميتا القياسية → حقولنا
+_STD_NAME = {'full_name', 'name', 'first_name', 'الاسم', 'الاسم_الكامل'}
+_STD_PHONE = {'phone_number', 'phone', 'رقم_الهاتف', 'الهاتف', 'رقم_الجوال'}
+_STD_EMAIL = {'email', 'البريد_الإلكتروني', 'الايميل'}
+
+
+def _map_lead_fields(field_data):
+    """يقسّم field_data لـ(name, phone, email, extra{تسمية:قيمة})."""
+    name = phone = email = None
+    extra = {}
+    for fd in field_data or []:
+        key = (fd.get('name') or '').strip()
+        vals = fd.get('values') or []
+        val = vals[0] if vals else ''
+        low = key.lower()
+        if low in _STD_NAME and not name:
+            name = val
+        elif low in _STD_PHONE and not phone:
+            phone = val
+        elif low in _STD_EMAIL and not email:
+            email = val
+        elif val:
+            # حقل مخصّص (ميزانية، هدف، توقيت...) — للملخّص
+            label = key.replace('_', ' ').replace('؟', '').strip()
+            extra[label] = val
+    return name, phone, email, extra
+
+
+def pull_recent_leads(days=30, per_form=200):
+    """
+    يسحب ليدز الفورمات الحديثة من كل صفحات الحساب.
+
+    بيرجّع: {ok, leads:[{leadgen_id, form_id, form_name, page_id,
+             created_time, name, phone, email, extra}], forms_scanned, error}
+    """
+    if not is_configured():
+        return {'ok': False, 'leads': [], 'error': 'ربط ميتا مش متظبّط'}
+    tok = _token()
+    try:
+        pages = requests.get(f'{GRAPH}/me/accounts',
+                             params={'access_token': tok, 'fields': 'id,name,access_token', 'limit': 50},
+                             timeout=TIMEOUT).json()
+    except requests.RequestException as e:
+        return {'ok': False, 'leads': [], 'error': f'الاتصال فشل: {e}'}
+    if pages.get('error'):
+        return {'ok': False, 'leads': [], 'error': pages['error'].get('message', 'تعذّر جلب الصفحات')}
+
+    since = int((datetime.utcnow().timestamp())) - days * 86400
+    out, forms_scanned = [], 0
+    for pg in pages.get('data', []):
+        page_id = pg.get('id')
+        ptok = pg.get('access_token') or tok
+        try:
+            forms = requests.get(f'{GRAPH}/{page_id}/leadgen_forms',
+                                 params={'access_token': ptok, 'fields': 'id,name,leads_count', 'limit': 100},
+                                 timeout=TIMEOUT).json().get('data', [])
+        except requests.RequestException:
+            continue
+        for f in forms:
+            if not f.get('leads_count'):
+                continue
+            forms_scanned += 1
+            params = {'access_token': ptok, 'limit': per_form,
+                      'fields': 'id,created_time,field_data',
+                      'filtering': f'[{{"field":"time_created","operator":"GREATER_THAN","value":{since}}}]'}
+            try:
+                resp = requests.get(f"{GRAPH}/{f['id']}/leads", params=params, timeout=TIMEOUT).json()
+            except requests.RequestException:
+                continue
+            for l in resp.get('data', []):
+                name, phone, email, extra = _map_lead_fields(l.get('field_data'))
+                if not phone and not email:
+                    continue
+                out.append({
+                    'leadgen_id': l.get('id'), 'form_id': f['id'],
+                    'form_name': f.get('name'), 'page_id': page_id,
+                    'created_time': l.get('created_time'),
+                    'name': name, 'phone': phone, 'email': email, 'extra': extra,
+                })
+    logger.info('سحب ليدز فيسبوك: %d ليد من %d فورم', len(out), forms_scanned)
+    return {'ok': True, 'leads': out, 'forms_scanned': forms_scanned, 'error': None}
