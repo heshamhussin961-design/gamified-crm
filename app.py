@@ -8692,6 +8692,33 @@ def weekly_ai_report():
 
 # ==================== AD CAMPAIGNS (الإعلانات) ====================
 
+# ── إدارة إعلانات ميتا الحيّة (المرحلة A: تفعيل/تعطيل) ──
+@app.route('/api/admin/ads/live', methods=['GET'])
+@check_role(['admin'])
+def ads_live_campaigns():
+    """الحملات الحيّة من ميتا بحالتها (ACTIVE/PAUSED) — للتحكم."""
+    import meta_ads
+    return success_response(meta_ads.list_campaigns())
+
+
+@app.route('/api/admin/ads/<campaign_id>/status', methods=['POST'])
+@check_role(['admin'])
+@audit_log('ad_campaign_status', target_type='campaign')
+def ads_set_status(campaign_id):
+    """
+    تفعيل/تعطيل حملة على ميتا. body: {active: true|false}.
+
+    ⚠️ الفلوس حقيقية — active=صرف فوري. محمي admin + مسجّل في التدقيق.
+    """
+    body = request.get_json() or {}
+    active = bool(body.get('active'))
+    import meta_ads
+    r = meta_ads.set_campaign_status(campaign_id, active)
+    if not r.get('ok'):
+        return error_response(r.get('error') or 'فشل تغيير الحالة', 502)
+    return success_response(r, 'تم تفعيل الحملة' if active else 'تم تعطيل الحملة')
+
+
 @app.route('/api/admin/ads', methods=['GET'])
 @check_role(['admin', 'manager', 'sales_agent'])
 def list_ad_campaigns():
