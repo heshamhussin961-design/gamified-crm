@@ -278,3 +278,61 @@ def set_campaign_status(campaign_id, active):
         return {'ok': False, 'error': f'ميتا ردّت {r.status_code}: {msg}'}
     logger.info('حملة %s → %s', campaign_id, status)
     return {'ok': True, 'status': status, 'error': None}
+
+
+# ══════════════════════════════════════════════════════════════
+#  الإنشاء بالنسخ (المرحلة B) — «اعمل إعلان زي ده»
+# ══════════════════════════════════════════════════════════════
+#
+# ليه نسخ مش من الصفر؟ الإنشاء الكامل بيحتاج فورم ليدز + رفع صورة +
+# استهداف — كلها قطع معقّدة وخطر تتظبط غلط على حساب فلوس حقيقي.
+# النسخ بيعيد استخدام حملة **مُجرّبة** (فورمها وتصميمها واستهدافها)
+# ويطلّع نسخة **PAUSED** بميزانية جديدة — المستخدم يراجع ويشغّل.
+
+def duplicate_campaign(campaign_id, new_name=None):
+    """
+    ينسخ حملة (بكل مجموعاتها وإعلاناتها) كـPAUSED.
+
+    ⚠️ بيتعمل PAUSED دايمًا — مفيش صرف لحد ما المستخدم يشغّلها بنفسه.
+    """
+    if not is_configured():
+        return {'ok': False, 'error': 'ربط ميتا مش متظبّط'}
+    url = f'{GRAPH}/{campaign_id}/copies'
+    data = {
+        'access_token': _token(),
+        'deep_copy': 'true',            # ينسخ المجموعات والإعلانات جوّاها
+        'status_option': 'PAUSED',      # النسخة توقف لحد المراجعة
+    }
+    if new_name:
+        data['rename_options'] = '{"rename_strategy":"DEEP_RENAME","rename_suffix":" (نسخة)"}'
+    try:
+        r = requests.post(url, data=data, timeout=TIMEOUT)
+    except requests.RequestException as e:
+        return {'ok': False, 'error': f'الاتصال فشل: {e}'}
+    if r.status_code != 200:
+        msg = (r.json().get('error', {}) or {}).get('message', r.text[:200])
+        return {'ok': False, 'error': f'ميتا ردّت {r.status_code}: {msg}'}
+    body = r.json()
+    new_id = body.get('copied_campaign_id') or body.get('id')
+    # لو طلب اسم مخصّص — نعدّله على النسخة
+    if new_name and new_id:
+        try:
+            requests.post(f'{GRAPH}/{new_id}', data={'name': new_name, 'access_token': _token()}, timeout=TIMEOUT)
+        except requests.RequestException:
+            pass
+    logger.info('اتنسخت حملة %s → %s (PAUSED)', campaign_id, new_id)
+    return {'ok': True, 'new_campaign_id': new_id, 'error': None}
+
+
+def delete_campaign(campaign_id):
+    """يمسح حملة نهائيًا من ميتا. (للتنظيف/التجربة.)"""
+    if not is_configured():
+        return {'ok': False, 'error': 'ربط ميتا مش متظبّط'}
+    try:
+        r = requests.delete(f'{GRAPH}/{campaign_id}', params={'access_token': _token()}, timeout=TIMEOUT)
+    except requests.RequestException as e:
+        return {'ok': False, 'error': f'الاتصال فشل: {e}'}
+    if r.status_code != 200:
+        msg = (r.json().get('error', {}) or {}).get('message', r.text[:200])
+        return {'ok': False, 'error': f'ميتا ردّت {r.status_code}: {msg}'}
+    return {'ok': True, 'error': None}
