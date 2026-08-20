@@ -289,39 +289,64 @@ def set_campaign_status(campaign_id, active):
 # النسخ بيعيد استخدام حملة **مُجرّبة** (فورمها وتصميمها واستهدافها)
 # ويطلّع نسخة **PAUSED** بميزانية جديدة — المستخدم يراجع ويشغّل.
 
+def _post(path, data):
+    data = {**data, 'access_token': _token()}
+    r = requests.post(f'{GRAPH}/{path}', data=data, timeout=TIMEOUT)
+    return r
+
+
 def duplicate_campaign(campaign_id, new_name=None):
     """
     ينسخ حملة (بكل مجموعاتها وإعلاناتها) كـPAUSED.
 
-    ⚠️ بيتعمل PAUSED دايمًا — مفيش صرف لحد ما المستخدم يشغّلها بنفسه.
+    ⚠️ ميتا بتحدّ النسخ المتزامن بأقل من ٣ عناصر. الحملة الكبيرة
+    مافيهاش نسخ عميق مرة واحدة. الحل: ننسخ **قشرة الحملة** الأول
+    (من غير مجموعات)، وبعدين ننسخ **كل مجموعة لوحدها** جوّاها (المجموعة
+    وإعلاناتها غالبًا أقل من ٣). كله PAUSED — مفيش صرف لحد المراجعة.
     """
     if not is_configured():
         return {'ok': False, 'error': 'ربط ميتا مش متظبّط'}
-    url = f'{GRAPH}/{campaign_id}/copies'
-    data = {
-        'access_token': _token(),
-        'deep_copy': 'true',            # ينسخ المجموعات والإعلانات جوّاها
-        'status_option': 'PAUSED',      # النسخة توقف لحد المراجعة
-    }
-    # ⚠️ **مفيش rename_options** — الشكل بتاعها بيرجّع «Invalid parameter»
-    # من ميتا. الاسم بيتظبط بنداء منفصل تحت بعد ما النسخة تتعمل.
+    # ١) قشرة الحملة (من غير مجموعات)
     try:
-        r = requests.post(url, data=data, timeout=TIMEOUT)
+        r = _post(f'{campaign_id}/copies', {'status_option': 'PAUSED', 'deep_copy': 'false'})
     except requests.RequestException as e:
         return {'ok': False, 'error': f'الاتصال فشل: {e}'}
     if r.status_code != 200:
         msg = (r.json().get('error', {}) or {}).get('message', r.text[:200])
         return {'ok': False, 'error': f'ميتا ردّت {r.status_code}: {msg}'}
-    body = r.json()
-    new_id = body.get('copied_campaign_id') or body.get('id')
-    # لو طلب اسم مخصّص — نعدّله على النسخة
-    if new_name and new_id:
+    new_id = r.json().get('copied_campaign_id') or r.json().get('id')
+    if not new_id:
+        return {'ok': False, 'error': 'ميتا مرجّعتش رقم النسخة'}
+    # ٢) اسم النسخة
+    if new_name:
         try:
-            requests.post(f'{GRAPH}/{new_id}', data={'name': new_name, 'access_token': _token()}, timeout=TIMEOUT)
+            _post(new_id, {'name': new_name})
         except requests.RequestException:
             pass
-    logger.info('اتنسخت حملة %s → %s (PAUSED)', campaign_id, new_id)
-    return {'ok': True, 'new_campaign_id': new_id, 'error': None}
+    # ٣) انسخ كل مجموعة جوّا النسخة
+    copied, failed = 0, 0
+    try:
+        adsets = requests.get(f'{GRAPH}/{campaign_id}/adsets',
+                              params={'access_token': _token(), 'fields': 'id', 'limit': 100},
+                              timeout=TIMEOUT).json().get('data', [])
+    except requests.RequestException:
+        adsets = []
+    for a in adsets:
+        try:
+            ar = _post(f"{a['id']}/copies", {
+                'campaign_id': new_id, 'deep_copy': 'true', 'status_option': 'PAUSED',
+            })
+            if ar.status_code == 200:
+                copied += 1
+            else:
+                failed += 1
+                logger.warning('نسخ مجموعة %s فشل: %s', a['id'], ar.text[:150])
+        except requests.RequestException:
+            failed += 1
+    logger.info('اتنسخت حملة %s → %s (PAUSED) | مجموعات %d/%d',
+                campaign_id, new_id, copied, len(adsets))
+    return {'ok': True, 'new_campaign_id': new_id,
+            'adsets_copied': copied, 'adsets_failed': failed, 'error': None}
 
 
 def delete_campaign(campaign_id):
