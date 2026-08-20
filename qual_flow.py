@@ -166,14 +166,13 @@ def _to_lead(answers):
                           ('budget', 'الميزانية'), ('area', 'المنطقة'),
                           ('payment', 'الدفع'), ('timeline', 'التوقيت')]
         if labels.get(key))
-    # خريطة الميزانية والمنطقة لحقول النظام لو موجودة
+    # أعمدة موجودة في leads بس. الملخّص الكامل (فيه الميزانية والدفع
+    # والتوقيت) بيتحط كملاحظة على الليد — `_summary` بيتشال قبل الإدراج.
     return {
         'source': 'whatsapp_qualform',
         'status': 'new',
         'quality': 'warm',
         'property_type': labels.get('unit_type'),
         'preferred_location': labels.get('area'),
-        'budget_range': labels.get('budget'),
-        'qual_answers': answers,
-        'qual_summary': summary,
+        '_summary': summary,
     }

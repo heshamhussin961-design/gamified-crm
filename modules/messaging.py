@@ -1889,6 +1889,86 @@ def _wa_is_customer(phone):
         return False
 
 
+# ═══════════════ بوت التأهيل (٦ أسئلة، من غير AI) ═══════════════
+# الحالة بتتخزّن في جدول wa_qual_sessions (phone PK). المحرّك في
+# qual_flow.py — نقي وبيتّختبر لوحده. التوصيل على بوابة الـQR (نص عادي).
+
+def _qual_get(phone):
+    """حالة الجلسة النشطة للرقم — أو None."""
+    try:
+        r = db.table('wa_qual_sessions').select('state').eq(
+            'phone', phone).limit(1).execute()
+        return r.data[0]['state'] if r.data else None
+    except Exception as e:
+        logger.warning('qual: تعذّر جلب جلسة %s: %s', phone, e)
+        return None
+
+
+def _qual_set(phone, acc, state):
+    with quiet('حفظ جلسة التأهيل'):
+        db.table('wa_qual_sessions').upsert({
+            'phone': phone, 'account_id': acc, 'state': state,
+            'updated_at': datetime.utcnow().isoformat(),
+        }).execute()
+
+
+def _qual_clear(phone):
+    with quiet('مسح جلسة التأهيل'):
+        db.table('wa_qual_sessions').delete().eq('phone', phone).execute()
+
+
+def _qual_complete(phone, lead):
+    """ينشئ/يحدّث الليد بالإجابات ويوزّعه على محمد العدلي، ويسجّل ملخّص كملاحظة."""
+    summary = lead.pop('_summary', '')
+    row = dict(lead)
+    row['phone'] = phone
+    row['phone_clean'] = phone
+    owner = os.getenv('FB_LEADS_ASSIGN_TO', '').strip()
+    if owner:
+        row['assigned_to'] = owner
+    lead_id = None
+    with quiet('إنشاء ليد التأهيل'):
+        lead_row, _created = upsert_lead(db, row)
+        if isinstance(lead_row, dict):
+            lead_id = lead_row.get('id')
+    if summary and lead_id:
+        with quiet('ملاحظة التأهيل'):
+            db.table('lead_notes').insert({
+                'lead_id': lead_id,
+                'note_text': 'تأهيل واتساب — ' + summary,
+            }).execute()
+    logger.info('qual: ليد مؤهّل اتعمل من %s واتوزّع على %s', phone, owner or '(غير محدد)')
+
+
+def _qual_handle(acc_id, from_phone, chat_jid, chat_id, body, is_customer):
+    """
+    يدير جلسة التأهيل للرسالة الجاية. يرجّع Response لو تعامل معاها
+    (نبدأ/نكمّل جلسة)، أو None لو مفيش دعوة للتأهيل (يكمّل التدفق العادي).
+    """
+    import qual_flow
+    sess = _qual_get(from_phone)
+
+    # جلسة نشطة → نكمّل
+    if sess is not None:
+        state, reply, lead = qual_flow.advance(sess, body)
+        if lead is not None:
+            _qual_complete(from_phone, lead)
+            _qual_clear(from_phone)
+        else:
+            _qual_set(from_phone, acc_id, state)
+        wa_gateway.send_message(acc_id, chat_jid, reply)
+        return success_response({'chat_id': chat_id, 'qual': 'done' if lead else 'step'})
+
+    # مفيش جلسة: نبدأ التأهيل للعميل الجديد بس (مش عميل قائم عنده موظف)
+    if not is_customer:
+        state, msg = qual_flow.start()
+        _qual_set(from_phone, acc_id, state)
+        wa_gateway.send_message(acc_id, chat_jid, msg)
+        return success_response({'chat_id': chat_id, 'qual': 'started'})
+
+    return None
+
+
 @bp.route('/api/wa/gateway/inbound', methods=['POST'])
 def wa_gateway_inbound():
     """
@@ -2001,6 +2081,20 @@ def wa_gateway_inbound():
     if direction == 'outbound':
         return success_response({'chat_id': chat_id, 'stored': stored,
                                  'direction': 'outbound'})
+
+    # ═══ بوت التأهيل المنظّم (٦ أسئلة — من غير ذكاء اصطناعي) ═══
+    # طلب حسين: يرد على العملاء الجدد بأسئلة ثابتة ويطلّع ليد مؤهّل
+    # يتوزّع على محمد العدلي. محرّك حالة نقي (qual_flow.py) — مفيش AI.
+    # بيشتغل مستقل عن البوت الذكي (المقفول)، فمحطوط قبل فحص المراقبة.
+    # WA_QUAL_ENABLED=0 يوقفه. بيشتغل للرسايل الجاية بس (inbound).
+    if (os.getenv('WA_QUAL_ENABLED', '1').strip().lower() in ('1', 'true', 'yes', 'on')
+            and not data.get('is_group') and from_phone):
+        try:
+            handled = _qual_handle(acc_id, from_phone, chat_jid, chat_id, body, is_customer)
+            if handled is not None:
+                return handled
+        except Exception as e:
+            logger.error('qual flow failed: %s', e)
 
     # ── وضع المراقبة ──
     # الحساب المطفي بوته: سجّلنا الرسالة فوق وخلاص. مفيش رد ولا
