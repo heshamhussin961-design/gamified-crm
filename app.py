@@ -520,6 +520,13 @@ def add_security_headers(response):
             response.headers['Cache-Control'] = 'public, max-age=0, must-revalidate'
             response.headers.pop('Pragma', None)
             response.headers.pop('Expires', None)
+    # صفحات الإدارة/التطبيق (HTML) — ممنوع تتخزّن في كاش المتصفح أو أي
+    # بروكسي (SEC-04). صفحة حسّاسة بتقود لبيانات ١٠ آلاف عميل.
+    elif not request.path.startswith('/api/') and (
+            request.path.rstrip('/') in ('/admin', '/agent')
+            or request.path.startswith('/admin/')):
+        response.headers['Cache-Control'] = 'no-store, private'
+        response.headers['Pragma'] = 'no-cache'
 
     # API version negotiation hint — flagged so clients can migrate to /api/v1/.
     path = request.environ.get('PATH_INFO', '')
@@ -4209,6 +4216,11 @@ def delete_employee(user_id):
             'admin_audit_log', 'story_progress', 'break_room_sessions',
             'lead_status_history', 'whatsapp_messages',
             'squad_members', 'cosmetics_inventory',
+            # ⚠️ دول كانوا ناقصين وبيمنعوا الحذف (FK بـNO ACTION):
+            # الموظف اللي عنده ملاحظات أو صف في لوحة الشرف كان حذفه
+            # بيفشل بـ«خطأ في الحذف». (الحساب الجديد الفاضي كان بينحذف
+            # عادي، فالعطلة بانت على الحسابات الحقيقية بس.)
+            'lead_notes', 'leaderboard',
         ]
         for tbl in emp_id_tables:
             with quiet():
@@ -4242,6 +4254,14 @@ def delete_employee(user_id):
         for tbl in ['listings', 'transactions', 'owner_contacts', 'viewing_requests', 'change_requests']:
             with quiet():
                 db.table(tbl).update({'agent_id': None}).eq('agent_id', user_id).execute()
+        # محتوى بينسب للموظف (حملات/قوالب/فرق) — نصفّر المُنشئ عشان
+        # نحافظ على المحتوى بدل ما نمسحه. الأعمدة دي nullable، والـFK
+        # كان NO ACTION فبيمنع الحذف من غير التصفير ده.
+        for tbl, col in [('ad_campaigns', 'created_by'),
+                         ('message_templates', 'created_by'),
+                         ('teams', 'manager_id')]:
+            with quiet():
+                db.table(tbl).update({col: None}).eq(col, user_id).execute()
 
         db.table('employees').delete().eq('id', user_id).execute()
         with quiet():
