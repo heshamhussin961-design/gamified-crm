@@ -800,7 +800,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <h1 class="text-2xl font-bold font-heading text-crm-primary">AlSaeb CRM</h1>
       <p class="text-crm-muted text-sm mt-1" data-i18n="admin_panel">لوحة تحكم الأدمن</p>
     </div>
-    <form id="login-form" class="space-y-4">
+    <form id="login-form" method="post" class="space-y-4">
       <div>
         <label class="block text-sm mb-1.5 text-slate-400 font-medium" data-i18n="email">الإيميل</label>
         <input type="email" id="login-email" required
@@ -4886,7 +4886,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
 <div id="employee-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
   <div class="card rounded-xl p-6 w-full max-w-md border-slate-700/40">
     <h3 class="font-bold mb-4 text-crm-primary font-heading">إضافة موظف جديد</h3>
-    <form id="employee-form" class="space-y-3">
+    <form id="employee-form" method="post" class="space-y-3">
       <input id="emp-name" placeholder="الاسم الكامل" required class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 placeholder-slate-600" />
       <input id="emp-email" type="email" placeholder="الإيميل" required class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 placeholder-slate-600" />
       <input id="emp-password" type="text" placeholder="كلمة السر (8 حروف على الأقل)" required minlength="8" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 placeholder-slate-600" />
@@ -4909,7 +4909,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
 <div id="edit-employee-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
   <div class="card rounded-xl p-6 w-full max-w-md border-slate-700/40">
     <h3 class="font-bold mb-4 text-crm-primary font-heading">تعديل بيانات الموظف</h3>
-    <form id="edit-employee-form" class="space-y-3">
+    <form id="edit-employee-form" method="post" class="space-y-3">
       <input type="hidden" id="edit-emp-id" />
       <div>
         <label class="text-xs text-slate-400 mb-1 block">الاسم الكامل</label>
