@@ -14,9 +14,19 @@ dedup بالتليفون (upsert_lead). التوزيع على العدلي (FB_L
 import os
 import re
 
+import db_client
 from core import db, logger
 from lead_upsert import upsert_lead
 import meta_ads
+
+
+def _ensure_db():
+    """
+    لما السكريبت يشتغل مستقل (من الـcron) الـclient بيبقى None لحد
+    ما نهيّئه. جوّا التطبيق بيبقى مهيّأ خلاص فده بيعدّي بسرعة.
+    """
+    if db_client.db is None:
+        db_client.init_clients()
 
 
 def sync(days=7):
@@ -26,6 +36,7 @@ def sync(days=7):
     الافتراضي ٧ أيام: المهمة بتشتغل كل ٥ دقايق فنافذة صغيرة تكفي
     وتقلّل الحِمل — والتكرار محمي بالـupsert بأي حال.
     """
+    _ensure_db()
     res = meta_ads.pull_recent_leads(days=days)
     if not res.get('ok'):
         logger.warning('سحب ليدز فيسبوك التلقائي فشل: %s', res.get('error'))
