@@ -2189,7 +2189,7 @@ function _agentsPollTick() {
     if (!panel || panel.style.display === 'none' || document.hidden) return;
     const r = currentRole();
     if (r !== 'admin' && r !== 'owner' && r !== 'manager') return;
-    ensureAgentsPanel(true);   // إعادة تحميل الأعداد وإعادة الرسم
+    refreshAgentCounts();   // تحديث الأرقام في مكانها — من غير رعشة
   } catch (e) { /* التحديث ما يكسرش الصفحة */ }
 }
 
@@ -2205,11 +2205,11 @@ function renderAgentsPanel() {
     .filter(e => !q || (e.full_name || e.email || '').toLowerCase().includes(q));
   const cnt = document.getElementById('lead-agents-count'); if (cnt) cnt.textContent = AGENTS_PANEL.length + ' موظف';
   const totalAssigned = AGENTS_PANEL.reduce((s, e) => s + (e.leads_count || 0), 0);
-  let html = `<div class="agent-item ${selectedAgentId === '' ? 'active' : ''}" ${__on('click', () => { selectAgent('') })}>
+  let html = `<div class="agent-item ${selectedAgentId === '' ? 'active' : ''}" data-agent-id="__all" ${__on('click', () => { selectAgent('') })}>
       <div class="ag-av" style="background:var(--color-primary);">∗</div>
       <div class="ag-name">👥 كل الموظفين</div>
       <div class="ag-count">${Number(totalAssigned).toLocaleString()}</div>
-    </div>${AGENTS_UNASSIGNED ? `<div class="agent-item" ${__on('click', () => { navigate('lead-pool') })} title="ليدز مش مخصّصة لحد — في أرشيف الليدز">
+    </div>${AGENTS_UNASSIGNED ? `<div class="agent-item" data-agent-id="__unassigned" ${__on('click', () => { navigate('lead-pool') })} title="ليدز مش مخصّصة لحد — في أرشيف الليدز">
       <div class="ag-av" style="background:var(--color-warning);">📦</div>
       <div class="ag-name" style="color:var(--color-warning);">غير موزّعة</div>
       <div class="ag-count" style="color:var(--color-warning);border-color:var(--color-warning);">${Number(AGENTS_UNASSIGNED).toLocaleString()}</div>
@@ -2218,13 +2218,39 @@ function renderAgentsPanel() {
     const name = e.full_name || e.email || '—';
     const initial = (name.trim().charAt(0) || '؟').toUpperCase();
     const active = selectedAgentId === e.id ? 'active' : '';
-    return `<div class="agent-item ${active}" ${__on('click', () => { selectAgent((e.id)) })} title="${esc(name)}">
+    return `<div class="agent-item ${active}" data-agent-id="${esc(e.id)}" ${__on('click', () => { selectAgent((e.id)) })} title="${esc(name)}">
       <div class="ag-av" style="background:${e.avatar_color || '#D4A847'};">${esc(initial)}</div>
       <div class="ag-name">${esc(name)}</div>
       <div class="ag-count">${Number(e.leads_count || 0).toLocaleString()}</div>
     </div>`;
   }).join('');
   wrap.innerHTML = html;
+}
+
+// تحديث الأرقام **في مكانها** — من غير إعادة بناء ولا إعادة ترتيب.
+//
+// ⚠️ ده اللي بيمنع «رعشة» الصفحة: بدل ما نمسح الشريط ونرسمه من الأول
+// كل ٥ ثواني (اللي كان بيخلّي الأرقام تنطّ والصفوف تختفي وترجع)،
+// بنغيّر نص الرقم بس في كل صف موجود. الصفوف تفضل ثابتة في مكانها.
+async function refreshAgentCounts() {
+  if (!AGENTS_PANEL || !AGENTS_PANEL.length) return;
+  let rep;
+  try { rep = await api('/api/admin/employees/report'); } catch (e) { return; }
+  const counts = {};
+  (rep.report || []).forEach(x => { counts[x.id] = x.total_leads || 0; });
+  AGENTS_UNASSIGNED = rep.unassigned || 0;
+  AGENTS_PANEL.forEach(e => { e.leads_count = counts[e.id] ?? 0; });   // الكاش يفضل صح
+  const wrap = document.getElementById('lead-agents-list');
+  if (!wrap) return;
+  const setCount = (id, val) => {
+    const el = wrap.querySelector('[data-agent-id="' + id + '"] .ag-count');
+    if (!el) return;
+    const t = Number(val).toLocaleString();
+    if (el.textContent !== t) el.textContent = t;   // نلمس الـDOM بس لو اتغيّر فعلاً
+  };
+  AGENTS_PANEL.forEach(e => setCount(e.id, e.leads_count));
+  setCount('__all', AGENTS_PANEL.reduce((s, e) => s + (e.leads_count || 0), 0));
+  setCount('__unassigned', AGENTS_UNASSIGNED);
 }
 function selectAgent(id) {
   selectedAgentId = id;
