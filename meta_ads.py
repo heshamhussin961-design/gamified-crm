@@ -303,8 +303,8 @@ def duplicate_campaign(campaign_id, new_name=None):
         'deep_copy': 'true',            # ينسخ المجموعات والإعلانات جوّاها
         'status_option': 'PAUSED',      # النسخة توقف لحد المراجعة
     }
-    if new_name:
-        data['rename_options'] = '{"rename_strategy":"DEEP_RENAME","rename_suffix":" (نسخة)"}'
+    # ⚠️ **مفيش rename_options** — الشكل بتاعها بيرجّع «Invalid parameter»
+    # من ميتا. الاسم بيتظبط بنداء منفصل تحت بعد ما النسخة تتعمل.
     try:
         r = requests.post(url, data=data, timeout=TIMEOUT)
     except requests.RequestException as e:
