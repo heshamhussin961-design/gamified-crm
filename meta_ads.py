@@ -207,3 +207,74 @@ def cost_per_lead(db, days=30):
         })
     out.sort(key=lambda r: -(r['spent'] or 0))
     return {'ok': True, 'rows': out, 'error': None}
+
+
+# ══════════════════════════════════════════════════════════════
+#  الكتابة — تفعيل/تعطيل الحملات (المرحلة A)
+# ══════════════════════════════════════════════════════════════
+#
+# ⚠️ **الفلوس حقيقية.** ACTIVE بيبدأ صرف فورًا؛ PAUSED بيوقفه.
+# عشان كده كل تغيير حالة لازم يعدّي على تأكيد في الواجهة/المسار.
+
+def list_campaigns(limit=100):
+    """
+    قايمة الحملات بحالتها الحالية (للتحكم — تفعيل/تعطيل).
+
+    effective_status = الحالة الفعلية على ميتا (ممكن تختلف عن status
+    لو الحساب موقوف أو الإعلان تحت المراجعة).
+    """
+    if not is_configured():
+        return {'ok': False, 'campaigns': [], 'error': 'ربط ميتا مش متظبّط'}
+    url = f'{GRAPH}/{_ad_account()}/campaigns'
+    params = {
+        'access_token': _token(),
+        'fields': 'id,name,status,effective_status,objective,'
+                  'daily_budget,lifetime_budget,created_time',
+        'limit': limit,
+    }
+    try:
+        r = requests.get(url, params=params, timeout=TIMEOUT)
+    except requests.RequestException as e:
+        return {'ok': False, 'campaigns': [], 'error': f'الاتصال فشل: {e}'}
+    if r.status_code != 200:
+        msg = (r.json().get('error', {}) or {}).get('message', r.text[:200])
+        return {'ok': False, 'campaigns': [], 'error': f'ميتا ردّت {r.status_code}: {msg}'}
+    rows = []
+    for c in (r.json().get('data') or []):
+        # الميزانية بتيجي بالسنت (أصغر وحدة) — نحوّلها لوحدة العملة.
+        db_ = c.get('daily_budget') or c.get('lifetime_budget')
+        rows.append({
+            'id': c.get('id'),
+            'name': c.get('name'),
+            'status': c.get('status'),                    # ACTIVE / PAUSED
+            'effective_status': c.get('effective_status'),
+            'objective': c.get('objective'),
+            'budget': (int(db_) / 100.0) if db_ else None,
+            'budget_type': 'daily' if c.get('daily_budget') else ('lifetime' if c.get('lifetime_budget') else None),
+            'created_time': c.get('created_time'),
+        })
+    return {'ok': True, 'campaigns': rows, 'error': None}
+
+
+def set_campaign_status(campaign_id, active):
+    """
+    فعّل (active=True) أو عطّل (active=False) حملة.
+
+    ⚠️ محتاج توكن بصلاحية ads_management (متأكّدين إنها موجودة).
+    ACTIVE = صرف فوري. المسار اللي بينده الدالة دي لازم يكون
+    محمي بـadmin + تأكيد.
+    """
+    if not is_configured():
+        return {'ok': False, 'error': 'ربط ميتا مش متظبّط'}
+    status = 'ACTIVE' if active else 'PAUSED'
+    url = f'{GRAPH}/{campaign_id}'
+    try:
+        r = requests.post(url, data={'status': status, 'access_token': _token()}, timeout=TIMEOUT)
+    except requests.RequestException as e:
+        return {'ok': False, 'error': f'الاتصال فشل: {e}'}
+    if r.status_code != 200:
+        msg = (r.json().get('error', {}) or {}).get('message', r.text[:200])
+        logger.error('set_campaign_status %s → %s: %s', campaign_id, status, msg)
+        return {'ok': False, 'error': f'ميتا ردّت {r.status_code}: {msg}'}
+    logger.info('حملة %s → %s', campaign_id, status)
+    return {'ok': True, 'status': status, 'error': None}
