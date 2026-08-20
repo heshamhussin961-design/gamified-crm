@@ -9250,6 +9250,12 @@ def facebook_webhook_receive():
                     'quality': 'warm',
                     'imported_from': f'fb_leadgen_{leadgen_id}',
                 }
+                # ليدز إعلانات فيسبوك تروح لموظف محدّد (محمد العدلي — المدير
+                # الفعلي) بدل ما تفضل غير موزّعة. FB_LEADS_ASSIGN_TO = الـUUID
+                # بتاعه. لو مش متظبّط، بتفضل غير موزّعة زي ما كانت.
+                _fb_owner = os.getenv('FB_LEADS_ASSIGN_TO', '').strip()
+                if _fb_owner:
+                    row['assigned_to'] = _fb_owner
 
                 if campaign:
                     row['ad_campaign_id'] = campaign['id']

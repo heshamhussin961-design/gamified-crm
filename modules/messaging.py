@@ -350,10 +350,16 @@ def whatsapp_inbound():
             whatsapp_client.mark_as_read(m.get('message_id'))
 
             # 🤖 BOT HANDLING — لو الليد جديد أو مفيش موظف مكلف بيه أو لسه البوت بيتعامل معاه
+            #
+            # ⚠️ مفتاح إيقاف: WA_BOT_ENABLED. طلب حسين إن البوت الذكي
+            # ما يتدخّلش في الواتساب لحد ما يبقى جاهز يرد صح. لما المفتاح
+            # OFF (الافتراضي)، الرسائل بتفضل تتسجّل وتتعمل ليدز عادي —
+            # بس البوت **مايردّش خالص**. لتشغيله: WA_BOT_ENABLED=1.
+            _bot_on = os.getenv('WA_BOT_ENABLED', '0').strip().lower() in ('1', 'true', 'yes', 'on')
             try:
                 from bot_agents import handle_incoming_message
                 bot_active = _is_bot_conversation_active(from_phone)
-                if (not target.get('assigned_to')) or is_new or bot_active:
+                if _bot_on and ((not target.get('assigned_to')) or is_new or bot_active):
                     bot_media = None
                     if m.get('media_id') and m.get('type') in ('image', 'document', 'audio'):
                         bot_media = {
