@@ -1,0 +1,274 @@
+#!/usr/bin/env node
+/* ══════════════════════════════════════════════════════════════════
+ *  اختبار المسارات — الشغل الحقيقي، مش بس إن الشاشة بتفتح
+ * ══════════════════════════════════════════════════════════════════
+ *
+ *  فحص الدخان (smoke.js) بيسأل: الشاشة رسمت؟ الأزرار موصولة؟
+ *  السؤال اللي مكانش حد بيسأله: **الشغل نفسه بيتم؟**
+ *
+ *  المسار اللي الشركة كلها ماشية عليه — يضيف رقم، يعدّله، يغيّر
+ *  حالته، يمسحه — مكانش عليه أي حارس. كل باگ فيه كان بيتكشف لما
+ *  موظف يشتكي. الملف ده بيعمل المسار ده كامل بمتصفح حقيقي على
+ *  بيانات حقيقية، وبينضّف وراه.
+ *
+ *  ─── اللي بيتفحص ───
+ *   ١. الإضافة بتنجح والليد بيظهر **في أول القايمة**
+ *   ٢. الرقم المكرر بيقول رسالة صح (مش «تم الإنشاء ✅» كدب)
+ *   ٣. التعديل بيتحفظ فعلاً (الاسم والرقم)
+ *   ٤. تغيير الحالة بيتحفظ والشيب بيتحدّث
+ *   ٥. المسح بيشيله من القايمة
+ *   ٦. مفيش خطأ كونسول ولا طلب ≥400 ولا قفلة في الخيط طول المسار
+ *
+ *  ⚠️ بيكتب في قاعدة بيانات حقيقية. الأسماء كلها ببادئة `E2E_`
+ *  والأرقام في مدى محجوز (+9715099888xx)، وبينضّف في الآخر —
+ *  حتى لو الاختبار وقع في النص (finally).
+ *
+ *  التشغيل:  npm run test:flows
+ * ══════════════════════════════════════════════════════════════════ */
+'use strict';
+
+const path = require('path');
+const fs = require('fs');
+const { chromium } = require('playwright-core');
+
+const URL = process.env.E2E_URL || 'https://al-saeb-crm.online';
+const HEADED = process.env.E2E_HEADED === '1';
+const MAX_STALL = Number(process.env.E2E_MAX_STALL || 1500);
+const TAG = 'E2E_' + Date.now().toString(36);      // بادئة فريدة لكل تشغيلة
+const NL = '\n';
+
+const RESET = '\x1b[0m', RED = '\x1b[31m', GREEN = '\x1b[32m', DIM = '\x1b[2m', BOLD = '\x1b[1m';
+
+function creds() {
+  let email = process.env.E2E_EMAIL, pass = process.env.E2E_PASSWORD;
+  const envFile = path.join(__dirname, '..', '.env.e2e');
+  if ((!email || !pass) && fs.existsSync(envFile)) {
+    for (const line of fs.readFileSync(envFile, 'utf8').split(/\r?\n/)) {
+      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)$/);
+      if (!m) continue;
+      if (m[1] === 'E2E_EMAIL') email = m[2].trim();
+      if (m[1] === 'E2E_PASSWORD') pass = m[2].trim();
+    }
+  }
+  return { email, pass };
+}
+
+const results = [];
+const check = (name, ok, detail) => {
+  results.push({ name, ok, detail });
+  console.log('  ' + (ok ? GREEN + '✓' : RED + '✗') + RESET + ' ' + name +
+    (detail ? DIM + '  — ' + detail + RESET : ''));
+};
+
+(async () => {
+  const { email, pass } = creds();
+  if (!email || !pass) {
+    console.error(RED + 'محتاج E2E_EMAIL و E2E_PASSWORD (في البيئة أو .env.e2e)' + RESET);
+    process.exit(2);
+  }
+
+  const browser = await chromium.launch({ channel: process.env.E2E_CHANNEL || 'msedge', headless: !HEADED });
+  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+
+  const noise = [];
+  page.on('pageerror', e => noise.push('استثناء: ' + e.message.split(NL)[0].slice(0, 120)));
+  page.on('console', m => {
+    if (m.type() !== 'error') return;
+    const t = m.text();
+    if (/favicon|csp-report/.test(t)) return;
+    noise.push('كونسول: ' + t.slice(0, 120));
+  });
+  page.on('response', r => {
+    if (!r.url().includes('/api/') || r.status() < 400 || r.status() === 403) return;
+    noise.push('HTTP ' + r.status() + ' ' + r.url().replace(URL, ''));
+  });
+
+  const createdIds = [];
+  let failed = false;
+
+  try {
+    // ─── دخول ───
+    await page.addInitScript(() => { try { localStorage.setItem('ob_admin_done', '1'); } catch (e) {} });
+    await page.goto(URL + '/admin', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('input[type=email]', { timeout: 30000 });
+    await page.fill('input[type=email]', email);
+    await page.fill('input[type=password]', pass);
+    await page.click('button[type=submit]');
+    await page.waitForFunction(() => {
+      const v = document.getElementById('app-view');
+      return v && !v.classList.contains('hidden');
+    }, { timeout: 40000 });
+    await page.waitForTimeout(4000);
+
+    await page.evaluate(() => {
+      window.__stalls = [];
+      let last = performance.now();
+      setInterval(() => {
+        const now = performance.now();
+        const d = now - last - 100;
+        if (d > 250) window.__stalls.push(Math.round(d));
+        last = now;
+      }, 100);
+    });
+
+    await page.evaluate(() => navigate('leads'));
+    await page.waitForTimeout(5000);
+
+    const NAMES = [1, 2, 3].map(i => TAG + ' ليد ' + i);
+    const PHONES = ['+97150998881', '+97150998882', '+97150998883'];
+
+    console.log(BOLD + NL + '١) إضافة ٣ أرقام' + RESET);
+    for (let i = 0; i < 3; i++) {
+      await page.evaluate(() => showAddLeadModal());
+      await page.waitForTimeout(1500);
+      await page.evaluate(o => {
+        document.getElementById('al-name').value = o.n;
+        document.getElementById('al-phone').value = o.p;
+        document.getElementById('add-lead-submit-btn').click();
+      }, { n: NAMES[i], p: PHONES[i] });
+      await page.waitForTimeout(4500);
+
+      const top = await page.evaluate(() => {
+        const r = document.querySelector('#leads-body tr');
+        return r ? r.textContent.replace(/\s+/g, ' ').trim() : '';
+      });
+      check('الليد «' + NAMES[i] + '» اتعمل وظهر في أول القايمة',
+        top.includes(NAMES[i]), top ? 'أول صف: ' + top.slice(0, 40) : 'القايمة فاضية');
+    }
+
+    // ─── ٢) رقم مكرر ───
+    console.log(BOLD + NL + '٢) رقم موجود خلاص' + RESET);
+    await page.evaluate(() => navigate('leads'));
+    await page.waitForTimeout(3000);
+    await page.evaluate(() => showAddLeadModal());
+    await page.waitForTimeout(1500);
+    await page.evaluate(o => {
+      document.getElementById('al-name').value = o.n + ' مكرر';
+      document.getElementById('al-phone').value = o.p;
+      document.getElementById('add-lead-submit-btn').click();
+    }, { n: NAMES[0], p: PHONES[0] });
+    await page.waitForTimeout(4000);
+    const dupToast = await page.evaluate(() =>
+      [...document.querySelectorAll('#toast-host .toast')].map(t => t.textContent).join(' | '));
+    const openedDetail = await page.evaluate(() => {
+      const v = [...document.querySelectorAll('.view')].find(x => !x.classList.contains('hidden'));
+      return v ? v.dataset.view : '';
+    });
+    check('الرقم المكرر مابيدّعيش إنشاء جديد',
+      !/تم إنشاء الليد بنجاح/.test(dupToast),
+      dupToast ? dupToast.slice(0, 55) : 'راح على «' + openedDetail + '»');
+
+    // ─── ٣) تعديل ───
+    console.log(BOLD + NL + '٣) تعديل' + RESET);
+    await page.evaluate(() => navigate('leads'));
+    await page.waitForTimeout(3500);
+    const newName = NAMES[0] + ' معدّل';
+    const opened = await page.evaluate(nm => {
+      const r = [...document.querySelectorAll('#leads-body tr')].find(x => x.textContent.includes(nm));
+      if (!r) return 'الصف مش موجود';
+      const b = r.querySelector('button[title="تعديل"]');
+      if (!b) return 'زرار التعديل مش موجود';
+      b.click(); return 'ok';
+    }, NAMES[0]);
+    if (opened === 'ok') {
+      await page.waitForTimeout(3000);
+      await page.evaluate(nm => {
+        document.getElementById('al-name').value = nm;
+        document.getElementById('add-lead-submit-btn').click();
+      }, newName);
+      await page.waitForTimeout(4000);
+      await page.evaluate(() => loadLeads());
+      await page.waitForTimeout(3500);
+      const saved = await page.evaluate(nm =>
+        [...document.querySelectorAll('#leads-body tr')].some(x => x.textContent.includes(nm)), newName);
+      check('التعديل اتحفظ وبان في القايمة', saved);
+    } else {
+      check('التعديل اتحفظ وبان في القايمة', false, opened);
+    }
+
+    // ─── ٤) تغيير الحالة ───
+    console.log(BOLD + NL + '٤) تغيير الحالة' + RESET);
+    const clicked = await page.evaluate(nm => {
+      const r = [...document.querySelectorAll('#leads-body tr')].find(x => x.textContent.includes(nm));
+      if (!r) return false; r.click(); return true;
+    }, NAMES[1]);
+    if (clicked) {
+      await page.waitForTimeout(4000);
+      await page.evaluate(() => {
+        document.getElementById('ld-status-select').value = 'interested';
+        changeLeadStatus();
+      });
+      await page.waitForTimeout(4000);
+      const chip = await page.evaluate(() =>
+        ((document.getElementById('ld-status-chip') || {}).textContent || '').trim());
+      const inTimeline = await page.evaluate(() =>
+        /الحالة:/.test((document.getElementById('ld-timeline') || {}).textContent || ''));
+      check('الحالة اتغيّرت والشيب اتحدّث', chip.includes('مهتم'), 'الشيب: ' + chip);
+      check('التغيير اتسجّل في السجل بالعربي', inTimeline);
+    } else {
+      check('الحالة اتغيّرت والشيب اتحدّث', false, 'الليد مش موجود في القايمة');
+    }
+
+    // ─── ٥) مسح ───
+    console.log(BOLD + NL + '٥) مسح' + RESET);
+    await page.evaluate(() => navigate('leads'));
+    await page.waitForTimeout(3500);
+    const picked = await page.evaluate(tag => {
+      let n = 0;
+      [...document.querySelectorAll('#leads-body tr')].forEach(r => {
+        if (!r.textContent.includes(tag)) return;
+        const cb = r.querySelector('input[type=checkbox]');
+        if (cb) { cb.click(); n++; }
+      });
+      return n;
+    }, TAG);
+    if (picked > 0) {
+      await page.evaluate(() => { window.confirm = () => true; });
+      await page.evaluate(() => deleteSelectedLeads());
+      await page.waitForTimeout(5000);
+      const left = await page.evaluate(tag =>
+        [...document.querySelectorAll('#leads-body tr')].filter(r => r.textContent.includes(tag)).length, TAG);
+      check('المسح شال الليدز من القايمة', left === 0, 'اتحدد ' + picked + '، فاضل ' + left);
+    } else {
+      check('المسح شال الليدز من القايمة', false, 'مفيش صفوف اتحددت');
+    }
+
+    // ─── ٦) نظافة المسار ───
+    console.log(BOLD + NL + '٦) نظافة المسار كله' + RESET);
+    const stalls = await page.evaluate(() => window.__stalls || []);
+    const worst = stalls.length ? Math.max(...stalls) : 0;
+    check('مفيش أخطاء ولا طلبات فاشلة', noise.length === 0,
+      noise.length ? [...new Set(noise)].slice(0, 3).join(' · ') : '');
+    check('مفيش قفلة في الخيط الرئيسي فوق ' + MAX_STALL + 'ms', worst <= MAX_STALL, 'أطول قفلة ' + worst + 'ms');
+
+  } catch (e) {
+    failed = true;
+    console.log(RED + 'الاختبار وقع: ' + (e && e.message ? e.message.split(NL)[0] : e) + RESET);
+  } finally {
+    // ─── التنظيف: لازم يحصل حتى لو الاختبار وقع في النص ───
+    try {
+      const left = await page.evaluate(async tag => {
+        const r = await api('/api/leads?per_page=200&page=1&search=' + encodeURIComponent(tag));
+        const ids = (r.leads || []).filter(l => (l.name || '').includes(tag)).map(l => l.id);
+        if (ids.length) await api('/api/leads/delete-multiple', { method: 'POST', body: { ids } });
+        return ids.length;
+      }, TAG);
+      if (left) console.log(DIM + NL + 'تنظيف: اتمسح ' + left + ' ليد اختبار فاضل' + RESET);
+    } catch (e) {
+      console.log(RED + 'تحذير: التنظيف فشل — دوّر على «' + TAG + '» وامسحه بإيدك' + RESET);
+    }
+    await browser.close();
+  }
+
+  const bad = results.filter(r => !r.ok).length;
+  console.log(DIM + NL + '─'.repeat(66) + RESET);
+  if (bad || failed) {
+    console.log(RED + BOLD + '✗ سقط ' + (bad || 1) + ' من ' + results.length + RESET);
+    process.exit(1);
+  }
+  console.log(GREEN + BOLD + '✓ ' + results.length + ' فحص — المسار كامل شغّال' + RESET);
+  process.exit(0);
+})().catch(e => {
+  console.error(RED + 'الاختبار نفسه وقع: ' + (e && e.message) + RESET);
+  process.exit(2);
+});
