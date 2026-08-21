@@ -2641,7 +2641,7 @@ async function loadLeadDetail(id) {
       if (a.action === 'lead_updated' && d.summary) {
         title = d.summary;
       } else if (a.action === 'status_changed' && (d.from || d.to)) {
-        title = `🔄 الحالة: ${stAr(d.from)} ← ${stAr(d.to)}`;
+        title = `الحالة: ${stAr(d.from)} ← ${stAr(d.to)}`;   // الأيقونة في عمودها
       } else {
         title = ACT_AR[a.action] || a.action;
       }
