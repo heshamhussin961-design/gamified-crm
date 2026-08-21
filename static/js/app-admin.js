@@ -1731,6 +1731,7 @@ function resetLeadFilters() {
 }
 
 function renderLeadsCards(leads) {
+  if (window.__mark) window.__mark('renderLeadsCards');
   const wrap = $('#leads-cards');
   if (!wrap) return;
   if (!leads.length) {
@@ -1993,6 +1994,7 @@ async function bulkStatusLeads(){
   loadLeads();
 }
 function renderLeadsTable(leads) {
+  if (window.__mark) window.__mark('renderLeadsTable');
   const body = $('#leads-body');
   if (!leads.length) {
     body.innerHTML = emptyStateRow(14, esLeadsEmpty());
@@ -2039,6 +2041,7 @@ function renderLeadsTable(leads) {
 }
 
 function renderLeadsKanban(leads) {
+  if (window.__mark) window.__mark('renderLeadsKanban');
   const wrap = $('#leads-kanban');
   const statuses = ['new', 'contacted', 'interested', 'meeting_set', 'negotiation', 'closed_won', 'closed_lost'];
   const grouped = statuses.reduce((acc, s) => { acc[s] = []; return acc; }, {});
@@ -2316,6 +2319,7 @@ async function runMSearch() {
 function scrollLeadsTable(delta){ const el=document.getElementById('leads-table-wrap'); if(el) el.scrollLeft+=delta; }
 
 async function loadLeads() {
+  if (window.__mark) window.__mark('loadLeads');
   selectedLeadIds.clear();
   updateLeadSelectionUI();
   ensureLeadFormLists();
@@ -2510,6 +2514,7 @@ function openLeadDetail(id) {
 }
 
 async function loadLeadDetail(id) {
+  if (window.__mark) window.__mark('loadLeadDetail');
   // Reset to loading state
   $('#ld-title').textContent = '...';
   $('#ld-subtitle').textContent = 'جاري التحميل...';
