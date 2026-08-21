@@ -176,6 +176,12 @@ def upsert_lead(db, row: dict, *, allow_reactivate: bool = True):
         updates = merge_fields(existing, row)
         if not existing.get('is_active') and allow_reactivate:
             updates['is_active'] = True
+        # ليد موجود من غير صاحب = مالوش من يسرقه. اللي بيضيف الرقم
+        # دلوقتي ياخده. من غير ده المندوب بيضيف رقم، الطلب بينجح،
+        # وبعدين مالاقيش الليد في قايمته ولا يقدر يعدّله — أشهر
+        # شكوى وصلت من الفريق. assigned_to لسه محمي لو ليه صاحب.
+        if not existing.get('assigned_to') and (row or {}).get('assigned_to'):
+            updates['assigned_to'] = row['assigned_to']
         if updates:
             try:
                 db.table('leads').update(updates).eq('id', existing['id']).execute()

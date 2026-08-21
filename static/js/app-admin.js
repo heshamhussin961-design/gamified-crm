@@ -513,6 +513,9 @@ async function api(path, opts = {}) {
   if (res.status === 403 && _isGet) _forbiddenUntil.set(path, Date.now() + _FORBIDDEN_TTL);
 
   const body = await res.json().catch(() => ({}));
+  // raw: بنرجّع الرد كامل (message + status) مش data بس — مسار
+  // إضافة الليد محتاج يعرف اتعمل ولا الرقم كان موجود خلاص.
+  if (opts.raw && res.ok) { body._status = res.status; return body; }
   if (!res.ok) {
     let _m = body.message || body.error || `HTTP ${res.status}`;
     if (typeof _m !== 'string') _m = (_m && _m.message) ? _m.message : JSON.stringify(_m);
@@ -527,12 +530,16 @@ function toast(msg, type = 'ok') {
   const host = $('#toast-host');
   const el = document.createElement('div');
   el.className = 'toast px-4 py-2 rounded-lg text-sm font-medium';
+  // warn = مش نجاح ومش خطأ: العملية عدّت بس النتيجة مش اللي المستخدم
+  // متوقعها (زي رقم مكرر). لازم تبان مختلفة عن الأخضر وإلا هيفتكرها تمام.
   el.style.cssText = type === 'error'
     ? 'background: rgba(255,45,120,0.9); border: 1px solid rgba(255,45,120,0.5); box-shadow: 0 0 15px rgba(255,45,120,0.3); color: white;'
+    : type === 'warn'
+    ? 'background: rgba(255,183,3,0.95); color: #1a1a2e; font-weight: 700; box-shadow: 0 0 15px rgba(255,183,3,0.35);'
     : 'background: rgba(57,255,20,0.85); color: #050510; font-weight: 600; box-shadow: 0 0 15px rgba(57,255,20,0.3);';
   el.textContent = (typeof msg === 'string') ? msg : (msg && msg.message ? msg.message : JSON.stringify(msg));
   host.appendChild(el);
-  setTimeout(() => el.remove(), 3500);
+  setTimeout(() => el.remove(), type === 'warn' ? 7000 : 3500);
 }
 
 async function runAction(path, method, body) {
@@ -1789,7 +1796,7 @@ function renderLeadsCards(leads) {
       <div ${__on('click', (event) => { event.stopPropagation() })} style="flex-shrink:0;white-space:nowrap;display:flex;gap:6px;align-items:center;">
         ${telHref ? `<a href="tel:${telHref}" class="lc-act lc-act-tel" title="اتصال" aria-label="اتصال بـ${esc(l.name || '')}">📞</a>` : ''}
         ${telHref ? `<a href="https://wa.me/${waHref}" target="_blank" rel="noopener" class="lc-act lc-act-wa" title="واتساب" aria-label="واتساب لـ${esc(l.name || '')}">💬</a>` : ''}
-        <button ${__on('click', () => { openEditLead((l.id)) })} class="btn btn-ghost btn-sm lc-hidemobile" title="تعديل">✏️</button>
+        <button ${__on('click', () => { openEditLead((l.id)) })} class="btn btn-ghost btn-sm" title="تعديل">✏️</button>
         <button ${__on('click', () => { openReassign((l.id)) })} class="btn btn-ghost btn-sm lc-hidemobile" title="تحويل لموظف">↪️</button>
       </div>
     </div>`;
@@ -4069,8 +4076,20 @@ document.getElementById('add-lead-form')?.addEventListener('submit', async (e) =
       EMP_NAMES = null;
       if (typeof ldCurrentId !== 'undefined' && editId === ldCurrentId) loadLeadDetail(editId);
     } else {
-      await api('/api/leads', { method: 'POST', body });
-      toast('✅ تم إنشاء الليد بنجاح');
+      // ⚠️ الرقم المكرر بيرجع 200 (مش 201) والليد بيفضل عند صاحبه.
+      // كنا بنقول «تم الإنشاء ✅» في الحالتين — فالمندوب يضيف رقم،
+      // يشوف نجاح، وبعدين مايلاقيش الليد في قايمته ولا يقدر يعدّله
+      // (مش بتاعه = 403). دلوقتي بنقول رسالة السيرفر زي ما هي.
+      const r = await api('/api/leads', { method: 'POST', body, raw: true });
+      const created = r._status === 201;
+      const lead = r.data || {};
+      if (created) {
+        toast('✅ تم إنشاء الليد بنجاح');
+      } else {
+        const me = (currentUser && (currentUser.employee || currentUser)) || {};
+        const mine = lead.assigned_to && lead.assigned_to === me.id;
+        toast((r.message || 'الرقم ده موجود عندنا خلاص') + (mine ? ' — هتلاقيه في ليدزك' : ''), 'warn');
+      }
     }
     
     document.getElementById('add-lead-modal').classList.add('hidden');
