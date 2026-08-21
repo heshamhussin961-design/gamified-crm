@@ -2619,13 +2619,40 @@ async function loadLeadDetail(id) {
 
     // Build timeline (merge actions + messages + chronological)
     const timeline = [];
-    actions.forEach(a => timeline.push({
-      type: 'action',
-      icon: { call: '📞', whatsapp: '💬', meeting: '📅', note: '📝', email: '📧', lead_updated: '✏️' }[a.action] || '⚡',
-      title: `${a.action === 'lead_updated' && a.details && a.details.summary ? a.details.summary : (({ call: 'مكالمة', whatsapp: 'واتساب', meeting: 'اجتماع', note: 'ملاحظة', email: 'إيميل' })[a.action] || a.action)}${a.xp_earned ? ` · +${a.xp_earned} XP` : ''}`,
-      text: a.details?.note || a.details?.message || a.details?.summary || '',
-      at: a.created_at,
-    }));
+    // ⚠️ أي `action` مش في الجدولين دول بيتعرض بمفتاحه الإنجليزي الخام
+    // في السجل. `status_changed` كان بيتكتب حرفيًا كده — والموظف
+    // مايعرفش الحالة اتغيّرت من إيه لإيه أصلاً، رغم إن `details`
+    // فيها `from`/`to` من الأول.
+    const ACT_ICON = {
+      call: '📞', whatsapp: '💬', meeting: '📅', note: '📝', email: '📧',
+      lead_updated: '✏️', status_changed: '🔄', note_added: '📝',
+      lead_created: '➕', lead_assigned: '👤', lead_transferred: '↪️',
+    };
+    const ACT_AR = {
+      call: 'مكالمة', whatsapp: 'واتساب', meeting: 'اجتماع', note: 'ملاحظة',
+      email: 'إيميل', status_changed: 'تغيير الحالة', note_added: 'ملاحظة',
+      lead_created: 'إنشاء الليد', lead_assigned: 'تعيين الليد',
+      lead_transferred: 'تحويل الليد',
+    };
+    const stAr = (v) => (v && (STATUS_LABELS[v] || v)) || '—';
+    actions.forEach(a => {
+      const d = a.details || {};
+      let title;
+      if (a.action === 'lead_updated' && d.summary) {
+        title = d.summary;
+      } else if (a.action === 'status_changed' && (d.from || d.to)) {
+        title = `🔄 الحالة: ${stAr(d.from)} ← ${stAr(d.to)}`;
+      } else {
+        title = ACT_AR[a.action] || a.action;
+      }
+      timeline.push({
+        type: 'action',
+        icon: ACT_ICON[a.action] || '⚡',
+        title: title + (a.xp_earned ? ` · +${a.xp_earned} XP` : ''),
+        text: d.note || d.message || d.reason || (a.action === 'status_changed' ? '' : d.summary) || '',
+        at: a.created_at,
+      });
+    });
     messages.forEach(m => timeline.push({
       type: 'message',
       icon: m.direction === 'outbound' ? '↗️' : '↘️',
