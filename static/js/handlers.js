@@ -48,10 +48,12 @@
   // template literals جوّه الجافاسكربت). بيرجّع سمة جاهزة للحقن.
   var dynId = 0;
   var dynCount = 0;
+  var born = Object.create(null);   // وقت تسجيل كل معالج ديناميكي
   window.__on = function (ev, fn) {
     var id = 'd' + (++dynId);
     H[id] = fn;
-    if (++dynCount >= SWEEP_EVERY) sweep();
+    born[id] = Date.now();
+    if (++dynCount >= SWEEP_EVERY) scheduleSweep();
     return 'data-h-' + ev + '="' + id + '"';
   };
 
@@ -64,9 +66,31 @@
   //
   // الكنس بيلف على الـDOM مرة، يجمع الـid اللي لسه موجودة، ويمسح
   // الباقي. مرة كل ٥٠٠ تسجيل — رخيص وبيمنع النمو.
+  //
+  // ⚠️⚠️ **حمايتين مالهمش بديل** — من غيرهم الكنس بيمسح معالجات
+  // **لسه هتتحقن**، والزرار يبقى ميت من غير أي خطأ في الكونسول:
+  //
+  //   الرندر بيبني الماركب كله كسترنج بـ`.map().join()` — يعني ٥٦٤
+  //   نداء لـ`__on` **قبل** ما `innerHTML` يتكتب. لو الكنس اشتغل وسط
+  //   البناء، الماركب لسه مش في الـDOM، فكل اللي اتسجّل لسه شوية
+  //   بيتحسب «ميت» ويتمسح. النتيجة اللي اتشافت فعلاً: بعد ٤ إعادة
+  //   رسم، ٢٢ عنصر في الصفحة (منهم كروت الليدز وزراير التعديل)
+  //   بيشاوروا على معالجات متمسوحة — ليد يفتح وليد مايفتحش.
+  //
+  //   ١. الكنس بيتأجّل لتيك تاني (`setTimeout 0`) — مايشتغلش وسط
+  //      بناء متزامن.
+  //   ٢. مهلة أمان: أي معالج اتسجّل من أقل من ١٥ ثانية مابيتمسحش
+  //      حتى لو مش في الـDOM (ممكن يكون في ماركب لسه بيتجهّز).
   var SWEEP_EVERY = 500;
-  function sweep() {
+  var GRACE_MS = 15000;
+  var sweepQueued = false;
+  function scheduleSweep() {
     dynCount = 0;
+    if (sweepQueued) return;
+    sweepQueued = true;
+    setTimeout(function () { sweepQueued = false; sweep(); }, 0);
+  }
+  function sweep() {
     var live = Object.create(null);
     var nodes = document.querySelectorAll('[' + ATTR_ANY + ']');
     for (var i = 0; i < nodes.length; i++) {
@@ -75,8 +99,12 @@
         if (a[j].name.indexOf('data-h-') === 0) live[a[j].value] = 1;
       }
     }
+    var cutoff = Date.now() - GRACE_MS;
     for (var k in H) {
-      if (k.charAt(0) === 'd' && !live[k]) delete H[k];
+      if (k.charAt(0) !== 'd' || live[k]) continue;
+      if ((born[k] || 0) > cutoff) continue;   // لسه في المهلة
+      delete H[k];
+      delete born[k];
     }
   }
 
