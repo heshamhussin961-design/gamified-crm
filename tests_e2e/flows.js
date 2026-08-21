@@ -11,7 +11,13 @@
  *  موظف يشتكي. الملف ده بيعمل المسار ده كامل بمتصفح حقيقي على
  *  بيانات حقيقية، وبينضّف وراه.
  *
- *  ─── اللي بيتفحص ───
+ *  ─── المسارات ───
+ *   • الليدز: إضافة → مكرر → تعديل → حالة → مسح
+ *   • العمليات: إضافة → تظهر في القايمة → مسح
+ *   • الحضور: الشاشة + حالة اليوم + الأزرار موصولة
+ *     (الكتابة الفعلية بـE2E_ATTENDANCE_WRITE=1 بس — تحت)
+ *
+ *  ─── اللي بيتفحص في مسار الليدز ───
  *   ١. الإضافة بتنجح والليد بيظهر **في أول القايمة**
  *   ٢. الرقم المكرر بيقول رسالة صح (مش «تم الإنشاء ✅» كدب)
  *   ٣. التعديل بيتحفظ فعلاً (الاسم والرقم)
@@ -233,8 +239,119 @@ const check = (name, ok, detail) => {
       check('المسح شال الليدز من القايمة', false, 'مفيش صفوف اتحددت');
     }
 
-    // ─── ٦) نظافة المسار ───
-    console.log(BOLD + NL + '٦) نظافة المسار كله' + RESET);
+    // ══════════════════════════════════════════════════════════
+    //  مسار العمليات — أهم شاشة بعد الليدز
+    // ══════════════════════════════════════════════════════════
+    console.log(BOLD + NL + '٦) العمليات: إضافة → مسح' + RESET);
+    await page.evaluate(() => navigate('transactions'));
+    await page.waitForTimeout(4000);
+
+    const txnBefore = await page.evaluate(() => document.querySelectorAll('#txn-body tr').length);
+    await page.evaluate(() => showTransactionModal());
+    await page.waitForTimeout(2000);
+    const modalOpen = await page.evaluate(() =>
+      !document.getElementById('transaction-modal').classList.contains('hidden'));
+    check('مودال العملية بيفتح', modalOpen);
+
+    let txnId = null;
+    if (modalOpen) {
+      await page.evaluate(tag => {
+        const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+        set('tx-type', 'sale');
+        set('tx-amount', '123456');
+        set('tx-commission', '2');
+        set('tx-party-name', tag + ' مشتري');
+        set('tx-party-phone', '+97150998889');
+        set('tx-prop-title', tag + ' عقار');
+        document.getElementById('transaction-form')
+          .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      }, TAG);
+      await page.waitForTimeout(5000);
+
+      const found = await page.evaluate(async tag => {
+        const r = await api('/api/transactions?');
+        const list = r.transactions || [];
+        const hit = list.find(t => (t.property_title || '').includes(tag) || (t.party_name || '').includes(tag));
+        return hit ? { id: hit.id, amount: hit.amount, comm: hit.commission_amount } : null;
+      }, TAG);
+      check('العملية اتسجّلت بالمبلغ والعمولة الصح',
+        !!found && Number(found.amount) === 123456 && Number(found.comm) === 2469.12,
+        found ? 'مبلغ ' + found.amount + ' · عمولة ' + found.comm : 'مالقيتهاش في القايمة');
+      if (found) txnId = found.id;
+
+      // ⚠️ جدول العمليات **مابيعرضش** اسم العقار ولا اسم الطرف —
+      // بيعرض التاريخ والنوع والمبلغ والعمولة والحالة. فالتأكيد
+      // بيبقى على المبلغ والعمولة مش على البادئة.
+      const shown = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll('#txn-body tr')];
+        return {
+          n: rows.length,
+          hit: rows.some(r => r.textContent.includes('123,456') && r.textContent.includes('2,469.12')),
+        };
+      });
+      check('العملية بانت في الجدول بالمبلغ والعمولة', shown.hit,
+        'كان ' + txnBefore + ' صف، بقى ' + shown.n);
+    }
+
+    if (txnId) {
+      await page.evaluate(async id => { await api('/api/transactions/' + id, { method: 'DELETE' }); }, txnId);
+      await page.evaluate(() => loadTransactions());
+      await page.waitForTimeout(3500);
+      const gone = await page.evaluate(tag =>
+        ![...document.querySelectorAll('#txn-body tr')].some(r => r.textContent.includes(tag)), TAG);
+      check('المسح شال العملية', gone);
+    }
+
+    // ══════════════════════════════════════════════════════════
+    //  مسار الحضور
+    //
+    //  ⚠️ الكتابة مطفية افتراضيًا **عن قصد**: الحضور مرة واحدة في
+    //  اليوم ومفيش مسار بيمسح السجل. فتشغيل الاختبار كذا مرة كان
+    //  هيلوّث تقارير الحضور بصفوف اختبار مالهاش لازمة.
+    //  اللي بيتفحص من غير كتابة هو بالظبط اللي بيقع عادةً:
+    //  الشاشة رسمت؟ حالة اليوم بترجع؟ الزراير **موصولة بكود حي**؟
+    //  للكتابة الفعلية:  E2E_ATTENDANCE_WRITE=1 npm run test:flows
+    // ══════════════════════════════════════════════════════════
+    console.log(BOLD + NL + '٧) الحضور' + RESET);
+    await page.evaluate(() => navigate('attendance'));
+    await page.waitForTimeout(4000);
+
+    const att = await page.evaluate(async () => {
+      const out = { drawn: 0, status: null, err: null, wired: {} };
+      const v = [...document.querySelectorAll('.view')].find(x => !x.classList.contains('hidden'));
+      out.drawn = v ? v.textContent.replace(/\s+/g, ' ').trim().length : 0;
+      try { const r = await api('/api/attendance/status'); out.status = r.status || JSON.stringify(r).slice(0, 60); }
+      catch (e) { out.err = e.message; }
+      for (const id of ['my-att-checkin', 'my-att-checkout']) {
+        const el = document.getElementById(id);
+        const h = el && el.getAttribute('data-h-click');
+        out.wired[id] = !!(h && window.__H && window.__H[h]);
+      }
+      return out;
+    });
+    check('شاشة الحضور رسمت', att.drawn > 200, att.drawn + ' حرف');
+    check('حالة اليوم بترجع من السيرفر', !!att.status && !att.err, att.err || att.status);
+    check('زرار «سجّل حضور» موصول بكود حي', att.wired['my-att-checkin']);
+    check('زرار «سجّل انصراف» موصول بكود حي', att.wired['my-att-checkout']);
+
+    if (process.env.E2E_ATTENDANCE_WRITE === '1') {
+      const before = att.status;
+      if (before === 'not_checked_in') {
+        await page.evaluate(() => doCheckin());
+        await page.waitForTimeout(4000);
+        const after = await page.evaluate(async () => (await api('/api/attendance/status')).status);
+        check('تسجيل الحضور غيّر الحالة', after && after !== 'not_checked_in', before + ' → ' + after);
+        await page.evaluate(() => doCheckout());
+        await page.waitForTimeout(4000);
+        const out2 = await page.evaluate(async () => (await api('/api/attendance/status')).status);
+        check('تسجيل الانصراف غيّر الحالة', out2 && out2 !== 'checked_in', after + ' → ' + out2);
+      } else {
+        console.log('  ' + DIM + '(اتخطّى الكتابة: الحالة دلوقتي «' + before + '» — الحضور مرة في اليوم)' + RESET);
+      }
+    }
+
+    // ─── ٨) نظافة المسار ───
+    console.log(BOLD + NL + '٨) نظافة المسار كله' + RESET);
     const stalls = await page.evaluate(() => window.__stalls || []);
     const worst = stalls.length ? Math.max(...stalls) : 0;
     check('مفيش أخطاء ولا طلبات فاشلة', noise.length === 0,
@@ -248,12 +365,22 @@ const check = (name, ok, detail) => {
     // ─── التنظيف: لازم يحصل حتى لو الاختبار وقع في النص ───
     try {
       const left = await page.evaluate(async tag => {
+        let n = 0;
         const r = await api('/api/leads?per_page=200&page=1&search=' + encodeURIComponent(tag));
         const ids = (r.leads || []).filter(l => (l.name || '').includes(tag)).map(l => l.id);
-        if (ids.length) await api('/api/leads/delete-multiple', { method: 'POST', body: { ids } });
-        return ids.length;
+        if (ids.length) { await api('/api/leads/delete-multiple', { method: 'POST', body: { ids } }); n += ids.length; }
+        // العمليات كمان — لو الاختبار وقع بعد الإنشاء وقبل المسح
+        try {
+          const t = await api('/api/transactions?');
+          for (const x of (t.transactions || [])) {
+            if ((x.property_title || '').includes(tag) || (x.party_name || '').includes(tag)) {
+              await api('/api/transactions/' + x.id, { method: 'DELETE' }); n++;
+            }
+          }
+        } catch (e) {}
+        return n;
       }, TAG);
-      if (left) console.log(DIM + NL + 'تنظيف: اتمسح ' + left + ' ليد اختبار فاضل' + RESET);
+      if (left) console.log(DIM + NL + 'تنظيف: اتمسح ' + left + ' صف اختبار فاضل' + RESET);
     } catch (e) {
       console.log(RED + 'تحذير: التنظيف فشل — دوّر على «' + TAG + '» وامسحه بإيدك' + RESET);
     }
