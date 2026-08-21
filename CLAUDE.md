@@ -44,7 +44,7 @@ deleted from the sandbox — rename them (`mv`) instead.
 
 ## Project
 
-AlSaeb CRM (a.k.a. "Lead Hunter") — Flask backend with **dual-database architecture** (Supabase for auth + local PostgreSQL via PostgREST for all CRM data) that turns sales-team CRM actions (WhatsApp, calls, meetings, deals) into an RPG with XP, levels, coins, quests, store, leaderboard, and competitions. Four browser UIs are served from `templates/` (unified SPA, **3D open-world city game**, cyberpunk city map, skills tree); there is **no frontend build step** — everything is vanilla JS + Tailwind CDN + Supabase JS SDK + **Three.js (ES-module open-world engine under `static/game/`)**. Documentation lives in `docs/`; `MAP.md` is the quick "where do I go" index.
+AlSaeb CRM (a.k.a. "Lead Hunter") — Flask backend with **dual-database architecture** (Supabase for auth + local PostgreSQL via PostgREST for all CRM data) that turns sales-team CRM actions (WhatsApp, calls, meetings, deals) into an RPG with XP, levels, coins, quests, store, leaderboard, and competitions. Four browser UIs are served from `templates/` (unified SPA, **3D open-world city game**, cyberpunk city map, skills tree); there is **no frontend build step** (an optional bundler for the small files exists: `npm run build:assets`) — everything is vanilla JS + Tailwind CDN + Supabase JS SDK + **Three.js (ES-module open-world engine under `static/game/`)**. Documentation lives in `docs/`; `MAP.md` is the quick "where do I go" index.
 
 ## Commands
 
@@ -63,6 +63,15 @@ pytest -k "permissions"             # one test by name
 # lint (ruff configured in pyproject.toml — line-length 100, ignores E501/E402 for Arabic comments + late load_dotenv)
 ruff check .
 ruff check --fix .
+
+# ── frontend quality gates (added Aug 2026 — see "Frontend guards" below) ──
+npm run check       # static, seconds, no browser. Runs automatically on git push.
+npm run verify      # check + 27-screen browser sweep + the full lead flow
+npm run test:e2e    # browser sweep only      (E2E_MOBILE=1 · E2E_CPU=6)
+npm run test:flows  # add → edit → status → delete, against the real DB
+npm run typecheck   # "is every name that gets called actually defined?"
+npm run lint:frontend
+npm run split:check # proves static/js/app/* still concatenates to the original
 
 # docker
 docker compose up --build           # gunicorn 4 workers, 8 threads, healthchecked at /api/config
@@ -135,12 +144,57 @@ Auth is Supabase JWT via `Authorization: Bearer <token>`. The decorator attaches
 - `templates/admin.html` — **the unified SPA** for every role: admin, manager, and sales agent (Tailwind + Supabase JS SDK from CDN; PWA manifest in `static/manifest.json`, service worker in `static/sw.js`). Professional dark theme. What a user sees is gated by role, not by a separate page.
   - ⚠️ There is **no `templates/agent.html`** — the separate agent PWA was removed and merged here (commit `9c6bcf6` deleted 3,800 lines of dead code). `/agent` 302-redirects to `/admin`. Don't recreate it, and don't trust older docs that mention it.
   - ⚠️ **`/admin` runs under a strict CSP with no `'unsafe-inline'` in `script-src`.** That means **zero** `onclick="…"` attributes and **zero** inline `<script>` blocks on this page. If you add either, the browser silently refuses to run it — the button just does nothing, with no error the user can see.
-    - The SPA logic lives in `static/js/app-admin.js` (520 KB, extracted from the template), plus nine small blocks in `static/js/inline/`.
+    - The SPA logic lives in **`static/js/app/`** — six ordered parts (`01-config-supabase.js` … `06-accounts-integrations.js`), plus nine small blocks in `static/js/inline/`.
+      ⚠️ These were **one 10,632-line file** (`app-admin.js`) until Aug 2026. They were cut at top-level statement boundaries **in the original order**, so concatenating them reproduces the original byte for byte. That means: **don't reorder the `<script>` tags in `admin.html`, and don't move a function between parts** without checking that no load-time code in an earlier part calls it (hoisting only works within one file). `tools/split_app_admin.js` performs and re-verifies the split; `npm run split:check` re-runs the proof.
     - Event handlers go through delegation: `static/js/handlers.js` attaches one listener per event type on `document`. Static markup uses `data-h-click="17"` with the code in the generated `static/js/handlers-generated.js`; markup built at runtime inside template literals uses `${__on('click', () => …)}`, which registers a closure and returns the attribute.
     - After editing handlers in the template, regenerate and verify:
       `npm run csp:convert-template && npm run csp:verify-template && npm run csp:check-handlers`
     - Strict-CSP routes are listed in `_CSP_STRICT_PATHS` in `app.py`. `map.html`, `world.html`, `landing.html`, `offer.html`, and `skills.html` still contain inline handlers, so they keep the permissive policy — **don't add them to that list before cleaning them.**
     - Violations are collected in the `csp_reports` table (aggregated by signature, pruned after 30 days), and browser JS errors go to `/api/_clientlog` via `static/js/error-reporter.js`.
+
+### Frontend guards — read before touching `static/js/`
+
+**Every bug the sales team reported in Aug 2026 was the same thing: a button that
+does nothing.** No exception, no console error, nothing in any log. The backend
+fails loudly; the frontend fails *silently*, because the CSP hardening replaced
+`onclick="fn()"` with a string-id lookup (`data-h-click="d1479"` → `window.__H`).
+When that link breaks, the browser just… doesn't do anything.
+
+Real instances, all found and fixed on 2026-08-21:
+
+| What broke | How it broke |
+|---|---|
+| A lead opens, the next one doesn't | the handler sweeper deleted ids for markup not yet injected |
+| 8 buttons (partner invite, employee lock, doc delete) | `onclick=` written inside JS-generated markup → blocked by CSP |
+| Double-click on any audit-log row | copy-pasted closure referenced `o`; the loop variable was `e` |
+| "Add lead did nothing" | duplicate phone returns 200, UI claimed "created ✅" |
+| Page freezes on render | the legacy i18n engine walked every text node on every DOM change |
+
+Five guards now exist so this family cannot come back. **Run `npm run check`
+before you push — the `.githooks/pre-push` hook does it for you** (enable once
+with `git config core.hooksPath .githooks`).
+
+| Guard | Question it answers | Cost |
+|---|---|---|
+| `tools/lint_frontend.js` | `on…=` in JS markup? `setAttribute('onclick')`? duplicate object key? unguarded whole-page `MutationObserver`? | <1s |
+| `tools/typecheck.js` | is every called name actually defined? (filters tsc down to TS2304/2552 only — the other ~470 diagnostics are noise on untyped JS) | ~30s |
+| `tools/check_handlers_resolve.js` | does every generated handler still resolve? | <1s |
+| `tests_e2e/smoke.js` | 27 screens: render? handlers alive? no inline attrs? no main-thread stall? | ~2min |
+| `tests_e2e/flows.js` | does add → edit → status → delete actually work end to end? | ~2min |
+
+- Both browser suites **prove they can fail**: `E2E_SELFTEST=1` plants the three
+  defect types and asserts the suite catches all of them. A test that cannot fail
+  is not a test — if you add checks, extend the self-test too.
+- `tests_e2e/flows.js` writes to the **real database**. Every row is prefixed
+  `E2E_<timestamp>` with phones in a reserved range, and cleanup runs in
+  `finally` so it happens even when the test dies midway. Keep it that way.
+- Credentials come from `.env.e2e` (git-ignored) or the environment.
+- CI runs only the static guards (`.github/workflows/ci.yml` → `frontend` job).
+  The browser suites need a browser on the runner plus `E2E_EMAIL`/`E2E_PASSWORD`
+  in GitHub Secrets — not wired up yet; the pre-push hook covers it locally.
+- `E2E_CPU=6` emulates a weak machine. Budget is 1500ms of main-thread block per
+  screen; the worst screen currently sits at ~913ms. If a change pushes a screen
+  over, that's a real regression — profile it, don't raise the limit.
 - `templates/skills.html` — standalone skills-tree page (`/skills`).
 - `templates/privacy.html` — privacy policy (`/privacy`), required for Google Play submission.
 - `templates/world.html` — **3D open-world city game** (Three.js r0.160 via importmap; served at `/world`, `/game`, `/game3d`). The actual engine is a set of ES modules under `static/game/`, loaded by `static/game/main.js`:
