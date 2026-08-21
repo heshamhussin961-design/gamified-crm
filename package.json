@@ -11,11 +11,12 @@
     "test:e2e": "node tests_e2e/smoke.js",
     "verify": "npm run check && npm run test:e2e && npm run test:flows",
     "lint:frontend": "node tools/lint_frontend.js",
-    "check": "npm run lint:frontend && npm run typecheck && npm run csp:verify-template && npm run csp:check-handlers",
+    "check": "npm run lint:frontend && npm run typecheck && npm run csp:verify-all && npm run csp:check-handlers",
     "prepush": "npm run check",
     "typecheck": "node tools/typecheck.js",
     "test:flows": "node tests_e2e/flows.js",
-    "split:check": "node tools/split_app_admin.js --check"
+    "split:check": "node tools/split_app_admin.js --check",
+    "csp:verify-all": "node tools/convert_inline_handlers.js admin --verify && node tools/convert_inline_handlers.js map --verify && node tools/convert_inline_handlers.js world --verify && node tools/convert_inline_handlers.js landing --verify && node tools/convert_inline_handlers.js offer --verify && node tools/convert_inline_handlers.js skills --verify"
   },
   "devDependencies": {
     "acorn": "^8.15.0",

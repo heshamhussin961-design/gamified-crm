@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="/static/css/components.css" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <!-- تحميل غير معطّل للرسم — نفس نمط `admin.html`، التفاصيل هناك. -->
-<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" data-swap-style />
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" /></noscript>
 
 <style>
@@ -489,11 +489,11 @@ window.addEventListener('unhandledrejection', (e) => console.error('[world promi
 <div id="hud">
   <div class="hud-brand">
     <span class="hud-brand-title">🎮 AL SAEB WORLD</span>
-    <button class="hud-back-btn" onclick="location.href='/agent'">← CRM</button>
-    <button id="hud-mic-btn" onclick="window.toggleMic()" class="hud-back-btn muted" style="margin-inline-start: 8px; font-size: 14px; min-width: 44px; display: flex; align-items: center; justify-content: center; gap: 4px;" title="تفعيل الصوت (WebRTC)" data-i18n-title="voice_unmute">
+    <button class="hud-back-btn" data-h-click="1">← CRM</button>
+    <button id="hud-mic-btn" data-h-click="2" class="hud-back-btn muted" style="margin-inline-start: 8px; font-size: 14px; min-width: 44px; display: flex; align-items: center; justify-content: center; gap: 4px;" title="تفعيل الصوت (WebRTC)" data-i18n-title="voice_unmute">
       <span id="hud-mic-icon">🔇</span>
     </button>
-    <button id="lang-toggle-btn" onclick="window.toggleLang && window.toggleLang()" class="hud-back-btn" style="margin-inline-start: 8px; font-size: 13px; font-weight: 700; min-width: 38px; pointer-events: auto;" title="Language / اللغة">
+    <button id="lang-toggle-btn" data-h-click="3" class="hud-back-btn" style="margin-inline-start: 8px; font-size: 13px; font-weight: 700; min-width: 38px; pointer-events: auto;" title="Language / اللغة">
       <span id="lang-toggle-label">EN</span>
     </button>
   </div>
@@ -605,13 +605,13 @@ window.addEventListener('unhandledrejection', (e) => console.error('[world promi
   <div style="position:absolute;inset:0;border:30px solid rgba(0,0,0,0.85);box-sizing:border-box;pointer-events:none"></div>
   <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:80vmin;height:50vmin;border:2px solid rgba(255,255,255,0.3);border-radius:8px;pointer-events:none"></div>
   <div style="position:absolute;bottom:50px;left:50%;transform:translateX(-50%);display:flex;gap:8px;background:rgba(15,18,30,0.9);padding:10px 14px;border-radius:14px;pointer-events:auto;border:1px solid rgba(244,201,98,0.3)">
-    <button onclick="window.__photoFilter('none')" class="pf-btn">عادي</button>
-    <button onclick="window.__photoFilter('warm')" class="pf-btn">🔥 دافي</button>
-    <button onclick="window.__photoFilter('cool')" class="pf-btn">❄️ بارد</button>
-    <button onclick="window.__photoFilter('bw')" class="pf-btn">⚫ أبيض/أسود</button>
-    <button onclick="window.__photoFilter('sepia')" class="pf-btn">📜 sepia</button>
-    <button onclick="window.__takePhoto()" style="background:linear-gradient(135deg,#D4A847,#A88128);color:#fff;border:0;padding:8px 16px;border-radius:10px;font-weight:700;cursor:pointer">📸 صور</button>
-    <button onclick="window.__closePhotoMode()" style="background:rgba(239,68,68,0.2);color:#f87171;border:1px solid rgba(239,68,68,0.3);padding:8px 14px;border-radius:10px;cursor:pointer">إغلاق</button>
+    <button data-h-click="4" class="pf-btn">عادي</button>
+    <button data-h-click="5" class="pf-btn">🔥 دافي</button>
+    <button data-h-click="6" class="pf-btn">❄️ بارد</button>
+    <button data-h-click="7" class="pf-btn">⚫ أبيض/أسود</button>
+    <button data-h-click="8" class="pf-btn">📜 sepia</button>
+    <button data-h-click="9" style="background:linear-gradient(135deg,#D4A847,#A88128);color:#fff;border:0;padding:8px 16px;border-radius:10px;font-weight:700;cursor:pointer">📸 صور</button>
+    <button data-h-click="10" style="background:rgba(239,68,68,0.2);color:#f87171;border:1px solid rgba(239,68,68,0.3);padding:8px 14px;border-radius:10px;cursor:pointer">إغلاق</button>
   </div>
   <div style="position:absolute;top:40px;left:50%;transform:translateX(-50%);background:rgba(15,18,30,0.9);padding:6px 14px;border-radius:10px;color:#fbbf24;font-size:13px;font-weight:700;pointer-events:none">📸 وضع التصوير — حرك الماوس لتحريك الكاميرا</div>
 </div>
@@ -636,12 +636,12 @@ window.addEventListener('unhandledrejection', (e) => console.error('[world promi
   <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
     <div style="width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#F4C962,#F4C962);display:flex;align-items:center;justify-content:center;font-size:18px">🤖</div>
     <div style="flex:1"><div id="npc-name" style="font-weight:700;color:#fff;font-size:14px">زميل</div><div style="font-size:11px;color:#94a3b8">يكلمك...</div></div>
-    <button onclick="window.__closeNpcChat()" style="background:rgba(239,68,68,0.2);color:#f87171;border:1px solid rgba(239,68,68,0.3);padding:4px 10px;border-radius:8px;cursor:pointer;font-size:11px">إغلاق</button>
+    <button data-h-click="11" style="background:rgba(239,68,68,0.2);color:#f87171;border:1px solid rgba(239,68,68,0.3);padding:4px 10px;border-radius:8px;cursor:pointer;font-size:11px">إغلاق</button>
   </div>
   <div id="npc-messages" style="max-height:200px;overflow-y:auto;padding:10px;background:rgba(0,0,0,0.3);border-radius:10px;margin-bottom:10px;font-size:13px;line-height:1.6;color:#e2e8f0"></div>
   <div style="display:flex;gap:6px">
-    <input id="npc-input" type="text" placeholder="اكتب رسالتك..." style="flex:1;background:rgba(15,23,42,0.8);border:1px solid rgba(244,201,98,0.3);color:#fff;padding:8px 12px;border-radius:10px;font-size:13px;font-family:inherit" onkeydown="if(event.key==='Enter')window.__sendNpcMessage()" />
-    <button onclick="window.__sendNpcMessage()" style="background:linear-gradient(135deg,#D4A847,#A88128);color:#fff;border:0;padding:8px 16px;border-radius:10px;cursor:pointer;font-size:13px;font-weight:700">ارسل</button>
+    <input id="npc-input" type="text" placeholder="اكتب رسالتك..." style="flex:1;background:rgba(15,23,42,0.8);border:1px solid rgba(244,201,98,0.3);color:#fff;padding:8px 12px;border-radius:10px;font-size:13px;font-family:inherit" data-h-keydown="12" />
+    <button data-h-click="13" style="background:linear-gradient(135deg,#D4A847,#A88128);color:#fff;border:0;padding:8px 16px;border-radius:10px;cursor:pointer;font-size:13px;font-weight:700">ارسل</button>
   </div>
 </div>
 
@@ -649,7 +649,7 @@ window.addEventListener('unhandledrejection', (e) => console.error('[world promi
 <div id="custom-panel" style="position:fixed;top:20%;left:50%;transform:translateX(-50%);z-index:550;display:none;background:linear-gradient(135deg,rgba(15,18,30,0.96),rgba(30,41,59,0.96));border:1px solid rgba(244,201,98,0.4);border-radius:18px;padding:20px;box-shadow:0 12px 40px rgba(0,0,0,0.5);width:90%;max-width:380px">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
     <span style="font-weight:700;font-size:15px;color:#fff">🎨 خصّص شخصيتك</span>
-    <button onclick="document.getElementById('custom-panel').style.display='none'" style="background:rgba(239,68,68,0.2);color:#f87171;border:1px solid rgba(239,68,68,0.3);padding:4px 10px;border-radius:8px;cursor:pointer;font-size:11px">إغلاق</button>
+    <button data-h-click="14" style="background:rgba(239,68,68,0.2);color:#f87171;border:1px solid rgba(239,68,68,0.3);padding:4px 10px;border-radius:8px;cursor:pointer;font-size:11px">إغلاق</button>
   </div>
   <div style="font-size:11px;color:#94a3b8;margin-bottom:10px">لون التوهج حوالين الشخصية:</div>
   <div id="color-swatches" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px"></div>
@@ -663,7 +663,7 @@ window.addEventListener('unhandledrejection', (e) => console.error('[world promi
   <div style="background:linear-gradient(135deg,rgba(15,18,30,0.96),rgba(30,41,59,0.96));border:1px solid rgba(244,201,98,0.4);border-radius:20px;padding:24px;max-width:480px;width:90%">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px">
       <span style="font-weight:800;font-size:18px;color:#fff">🗺️ خريطة العالم</span>
-      <button onclick="document.getElementById('quick-travel').style.display='none'" style="background:rgba(239,68,68,0.2);color:#f87171;border:1px solid rgba(239,68,68,0.3);padding:5px 12px;border-radius:8px;cursor:pointer">إغلاق</button>
+      <button data-h-click="15" style="background:rgba(239,68,68,0.2);color:#f87171;border:1px solid rgba(239,68,68,0.3);padding:5px 12px;border-radius:8px;cursor:pointer">إغلاق</button>
     </div>
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">
       <button id="qt-home-btn" class="qt-btn" style="background:linear-gradient(135deg,rgba(239,68,68,0.2),rgba(245,158,11,0.2));border:1px solid rgba(245,158,11,0.4);color:#fff;padding:24px 12px;border-radius:14px;cursor:pointer;font-size:14px;font-weight:700"><div style="font-size:32px">🏠</div>البيت</button>
@@ -682,7 +682,7 @@ window.addEventListener('unhandledrejection', (e) => console.error('[world promi
     <p style="font-size:13px;color:#94a3b8;margin-bottom:24px">ملخص إنجازاتك اليوم</p>
     <div id="recap-stats" style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:20px"></div>
     <div id="recap-msg" style="color:#F4C962;font-size:14px;margin-bottom:20px;min-height:20px"></div>
-    <button onclick="document.getElementById('recap-overlay').style.display='none'" style="background:linear-gradient(135deg,#D4A847,#A88128);color:#fff;border:0;padding:10px 28px;border-radius:12px;font-weight:700;cursor:pointer;font-size:14px">إغلاق</button>
+    <button data-h-click="16" style="background:linear-gradient(135deg,#D4A847,#A88128);color:#fff;border:0;padding:10px 28px;border-radius:12px;font-weight:700;cursor:pointer;font-size:14px">إغلاق</button>
   </div>
 </div>
 <style>
@@ -749,7 +749,7 @@ window.addEventListener('unhandledrejection', (e) => console.error('[world promi
   <div class="modal">
     <div class="modal-header">
       <div class="modal-title" id="crm-modal-title">💼 CRM</div>
-      <button class="modal-close" onclick="window.closeModal('crm-modal')">إغلاق ✕</button>
+      <button class="modal-close" data-h-click="17">إغلاق ✕</button>
     </div>
     <div class="modal-body">
       <iframe class="modal-iframe" id="crm-iframe" src="about:blank"></iframe>
@@ -762,7 +762,7 @@ window.addEventListener('unhandledrejection', (e) => console.error('[world promi
   <div class="modal" style="max-width:600px">
     <div class="modal-header">
       <div class="modal-title">🏆 لوحة المتصدرين</div>
-      <button class="modal-close" onclick="window.closeModal('lb-modal')">إغلاق ✕</button>
+      <button class="modal-close" data-h-click="18">إغلاق ✕</button>
     </div>
     <div class="modal-body">
       <div class="modal-content" id="lb-content">جاري التحميل...</div>
@@ -775,7 +775,7 @@ window.addEventListener('unhandledrejection', (e) => console.error('[world promi
   <div class="modal" style="max-width:720px">
     <div class="modal-header">
       <div class="modal-title">🔧 جراج العربيات</div>
-      <button class="modal-close" onclick="window.closeModal('garage-modal')">إغلاق ✕</button>
+      <button class="modal-close" data-h-click="19">إغلاق ✕</button>
     </div>
     <div class="modal-body">
       <div class="modal-content" id="garage-content">جاري التحميل...</div>
@@ -823,7 +823,7 @@ window.addEventListener('unhandledrejection', (e) => console.error('[world promi
   <div class="modal" style="max-width:500px;height:auto">
     <div class="modal-header">
       <div class="modal-title">☕ غرفة الاستراحة</div>
-      <button class="modal-close" onclick="window.closeModal('break-modal')">إغلاق ✕</button>
+      <button class="modal-close" data-h-click="20">إغلاق ✕</button>
     </div>
     <div class="modal-body">
       <div class="modal-content" style="text-align:center">
@@ -831,7 +831,7 @@ window.addEventListener('unhandledrejection', (e) => console.error('[world promi
         <h3 style="color:#22c55e;margin-bottom:12px">استريح، اشحن طاقتك</h3>
         <p style="color:#94a3b8;font-size:13px;margin-bottom:20px">كل ثانية هنا تشحن لك طاقة</p>
         <div id="break-status" style="color:#fbbf24;font-size:12px;margin-bottom:16px">جاري الشحن...</div>
-        <button onclick="window.closeModal('break-modal')" style="background:linear-gradient(135deg,#22c55e,#06b6d4);color:#fff;border:0;padding:10px 24px;border-radius:10px;font-weight:700;cursor:pointer">عودة للعمل 💪</button>
+        <button data-h-click="21" style="background:linear-gradient(135deg,#22c55e,#06b6d4);color:#fff;border:0;padding:10px 24px;border-radius:10px;font-weight:700;cursor:pointer">عودة للعمل 💪</button>
       </div>
     </div>
   </div>
@@ -840,5 +840,11 @@ window.addEventListener('unhandledrejection', (e) => console.error('[world promi
 <!-- Main Script Module -->
 <script type="module" src="/static/game/main.js?v=3.3.2"></script>
 
+<!-- تفويض الأحداث — بديل معالجات inline عشان الـCSP الصارم.
+     handlers.js بيركّب مستمع واحد لكل حدث على document،
+     و handlers-generated-world.js بيملّي جدول الدوال
+     (مولّد آليًا: node tools/convert_inline_handlers.js world) -->
+<script src="{{ asset('/static/js/handlers.js') }}"></script>
+<script src="{{ asset('/static/js/handlers-generated-world.js') }}"></script>
 </body>
 </html>

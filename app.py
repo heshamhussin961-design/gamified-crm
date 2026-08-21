@@ -391,7 +391,14 @@ app.jinja_env.globals['bundle_out'] = bundle_out
 # ⚠️ متضيفش صفحة هنا غير بعد ما تتأكد بـ:
 #     node -e "…"  (شوف tools/convert_inline_handlers.js)
 # صفحة فيها معالج inline واحد بتقف تمامًا مع الـCSP المشدود.
-_CSP_STRICT_PATHS = ('/admin', '/privacy')
+# ⚠️ `world` و`offer` **مش** هنا وليهم سبب:
+#   · world.html فيها `<script type="importmap">` — المواصفة
+#     نفسها بتفرض إنه inline، فمينفعش يتنقل لملف.
+#   · offer.html فيها بلوك سكربت جوّاه Jinja — القيمة بتتحسب في
+#     السيرفر، ونقلها لملف ثابت بيكسرها.
+# الاتنين اتنضّفوا من سمات on…= خلاص (صفر)، فاللي ناقص هو ده بس.
+_CSP_STRICT_PATHS = ('/admin', '/privacy', '/map', '/skills',
+                     '/', '/landing', '/pricing')
 
 
 def _csp_strict(path: str) -> bool:

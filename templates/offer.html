@@ -104,7 +104,7 @@
   </div>
 </div>
 
-<button class="pdf" onclick="window.print()" id="pdf-btn" style="display:none">⬇ تحميل PDF</button>
+<button class="pdf" data-h-click="1" id="pdf-btn" style="display:none">⬇ تحميل PDF</button>
 <footer>AL SAEB Real Estate — هذا العرض للاطلاع ولا يُعد عقداً ملزماً</footer>
 
 <script>
@@ -223,8 +223,8 @@ function card(it, o){
       ? `<div class="chosen yes">✅ سجّلنا اهتمامك — هنتواصل معاك قريب</div>`
       : `<div class="chosen no">تم تسجيل ردك: غير مهتم</div>`;
   else acts = `<div class="acts">
-      <button class="btn btn-y" onclick="respond('${it.id}','interested',this)">✅ مهتم</button>
-      <button class="btn btn-n" onclick="respond('${it.id}','rejected',this)">مش مهتم</button></div>`;
+      <button class="btn btn-y" ${__on('click', (function (id) { return function (e) { respond(id, 'interested', e.currentTarget); }; })(it.id))}>✅ مهتم</button>
+      <button class="btn btn-n" ${__on('click', (function (id) { return function (e) { respond(id, 'rejected', e.currentTarget); }; })(it.id))}>مش مهتم</button></div>`;
 
   return `<div class="card prop">
     <div class="ph">${img?`<img src="${esc(img)}" alt="" loading="lazy">`:'<div class="none">🏢</div>'}</div>
@@ -261,5 +261,11 @@ async function respond(itemId, response, btn){
 
 load();
 </script>
+<!-- تفويض الأحداث — بديل معالجات inline عشان الـCSP الصارم.
+     handlers.js بيركّب مستمع واحد لكل حدث على document،
+     و handlers-generated-offer.js بيملّي جدول الدوال
+     (مولّد آليًا: node tools/convert_inline_handlers.js offer) -->
+<script src="{{ asset('/static/js/handlers.js') }}"></script>
+<script src="{{ asset('/static/js/handlers-generated-offer.js') }}"></script>
 </body>
 </html>

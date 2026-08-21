@@ -1,0 +1,8 @@
+[
+ {
+  "id": 1,
+  "ev": "click",
+  "code": "toggleLang()",
+  "orig": "onclick=\"toggleLang()\""
+ }
+]

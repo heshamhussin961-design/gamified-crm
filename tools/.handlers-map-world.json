@@ -1,0 +1,128 @@
+[
+ {
+  "id": 1,
+  "ev": "click",
+  "code": "location.href='/agent'",
+  "orig": "onclick=\"location.href='/agent'\""
+ },
+ {
+  "id": 2,
+  "ev": "click",
+  "code": "window.toggleMic()",
+  "orig": "onclick=\"window.toggleMic()\""
+ },
+ {
+  "id": 3,
+  "ev": "click",
+  "code": "window.toggleLang && window.toggleLang()",
+  "orig": "onclick=\"window.toggleLang && window.toggleLang()\""
+ },
+ {
+  "id": 4,
+  "ev": "click",
+  "code": "window.__photoFilter('none')",
+  "orig": "onclick=\"window.__photoFilter('none')\""
+ },
+ {
+  "id": 5,
+  "ev": "click",
+  "code": "window.__photoFilter('warm')",
+  "orig": "onclick=\"window.__photoFilter('warm')\""
+ },
+ {
+  "id": 6,
+  "ev": "click",
+  "code": "window.__photoFilter('cool')",
+  "orig": "onclick=\"window.__photoFilter('cool')\""
+ },
+ {
+  "id": 7,
+  "ev": "click",
+  "code": "window.__photoFilter('bw')",
+  "orig": "onclick=\"window.__photoFilter('bw')\""
+ },
+ {
+  "id": 8,
+  "ev": "click",
+  "code": "window.__photoFilter('sepia')",
+  "orig": "onclick=\"window.__photoFilter('sepia')\""
+ },
+ {
+  "id": 9,
+  "ev": "click",
+  "code": "window.__takePhoto()",
+  "orig": "onclick=\"window.__takePhoto()\""
+ },
+ {
+  "id": 10,
+  "ev": "click",
+  "code": "window.__closePhotoMode()",
+  "orig": "onclick=\"window.__closePhotoMode()\""
+ },
+ {
+  "id": 11,
+  "ev": "click",
+  "code": "window.__closeNpcChat()",
+  "orig": "onclick=\"window.__closeNpcChat()\""
+ },
+ {
+  "id": 12,
+  "ev": "keydown",
+  "code": "if(event.key==='Enter')window.__sendNpcMessage()",
+  "orig": "onkeydown=\"if(event.key==='Enter')window.__sendNpcMessage()\""
+ },
+ {
+  "id": 13,
+  "ev": "click",
+  "code": "window.__sendNpcMessage()",
+  "orig": "onclick=\"window.__sendNpcMessage()\""
+ },
+ {
+  "id": 14,
+  "ev": "click",
+  "code": "document.getElementById('custom-panel').style.display='none'",
+  "orig": "onclick=\"document.getElementById('custom-panel').style.display='none'\""
+ },
+ {
+  "id": 15,
+  "ev": "click",
+  "code": "document.getElementById('quick-travel').style.display='none'",
+  "orig": "onclick=\"document.getElementById('quick-travel').style.display='none'\""
+ },
+ {
+  "id": 16,
+  "ev": "click",
+  "code": "document.getElementById('recap-overlay').style.display='none'",
+  "orig": "onclick=\"document.getElementById('recap-overlay').style.display='none'\""
+ },
+ {
+  "id": 17,
+  "ev": "click",
+  "code": "window.closeModal('crm-modal')",
+  "orig": "onclick=\"window.closeModal('crm-modal')\""
+ },
+ {
+  "id": 18,
+  "ev": "click",
+  "code": "window.closeModal('lb-modal')",
+  "orig": "onclick=\"window.closeModal('lb-modal')\""
+ },
+ {
+  "id": 19,
+  "ev": "click",
+  "code": "window.closeModal('garage-modal')",
+  "orig": "onclick=\"window.closeModal('garage-modal')\""
+ },
+ {
+  "id": 20,
+  "ev": "click",
+  "code": "window.closeModal('break-modal')",
+  "orig": "onclick=\"window.closeModal('break-modal')\""
+ },
+ {
+  "id": 21,
+  "ev": "click",
+  "code": "window.closeModal('break-modal')",
+  "orig": "onclick=\"window.closeModal('break-modal')\""
+ }
+]

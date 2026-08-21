@@ -1,0 +1,98 @@
+[
+ {
+  "id": 1,
+  "ev": "change",
+  "code": "changeCurrency(this.value)",
+  "orig": "onchange=\"changeCurrency(this.value)\""
+ },
+ {
+  "id": 2,
+  "ev": "click",
+  "code": "toggleLang()",
+  "orig": "onclick=\"toggleLang()\""
+ },
+ {
+  "id": 3,
+  "ev": "click",
+  "code": "openDemoModal()",
+  "orig": "onclick=\"openDemoModal()\""
+ },
+ {
+  "id": 4,
+  "ev": "click",
+  "code": "openDemoModal()",
+  "orig": "onclick=\"openDemoModal()\""
+ },
+ {
+  "id": 5,
+  "ev": "input",
+  "code": "updateROI()",
+  "orig": "oninput=\"updateROI()\""
+ },
+ {
+  "id": 6,
+  "ev": "input",
+  "code": "updateROI()",
+  "orig": "oninput=\"updateROI()\""
+ },
+ {
+  "id": 7,
+  "ev": "click",
+  "code": "setCurr('EGP')",
+  "orig": "onclick=\"setCurr('EGP')\""
+ },
+ {
+  "id": 8,
+  "ev": "click",
+  "code": "setCurr('AED')",
+  "orig": "onclick=\"setCurr('AED')\""
+ },
+ {
+  "id": 9,
+  "ev": "click",
+  "code": "setCurr('USD')",
+  "orig": "onclick=\"setCurr('USD')\""
+ },
+ {
+  "id": 10,
+  "ev": "click",
+  "code": "togglePeriod()",
+  "orig": "onclick=\"togglePeriod()\""
+ },
+ {
+  "id": 11,
+  "ev": "click",
+  "code": "openDemoModal('Core')",
+  "orig": "onclick=\"openDemoModal('Core')\""
+ },
+ {
+  "id": 12,
+  "ev": "click",
+  "code": "openDemoModal('AI Suite')",
+  "orig": "onclick=\"openDemoModal('AI Suite')\""
+ },
+ {
+  "id": 13,
+  "ev": "click",
+  "code": "openDemoModal('Enterprise')",
+  "orig": "onclick=\"openDemoModal('Enterprise')\""
+ },
+ {
+  "id": 14,
+  "ev": "click",
+  "code": "openDemoModal()",
+  "orig": "onclick=\"openDemoModal()\""
+ },
+ {
+  "id": 15,
+  "ev": "click",
+  "code": "closeDemoModal()",
+  "orig": "onclick=\"closeDemoModal()\""
+ },
+ {
+  "id": 16,
+  "ev": "submit",
+  "code": "handleDemoSubmit(event)",
+  "orig": "onsubmit=\"handleDemoSubmit(event)\""
+ }
+]

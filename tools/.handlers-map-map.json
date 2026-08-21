@@ -1,0 +1,62 @@
+[
+ {
+  "id": 1,
+  "ev": "click",
+  "code": "toggleLang()",
+  "orig": "onclick=\"toggleLang()\""
+ },
+ {
+  "id": 2,
+  "ev": "click",
+  "code": "toggleTheme()",
+  "orig": "onclick=\"toggleTheme()\""
+ },
+ {
+  "id": 3,
+  "ev": "click",
+  "code": "cityZoom(1.25)",
+  "orig": "onclick=\"cityZoom(1.25)\""
+ },
+ {
+  "id": 4,
+  "ev": "click",
+  "code": "cityZoom(0.8)",
+  "orig": "onclick=\"cityZoom(0.8)\""
+ },
+ {
+  "id": 5,
+  "ev": "click",
+  "code": "centerOnPlayer()",
+  "orig": "onclick=\"centerOnPlayer()\""
+ },
+ {
+  "id": 6,
+  "ev": "click",
+  "code": "if(event.target===this)closeClaimToast()",
+  "orig": "onclick=\"if(event.target===this)closeClaimToast()\""
+ },
+ {
+  "id": 7,
+  "ev": "click",
+  "code": "closeClaimToast()",
+  "orig": "onclick=\"closeClaimToast()\""
+ },
+ {
+  "id": 8,
+  "ev": "click",
+  "code": "if(event.target===this)closeMsModal()",
+  "orig": "onclick=\"if(event.target===this)closeMsModal()\""
+ },
+ {
+  "id": 9,
+  "ev": "click",
+  "code": "driveToOpenModal()",
+  "orig": "onclick=\"driveToOpenModal()\""
+ },
+ {
+  "id": 10,
+  "ev": "click",
+  "code": "closeMsModal()",
+  "orig": "onclick=\"closeMsModal()\""
+ }
+]

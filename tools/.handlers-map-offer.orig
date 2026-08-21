@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>عرض عقاري — AL SAEB</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--navy:#0D1126;--gold:#D4AF37;--bg:#F5F6FA;--card:#fff;--text:#1a2138;--sub:#667085;--line:#E4E7EC;--green:#12B76A;--red:#F04438;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'Cairo',-apple-system,Segoe UI,Tahoma,Arial,sans-serif;line-height:1.6}
+  .wrap{max-width:900px;margin:0 auto;padding:0 16px 60px}
+  header{background:var(--navy);color:#fff;padding:26px 0;margin-bottom:22px}
+  header .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:0}
+  .brand{font-size:22px;font-weight:800;letter-spacing:1px}
+  .brand span{color:var(--gold)}
+  .hi{font-size:13px;opacity:.85}
+  h1{font-size:24px;margin:0 0 6px}
+  .muted{color:var(--sub);font-size:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px;box-shadow:0 1px 3px rgba(16,24,40,.05)}
+  .banner{border-radius:12px;padding:14px 16px;margin-bottom:16px;font-weight:600;font-size:14px}
+  .banner.warn{background:#FFFAEB;border:1px solid #FEC84B;color:#B54708}
+  .banner.info{background:#EFF8FF;border:1px solid #B2DDFF;color:#175CD3}
+  .banner.err{background:#FEF3F2;border:1px solid #FDA29B;color:#B42318}
+  .prop{display:grid;grid-template-columns:260px 1fr;gap:0;overflow:hidden;padding:0}
+  .prop .ph{background:#eceff4;min-height:200px;position:relative;overflow:hidden}
+  .prop .ph img{width:100%;height:100%;object-fit:cover;display:block}
+  .prop .ph .none{display:flex;align-items:center;justify-content:center;height:100%;color:#98A2B3;font-size:38px}
+  .prop .body{padding:18px}
+  .ptitle{font-size:18px;font-weight:700;margin:0 0 4px}
+  .price{font-size:22px;font-weight:800;color:var(--navy)}
+  .price .old{font-size:14px;color:var(--sub);text-decoration:line-through;font-weight:400;margin-inline-start:8px}
+  .specs{display:flex;gap:16px;flex-wrap:wrap;margin:10px 0;font-size:14px;color:var(--sub)}
+  .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .tag{background:#F2F4F7;border-radius:99px;padding:3px 11px;font-size:12px;color:#475467}
+  .acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+  .btn{border:0;border-radius:9px;padding:9px 16px;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:.15s}
+  .btn-y{background:var(--green);color:#fff}
+  .btn-n{background:#fff;color:var(--red);border:1px solid #FDA29B}
+  .btn:disabled{opacity:.55;cursor:default}
+  .chosen{font-size:13px;font-weight:700;padding:7px 0}
+  .chosen.yes{color:var(--green)} .chosen.no{color:var(--red)}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:9px;text-align:start;border-bottom:1px solid var(--line)}
+  th{color:var(--sub);font-weight:600;font-size:13px}
+  .agent{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .av{width:56px;height:56px;border-radius:50%;background:var(--navy);color:var(--gold);display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;overflow:hidden;flex-shrink:0}
+  .av img{width:100%;height:100%;object-fit:cover}
+  .agent-btns{display:flex;gap:8px;margin-inline-start:auto;flex-wrap:wrap}
+  .contact-lines{font-size:14px;color:var(--sub);display:grid;gap:3px}
+  .contact-lines a{text-decoration:none}
+  .wa{background:#25D366;color:#fff;text-decoration:none;border-radius:9px;padding:9px 16px;font-weight:600;font-size:14px;display:inline-block}
+  .call{background:var(--navy);color:#fff;text-decoration:none;border-radius:9px;padding:9px 16px;font-weight:600;font-size:14px;display:inline-block}
+  .pdf{position:fixed;inset-block-end:18px;inset-inline-end:18px;background:var(--navy);color:#fff;border:0;border-radius:99px;padding:13px 22px;font-family:inherit;font-weight:700;font-size:14px;cursor:pointer;box-shadow:0 6px 20px rgba(13,17,38,.3);z-index:20}
+  footer{text-align:center;color:var(--sub);font-size:12px;padding:24px 0}
+  @media(max-width:680px){.prop{grid-template-columns:1fr}.prop .ph{min-height:190px}}
+  @media print{
+    body{background:#fff}
+    header{background:#0D1126!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .pdf,.acts,.agent-btns{display:none!important}
+    .card{break-inside:avoid;box-shadow:none}
+    .prop{grid-template-columns:220px 1fr}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="brand">AL <span>SAEB</span></div>
+    <div class="hi" id="hdr-sub">عرض عقاري</div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div id="state" class="card" style="text-align:center;color:var(--sub)">جاري تحميل العرض…</div>
+  <div id="content" style="display:none">
+    <div class="card">
+      <h1 id="o-title">—</h1>
+      <div class="muted" id="o-meta"></div>
+      <p id="o-note" style="margin:12px 0 0;display:none"></p>
+    </div>
+    <div id="o-banners"></div>
+    <div id="o-items"></div>
+    <div class="card" id="o-plan-card" style="display:none">
+      <h3 style="margin:0 0 10px;font-size:16px">💳 خطة السداد</h3>
+      <table><thead><tr><th>الدفعة</th><th>النسبة</th><th>المبلغ</th><th>الموعد</th></tr></thead>
+      <tbody id="o-plan"></tbody></table>
+    </div>
+    <div class="card" id="o-agent-card" style="display:none">
+      <h3 style="margin:0 0 14px;font-size:16px">👤 مستشارك العقاري</h3>
+      <div class="agent">
+        <div class="av" id="a-av">A</div>
+        <div style="flex:1;min-width:180px">
+          <div style="font-weight:700;font-size:17px" id="a-name">—</div>
+          <div class="muted" id="a-job" style="margin-bottom:6px"></div>
+          <div id="a-contact" class="contact-lines"></div>
+        </div>
+        <div class="agent-btns" id="a-btns"></div>
+      </div>
+      <div id="a-company" style="display:none;border-top:1px solid var(--line);margin-top:16px;padding-top:14px"></div>
+    </div>
+  </div>
+</div>
+
+<button class="pdf" onclick="window.print()" id="pdf-btn" style="display:none">⬇ تحميل PDF</button>
+<footer>AL SAEB Real Estate — هذا العرض للاطلاع ولا يُعد عقداً ملزماً</footer>
+
+<script>
+const TOKEN = "{{ token }}";
+const fmt = n => Number(n||0).toLocaleString('en-US',{maximumFractionDigits:0});
+const esc = s => String(s??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PT = {apartment:'شقة',villa:'فيلا',townhouse:'تاون هاوس',penthouse:'بنتهاوس',office:'مكتب',land:'أرض',commercial:'تجاري'};
+let DATA = null;
+
+async function load(){
+  try{
+    const r = await fetch(`/api/public/offer/${TOKEN}`);
+    const j = await r.json();
+    if(!r.ok) throw new Error(j.message||'تعذّر تحميل العرض');
+    DATA = j.data || j;
+    render();
+  }catch(e){
+    document.getElementById('state').innerHTML =
+      `<div style="color:#B42318">⚠️ ${esc(e.message)}</div><div class="muted" style="margin-top:6px">تأكد من الرابط أو اتواصل مع موظف المبيعات.</div>`;
+  }
+}
+
+function render(){
+  const o = DATA.offer||{}, items = DATA.items||[], ag = DATA.agent||{};
+  document.getElementById('state').style.display='none';
+  document.getElementById('content').style.display='';
+  document.getElementById('pdf-btn').style.display='';
+
+  document.getElementById('o-title').textContent = o.title||'عرض عقاري';
+  if(o.client_name) document.getElementById('hdr-sub').textContent = 'عرض خاص لـ ' + o.client_name;
+  const d = o.created_at ? new Date(o.created_at).toLocaleDateString('ar-EG',{year:'numeric',month:'long',day:'numeric'}) : '';
+  document.getElementById('o-meta').textContent = [o.client_name?('العميل: '+o.client_name):'', d?('بتاريخ '+d):'', items.length+' عقار'].filter(Boolean).join(' · ');
+  if(o.note){ const n=document.getElementById('o-note'); n.textContent=o.note; n.style.display=''; }
+
+  let b='';
+  if(o.expired) b += `<div class="banner err">⏳ انتهت صلاحية هذا العرض بتاريخ ${esc(o.valid_until)} — تواصل معنا لتحديثه.</div>`;
+  else if(o.valid_until) b += `<div class="banner warn">⏳ هذا العرض ساري حتى ${esc(o.valid_until)}</div>`;
+  if(Number(o.discount_pct)>0) b += `<div class="banner info">🎁 خصم خاص ${o.discount_pct}%${o.discount_note?' — '+esc(o.discount_note):''}</div>`;
+  document.getElementById('o-banners').innerHTML = b;
+
+  document.getElementById('o-items').innerHTML = items.map(it => card(it, o)).join('');
+
+  const plan = o.payment_plan||[];
+  if(plan.length){
+    document.getElementById('o-plan-card').style.display='';
+    document.getElementById('o-plan').innerHTML = plan.map(p =>
+      `<tr><td>${esc(p.label||'')}</td><td>${p.pct?p.pct+'%':'—'}</td><td>${p.amount?fmt(p.amount)+' د.إ':'—'}</td><td>${esc(p.due||'—')}</td></tr>`).join('');
+  }
+
+  const co = DATA.company||{};
+  if(ag.full_name || co.name){
+    document.getElementById('o-agent-card').style.display='';
+    document.getElementById('a-name').textContent = ag.full_name || co.name || '—';
+    document.getElementById('a-job').textContent =
+      [ag.job_title, ag.brn_number?('BRN: '+ag.brn_number):''].filter(Boolean).join(' · ');
+
+    const mail = ag.work_email || ag.email;
+    const lines=[];
+    if(ag.phone) lines.push(`<div>📱 <a href="tel:${esc(ag.phone)}" style="color:inherit">${esc(ag.phone)}</a></div>`);
+    if(ag.whatsapp && ag.whatsapp!==ag.phone) lines.push(`<div>💬 ${esc(ag.whatsapp)}</div>`);
+    if(mail) lines.push(`<div>✉️ <a href="mailto:${esc(mail)}" style="color:inherit">${esc(mail)}</a></div>`);
+    document.getElementById('a-contact').innerHTML = lines.join('');
+
+    const av=document.getElementById('a-av');
+    if(ag.avatar_url) av.innerHTML=`<img src="${esc(ag.avatar_url)}" alt="">`;
+    else av.textContent=((ag.full_name||co.name||'A').trim()[0]||'A').toUpperCase();
+
+    const waNum = String(ag.whatsapp || ag.phone || co.phone || '').replace(/\D/g,'');
+    let btns='';
+    if(waNum) btns += `<a class="wa" target="_blank" rel="noopener" href="https://wa.me/${waNum}?text=${encodeURIComponent('بخصوص العرض: '+(o.title||''))}">💬 واتساب</a>`;
+    if(ag.phone||co.phone) btns += `<a class="call" href="tel:${esc(ag.phone||co.phone)}">📞 اتصال</a>`;
+    if(mail) btns += `<a class="call" style="background:#475467" href="mailto:${esc(mail)}?subject=${encodeURIComponent('استفسار عن: '+(o.title||''))}">✉️ إيميل</a>`;
+    document.getElementById('a-btns').innerHTML = btns;
+
+    if(co.name){
+      const c=[];
+      c.push(`<div style="font-weight:700;font-size:15px">🏢 ${esc(co.name)}</div>`);
+      const bits=[];
+      if(co.phone) bits.push('📞 '+esc(co.phone));
+      if(co.email) bits.push('✉️ '+esc(co.email));
+      if(co.address) bits.push('📍 '+esc(co.address));
+      if(co.license) bits.push('رخصة: '+esc(co.license));
+      if(bits.length) c.push(`<div class="muted" style="margin-top:5px">${bits.join(' · ')}</div>`);
+      if(co.website) c.push(`<div style="margin-top:5px"><a href="${esc(co.website)}" target="_blank" rel="noopener" style="color:var(--navy);font-size:14px">${esc(co.website)}</a></div>`);
+      const box=document.getElementById('a-company');
+      box.innerHTML=c.join(''); box.style.display='';
+    }
+  }
+  if(co.name) document.querySelector('footer').textContent =
+    `${co.name} — هذا العرض للاطلاع ولا يُعد عقداً ملزماً`;
+}
+
+function card(it, o){
+  const s = it.snapshot||{};
+  const img = (Array.isArray(s.images)&&s.images.length) ? (typeof s.images[0]==='string'?s.images[0]:s.images[0].url) : null;
+  const name = s.title || s.name || 'عقار';
+  const base = it.custom_price ?? s.price ?? s.price_from;
+  const disc = Number(o.discount_pct)>0 && base ? base*(1-Number(o.discount_pct)/100) : null;
+  const specs=[];
+  if(s.bedrooms!=null) specs.push(`🛏️ ${s.bedrooms} غرف`);
+  if(s.bathrooms!=null) specs.push(`🛁 ${s.bathrooms} حمام`);
+  if(s.area_sqft) specs.push(`📐 ${fmt(s.area_sqft)} قدم²`);
+  if(s.parking_spots) specs.push(`🅿️ ${s.parking_spots}`);
+  if(s.handover_date) specs.push(`🔑 تسليم ${s.handover_date}`);
+  const tags=[];
+  if(s.property_type) tags.push(PT[s.property_type]||s.property_type);
+  if(s.furnished && s.furnished!=='unfurnished') tags.push('مفروش');
+  if(s.view_type) tags.push(s.view_type);
+  if(s.developer) tags.push(s.developer);
+  if(it.is_offplan) tags.push('على الخارطة');
+  const loc = [s.building_name,s.district,s.location,s.city].filter(Boolean).join('، ');
+
+  let acts;
+  if(o.expired) acts='';
+  else if(it.client_response) acts = it.client_response==='interested'
+      ? `<div class="chosen yes">✅ سجّلنا اهتمامك — هنتواصل معاك قريب</div>`
+      : `<div class="chosen no">تم تسجيل ردك: غير مهتم</div>`;
+  else acts = `<div class="acts">
+      <button class="btn btn-y" onclick="respond('${it.id}','interested',this)">✅ مهتم</button>
+      <button class="btn btn-n" onclick="respond('${it.id}','rejected',this)">مش مهتم</button></div>`;
+
+  return `<div class="card prop">
+    <div class="ph">${img?`<img src="${esc(img)}" alt="" loading="lazy">`:'<div class="none">🏢</div>'}</div>
+    <div class="body">
+      <h2 class="ptitle">${esc(name)}</h2>
+      ${loc?`<div class="muted">📍 ${esc(loc)}</div>`:''}
+      <div class="price" style="margin-top:8px">
+        ${base?`${fmt(disc??base)} د.إ${disc?`<span class="old">${fmt(base)}</span>`:''}`:'السعر عند الطلب'}
+      </div>
+      ${specs.length?`<div class="specs">${specs.map(x=>`<span>${x}</span>`).join('')}</div>`:''}
+      ${s.description?`<div class="muted" style="margin-top:6px">${esc(String(s.description).slice(0,220))}${String(s.description).length>220?'…':''}</div>`:''}
+      ${tags.length?`<div class="tags">${tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>`:''}
+      ${s.reference_number?`<div class="muted" style="margin-top:8px;font-size:12px">رقم المرجع: ${esc(s.reference_number)}</div>`:''}
+      ${acts}
+    </div></div>`;
+}
+
+async function respond(itemId, response, btn){
+  const box = btn.parentElement;
+  box.innerHTML = '<span class="muted">جاري التسجيل…</span>';
+  try{
+    const r = await fetch(`/api/public/offer/${TOKEN}/respond`,{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({item_id:itemId, response})
+    });
+    if(!r.ok) throw new Error('فشل التسجيل');
+    box.outerHTML = response==='interested'
+      ? `<div class="chosen yes">✅ سجّلنا اهتمامك — هنتواصل معاك قريب</div>`
+      : `<div class="chosen no">تم تسجيل ردك: غير مهتم</div>`;
+  }catch(e){
+    box.innerHTML = `<span style="color:#B42318">تعذّر التسجيل، جرّب تاني</span>`;
+  }
+}
+
+load();
+</script>
+</body>
+</html>

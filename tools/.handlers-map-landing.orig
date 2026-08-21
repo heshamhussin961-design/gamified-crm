@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AL SAEB CRM — UI/UX PRO MAX | أول CRM عقاري بنظام RPG والذكاء الاصطناعي</title>
+<meta name="description" content="نظام إدارة المبيعات العقارية الذكي: 3 بوتات واتساب لخدمة العملاء وتأهيلهم 24/7، وكيل ذكاء اصطناعي تفاعلي، وتحويل المبيعات للعبة RPG بنقاط ومكافآت لزيادة الإنتاجية.">
+<meta name="theme-color" content="#D4A847">
+<link rel="icon" type="image/png" href="/static/logo.png">
+<meta property="og:title" content="AL SAEB CRM — النظام الذكي لمبيعات العقارات">
+<meta property="og:description" content="بوتات واتساب بتأهّل عملاءك 24 ساعة، وكيل ذكاء اصطناعي بيجاوبك بالأرقام، ونظام حوافز RPG بيخلي السيلز يشتغل بحماس.">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --gold:#D4A847; --gold-lt:#FCE8A6; --gold-dk:#9A7625;
+  --cyan:#00F2FE; --cyan-lt:#80FBFF; --purple:#9D00FF; --green:#00E676;
+  --bg:#040508; --bg2:#080A10; --card:rgba(15,18,28,0.75); --card-hover:rgba(22,27,42,0.85);
+  --line:rgba(212,168,71,0.18); --line-str:rgba(212,168,71,0.5);
+  --text:#F0F2F6; --muted:#9DA4B4; --dim:#626875;
+  --radius:20px; --maxw:1200px;
+}
+html{scroll-behavior:smooth}
+body{
+  font-family:'IBM Plex Sans Arabic','Plus Jakarta Sans',system-ui,sans-serif;
+  background:var(--bg);color:var(--text);line-height:1.7;
+  overflow-x:hidden;-webkit-font-smoothing:antialiased;
+}
+
+/* Canvas Particle System */
+#bg-canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+
+/* Ambient Radial Glows */
+.ambient-glow{position:fixed;border-radius:50%;pointer-events:none;filter:blur(90px);z-index:0;opacity:0.35}
+.glow-1{width:550px;height:550px;background:var(--gold);top:-10%;left:-10%;animation:orbit1 20s infinite ease-in-out alternate}
+.glow-2{width:600px;height:600px;background:var(--purple);top:40%;right:-15%;animation:orbit2 25s infinite ease-in-out alternate}
+.glow-3{width:500px;height:500px;background:var(--cyan);bottom:-10%;left:20%;animation:orbit1 18s infinite ease-in-out alternate-reverse}
+
+@keyframes orbit1{
+  0%{transform:translate(0,0) scale(1)}
+  50%{transform:translate(60px,80px) scale(1.15)}
+  100%{transform:translate(-40px,40px) scale(0.9)}
+}
+@keyframes orbit2{
+  0%{transform:translate(0,0) scale(1)}
+  50%{transform:translate(-80px,-60px) scale(1.1)}
+  100%{transform:translate(40px,-30px) scale(0.95)}
+}
+
+.wrap{max-width:var(--maxw);margin:0 auto;padding:0 24px;position:relative;z-index:1}
+a{color:inherit;text-decoration:none}
+h1,h2,h3,.num{font-family:'Plus Jakarta Sans','IBM Plex Sans Arabic',sans-serif;font-weight:800;line-height:1.2}
+
+/* Animated Holographic Text Gradients */
+.gold{
+  background:linear-gradient(135deg,#FFE599,var(--gold),#FFFFFF,var(--gold-dk));
+  background-size:300% auto;
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:holoShift 5s linear infinite;
+}
+.cyan{
+  background:linear-gradient(135deg,#00F2FE,#4FACFE,#00F2FE);
+  background-size:300% auto;
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:holoShift 6s linear infinite;
+}
+.purple{
+  background:linear-gradient(135deg,#9D00FF,#E0C3FC,#9D00FF);
+  background-size:300% auto;
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:holoShift 7s linear infinite;
+}
+@keyframes holoShift{
+  0%{background-position:0% center}
+  100%{background-position:300% center}
+}
+
+/* Scroll Reveal */
+.reveal{opacity:0;transform:translateY(40px) scale(0.98);transition:all .8s cubic-bezier(0.16, 1, 0.3, 1)}
+.reveal.active{opacity:1;transform:translateY(0) scale(1)}
+
+/* Glassmorphism & Mouse Spotlight */
+.spotlight-card{
+  background:var(--card);
+  backdrop-filter:blur(20px);
+  -webkit-backdrop-filter:blur(20px);
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  position:relative;overflow:hidden;
+  transition:border-color .35s, transform .35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow .35s;
+}
+.spotlight-card::before{
+  content:'';position:absolute;inset:0;
+  background:radial-gradient(600px circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(212,168,71,0.18), transparent 40%);
+  opacity:0;transition:opacity .35s;pointer-events:none;z-index:2;
+}
+.spotlight-card:hover::before{opacity:1}
+
+/* 3D Tilt Card Base */
+.tilt-card{transform-style:preserve-3d;transition:transform .15s ease-out}
+
+/* ---------- NAV ---------- */
+nav{position:sticky;top:0;z-index:50;background:rgba(4,5,8,0.85);backdrop-filter:blur(20px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:20px;height:76px}
+.logo{display:flex;align-items:center;gap:12px;font-family:'Plus Jakarta Sans',sans-serif;font-weight:900;letter-spacing:2px;font-size:1.15rem;transition:transform .3s}
+.logo:hover{transform:scale(1.04)}
+.logo img{width:38px;height:38px;object-fit:contain;filter:drop-shadow(0 0 10px rgba(212,168,71,0.5))}
+.nav-links{display:flex;gap:28px;margin-inline-start:auto;font-size:.92rem;color:var(--muted);font-weight:600}
+.nav-links a{position:relative;transition:color .25s}
+.nav-links a::after{content:'';position:absolute;bottom:-6px;left:0;width:0;height:2px;background:linear-gradient(90deg,var(--gold),var(--cyan));transition:width .3s;border-radius:2px}
+.nav-links a:hover{color:#FFF}
+.nav-links a:hover::after{width:100%}
+.nav-controls{display:flex;align-items:center;gap:12px}
+
+/* Ultra Buttons & Ripple Effect */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:10px;border:0;border-radius:14px;
+  padding:14px 28px;font-family:inherit;font-weight:700;font-size:.94rem;cursor:pointer;
+  transition:all .3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  position:relative;overflow:hidden;z-index:1;
+}
+.btn .ripple{
+  position:absolute;border-radius:50%;background:rgba(255,255,255,0.4);
+  transform:scale(0);animation:rippleAnim .6s linear;pointer-events:none;
+}
+@keyframes rippleAnim{
+  to{transform:scale(4);opacity:0}
+}
+.btn-p{
+  background:linear-gradient(135deg,var(--gold-lt),var(--gold),var(--gold-dk));
+  color:#120E04;box-shadow:0 8px 30px rgba(212,168,71,0.35);
+}
+.btn-p:hover{transform:translateY(-3px) scale(1.03);box-shadow:0 14px 40px rgba(212,168,71,0.55)}
+.btn-g{background:rgba(212,168,71,0.08);color:var(--gold);border:1px solid var(--line-str)}
+.btn-g:hover{background:rgba(212,168,71,0.2);transform:translateY(-3px);box-shadow:0 10px 30px rgba(212,168,71,0.25)}
+.btn-sm{padding:9px 18px;font-size:.85rem}
+
+/* Curr Selector Dropdown */
+.curr-select{background:var(--card);border:1px solid var(--line-str);color:var(--gold);padding:7px 14px;border-radius:10px;font-weight:800;font-size:.85rem;cursor:pointer;outline:none;transition:all .3s}
+.curr-select:hover{border-color:var(--gold);box-shadow:0 0 15px rgba(212,168,71,0.3)}
+.curr-select option{background:var(--bg2);color:var(--text)}
+
+/* ---------- HERO ---------- */
+.hero{padding:95px 0 75px;text-align:center;position:relative}
+.pill{
+  display:inline-flex;align-items:center;gap:10px;background:rgba(212,168,71,0.12);
+  border:1px solid var(--line-str);border-radius:99px;padding:10px 24px;font-size:.86rem;
+  color:var(--gold);margin-bottom:28px;font-weight:700;
+  animation:floatPill 4s ease-in-out infinite alternate;
+  box-shadow:0 0 25px rgba(212,168,71,0.2);
+}
+@keyframes floatPill{
+  0%{transform:translateY(0)}
+  100%{transform:translateY(-8px)}
+}
+.hero h1{font-size:clamp(2.4rem,5.8vw,4.4rem);letter-spacing:-.8px;margin-bottom:24px}
+.hero p.lead{font-size:clamp(1.05rem,2.2vw,1.25rem);color:var(--muted);max-width:760px;margin:0 auto 40px}
+.hero-cta{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin-bottom:20px}
+.note{font-size:.84rem;color:var(--dim)}
+
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:70px}
+.stat{
+  padding:28px 16px;text-align:center;
+}
+.stat:hover{border-color:var(--line-str);transform:translateY(-8px);box-shadow:0 15px 40px rgba(0,0,0,0.5)}
+.stat .num{font-size:2.4rem;color:var(--gold);font-weight:900}
+.stat .lbl{font-size:.84rem;color:var(--muted);margin-top:6px}
+
+/* ---------- SECTIONS ---------- */
+section{padding:90px 0;position:relative}
+.sec-head{text-align:center;max-width:750px;margin:0 auto 60px}
+.sec-head .kicker{font-size:.82rem;letter-spacing:3px;color:var(--gold);text-transform:uppercase;margin-bottom:14px;font-weight:900}
+.sec-head h2{font-size:clamp(1.8rem,4vw,2.8rem);margin-bottom:16px}
+.sec-head p{color:var(--muted);font-size:1.05rem}
+.alt{background:rgba(8,10,16,0.6);border-block:1px solid var(--line)}
+
+/* Problem Grid */
+.probs{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.prob{
+  padding:32px;transition:all .35s ease;
+}
+.prob:hover{border-color:rgba(240,68,56,0.6);transform:translateY(-6px);box-shadow:0 18px 45px rgba(240,68,56,0.15)}
+.prob .x{color:#F04438;font-size:1.8rem;margin-bottom:14px;display:inline-block;transition:transform .4s}
+.prob:hover .x{transform:rotate(180deg) scale(1.25)}
+.prob h3{font-size:1.15rem;margin-bottom:10px}
+.prob p{font-size:.94rem;color:var(--muted)}
+
+/* Features Grid */
+.feats{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.feat{
+  padding:34px;display:flex;flex-direction:column;
+}
+.feat:hover{border-color:var(--line-str);transform:translateY(-8px);box-shadow:0 20px 55px rgba(0,0,0,0.6)}
+.feat .ico{
+  width:56px;height:56px;border-radius:16px;background:rgba(212,168,71,0.14);border:1px solid var(--line-str);
+  display:flex;align-items:center;justify-content:center;font-size:1.6rem;margin-bottom:22px;flex-shrink:0;
+  transition:all .4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+.feat:hover .ico{transform:scale(1.15) rotate(8deg);background:rgba(212,168,71,0.3);box-shadow:0 0 20px rgba(212,168,71,0.4)}
+.feat h3{font-size:1.15rem;margin-bottom:10px}
+.feat p{font-size:.94rem;color:var(--muted);flex-grow:1}
+
+/* Bot Showcase 3D Cards */
+.bots-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.bot-card{
+  padding:36px 28px;position:relative;overflow:hidden;
+}
+.bot-card:hover{border-color:var(--gold);transform:translateY(-10px);box-shadow:0 25px 60px rgba(212,168,71,0.25)}
+.bot-card .bot-avatar{
+  width:64px;height:64px;border-radius:50%;background:rgba(212,168,71,0.18);border:2px solid var(--gold);
+  display:flex;align-items:center;justify-content:center;font-size:2rem;margin-bottom:20px;
+  animation:avatarGlow 3s infinite ease-in-out alternate;
+}
+@keyframes avatarGlow{
+  0%{box-shadow:0 0 15px rgba(212,168,71,0.3)}
+  100%{box-shadow:0 0 35px rgba(212,168,71,0.7), 0 0 10px var(--cyan)}
+}
+.bot-card h3{font-size:1.25rem;margin-bottom:8px}
+.bot-card .role{font-size:.82rem;color:var(--gold);font-weight:800;margin-bottom:16px;display:inline-block;padding:4px 14px;background:rgba(212,168,71,0.14);border-radius:20px}
+.bot-card p{font-size:.93rem;color:var(--muted)}
+
+/* Interactive ROI Calculator & Progress Gauge */
+.roi-box{
+  padding:44px 36px;max-width:960px;margin:0 auto;box-shadow:0 30px 80px rgba(0,0,0,0.6);
+}
+.roi-controls{display:grid;grid-template-columns:1fr 1fr;gap:36px;margin-bottom:40px}
+.roi-control label{display:block;font-size:.96rem;font-weight:700;margin-bottom:14px;color:var(--text)}
+.roi-slider{
+  width:100%;height:10px;border-radius:6px;background:var(--bg2);outline:none;
+  accent-color:var(--gold);cursor:pointer;transition:.2s;
+}
+.roi-val{font-size:1.35rem;font-weight:900;color:var(--gold);margin-top:10px;display:inline-block}
+
+.roi-gauge-container{margin-top:20px;background:var(--bg2);height:12px;border-radius:99px;overflow:hidden;border:1px solid var(--line)}
+.roi-gauge-fill{height:100%;width:0%;background:linear-gradient(90deg,var(--gold),var(--cyan),var(--green));transition:width .8s ease-out;border-radius:99px}
+
+.roi-results{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;background:var(--bg2);border:1px solid var(--line);border-radius:20px;padding:30px 20px;text-align:center;margin-top:30px}
+.roi-res-item .num{font-size:2.1rem;color:var(--gold);font-weight:900;transition:transform .3s}
+.roi-res-item .lbl{font-size:.85rem;color:var(--muted);margin-top:6px}
+
+/* PRICING */
+.toggle-group{display:flex;flex-direction:column;align-items:center;gap:20px;margin-bottom:48px}
+.currency-tabs{display:flex;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:5px}
+.curr-tab{padding:10px 24px;border-radius:12px;font-size:.9rem;font-weight:800;cursor:pointer;color:var(--muted);transition:all .3s ease}
+.curr-tab.active{background:linear-gradient(135deg,var(--gold-lt),var(--gold));color:#120E04;box-shadow:0 6px 20px rgba(212,168,71,0.4)}
+.toggle{display:flex;align-items:center;gap:14px;font-size:.95rem;color:var(--muted);font-weight:700}
+.switch{position:relative;width:60px;height:32px;background:var(--card);border:1px solid var(--line-str);border-radius:99px;cursor:pointer}
+.knob{position:absolute;top:3px;inset-inline-start:3px;width:24px;height:24px;border-radius:50%;background:var(--gold);transition:.35s cubic-bezier(0.175, 0.885, 0.32, 1.275)}
+.switch.on .knob{transform:translateX(-28px)}
+html[dir="ltr"] .switch.on .knob{transform:translateX(28px)}
+.save-badge{background:rgba(0,230,118,0.16);color:var(--green);border:1px solid rgba(0,230,118,0.4);border-radius:99px;padding:5px 16px;font-size:.8rem;font-weight:800;animation:badgePulse 2.5s infinite alternate}
+@keyframes badgePulse{
+  0%{transform:scale(1);box-shadow:0 0 0 rgba(0,230,118,0)}
+  100%{transform:scale(1.08);box-shadow:0 0 15px rgba(0,230,118,0.4)}
+}
+
+.plans{display:grid;grid-template-columns:repeat(3,1fr);gap:26px;align-items:stretch}
+.plan{
+  padding:42px 30px;display:flex;flex-direction:column;
+}
+.plan:hover{border-color:var(--line-str);transform:translateY(-8px);box-shadow:0 20px 50px rgba(0,0,0,0.5)}
+.plan.hot{
+  border-color:var(--gold);box-shadow:0 0 0 1px rgba(212,168,71,0.4),0 25px 80px rgba(212,168,71,0.22);
+  background:linear-gradient(165deg,rgba(20,24,36,0.95),rgba(28,34,52,0.95));
+}
+.plan.hot:hover{transform:translateY(-10px) scale(1.03);box-shadow:0 30px 90px rgba(212,168,71,0.35)}
+.badge{
+  position:absolute;top:-15px;inset-inline-start:50%;transform:translateX(50%);
+  background:linear-gradient(135deg,var(--gold-lt),var(--gold));color:#120E04;font-size:.78rem;
+  font-weight:900;padding:6px 20px;border-radius:99px;white-space:nowrap;box-shadow:0 5px 20px rgba(212,168,71,0.45);
+}
+html[dir="ltr"] .badge{transform:translateX(-50%)}
+.plan h3{font-size:1.4rem;margin-bottom:8px}
+.plan .who{font-size:.88rem;color:var(--muted);min-height:46px}
+.price-row{margin:24px 0 4px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.price-row .amt{font-family:'Plus Jakarta Sans',sans-serif;font-size:2.6rem;font-weight:900;color:var(--gold);transition:transform .25s}
+.price-row .cur{font-size:1rem;color:var(--muted);font-weight:700}
+.per{font-size:.84rem;color:var(--dim);margin-bottom:26px}
+.plan ul{list-style:none;display:grid;gap:14px;margin:24px 0 36px;font-size:.94rem;flex-grow:1}
+.plan li{display:flex;gap:12px;align-items:flex-start;color:#D8DCE4}
+.plan li::before{content:'✓';color:var(--gold);font-weight:900;flex-shrink:0}
+
+/* Comparison Table */
+.cmp{overflow-x:auto;border:1px solid var(--line);border-radius:20px;background:var(--card);backdrop-filter:blur(20px)}
+.cmp table{width:100%;border-collapse:collapse;font-size:.92rem;min-width:620px}
+.cmp th,.cmp td{padding:18px 20px;text-align:start;border-bottom:1px solid rgba(255,255,255,0.06)}
+.cmp th{font-size:.84rem;color:var(--muted);font-weight:800;letter-spacing:.5px}
+.cmp th:not(:first-child),.cmp td:not(:first-child){text-align:center}
+.cmp .yes{color:var(--green);font-weight:900;font-size:1.2rem}
+.cmp .no{color:#5A5F6D}
+.cmp .us{color:var(--gold);font-weight:900}
+
+/* FAQ Accordion */
+.faq{max-width:850px;margin:0 auto;display:grid;gap:16px}
+details{
+  background:var(--card);backdrop-filter:blur(20px);border:1px solid var(--line);
+  border-radius:18px;padding:24px 28px;transition:all .35s ease;
+}
+details[open]{border-color:var(--line-str);background:var(--card-hover);box-shadow:0 10px 30px rgba(0,0,0,0.4)}
+summary{cursor:pointer;font-weight:700;font-size:1.05rem;list-style:none;display:flex;justify-content:space-between;gap:16px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:'+';color:var(--gold);font-weight:900;font-size:1.4rem;line-height:1;transition:transform .35s}
+details[open] summary::after{content:'−';transform:rotate(180deg);color:var(--cyan)}
+details p{margin-top:16px;color:var(--muted);font-size:.95rem;line-height:1.75}
+
+/* CTA & MODAL */
+.cta-box{
+  background:linear-gradient(135deg,rgba(212,168,71,0.2),rgba(0,242,254,0.1),rgba(157,0,255,0.1));
+  border:1px solid var(--line-str);border-radius:28px;padding:70px 36px;text-align:center;
+  position:relative;overflow:hidden;box-shadow:0 30px 90px rgba(0,0,0,0.5);
+}
+.cta-box h2{font-size:clamp(1.8rem,3.8vw,2.5rem);margin-bottom:18px}
+.cta-box p{color:var(--muted);max-width:600px;margin:0 auto 36px}
+
+/* Modal */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.88);backdrop-filter:blur(16px);z-index:100;display:none;align-items:center;justify-content:center;padding:20px;opacity:0;transition:opacity .35s}
+.modal-overlay.active{display:flex;opacity:1}
+.modal{
+  background:var(--card);backdrop-filter:blur(25px);border:1px solid var(--line-str);
+  border-radius:26px;max-width:500px;width:100%;padding:40px;position:relative;
+  transform:scale(0.85);transition:transform .35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  box-shadow:0 30px 100px rgba(0,0,0,0.8);
+}
+.modal-overlay.active .modal{transform:scale(1)}
+.modal-close{position:absolute;top:20px;inset-inline-end:20px;background:none;border:none;color:var(--muted);font-size:1.6rem;cursor:pointer;transition:color .25s}
+.modal-close:hover{color:var(--gold)}
+.modal h3{font-size:1.4rem;margin-bottom:8px;color:var(--gold)}
+.modal p{font-size:.92rem;color:var(--muted);margin-bottom:24px}
+.form-group{margin-bottom:20px;text-align:start}
+.form-group label{display:block;font-size:.85rem;font-weight:700;color:var(--muted);margin-bottom:8px}
+.form-group input, .form-group select{
+  width:100%;padding:13px 18px;background:var(--bg2);border:1px solid var(--line);
+  border-radius:14px;color:var(--text);font-family:inherit;font-size:.94rem;outline:none;transition:all .3s;
+}
+.form-group input:focus, .form-group select:focus{border-color:var(--gold);box-shadow:0 0 15px rgba(212,168,71,0.25)}
+
+footer{border-top:1px solid var(--line);padding:50px 0;text-align:center;color:var(--dim);font-size:.88rem}
+footer .flinks{display:flex;gap:28px;justify-content:center;margin-bottom:22px;flex-wrap:wrap}
+footer .flinks a:hover{color:var(--gold)}
+
+@media(max-width:960px){
+  .stats,.probs,.feats,.steps,.plans,.bots-grid{grid-template-columns:1fr 1fr}
+  .roi-controls,.roi-results{grid-template-columns:1fr}
+}
+@media(max-width:640px){
+  .nav-links{display:none}
+  .stats,.probs,.feats,.steps,.plans,.bots-grid{grid-template-columns:1fr}
+  section{padding:70px 0}
+  .hero{padding:70px 0 50px}
+}
+</style>
+</head>
+<body>
+
+<!-- HTML5 Particle Canvas -->
+<canvas id="bg-canvas"></canvas>
+
+<!-- Ambient Glow Orbs -->
+<div class="ambient-glow glow-1"></div>
+<div class="ambient-glow glow-2"></div>
+<div class="ambient-glow glow-3"></div>
+
+<!-- NAVIGATION -->
+<nav>
+  <div class="wrap">
+    <a href="#" class="logo"><img src="/static/logo.png" alt="Logo"><span class="gold">AL SAEB CRM</span></a>
+    <div class="nav-links">
+      <a href="#features" data-i18n="nav.features">المميزات</a>
+      <a href="#bots" data-i18n="nav.bots">البوتات والذكاء</a>
+      <a href="#roi" data-i18n="nav.roi">حاسبة العائد</a>
+      <a href="#pricing" data-i18n="nav.pricing">الأسعار</a>
+      <a href="#faq" data-i18n="nav.faq">أسئلة شائعة</a>
+    </div>
+    <div class="nav-controls">
+      <select class="curr-select" id="curr-selector" onchange="changeCurrency(this.value)">
+        <option value="EGP">🇪🇬 EGP (جنيه)</option>
+        <option value="AED" selected>🇦🇪 AED (درهم)</option>
+        <option value="USD">🌐 USD ($)</option>
+      </select>
+      <button class="btn btn-g btn-sm" id="lang-btn" onclick="toggleLang()">EN</button>
+      <button onclick="openDemoModal()" class="btn btn-p btn-sm" data-i18n="nav.cta">اطلب ديمو</button>
+    </div>
+  </div>
+</nav>
+
+<!-- HERO SECTION -->
+<header class="hero">
+  <div class="wrap">
+    <div class="pill reveal">🤖 <span data-i18n="hero.pill">أول CRM عقاري بنظام ألعاب RPG و3 بوتات واتساب</span></div>
+    <h1 class="reveal" data-i18n="hero.h1">فريق مبيعاتك <span class="gold">بينام</span>.<br>نظامك الذكي بيقفل الصفقات 24/7.</h1>
+    <p class="lead reveal" data-i18n="hero.lead">AL SAEB ليس مجرد CRM تقليدي. إنه نظام متكامل يرد على عملائك عبر الواتساب فوراً، يحلل ميزانياتهم، يرشح الوحدات المناسبة، يحولهم للسيلز ويذكرهم كل 15 دقيقة، بينما تحول أنت المبيعات للعبة ممتعة تزيد إنتاجية فريقك.</p>
+    <div class="hero-cta reveal">
+      <a href="#pricing" class="btn btn-p" data-i18n="hero.cta1">عرض الباقات والأسعار</a>
+      <a href="#roi" class="btn btn-g" data-i18n="hero.cta2">احسب توفيرك وحجم أرباحك</a>
+      <button onclick="openDemoModal()" class="btn btn-g" style="border-color:var(--cyan);color:var(--cyan)" data-i18n="hero.cta3">احجز ديمو مجاني (20 دقيقة)</button>
+    </div>
+    <p class="note reveal" data-i18n="hero.note">تجربة مجانية 14 يوماً · بدون بطاقة ائتمان · تشغيل كامل خلال 5 أيام عمل</p>
+
+    <div class="stats reveal">
+      <div class="stat spotlight-card tilt-card"><div class="num count-up" data-val="24">24/7</div><div class="lbl" data-i18n="stat.1">تأهيل ليدات وتفاعل تلقائي على الواتساب</div></div>
+      <div class="stat spotlight-card tilt-card"><div class="num count-up" data-val="3">3x</div><div class="lbl" data-i18n="stat.2">زيادة سرعة استجابة السيلز مع المتابعة</div></div>
+      <div class="stat spotlight-card tilt-card"><div class="num">100%</div><div class="lbl" data-i18n="stat.3">دعم كامل للعربية والإنجليزية تلقائياً</div></div>
+      <div class="stat spotlight-card tilt-card"><div class="num">RPG</div><div class="lbl" data-i18n="stat.4">نقاط XP، مستويات، متجر مكافآت، وعالم 3D</div></div>
+    </div>
+  </div>
+</header>
+
+<!-- PROBLEM / SOLUTION -->
+<section class="alt">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="kicker" data-i18n="prob.kicker">المشكلة والحل</div>
+      <h2 data-i18n="prob.h2">الـ CRM التقليدي مشكلته الأساسية: السيلز مش بيستخدمه!</h2>
+    </div>
+    <div class="probs">
+      <div class="prob spotlight-card tilt-card reveal">
+        <div class="x">✕</div>
+        <h3 data-i18n="prob.1h">الليدات بتموت من تأخر الرد</h3>
+        <p data-i18n="prob.1p">العميل بيسأل على الواتساب وينتظر بالساعات، فيشتري من شركة منافسة ردت عليه في دقيقتين.</p>
+      </div>
+      <div class="prob spotlight-card tilt-card reveal">
+        <div class="x">✕</div>
+        <h3 data-i18n="prob.2h">بيانات مفقودة وتشتت</h3>
+        <p data-i18n="prob.2p">السيلز بيتكلم على الواتساب الشخصي ولا يسجل البيانات، وتقارير الإدارة بتكون مبنية على خيال.</p>
+      </div>
+      <div class="prob spotlight-card tilt-card reveal">
+        <div class="x">✕</div>
+        <h3 data-i18n="prob.3h">غياب الحافز والروتين القاتل</h3>
+        <p data-i18n="prob.3p">إدخال البيانات بيكون عبء ثقيل، وبدون تحفيز ومنافسة يومية يقل شغف فريق المبيعات.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- BOTS SHOWCASE -->
+<section id="bots">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="kicker" data-i18n="bots.kicker">فريق البوتات والذكاء الاصطناعي</div>
+      <h2 data-i18n="bots.h2">3 بوتات واتساب تعمل كفريق مبيعات كامل</h2>
+      <p data-i18n="bots.sub">منظومة ذكاء اصطناعي متكاملة ترد على العميل، تفهم طلباته، وترشح وحداتك العقارية فوراً.</p>
+    </div>
+    <div class="bots-grid">
+      <div class="bot-card spotlight-card tilt-card reveal">
+        <div class="bot-avatar">🤖</div>
+        <h3>خالد — البوت الموجّه</h3>
+        <span class="role">Router & Sentiment AI</span>
+        <p data-i18n="bots.khaled">يستقبل أي محادثة واردة، يحدد لغة العميل تلقائياً، يحلل مشاعره ونوع استفساره، ويوجه المحادثة فوراً للبوت أو الموظف المختص.</p>
+      </div>
+      <div class="bot-card spotlight-card tilt-card reveal">
+        <div class="bot-avatar">💬</div>
+        <h3>يوسف — بوت المبيعات العقارية</h3>
+        <span class="role">Real Estate Sales Agent</span>
+        <p data-i18n="bots.yousef">يتحدث مع العميل، يفهم ميزانيته والمنطقة والنوع، يرشح له العقارات المناسبة من مخزونك، يرسل الـ Brochures، وينشئ الليد في الـ CRM.</p>
+      </div>
+      <div class="bot-card spotlight-card tilt-card reveal">
+        <div class="bot-avatar">📄</div>
+        <h3>سارة — بوت التوظيف و HR</h3>
+        <span class="role">HR & Vision AI</span>
+        <p data-i18n="bots.sara">تستقبل السير الذاتية عبر الواتساب، تقرأ ملفات الـ PDF والتسجيلات الصوتية، تقيّم الخبرات العقارية، وتسجل المتقدم كـ qualified تلقائياً.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- CORE FEATURES & GAMIFICATION -->
+<section id="features" class="alt">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="kicker" data-i18n="feat.kicker">المميزات وقوة الـ RPG</div>
+      <h2 data-i18n="feat.h2">CRM عقاري كامل + محرك حوافز ألعاب RPG</h2>
+      <p data-i18n="feat.sub">حوّل بيئة العمل اليومية لربح النقاط والمستويات والتنافس الممتع.</p>
+    </div>
+    <div class="feats">
+      <div class="feat spotlight-card tilt-card reveal"><div class="ico">🪙</div><h3 data-i18n="f1h">نقاط XP وعملات Coins</h3><p data-i18n="f1p">كل مكالمة، رسالة، اجتماع، وسطح صفقة يمنح السيلز نقاطاً لشراء مكافآت من متجر الشركة.</p></div>
+      <div class="feat spotlight-card tilt-card reveal"><div class="ico">🌲</div><h3 data-i18n="f2h">شجرة المهارات (Skills Tree)</h3><p data-i18n="f2p">مسارات تطوير (Closer, Hunter, Social) تمنح الموظف قدرات ومضاعفات نقاط حصرية.</p></div>
+      <div class="feat spotlight-card tilt-card reveal"><div class="ico">🌐</div><h3 data-i18n="f3h">عالم 3D تفاعلي وشوارع دبي</h3><p data-i18n="f3p">بيئة 3D مبنية بـ Three.js للموظفين يتجولون فيها ويعرضون الإنجازات والـ Leaderboards.</p></div>
+      <div class="feat spotlight-card tilt-card reveal"><div class="ico">🔔</div><h3 data-i18n="f4h">محرك التصعيد وتنبيه السيلز</h3><p data-i18n="f4p">إرسال تنبيه واتساب للسيلز فور وصول الليد، وتذكيره كل 15 دقيقة وسحب الليد عند الإهمال.</p></div>
+      <div class="feat spotlight-card tilt-card reveal"><div class="ico">📱</div><h3 data-i18n="f5h">تطبيق موبايل وبرنامج ويندوز</h3><p data-i18n="f5p">تطبيق أصلي لـ iOS/Android وبرنامج سطح مكتب لمتابعة العمل والـ GPS Check-in.</p></div>
+      <div class="feat spotlight-card tilt-card reveal"><div class="ico">🏢</div><h3 data-i18n="f6h">إدارة عقارات ومشاريع Off-plan</h3><p data-i18n="f6p">قواعد بيانات المطورين والوحدات والعروض القابلة للمشاركة الفورية مع العملاء.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- INTERACTIVE ROI CALCULATOR -->
+<section id="roi">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="kicker" data-i18n="roi.kicker">حاسبة العائد والإنتاجية</div>
+      <h2 data-i18n="roi.h2">احسب كم ستوفر وكم صفقة إضافية ستحققها</h2>
+      <p data-i18n="roi.sub">حرك المؤشرات أدناه لتكتشف العائد المتوقع على الاستثمار عند استخدام AL SAEB CRM.</p>
+    </div>
+    <div class="roi-box spotlight-card reveal">
+      <div class="roi-controls">
+        <div class="roi-control">
+          <label><span data-i18n="roi.team_label">عدد موظفي المبيعات (السيلز):</span> <span class="roi-val" id="roi-team-val">10</span></label>
+          <input type="range" min="3" max="50" value="10" class="roi-slider" id="roi-team-slider" oninput="updateROI()">
+        </div>
+        <div class="roi-control">
+          <label><span data-i18n="roi.deal_label">متوسط قيمة عمولة الصفقة:</span> <span class="roi-val" id="roi-deal-val">50,000</span> <span class="curr-sym">AED</span></label>
+          <input type="range" min="10000" max="200000" step="5000" value="50000" class="roi-slider" id="roi-deal-slider" oninput="updateROI()">
+        </div>
+      </div>
+      <div class="roi-gauge-container">
+        <div class="roi-gauge-fill" id="roi-gauge"></div>
+      </div>
+      <div class="roi-results">
+        <div class="roi-res-item">
+          <div class="num" id="res-hours">160</div>
+          <div class="lbl" data-i18n="roi.res1">ساعة عمل يوفرها الذكاء الاصطناعي شهرياً</div>
+        </div>
+        <div class="roi-res-item">
+          <div class="num" id="res-deals">+3</div>
+          <div class="lbl" data-i18n="roi.res2">صفقات إضافية محتملة شهرياً بالمتابعة</div>
+        </div>
+        <div class="roi-res-item">
+          <div class="num" style="color:var(--green)" id="res-revenue">+150,000</div>
+          <div class="lbl" data-i18n="roi.res3">زيادة مقدرة في الأرباح الشهرية</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PRICING SECTION -->
+<section id="pricing" class="alt">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="kicker" data-i18n="pr.kicker">باقات الأسعار</div>
+      <h2 data-i18n="pr.h2">اشتراكات مرنة تضمن أعلى عائد على الاستثمار</h2>
+      <p data-i18n="pr.sub">اختر العملة المناسبة لشركتك وطريقة الدفع (سنوي أو شهري).</p>
+    </div>
+
+    <div class="toggle-group reveal">
+      <div class="currency-tabs">
+        <div class="curr-tab" onclick="setCurr('EGP')">🇪🇬 EGP</div>
+        <div class="curr-tab active" onclick="setCurr('AED')">🇦🇪 AED</div>
+        <div class="curr-tab" onclick="setCurr('USD')">🌐 USD</div>
+      </div>
+      <div class="toggle">
+        <span data-i18n="pr.monthly">دفع شهري</span>
+        <div class="switch on" id="sw" onclick="togglePeriod()"><div class="knob"></div></div>
+        <span data-i18n="pr.annual">دفع سنوي</span>
+        <span class="save-badge" data-i18n="pr.save">توفير 20%</span>
+      </div>
+    </div>
+
+    <div class="plans">
+      <!-- Starter Plan -->
+      <div class="plan spotlight-card tilt-card reveal">
+        <h3 data-i18n="p1.name">Core (البداية)</h3>
+        <p class="who" data-i18n="p1.who">للشركات والمكاتب العقارية الصغرى حتى 5 مستخدمين.</p>
+        <div class="price-row">
+          <span class="amt" id="p1-amt">1,200</span>
+          <span class="cur" id="p1-cur">AED</span>
+        </div>
+        <p class="per" id="p1-per">شهرياً (عند الاشتراك السنوي)</p>
+        <ul>
+          <li data-i18n="p1.f1">الـ CRM كامل + نظام النقاط والـ RPG</li>
+          <li data-i18n="p1.f2">ربط رقم واتساب واحد للشركة</li>
+          <li data-i18n="p1.f3">إدارة العقارات والعملاء والصفقات</li>
+          <li data-i18n="p1.f4">تطبيق الموبايل وبرنامج الويندوز</li>
+          <li data-i18n="p1.f5">تقارير المبيعات والحضور بـ GPS</li>
+        </ul>
+        <button onclick="openDemoModal('Core')" class="btn btn-g" data-i18n="pr.start">اختر هذه الباقة</button>
+      </div>
+
+      <!-- Pro / AI Suite Plan -->
+      <div class="plan hot spotlight-card tilt-card reveal">
+        <div class="badge" data-i18n="pr.popular">الأكثر شعبية وقيمة 🔥</div>
+        <h3 data-i18n="p2.name">AI Suite (الذكاء الكامل)</h3>
+        <p class="who" data-i18n="p2.who">للشركات المتوسطة حتى 15 مستخدم التي تريد الأتمتة الكاملة.</p>
+        <div class="price-row">
+          <span class="amt" id="p2-amt">3,800</span>
+          <span class="cur" id="p2-cur">AED</span>
+        </div>
+        <p class="per" id="p2-per">شهرياً (عند الاشتراك السنوي)</p>
+        <ul>
+          <li data-i18n="p2.f1">كل مميزات باقة Core</li>
+          <li data-i18n="p2.f2">3 بوتات واتساب ذكية (خالد، يوسف، سارة)</li>
+          <li data-i18n="p2.f3">تعدد حسابات الواتساب بـ QR Code</li>
+          <li data-i18n="p2.f4">الوكيل الذكي «صائب» للإجابة والتقرير</li>
+          <li data-i18n="p2.f5">محرك التصعيد وتنبيهات السيلز بـ الواتساب</li>
+          <li data-i18n="p2.f6">إعداد ونقل البيانات مجاناً بالكامل</li>
+        </ul>
+        <button onclick="openDemoModal('AI Suite')" class="btn btn-p" data-i18n="pr.demo">احجز ديمو واشترك</button>
+      </div>
+
+      <!-- Enterprise Plan -->
+      <div class="plan spotlight-card tilt-card reveal">
+        <h3 data-i18n="p3.name">Enterprise (الشركات الكبيرة)</h3>
+        <p class="who" data-i18n="p3.who">للشركات والمطورين العقاريين من 16+ مستخدم.</p>
+        <div class="price-row">
+          <span class="amt" id="p3-amt">8,900</span>
+          <span class="cur" id="p3-cur">AED</span>
+        </div>
+        <p class="per" id="p3-per">شهرياً (حسب الاتفاق)</p>
+        <ul>
+          <li data-i18n="p3.f1">كل مميزات AI Suite بلا حدود</li>
+          <li data-i18n="p3.f2">سيرفر خاص وشبكة Dual-DB منفصلة</li>
+          <li data-i18n="p3.f3">علامة تجارية خاصة White-label</li>
+          <li data-i18n="p3.f4">بوتات مخصصة بشخصيات وقواعد عملك</li>
+          <li data-i18n="p3.f5">دعم فني وتدريب مباشر للموظفين 24/7</li>
+        </ul>
+        <button onclick="openDemoModal('Enterprise')" class="btn btn-g" data-i18n="pr.contact">تواصل معنا الآن</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FAQ -->
+<section id="faq">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="kicker" data-i18n="faq.kicker">أسئلة شائعة</div>
+      <h2 data-i18n="faq.h2">إجابات عن أكثر ما يسأل عنه المدراء</h2>
+    </div>
+    <div class="faq">
+      <details open class="reveal">
+        <summary data-i18n="q1">هل نحتاج سرفر خاص أو تجهيزات تقنية لربط السيستم؟</summary>
+        <p data-i18n="a1">لا، السيستم يعمل سحابياً بالكامل (Cloud-based). كل ما تحتاجه هو مسح رمز QR لربط واتساب شركتك، ويمكنك البدء في العمل خلال نفس اليوم.</p>
+      </details>
+      <details class="reveal">
+        <summary data-i18n="q2">كيف يضمن السيستم استخدام السيلز له؟</summary>
+        <p data-i18n="a2">بفضل محرك الألعاب RPG! يكسب الموظف نقاطاً وعملات على كل مكالمة ومتابعة وتسجيل صفقة، ويمكنه صرفها في متجر الشركة لمكافآت حقيقية، بالإضافة للتنافس المباشر على الـ Leaderboard.</p>
+      </details>
+      <details class="reveal">
+        <summary data-i18n="q3">هل يمكن نقل بيانات عملاءنا الحالية من Excel؟</summary>
+        <p data-i18n="a3">نعم، نوفر أداة استيراد واستخراج فائقة السرعة مع تنظيف تلقائي لحذف التكرارات ومنع استيراد الأرقام التالفة.</p>
+      </details>
+      <details class="reveal">
+        <summary data-i18n="q4">هل بيانات عملائنا محمية وأمنة؟</summary>
+        <p data-i18n="a4">بالتأكيد، كل شركة تملك قاعدة بيانات معزولة تماماً مع تشفير SSL وحصانة من ثغرات SQL/XSS وسجل تدقيق كامل (Audit Logs).</p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- CTA & DEMO MODAL -->
+<section id="demo">
+  <div class="wrap">
+    <div class="cta-box reveal">
+      <h2 data-i18n="cta.h">جاهز لمضاعفة مبيعات فريقك العقاري؟</h2>
+      <p data-i18n="cta.p">احجز جلسة عرض تفاعلي (Demo) مدتها 20 دقيقة، ونضمن لك تجهيز النظام لشركتك خلال أيام.</p>
+      <div class="hero-cta">
+        <button onclick="openDemoModal()" class="btn btn-p" data-i18n="cta.btn">احجز ديمو الآن</button>
+        <a href="https://wa.me/971500000000?text=%D8%A3%D9%87%D9%84%D8%A7%D9%8B%D8%8C%20%D8%A3%D8%B1%D9%8A%D8%AF%20%D8%A7%D9%84%D8%A7%D8%B3%D8%AA%D9%81%D8%B3%D8%A7%D8%B1%20%D8%B9%D9%86%20AL%20SAEB%20CRM" target="_blank" class="btn btn-g" data-i18n="cta.wa">تحدث معنا على الواتساب 💬</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- MODAL FORM -->
+<div class="modal-overlay" id="demoModal">
+  <div class="modal spotlight-card">
+    <button class="modal-close" onclick="closeDemoModal()">✕</button>
+    <h3 data-i18n="modal.h">احجز ديمو مجاني لـ AL SAEB CRM</h3>
+    <p data-i18n="modal.p">أدخل بياناتك وسنتواصل معك فوراً لتجهيز النسخة التجريبية.</p>
+    <form onsubmit="handleDemoSubmit(event)">
+      <div class="form-group">
+        <label data-i18n="modal.name">الاسم الكريم:</label>
+        <input type="text" id="m-name" required placeholder="مثال: أحمد محمود">
+      </div>
+      <div class="form-group">
+        <label data-i18n="modal.phone">رقم الواتساب / الهاتف:</label>
+        <input type="tel" id="m-phone" required placeholder="+971 50 ... / +20 10 ...">
+      </div>
+      <div class="form-group">
+        <label data-i18n="modal.company">اسم الشركة / المكتـب العقاري:</label>
+        <input type="text" id="m-company" required placeholder="اسم شركتك العقارية">
+      </div>
+      <div class="form-group">
+        <label data-i18n="modal.plan">الباقة المهتم بها:</label>
+        <select id="m-plan">
+          <option value="AI Suite">AI Suite (الذكاء الكامل والبوتات)</option>
+          <option value="Core">Core (البداية)</option>
+          <option value="Enterprise">Enterprise (الشركات الكبيرة)</option>
+        </select>
+      </div>
+      <button type="submit" class="btn btn-p" style="width:100%" data-i18n="modal.sub">تأكيد طلب الديمو عبر الواتساب 🚀</button>
+    </form>
+  </div>
+</div>
+
+<footer>
+  <div class="wrap">
+    <div class="flinks">
+      <a href="#features" data-i18n="nav.features">المميزات</a>
+      <a href="#pricing" data-i18n="nav.pricing">الأسعار</a>
+      <a href="/admin" data-i18n="foot.login">دخول النظام (/admin)</a>
+    </div>
+    <div>© <span id="yr"></span> AL SAEB CRM · جميع الحقوق محفوظة</div>
+  </div>
+</footer>
+
+<script>
+document.getElementById('yr').textContent = new Date().getFullYear();
+
+/* HTML5 Particle Canvas Matrix System */
+(function initCanvas() {
+  const canvas = document.getElementById('bg-canvas');
+  const ctx = canvas.getContext('2d');
+  let width, height, particles = [];
+
+  function resize() {
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  class Particle {
+    constructor() {
+      this.reset();
+    }
+    reset() {
+      this.x = Math.random() * width;
+      this.y = Math.random() * height;
+      this.vx = (Math.random() - 0.5) * 0.4;
+      this.vy = (Math.random() - 0.5) * 0.4;
+      this.radius = Math.random() * 2 + 1;
+      this.alpha = Math.random() * 0.5 + 0.2;
+      this.color = Math.random() > 0.4 ? '#D4A847' : '#00F2FE';
+    }
+    update() {
+      this.x += this.vx;
+      this.y += this.vy;
+      if (this.x < 0 || this.x > width) this.vx *= -1;
+      if (this.y < 0 || this.y > height) this.vy *= -1;
+    }
+    draw() {
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+      ctx.fillStyle = this.color;
+      ctx.globalAlpha = this.alpha;
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = this.color;
+      ctx.fill();
+    }
+  }
+
+  for (let i = 0; i < 55; i++) particles.push(new Particle());
+
+  function render() {
+    ctx.clearRect(0, 0, width, height);
+    particles.forEach((p, i) => {
+      p.update();
+      p.draw();
+      for (let j = i + 1; j < particles.length; j++) {
+        const p2 = particles[j];
+        const dx = p.x - p2.x, dy = p.y - p2.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < 110) {
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.strokeStyle = p.color;
+          ctx.globalAlpha = (1 - dist / 110) * 0.18;
+          ctx.stroke();
+        }
+      }
+    });
+    requestAnimationFrame(render);
+  }
+  render();
+})();
+
+/* Mouse Spotlight Generator */
+document.querySelectorAll('.spotlight-card').forEach(card => {
+  card.addEventListener('mousemove', e => {
+    const rect = card.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    card.style.setProperty('--mouse-x', `${x}px`);
+    card.style.setProperty('--mouse-y', `${y}px`);
+  });
+});
+
+/* 3D Mouse Tilt Effect */
+document.querySelectorAll('.tilt-card').forEach(card => {
+  card.addEventListener('mousemove', e => {
+    const rect = card.getBoundingClientRect();
+    const x = e.clientX - rect.left - rect.width / 2;
+    const y = e.clientY - rect.top - rect.height / 2;
+    const rotateX = (-y / rect.height) * 12;
+    const rotateY = (x / rect.width) * 12;
+    card.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale(1.02)`;
+  });
+  card.addEventListener('mouseleave', () => {
+    card.style.transform = `perspective(1000px) rotateX(0deg) rotateY(0deg) scale(1)`;
+  });
+});
+
+/* Button Click Ripple Effect */
+document.querySelectorAll('.btn').forEach(btn => {
+  btn.addEventListener('click', function(e) {
+    const ripple = document.createElement('span');
+    ripple.classList.add('ripple');
+    const rect = this.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height);
+    ripple.style.width = ripple.style.height = `${size}px`;
+    ripple.style.left = `${e.clientX - rect.left - size/2}px`;
+    ripple.style.top = `${e.clientY - rect.top - size/2}px`;
+    this.appendChild(ripple);
+    setTimeout(() => ripple.remove(), 600);
+  });
+});
+
+// Pricing Data Matrix: [Annual, Monthly] per currency
+const PRICES = {
+  AED: { Core: [1200, 1450], AISuite: [3800, 4550], Enterprise: [8900, 10500] },
+  EGP: { Core: [4500, 5400], AISuite: [12500, 15000], Enterprise: [28000, 33500] },
+  USD: { Core: [350, 420], AISuite: [1050, 1260], Enterprise: [2500, 3000] }
+};
+
+let currentCurr = 'AED';
+let isAnnual = true;
+
+function setCurr(curr) {
+  currentCurr = curr;
+  document.getElementById('curr-selector').value = curr;
+  document.querySelectorAll('.curr-tab').forEach(t => {
+    t.classList.toggle('active', t.textContent.includes(curr));
+  });
+  document.querySelectorAll('.curr-sym').forEach(el => el.textContent = curr);
+  renderPrices();
+  updateROI();
+}
+
+function changeCurrency(curr) { setCurr(curr); }
+
+function togglePeriod() {
+  isAnnual = !isAnnual;
+  document.getElementById('sw').classList.toggle('on', isAnnual);
+  renderPrices();
+}
+
+function renderPrices() {
+  const p = PRICES[currentCurr];
+  const idx = isAnnual ? 0 : 1;
+  const periodText = isAnnual ? (lang === 'ar' ? 'شهرياً (عند الاشتراك السنوي)' : 'Monthly (Billed Annually)') : (lang === 'ar' ? 'شهرياً (دفع شهري)' : 'Monthly (Billed Monthly)');
+
+  animatePrice('p1-amt', p.Core[idx]);
+  document.getElementById('p1-cur').textContent = currentCurr;
+  document.getElementById('p1-per').textContent = periodText;
+
+  animatePrice('p2-amt', p.AISuite[idx]);
+  document.getElementById('p2-cur').textContent = currentCurr;
+  document.getElementById('p2-per').textContent = periodText;
+
+  animatePrice('p3-amt', p.Enterprise[idx]);
+  document.getElementById('p3-cur').textContent = currentCurr;
+  document.getElementById('p3-per').textContent = periodText;
+}
+
+function animatePrice(id, newPrice) {
+  const el = document.getElementById(id);
+  el.style.transform = 'scale(1.2) translateY(-4px)';
+  el.textContent = newPrice.toLocaleString();
+  setTimeout(() => el.style.transform = 'scale(1) translateY(0)', 250);
+}
+
+// Interactive ROI Calculator & Fill Gauge
+function updateROI() {
+  const team = parseInt(document.getElementById('roi-team-slider').value);
+  const dealVal = parseInt(document.getElementById('roi-deal-slider').value);
+
+  document.getElementById('roi-team-val').textContent = team;
+  document.getElementById('roi-deal-val').textContent = dealVal.toLocaleString();
+
+  const hoursSaved = team * 16;
+  const extraDeals = Math.max(1, Math.floor(team * 0.3));
+  const addedRev = extraDeals * dealVal;
+
+  document.getElementById('res-hours').textContent = hoursSaved;
+  document.getElementById('res-deals').textContent = '+' + extraDeals;
+  document.getElementById('res-revenue').textContent = '+' + addedRev.toLocaleString() + ' ' + currentCurr;
+
+  // Gauge Fill %
+  const pct = Math.min(100, Math.floor((team / 50) * 100));
+  document.getElementById('roi-gauge').style.width = `${pct}%`;
+}
+
+// Modal Handlers
+function openDemoModal(plan = 'AI Suite') {
+  if (plan) document.getElementById('m-plan').value = plan;
+  document.getElementById('demoModal').classList.add('active');
+}
+function closeDemoModal() {
+  document.getElementById('demoModal').classList.remove('active');
+}
+function handleDemoSubmit(e) {
+  e.preventDefault();
+  const name = document.getElementById('m-name').value;
+  const phone = document.getElementById('m-phone').value;
+  const comp = document.getElementById('m-company').value;
+  const plan = document.getElementById('m-plan').value;
+
+  const msg = `مرحباً، أنا ${name} من شركة ${comp} (${phone}). أرغب في طلب ديمو وتجربة باقة ${plan} لـ AL SAEB CRM.`;
+  const waUrl = `https://wa.me/971500000000?text=${encodeURIComponent(msg)}`;
+  window.open(waUrl, '_blank');
+  closeDemoModal();
+}
+
+// Scroll Observer for Reveal
+const observerOptions = { threshold: 0.15, rootMargin: '0px 0px -40px 0px' };
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.classList.add('active');
+    }
+  });
+}, observerOptions);
+
+document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+// Translation Setup
+const EN = {
+  "nav.features": "Features", "nav.bots": "Bots & AI", "nav.roi": "ROI Calculator", "nav.pricing": "Pricing", "nav.faq": "FAQ", "nav.cta": "Request Demo",
+  "hero.pill": "First RPG Gamified Real-Estate CRM + 3 WhatsApp Bots",
+  "hero.h1": "Your Sales Team <span class=\"gold\">Sleeps</span>.<br>Your Smart System Closes Deals 24/7.",
+  "hero.lead": "AL SAEB is not just a traditional CRM. It responds to leads on WhatsApp instantly, qualifies budgets, suggests listings, and gamifies daily sales operations to boost productivity.",
+  "hero.cta1": "View Plans & Pricing", "hero.cta2": "Calculate Your ROI", "hero.cta3": "Book Free Demo (20 min)",
+  "hero.note": "14-Day Free Trial · No Credit Card · Full Setup in 5 Business Days",
+  "stat.1": "24/7 Auto WhatsApp Qualification", "stat.2": "3x Faster Sales Response Time", "stat.3": "100% Arabic & English Auto Detect", "stat.4": "RPG XP, Levels, Store & 3D World",
+  "prob.kicker": "Problem & Solution", "prob.h2": "The problem with traditional CRMs: Reps don't use them!",
+  "prob.1h": "Leads die from delayed response", "prob.1p": "Leads wait hours on WhatsApp and end up buying from competitors who replied in 2 minutes.",
+  "prob.2h": "Lost data & fragmentation", "prob.2p": "Sales talk on personal WhatsApp without logging data, leaving management with guesswork reports.",
+  "prob.3h": "Unmotivated sales routine", "prob.3p": "Data entry is tedious, and without daily gamification and competition, sales drive drops.",
+  "bots.kicker": "AI Bot Squad", "bots.h2": "3 WhatsApp Bots Working as a Full Team", "bots.sub": "Integrated AI ecosystem answering, qualifying, and showcasing properties around the clock.",
+  "bots.khaled": "Inbound router detecting language and sentiment, directing conversations to the right agent.",
+  "bots.yousef": "Real-estate sales agent qualifying budget & preferred area, sending brochures, and creating leads.",
+  "bots.sara": "HR & recruitment bot reading PDF CVs & voice notes, scoring experience automatically.",
+  "feat.kicker": "Features & RPG Power", "feat.h2": "Full Real Estate CRM + Built-in RPG Gamification", "feat.sub": "Turn daily grind into earning XP, levels, and healthy competition.",
+  "f1h": "XP Points & Coins", "f1p": "Earn rewards for every call, message, meeting, and closed deal to spend in company store.",
+  "f2h": "Skills Tree", "f2p": "Unlockable perks for Closer, Hunter, and Social paths boosting performance.",
+  "f3h": "Interactive 3D Dubai World", "f3p": "Three.js 3D city environment where agents showcase achievements and leaderboards.",
+  "f4h": "Escalation & Reminder Engine", "f4p": "WhatsApp escalation reminders every 15 mins until rep claims lead.",
+  "f5h": "Mobile & Windows Desktop App", "f5p": "Native iOS/Android app and desktop build with GPS check-in.",
+  "f6h": "Off-Plan & Property Listings", "f6p": "Developer & inventory database with instant shareable links for buyers.",
+  "roi.kicker": "Productivity & ROI Calculator", "roi.h2": "Calculate How Much You Save & Extra Deals Won", "roi.sub": "Adjust the sliders below to estimate your return on investment with AL SAEB CRM.",
+  "roi.team_label": "Sales Team Size:", "roi.deal_label": "Avg Commission / Deal:",
+  "roi.res1": "Hours saved by AI per month", "roi.res2": "Estimated extra deals closed monthly", "roi.res3": "Estimated monthly revenue increase",
+  "pr.kicker": "Pricing Plans", "pr.h2": "Flexible Subscriptions for Maximum ROI", "pr.sub": "Choose your preferred currency and billing term.",
+  "pr.monthly": "Monthly Billing", "pr.annual": "Annual Billing", "pr.save": "Save 20%",
+  "p1.name": "Core (Starter)", "p1.who": "For small brokerages up to 5 users.",
+  "p1.f1": "Full CRM + RPG Points System", "p1.f2": "1 Connected WhatsApp Number", "p1.f3": "Listings & Lead Management", "p1.f4": "Mobile & Desktop Apps", "p1.f5": "GPS Geofenced Attendance",
+  "p2.name": "AI Suite (Recommended)", "p2.who": "For growing teams up to 15 users wanting full AI automation.",
+  "p2.f1": "Everything in Core Plan", "p2.f2": "3 AI WhatsApp Bots (Khaled, Yousef, Sara)", "p2.f3": "Multi-Number QR WhatsApp Linking", "p2.f4": "\"Saeb\" AI Executive Assistant", "p2.f5": "Escalation Engine & Lead Reminders", "p2.f6": "Free Setup & Data Migration",
+  "p3.name": "Enterprise Plan", "p3.who": "For large real estate firms and developers with 16+ users.",
+  "p3.f1": "Unlimited AI Suite Capabilities", "p3.f2": "Dedicated Server & Dual-DB Isolation", "p3.f3": "White-Label Custom Branding", "p3.f4": "Custom Bot Persona & Logic", "p3.f5": "24/7 Dedicated Support & SLA",
+  "pr.start": "Select This Plan", "pr.demo": "Book Demo & Subscribe", "pr.contact": "Contact Us Now",
+  "faq.kicker": "FAQ", "faq.h2": "Answers to Common Questions",
+  "q1": "Do we need a private server or complex setup?", "a1": "No, it's 100% cloud-based. Simply scan the QR code to connect your WhatsApp number and go live within the same day.",
+  "q2": "How does the system guarantee team adoption?", "a2": "Thanks to the RPG Gamification engine! Reps earn XP and coins for every action, redeemable in your company store.",
+  "q3": "Can we import our existing leads from Excel?", "a3": "Yes, we provide instant Excel/CSV import tools with automatic duplicate cleaning.",
+  "q4": "Is our client data safe and encrypted?", "a4": "Absolutely. Each company receives isolated storage with SSL encryption, audit logging, and SQL injection protection.",
+  "cta.h": "Ready to Double Your Sales Team's Productivity?", "cta.p": "Book a 20-minute live demo and we'll set up your system within days.",
+  "cta.btn": "Book Demo Now", "cta.wa": "Chat on WhatsApp 💬",
+  "modal.h": "Book a Free Demo for AL SAEB CRM", "modal.p": "Enter your details and our team will get in touch immediately.",
+  "modal.name": "Your Name:", "modal.phone": "WhatsApp / Phone:", "modal.company": "Real Estate Company Name:", "modal.plan": "Preferred Plan:", "modal.sub": "Confirm Demo Request via WhatsApp 🚀",
+  "foot.login": "System Login (/admin)"
+};
+
+const AR = {};
+document.querySelectorAll('[data-i18n]').forEach(el => AR[el.dataset.i18n] = el.innerHTML);
+
+let lang = 'ar';
+function toggleLang() {
+  lang = (lang === 'ar') ? 'en' : 'ar';
+  document.documentElement.lang = lang;
+  document.documentElement.dir = (lang === 'ar') ? 'rtl' : 'ltr';
+  document.body.style.fontFamily = (lang === 'ar')
+    ? "'IBM Plex Sans Arabic','Plus Jakarta Sans',system-ui,sans-serif"
+    : "'Plus Jakarta Sans','IBM Plex Sans Arabic',system-ui,sans-serif";
+  document.getElementById('lang-btn').textContent = (lang === 'ar') ? 'EN' : 'ع';
+
+  const dict = (lang === 'en') ? EN : AR;
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const val = dict[el.dataset.i18n];
+    if (val !== undefined) el.innerHTML = val;
+  });
+  renderPrices();
+}
+
+// Initial render
+renderPrices();
+updateROI();
+</script>
+</body>
+</html>
