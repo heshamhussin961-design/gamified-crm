@@ -90,11 +90,18 @@ async function api(path, opts = {}) {
 async function refreshMe() {
   try {
     const r = await api('/api/me');
+    // ⚠️ `first` مش تفصيلة. أول نداء `State.me` بيبقى فاضي، يعني
+    // `prev.level || 1` = ١ — فأي موظف مستواه أعلى من ١ كان بيتحسب
+    // «اتـرقّى» **في كل مرة يفتح اللعبة**: إشعار ترقية كاذب، وصوت،
+    // ونداء `spawnConfetti(State.player.position)` والـplayer لسه
+    // `null` وقت التحميل ⇒ TypeError بيوقّف باقي الدالة.
+    // نفس الكلام على `xpDelta`: أول نداء كان بيحسب كل الـXP زيادة.
+    const first = !State.me;
     const prev = State.me || {};
     const next = r.employee || r;
-    const xpDelta = (next.total_xp || 0) - (prev.total_xp || 0);
-    const lvlUp = (next.level || 1) > (prev.level || 1);
-    
+    const xpDelta = first ? 0 : (next.total_xp || 0) - (prev.total_xp || 0);
+    const lvlUp = !first && (next.level || 1) > (prev.level || 1);
+
     State.me = next;
     renderHUD();
 
@@ -104,7 +111,10 @@ async function refreshMe() {
     if (lvlUp) {
       window.notify('🎊 ترقيت للمستوى ' + next.level + '!', 'success');
       State.audio.playLevelUp();
-      spawnConfetti(State.player.position, 0xfbbf24, 30);
+      // اللاعب ممكن يكون لسه مش متحمّل (تبديل مشهد مثلاً)
+      if (State.player && State.currentScene) {
+        spawnConfetti(State.player.position, 0xfbbf24, 30);
+      }
     }
   } catch (e) {
     console.error('Failed refreshing stats:', e);
