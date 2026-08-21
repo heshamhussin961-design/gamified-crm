@@ -7689,7 +7689,7 @@ function renderLiveAdCard(c) {
   const effNote = (eff && eff !== c.status)
     ? `<span class="text-[10px] text-amber-400/80" title="الحالة الفعلية على فيسبوك">(${esc(eff)})</span>` : '';
   return `
-  <div class="border border-slate-700/40 rounded-lg p-4 bg-crm-surface/40 flex flex-col md:flex-row md:items-center gap-3">
+  <div class="border border-slate-700/40 rounded-lg p-4 bg-crm-surface/40 flex flex-col md:flex-row md:items-center gap-3 cursor-pointer hover:border-crm-primary/40 hover:bg-crm-surface/70 transition-colors" title="اضغط لعرض التفاصيل" ${__on('click', () => { openLiveAdDetail((jsArg(c.id))); })}>
     <div class="flex-1 min-w-0">
       <div class="flex items-center gap-2 flex-wrap">
         <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-${stColor}-500/10 text-${stColor}-400 border border-${stColor}-500/20">${stLabel}</span>
@@ -7702,7 +7702,7 @@ function renderLiveAdCard(c) {
         <span class="font-mono">${esc(c.id)}</span>
       </div>
     </div>
-    <div class="flex items-center gap-2 shrink-0">
+    <div class="flex items-center gap-2 shrink-0" ${__on('click', (event) => { event.stopPropagation(); })}>
       ${isActive
         ? `<button ${__on('click', () => { toggleAdLive((jsArg(c.id)),(jsArg(c.name)),false); })} class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-orange-500/10 text-orange-400 border border-orange-500/20 hover:bg-orange-500/20 cursor-pointer">⏸️ إيقاف</button>`
         : `<button ${__on('click', () => { toggleAdLive((jsArg(c.id)),(jsArg(c.name)),true); })} class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 cursor-pointer">▶️ تشغيل</button>`}
@@ -7710,6 +7710,103 @@ function renderLiveAdCard(c) {
       <button ${__on('click', () => { deleteLiveAd((jsArg(c.id)),(jsArg(c.name))); })} class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500/20 cursor-pointer">🗑️ حذف</button>
     </div>
   </div>`;
+}
+
+// تفاصيل الإعلان — مودال زي ما بتدوس على ليد أو عقار
+async function openLiveAdDetail(campaignId) {
+  const wrap = document.createElement('div');
+  wrap.className = 'fixed inset-0 z-[9999] flex items-center justify-center p-4';
+  wrap.style.background = 'rgba(0,0,0,.65)';
+  wrap.innerHTML = `<div class="card-v2" style="max-width:640px;width:100%;max-height:88vh;overflow-y:auto;padding:22px">
+    <div id="lad-body" class="text-center text-slate-400 py-10">جاري تحميل التفاصيل من فيسبوك...</div></div>`;
+  document.body.appendChild(wrap);
+  const close = () => wrap.remove();
+  wrap.onclick = (e) => { if (e.target === wrap) close(); };
+
+  let c;
+  try {
+    const r = await api(`/api/admin/ads/live/${campaignId}`);
+    c = (r.data || r).campaign;
+  } catch (e) {
+    wrap.querySelector('#lad-body').innerHTML = `<div class="text-red-400 py-6 text-center">${esc(e.message)}</div>`;
+    return;
+  }
+  const ins = c.insights || {};
+  const [stLabel, stColor] = LIVE_ST[c.status] || [c.status, 'slate'];
+  const budget = c.budget ? `${Number(c.budget).toLocaleString()} AED${c.budget_type === 'daily' ? ' / يومي' : (c.budget_type === 'lifetime' ? ' / إجمالي' : '')}` : '—';
+  const fmt = (n) => (n == null ? '—' : Number(n).toLocaleString());
+  const dt = (s) => s ? new Date(s).toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+  const isActive = c.status === 'ACTIVE';
+
+  const stat = (label, val, color) => `<div class="rounded-lg p-3 text-center border border-slate-700/40 bg-crm-surface/40">
+    <div class="text-[10px] text-slate-500 mb-1">${label}</div>
+    <div class="text-lg font-bold text-${color || 'slate'}-300 font-heading">${val}</div></div>`;
+
+  const hasInsights = Object.keys(ins).length > 0;
+  const insHtml = hasInsights ? `
+    <div class="grid grid-cols-3 gap-2 mt-4">
+      ${stat('المصروف', fmt(ins.spend) + ' AED', 'red')}
+      ${stat('الليدز', fmt(ins.leads), 'emerald')}
+      ${stat('تكلفة الليد', ins.cost_per_lead != null ? fmt(ins.cost_per_lead) + ' AED' : '—', 'amber')}
+      ${stat('الظهور', fmt(ins.impressions), 'slate')}
+      ${stat('الوصول', fmt(ins.reach), 'slate')}
+      ${stat('النقرات', fmt(ins.clicks), 'cyan')}
+    </div>
+    <div class="text-[11px] text-slate-500 mt-2 text-center">CTR ${ins.ctr ?? '—'}% · CPC ${ins.cpc ?? '—'} AED</div>`
+    : '<div class="text-[12px] text-slate-500 mt-4 text-center bg-crm-surface/40 rounded-lg p-3">لا توجد إحصائيات أداء بعد لهذه الحملة.</div>';
+
+  const rows = [
+    ['الهدف', esc(c.objective || '—')],
+    ['الميزانية', budget],
+    ['تاريخ الإنشاء', dt(c.created_time)],
+    ['بداية', dt(c.start_time)],
+    ['نهاية', dt(c.stop_time)],
+    ['رقم الحملة', `<span class="font-mono text-[11px]">${esc(c.id)}</span>`],
+  ];
+  const adsetsHtml = (c.adsets || []).length ? `
+    <div class="mt-4">
+      <div class="text-xs font-bold text-slate-400 mb-2">المجموعات الإعلانية (${c.adsets.length})</div>
+      <div class="grid gap-1">
+        ${c.adsets.map(a => {
+          const [al, ac] = LIVE_ST[a.status] || [a.status, 'slate'];
+          return `<div class="flex items-center justify-between text-[12px] border border-slate-700/30 rounded-lg px-3 py-2">
+            <span class="text-slate-300 truncate">${esc(a.name || '—')}</span>
+            <span class="flex items-center gap-2 shrink-0">
+              ${a.budget ? `<span class="text-slate-500">${Number(a.budget).toLocaleString()} AED</span>` : ''}
+              <span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-${ac}-500/10 text-${ac}-400">${al}</span>
+            </span></div>`;
+        }).join('')}
+      </div>
+    </div>` : '';
+
+  wrap.querySelector('#lad-body').innerHTML = `
+    <div class="flex items-start justify-between gap-3 mb-1">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 mb-1">
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-${stColor}-500/10 text-${stColor}-400 border border-${stColor}-500/20">${stLabel}</span>
+          ${(c.effective_status && c.effective_status !== c.status) ? `<span class="text-[10px] text-amber-400/80">(${esc(c.effective_status)})</span>` : ''}
+        </div>
+        <h3 class="text-lg font-bold text-slate-100 font-heading break-words">${esc(c.name || '—')}</h3>
+      </div>
+      <button class="text-slate-400 hover:text-slate-200 text-xl leading-none shrink-0" id="lad-close">✕</button>
+    </div>
+    ${insHtml}
+    <div class="mt-4 grid gap-1.5">
+      ${rows.map(r => `<div class="flex justify-between items-center text-[13px] border-b border-slate-700/25 py-1.5"><span class="text-slate-500">${r[0]}</span><span class="text-slate-200 text-left">${r[1]}</span></div>`).join('')}
+    </div>
+    ${adsetsHtml}
+    <div class="flex flex-wrap gap-2 mt-5 pt-4 border-t border-slate-700/40">
+      ${isActive
+        ? `<button id="lad-toggle" class="flex-1 min-w-[120px] px-3 py-2 rounded-lg text-xs font-semibold bg-orange-500/10 text-orange-400 border border-orange-500/20 hover:bg-orange-500/20 cursor-pointer">⏸️ إيقاف الحملة</button>`
+        : `<button id="lad-toggle" class="flex-1 min-w-[120px] px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 cursor-pointer">▶️ تشغيل الحملة</button>`}
+      <button id="lad-dup" class="flex-1 min-w-[120px] px-3 py-2 rounded-lg text-xs font-semibold bg-crm-primary/10 text-crm-primary border border-crm-primary/20 hover:bg-crm-primary/20 cursor-pointer">📄 نسخة</button>
+      <button id="lad-del" class="flex-1 min-w-[120px] px-3 py-2 rounded-lg text-xs font-semibold bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500/20 cursor-pointer">🗑️ حذف</button>
+    </div>`;
+
+  wrap.querySelector('#lad-close').onclick = close;
+  wrap.querySelector('#lad-toggle').onclick = async () => { close(); await toggleAdLive(c.id, c.name, !isActive); };
+  wrap.querySelector('#lad-dup').onclick = () => { close(); duplicateLiveAd(c.id, c.name); };
+  wrap.querySelector('#lad-del').onclick = () => { close(); deleteLiveAd(c.id, c.name); };
 }
 
 async function pullFacebookLeads() {

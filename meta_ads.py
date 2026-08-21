@@ -256,6 +256,81 @@ def list_campaigns(limit=100):
     return {'ok': True, 'campaigns': rows, 'error': None}
 
 
+def get_campaign_details(campaign_id):
+    """
+    تفاصيل حملة واحدة للعرض: الحالة والهدف والميزانية + إحصائيات
+    الأداء (صرف/ظهور/نقرات/وصول/تكلفة النتيجة) + مجموعاتها الإعلانية.
+    """
+    if not is_configured():
+        return {'ok': False, 'error': 'ربط ميتا مش متظبّط'}
+    tok = _token()
+    try:
+        c = requests.get(f'{GRAPH}/{campaign_id}', params={
+            'access_token': tok,
+            'fields': 'id,name,status,effective_status,objective,'
+                      'daily_budget,lifetime_budget,created_time,start_time,stop_time',
+        }, timeout=TIMEOUT).json()
+    except requests.RequestException as e:
+        return {'ok': False, 'error': f'الاتصال فشل: {e}'}
+    if c.get('error'):
+        return {'ok': False, 'error': c['error'].get('message', 'تعذّر جلب الحملة')}
+
+    db_ = c.get('daily_budget') or c.get('lifetime_budget')
+    detail = {
+        'id': c.get('id'), 'name': c.get('name'),
+        'status': c.get('status'), 'effective_status': c.get('effective_status'),
+        'objective': c.get('objective'),
+        'budget': (int(db_) / 100.0) if db_ else None,
+        'budget_type': 'daily' if c.get('daily_budget') else ('lifetime' if c.get('lifetime_budget') else None),
+        'created_time': c.get('created_time'),
+        'start_time': c.get('start_time'), 'stop_time': c.get('stop_time'),
+    }
+
+    # إحصائيات الأداء (كل عمر الحملة)
+    insights = {}
+    try:
+        ins = requests.get(f'{GRAPH}/{campaign_id}/insights', params={
+            'access_token': tok,
+            'fields': 'spend,impressions,clicks,reach,ctr,cpc,cpm,actions',
+        }, timeout=TIMEOUT).json().get('data', [])
+        if ins:
+            d = ins[0]
+            leads = 0
+            for a in (d.get('actions') or []):
+                if a.get('action_type') in ('lead', 'leadgen_grouped', 'onsite_conversion.lead_grouped'):
+                    leads += int(float(a.get('value', 0)))
+            spend = float(d.get('spend', 0) or 0)
+            insights = {
+                'spend': spend,
+                'impressions': int(d.get('impressions', 0) or 0),
+                'clicks': int(d.get('clicks', 0) or 0),
+                'reach': int(d.get('reach', 0) or 0),
+                'ctr': round(float(d.get('ctr', 0) or 0), 2),
+                'cpc': round(float(d.get('cpc', 0) or 0), 2),
+                'leads': leads,
+                'cost_per_lead': round(spend / leads, 2) if leads else None,
+            }
+    except requests.RequestException:
+        pass
+    detail['insights'] = insights
+
+    # المجموعات الإعلانية
+    adsets = []
+    try:
+        for a in requests.get(f'{GRAPH}/{campaign_id}/adsets', params={
+            'access_token': tok, 'fields': 'id,name,status,daily_budget,lifetime_budget', 'limit': 50,
+        }, timeout=TIMEOUT).json().get('data', []):
+            ab = a.get('daily_budget') or a.get('lifetime_budget')
+            adsets.append({
+                'id': a.get('id'), 'name': a.get('name'), 'status': a.get('status'),
+                'budget': (int(ab) / 100.0) if ab else None,
+            })
+    except requests.RequestException:
+        pass
+    detail['adsets'] = adsets
+    return {'ok': True, 'campaign': detail, 'error': None}
+
+
 def set_campaign_status(campaign_id, active):
     """
     فعّل (active=True) أو عطّل (active=False) حملة.

@@ -8719,6 +8719,17 @@ def ads_set_status(campaign_id):
     return success_response(r, 'تم تفعيل الحملة' if active else 'تم تعطيل الحملة')
 
 
+@app.route('/api/admin/ads/live/<campaign_id>', methods=['GET'])
+@check_role(['admin', 'manager'])
+def ads_get_live_details(campaign_id):
+    """تفاصيل حملة فيسبوك واحدة + إحصائياتها + مجموعاتها — لصفحة التفاصيل."""
+    import meta_ads
+    r = meta_ads.get_campaign_details(campaign_id)
+    if not r.get('ok'):
+        return error_response(r.get('error') or 'تعذّر جلب التفاصيل', 502)
+    return success_response(r)
+
+
 @app.route('/api/admin/ads/live/<campaign_id>', methods=['DELETE'])
 @check_role(['admin'])
 @audit_log('ad_campaign_delete_live', target_type='campaign')
