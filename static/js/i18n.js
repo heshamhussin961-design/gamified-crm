@@ -156,9 +156,30 @@
   }
   window.toggleLang = function(){ lang = lang==='en'?'ar':'en'; localStorage.setItem('alsaeb_lang', lang); try{location.reload();}catch(_){apply();} };
   window.__applyLang = apply;
+  // ⚠️ التجميع في إطار واحد (rAF) بدل المعالجة المتزامنة لكل تعديل.
+  //
+  // رندر جدول الليدز بيولّد **عشرات** التعديلات (skeleton، أزرار سريعة
+  // على كل صف، ترقيم، أنيميشن الأرقام...). المعالج القديم كان بيمشي على
+  // الشجرة **متزامن مع كل تعديل** — يعني عشرات المرور الكامل في الرندر
+  // الواحد، وده كان بيعطّل الصفحة وقت إضافة/تعديل ليد. دلوقتي بنجمّع
+  // العُقد المضافة ونعالجها **مرة واحدة** بعد ما الرندر يهدأ.
+  var _pendingNodes = [];
+  var _queued = false;
+  function _flush(){
+    _queued = false;
+    var batch = _pendingNodes; _pendingNodes = [];
+    for (var i=0;i<batch.length;i++){
+      var n = batch[i];
+      // العقدة ممكن تكون اتشالت قبل ما نوصلها — نتخطّاها بأمان
+      if (n && (n.nodeType === 3 || n.nodeType === 1)) { try { tnode(n); } catch(_e){} }
+    }
+  }
   var mo = new MutationObserver(function(muts){
     if (lang !== 'en') return;
-    for (var i=0;i<muts.length;i++){ var a=muts[i].addedNodes; for (var j=0;j<a.length;j++) tnode(a[j]); }
+    for (var i=0;i<muts.length;i++){ var a=muts[i].addedNodes; for (var j=0;j<a.length;j++) _pendingNodes.push(a[j]); }
+    if (_queued || !_pendingNodes.length) return;
+    _queued = true;
+    (window.requestAnimationFrame || window.setTimeout)(_flush, 0);
   });
   function boot(){ apply(); if (document.body) mo.observe(document.body,{childList:true,subtree:true}); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
