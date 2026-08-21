@@ -38,7 +38,7 @@ const ROOT = path.resolve(__dirname, '..');
 const RESET = '\x1b[0m', RED = '\x1b[31m', YEL = '\x1b[33m', GREEN = '\x1b[32m', DIM = '\x1b[2m', BOLD = '\x1b[1m';
 
 // الملفات اللي بتتحمّل على الواجهة. مكتبات الطرف التالت بره.
-const DIRS = ['static/js', 'static/js/inline', 'static'];
+const DIRS = ['static/js', 'static/js/app', 'static/js/inline', 'static'];
 const SKIP = /\.min\.|xlsx|i18n-dict|i18n_extra|handlers-generated/;
 
 function targets() {

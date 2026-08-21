@@ -4968,7 +4968,16 @@ p,span,div,a,li,td,th{line-height:1.55;}
 <!-- TOAST -->
 <div id="toast-host" class="fixed left-1/2 -translate-x-1/2 space-y-2" style="top: 72px; z-index: 99999; max-height: calc(100vh - 90px); overflow: visible;"></div>
 
-<script src="{{ asset('/static/js/app-admin.js') }}"></script>
+<!-- ⚠️ ٦ أجزاء، والترتيب **مهم**: كانوا ملف واحد (١٠,٦٣٢ سطر)
+     واتقسموا عند حدود عناصر أعلى الملف بالترتيب الأصلي. لصقهم
+     ورا بعض بيرجّع الأصل بايت ببايت. متقلبش ترتيبهم ومتشيلش
+     واحد — الأداة: tools/split_app_admin.js -->
+<script src="{{ asset('/static/js/app/01-config-supabase.js') }}"></script>
+<script src="{{ asset('/static/js/app/02-lead-reassign.js') }}"></script>
+<script src="{{ asset('/static/js/app/03-leaderboard.js') }}"></script>
+<script src="{{ asset('/static/js/app/04-workflow-approvals.js') }}"></script>
+<script src="{{ asset('/static/js/app/05-ai-report.js') }}"></script>
+<script src="{{ asset('/static/js/app/06-accounts-integrations.js') }}"></script>
 
 <style>
 #obOverlay{position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:99999;display:none;align-items:center;justify-content:center;backdrop-filter:blur(3px)}

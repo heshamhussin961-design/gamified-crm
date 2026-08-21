@@ -9,7 +9,7 @@ const read = (p) => { try { return fs.readFileSync(path.join(ROOT, p), 'utf8'); 
 
 // كل الكود اللي بيتحمّل على /admin
 let all = read('templates/admin.html') + '\n' + read('static/js/app-admin.js') + '\n';
-for (const d of ['static/js', 'static/js/inline', 'static']) {
+for (const d of ['static/js', 'static/js/app', 'static/js/inline', 'static']) {
   const dir = path.join(ROOT, d);
   if (!fs.existsSync(dir)) continue;
   for (const f of fs.readdirSync(dir)) {

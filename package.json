@@ -14,7 +14,8 @@
     "check": "npm run lint:frontend && npm run typecheck && npm run csp:check-handlers",
     "prepush": "npm run check",
     "typecheck": "node tools/typecheck.js",
-    "test:flows": "node tests_e2e/flows.js"
+    "test:flows": "node tests_e2e/flows.js",
+    "split:check": "node tools/split_app_admin.js --check"
   },
   "devDependencies": {
     "acorn": "^8.15.0",

@@ -77,7 +77,7 @@ function scanDir(rel) {
     for (const m of src.matchAll(DECL_RE)) globals.add(m[1]);
   }
 }
-['static/js', 'static/js/inline', 'static'].forEach(scanDir);
+['static/js', 'static/js/app', 'static/js/inline', 'static'].forEach(scanDir);
 
 // ٣) رشّح: الأسماء غير المعرّفة بس (2304 = مش موجود، 2552/2551 = غلطة كتابة)
 // 2304 = الاسم مش موجود · 2552 = مش موجود + اقتراح اسم قريب.
