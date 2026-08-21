@@ -57,6 +57,18 @@
     return 'data-h-' + ev + '="' + id + '"';
   };
 
+  // ربط معالج على عنصر **موجود** في الـDOM (مش ماركب سترنج).
+  // بديل `el.setAttribute('onclick', ...)` اللي الـCSP بيمنعه —
+  // كان بيسيب الزرار ميت من غير أي خطأ.
+  window.__bind = function (el, ev, fn) {
+    if (!el) return;
+    var id = 'd' + (++dynId);
+    H[id] = fn;
+    born[id] = Date.now();
+    el.setAttribute('data-h-' + ev, id);
+    if (++dynCount >= SWEEP_EVERY) scheduleSweep();
+  };
+
   // ─── كنس المعالجات الميتة ───
   //
   // ⚠️ من غير الكنس ده فيه تسريب مؤكّد: كل رسم لجدول بيسجّل معالج

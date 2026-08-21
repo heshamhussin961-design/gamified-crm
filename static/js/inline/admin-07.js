@@ -25,7 +25,8 @@ window.ptShareLeadPrompt = async function () {
   var sharedSet = new Set(shared);
   var rows = leads.length ? leads.map(function (l) {
     return '<label style="display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--color-divider);cursor:pointer;">' +
-      '<input type="checkbox" ' + (sharedSet.has(l.id) ? 'checked' : '') + ' onchange="ptToggleShare(\'' + l.id + '\', this.checked)">' +
+      '<input type="checkbox" ' + (sharedSet.has(l.id) ? 'checked' : '') + ' ' +
+        __on('change', (function (lid) { return function (e) { ptToggleShare(lid, e.target.checked); }; })(l.id)) + '>' +
       '<span style="flex:1;">' + esc(l.name || 'بدون اسم') + ' <span class="text-xs text-slate-400" dir="ltr">' + esc(l.phone || '') + '</span></span>' +
       '</label>';
   }).join('') : '<div class="text-slate-400 text-sm" style="padding:12px;">مفيش ليدز عندك</div>';

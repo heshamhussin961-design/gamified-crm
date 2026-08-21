@@ -4110,7 +4110,18 @@ document.getElementById('add-lead-form')?.addEventListener('submit', async (e) =
       } else {
         const me = (currentUser && (currentUser.employee || currentUser)) || {};
         const mine = lead.assigned_to && lead.assigned_to === me.id;
-        toast((r.message || 'الرقم ده موجود عندنا خلاص') + (mine ? ' — هتلاقيه في ليدزك' : ''), 'warn');
+        toast(r.message || 'الرقم ده موجود عندنا خلاص', 'warn');
+        // ⚠️ الرقم المكرر بيحدّث **الليد القديم** — وترتيب القايمة
+        // بالأحدث إنشاءً، يعني بيفضل مكانه القديم في آخر الصفحات
+        // والمستخدم يفتكر إن الإضافة ضاعت. بنوديه على الليد على طول
+        // بدل ما يدوّر عليه.
+        if (lead.id && (mine || currentRole() === 'admin' || currentRole() === 'manager')) {
+          document.getElementById('add-lead-modal').classList.add('hidden');
+          e.target.reset();
+          openLeadDetail(lead.id);
+          btn.disabled = false; btn.innerHTML = orig;
+          return;
+        }
       }
     }
     
@@ -4142,8 +4153,12 @@ async function toggleLockEmployee(id, isCurrentlyLocked, name) {
     // Update the onclick to reflect new state (so next click does the reverse)
     if (btn) {
       btn.disabled = false;
-      btn.setAttribute('onclick',
-        `toggleLockEmployee('${id}', ${willLock ? 'true' : 'false'}, ${JSON.stringify(String(name ?? ''))})`);
+      // ⚠️ كان `setAttribute('onclick', ...)` — والـCSP بيمنع أي
+      // معالج inline على /admin، فالضغطة التانية على الزرار كانت
+      // مابتعملش حاجة خالص. `__bind` بيسجّل الدالة في جدول التفويض.
+      window.__bind(btn, 'click', function () {
+        toggleLockEmployee(id, willLock, name);
+      });
     }
   } catch (err) {
     // Revert on error

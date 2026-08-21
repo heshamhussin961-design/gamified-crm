@@ -30,18 +30,18 @@ window.openPartnerInvite = async function () {
         '<select id="pt-partner" class="input w-full">' + (opts || '<option value="">مفيش زملاء متاحين</option>') + '</select></div>' +
       '<div class="flex gap-3 mb-3" style="flex-wrap:wrap;">' +
         '<div><label class="text-xs text-slate-400">نسبتك %</label>' +
-          '<input id="pt-my-share" type="number" min="0" max="100" value="50" class="input" style="width:110px;" oninput="document.getElementById(\'pt-his-share\').value=100-(+this.value||0)"></div>' +
+          '<input id="pt-my-share" type="number" min="0" max="100" value="50" class="input" style="width:110px;" ' + __on('input', function (e) { document.getElementById('pt-his-share').value = 100 - (+e.target.value || 0); }) + '></div>' +
         '<div><label class="text-xs text-slate-400">نسبة الشريك %</label>' +
-          '<input id="pt-his-share" type="number" min="0" max="100" value="50" class="input" style="width:110px;" oninput="document.getElementById(\'pt-my-share\').value=100-(+this.value||0)"></div>' +
+          '<input id="pt-his-share" type="number" min="0" max="100" value="50" class="input" style="width:110px;" ' + __on('input', function (e) { document.getElementById('pt-my-share').value = 100 - (+e.target.value || 0); }) + '></div>' +
       '</div>' +
-      '<label class="flex items-center gap-2 mb-3 text-sm"><input id="pt-share-all" type="checkbox" onchange="document.getElementById(\'pt-inv-leads-wrap\').style.display=this.checked?\'none\':\'block\'"> شارك كل الليدز أوتوماتيك (بدل اليدوي)</label>' +
+      '<label class="flex items-center gap-2 mb-3 text-sm"><input id="pt-share-all" type="checkbox" ' + __on('change', function (e) { document.getElementById('pt-inv-leads-wrap').style.display = e.target.checked ? 'none' : 'block'; }) + '> شارك كل الليدز أوتوماتيك (بدل اليدوي)</label>' +
       '<div id="pt-inv-leads-wrap">' +
         '<div class="text-xs text-slate-400" style="margin-bottom:6px;">اختار الليدز اللي هتشاركها معاه (علّم ✓):</div>' +
         '<div style="border:1px solid var(--color-divider);border-radius:10px;max-height:240px;overflow:auto;margin-bottom:10px;">' + leadRows + '</div>' +
       '</div>' +
       '<div class="flex gap-2">' +
-        '<button onclick="ptInvite()" class="btn btn-primary btn-sm">إرسال الدعوة</button>' +
-        '<button onclick="loadPartnerships()" class="btn btn-ghost btn-sm">إلغاء</button>' +
+        '<button ' + __on('click', function () { ptInvite(); }) + ' class="btn btn-primary btn-sm">إرسال الدعوة</button>' +
+        '<button ' + __on('click', function () { loadPartnerships(); }) + ' class="btn btn-ghost btn-sm">إلغاء</button>' +
       '</div>' +
     '</div>';
   host.insertAdjacentHTML('afterbegin', h);
