@@ -821,6 +821,13 @@ function startI18nObserver() {
   if (_i18nObserver || !('MutationObserver' in window)) return;
   _i18nObserver = new MutationObserver(muts => {
     if (_i18nApplying) return;            // ignore our own edits
+    // WARN: the page is authored in Arabic — a node added while the UI is
+    // Arabic has nothing to translate, yet applyI18n used to run in full:
+    // 4x querySelectorAll + a TreeWalker over every text node + rebuilding
+    // two lookup maps from I18N_EXTRA (124KB) — on every render.
+    // Measured: ~680ms per leads re-render, all of it wasted.
+    // Switching language calls applyI18n directly, not through here.
+    if (getLang() !== 'en') return;
     // Only react when real content (not just our text swaps) was added
     let relevant = false;
     for (const m of muts) {
