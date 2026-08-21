@@ -8,7 +8,8 @@
     "csp:verify-template": "node tools/convert_inline_handlers.js --verify",
     "csp:check-handlers": "node tools/check_handlers_resolve.js",
     "csp:analyze-runtime": "node tools/analyze_runtime_handlers.js",
-    "test:e2e": "node tests_e2e/smoke.js"
+    "test:e2e": "node tests_e2e/smoke.js",
+    "verify": "npm run csp:check-handlers && npm run test:e2e"
   },
   "devDependencies": {
     "acorn": "^8.15.0",

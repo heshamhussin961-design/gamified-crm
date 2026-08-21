@@ -1593,7 +1593,7 @@ async function populateAdvancedFilterDropdowns() {
     const campSel = $('#leads-filter-campaign');
     if (campSel.options.length <= 1) { try { const cd = await api('/api/admin/ads'); (cd.campaigns || cd.ads || []).forEach(c => campSel.add(new Option(c.name || c.campaign_name || c.id, c.id))); } catch (e) {} }
     const devSel = $('#leads-filter-developer');
-    if (devSel && devSel.options.length <= 1) { try { const dd = await api('/api/developers'); (dd.developers || []).forEach(d => devSel.add(new Option(d.name, d.name))); } catch (e) {} }
+    if (devSel && devSel.options.length <= 1) { try { const dd = await api('/api/developers?slim=1'); (dd.developers || []).forEach(d => devSel.add(new Option(d.name, d.name))); } catch (e) {} }
     const offSel = $('#leads-filter-offplan');
     if (offSel && offSel.options.length <= 1) { try { const od = await api('/api/offplan'); (od.projects || []).forEach(p => offSel.add(new Option(p.name, p.id))); } catch (e) {} }
   } catch (e) {}
@@ -4024,7 +4024,7 @@ async function showAddLeadModal() {
 async function ensureLeadFormLists() {
   if (window._leadListsLoaded) return;
   try {
-    const dd = await api('/api/developers');
+    const dd = await api('/api/developers?slim=1');
     const dl = document.getElementById('al-dev-list');
     if (dl) dl.innerHTML = (dd.developers || []).map(d => `<option value="${(d.name || '').replace(/"/g, '&quot;')}"></option>`).join('');
   } catch (e) {}

@@ -6914,7 +6914,12 @@ def expiring_documents():
 @require_auth
 def get_developers():
     try:
-        q = db.table('developers').select('*').order('name')
+        # ⚠️ `slim` مش رفاهية: القايمة كاملة ٣٠٠ كيلوبايت (٣٩١ مطوّر
+        # بكل الخانات — description و logo_url و…)، وشاشة الليدز
+        # بتنده عليها عشان تملّي `<datalist>` **بالاسم بس**. باقي
+        # الخانات كانت بتتنقل على الشبكة وتتحلّل في المتصفح وترمى.
+        cols = 'id, name' if request.args.get('slim') else '*'
+        q = db.table('developers').select(cols).order('name')
         search = request.args.get('search', '').strip()
         if search:
             q = q.ilike('name', f'%{search}%')
