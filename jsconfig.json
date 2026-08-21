@@ -1,0 +1,32 @@
+{
+  "//": "فحص أنواع للواجهة. الملفات المستوردة جاهزة (supabase/xlsx) والقواميس مستثناة. الحارس الفعلي هو tools/typecheck.js — بيرشّح الأخطاء اللي بترمي وقت التشغيل بس.",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "strict": false,
+    "noImplicitAny": false,
+    "strictNullChecks": false,
+    "skipLibCheck": true
+  },
+  "include": [
+    "static/js/*.js",
+    "static/js/inline/*.js",
+    "static/i18n.js",
+    "types/*.d.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "static/js/xlsx.min.js",
+    "static/js/i18n-dict*.js",
+    "static/i18n_extra.js",
+    "static/js/supabase.js",
+    "static/js/handlers-generated.js"
+  ]
+}

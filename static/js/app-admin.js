@@ -2856,7 +2856,7 @@ async function loadAudit() {
       return;
     }
     body.innerHTML = entries.map(e => `
-      <tr class="border-t border-slate-700/30 hover:bg-crm-surface/40 cursor-pointer" ${__on('dblclick', () => { viewOwner(window._ownersCache.find(x=>x.id===(o.id))) })}>
+      <tr class="border-t border-slate-700/30 hover:bg-crm-surface/40">
         <td class="p-3 text-xs text-slate-500 whitespace-nowrap">${new Date(e.created_at).toLocaleString(LOC())}</td>
         <td class="p-3">${esc(e.admin?.full_name || '—')}</td>
         <td class="p-3"><span class="chip status-new">${e.action}</span></td>

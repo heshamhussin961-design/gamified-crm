@@ -65,6 +65,9 @@ jobs:
       - name: لينت الواجهة (سمات inline · مفاتيح مكررة · مراقبين)
         run: npm run lint:frontend
 
+      - name: فحص الأسماء (كل اسم بيتنادى موجود)
+        run: npm run typecheck
+
       - name: كل دالة معالج لسه معرّفة
         run: npm run csp:check-handlers
 
