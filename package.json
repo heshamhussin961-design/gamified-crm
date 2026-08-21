@@ -9,14 +9,15 @@
     "csp:check-handlers": "node tools/check_handlers_resolve.js",
     "csp:analyze-runtime": "node tools/analyze_runtime_handlers.js",
     "test:e2e": "node tests_e2e/smoke.js",
-    "verify": "npm run check && npm run test:e2e && npm run test:flows",
+    "verify": "npm run check && npm run test:e2e && npm run test:pages && npm run test:flows",
     "lint:frontend": "node tools/lint_frontend.js",
     "check": "npm run lint:frontend && npm run typecheck && npm run csp:verify-all && npm run csp:check-handlers",
     "prepush": "npm run check",
     "typecheck": "node tools/typecheck.js",
     "test:flows": "node tests_e2e/flows.js",
     "split:check": "node tools/split_app_admin.js --check",
-    "csp:verify-all": "node tools/convert_inline_handlers.js admin --verify && node tools/convert_inline_handlers.js map --verify && node tools/convert_inline_handlers.js world --verify && node tools/convert_inline_handlers.js landing --verify && node tools/convert_inline_handlers.js offer --verify && node tools/convert_inline_handlers.js skills --verify"
+    "csp:verify-all": "node tools/convert_inline_handlers.js admin --verify && node tools/convert_inline_handlers.js map --verify && node tools/convert_inline_handlers.js world --verify && node tools/convert_inline_handlers.js landing --verify && node tools/convert_inline_handlers.js offer --verify && node tools/convert_inline_handlers.js skills --verify",
+    "test:pages": "node tests_e2e/pages.js"
   },
   "devDependencies": {
     "acorn": "^8.15.0",
