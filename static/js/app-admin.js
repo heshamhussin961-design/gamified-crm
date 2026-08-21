@@ -1625,6 +1625,36 @@ function setLeadGroup(g, btn) {
 
 // View mode: 'table' | 'kanban' | 'cards'
 let leadsView = 'table';
+
+// ⚠️ `loadLeads` كان بيرسم **التلات عروض** (جدول + كانبان + كروت)
+// في كل تحميل، والظاهر منهم واحد بس. يعني ٣ أضعاف بناء الـDOM و٣
+// أضعاف تسجيل المعالجات على الفاضي. على جهاز متوسط ده كان بيقفل
+// الخيط الرئيسي ~٢.٥ ثانية في كل إعادة رسم = «تهنيجة».
+// دلوقتي بنرسم الظاهر بس، والباقي بيتأجّل لحد ما المستخدم يفتحه.
+let _leadsData = [];
+let _leadsDrawn = '';
+function visibleLeadsView() {
+  // الموبايل مقفول على الكروت من الـCSS (تحت 768px) مهما كان `leadsView`
+  try { if (window.matchMedia('(max-width:767px)').matches) return 'cards'; } catch (e) {}
+  return leadsView;
+}
+function drawLeads(leads) {
+  _leadsData = leads;
+  const v = visibleLeadsView();
+  if (v === 'cards') renderLeadsCards(leads);
+  else if (v === 'kanban') renderLeadsKanban(leads);
+  else renderLeadsTable(leads);
+  _leadsDrawn = v;
+}
+// لو العرض الظاهر اتغيّر (زرار العرض أو تدوير الشاشة) نرسم اللي ناقص
+function redrawLeadsIfNeeded() {
+  if (_leadsDrawn && _leadsDrawn !== visibleLeadsView()) drawLeads(_leadsData);
+}
+window.addEventListener('resize', (function () {
+  let t = null;
+  return function () { clearTimeout(t); t = setTimeout(redrawLeadsIfNeeded, 200); };
+})());
+
 function setLeadsView(mode) {
   leadsView = mode;
   $('#leads-view-table-btn').classList.toggle('active', mode === 'table');
@@ -1635,6 +1665,7 @@ function setLeadsView(mode) {
   const cardsWrap = $('#leads-cards-wrap'); if (cardsWrap) cardsWrap.classList.toggle('hidden', mode !== 'cards');
   // Pagination relevant in table + cards views (both server-paginated)
   $('#leads-pagination').style.display = (mode === 'kanban') ? 'none' : '';
+  redrawLeadsIfNeeded();
 }
 
 // Pixxi-style rich horizontal cards
@@ -2389,16 +2420,12 @@ async function loadLeads() {
       ? (total ? `عرض ${from}–${to} من ${Number(total).toLocaleString()}` : `عرض ${from}–${to}`) : '';
 
     if (!leads.length) {
-      renderLeadsTable([]);
-      renderLeadsKanban([]);
-      renderLeadsCards([]);
+      drawLeads([]);
       document.getElementById('leads-info').textContent = leadsPage > 1 ? 'نهاية النتائج' : '';
       if (leadsPage > 1) { leadsPage--; }
       return;
     }
-    renderLeadsTable(leads);
-    renderLeadsKanban(leads);
-    renderLeadsCards(leads);
+    drawLeads(leads);
   } catch (err) {
     body.innerHTML = `<tr><td colspan="7" style="padding: var(--space-6); text-align: center; color: var(--color-danger);">${esc(err.message)}</td></tr>`;
   }
