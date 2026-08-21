@@ -59,35 +59,81 @@ function convert(src) {
 const src = fs.readFileSync(TPL, 'utf8');
 
 if (verify) {
-  // إعادة تركيب الأصل من (القالب المحوّل + الخريطة) ومقارنته
+  // ⚠️ الفحص ده كان بيقارن **القالب كله** بلقطة مجمّدة اتاخدت وقت
+  // التحويل (.handlers-map.orig). يعني أول ما حد يعدّل أي حاجة في
+  // admin.html — إضافة زرار، تغيير ستايل — الفحص يبقى أحمر **للأبد**
+  // وملوش علاقة بالمعالجات أصلاً. وده اللي حصل فعلاً: كان بيبلّغ
+  // فرق في بلوك <style id="pixxi-theme-full">.
+  //
+  // فحص بيفشل على تعديل مشروع = ضوضاء، والضوضاء بتتجاهل. دلوقتي
+  // بيتأكد من الثابت اللي بيهم فعلاً، وبيفضل صح مع أي تعديل:
+  //   ١. كل معالج في الخريطة لسه له سمة في القالب.
+  //   ٢. كل معالج له دالة في handlers-generated.js.
+  //   ٣. الكود المخزّن = الكود المولّد بالحرف (مفيش إعادة كتابة).
+  //
+  // المقارنة باللقطة الأصلية موجودة تحت --verify-original للإثبات
+  // التاريخي وقت التحويل نفسه.
+  const map = JSON.parse(fs.readFileSync(MAP, 'utf8'));
+  const tpl = fs.readFileSync(TPL, 'utf8');
+  const gen = fs.readFileSync(path.join(ROOT, 'static', 'js', 'handlers-generated.js'), 'utf8');
+
+  const missingAttr = [], missingFn = [], mismatched = [];
+  for (const h of map) {
+    if (tpl.indexOf('data-h-' + h.ev + '="' + h.id + '"') < 0) { missingAttr.push(h); continue; }
+    // شكل السطر المولّد:  `  17: function (event) { ...code... },`
+    const re = new RegExp('^\\s*' + h.id + ':\\s*function\\s*\\(event\\)\\s*\\{([\\s\\S]*?)\\},?\\s*$', 'm');
+    const m = gen.match(re);
+    if (!m) { missingFn.push(h); continue; }
+    if (m[1].trim() !== h.code.trim()) mismatched.push(h);
+  }
+
+  if (!(missingAttr.length + missingFn.length + mismatched.length)) {
+    console.log('✅ ' + map.length + ' معالج — كلهم في القالب، ولهم دوال، والكود مطابق للأصل حرفيًا');
+    process.exit(0);
+  }
+  if (missingAttr.length) {
+    console.log('❌ ' + missingAttr.length + ' معالج في الخريطة وسمته مش في القالب:');
+    missingAttr.slice(0, 8).forEach(h => console.log('   data-h-' + h.ev + '="' + h.id + '"  ← ' + h.code.slice(0, 60)));
+    console.log('   (اتشال من القالب؟ شغّل التحويل من غير --verify عشان تتولّد خريطة جديدة)');
+  }
+  if (missingFn.length) {
+    console.log('❌ ' + missingFn.length + ' معالج مالوش دالة في handlers-generated.js — الزرار ميت:');
+    missingFn.slice(0, 8).forEach(h => console.log('   id=' + h.id + '  ' + h.code.slice(0, 60)));
+  }
+  if (mismatched.length) {
+    console.log('❌ ' + mismatched.length + ' معالج كوده اتغيّر عن الأصل المحفوظ:');
+    mismatched.slice(0, 8).forEach(h => console.log('   id=' + h.id + '  ' + h.code.slice(0, 60)));
+  }
+  process.exit(1);
+}
+
+if (process.argv.includes('--verify-original')) {
+  // إثبات لحظة التحويل: إعادة تركيب القالب من (المحوّل + الخريطة)
+  // ومقارنته باللقطة. بيتأثر بأي تعديل مشروع بعد التحويل — فمش
+  // فحص مستمر.
   const map = JSON.parse(fs.readFileSync(MAP, 'utf8'));
   let cur = fs.readFileSync(TPL, 'utf8');
   for (const h of map.slice().reverse()) {
-    const needle = `data-h-${h.ev}="${h.id}"`;
+    const needle = 'data-h-' + h.ev + '="' + h.id + '"';
     const at = cur.lastIndexOf(needle);
     if (at < 0) { console.error('مالقيتش ' + needle); process.exit(1); }
     cur = cur.slice(0, at) + h.orig + cur.slice(at + needle.length);
   }
-  // روابط الستايل اتحوّلت بالإيد (`onload` مالوش تفويض — `load` على
-  // `<link>` مابيطلعش لفوق). بنرجّعها هنا كمان عشان المقارنة تبقى
-  // بين "القالب كأن مفيش أي تحويل" وبين إعادة التركيب.
   cur = cur.replace(/ data-swap-style/g,
     ' onload="this.onload=null;this.rel=\'stylesheet\'"');
-
   const orig = fs.readFileSync(MAP.replace('.json', '.orig'), 'utf8');
   if (cur === orig) {
-    console.log('✅ إعادة التركيب مطابقة للأصل حرفيًا — صفر تغيير في الكود');
-  } else {
-    console.log('❌ فيه اختلاف');
-    for (let i = 0; i < Math.max(cur.length, orig.length); i++) {
-      if (cur[i] !== orig[i]) {
-        console.log('عند ' + i);
-        console.log('متوقع: ' + JSON.stringify(orig.slice(i - 60, i + 60)));
-        console.log('فعلي : ' + JSON.stringify(cur.slice(i - 60, i + 60)));
-        break;
-      }
+    console.log('✅ إعادة التركيب مطابقة للقطة الأصلية حرفيًا');
+    process.exit(0);
+  }
+  console.log('⚠️ القالب اتعدّل بعد التحويل — ده طبيعي. الفحص المستمر هو --verify.');
+  for (let i = 0; i < Math.max(cur.length, orig.length); i++) {
+    if (cur[i] !== orig[i]) {
+      console.log('أول اختلاف عند ' + i);
+      console.log('اللقطة: ' + JSON.stringify(orig.slice(i - 60, i + 60)));
+      console.log('الحالي: ' + JSON.stringify(cur.slice(i - 60, i + 60)));
+      break;
     }
-    process.exit(1);
   }
   process.exit(0);
 }
