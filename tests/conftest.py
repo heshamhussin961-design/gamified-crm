@@ -265,9 +265,13 @@ def admin_ui_src():
         # ⚠️ `handlers-generated.js` لازم يبقى هنا: الـ٣١٤ معالج
         # `onclick="..."` اتنقلوا لجواه لما شلنا `unsafe-inline` من
         # الـCSP. الاختبارات اللي بتدوّر على نص المعالج بتلاقيه هنا.
-        for path in (['static/js/app-admin.js',
-                      'static/js/handlers.js',
-                      'static/js/handlers-generated.js']
+        # ⚠️ `static/js/app-admin.js` اتقسم لـ٦ أجزاء في
+        # `static/js/app/` (أغسطس ٢٠٢٦). المسار الثابت القديم كان
+        # هيرمي FileNotFoundError ويوقّع كل اختبار بيستخدم الفكسچر
+        # دي — والترتيب هنا مهم زي ما هو في الصفحة.
+        for path in (sorted(glob.glob('static/js/app/*.js'))
+                     + ['static/js/handlers.js',
+                        'static/js/handlers-generated.js']
                      + sorted(glob.glob('static/js/inline/*.js'))):
             with open(path, encoding='utf-8') as fh:
                 parts.append(fh.read())

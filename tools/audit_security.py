@@ -135,9 +135,17 @@ def main():
     # فالفاحص فضل بيقول ٦٠٪ وهو شايف ٢٣ تعبير من أصل مئات — أداة أمنية
     # عمياء بترجّع رقم مطمئن أخطر من أداة مش موجودة.
     xss_bad_at = []
+    # ⚠️ `os.listdir` **مش** بتنزل جوّه المجلدات. بعد ما
+    # `app-admin.js` اتقسم لـ`static/js/app/`، الفاحص فضل بيقرا
+    # `static/js` بس — يعني بقى أعمى عن ١٠ آلاف سطر من منطق
+    # الواجهة ويرجّع رقم مطمئن. نفس العمى اللي التعليق اللي فوق
+    # اتكتب عشانه أصلاً. أي مجلد جديد لازم يتضاف هنا.
     scan_dirs = [
         (os.path.join(ROOT, 'templates'), ('.html',)),
         (os.path.join(ROOT, 'static', 'js'), ('.js',)),
+        (os.path.join(ROOT, 'static', 'js', 'app'), ('.js',)),
+        (os.path.join(ROOT, 'static', 'js', 'pages'), ('.js',)),
+        (os.path.join(ROOT, 'static', 'js', 'inline'), ('.js',)),
     ]
     for base, exts in scan_dirs:
         if not os.path.isdir(base):
