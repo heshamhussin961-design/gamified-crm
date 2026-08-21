@@ -16,8 +16,12 @@
   var EMPTY_RE=/^\s*(لا (توجد|يوجد)|مفيش|لا توجد نتائج)/;
   function enhanceEmpty(){ try{ Array.prototype.forEach.call(document.querySelectorAll('table tbody td[colspan]'),function(td){ if(td._rdEmpty) return; var t=(td.textContent||'').trim();
     if(EMPTY_RE.test(t)&&!loadingText(td)){ td._rdEmpty=true; td.classList.add('rd-empty-cell'); if(!td.querySelector('.rd-empty-ic')) td.innerHTML='<span class="rd-empty-ic">🗒️</span>'+t; } }); }catch(e){} }
-  var pending=false;
-  function runAll(){ if(pending) return; pending=true; requestAnimationFrame(function(){ pending=false; scanTables(); enhanceEmpty(); }); }
-  function init(){ injectStyle(); scanTables(); enhanceEmpty(); try{ new MutationObserver(runAll).observe(document.body,{childList:true,subtree:true}); }catch(e){} }
+  var pending=false, _obs=null;
+  // ⚠️ بنفصل المراقبة وإحنا بنعدّل، ونرجّعها بعد ما نخلص. من غير كده
+  // التعديلات بتاعتنا (skeleton/تفريغ) بتشغّل المراقب تاني = سلسلة
+  // بتصادم مع باقي المراقبين على نفس الصفحة = تعطيل.
+  function runAll(){ if(pending) return; pending=true; requestAnimationFrame(function(){ pending=false;
+    if(_obs) _obs.disconnect(); try{ scanTables(); enhanceEmpty(); }catch(e){} if(_obs&&document.body) _obs.observe(document.body,{childList:true,subtree:true}); }); }
+  function init(){ injectStyle(); scanTables(); enhanceEmpty(); try{ _obs=new MutationObserver(runAll); _obs.observe(document.body,{childList:true,subtree:true}); }catch(e){} }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
 })();

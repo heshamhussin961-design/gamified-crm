@@ -15,8 +15,11 @@
     var body=tbl.querySelector('tbody'); if(!body) return; var n=0;
     Array.prototype.forEach.call(body.children,function(tr){ if(tr.tagName!=='TR') return; if(tr.classList.contains('rd-skel-row')) return; var firstCell=tr.querySelector('td'); if(firstCell&&firstCell.hasAttribute('colspan')) return; if(tr.querySelector('.rd-num-td')){ n++; return; } n++; var td=document.createElement('td'); td.className='rd-num-td'; td.textContent=n; tr.insertBefore(td,tr.firstChild); }); }catch(e){} }
   function numberAllTables(){ RE_VIEWS.forEach(function(v){ try{ var sec=document.querySelector('section[data-view="'+v+'"]'); if(!sec) return; Array.prototype.forEach.call(sec.querySelectorAll('table'),numberOneTable); }catch(e){} }); }
-  var pending=false;
-  function runAll(){ if(pending) return; pending=true; requestAnimationFrame(function(){ pending=false; fixCloseBtn(); numberGrid(); numberAllTables(); }); }
-  function init(){ injectStyle(); fixCloseBtn(); numberGrid(); numberAllTables(); try{ new MutationObserver(runAll).observe(document.body,{childList:true,subtree:true}); }catch(e){} }
+  var pending=false, _obs=null;
+  // بنفصل المراقبة وإحنا بنضيف الترقيم/الأرقام، ونرجّعها بعدين — عشان
+  // التعديلات بتاعتنا ماتشغّلش المراقب تاني (سلسلة = تعطيل).
+  function runAll(){ if(pending) return; pending=true; requestAnimationFrame(function(){ pending=false;
+    if(_obs) _obs.disconnect(); try{ fixCloseBtn(); numberGrid(); numberAllTables(); }catch(e){} if(_obs&&document.body) _obs.observe(document.body,{childList:true,subtree:true}); }); }
+  function init(){ injectStyle(); fixCloseBtn(); numberGrid(); numberAllTables(); try{ _obs=new MutationObserver(runAll); _obs.observe(document.body,{childList:true,subtree:true}); }catch(e){} }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
 })();

@@ -7,8 +7,12 @@
         html+='<td style="padding:17px 16px;"><div class="rd-skeleton" style="height:14px;width:'+w+';"></div></td>'; } html+='</tr>'; } return html; }
   function isLoading(body){ try{ var t=body.textContent||''; return t.indexOf('جاري التحميل')!==-1||t.indexOf('جارٍ التحميل')!==-1; }catch(e){ return false; } }
   function watchSkeleton(){ var body=document.getElementById('leads-body'); if(!body) return;
-    var apply=function(){ try{ if(isLoading(body)&&!body.querySelector('.rd-skel-row')){ body.innerHTML=buildSkeletonRows(8); } }catch(e){} };
-    apply(); new MutationObserver(function(){ apply(); }).observe(body,{childList:true,subtree:true,characterData:true}); }
+    var _o=null, _p=false;
+    // بنفصل المراقبة وقت كتابة الـskeleton، وبندبلج المعالج بإطار
+    // واحد — عشان مايفضلش يشتغل مع كل تغيير نص (زي أنيميشن الأرقام)
+    // ويعمل سلسلة تعطّل الصفحة.
+    var apply=function(){ try{ if(isLoading(body)&&!body.querySelector('.rd-skel-row')){ if(_o)_o.disconnect(); body.innerHTML=buildSkeletonRows(8); if(_o&&document.getElementById('leads-body')) _o.observe(body,{childList:true,subtree:true,characterData:true}); } }catch(e){} };
+    apply(); _o=new MutationObserver(function(){ if(_p)return; _p=true; (window.requestAnimationFrame||window.setTimeout)(function(){ _p=false; apply(); },0); }); _o.observe(body,{childList:true,subtree:true,characterData:true}); }
   function animateBadge(el){ try{ if(el._rdBusy) return; var raw=el.textContent||''; var m=raw.match(/[\d,]+/); if(!m) return;
       var target=parseInt(m[0].replace(/,/g,''),10); if(isNaN(target)||target<=0) return; if(el._rdLast===target) return; el._rdLast=target; el._rdBusy=true;
       var prefix=raw.slice(0,m.index), suffix=raw.slice(m.index+m[0].length); var dur=750,start=performance.now(),from=0;
