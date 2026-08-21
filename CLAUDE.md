@@ -67,8 +67,9 @@ ruff check --fix .
 # ── frontend quality gates (added Aug 2026 — see "Frontend guards" below) ──
 npm run check       # static, seconds, no browser. Runs automatically on git push.
 npm run verify      # check + 27-screen browser sweep + the full lead flow
-npm run test:e2e    # browser sweep only      (E2E_MOBILE=1 · E2E_CPU=6)
-npm run test:flows  # add → edit → status → delete, against the real DB
+npm run test:e2e    # 27 admin screens        (E2E_MOBILE=1 · E2E_CPU=6)
+npm run test:pages  # /map /skills /world /privacy — the non-SPA pages
+npm run test:flows  # leads + transactions + attendance, against the real DB
 npm run typecheck   # "is every name that gets called actually defined?"
 npm run lint:frontend
 npm run split:check # proves static/js/app/* still concatenates to the original
@@ -149,7 +150,9 @@ Auth is Supabase JWT via `Authorization: Bearer <token>`. The decorator attaches
     - Event handlers go through delegation: `static/js/handlers.js` attaches one listener per event type on `document`. Static markup uses `data-h-click="17"` with the code in the generated `static/js/handlers-generated.js`; markup built at runtime inside template literals uses `${__on('click', () => …)}`, which registers a closure and returns the attribute.
     - After editing handlers in the template, regenerate and verify:
       `npm run csp:convert-template && npm run csp:verify-template && npm run csp:check-handlers`
-    - Strict-CSP routes are listed in `_CSP_STRICT_PATHS` in `app.py`. `map.html`, `world.html`, `landing.html`, `offer.html`, and `skills.html` still contain inline handlers, so they keep the permissive policy — **don't add them to that list before cleaning them.**
+    - Strict-CSP routes are listed in `_CSP_STRICT_PATHS` in `app.py`: `/admin`, `/privacy`, `/map`, `/skills`, and the landing routes. All five other templates were cleaned of inline handlers in Aug 2026 (49 of them), so `tools/lint_frontend.js` and `tests_e2e/pages.js` now guard them too.
+      Two are still permissive, each for a reason written in `app.py`: `world.html` needs an inline `<script type="importmap">` (the spec requires it inline), and `offer.html` has a script block containing Jinja. Both have **zero** `on…=` attributes — only the inline block keeps them out.
+    - To clean another page: `node tools/convert_inline_handlers.js <page>` (delegates the attributes, writes `handlers-generated-<page>.js`) then `node tools/extract_inline_scripts.js <page>` (moves `<script>` blocks to `static/js/pages/`). Both refuse to touch markup built at runtime inside a `<script>` — that path is `__on()`.
     - Violations are collected in the `csp_reports` table (aggregated by signature, pruned after 30 days), and browser JS errors go to `/api/_clientlog` via `static/js/error-reporter.js`.
 
 ### Frontend guards — read before touching `static/js/`
@@ -179,8 +182,10 @@ with `git config core.hooksPath .githooks`).
 | `tools/lint_frontend.js` | `on…=` in JS markup? `setAttribute('onclick')`? duplicate object key? unguarded whole-page `MutationObserver`? | <1s |
 | `tools/typecheck.js` | is every called name actually defined? (filters tsc down to TS2304/2552 only — the other ~470 diagnostics are noise on untyped JS) | ~30s |
 | `tools/check_handlers_resolve.js` | does every generated handler still resolve? | <1s |
-| `tests_e2e/smoke.js` | 27 screens: render? handlers alive? no inline attrs? no main-thread stall? | ~2min |
-| `tests_e2e/flows.js` | does add → edit → status → delete actually work end to end? | ~2min |
+| `tools/check_csp.py` | is every external source the pages use actually allowed by the CSP? | <1s |
+| `tests_e2e/smoke.js` | 27 admin screens: render? handlers alive? no inline attrs? no main-thread stall? | ~2min |
+| `tests_e2e/pages.js` | the 4 non-SPA pages: render? enforced-CSP violations? dead handlers? | ~1min |
+| `tests_e2e/flows.js` | leads (add→dup→edit→status→delete), transactions (add→delete), attendance | ~3min |
 
 - Both browser suites **prove they can fail**: `E2E_SELFTEST=1` plants the three
   defect types and asserts the suite catches all of them. A test that cannot fail
