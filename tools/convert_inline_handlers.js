@@ -27,9 +27,23 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const TPL = path.join(ROOT, 'templates', 'admin.html');
-const OUT = path.join(ROOT, 'static', 'js', 'handlers-generated.js');
-const MAP = path.join(ROOT, 'tools', '.handlers-map.json');
+
+// الأداة كانت مربوطة بـadmin.html وبس. الصفحات التانية (map · world
+// · landing · offer · skills) فيها ٥٧ معالج inline وقاعدة تحتها CSP
+// متساهل — يعني نفس عيلة الزرار الميت عايشة هناك من غير أي حارس.
+// دلوقتي بتاخد اسم الصفحة:  node tools/convert_inline_handlers.js map
+const PAGE = (process.argv.slice(2).find(a2 => !a2.startsWith('--')) || 'admin')
+  .replace(/\.html$/, '');
+const SUFFIX = PAGE === 'admin' ? '' : '-' + PAGE;
+
+const TPL = path.join(ROOT, 'templates', PAGE + '.html');
+const OUT = path.join(ROOT, 'static', 'js', 'handlers-generated' + SUFFIX + '.js');
+const MAP = path.join(ROOT, 'tools', '.handlers-map' + SUFFIX + '.json');
+
+if (!fs.existsSync(TPL)) {
+  console.error('مفيش قالب اسمه ' + path.relative(ROOT, TPL));
+  process.exit(2);
+}
 
 const DELEGATED = new Set(['click', 'change', 'input', 'submit', 'dblclick',
   'mouseover', 'mouseout', 'keydown', 'keyup', 'error',
@@ -41,18 +55,60 @@ const args = process.argv.slice(2);
 const dry = args.includes('--dry');
 const verify = args.includes('--verify');
 
+// مدى كل بلوك <script> في الصفحة.
+//
+// ⚠️ من غير ده الأداة بتحوّل معالجات **جوّه الجافاسكربت** كأنها
+// ماركب ثابت. اتمسكت على offer.html:
+//
+//     h += `<button onclick="respond('${it.id}','interested',this)">`
+//
+// السطر ده جوّه template literal — الكود بيتنفّذ بقيمة `it` من
+// الحلقة. لو اتحوّل لـ`data-h-click="2"` والدالة اتحطّت في ملف
+// تاني، `it` مش هتبقى موجودة هناك = ReferenceError، والزرار يسكت.
+// الماركب اللي بيتولّد وقت التشغيل ليه مسار تاني خالص (`__on`).
+function scriptRanges(src) {
+  const ranges = [];
+  const re = /<script\b[^>]*>/gi;
+  let m;
+  while ((m = re.exec(src))) {
+    const close = src.indexOf('</script', m.index + m[0].length);
+    ranges.push([m.index, close < 0 ? src.length : close]);
+    if (close >= 0) re.lastIndex = close;
+  }
+  // تعليقات HTML كمان: admin.html فيها تعليق بيشرح الفكرة ومكتوب
+  // فيه onclick="..." كمثال. الأداة كانت هتحوّله وتعدّه معالج
+  // وهمي — إنذار كاذب في كل تشغيلة.
+  let i = 0;
+  for (;;) {
+    const open = src.indexOf('<!--', i);
+    if (open < 0) break;
+    const close = src.indexOf('-->', open + 4);
+    ranges.push([open, close < 0 ? src.length : close]);
+    if (close < 0) break;
+    i = close + 3;
+  }
+  return ranges;
+}
+
 function convert(src) {
   const handlers = [];
+  const skip = scriptRanges(src);
+  const inScript = (i) => skip.some(([a2, b2]) => i >= a2 && i < b2);
   let n = 0;
+  let skipped = 0;
   // \bon<event>="..."  — بنمسك السمة كاملة عشان نقدر نرجّعها بالظبط
-  const out = src.replace(/\bon([a-z]+)\s*=\s*"([^"]*)"/g, (full, ev, code) => {
+  const out = src.replace(/\bon([a-z]+)\s*=\s*"([^"]*)"/g, (full, ev, code, offset) => {
     const target = RENAME[ev] || ev;
     if (!DELEGATED.has(target)) return full;          // حدث مش مفوّض
     if (/\{\{|\{%/.test(code)) return full;           // Jinja — يفضل
+    if (inScript(offset)) { skipped++; return full; } // جوّه <script> — مش ماركب ثابت
     const id = ++n;
     handlers.push({ id, ev: target, code, orig: full });
     return `data-h-${target}="${id}"`;
   });
+  if (skipped) {
+    console.log('ℹ️ ' + skipped + ' معالج جوّه <script> أو تعليق اتساب زي ما هو — ماركب بيتولّد وقت التشغيل، مساره __on');
+  }
   return { out, handlers };
 }
 
@@ -75,7 +131,7 @@ if (verify) {
   // التاريخي وقت التحويل نفسه.
   const map = JSON.parse(fs.readFileSync(MAP, 'utf8'));
   const tpl = fs.readFileSync(TPL, 'utf8');
-  const gen = fs.readFileSync(path.join(ROOT, 'static', 'js', 'handlers-generated.js'), 'utf8');
+  const gen = fs.readFileSync(OUT, 'utf8');
 
   const missingAttr = [], missingFn = [], mismatched = [];
   for (const h of map) {
@@ -88,7 +144,7 @@ if (verify) {
   }
 
   if (!(missingAttr.length + missingFn.length + mismatched.length)) {
-    console.log('✅ ' + map.length + ' معالج — كلهم في القالب، ولهم دوال، والكود مطابق للأصل حرفيًا');
+    console.log('✅ [' + PAGE + '] ' + map.length + ' معالج — كلهم في القالب، ولهم دوال، والكود مطابق للأصل حرفيًا');
     process.exit(0);
   }
   if (missingAttr.length) {
