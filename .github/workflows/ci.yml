@@ -43,6 +43,31 @@ jobs:
           RATE_LIMIT_BACKEND: memory
         run: pytest -q --tb=short
 
+  frontend:
+    # الواجهة مكانش عندها أي فحص آلي — وكل باگ وصل من الفريق في
+    # أغسطس ٢٠٢٦ كان زرار ساكت مابيرميش خطأ. الفحوصات دي ساكنة
+    # (من غير متصفح) فبتخلص في ثواني وبتشتغل على كل دفعة.
+    #
+    # فحص الدخان بالمتصفح (npm run test:e2e) **مش** هنا: محتاج
+    # متصفح على الرَنَر + حساب اختبار في الـsecrets. بيتشغّل محليًا
+    # قبل النشر (npm run verify).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dev deps
+        run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+
+      - name: لينت الواجهة (سمات inline · مفاتيح مكررة · مراقبين)
+        run: npm run lint:frontend
+
+      - name: كل دالة معالج لسه معرّفة
+        run: npm run csp:check-handlers
+
   security:
     # منفصلة عن lint-and-test عن قصد: فشل فحص أمني ماينفعش
     # يخفي نتيجة الاختبارات، والعكس.

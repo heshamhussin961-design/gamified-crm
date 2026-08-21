@@ -4110,7 +4110,6 @@ document.getElementById('add-lead-form')?.addEventListener('submit', async (e) =
       developer: (document.getElementById('al-developer')||{}).value ? document.getElementById('al-developer').value.trim() : null,
       offplan_project_id: (function(){var v=(document.getElementById('al-offplan')||{}).value;v=v?v.trim():'';return (window._offplanNameToId&&window._offplanNameToId[v])||null;})(),
       utm_campaign: (document.getElementById('al-campaign')||{}).value ? document.getElementById('al-campaign').value.trim() : null,
-      utm_campaign: (document.getElementById('al-campaign')||{}).value ? document.getElementById('al-campaign').value.trim() : null,
       notes: document.getElementById('al-notes').value.trim() || null,
     };
     if (!body.name || !body.phone) {

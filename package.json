@@ -9,7 +9,10 @@
     "csp:check-handlers": "node tools/check_handlers_resolve.js",
     "csp:analyze-runtime": "node tools/analyze_runtime_handlers.js",
     "test:e2e": "node tests_e2e/smoke.js",
-    "verify": "npm run csp:check-handlers && npm run test:e2e"
+    "verify": "npm run check && npm run test:e2e",
+    "lint:frontend": "node tools/lint_frontend.js",
+    "check": "npm run lint:frontend && npm run csp:check-handlers",
+    "prepush": "npm run check"
   },
   "devDependencies": {
     "acorn": "^8.15.0",

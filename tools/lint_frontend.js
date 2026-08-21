@@ -1,0 +1,169 @@
+#!/usr/bin/env node
+/* ══════════════════════════════════════════════════════════════════
+ *  لينت الواجهة — بيمنع عيلة «الزرار الميت» إنها تتكتب من الأساس
+ * ══════════════════════════════════════════════════════════════════
+ *
+ *  ليه موجود: كل باگ وصل من الفريق في أغسطس ٢٠٢٦ كان زرار ساكت —
+ *  بيتداس ومايحصلش حاجة، من غير أي خطأ في الكونسول ولا في اللوج.
+ *  السبب إن الـCSP شال `onclick=` وحطّ مكانه ربط بالرقم:
+ *
+ *      <button data-h-click="d1479">   +   window.__H["d1479"] = fn
+ *
+ *  الربط ده لو قطع مايرميش استثناء. فحص الدخان (tests_e2e/smoke.js)
+ *  بيمسكه **بعد** ما يتكتب؛ الملف ده بيمسكه **وهو بيتكتب** — تحليل
+ *  نصّي وشجرة، من غير متصفح، في أقل من ثانية.
+ *
+ *  ─── الفحوصات ───
+ *   ١. سمة `on…=` جوّه ماركب بيتولّد من الجافاسكربت  → خطأ
+ *      (الـCSP بيمنعها ⇒ زرار ميت مضمون. البديل: `__on()`)
+ *   ٢. `setAttribute('onclick', …)` على عنصر            → خطأ
+ *      (نفس الحكاية. البديل: `__bind(el, 'click', fn)`)
+ *   ٣. مفتاح متكرر في نفس الـobject literal              → خطأ
+ *      (التاني بيدهس الأول في صمت — لقينا واحدة فعلاً في
+ *       جسم إنشاء الليد: `utm_campaign` مكتوبة مرتين)
+ *   ٤. `MutationObserver` على `document.body` من غير فصل  → تحذير
+ *      (تعديلنا بيصحّي المراقب ⇒ سلسلة ⇒ الصفحة بتتجمّد)
+ *
+ *  التشغيل:  npm run lint:frontend      (جزء من npm run verify)
+ *  بيرجّع خروج ١ لو فيه خطأ — ينفع في CI وقبل النشر.
+ * ══════════════════════════════════════════════════════════════════ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const acorn = require('acorn');
+const walk = require('acorn-walk');
+
+const ROOT = path.resolve(__dirname, '..');
+const RESET = '\x1b[0m', RED = '\x1b[31m', YEL = '\x1b[33m', GREEN = '\x1b[32m', DIM = '\x1b[2m', BOLD = '\x1b[1m';
+
+// الملفات اللي بتتحمّل على الواجهة. مكتبات الطرف التالت بره.
+const DIRS = ['static/js', 'static/js/inline', 'static'];
+const SKIP = /\.min\.|xlsx|i18n-dict|i18n_extra|handlers-generated/;
+
+function targets() {
+  const out = [];
+  for (const d of DIRS) {
+    const abs = path.join(ROOT, d);
+    if (!fs.existsSync(abs)) continue;
+    for (const f of fs.readdirSync(abs)) {
+      if (!f.endsWith('.js') || SKIP.test(f)) continue;
+      const p = path.join(d, f).split(path.sep).join('/');
+      if (!fs.statSync(path.join(ROOT, p)).isFile()) continue;
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+// السمات اللي المتصفح بيعتبرها سكربت inline
+const ON_ATTR = /\bon(click|change|input|submit|keydown|keyup|focus|blur|mouseover|mouseout|dblclick|load|error)\s*=/i;
+
+const errors = [];
+const warns = [];
+const push = (list, file, line, msg, hint) => list.push({ file, line, msg, hint });
+
+for (const rel of targets()) {
+  const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const lineOf = (pos) => src.slice(0, pos).split('\n').length;
+
+  let ast;
+  try {
+    ast = acorn.parse(src, { ecmaVersion: 2022, sourceType: 'script', allowHashBang: true, locations: false });
+  } catch (e) {
+    push(errors, rel, e.loc ? e.loc.line : 0, 'الملف مش بيتفسّر: ' + e.message, '');
+    continue;
+  }
+
+  walk.simple(ast, {
+    // ١ + الجزء النصّي: أي سترنج أو template فيه سمة on…=
+    Literal(node) {
+      if (typeof node.value !== 'string' || !ON_ATTR.test(node.value)) return;
+      if (!/[<]\w/.test(node.value) && !/^\s*on\w+\s*=/.test(node.value)) return;  // لازم يبقى ماركب
+      push(errors, rel, lineOf(node.start),
+        'سمة معالج inline جوّه ماركب: ' + node.value.match(ON_ATTR)[0],
+        "الـCSP بيمنعها ⇒ زرار ميت. استخدم: ' + __on('click', fn) + '");
+    },
+    TemplateLiteral(node) {
+      for (const q of node.quasis) {
+        const raw = q.value.raw;
+        if (!ON_ATTR.test(raw)) continue;
+        push(errors, rel, lineOf(q.start),
+          'سمة معالج inline جوّه template: ' + raw.match(ON_ATTR)[0],
+          'الـCSP بيمنعها ⇒ زرار ميت. استخدم: ${__on(\'click\', () => …)}');
+      }
+    },
+    // ٢ — setAttribute('on…')
+    CallExpression(node) {
+      const c = node.callee;
+      if (c.type === 'MemberExpression' && c.property && c.property.name === 'setAttribute') {
+        const a0 = node.arguments[0];
+        if (a0 && a0.type === 'Literal' && typeof a0.value === 'string' && /^on\w+$/i.test(a0.value)) {
+          push(errors, rel, lineOf(node.start),
+            "setAttribute('" + a0.value + "', …) على عنصر",
+            "الـCSP بيمنعها ⇒ الضغطة مابتشتغلش. استخدم: __bind(el, '" +
+            a0.value.replace(/^on/i, '') + "', fn)");
+        }
+      }
+      // ٤ — مراقب على الصفحة كلها
+      if (c.type === 'MemberExpression' && c.property && c.property.name === 'observe') {
+        const arg = node.arguments[0];
+        const isBody = arg && ((arg.type === 'MemberExpression' && /^(body|documentElement)$/.test(arg.property && arg.property.name)) );
+        const deep = node.arguments[1] && node.arguments[1].type === 'ObjectExpression' &&
+          node.arguments[1].properties.some(p => p.key && p.key.name === 'subtree' && p.value && p.value.value === true);
+        if (isBody && deep) {
+          // الأنماط الآمنة: فصل المراقبة وقت التعديل، أو تجميع التعديلات
+                    // في إطار/تيك واحد، أو راية «أنا اللي بعدّل». من غير واحدة
+                    // منهم، تعديل المراقب بيصحّيه تاني = سلسلة = تجميد.
+                    const near = src.slice(Math.max(0, node.start - 1600), node.start + 400);
+          const guarded = /disconnect\s*\(/.test(near)
+                      || /requestAnimationFrame/.test(near)
+                      || /setTimeout/.test(near)
+                      || /[Aa]pplying/.test(near);
+                    if (!guarded) {
+            push(warns, rel, lineOf(node.start),
+              'مراقب على الصفحة كلها (body + subtree) من غير disconnect قريب',
+              'لازم يفصل وهو بيعدّل وإلا بيصحّي نفسه ⇒ سلسلة ⇒ تجميد');
+          }
+        }
+      }
+    },
+    // ٣ — مفتاح متكرر
+    ObjectExpression(node) {
+      const seen = new Map();
+      for (const p of node.properties) {
+        if (p.type !== 'Property' || p.computed) continue;
+        const k = p.key.name || (typeof p.key.value === 'string' ? p.key.value : null);
+        if (!k) continue;
+        if (seen.has(k)) {
+          push(errors, rel, lineOf(p.start),
+            'مفتاح متكرر في نفس الكائن: «' + k + '»  (كمان في سطر ' + seen.get(k) + ')',
+            'التاني بيدهس الأول في صمت — امسح الزيادة');
+        } else seen.set(k, lineOf(p.start));
+      }
+    },
+  });
+}
+
+// ─── التقرير ───
+const show = (list, color, title) => {
+  if (!list.length) return;
+  console.log('\n' + color + BOLD + title + ' (' + list.length + ')' + RESET);
+  const byFile = new Map();
+  for (const e of list) { if (!byFile.has(e.file)) byFile.set(e.file, []); byFile.get(e.file).push(e); }
+  for (const [f, items] of byFile) {
+    console.log('  ' + BOLD + f + RESET);
+    for (const it of items) {
+      console.log('    ' + color + ':' + it.line + '  ' + it.msg + RESET);
+      if (it.hint) console.log('      ' + DIM + '↳ ' + it.hint + RESET);
+    }
+  }
+};
+
+const files = targets().length;
+console.log(BOLD + 'لينت الواجهة — ' + files + ' ملف' + RESET);
+show(errors, RED, '✗ أخطاء (بتوقف النشر)');
+show(warns, YEL, '⚠ تحذيرات');
+if (!errors.length && !warns.length) console.log(GREEN + BOLD + '✓ نضيف' + RESET);
+else if (!errors.length) console.log('\n' + GREEN + BOLD + '✓ مفيش أخطاء' + RESET + DIM + ' (' + warns.length + ' تحذير)' + RESET);
+process.exit(errors.length ? 1 : 0);
