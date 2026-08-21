@@ -94,15 +94,60 @@ def test_graph_failure_is_recorded_not_swallowed():
 #  الأداء
 # ═══════════════════════════════════════════════════════════════
 
-def test_reads_only_never_changes_ads():
+def test_every_write_to_meta_is_admin_only_and_audited():
     """
-    ⚠️ **خط أحمر.** حساب الإعلانات فلوس حقيقية. الملف ده ممنوع
-    يعمل أو يوقف أو يعدّل أي إعلان — القراءة بس.
+    ⚠️ **خط أحمر.** حساب الإعلانات فلوس حقيقية.
+
+    الاختبار ده كان بيقول «ممنوع أي كتابة خالص» — وكان صح ساعتها.
+    بعدين اتضافت بقصد ٣ عمليات كتابة (تفعيل/تعطيل · حذف · نسخ)،
+    فالاختبار فضل أحمر شهور وهو بيحرس قاعدة **بطّلت** تكون
+    القاعدة. اختبار أحمر دايمًا = اختبار بيتجاهل، ومعاه بتضيع
+    البلاغات الحقيقية اللي جنبه.
+
+    القاعدة الحقيقية دلوقتي أضيق وأنفع: الكتابة مسموحة، بس **كل
+    مسار** بيوصلها لازم يكون:
+      · محمي بـ@check_role(['admin'])
+      · ومسجّل في التدقيق بـ@audit_log
+    عشان مفيش صرف يحصل من غير ما نعرف مين عمله وإمتى.
+    """
+    src = open('app.py', encoding='utf-8').read()
+
+    writers = ('set_campaign_status', 'delete_campaign', 'duplicate_campaign')
+    checked = 0
+    for w in writers:
+        i = src.find(f'meta_ads.{w}(')
+        if i < 0:
+            continue                      # الدالة مش متستخدمة في أي مسار
+        checked += 1
+        # ارجع لبداية تعريف المسار اللي بينده الدالة دي
+        start = src.rfind('@app.route', 0, i)
+        assert start >= 0, f'{w} بتتنده من بره أي مسار — مين بيحميها؟'
+        block = src[start:i]
+        assert "@check_role(['admin'])" in block, (
+            f'مسار بينده {w} من غير @check_role([\'admin\']) — '
+            'أي حد يقدر يصرف فلوس على ميتا.'
+        )
+        assert '@audit_log(' in block, (
+            f'مسار بينده {w} من غير @audit_log — صرف من غير أثر.'
+        )
+
+    assert checked, (
+        'مالقيتش أي نداء لعمليات الكتابة — الاختبار بقى أعمى. '
+        'لو الأسماء اتغيّرت، حدّث القايمة.'
+    )
+
+
+def test_duplicated_campaigns_start_paused():
+    """
+    النسخ بيعمل حملة جديدة. لو طلعت ACTIVE، الصرف بيبدأ في نفس
+    اللحظة من غير ما حد يراجع. المفروض تطلع PAUSED والمستخدم
+    يشغّلها بإيده.
     """
     src = open('meta_ads.py', encoding='utf-8').read()
-    for forbidden in ('requests.post', 'requests.delete', 'requests.put',
-                      '.post(', '.delete(', '.put('):
-        assert forbidden not in src, f'الملف بقى بيغيّر على ميتا: {forbidden}'
+    i = src.find('def duplicate_campaign')
+    assert i > 0, 'duplicate_campaign اتشالت — حدّث الاختبار'
+    body = src[i:i + 3000]
+    assert 'PAUSED' in body, 'النسخة مابتطلعش PAUSED — ده صرف فوري'
 
 
 def test_failure_is_not_an_empty_list(monkeypatch):

@@ -111,12 +111,33 @@ def test_gateway_inbound_stores_and_routes(client, fake_supabase, monkeypatch):
         'id': 'conv-1', 'current_bot': 'khaled', 'state': 'active',
         'customer_data': {}, 'whatsapp_number': '201000'}])
     fake_supabase.set_table_default('bot_messages', [])
+    # ⚠️ بوت التأهيل (طلب حسين — ٦ أسئلة للعملاء الجداد) بيقف قبل
+    # البوت الذكي ويقصر الرد على {'qual': …}. الاختبار ده بيختبر
+    # **توجيه البوت**، فبنطفّي التأهيل عشان نوصل للمسار اللي بنقيسه.
+    monkeypatch.setenv('WA_QUAL_ENABLED', '0')
     res = client.post('/api/wa/gateway/inbound',
                       headers={'X-Gateway-Secret': 's3cr3t'},
                       json={'account_id': 'acc-1', 'chat_jid': '201000@s.whatsapp.net',
                             'from': '201000', 'name': 'أحمد', 'body': 'عايز شقة'})
     assert res.status_code == 200
     assert 'replied' in res.get_json()['data']
+
+
+def test_qual_flow_greets_a_brand_new_number(client, fake_supabase, monkeypatch):
+    """
+    السلوك الجديد صراحةً: رقم جديد بيدخل التأهيل (مش البوت).
+    من غير الاختبار ده، لو التأهيل اتوقف بالغلط محدش هيلاحظ.
+    """
+    monkeypatch.setenv('WA_GATEWAY_SECRET', 's3cr3t')
+    monkeypatch.setenv('WA_QUAL_ENABLED', '1')
+    fake_supabase.set_table_default('wa_chats', [])
+    fake_supabase.set_table_default('leads', [])
+    res = client.post('/api/wa/gateway/inbound',
+                      headers={'X-Gateway-Secret': 's3cr3t'},
+                      json={'account_id': 'acc-1', 'chat_jid': '201999@s.whatsapp.net',
+                            'from': '201999', 'name': 'زائر', 'body': 'السلام عليكم'})
+    assert res.status_code == 200
+    assert res.get_json()['data'].get('qual') == 'started'
 
 
 def test_gateway_history_stores_chats(client, fake_supabase, monkeypatch):

@@ -62,8 +62,16 @@ def _backend_routes():
 def _ui_calls():
     """{(مسار مطبّع, ميثود, الملف)} من القوالب وسكربتات الواجهة."""
     out = set()
+    # ⚠️ `glob('*.js')` **مش** بتنزل جوّه المجلدات. منطق الـSPA
+    # اتقسم من `static/js/app-admin.js` لـ`static/js/app/` (أغسطس
+    # ٢٠٢٦)، فالفاحص فضل شايف الملفات الصغيّرة بس ولقط ٢ نداء بدل
+    # ١٠٠+ — والاختبار اللي تحت (`test_the_scanner_actually_finds_calls`)
+    # هو اللي مسك ده. ده بالظبط سبب وجوده.
     files = [ROOT / 'templates' / 'admin.html',
-             *sorted((ROOT / 'static' / 'js').glob('*.js'))]
+             *sorted((ROOT / 'static' / 'js').glob('*.js')),
+             *sorted((ROOT / 'static' / 'js' / 'app').glob('*.js')),
+             *sorted((ROOT / 'static' / 'js' / 'pages').glob('*.js')),
+             *sorted((ROOT / 'static' / 'js' / 'inline').glob('*.js'))]
     for f in files:
         if not f.exists():
             continue

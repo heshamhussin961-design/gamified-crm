@@ -88,12 +88,32 @@ def test_inbound_from_customer_is_stored(client, fake_supabase):
 
 
 def test_inbound_from_stranger_is_not_stored(client, fake_supabase):
-    """رقم مش عميل والبوت مااعتبروش عميل → مايتخزّنش."""
+    """
+    رقم مش عميل → **محتوى رسالته مايتخزّنش**.
+
+    ⚠️ الاختبار ده كان بيقرا `data['stored'] is False` من الرد.
+    بعدين اتضاف بوت التأهيل (طلب حسين — ٦ أسئلة للعملاء الجداد)،
+    وهو بيقصر الرد على `{'qual': 'started'}` قبل ما يوصل للرد
+    اللي فيه `stored` — فالاختبار بقى بيرمي KeyError، وفضل أحمر.
+
+    بس الشرط اللي الملف ده موجود عشانه **لسه قايم**: الفلتر
+    `if is_customer or _wa_account_on_hold(...)` بيمنع التخزين
+    قبل التأهيل خالص. فبنتأكد من الحاجة نفسها بدل ما نتأكد من
+    شكل الرد: **مفيش أي رسالة اتكتبت في القاعدة**.
+
+    كده الاختبار بيحرس الخصوصية مش شكل الـJSON — ومايكسرش تاني
+    مع أي تغيير في التدفق.
+    """
     _as_stranger(fake_supabase)
     res = client.post('/api/wa/gateway/inbound', json=_payload('inbound', PERSONAL),
                       headers=_hdr())
     assert res.status_code == 200
-    assert res.get_json()['data']['stored'] is False
+    assert not _inserts(fake_supabase), (
+        'رسالة من رقم مش عميل اتخزّنت — ده كسر لفلتر الخصوصية.'
+    )
+    data = res.get_json()['data']
+    if 'stored' in data:                     # التدفق العادي (التأهيل مطفي)
+        assert data['stored'] is False
 
 
 # ══════════════════════════════════════════════════════════════
