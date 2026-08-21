@@ -483,7 +483,12 @@ def add_security_headers(response):
             "font-src 'self' data: https://fonts.gstatic.com "
             "https://cdn.jsdelivr.net https://unpkg.com",
             "img-src 'self' data: blob: https:",
-            "connect-src 'self' https://*.supabase.co wss://*.supabase.co "
+            # ⚠️ `blob:` مش رفاهية: GLTFLoader في Three.js بيجيب
+            # التكستشرات بـfetch على blob URL. من غيره المتصفح بيرفض
+            # الاتصال، والمباني في `/world` بتطلع **بغير خامات** —
+            # والخطأ بيظهر في الكونسول بس، فمحدش ياخد باله.
+            # (اتمسك بفحص المتصفح: "Refused to connect ... blob:")
+            "connect-src 'self' blob: https://*.supabase.co wss://*.supabase.co "
             "https://ipapi.co https://hooks.zapier.com",
             "frame-ancestors 'self'",
             # عارض الملفات بيعرض الـPDF في iframe من نفس الدومين

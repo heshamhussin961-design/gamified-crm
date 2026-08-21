@@ -89,7 +89,25 @@ def parse_csp():
     m = re.search(r"Content-Security-Policy'\]\s*=\s*'; '\.join\(\[(.*?)\]\)", src, re.S)
     if not m:
         return None
-    parts = re.findall(r'"([^"]+)"', m.group(1))
+    # ⚠️ لازم نشيل تعليقات بايثون الأول.
+    #
+    # العطل اللي كان موجود: findall كان بياخد **أي** نص بين علامتي
+    # تنصيص جوّه البلوك — بما فيه اللي جوّه التعليقات العربية اللي
+    # بتشرح كل directive. فالفاحص كان بيشوف حاجات زي 'الأيقونات'
+    # و'tools/check_csp.py' كأنها مصادر CSP، ويطلّع ٣ مخالفات وهمية
+    # **ويفشّل الـCI** بنتيجة مالهاش أي معنى.
+    #
+    # فحص أحمر بنتيجة غلط أسوأ من مفيش فحص: بيتجاهل، وبيغطّي على
+    # المخالفة الحقيقية لو حصلت.
+    _lines = m.group(1).split(chr(10))
+    block = chr(10).join(ln for ln in _lines if not ln.lstrip().startswith('#'))
+    # ⚠️ [^"]* مش [^"]+ — الفرق بينهم هو الفرق بين فحص شغّال وفحص
+    # بيقرا كود. في app.py فيه سطر:
+    #     + ("" if _csp_strict(request.path) else "'unsafe-inline' ")
+    # الـ"" الفاضية دي مع [^"]+ بتخلّي التزويج يزحلق: الأداة بتاخد
+    # " if _csp_strict(request.path) else " على إنه نص، فتحط
+    # 'else' و'if' و')' كأنهم مصادر CSP.
+    parts = [p for p in re.findall(r'"([^"]*)"', block) if p.strip()]
     joined = ' '.join(parts)
     out = {}
     for chunk in re.split(r'(?=\b[a-z-]+-src\b|\bframe-ancestors\b|\bbase-uri\b|\bform-action\b)', joined):
