@@ -256,6 +256,46 @@ def list_campaigns(limit=100):
     return {'ok': True, 'campaigns': rows, 'error': None}
 
 
+def account_summary(days=30):
+    """
+    إجماليات كل الحساب في آخر `days` يوم — استدعاء واحد (level=account).
+    للشريط المجمّع فوق صفحة الإعلانات: صرف/ظهور/نقرات/ليدز/تكلفة ليد.
+    """
+    if not is_configured():
+        return {'ok': False, 'error': 'ربط ميتا مش متظبّط'}
+    url = f'{GRAPH}/{_ad_account()}/insights'
+    params = {
+        'access_token': _token(), 'level': 'account',
+        'fields': 'spend,impressions,clicks,reach,ctr,actions',
+        'date_preset': 'last_30d' if days > 7 else 'last_7d',
+    }
+    try:
+        r = requests.get(url, params=params, timeout=TIMEOUT)
+    except requests.RequestException as e:
+        return {'ok': False, 'error': f'الاتصال فشل: {e}'}
+    if r.status_code != 200:
+        msg = (r.json().get('error', {}) or {}).get('message', r.text[:200])
+        return {'ok': False, 'error': f'ميتا ردّت {r.status_code}: {msg}'}
+    data = r.json().get('data') or []
+    if not data:
+        return {'ok': True, 'summary': {'spend': 0, 'impressions': 0, 'clicks': 0,
+                                        'reach': 0, 'leads': 0, 'cost_per_lead': None}, 'error': None}
+    d = data[0]
+    leads = 0
+    for a in (d.get('actions') or []):
+        if a.get('action_type') in ('lead', 'leadgen_grouped', 'onsite_conversion.lead_grouped'):
+            leads += int(float(a.get('value', 0)))
+    spend = float(d.get('spend', 0) or 0)
+    return {'ok': True, 'summary': {
+        'spend': round(spend, 2),
+        'impressions': int(d.get('impressions', 0) or 0),
+        'clicks': int(d.get('clicks', 0) or 0),
+        'reach': int(d.get('reach', 0) or 0),
+        'leads': leads,
+        'cost_per_lead': round(spend / leads, 2) if leads else None,
+    }, 'error': None}
+
+
 def get_campaign_details(campaign_id):
     """
     تفاصيل حملة واحدة للعرض: الحالة والهدف والميزانية + إحصائيات

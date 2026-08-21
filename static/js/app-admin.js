@@ -7660,6 +7660,7 @@ async function loadLiveAds() {
     _liveAdsBound = true;
   }
   box.innerHTML = '<div class="p-6 text-center text-slate-500 text-sm">جاري تحميل الحملات من فيسبوك...</div>';
+  loadLiveAdsSummary();
   let data;
   try {
     data = await api('/api/admin/ads/live');
@@ -7677,6 +7678,29 @@ async function loadLiveAds() {
     return;
   }
   box.innerHTML = camps.map(renderLiveAdCard).join('');
+}
+
+// شريط الإجماليات المجمّعة فوق (كل الحساب، آخر ٣٠ يوم)
+async function loadLiveAdsSummary() {
+  const box = document.getElementById('ads-live-summary');
+  if (!box) return;
+  const card = (label, val, color) => `<div class="rounded-lg p-3 text-center border border-slate-700/40 bg-crm-surface/40">
+    <div class="text-[10px] text-slate-500 mb-1">${label}</div>
+    <div class="text-base md:text-lg font-bold text-${color}-300 font-heading">${val}</div></div>`;
+  box.innerHTML = card('...', '⏳', 'slate').repeat(5);
+  try {
+    const r = await api('/api/admin/ads/live-summary');
+    const s = (r.data || r).summary || {};
+    const fmt = (n) => (n == null ? '—' : Number(n).toLocaleString());
+    box.innerHTML =
+      card('المصروف (٣٠ يوم)', fmt(s.spend) + ' AED', 'red') +
+      card('الليدز', fmt(s.leads), 'emerald') +
+      card('متوسط تكلفة الليد', s.cost_per_lead != null ? fmt(s.cost_per_lead) + ' AED' : '—', 'amber') +
+      card('الظهور', fmt(s.impressions), 'slate') +
+      card('النقرات', fmt(s.clicks), 'cyan');
+  } catch (e) {
+    box.innerHTML = `<div class="col-span-2 md:col-span-5 text-[11px] text-slate-500 text-center py-2">تعذّر تحميل الإجماليات: ${esc(e.message)}</div>`;
+  }
 }
 
 function renderLiveAdCard(c) {

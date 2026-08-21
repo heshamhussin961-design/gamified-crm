@@ -8719,6 +8719,17 @@ def ads_set_status(campaign_id):
     return success_response(r, 'تم تفعيل الحملة' if active else 'تم تعطيل الحملة')
 
 
+@app.route('/api/admin/ads/live-summary', methods=['GET'])
+@check_role(['admin', 'manager'])
+def ads_live_summary():
+    """إجماليات حساب فيسبوك (آخر ٣٠ يوم) — للشريط المجمّع فوق صفحة الإعلانات."""
+    import meta_ads
+    r = meta_ads.account_summary(days=30)
+    if not r.get('ok'):
+        return error_response(r.get('error') or 'تعذّر جلب الإجماليات', 502)
+    return success_response(r)
+
+
 @app.route('/api/admin/ads/live/<campaign_id>', methods=['GET'])
 @check_role(['admin', 'manager'])
 def ads_get_live_details(campaign_id):
