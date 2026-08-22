@@ -568,8 +568,14 @@ async function loadLeadDetail(id) {
       '<div style="text-align: center; padding: var(--space-6); color: var(--color-text-dim); font-size: var(--fs-sm);">لا توجد أنشطة بعد. ابدأ التواصل مع الليد!</div>';
 
   } catch (err) {
-    $('#ld-subtitle').textContent = 'فشل التحميل: ' + err.message;
-    $('#ld-timeline').innerHTML = `<div style="text-align:center; padding: var(--space-6); color: var(--color-danger);">${esc(err.message)}</div>`;
+    // الإشعارات القديمة بتفضل مأشّرة على ليدز اتمسحت. من غير الحالة
+    // دي المستخدم بيشوف عنوان «...» ورسالة خام، وفاكر إن الشاشة عطلت.
+    const gone = /404|not found|غير موجود/i.test(err.message || '');
+    $('#ld-title').textContent = gone ? 'الليد ده مابقاش موجود' : 'تعذّر الفتح';
+    $('#ld-subtitle').textContent = gone
+      ? 'يبدو إنه اتمسح بعد ما جالك الإشعار'
+      : 'فشل التحميل: ' + err.message;
+    $('#ld-timeline').innerHTML = `<div style="text-align:center; padding: var(--space-6); color: var(--color-text-dim);">${esc(gone ? 'مفيش تفاصيل تتعرض' : err.message)}</div>`;
   }
 }
 
