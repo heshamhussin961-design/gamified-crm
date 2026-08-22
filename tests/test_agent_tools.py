@@ -326,3 +326,85 @@ def test_ask_surfaces_confirmations_not_executions(client, admin_supabase,
                 if c['name'] == 'distribute_leads_to_agents'], (
         'التوزيع اتنفّذ من غير موافقة!'
     )
+
+def test_attendance_punches_are_not_counted_as_work(monkeypatch):
+    """
+    ⚠️ `actions_in_period` كان بيعدّ `check_in`/`check_out` — يعني
+    البصمة. مندوب بيحضر وبينصرف وماكلّمش حد كان بيطلع «فعّال».
+
+    ده اللي خلّى صائب يقول «الفريق شغال كويس» وقت ما كان الفريق
+    كله عامل ٦ مكالمات في الأسبوع. الرقم المضلّل أخطر من الناقص.
+    """
+    rows = {
+        'employees': [{'id': 'e1', 'full_name': 'مندوب', 'role': 'sales_agent'}],
+        'actions_log': [
+            {'employee_id': 'e1', 'action': 'check_in', 'created_at': '2026-08-20T08:00:00'},
+            {'employee_id': 'e1', 'action': 'check_out', 'created_at': '2026-08-20T17:00:00'},
+            {'employee_id': 'e1', 'action': 'note_added', 'created_at': '2026-08-20T10:00:00'},
+            {'employee_id': 'e1', 'action': 'call_made', 'created_at': '2026-08-20T11:00:00'},
+        ],
+    }
+
+    class _Q:
+        def __init__(self, name): self.name = name; self._virgin = False
+        def select(self, *_a, **_k): return self
+        def eq(self, k=None, v=None, *_a, **_k):
+            if k == 'contact_count': self._virgin = True
+            return self
+        def in_(self, *_a, **_k): return self
+        def gte(self, *_a, **_k): return self
+        def limit(self, *_a, **_k): return self
+        @property
+        def not_(self): return self
+        def execute(self):
+            import types as _t
+            if self.name == 'leads':
+                data = [{'assigned_to': 'e1'}] * (3 if self._virgin else 5)
+            else:
+                data = rows.get(self.name, [])
+            return _t.SimpleNamespace(data=data, count=len(data))
+
+    class _DB:
+        def table(self, name): return _Q(name)
+
+    monkeypatch.setattr(agent_tools, 'db', _DB())
+    out = agent_tools.team_performance(days=30)
+    p = out['team'][0]
+
+    assert p['attendance_punches'] == 2, 'البصمة لازم تتعدّ لوحدها'
+    assert p['actions_in_period'] == 2, (
+        'البصمة اتحسبت شغل — ده بالظبط العطل اللي بيدّي طمأنينة كاذبة')
+    assert p['customer_contacts_in_period'] == 1, 'مكالمة واحدة بس هي التواصل الحقيقي'
+    assert p['leads_never_contacted'] == 3, 'الليدز اللي عمرها ما اتكلّمت لازم توصل'
+    assert out['totals']['customer_contacts'] == 1
+
+
+def test_agent_with_only_punches_shows_zero_contact(monkeypatch):
+    """مندوب بيبصم وبس لازم يبان **صفر تواصل**، مش «نشيط»."""
+    class _Q:
+        def __init__(self, name): self.name = name
+        def select(self, *_a, **_k): return self
+        def eq(self, *_a, **_k): return self
+        def in_(self, *_a, **_k): return self
+        def gte(self, *_a, **_k): return self
+        def limit(self, *_a, **_k): return self
+        @property
+        def not_(self): return self
+        def execute(self):
+            import types as _t
+            if self.name == 'employees':
+                d = [{'id': 'e1', 'full_name': 'واقف', 'role': 'sales_agent'}]
+            elif self.name == 'actions_log':
+                d = [{'employee_id': 'e1', 'action': 'check_in',
+                      'created_at': '2026-08-20T08:00:00'}] * 20
+            else:
+                d = []
+            return _t.SimpleNamespace(data=d, count=len(d))
+
+    class _DB:
+        def table(self, name): return _Q(name)
+
+    monkeypatch.setattr(agent_tools, 'db', _DB())
+    out = agent_tools.team_performance(days=30)
+    assert out['team'][0]['actions_in_period'] == 0, '٢٠ بصمة مش ٢٠ فعل'
+    assert out['totals']['agents_with_zero_contact'] == 1

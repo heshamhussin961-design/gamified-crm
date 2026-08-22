@@ -127,6 +127,23 @@ def stale_leads(days=7, limit=20, **_):
     return {'days_threshold': int(days), 'count': len(rows), 'leads': rows}
 
 
+# ══════════════════════════════════════════════════════════════
+#  إيه اللي يتحسب «شغل» فعلاً؟
+# ══════════════════════════════════════════════════════════════
+#
+# ⚠️ `actions_in_period` كان بيعدّ **كل** صف في `actions_log`،
+# وده بيشمل `check_in`/`check_out` — يعني تسجيل الحضور. مندوب
+# بيبصم الصبح وبيمشي بالليل وماكلّمش حد بيطلع «٣٣ فعل».
+#
+# والنتيجة إن صائب اتسأل «الفريق عامل إيه؟» وقال **«شغال كويس،
+# بس فيه شوية خمول»** — والحقيقة وقتها كانت ٦ مكالمات في الأسبوع
+# للفريق كله، و٥٤٥ ليد من ٥٤٨ محدش لمسها، وصفر صفقة في ٣٠ يوم.
+# رقم مضلّل أخطر من رقم ناقص: بيدّي طمأنينة مش في محلها.
+ATTENDANCE_ACTIONS = ("check_in", "check_out")
+# تواصل حقيقي مع عميل — مش مسك دفاتر
+CONTACT_ACTIONS = ("call_made", "whatsapp_sent", "meeting_booked")
+
+
 def team_performance(days=30, **_):
     """أداء كل مندوب: ليدز مسنودة، أفعال، صفقات."""
     emps = db.table('employees').select(
@@ -140,6 +157,10 @@ def team_performance(days=30, **_):
     # على حد إنه واقف. الفشل لازم يوصل كفشل.
     open_by = {}
     acts_by = {}
+    contact_by = {}    # مكالمات/واتساب/معاينات
+    attend_by = {}     # بصمات حضور
+    virgin_by = {}     # ليدز عمرها ما اتكلّمت
+    last_by = {}       # آخر فعل حقيقي
     if ids:
         # ⚠️ كان استعلام **منفصل لكل موظف** — ١٦ استعلام لـ١٦ موظف،
         # و٥٠ لفريق من ٥٠. نفس نمط N+1 اللي اتصلّح في
@@ -161,15 +182,66 @@ def team_performance(days=30, **_):
                 open_by[eid] = open_by.get(eid, 0) + 1
 
         acts = db.table('actions_log').select(
-            'employee_id').gte('created_at', since).limit(5000).execute()
+            'employee_id, action, created_at').gte(
+            'created_at', since).limit(5000).execute()
         for a in (getattr(acts, 'data', None) or []):
             eid = a.get('employee_id')
+            if not eid:
+                continue
+            kind = a.get('action') or ''
+            if kind in ATTENDANCE_ACTIONS:
+                # بصمة حضور مش شغل — بتتعدّ لوحدها
+                attend_by[eid] = attend_by.get(eid, 0) + 1
+                continue
+            acts_by[eid] = acts_by.get(eid, 0) + 1
+            if kind in CONTACT_ACTIONS:
+                contact_by[eid] = contact_by.get(eid, 0) + 1
+            when = a.get('created_at')
+            if when and str(when) > str(last_by.get(eid, '')):
+                last_by[eid] = when
+
+        # ⚠️ أهم رقم في الأداة دي: ليدز في إيد مندوب **عمرها ما
+        # اتكلّم فيها ولا مرة**. من غيره «٥٠ ليد مفتوح» بتتقرا
+        # كأنها شغل ماشي، وهي ممكن تكون ٥٠ اسم مركون.
+        virgin = db.table('leads').select('assigned_to').in_(
+            'assigned_to', ids).eq('contact_count', 0).eq(
+            'is_active', True).limit(20000).execute()
+        for row in (getattr(virgin, 'data', None) or []):
+            eid = row.get('assigned_to')
             if eid:
-                acts_by[eid] = acts_by.get(eid, 0) + 1
+                virgin_by[eid] = virgin_by.get(eid, 0) + 1
+    now = datetime.utcnow()
     for p in people:
-        p['open_leads'] = open_by.get(p.get('id'), 0)
-        p['actions_in_period'] = acts_by.get(p.get('id'), 0)
-    return {'period_days': int(days), 'team': people}
+        pid = p.get('id')
+        p['open_leads'] = open_by.get(pid, 0)
+        p['actions_in_period'] = acts_by.get(pid, 0)
+        p['customer_contacts_in_period'] = contact_by.get(pid, 0)
+        p['attendance_punches'] = attend_by.get(pid, 0)
+        p['leads_never_contacted'] = virgin_by.get(pid, 0)
+        last = last_by.get(pid)
+        p['last_work_action'] = _safe(last) if last else None
+        try:
+            p['days_silent'] = (now - datetime.fromisoformat(
+                str(last).replace('Z', '+00:00')).replace(tzinfo=None)).days if last else None
+        except Exception:
+            p['days_silent'] = None
+    team_contacts = sum(contact_by.values())
+    return {
+        'period_days': int(days),
+        'team': people,
+        # ملخّص جاهز عشان الموديل مايحسبش بنفسه ويغلط
+        'totals': {
+            'customer_contacts': team_contacts,
+            'leads_never_contacted': sum(virgin_by.values()),
+            'agents_with_zero_contact': sum(
+                1 for p in people
+                if p.get('role') == 'sales_agent'
+                and not p.get('customer_contacts_in_period')),
+        },
+        'note': ('actions_in_period مابيشملش بصمات الحضور. '
+                 'customer_contacts_in_period = مكالمات + واتساب + معاينات، '
+                 'وده الرقم اللي يتحكم بيه على الشغل — مش actions_in_period.'),
+    }
 
 
 def attendance_today(**_):
@@ -332,8 +404,11 @@ _SCHEMAS = [
         {'days': {'type': 'integer', 'description': 'عدد الأيام (افتراضي 7)'},
          'limit': {'type': 'integer'}}),
     _fn('team_performance',
-        'أداء كل مندوب: ليداته المفتوحة، أفعاله في الفترة، صفقاته ومكالماته. '
-        'للسؤال عن مين شغّال ومين واقف.',
+        'أداء كل مندوب. للسؤال عن مين شغّال ومين واقف. '
+        '⚠️ الحكم يتبني على customer_contacts_in_period (مكالمات + واتساب + '
+        'معاينات) و leads_never_contacted — مش على actions_in_period، لأن '
+        'تغيير حالة أو كتابة ملاحظة مش تواصل مع عميل. و attendance_punches '
+        'حضور وانصراف، مالوش دعوة بالشغل خالص.',
         {'days': {'type': 'integer', 'description': 'فترة الحساب (افتراضي 30)'}}),
     _fn('attendance_today', 'مين سجّل حضور النهاردة ومين لسه بره.'),
     _fn('unanswered_customers', 'عملاء بعتوا رسالة ومحدش ردّ عليهم.'),
