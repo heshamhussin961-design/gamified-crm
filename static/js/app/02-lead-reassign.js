@@ -457,7 +457,8 @@ async function loadLeadDetail(id) {
     renderLeadHandlers(data.handlers || []);
     renderLeadViews(data.views || []);
     $('#ld-created').textContent = lead.created_at ? new Date(lead.created_at).toLocaleString(LOC()) : '—';
-    $('#ld-source').textContent = lead.source || '—';
+    // اسم المصدر مش مفتاحه — SOURCE_LABELS مكان واحد لكل الشاشات
+    $('#ld-source').textContent = sourceLabel(lead.source) || '—';
 
     // Score + sentiment
     const score = lead.lead_score;
@@ -975,7 +976,7 @@ async function toggleEmpLeads(empId, rowEl) {
         <td class="p-2 font-mono text-xs">${esc(l.phone || '—')}</td>
         <td class="p-2">${lbl(l.status)}</td>
         <td class="p-2 text-xs">${l.developer || '—'}</td>
-        <td class="p-2 text-xs">${l.source || '—'}</td>
+        <td class="p-2 text-xs">${esc(sourceLabel(l.source) || '—')}</td>
         <td class="p-2 text-xs">${l.assigned_at ? new Date(l.assigned_at).toLocaleString(LOC()) : '—'}</td>
       </tr>`).join('');
     cell.innerHTML = `<div style="overflow-x:auto" class="bg-crm-bg/40 rounded-lg p-2">

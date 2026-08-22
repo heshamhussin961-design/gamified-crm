@@ -903,8 +903,10 @@ function lpCard(l, mine){
   const init = (l.name||'?').trim().charAt(0).toUpperCase() || '؟';
   const sel = (mine ? _lp.mineSel : _lp.sel).has(l.id);
   const tags = [];
-  if (l.quality) tags.push({hot:'🔥 ساخن',warm:'🌤️ دافئ',cold:'❄️ بارد'}[l.quality] || l.quality);
-  if (l.source) tags.push(l.source);
+  // كان جدول محلي ناقص منه unknown و invalid_phone — والاتنين
+  // موجودين فعلاً في القاعدة (١٠,٤٨٣ و١٨ ليد)، فكانوا بيظهروا خام.
+  if (l.quality) tags.push(qualityLabel(l.quality));
+  if (l.source) tags.push(sourceLabel(l.source));
   if (l.property_type) tags.push(l.property_type);
   if (l.bedrooms) tags.push('🛏️ '+l.bedrooms);
   if (l.budget) tags.push('💰 '+Number(l.budget).toLocaleString());

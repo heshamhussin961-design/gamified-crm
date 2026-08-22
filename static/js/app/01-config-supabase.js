@@ -1009,6 +1009,30 @@ const STATUS_LABELS = {
   get hot() { return getLang() === 'en' ? 'Hot 🔥' : 'ساخن 🔥'; },
 };
 
+// ⚠️ الجدولين دول موجودين لأن نفس العطل حصل **تلات مرات**:
+// جدول أسماء محلي ناقص قيمة، فالقيمة الخام بتظهر للمستخدم
+// بالإنجليزي جنب كلام عربي. (hot في شيبس المسار، unknown في
+// كروت الأرشيف، والمصادر في كل مكان.)
+//
+// أي كود بيعرض جودة أو مصدر لازم يعدّي من هنا. القيمة اللي
+// مالهاش اسم بترجع زي ما هي — الأسماء بتتضاف هنا، مكان واحد.
+const QUALITY_LABELS = {
+  hot: '🔥 ساخن', warm: '🌤️ دافئ', cold: '❄️ بارد',
+  unknown: '❓ غير محدد', invalid_phone: '📵 رقم غلط',
+};
+
+// المصادر نص حر (فيه «Meta - Samana Europe Ad» مثلاً)، فالجدول
+// بيغطّي المعروف وبس والباقي بيتعرض زي ما هو.
+const SOURCE_LABELS = {
+  manual: 'يدوي', excel_import: 'استيراد Excel', referral: 'إحالة',
+  website: 'الموقع', facebook: 'Facebook', instagram: 'Instagram',
+  google: 'Google', tiktok: 'TikTok', snapchat: 'Snapchat',
+  whatsapp: 'واتساب', whatsapp_qr: 'واتساب (QR)',
+  whatsapp_qualform: 'تأهيل واتساب', facebook_lead_ad: 'إعلان فيسبوك',
+};
+function qualityLabel(q) { return (q && (QUALITY_LABELS[q] || q)) || ''; }
+function sourceLabel(s2) { return (s2 && (SOURCE_LABELS[s2] || s2)) || ''; }
+
 let dealsChart = null;
 let realtimeChannel = null;
 
@@ -2076,8 +2100,13 @@ function renderLeadsTable(leads) {
       <td style="font-family: var(--font-heading); color: var(--color-text-dim); font-size: var(--fs-xs);">${rank}</td>
       <td>${nameCell}</td>
       <td style="font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--color-text-muted);">${esc(l.phone || '—')}</td>
-      <td style="color: var(--color-text-muted); font-size: var(--fs-sm);">${esc(l.projects?.name || '—')}</td>
-      <td style="color: var(--color-text-muted); font-size: var(--fs-xs);">${l.utm_campaign || l.source_detail || l.source || '—'}</td>
+      <!-- ⚠️ العمودين دول كانوا **متبادلين** بالنسبة لترويستهم:
+           «الحملة» كانت بتعرض المشروع (فاضي في أغلب الليدز)،
+           و«المصدر» بتعرض اسم الحملة. يعني الفريق بيشوف «فيردانا»
+           و«Verdana ad» تحت خانة المصدر — وهي حملات مش مصادر،
+           والمصدر الحقيقي (يدوي/واتساب/إعلان) مكانش بيظهر خالص. -->
+      <td style="color: var(--color-text-muted); font-size: var(--fs-sm);">${esc(l.utm_campaign || l.source_detail || l.projects?.name || '—')}</td>
+      <td style="color: var(--color-text-muted); font-size: var(--fs-xs);">${esc(sourceLabel(l.source) || '—')}</td>
       <td style="color: var(--color-text-muted); font-size: var(--fs-xs);">${l.developer || '—'}</td>
       <td><span class="chip status-${l.status}">${STATUS_LABELS[l.status] || l.status}</span></td>
       <td style="text-align: center;"><span style="display:inline-block;min-width:36px;padding:3px 9px;border-radius:999px;font-weight:var(--fw-bold);font-family:var(--font-heading);color:${color};border:1px solid ${color};background:var(--color-surface);">${scoreLabel}</span></td>
