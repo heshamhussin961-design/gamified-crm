@@ -1930,7 +1930,7 @@ def _qual_clear(phone):
         db.table('wa_qual_sessions').delete().eq('phone', phone).execute()
 
 
-def _qual_complete(phone, lead):
+def _qual_complete(phone, lead, ad=None):
     """
     يحطّ إجابات التأهيل على **نفس ليد الإعلان**، ويسجّل الملخّص كملاحظة.
 
@@ -1951,6 +1951,13 @@ def _qual_complete(phone, lead):
     row = dict(lead)
     row['phone'] = phone
     row['phone_clean'] = clean_phone(phone)
+    # جه من إعلان → نسجّل الإعلان نفسه. من غير ده الليد بيبقى
+    # «تأهيل واتساب» وبس، ومحدش يعرف أنهي حملة جابته.
+    if ad:
+        row['source'] = 'facebook_lead_ad'
+        row['source_detail'] = (ad.get('title') or '')[:200] or None
+        if ad.get('source_id'):
+            row['imported_from'] = 'wa_ad_' + str(ad['source_id'])[:60]
     owner = os.getenv('FB_LEADS_ASSIGN_TO', '').strip()
     if owner:
         row['assigned_to'] = owner
@@ -1980,7 +1987,8 @@ def _qual_complete(phone, lead):
     logger.info('qual: ليد مؤهّل اتعمل من %s واتوزّع على %s', phone, owner or '(غير محدد)')
 
 
-def _qual_handle(acc_id, from_phone, chat_jid, chat_id, body, is_customer):
+def _qual_handle(acc_id, from_phone, chat_jid, chat_id, body, is_customer,
+                 ad_referral=None):
     """
     يدير جلسة التأهيل للرسالة الجاية. يرجّع Response لو تعامل معاها
     (نبدأ/نكمّل جلسة)، أو None لو مفيش دعوة للتأهيل (يكمّل التدفق العادي).
@@ -1992,7 +2000,7 @@ def _qual_handle(acc_id, from_phone, chat_jid, chat_id, body, is_customer):
     if sess is not None:
         state, reply, lead = qual_flow.advance(sess, body)
         if lead is not None:
-            _qual_complete(from_phone, lead)
+            _qual_complete(from_phone, lead, sess.get('ad'))
             _qual_clear(from_phone)
         else:
             _qual_set(from_phone, acc_id, state)
@@ -2022,13 +2030,32 @@ def _qual_handle(acc_id, from_phone, chat_jid, chat_id, body, is_customer):
     if _wa_has_prior_chat(acc_id, chat_jid, chat_id):
         return None
 
-    if not _is_fresh_ad_lead(from_phone):
+    # ⚠️ الشرط ده هو **الأهم**، وهو اللي كان ناقص.
+    #
+    # حملات الشركة كلها Click-to-WhatsApp — مفيش فورمات خالص.
+    # يعني اللي بيدوس الإعلان مش بيعدّي على أي فورم، وبالتالي
+    # **مش موجود في جدول `leads`** لما يبعت أول رسالة. الشرط
+    # اللي تحت (`_is_fresh_ad_lead`) بيدوّر في الجدول — فكان
+    # هيتخطّى ٥٠٥ محادثة في الشهر، وهم بالظبط اللي عايزين نكلّمهم.
+    #
+    # واتساب بيرفق بيانات الإعلان مع **أول رسالة** بس. الجيتواي
+    # بيقراها ويبعتها هنا (`ad_referral`). دي أوثق إشارة عندنا:
+    # مالهاش دعوة بالقاعدة ولا بتوقيت أي مزامنة.
+    from_ad_now = bool(ad_referral)
+
+    if not from_ad_now and not _is_fresh_ad_lead(from_phone):
         return None
 
     state, msg = qual_flow.start()
+    # بيانات الإعلان بتتحفظ مع الجلسة: لما الأسئلة تخلص، الليد
+    # بيتعمل وهو عارف **من أنهي إعلان** جه — من غير كده كنا
+    # هنعرف إنه من إعلان وبس.
+    if ad_referral:
+        state = {**state, 'ad': ad_referral}
     _qual_set(from_phone, acc_id, state)
     wa_gateway.send_message(acc_id, chat_jid, msg, reason='qual')
-    return success_response({'chat_id': chat_id, 'qual': 'started'})
+    return success_response({'chat_id': chat_id, 'qual': 'started',
+                             'from_ad': bool(ad_referral)})
 
 
 # ── مصادر الليدز اللي تُعتبر «إعلان» ──
@@ -2238,7 +2265,8 @@ def wa_gateway_inbound():
     if (os.getenv('WA_QUAL_ENABLED', '1').strip().lower() in ('1', 'true', 'yes', 'on')
             and not data.get('is_group') and from_phone):
         try:
-            handled = _qual_handle(acc_id, from_phone, chat_jid, chat_id, body, is_customer)
+            handled = _qual_handle(acc_id, from_phone, chat_jid, chat_id, body,
+                                   is_customer, data.get('ad_referral'))
             if handled is not None:
                 return handled
         except Exception as e:

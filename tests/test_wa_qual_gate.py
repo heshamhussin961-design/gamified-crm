@@ -51,11 +51,11 @@ def qual(monkeypatch):
     # `success_response` بتستخدم `jsonify` — محتاجة سياق تطبيق.
     import app as app_module
 
-    def _call(phone='971500001111', body='أهلاً', chat_id='chat-1'):
+    def _call(phone='971500001111', body='أهلاً', chat_id='chat-1', ad=None):
         with app_module.app.app_context():
             return messaging._qual_handle(
                 'acc-1', phone, f'{phone}@s.whatsapp.net', chat_id, body,
-                is_customer=False)
+                is_customer=False, ad_referral=ad)
 
     _call.sent = sent
     return _call
@@ -227,3 +227,69 @@ def test_a_full_run_produces_a_qualified_lead():
     assert lead['source'] == 'whatsapp_qualform'
     assert lead['_summary'], 'مفيش ملخّص — المندوب هيفتح الليد يلاقيه فاضي'
     assert 'الغرض' in lead['_summary']
+
+
+# ─── إشارة الإعلان في الرسالة نفسها ──────────────────────────
+#
+# ⚠️ ده المسار **الأهم** عمليًا. حملات الشركة كلها
+# Click-to-WhatsApp — مفيش فورمات خالص. يعني اللي بيدوس الإعلان
+# مش بيعدّي على أي فورم، وبالتالي **مش في جدول leads** لما يبعت
+# أول رسالة. الفحص القديم (`_is_fresh_ad_lead`) بيدوّر في الجدول
+# — فكان هيتخطّى ٥٠٥ محادثة في الشهر، وهم بالظبط المطلوبين.
+
+AD = {'title': 'شقق داون تاون', 'source_id': '120248715696710327',
+      'source_type': 'ad', 'source_url': '', 'body': ''}
+
+
+def test_ad_click_gets_questions_even_though_not_in_leads(qual, monkeypatch):
+    """
+    ⚠️ الحالة اللي بتحصل ٥٠٥ مرة في الشهر: رقم **مش** في جدول
+    الليدز، بس رسالته جاية من إعلان. لازم ياخد الأسئلة.
+    """
+    import modules.messaging as messaging
+    monkeypatch.setattr(messaging, '_wa_has_prior_chat', lambda *a: False)
+    monkeypatch.setattr(messaging, '_is_fresh_ad_lead', lambda p: False)   # مش في الجدول
+    monkeypatch.setattr(messaging, '_qual_get', lambda p: None)
+    saved = {}
+    monkeypatch.setattr(messaging, '_qual_set',
+                        lambda ph, acc, st: saved.update(st or {}))
+
+    res = qual(ad=AD)
+    assert res is not None, 'اللي جه من إعلان اتخطّى — ده العطل بعينه'
+    assert len(qual.sent) == 1
+    assert saved.get('ad', {}).get('source_id') == AD['source_id'], \
+        'بيانات الإعلان ماتحفظتش مع الجلسة — الليد مش هيعرف جه منين'
+
+
+def test_prior_chat_still_wins_over_an_ad_click(qual, monkeypatch):
+    """
+    حتى لو الرسالة جاية من إعلان: لو فيه محادثة قديمة مع الرقم،
+    مانقربش. العلاقة القايمة أهم من الإعلان.
+    """
+    import modules.messaging as messaging
+    monkeypatch.setattr(messaging, '_wa_has_prior_chat', lambda *a: True)
+    monkeypatch.setattr(messaging, '_is_fresh_ad_lead', lambda p: True)
+    monkeypatch.setattr(messaging, '_qual_get', lambda p: None)
+    assert qual(ad=AD) is None
+    assert qual.sent == []
+
+
+def test_ad_details_land_on_the_lead(monkeypatch):
+    """
+    لما الأسئلة تخلص، الليد لازم يحمل **أنهي إعلان** جابه —
+    مش «تأهيل واتساب» وبس.
+    """
+    import modules.messaging as messaging
+    captured = {}
+
+    def _fake_upsert(db, row, **kw):
+        captured.update(row)
+        return {'id': 'lead-1'}, True
+    monkeypatch.setattr(messaging, 'upsert_lead', _fake_upsert)
+    monkeypatch.setattr(messaging.db, 'table', lambda n: _FakeLeads([]))
+
+    messaging._qual_complete('971500001111',
+                             {'source': 'whatsapp_qualform', '_summary': 'x'}, AD)
+    assert captured.get('source') == 'facebook_lead_ad'
+    assert captured.get('source_detail') == AD['title']
+    assert AD['source_id'] in (captured.get('imported_from') or '')

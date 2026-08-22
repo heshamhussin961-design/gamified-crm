@@ -167,6 +167,41 @@ function extractText(m) {
   );
 }
 
+// ══════════════════════════════════════════════════════════════
+//  الرسالة دي جاية من إعلان؟
+// ══════════════════════════════════════════════════════════════
+//
+// حملات الشركة كلها Click-to-WhatsApp: العميل بيدوس الإعلان على
+// فيسبوك/انستجرام فبيتفتحله واتساب وبيبعت. ٥٠٥ محادثة في ٣٠ يوم.
+//
+// واتساب بيرفق مع **أول رسالة** بس من العميل ده بيانات الإعلان
+// في `contextInfo.externalAdReply`. الجيتواي مكانش بيقراها خالص،
+// فالسيرفر مكانش عنده أي طريقة يفرّق بين اللي جاي من إعلان واللي
+// لقى الرقم من صاحبه — وده بالظبط الفرق اللي بوت التأهيل محتاجه.
+//
+// ⚠️ الإشارة بتيجي **مرة واحدة**. لو مااتقريتش من أول رسالة،
+// خلاص راحت — مفيش طريقة نسألها بعدين.
+function adReferral(m) {
+  const msg = getRealMessage(m && m.message);
+  if (!msg) return null;
+  // الـcontextInfo ممكن تكون تحت أي نوع رسالة
+  const ctx =
+    (msg.extendedTextMessage && msg.extendedTextMessage.contextInfo) ||
+    (msg.imageMessage && msg.imageMessage.contextInfo) ||
+    (msg.videoMessage && msg.videoMessage.contextInfo) ||
+    (msg.conversationContextInfo) ||
+    null;
+  const ad = ctx && ctx.externalAdReply;
+  if (!ad) return null;
+  return {
+    title: ad.title || '',
+    body: ad.body || '',
+    source_type: ad.sourceType || '',   // ad / post …
+    source_id: ad.sourceId || '',       // معرّف الإعلان
+    source_url: ad.sourceUrl || '',
+  };
+}
+
 function messageType(m) {
   const msg = getRealMessage(m && m.message);
   if (msg.imageMessage) return 'image';
@@ -353,6 +388,8 @@ async function startSession(accountId) {
         media_url: mediaUrl,
         is_group: isGroup,
         wa_msg_id: m.key && m.key.id,
+        // null في أغلب الرسايل — بتتملّى بس في أول رسالة من إعلان
+        ad_referral: adReferral(m),
       });
     }
   });
