@@ -293,3 +293,32 @@ def test_ad_details_land_on_the_lead(monkeypatch):
     assert captured.get('source') == 'facebook_lead_ad'
     assert captured.get('source_detail') == AD['title']
     assert AD['source_id'] in (captured.get('imported_from') or '')
+
+
+def test_test_number_gets_the_flow_without_an_ad(qual, monkeypatch):
+    """
+    من غير القايمة دي مفيش أي طريقة نجرّب البوت قبل ما حملة حقيقية
+    تشتغل — إشارة الإعلان بتيجي من واتساب نفسه ومش ممكن نزوّرها من
+    تليفوننا.
+    """
+    import modules.messaging as messaging
+    monkeypatch.setenv('WA_QUAL_TEST_NUMBERS', ' 971581026759 ')
+    monkeypatch.setattr(messaging, '_wa_has_prior_chat', lambda *a: False)
+    monkeypatch.setattr(messaging, '_is_fresh_ad_lead', lambda p: False)
+    monkeypatch.setattr(messaging, '_qual_get', lambda p: None)
+    monkeypatch.setattr(messaging, '_qual_set', lambda *a: None)
+
+    assert qual(phone='971581026759') is not None
+    assert len(qual.sent) == 1, 'رقم التجربة المفروض ياخد الأسئلة'
+
+
+def test_random_number_still_ignored_when_the_list_is_set(qual, monkeypatch):
+    """القايمة بتفتح الباب لأرقامها هي بس — مش بتلغي البوابة."""
+    import modules.messaging as messaging
+    monkeypatch.setenv('WA_QUAL_TEST_NUMBERS', '971581026759')
+    monkeypatch.setattr(messaging, '_wa_has_prior_chat', lambda *a: False)
+    monkeypatch.setattr(messaging, '_is_fresh_ad_lead', lambda p: False)
+    monkeypatch.setattr(messaging, '_qual_get', lambda p: None)
+
+    assert qual(phone='971500000000') is None
+    assert not qual.sent

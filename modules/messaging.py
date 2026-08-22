@@ -2043,6 +2043,13 @@ def _qual_handle(acc_id, from_phone, chat_jid, chat_id, body, is_customer,
     # مالهاش دعوة بالقاعدة ولا بتوقيت أي مزامنة.
     from_ad_now = bool(ad_referral)
 
+    # أرقام تجربة: من غيرها مفيش أي طريقة نتأكد إن البوت شغّال قبل ما
+    # حملة حقيقية تشتغل — لأن إشارة الإعلان بتيجي من واتساب نفسه ومش
+    # ممكن نزوّرها من تليفوننا. بتتحط في `WA_QUAL_TEST_NUMBERS`
+    # (مفصولة بفاصلة) وبتتساب فاضية في الوضع العادي.
+    if not from_ad_now and _is_test_number(from_phone):
+        from_ad_now = True
+
     if not from_ad_now and not _is_fresh_ad_lead(from_phone):
         return None
 
@@ -2069,6 +2076,15 @@ _AD_SOURCES = ('facebook_lead_ad', 'meta', 'fb_', 'instagram', 'ad')
 # الليد بيتعتبر «طازة» لمدة كام يوم. الستين ليد بتوع يونيو ماينفعش
 # يتبعتلهم أسئلة لو بعتوا رسالة النهاردة — العلاقة بقت قديمة.
 _AD_LEAD_FRESH_DAYS = int(os.getenv('WA_QUAL_AD_DAYS', '30'))
+
+
+def _is_test_number(phone):
+    """الرقم ده في قايمة أرقام التجربة؟ (فاضية في الوضع العادي)"""
+    raw = os.getenv('WA_QUAL_TEST_NUMBERS', '').strip()
+    if not raw:
+        return False
+    want = clean_phone(phone)
+    return any(clean_phone(p) == want for p in raw.split(',') if p.strip())
 
 
 def _is_fresh_ad_lead(phone):

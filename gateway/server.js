@@ -334,6 +334,17 @@ async function startSession(accountId) {
       const direction = fromMe ? 'outbound' : 'inbound';
       const jid = (m.key && m.key.remoteJid) || '';
       const isGroup = jid.endsWith('@g.us');
+      // ⚠️ واتساب بقى يبعت الشاتات الجديدة بـ**LID** بدل الرقم:
+      // الـjid بيبقى `152909845147812@lid` — ده معرّف مستعار، مش رقم
+      // تليفون. `jid.split('@')[0]` كان بيدّي المعرّف ده كأنه رقم،
+      // فالليد اللي يتعمل من إعلان يبقى فيه رقم وهمي والمندوب
+      // مايقدرش يكلّم حد. الرقم الحقيقي بييجي في `senderPn`.
+      //
+      // بنسيب `chat_jid` زي ما هو (بنبعت عليه)، وبنصلّح `from` بس
+      // — ده اللي بيتطابق بجدول الليدز وبيتحفظ على الليد.
+      const realJid =
+        (m.key && (m.key.senderPn || m.key.participantPn || m.key.remoteJidAlt)) || '';
+      const fromNum = (jid.endsWith('@lid') && realJid ? realJid : jid).split('@')[0];
       
       let mediaUrl = null;
       const mtype = messageType(m);
@@ -379,7 +390,7 @@ async function startSession(accountId) {
         // `from` هو **الطرف التاني** في الحالتين — رقم العميل. في
         // الرسالة الصادرة الـremoteJid هو المستقبِل، وده اللي عايزينه
         // عشان نطابقه بجدول الليدز.
-        from: jid.split('@')[0],
+        from: fromNum,
         direction,
         name: m.pushName || '',
         body: extractText(m),
