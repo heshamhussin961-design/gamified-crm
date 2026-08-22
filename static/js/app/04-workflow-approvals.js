@@ -1615,8 +1615,14 @@ async function loadLiveAdsSummary() {
     const fmt = (n) => (n == null ? '—' : Number(n).toLocaleString());
     box.innerHTML =
       card('المصروف (٣٠ يوم)', fmt(s.spend) + ' AED', 'red') +
-      card('الليدز', fmt(s.leads), 'emerald') +
-      card('متوسط تكلفة الليد', s.cost_per_lead != null ? fmt(s.cost_per_lead) + ' AED' : '—', 'amber') +
+      // ⚠️ حملات الشركة كلها Click-to-WhatsApp — مفيش فورمات
+      // خالص. عرض «الليدز» (اللي بيعدّ الفورمات) كان بيقول ٢
+      // بينما فيه ٥٠٥ محادثة واتساب، وتكلفة الليد تطلع ١٢ ألف
+      // درهم بدل ٤٨. الرقم بقى بيتبع نوع الحملة نفسها.
+      card(s.result_kind === 'conversation' ? 'محادثات واتساب' : 'الليدز',
+           fmt(s.results != null ? s.results : s.leads), 'emerald') +
+      card(s.result_kind === 'conversation' ? 'تكلفة المحادثة' : 'متوسط تكلفة الليد',
+           s.cost_per_result != null ? fmt(s.cost_per_result) + ' AED' : '—', 'amber') +
       card('الظهور', fmt(s.impressions), 'slate') +
       card('النقرات', fmt(s.clicks), 'cyan');
   } catch (e) {
@@ -1691,8 +1697,10 @@ async function openLiveAdDetail(campaignId) {
   const insHtml = hasInsights ? `
     <div class="grid grid-cols-3 gap-2 mt-4">
       ${stat('المصروف', fmt(ins.spend) + ' AED', 'red')}
-      ${stat('الليدز', fmt(ins.leads), 'emerald')}
-      ${stat('تكلفة الليد', ins.cost_per_lead != null ? fmt(ins.cost_per_lead) + ' AED' : '—', 'amber')}
+      ${stat(ins.result_kind === 'conversation' ? 'محادثات' : 'الليدز',
+             fmt(ins.results != null ? ins.results : ins.leads), 'emerald')}
+      ${stat(ins.result_kind === 'conversation' ? 'تكلفة المحادثة' : 'تكلفة الليد',
+             ins.cost_per_result != null ? fmt(ins.cost_per_result) + ' AED' : '—', 'amber')}
       ${stat('الظهور', fmt(ins.impressions), 'slate')}
       ${stat('الوصول', fmt(ins.reach), 'slate')}
       ${stat('النقرات', fmt(ins.clicks), 'cyan')}

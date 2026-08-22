@@ -279,24 +279,76 @@ def account_summary(days=30):
         return {'ok': False, 'error': f'ميتا ردّت {r.status_code}: {msg}'}
     data = r.json().get('data') or []
     if not data:
-        return {'ok': True, 'summary': {'spend': 0, 'impressions': 0, 'clicks': 0,
-                                        'reach': 0, 'leads': 0, 'cost_per_lead': None}, 'error': None}
+        return {'ok': True, 'summary': {
+            'spend': 0, 'impressions': 0, 'clicks': 0, 'reach': 0,
+            'leads': 0, 'conversations': 0, 'replies': 0,
+            'results': 0, 'result_kind': 'lead', 'cost_per_result': None,
+            'cost_per_lead': None}, 'error': None}
     d = data[0]
-    leads = 0
-    for a in (d.get('actions') or []):
-        if a.get('action_type') in ('lead', 'leadgen_grouped', 'onsite_conversion.lead_grouped'):
-            leads += int(float(a.get('value', 0)))
+
+    # ⚠️ العدّاد ده كان بيحسب **ليدز الفورم بس**، وحملات الشركة كلها
+    # Click-to-WhatsApp (العميل بيدوس الإعلان ويفتح واتساب على طول،
+    # مفيش فورم خالص). النتيجة اللي كانت على الشاشة:
+    #
+    #     مصروف ٢٤,٥١٩ درهم · «الليدز: ٢» · تكلفة الليد ١٢,٢٥٩ درهم
+    #
+    # والحقيقة من نفس رد ميتا: ٥٠٥ محادثة واتساب بدأت، يعني ٤٨.٥٥
+    # درهم للمحادثة. الرقم القديم مكانش «تقريبي» — كان بيخلّي حملة
+    # ناجحة تبان كارثة، وده رقم بتتاخد عليه قرارات صرف.
     spend = float(d.get('spend', 0) or 0)
+    res = _results_from_actions(d.get('actions'), spend)
     return {'ok': True, 'summary': {
         'spend': round(spend, 2),
         'impressions': int(d.get('impressions', 0) or 0),
         'clicks': int(d.get('clicks', 0) or 0),
         'reach': int(d.get('reach', 0) or 0),
-        'leads': leads,
-        'cost_per_lead': round(spend / leads, 2) if leads else None,
+        **res,
     }, 'error': None}
 
 
+
+# ══════════════════════════════════════════════════════════════
+#  «النتيجة» في الإعلان — ليد فورم ولا محادثة واتساب؟
+# ══════════════════════════════════════════════════════════════
+#
+# ⚠️ المنطق ده كان **مكرر في مكانين** (ملخّص الحساب وتفاصيل
+# الحملة) وكل واحد بيحسب ليدز الفورم بس. وحملات الشركة كلها
+# Click-to-WhatsApp — العميل بيدوس ويفتح واتساب على طول، مفيش
+# فورم خالص. فالشاشة كانت بتقول «الليدز ٢» و«تكلفة الليد ١٢,٢٥٩
+# درهم» بينما الحقيقة ٥٠٥ محادثة بـ٤٨.٥٥ درهم للواحدة.
+#
+# نسختين من نفس الحساب = واحدة بتتصلّح والتانية تفضل غلط.
+def _results_from_actions(actions, spend):
+    """يرجّع قاموس النتائج من مصفوفة actions اللي ميتا بترجّعها."""
+    got = {}
+    for a in (actions or []):
+        with contextlib.suppress(Exception):
+            got[a.get('action_type')] = int(float(a.get('value', 0)))
+
+    def _s(*keys):
+        return sum(got.get(k, 0) for k in keys)
+
+    leads = _s('lead', 'leadgen_grouped', 'onsite_conversion.lead_grouped')
+    # «محادثة بدأت» هي النتيجة الفعلية لحملة مراسلة.
+    conversations = (_s('onsite_conversion.messaging_conversation_started_7d')
+                     or _s('onsite_conversion.total_messaging_connection'))
+    replies = _s('onsite_conversion.messaging_first_reply')
+
+    if conversations:
+        results, kind = conversations, 'conversation'
+    else:
+        results, kind = leads, 'lead'
+
+    return {
+        'leads': leads,
+        'conversations': conversations,
+        'replies': replies,
+        'results': results,
+        'result_kind': kind,
+        'cost_per_result': round(spend / results, 2) if results else None,
+        # متسيبة للتوافق — الواجهة بقت بتقرا cost_per_result
+        'cost_per_lead': round(spend / leads, 2) if leads else None,
+    }
 def get_campaign_details(campaign_id):
     """
     تفاصيل حملة واحدة للعرض: الحالة والهدف والميزانية + إحصائيات
@@ -336,10 +388,6 @@ def get_campaign_details(campaign_id):
         }, timeout=TIMEOUT).json().get('data', [])
         if ins:
             d = ins[0]
-            leads = 0
-            for a in (d.get('actions') or []):
-                if a.get('action_type') in ('lead', 'leadgen_grouped', 'onsite_conversion.lead_grouped'):
-                    leads += int(float(a.get('value', 0)))
             spend = float(d.get('spend', 0) or 0)
             insights = {
                 'spend': spend,
@@ -348,8 +396,7 @@ def get_campaign_details(campaign_id):
                 'reach': int(d.get('reach', 0) or 0),
                 'ctr': round(float(d.get('ctr', 0) or 0), 2),
                 'cpc': round(float(d.get('cpc', 0) or 0), 2),
-                'leads': leads,
-                'cost_per_lead': round(spend / leads, 2) if leads else None,
+                **_results_from_actions(d.get('actions'), spend),
             }
     except requests.RequestException:
         pass
