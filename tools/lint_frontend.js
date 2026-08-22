@@ -59,6 +59,9 @@ function targets() {
 // السمات اللي المتصفح بيعتبرها سكربت inline
 const ON_ATTR = /\bon(click|change|input|submit|keydown|keyup|focus|blur|mouseover|mouseout|dblclick|load|error)\s*=/i;
 
+// خانات بتيجي من المستخدم/القاعدة — دي اللي التهريب مهم فيها
+const USER_FIELD = /\b(name|full_name|title|notes?|note_text|message|body|text|description|email|phone|address|company|reason|comment|label|client_name|party_name|property_title|customer|subject)\b/i;
+
 const errors = [];
 const warns = [];
 const push = (list, file, line, msg, hint) => list.push({ file, line, msg, hint });
@@ -128,6 +131,40 @@ for (const rel of targets()) {
         }
       }
     },
+    // ٥ — بناء HTML بجمع نصوص من غير تهريب
+    //
+    // ⚠️ من عطل حقيقي: exports-pro.js كان بيعمل
+    //     '<td>' + String(c) + '</td>'
+    // على قيم جاية من القاعدة. وفي القاعدة ليد اسمه
+    // <img src=x onerror="..."> — فزرار «PDF» كان بينفّذ الحقنة.
+    //
+    // القاعدة: أي نص فيه وسم HTML مفتوح وبيتجمع مع متغيّر لازم
+    // المتغيّر يعدّي على esc/escape/encodeURI. القاعدة متحفّظة —
+    // بتبص على الجمع المباشر بس عشان ماتغرقش في إنذارات كاذبة.
+    BinaryExpression(node) {
+      if (node.operator !== '+') return;
+      const L = node.left;
+      if (L.type !== 'Literal' || typeof L.value !== 'string') return;
+      if (!/<[a-zA-Z][^>]*>?\s*$/.test(L.value)) return;      // بينتهي بوسم مفتوح
+      const R = node.right;
+      if (R.type === 'Literal') return;
+      const src2 = src.slice(R.start, R.end);
+      if (/\b(esc|escapeHtml|encodeURI|encodeURIComponent|safeCell)\s*\(/.test(src2)) return;
+      // ⚠️ القاعدة مضيّقة على **خانات بيانات المستخدم** عن قصد.
+      // النسخة الأوسع طلّعت ٧٥ تحذير أغلبها أرقام وأسماء كلاسات —
+      // وقاعدة بضوضاء بتتجاهل، فبتبقى زي ما تكون مش موجودة.
+      // القايمة دي هي نفس اللي tools/audit_security.py بيستخدمها.
+      // `.map(…)` بيترمي: المُحلّل بيزور التعبيرات اللي **جوّه**
+      // الـcallback بشكل مستقل، فالتبليغ على السلسلة الخارجية
+      // تكرار — بيشاور على بلوك كامل بدل السطر اللي فيه المشكلة.
+      if (R.type === 'CallExpression' && R.callee.type === 'MemberExpression' &&
+          R.callee.property && /^(map|join|filter|slice)$/.test(R.callee.property.name)) return;
+      if (!USER_FIELD.test(src2)) return;
+      push(warns, rel, lineOf(node.start),
+        'HTML بيتبني بالجمع من غير تهريب: ' + src2.slice(0, 44),
+        'قيمة من القاعدة ممكن تبقى وسم — لفّها بـesc()');
+    },
+
     // ٣ — مفتاح متكرر
     ObjectExpression(node) {
       const seen = new Map();

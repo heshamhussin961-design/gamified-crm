@@ -179,7 +179,7 @@ async function runMSearch() {
     return;
   }
   if (_mMode === 'emp') {
-    if (!_mEmps) { res.innerHTML = '<div class="text-slate-500 py-3 text-center">⏳ جاري التحميل…</div>'; try { _mEmps = (await api('/api/admin/employees')).employees || []; } catch(e) { res.innerHTML = '<div class="text-crm-danger py-3">'+e.message+'</div>'; return; } }
+    if (!_mEmps) { res.innerHTML = '<div class="text-slate-500 py-3 text-center">⏳ جاري التحميل…</div>'; try { _mEmps = (await api('/api/admin/employees')).employees || []; } catch(e) { res.innerHTML = '<div class="text-crm-danger py-3">'+esc(e.message)+'</div>'; return; } }
     const list = _mEmps.filter(e => !q || ((e.full_name||'')+' '+(e.email||'')).toLowerCase().includes(ql));
     res.innerHTML = list.length ? `<div class="space-y-2">${list.map(e =>
       `<div ${__on('click', () => { openEmployeeProfile((e.id)) })} class="card rounded-xl p-3 flex items-center gap-3 cursor-pointer hover:bg-crm-surface/50">
@@ -190,7 +190,7 @@ async function runMSearch() {
     return;
   }
   if (_mMode === 'proj') {
-    if (!_mProjs) { res.innerHTML = '<div class="text-slate-500 py-3 text-center">⏳ جاري التحميل…</div>'; try { _mProjs = (await api('/api/projects')).projects || []; } catch(e) { res.innerHTML = '<div class="text-crm-danger py-3">'+e.message+'</div>'; return; } }
+    if (!_mProjs) { res.innerHTML = '<div class="text-slate-500 py-3 text-center">⏳ جاري التحميل…</div>'; try { _mProjs = (await api('/api/projects')).projects || []; } catch(e) { res.innerHTML = '<div class="text-crm-danger py-3">'+esc(e.message)+'</div>'; return; } }
     const list = _mProjs.filter(p => !q || (p.name||'').toLowerCase().includes(ql));
     res.innerHTML = list.length ? '<div class="space-y-2">' + list.map(p =>
       `<div class="card rounded-xl p-3 flex items-center justify-between gap-3">

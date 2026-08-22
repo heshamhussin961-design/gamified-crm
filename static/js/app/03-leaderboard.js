@@ -192,7 +192,7 @@ async function viewEmployeeAttendance(empId, empName) {
     body.innerHTML = '<div style="margin-bottom:10px;color:var(--color-text-muted)">إجمالي '+hist.length+' يوم · '+totHrs+' ساعة · '+lateN+' تأخير</div><table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:right;color:var(--color-text-muted);font-size:12px"><th style="padding:6px 8px">التاريخ</th><th style="padding:6px 8px">وصول</th><th style="padding:6px 8px">انصراف</th><th style="padding:6px 8px">ساعات</th><th style="padding:6px 8px">الحالة</th></tr></thead><tbody>'+rows+'</tbody></table>';
   } catch (err) {
     const body = modal.querySelector('#emp-att-body');
-    if (body) body.innerHTML = '<div style="color:var(--color-danger)">'+err.message+'</div>';
+    if (body) body.innerHTML = '<div style="color:var(--color-danger)">'+esc(err.message)+'</div>';
   }
 }
 
@@ -563,7 +563,7 @@ async function lstInitDetailMap(l){
   }
   _lstDetailMap = L.map(el, { scrollWheelZoom: false }).setView([lat, lng], 15);
   L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '© OpenStreetMap · © CARTO' }).addTo(_lstDetailMap);
-  L.marker([lat, lng]).addTo(_lstDetailMap).bindPopup('<b>' + (l.title || 'العقار') + '</b>' + (l.location ? '<br>' + l.location : '')).openPopup();
+  L.marker([lat, lng]).addTo(_lstDetailMap).bindPopup('<b>' + esc(l.title || 'العقار') + '</b>' + (l.location ? '<br>' + esc(l.location) : '')).openPopup();
   setTimeout(() => _lstDetailMap.invalidateSize(), 250);
 }
 function openListingDetail(i){
@@ -888,7 +888,7 @@ async function loadOwners(){
     window._ownersCache=ownersData;
     var tc=$('#own-total'); if(tc) tc.textContent=ownersState.total;
     renderOwnersCurrent();
-  }catch(err){ body.innerHTML='<tr><td colspan="9" class="p-6 text-center text-crm-danger">'+err.message+'</td></tr>'; }
+  }catch(err){ body.innerHTML='<tr><td colspan="9" class="p-6 text-center text-crm-danger">'+esc(err.message)+'</td></tr>'; }
 }
 function renderOwnersTable(){
   var body=$('#owners-body'); if(!body) return;
@@ -897,7 +897,7 @@ function renderOwnersTable(){
   body.innerHTML=_ownersVisible().map(function(o,i){
     var checked=selectedOwnerIds.has(o.id)?'checked':'';
     var wa=(o.phone||'').replace(/[^0-9]/g,'');
-    return `<tr class="border-t border-slate-700/30 hover:bg-crm-surface/40 cursor-pointer" ${__on('click', () => { openOwnerDetail((o.id)) })}><td class="p-3" ${__on('click', (event) => { event.stopPropagation() })}><input type="checkbox" class="owner-cb accent-amber-500 cursor-pointer" ${checked} ${__on('change', () => { toggleOwnerSel((o.id)) })}></td><td class="p-3 text-xs text-slate-500">${start}${i}${1}</td><td class="p-3 font-medium"><span ${__on('click', () => { openOwnerDetail((o.id)) })} class="cursor-pointer text-crm-primary hover:underline">${esc(o.name||'—')}</span>${o.company_name?'<div class="text-[10px] text-slate-500">'+esc(o.company_name)+'</div>':''}</td><td class="p-3 font-mono text-xs">${o.phone||'—'}</td><td class="p-3 text-xs text-slate-500">${o.email||'—'}</td><td class="p-3"><span class="chip bg-crm-primary/10 text-crm-primary border border-crm-primary/20">${o.type==='company'?'شركة':'فرد'}</span></td><td class="p-3 text-xs text-slate-400">${empName(o.agent_id)}</td><td class="p-3 text-center font-bold text-crm-primary">${o.listings_count||0}</td><td class="p-3 whitespace-nowrap" ${__on('click', (event) => { event.stopPropagation() })}>${wa?'<a href="tel:'+o.phone+'" title="اتصال">📞</a> <a href="https://wa.me/'+wa+'" target="_blank" title="واتساب">💬</a> ':''}<button ${__on('click', () => { editOwner((o.id)) })} class="text-crm-primary" title="تعديل">✏️</button> <button ${__on('click', () => { deleteOwner((o.id)) })} class="text-red-400" title="حذف">🗑️</button></td></tr>`;
+    return `<tr class="border-t border-slate-700/30 hover:bg-crm-surface/40 cursor-pointer" ${__on('click', () => { openOwnerDetail((o.id)) })}><td class="p-3" ${__on('click', (event) => { event.stopPropagation() })}><input type="checkbox" class="owner-cb accent-amber-500 cursor-pointer" ${checked} ${__on('change', () => { toggleOwnerSel((o.id)) })}></td><td class="p-3 text-xs text-slate-500">${start}${i}${1}</td><td class="p-3 font-medium"><span ${__on('click', () => { openOwnerDetail((o.id)) })} class="cursor-pointer text-crm-primary hover:underline">${esc(o.name||'—')}</span>${o.company_name?'<div class="text-[10px] text-slate-500">'+esc(o.company_name)+'</div>':''}</td><td class="p-3 font-mono text-xs">${o.phone||'—'}</td><td class="p-3 text-xs text-slate-500">${o.email||'—'}</td><td class="p-3"><span class="chip bg-crm-primary/10 text-crm-primary border border-crm-primary/20">${o.type==='company'?'شركة':'فرد'}</span></td><td class="p-3 text-xs text-slate-400">${empName(o.agent_id)}</td><td class="p-3 text-center font-bold text-crm-primary">${o.listings_count||0}</td><td class="p-3 whitespace-nowrap" ${__on('click', (event) => { event.stopPropagation() })}>${wa?'<a href="tel:'+esc(o.phone)+'" title="اتصال">📞</a> <a href="https://wa.me/'+wa+'" target="_blank" title="واتساب">💬</a> ':''}<button ${__on('click', () => { editOwner((o.id)) })} class="text-crm-primary" title="تعديل">✏️</button> <button ${__on('click', () => { deleteOwner((o.id)) })} class="text-red-400" title="حذف">🗑️</button></td></tr>`;
   }).join('');
   var pg=$('#own-pager');
   if(pg){ var pages=Math.max(1,Math.ceil(ownersState.total/ownersState.per_page));
@@ -923,11 +923,11 @@ async function openOwnerDetail(id){
     var h='';
     h+='<div class="flex flex-wrap items-center justify-between gap-3 mb-4">';
     h+='<div><div class="text-2xl font-bold text-crm-primary">'+esc(o.name||'—')+'</div><div class="text-xs text-slate-500">'+(o.type==='company'?'شركة':'فرد')+(o.company_name?' · '+esc(o.company_name):'')+' · مسؤول: '+empName(o.agent_id)+'</div></div>';
-    h+=`<div class="flex gap-2">${wa?'<a href="tel:'+o.phone+'" class="chip bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">📞 اتصال</a> <a href="https://wa.me/'+wa+'" target="_blank" class="chip bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">💬 واتساب</a> ':''}<button ${__on('click', () => { closeOwnerDetail(); editOwner((o.id)) })} class="chip bg-crm-primary/10 text-crm-primary border border-crm-primary/30">✏️ تعديل</button></div>`;
+    h+=`<div class="flex gap-2">${wa?'<a href="tel:'+esc(o.phone)+'" class="chip bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">📞 اتصال</a> <a href="https://wa.me/'+wa+'" target="_blank" class="chip bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">💬 واتساب</a> ':''}<button ${__on('click', () => { closeOwnerDetail(); editOwner((o.id)) })} class="chip bg-crm-primary/10 text-crm-primary border border-crm-primary/30">✏️ تعديل</button></div>`;
     h+='</div>';
     h+='<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">';
-    h+='<div class="card p-3 rounded-lg"><div class="text-[10px] text-slate-500">الموبايل</div><div class="font-mono text-sm">'+(o.phone||'—')+'</div></div>';
-    h+='<div class="card p-3 rounded-lg"><div class="text-[10px] text-slate-500">الإيميل</div><div class="text-sm">'+(o.email||'—')+'</div></div>';
+    h+='<div class="card p-3 rounded-lg"><div class="text-[10px] text-slate-500">الموبايل</div><div class="font-mono text-sm">'+esc(o.phone||'—')+'</div></div>';
+    h+='<div class="card p-3 rounded-lg"><div class="text-[10px] text-slate-500">الإيميل</div><div class="text-sm">'+esc(o.email||'—')+'</div></div>';
     h+='<div class="card p-3 rounded-lg"><div class="text-[10px] text-slate-500">الجنسية</div><div class="text-sm">'+(o.nationality||'—')+'</div></div>';
     h+='<div class="card p-3 rounded-lg"><div class="text-[10px] text-slate-500">عدد العقارات</div><div class="text-sm font-bold text-crm-primary">'+(o.listings_count||0)+'</div></div>';
     h+='</div>';
@@ -939,7 +939,7 @@ async function openOwnerDetail(id){
     h+='</div>';
     h+=`<div><div class="font-bold text-crm-primary mb-2">📝 ملاحظات</div><textarea id="od-notes" rows="3" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 text-sm">${esc(o.notes||'')}</textarea><button ${__on('click', () => { saveOwnerNotes((o.id)) })} class="mt-2 bg-crm-primary/10 border border-crm-primary/30 text-crm-primary px-3 py-1.5 rounded-lg text-sm">حفظ الملاحظات</button></div>`;
     $('#od-body').innerHTML=h;
-  }catch(e){ $('#od-body').innerHTML='<div class="p-10 text-center text-crm-danger">'+e.message+'</div>'; }
+  }catch(e){ $('#od-body').innerHTML='<div class="p-10 text-center text-crm-danger">'+esc(e.message)+'</div>'; }
 }
 function closeOwnerDetail(){ var ov=$('#owner-detail'); if(ov) ov.classList.add('hidden'); }
 async function saveOwnerNotes(id){ try{ var el=$('#od-notes'); await api('/api/owners/'+id,{method:'PATCH',body:{notes:el?el.value:''}}); toast('تم حفظ الملاحظات ✅'); }catch(e){ toast(e.message,'error'); } }
@@ -991,7 +991,7 @@ function renderOwnersKanban(){
     var items=groups[key]; var title=key==='__none__'?'غير مُسند':empName(key);
     var cards=items.map(function(o){
       var badge=o.type==='company'?'🏢 شركة':'👤 فرد';
-      return `<div class="kanban-card" ${__on('click', () => { openOwnerDetail((o.id)) })}><div style="display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-2);margin-bottom:var(--space-2);"><div style="flex:1;min-width:0;"><div style="font-weight:var(--fw-semibold);color:var(--color-text);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(o.name||'—')}</div>${o.email?'<div style="font-size:10px;color:var(--color-text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+esc(o.email)+'</div>':''}</div><div style="flex-shrink:0;padding:2px 8px;border-radius:var(--radius-full);background:rgba(37,99,235,.1);color:var(--color-primary);font-size:11px;font-weight:var(--fw-bold);">${o.listings_count||0}</div></div>${o.phone?'<div style="font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--color-text-muted);margin-bottom:var(--space-2);">'+o.phone+'</div>':''}<div style="font-size:11px;color:var(--color-text-muted);">${badge}</div></div>`;
+      return `<div class="kanban-card" ${__on('click', () => { openOwnerDetail((o.id)) })}><div style="display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-2);margin-bottom:var(--space-2);"><div style="flex:1;min-width:0;"><div style="font-weight:var(--fw-semibold);color:var(--color-text);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(o.name||'—')}</div>${o.email?'<div style="font-size:10px;color:var(--color-text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+esc(o.email)+'</div>':''}</div><div style="flex-shrink:0;padding:2px 8px;border-radius:var(--radius-full);background:rgba(37,99,235,.1);color:var(--color-primary);font-size:11px;font-weight:var(--fw-bold);">${o.listings_count||0}</div></div>${o.phone?'<div style="font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--color-text-muted);margin-bottom:var(--space-2);">'+esc(o.phone)+'</div>':''}<div style="font-size:11px;color:var(--color-text-muted);">${badge}</div></div>`;
     }).join('')||'<div class="kanban-empty">لا يوجد ملاك</div>';
     return '<div class="kanban-column"><div class="kanban-column-header"><div class="kanban-column-title"><span style="width:8px;height:8px;background:var(--color-primary);border-radius:50%;"></span><span>'+esc(title)+'</span></div><span class="kanban-column-count">'+items.length+'</span></div><div class="kanban-column-body scrollbar-thin">'+cards+'</div></div>';
   }).join('');
@@ -1442,7 +1442,7 @@ async function bhInitDetailMap(p){
   }
   _bhDetailMap = L.map(el, { scrollWheelZoom: false }).setView([lat, lng], 14);
   L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '© OpenStreetMap · © CARTO' }).addTo(_bhDetailMap);
-  L.marker([lat, lng]).addTo(_bhDetailMap).bindPopup('<b>' + (p.name || 'المشروع') + '</b>' + (p.location ? '<br>' + p.location : '')).openPopup();
+  L.marker([lat, lng]).addTo(_bhDetailMap).bindPopup('<b>' + esc(p.name || 'المشروع') + '</b>' + (p.location ? '<br>' + esc(p.location) : '')).openPopup();
   setTimeout(() => _bhDetailMap.invalidateSize(), 250);
 }
 function bhShowDetail(p){
@@ -1802,9 +1802,9 @@ async function loadExternalSales(search){
     if(!esData.length){ body.innerHTML='<tr><td colspan="6" class="p-6 text-center text-slate-500/40">لا يوجد سيلز خارجي</td></tr>'; return; }
     body.innerHTML=esData.map(function(x){
       var wa=(x.phone||'').replace(/[^0-9]/g,'');
-      return `<tr class="border-t border-slate-700/30 hover:bg-crm-surface/40"><td class="p-3 font-medium">${esc(x.name||'—')}</td><td class="p-3 font-mono text-xs">${x.phone||'—'}</td><td class="p-3 text-xs text-slate-400">${esc(x.company_name||'—')}</td><td class="p-3 text-center text-crm-primary font-bold">${x.alsaeb_pct!=null?x.alsaeb_pct+'%':'—'}</td><td class="p-3 text-center text-emerald-400 font-bold">${x.sales_pct!=null?x.sales_pct+'%':'—'}</td><td class="p-3 whitespace-nowrap">${wa?'<a href="tel:'+x.phone+'" title="اتصال">📞</a> <a href="https://wa.me/'+wa+'" target="_blank" title="واتساب">💬</a> ':''}<button ${__on('click', () => { editES((x.id)) })} class="text-crm-primary" title="تعديل">✏️</button> <button ${__on('click', () => { deleteES((x.id)) })} class="text-red-400" title="حذف">🗑️</button></td></tr>`;
+      return `<tr class="border-t border-slate-700/30 hover:bg-crm-surface/40"><td class="p-3 font-medium">${esc(x.name||'—')}</td><td class="p-3 font-mono text-xs">${x.phone||'—'}</td><td class="p-3 text-xs text-slate-400">${esc(x.company_name||'—')}</td><td class="p-3 text-center text-crm-primary font-bold">${x.alsaeb_pct!=null?x.alsaeb_pct+'%':'—'}</td><td class="p-3 text-center text-emerald-400 font-bold">${x.sales_pct!=null?x.sales_pct+'%':'—'}</td><td class="p-3 whitespace-nowrap">${wa?'<a href="tel:'+esc(x.phone)+'" title="اتصال">📞</a> <a href="https://wa.me/'+wa+'" target="_blank" title="واتساب">💬</a> ':''}<button ${__on('click', () => { editES((x.id)) })} class="text-crm-primary" title="تعديل">✏️</button> <button ${__on('click', () => { deleteES((x.id)) })} class="text-red-400" title="حذف">🗑️</button></td></tr>`;
     }).join('');
-  }catch(e){ body.innerHTML='<tr><td colspan="6" class="p-6 text-center text-crm-danger">'+e.message+'</td></tr>'; }
+  }catch(e){ body.innerHTML='<tr><td colspan="6" class="p-6 text-center text-crm-danger">'+esc(e.message)+'</td></tr>'; }
 }
 function showESModal(){ _esEditId=null; var f=document.getElementById('es-form'); if(f) f.reset(); var a=document.getElementById('es-alsaeb'); if(a)a.value=50; var sp=document.getElementById('es-sales'); if(sp)sp.value=50; document.getElementById('es-modal-title').textContent='سيلز خارجي جديد'; document.getElementById('es-modal').classList.remove('hidden'); }
 function hideESModal(){ document.getElementById('es-modal').classList.add('hidden'); }
