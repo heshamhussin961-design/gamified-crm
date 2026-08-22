@@ -56,7 +56,11 @@ def test_training_convergence():
     metrics = classifier.train(X, y, epochs=500, lr=0.1)
 
     assert "error" not in metrics
-    assert metrics["accuracy"] >= 0.8
+    # ⚠️ الاختبار ده عن **التقارب**: هل النزول التدريجي تعلّم
+    # النمط أصلاً. ده سؤال بيتقاس على بيانات التدريب بطبيعته.
+    # `accuracy` بقت بتاعة العيّنة المحجوزة — وهي هنا ٣ صفوف من
+    # ١١، رقم ضوضاء مايصلحش نحكم بيه على التقارب.
+    assert metrics["train_accuracy"] >= 0.8
     assert metrics["samples"] == len(X)
 
     # Test serialization
