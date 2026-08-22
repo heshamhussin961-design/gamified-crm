@@ -11,26 +11,93 @@
   function badge(n){ var btn=document.getElementById('topbar-notifications'); if(!btn) return; btn.style.position='relative'; var b=document.getElementById('np-badge'); if(!b){ b=document.createElement('span'); b.id='np-badge'; b.style.cssText='position:absolute;top:-3px;inset-inline-end:-3px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:#ef4444;color:#fff;font-size:10px;font-weight:800;display:none;align-items:center;justify-content:center;box-shadow:0 0 0 2px var(--color-bg,#0b1220);z-index:5'; btn.appendChild(b); } if(n>0){ b.textContent=n>99?'99+':String(n); b.style.display='flex'; } else b.style.display='none'; }
   function timeAgo(iso){ try{ var s=Math.floor((Date.now()-new Date(iso).getTime())/1000); if(s<60) return 'الآن'; var m=Math.floor(s/60); if(m<60) return 'منذ '+m+' دقيقة'; var h=Math.floor(m/60); if(h<24) return 'منذ '+h+' ساعة'; return 'منذ '+Math.floor(h/24)+' يوم'; }catch(e){ return ''; } }
   function esc(s){ return String(s==null?'':s).replace(/[<>&"]/g,function(c){return {'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c];}); }
-  function npView(type){ type=type||''; if(type.indexOf('lead')!==-1) return 'leads'; if(type.indexOf('partnership')!==-1) return 'partnerships'; if(type.indexOf('quest')!==-1) return 'dashboard'; if(type.indexOf('attendance')!==-1) return 'attendance'; if(type.indexOf('deal')!==-1||type.indexOf('transaction')!==-1) return 'transactions'; return null; }
+  // ══════════════════════════════════════════════════════════
+  //  الإشعار ده بيفتح إيه؟
+  // ══════════════════════════════════════════════════════════
+  //
+  // ⚠️ الخريطة القديمة كانت بتدوّر على كلمة `lead` جوّه اسم النوع.
+  // يعني `lead_assigned` كانت بتشتغل، لكن `status_changed` —
+  // وهي **تعديل حالة ليد**، ٢٦٨ إشعار — مافيهاش كلمة lead،
+  // فكانت بترجّع null والدوسة **مابتعملش أي حاجة**. ولا خطأ ولا
+  // أي رد فعل: الشاشة ساكتة والمستخدم فاكر إن الزرار باظ.
+  //
+  // بقت خريطة صريحة بالأسماء الفعلية اللي في `activity_feed`،
+  // والبحث بالكلمة اتساب كشبكة أمان للأنواع الجديدة.
+  var NP_VIEWS = {
+    lead_assigned:     'leads',
+    status_changed:    'leads',
+    auto_distribute:   'leads',
+    watchdog_alert:    'leads',
+    watchdog_reclaim:  'leads',
+    watchdog_inactive: 'staff-report',
+    target_escalation: 'kpi',
+    employee_action:   'feed',
+    call_made:         'feed',
+    whatsapp_sent:     'whatsapp',
+    quest_assigned:    'dashboard',
+    level_up:          'dashboard',
+    skill_unlocked:    'dashboard',
+    item_purchased:    'dashboard',
+    checkout_reminder: 'attendance',
+    offer:             'offers'
+  };
+  function npView(type){
+    type = type || '';
+    if (NP_VIEWS[type]) return NP_VIEWS[type];
+    if (type.indexOf('lead') !== -1) return 'leads';
+    if (type.indexOf('partnership') !== -1) return 'partnerships';
+    if (type.indexOf('deal') !== -1 || type.indexOf('transaction') !== -1) return 'transactions';
+    if (type.indexOf('attendance') !== -1) return 'attendance';
+    if (type.indexOf('quest') !== -1) return 'dashboard';
+    return null;
+  }
+  // الإشعار بيحمل `lead_id` في الـmetadata — يبقى نفتح **الليد نفسه**
+  // مش قايمة الليدز وسيبه يدوّر. ده اللي المستخدم متوقّعه لما يدوس.
+  function npLeadId(ev){
+    var m = ev && ev.metadata;
+    if (typeof m === 'string') { try { m = JSON.parse(m); } catch (e) { m = null; } }
+    return (m && m.lead_id) || '';
+  }
+  function npOpenable(ev){ return !!(npLeadId(ev) || npView(ev.event_type)); }
   function ensurePanel(){
     var p=document.getElementById('np-panel'); if(p) return p;
     p=document.createElement('div'); p.id='np-panel';
     p.style.cssText='position:fixed;z-index:99999;width:340px;max-height:62vh;display:none;flex-direction:column;background:var(--color-card,#0f172a);border:1px solid var(--color-divider,#334155);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.45);font-family:inherit;overflow:hidden';
     p.innerHTML='<div style="padding:12px 14px;font-weight:800;font-size:14px;border-bottom:1px solid var(--color-divider,#334155);display:flex;justify-content:space-between;align-items:center;color:var(--color-text,#e2e8f0)"><span>🔔 الإشعارات</span><span id="np-clear" style="font-size:12px;color:var(--color-primary,#3b82f6);cursor:pointer;font-weight:700">تحديد الكل كمقروء</span></div><div id="np-list" style="overflow-y:auto;padding:6px"></div>';
+    if (!document.getElementById('np-style')) {
+      var st = document.createElement('style'); st.id = 'np-style';
+      st.textContent = '.np-item:hover{background:rgba(148,163,184,.12)}';
+      document.head.appendChild(st);
+    }
     document.body.appendChild(p);
     p.querySelector('#np-clear').addEventListener('click', function(){ unread=0; badge(0); setSeen(lastSeen||new Date().toISOString()); });
-    p.querySelector('#np-list').addEventListener('click', function(e){ var it=e.target.closest('[data-np-type]'); if(!it) return; var v=npView(it.getAttribute('data-np-type')); closePanel(); if(v && window.navigate){ try{ navigate(v); }catch(_){} } });
+    p.querySelector('#np-list').addEventListener('click', function (e) {
+      var it = e.target.closest('[data-np-type]');
+      if (!it) return;
+      var leadId = it.getAttribute('data-np-lead') || '';
+      var v = npView(it.getAttribute('data-np-type'));
+      closePanel();
+      // الليد المحدّد له الأولوية على الشاشة العامة
+      if (leadId && window.openLeadDetail) { try { openLeadDetail(leadId); return; } catch (_) {} }
+      if (v && window.navigate) { try { navigate(v); } catch (_) {} }
+    });
     return p;
   }
   function renderList(events){
     var l=document.getElementById('np-list'); if(!l) return;
     if(!events.length){ l.innerHTML='<div style="padding:28px 10px;text-align:center;color:var(--color-text-muted,#94a3b8);font-size:13px">لا توجد إشعارات</div>'; return; }
     l.innerHTML=events.map(function(ev){
-      return '<div data-np-type="'+esc(ev.event_type)+'" style="cursor:pointer;padding:10px 11px;border-radius:10px;display:flex;gap:10px;align-items:flex-start" onmouseover="this.style.background=\'rgba(148,163,184,.12)\'" onmouseout="this.style.background=\'transparent\'">'+
+      // ⚠️ كان فيه `onmouseover`/`onmouseout` هنا — والصفحة دي تحت
+      // CSP صارمة، يعني المتصفح بيتجاهلهم في صمت. الهوفر بقى CSS.
+      var open = npOpenable(ev);
+      var lid = npLeadId(ev);
+      return '<div class="np-item" data-np-type="' + esc(ev.event_type) +
+        '" data-np-lead="' + esc(lid) + '" style="cursor:' + (open ? 'pointer' : 'default') +
+        ';padding:10px 11px;border-radius:10px;display:flex;gap:10px;align-items:flex-start">' +
         '<div style="font-size:18px;flex:none">'+(ev.icon||'📌')+'</div>'+
         '<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:700;color:var(--color-text,#e2e8f0);line-height:1.45">'+esc(ev.title)+'</div>'+
         (ev.message?'<div style="font-size:12px;color:var(--color-text-muted,#94a3b8);margin-top:2px">'+esc(ev.message)+'</div>':'')+
-        '<div style="font-size:11px;color:var(--color-text-muted,#94a3b8);margin-top:3px;opacity:.85">'+timeAgo(ev.created_at)+(npView(ev.event_type)?' · اضغط للفتح ↗':'')+'</div></div></div>';
+        '<div style="font-size:11px;color:var(--color-text-muted,#94a3b8);margin-top:3px;opacity:.85">'+timeAgo(ev.created_at)+(open?' · اضغط للفتح ↗':'')+'</div></div></div>';
     }).join('');
   }
   function positionPanel(){ var btn=document.getElementById('topbar-notifications'),p=document.getElementById('np-panel'); if(!btn||!p) return; var r=btn.getBoundingClientRect(); p.style.top=(r.bottom+8)+'px'; p.style.left=Math.max(8,Math.min(window.innerWidth-348,r.left-340+r.width))+'px'; }
