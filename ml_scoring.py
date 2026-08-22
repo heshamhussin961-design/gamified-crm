@@ -101,7 +101,7 @@ def _evaluate(predict_fn, X, y):
         return {'accuracy': None, 'precision': None, 'recall': None,
                 'f1_score': None, 'samples': 0}
     tp = fp = fn = tn = 0
-    for xi, yi in zip(X, y):
+    for xi, yi in zip(X, y, strict=False):
         pred = 1 if predict_fn(xi) >= 0.5 else 0
         if pred == 1 and yi == 1:
             tp += 1
@@ -144,7 +144,7 @@ def _stratified_split(X, y, holdout=0.25, seed=17):
     for i, yi in enumerate(y):
         by_class[1 if yi else 0].append(i)
     train_idx, test_idx = [], []
-    for cls, idxs in by_class.items():
+    for idxs in by_class.values():
         idxs = list(idxs)
         rnd.shuffle(idxs)
         cut = int(round(len(idxs) * holdout))
