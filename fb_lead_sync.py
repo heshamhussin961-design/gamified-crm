@@ -11,12 +11,12 @@ fb_lead_sync.py — سحب ليدز إعلانات فيسبوك تلقائيًا
 dedup بالتليفون (upsert_lead). التوزيع على العدلي (FB_LEADS_ASSIGN_TO).
 """
 
+import contextlib
 import os
-import re
 
 import db_client
 from core import db, logger
-from lead_upsert import upsert_lead
+from lead_upsert import clean_phone, upsert_lead
 import meta_ads
 
 
@@ -46,12 +46,22 @@ def sync(days=7):
     created = updated = skipped = 0
     for ld in res.get('leads', []):
         phone = ld.get('phone') or ''
+        # ⚠️ `facebook_form_id` و`source_detail` **مكانوش بيتحفظوا**.
+        # النتيجة اللي اتقاست على القاعدة: ١٠,٦٥٢ ليد و`facebook_form_id`
+        # فيهم كلهم = NULL. يعني كنا عارفين إن الليد جاي من إعلان،
+        # ومش عارفين **من أنهي إعلان** — والمندوب اللي بيرد عليه
+        # مش عارف هو رد على أنهي حملة أصلاً.
+        #
+        # `pull_recent_leads` بيرجّع `form_id` و`form_name` من الأول،
+        # فالمعلومة كانت موجودة وبتترمي.
         row = {
             'phone': phone or None,
-            'phone_clean': re.sub(r'\D', '', phone) if phone else None,
+            'phone_clean': clean_phone(phone) if phone else None,
             'name': ld.get('name'),
             'email': ld.get('email'),
             'source': 'facebook_lead_ad',
+            'source_detail': ld.get('form_name') or None,
+            'facebook_form_id': ld.get('form_id') or None,
             'status': 'new',
             'quality': 'warm',
             'imported_from': f"fb_leadgen_{ld.get('leadgen_id')}",
@@ -70,12 +80,10 @@ def sync(days=7):
             if extra and lead_row and lead_row.get('id'):
                 summary = ' • '.join(f'{k}: {v}' for k, v in extra.items())
                 note = f"من فورم فيسبوك «{ld.get('form_name') or '—'}» — {summary}"
-                try:
+                with contextlib.suppress(Exception):
                     db.table('lead_notes').insert({
                         'lead_id': lead_row['id'], 'note_text': note,
                     }).execute()
-                except Exception:
-                    pass
         else:
             updated += 1
 

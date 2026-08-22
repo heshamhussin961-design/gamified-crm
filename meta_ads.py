@@ -16,6 +16,7 @@ Insights API وبيحدّثها في `ad_campaigns`. وبيحسب **تكلفة �
 """
 
 import logging
+import contextlib
 import os
 from datetime import datetime
 
@@ -434,10 +435,8 @@ def duplicate_campaign(campaign_id, new_name=None):
         return {'ok': False, 'error': 'ميتا مرجّعتش رقم النسخة'}
     # ٢) اسم النسخة
     if new_name:
-        try:
+        with contextlib.suppress(requests.RequestException):
             _post(new_id, {'name': new_name})
-        except requests.RequestException:
-            pass
     # ٣) انسخ كل مجموعة جوّا النسخة
     copied, failed = 0, 0
     try:
@@ -535,7 +534,7 @@ def pull_recent_leads(days=30, per_form=200):
     if pages.get('error'):
         return {'ok': False, 'leads': [], 'error': pages['error'].get('message', 'تعذّر جلب الصفحات')}
 
-    since = int((datetime.utcnow().timestamp())) - days * 86400
+    since = int(datetime.utcnow().timestamp()) - days * 86400
     out, forms_scanned = [], 0
     for pg in pages.get('data', []):
         page_id = pg.get('id')
