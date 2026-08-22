@@ -1555,8 +1555,23 @@ const LIVE_ST = {
 };
 
 async function loadLiveAds() {
-  const box = document.getElementById('ads-live-list');
+  const box = document.getElementById("ads-live-list");
   if (!box) return;
+
+  // ⚠️ /api/admin/ads/live محمي بـcheck_role([admin]) — بس شاشة
+  // الإعلانات نفسها ظاهرة للمندوب والمانيجر. النتيجة اللي شفتها
+  // بعيني وأنا داخل بحساب مندوب: لوحة «حملات فيسبوك المباشرة»
+  // بتقول «تعذّر الاتصال بفيسبوك: HTTP 403» — رسالة **مضلّلة**،
+  // بتوحي إن فيسبوك واقع والمشكلة أصلاً صلاحية.
+  //
+  // «ظاهر ومحظور» أسوأ من «مخفي»: الموظف بيفتكر السيستم بايظ
+  // ويبلّغ عن عطل مش موجود. بنخفي اللوحة كلها بدل كده.
+  const _panel = document.getElementById("ads-live-panel");
+  if (currentRole() !== "admin") {
+    if (_panel) _panel.classList.add("hidden");
+    return;
+  }
+  if (_panel) _panel.classList.remove("hidden");
   // ربط زر التحديث مرة واحدة (CSP: من غير onclick)
   if (!_liveAdsBound) {
     const btn = document.getElementById('ads-live-refresh');
