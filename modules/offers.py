@@ -257,7 +257,8 @@ def send_offer(offer_id):
                 acc = db.table('wa_accounts').select('id').eq(
                     'status', 'connected').limit(1).execute().data
                 if acc:
-                    wa_gateway.send_message(acc[0]['id'], phone, msg)
+                    wa_gateway.send_message(acc[0]['id'], phone, msg,
+                                            reason='offer')
                     ok = True
             if not ok:
                 with quiet():

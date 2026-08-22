@@ -1040,7 +1040,8 @@ def escalations_run():
         return denied
     try:
         import escalation
-        return success_response(escalation.run_escalations(db, wa_gateway.send_message))
+        return success_response(escalation.run_escalations(
+            db, _sender('escalation')))
     except Exception as e:
         return error_response(f'escalations error: {str(e)}', 500)
 
@@ -1680,7 +1681,8 @@ def wa_send_message():
     text = (data.get('text') or '').strip()
     if not account_id or not to or not text:
         return error_response('account_id و to و text مطلوبين', 400)
-    res = wa_gateway.send_message(account_id, to, text)
+    # إرسال يدوي — موظف ضاغط زرار، مش رسالة آلية
+    res = wa_gateway.send_message(account_id, to, text, reason='manual')
     with quiet():
         chat_id = _wa_upsert_chat(account_id, to, phone=to)
         db.table('wa_messages').insert({
@@ -1874,6 +1876,17 @@ def _wa_lead_id(phone):
         return None
 
 
+# ── وسم مصدر الإرسال ──
+#
+# ٣ مسارات (التصعيد والبوت) بتاخد دالة الإرسال **كوسيط** وبتنديها
+# جوّه. تغيير توقيعها كلها عشان تمرّر السبب تغيير واسع ملوش لازمة —
+# اللفّة دي بتثبّت السبب في مكان النداء وبس.
+def _sender(reason):
+    def _send(account_id, to, text=None, media=None):
+        return wa_gateway.send_message(account_id, to, text, media, reason=reason)
+    return _send
+
+
 def _wa_is_customer(phone):
     """هل الرقم ده عميل مسجّل عندنا؟"""
     if not phone:
@@ -1918,11 +1931,26 @@ def _qual_clear(phone):
 
 
 def _qual_complete(phone, lead):
-    """ينشئ/يحدّث الليد بالإجابات ويوزّعه على محمد العدلي، ويسجّل ملخّص كملاحظة."""
+    """
+    يحطّ إجابات التأهيل على **نفس ليد الإعلان**، ويسجّل الملخّص كملاحظة.
+
+    ⚠️ الدمج مقصود مش صدفة. الشخص ده أصلاً ليد جاي من إعلان (ده
+    الشرط الوحيد اللي بيخلّي البوت يكلّمه). لو عملنا ليد تاني،
+    المندوب هيلاقي نسختين لنفس العميل: واحدة فيها إنه جه من أنهي
+    إعلان، وواحدة فيها إجاباته — ومحدش يعرف يربطهم.
+
+    `upsert_lead` بيدمج بالتليفون وبيملّى **الخانات الفاضية بس**،
+    فمصدر الإعلان و`imported_from` بيفضلوا زي ما هما.
+
+    ⚠️ `phone_clean` كان بياخد `phone` زي ما هو — فرقم فيه شرطة أو
+    مسافة كان بيبقى مفتاح مختلف عن نفس الرقم في جدول الليدز،
+    والدمج يفشل ويتعمل ليد جديد. `clean_phone` هي نفس الدالة
+    اللي الليدز اتخزّنت بيها.
+    """
     summary = lead.pop('_summary', '')
     row = dict(lead)
     row['phone'] = phone
-    row['phone_clean'] = phone
+    row['phone_clean'] = clean_phone(phone)
     owner = os.getenv('FB_LEADS_ASSIGN_TO', '').strip()
     if owner:
         row['assigned_to'] = owner
@@ -1931,6 +1959,18 @@ def _qual_complete(phone, lead):
         lead_row, _created = upsert_lead(db, row)
         if isinstance(lead_row, dict):
             lead_id = lead_row.get('id')
+    # الليد خلّص الـ٦ أسئلة → بقى **ساخن**. بيتحدّث صراحةً لأن
+    # `upsert_lead` مابيدهسش قيمة موجودة، والليد الجاي من الإعلان
+    # بيبقى `warm` أصلاً.
+    #
+    # ⚠️ `hot` مش اختيار عشوائي: الواجهة بتعرف ٤ قيم بس
+    # (hot/warm/cold/unknown) وفلتر الجودة مبني عليها. أي قيمة
+    # تانية بتظهر خام ومش بتتفلتر — يعني الليد المؤهّل يضيع في
+    # القايمة بدل ما يبان.
+    if lead_id:
+        with quiet('ترقية جودة ليد التأهيل'):
+            db.table('leads').update({'quality': 'hot'}).eq(
+                'id', lead_id).execute()
     if summary and lead_id:
         with quiet('ملاحظة التأهيل'):
             db.table('lead_notes').insert({
@@ -1956,17 +1996,125 @@ def _qual_handle(acc_id, from_phone, chat_jid, chat_id, body, is_customer):
             _qual_clear(from_phone)
         else:
             _qual_set(from_phone, acc_id, state)
-        wa_gateway.send_message(acc_id, chat_jid, reply)
+        wa_gateway.send_message(acc_id, chat_jid, reply, reason='qual')
         return success_response({'chat_id': chat_id, 'qual': 'done' if lead else 'step'})
 
-    # مفيش جلسة: نبدأ التأهيل للعميل الجديد بس (مش عميل قائم عنده موظف)
-    if not is_customer:
-        state, msg = qual_flow.start()
-        _qual_set(from_phone, acc_id, state)
-        wa_gateway.send_message(acc_id, chat_jid, msg)
-        return success_response({'chat_id': chat_id, 'qual': 'started'})
+    # ══════════════════════════════════════════════════════════
+    #  مين يستاهل الـ٦ أسئلة؟
+    # ══════════════════════════════════════════════════════════
+    #
+    # ⚠️ الشرط القديم كان `if not is_customer` — يعني «الرقم مش في
+    # جدول الليدز؟ ابعتله الأسئلة». وده كان بيعمل **عكس** المطلوب
+    # بالظبط:
+    #
+    #   · ليد جاي من إعلان بيتسجّل في `leads` أول ما ييجي من
+    #     فيسبوك → فالنظام يحسبه «عميل قائم» و**يتخطّاه**، وهو
+    #     بالظبط اللي المفروض ياخد الأسئلة.
+    #   · رقم غريب لقى الرقم من صاحبه → مش في `leads` →
+    #     **بياخد الأسئلة**، وهو اللي المفروض نسيبه.
+    #
+    # الترتيب دلوقتي بيسأل التلات أسئلة الصح:
+    #
+    #   ١. فيه شات قديم؟        → مانقربش. دي علاقة قايمة مع مندوب،
+    #                              وبوت بيقاطعها كارثة.
+    #   ٢. ليد جاي من إعلان؟    → دي الحالة الوحيدة اللي بنكلّم فيها.
+    #   ٣. غير كده              → سكوت. نسجّل وخلاص.
+    if _wa_has_prior_chat(acc_id, chat_jid, chat_id):
+        return None
 
-    return None
+    if not _is_fresh_ad_lead(from_phone):
+        return None
+
+    state, msg = qual_flow.start()
+    _qual_set(from_phone, acc_id, state)
+    wa_gateway.send_message(acc_id, chat_jid, msg, reason='qual')
+    return success_response({'chat_id': chat_id, 'qual': 'started'})
+
+
+# ── مصادر الليدز اللي تُعتبر «إعلان» ──
+#
+# ⚠️ الاعتماد على نص `source` مش اختيار — هو الموجود. اتأكدت من
+# القاعدة: `ad_campaign_id` و`facebook_form_id` و`utm_source`
+# كلهم **NULL في كل ليد** (٠ من ١٠٦٥٢). لما `fb_lead_sync` يبدأ
+# يحفظ الحملة، نضيفها هنا كشرط أدق.
+_AD_SOURCES = ('facebook_lead_ad', 'meta', 'fb_', 'instagram', 'ad')
+
+# الليد بيتعتبر «طازة» لمدة كام يوم. الستين ليد بتوع يونيو ماينفعش
+# يتبعتلهم أسئلة لو بعتوا رسالة النهاردة — العلاقة بقت قديمة.
+_AD_LEAD_FRESH_DAYS = int(os.getenv('WA_QUAL_AD_DAYS', '30'))
+
+
+def _is_fresh_ad_lead(phone):
+    """الرقم ده ليد جاي من إعلان في آخر `_AD_LEAD_FRESH_DAYS` يوم؟"""
+    if not phone:
+        return False
+    try:
+        r = db.table('leads').select(
+            'id, source, created_at, imported_from, ad_campaign_id'
+        ).eq('phone_clean', clean_phone(phone)).eq(
+            'is_active', True).limit(3).execute()
+    except Exception as e:
+        # بنفشل **مغلق**: لو مش متأكدين، مانكلّمش. رسالة آلية غلط
+        # لشخص غلط أسوأ من إننا نفوّت ليد.
+        logger.warning('qual: تعذّر التحقق إن %s ليد إعلان: %s', phone, e)
+        return False
+
+    cutoff = datetime.utcnow() - timedelta(days=_AD_LEAD_FRESH_DAYS)
+    for row in (r.data or []):
+        src = (row.get('source') or '').lower()
+        from_ad = (row.get('ad_campaign_id')
+                   or (row.get('imported_from') or '').startswith('fb_leadgen_')
+                   or any(k in src for k in _AD_SOURCES))
+        if not from_ad:
+            continue
+        created = row.get('created_at') or ''
+        try:
+            when = datetime.fromisoformat(str(created).replace('Z', '+00:00'))
+            if when.tzinfo:
+                when = when.replace(tzinfo=None)
+        except Exception:
+            when = None
+        if when is None or when >= cutoff:
+            return True
+    return False
+
+
+def _wa_has_prior_chat(account_id, chat_jid, current_chat_id):
+    """
+    فيه محادثة مع الرقم ده **قبل** الرسالة دي؟
+
+    ⚠️ التوقيت هنا حسّاس: `_wa_upsert_chat` بيتنده قبل التأهيل في
+    نفس الطلب، فصف `wa_chats` بيبقى **موجود دايماً** لما نوصل هنا.
+    عشان كده بنسأل على عدد الرسايل المخزّنة مش على وجود الصف:
+    شات اتعمل دلوقتي لسه مالوش رسايل سابقة.
+    """
+    if not chat_jid:
+        return False
+    try:
+        if current_chat_id:
+            r = db.table('wa_messages').select('id').eq(
+                'chat_id', current_chat_id).limit(2).execute()
+            # رسالة واحدة = اللي لسه واصلة. أكتر = فيه تاريخ.
+            if len(r.data or []) > 1:
+                return True
+        # الاستيراد وقت الربط بيملّى `wa_chats` بآخر ٢٠٠ محادثة —
+        # فوجود صف **باسم** أو تاريخ رسالة أقدم من دلوقتي = تاريخ.
+        c = db.table('wa_chats').select('id, created_at, last_message_at').eq(
+            'account_id', account_id).eq('chat_jid', chat_jid).limit(1).execute()
+        row = (c.data or [{}])[0]
+        created = row.get('created_at')
+        if created:
+            when = datetime.fromisoformat(str(created).replace('Z', '+00:00'))
+            if when.tzinfo:
+                when = when.replace(tzinfo=None)
+            # الصف اتعمل من أكتر من دقيقتين = مش الرسالة دي
+            if (datetime.utcnow() - when) > timedelta(minutes=2):
+                return True
+    except Exception as e:
+        # فشل مغلق برضه — الشك يمنع الكلام
+        logger.warning('qual: تعذّر فحص الشات القديم لـ%s: %s', chat_jid, e)
+        return True
+    return False
 
 
 @bp.route('/api/wa/gateway/inbound', methods=['POST'])
@@ -2114,10 +2262,13 @@ def wa_gateway_inbound():
             import escalation
             ack = escalation.acknowledge(db, from_phone, body)
             if ack.get('acked', 0) > 0:
-                wa_gateway.send_message(acc_id, chat_jid,
-                                        'تمام يا فندم، وقفنا التذكير ✅ شكراً على المتابعة.')
+                wa_gateway.send_message(
+                    acc_id, chat_jid,
+                    'تمام يا فندم، وقفنا التذكير ✅ شكراً على المتابعة.',
+                    reason='escalation')
                 # ابعت العميل اللي بعده فوراً لو فيه
-                escalation.send_next_pending(db, ack.get('employee_id'), wa_gateway.send_message)
+                escalation.send_next_pending(
+                    db, ack.get('employee_id'), _sender('escalation'))
                 return success_response({'chat_id': chat_id, 'employee_ack': True})
 
     # route to the bots (skip groups)
@@ -2136,7 +2287,7 @@ def wa_gateway_inbound():
             bot_result = handle_incoming_message(db, from_phone, body, media)
             reply = bot_result.get('reply')
             if reply:
-                wa_gateway.send_message(acc_id, chat_jid, reply)
+                wa_gateway.send_message(acc_id, chat_jid, reply, reason='bot')
                 replied = True
                 with quiet():
                     db.table('wa_messages').insert({
@@ -2156,7 +2307,7 @@ def wa_gateway_inbound():
                     if _lr.data:
                         _cust_name = _lr.data[0].get('name')
                     escalation.notify_management(
-                        supabase, wa_gateway.send_message, account_id=acc_id,
+                        supabase, _sender('bot'), account_id=acc_id,
                         customer_phone=from_phone, customer_name=_cust_name,
                         complaint_text=notify.get('complaint', ''))
         except Exception as e:
@@ -2197,7 +2348,7 @@ def _create_escalation_from_bot(account_id, customer_phone, chat_jid, bot_result
             customer_phone=customer_phone, customer_name=customer_name, summary=summary,
             recommended_action=rec, ai_score=score, account_id=account_id, chat_jid=chat_jid)
         if h:
-            escalation.send_first_notification(db, h, wa_gateway.send_message)
+            escalation.send_first_notification(db, h, _sender('escalation'))
     except Exception as e:
         logger.error('escalation creation failed: %s', e)
 
