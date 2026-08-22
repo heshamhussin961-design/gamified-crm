@@ -5,6 +5,33 @@
   const locale = () => (isEn() ? 'en-US' : LOC());
   const dfmt = d => d ? new Date(d).toLocaleDateString(locale()) : '—';
 
+  // ⚠️ الملف ده كان بيحط قيم قاعدة البيانات في HTML **من غير أي
+  // تهريب**. اتمسك بفحص يدوي: في القاعدة ليد اسمه
+  //
+  //     <img src=x onerror="window.__xss=1">
+  //
+  // وأول ما حد يضغط «PDF» في شاشة الليدز، الوسم ده كان بيتحقن
+  // في الـiframe ويتنفّذ. الـCSP الصارم منع المعالج الـinline في
+  // الحالة دي — بس هو مش حاجز كامل: `script-src` بيسمح بـ
+  // jsdelivr و unpkg، فحقنة بتحمّل سكربت من هناك كانت هتشتغل،
+  // وتقرا توكن الجلسة من نفس الأصل.
+  //
+  // التهريب هنا مش «تحسين» — هو الفرق بين تقرير وبين تنفيذ كود.
+  function esc(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  // ⚠️ حقن صيغ إكسل: خلية بتبدأ بـ = أو + أو - أو @ بيعتبرها
+  // إكسل **صيغة** وينفّذها لما التقرير يتفتح — حتى لو الملف جاي
+  // من عندنا. الحل القياسي: مسافة قبلها فتبقى نص.
+  function safeCell(v) {
+    if (v == null) return '';
+    const s2 = String(v);
+    return /^[=+\-@\t\r]/.test(s2) ? " " + s2 : s2;
+  }
+
   const statusEn = {new:'New',contacted:'Contacted',interested:'Interested',meeting_set:'Meeting Set',negotiation:'Negotiation',closed_won:'Won',closed_lost:'Lost',no_answer:'No Answer',not_interested:'Not Interested',rejected:'Rejected',junk:'Junk',qualified:'Qualified',callback:'Callback',follow_up:'Follow-up'};
   const statusAr = {new:'جديد',contacted:'تم التواصل',interested:'مهتم',meeting_set:'موعد محدد',negotiation:'تفاوض',closed_won:'فاز',closed_lost:'خسارة',no_answer:'لم يرد',not_interested:'غير مهتم',rejected:'مرفوض',junk:'غير صالح',qualified:'مؤهل',callback:'معاودة اتصال',follow_up:'متابعة'};
   const stat = s => isEn() ? (statusEn[s]||s||'—') : (statusAr[s]||s||'—');
@@ -34,7 +61,8 @@
       toast(t('مكتبة Excel لم تُحمّل — أعد تحميل الصفحة','Excel library not loaded — reload'),'error');
       return;
     }
-    const aoa = [[title], [t('تاريخ التصدير','Exported')+': '+new Date().toLocaleString(locale())], [], headers, ...rows];
+    const aoa = [[safeCell(title)], [t('تاريخ التصدير','Exported')+': '+new Date().toLocaleString(locale())], [],
+                 headers.map(safeCell), ...rows.map(r => r.map(safeCell))];
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     ws['!cols'] = (widths || headers.map(()=>18)).map(w => ({ wch: w }));
     ws['!merges'] = [{s:{r:0,c:0},e:{r:0,c:headers.length-1}},{s:{r:1,c:0},e:{r:1,c:headers.length-1}}];
@@ -49,9 +77,9 @@
     const dir = isEn() ? 'ltr' : 'rtl';
     const align = isEn() ? 'left' : 'right';
     const now = new Date().toLocaleString(locale());
-    const th = headers.map(h => '<th>'+h+'</th>').join('');
-    const trs = rows.map(r => '<tr>'+r.map(c => '<td>'+(c==null?'':String(c))+'</td>').join('')+'</tr>').join('');
-    const sums = (summary||[]).map(s => '<span class="pill">'+s+'</span>').join('');
+    const th = headers.map(h => '<th>'+esc(h)+'</th>').join('');
+    const trs = rows.map(r => '<tr>'+r.map(c => '<td>'+esc(c)+'</td>').join('')+'</tr>').join('');
+    const sums = (summary||[]).map(s => '<span class="pill">'+esc(s)+'</span>').join('');
     // ⚠️ كان `window.open('', '_blank')` — رابط فاضي معناه `about:blank`،
     // وفي تطبيق الويندوز (Electron) ده بيتسلّم لنظام التشغيل فيطلع
     // دايالوج «Get an app to open this 'about' link»، وبعدها `w`
