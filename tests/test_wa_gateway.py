@@ -123,21 +123,28 @@ def test_gateway_inbound_stores_and_routes(client, fake_supabase, monkeypatch):
     assert 'replied' in res.get_json()['data']
 
 
-def test_qual_flow_greets_a_brand_new_number(client, fake_supabase, monkeypatch):
+def test_brand_new_number_that_is_not_an_ad_lead_gets_nothing(
+        client, fake_supabase, monkeypatch):
     """
-    السلوك الجديد صراحةً: رقم جديد بيدخل التأهيل (مش البوت).
-    من غير الاختبار ده، لو التأهيل اتوقف بالغلط محدش هيلاحظ.
+    ⚠️ الاختبار ده كان بيقول العكس، ولما القاعدة اتصحّحت وقع —
+    وده الصح.
+
+    كان: أي رقم جديد ياخد الـ٦ أسئلة.
+    بقى: **بس** اللي جاي من إعلان. الرقم اللي لقى الرقم من صاحبه
+    مالوش دعوة برسالة آلية عن ميزانيته.
     """
     monkeypatch.setenv('WA_GATEWAY_SECRET', 's3cr3t')
     monkeypatch.setenv('WA_QUAL_ENABLED', '1')
     fake_supabase.set_table_default('wa_chats', [])
-    fake_supabase.set_table_default('leads', [])
+    fake_supabase.set_table_default('leads', [])      # مش ليد إعلان
     res = client.post('/api/wa/gateway/inbound',
                       headers={'X-Gateway-Secret': 's3cr3t'},
                       json={'account_id': 'acc-1', 'chat_jid': '201999@s.whatsapp.net',
                             'from': '201999', 'name': 'زائر', 'body': 'السلام عليكم'})
     assert res.status_code == 200
-    assert res.get_json()['data'].get('qual') == 'started'
+    assert res.get_json()['data'].get('qual') is None, (
+        'البوت كلّم رقم مالوش أي علاقة بإعلان'
+    )
 
 
 def test_gateway_history_stores_chats(client, fake_supabase, monkeypatch):
