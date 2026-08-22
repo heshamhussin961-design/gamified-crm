@@ -1116,7 +1116,12 @@ async function loadDashboard() {
            ${__on('mouseover', function (event) { this.style.borderColor='var(--color-primary-ring)' })} ${__on('mouseout', function (event) { this.style.borderColor='var(--color-divider)' })}>
         <div style="font-size: 11px; color: var(--color-text-muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.04em;">${STATUS_LABELS[s]}</div>
         <div style="font-size: var(--fs-2xl); font-weight: var(--fw-extrabold); color: var(--color-text); font-family: var(--font-heading); line-height: 1;">${pipeline[s] || 0}</div>
-        <span class="chip status-${s}" style="margin-top: var(--space-2); display: inline-block;">${s}</span>
+        <!-- ⚠️ كان بيرسم مفتاح الحالة الخام ومستني
+             مراقب DOM في dashboard.js يترجمه بعد الرسم. المراقب
+             ده كان عنده جدول أسماء **ناقص**، فحالة hot كانت
+             بتظهر للمستخدم كده حرفيًا: «hot» جنب ٩ شيبس عربي.
+             الترجمة مكانها هنا، وقت الرسم. -->
+        <span class="chip status-${s}" style="margin-top: var(--space-2); display: inline-block;">${STATUS_LABELS[s] || s}</span>
       </div>`).join('');
     $('#pipeline-cards').innerHTML = cards;
 
