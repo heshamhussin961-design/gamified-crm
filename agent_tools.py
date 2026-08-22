@@ -308,6 +308,94 @@ def system_health(**_):
 #  كتابة أداة كتابة بتنفّذ على طول = إعطاء الموديل قدرة يغيّر
 #  بيانات من كلمة ممكن يكون فهمها غلط. مايحصلش.
 
+# ══════════════════════════════════════════════════════════════
+#  مادة خطة التسويق
+# ══════════════════════════════════════════════════════════════
+#
+# الأداة دي **مابتكتبش الخطة** — بتجمع الأرقام اللي الخطة
+# تتبني عليها. الفرق مهم: موديل بيكتب خطة من غير أرقام بيطلّع
+# كلام عام («ركّزوا على السوشيال ميديا») ينفع لأي شركة، يعني
+# مينفعش لحد.
+#
+# الأرقام هنا من الشركة نفسها: الحملات وصرفها ونتيجتها، مصادر
+# الليدز وأنهي مصدر بيتحوّل فعلاً، وطاقة الفريق الحقيقية. الخطة
+# اللي مش قادرة تقول «حملة كذا كلّفتك كذا وجابت كذا» مش خطة.
+def marketing_inputs(days=30, **_):
+    """أرقام الشركة اللي أي خطة تسويق لازم تتبنى عليها."""
+    since = _iso_days_ago(days)
+    out = {'period_days': int(days)}
+
+    # ── ١) مصادر الليدز وتحوّلها ──
+    ENGAGED = ('contacted', 'interested', 'meeting_set',
+               'negotiation', 'closed_won')
+    try:
+        rows = db.table('leads').select(
+            'source, utm_campaign, status, created_at').eq(
+            'is_active', True).limit(20000).execute()
+        by_src = {}
+        for r in (getattr(rows, 'data', None) or []):
+            key = _safe(r.get('utm_campaign') or r.get('source')) or 'غير معروف'
+            d = by_src.setdefault(key, {'leads': 0, 'engaged': 0, 'won': 0})
+            d['leads'] += 1
+            if r.get('status') in ENGAGED:
+                d['engaged'] += 1
+            if r.get('status') == 'closed_won':
+                d['won'] += 1
+        srcs = []
+        for k, v in by_src.items():
+            v['source'] = k
+            v['engagement_rate'] = (round(v['engaged'] / v['leads'], 3)
+                                    if v['leads'] else 0)
+            srcs.append(v)
+        srcs.sort(key=lambda x: -x['leads'])
+        out['lead_sources'] = srcs[:15]
+    except Exception as e:
+        logger.warning('marketing_inputs: مصادر الليدز فشلت: %s', e)
+        out['lead_sources_error'] = str(e)[:200]
+
+    # ── ٢) الإعلانات: صرف مقابل نتيجة ──
+    #
+    # ⚠️ بيفشل **بصوت**. خطة تسويق مبنية على «مفيش بيانات إعلانات»
+    # وهي موجودة أسوأ من خطة بتقول إن الرقم ماوصلش.
+    try:
+        import meta_ads
+        summ = meta_ads.account_summary(days=int(days))
+        if summ.get('ok'):
+            out['ads'] = summ.get('summary')
+        else:
+            out['ads_error'] = _safe(summ.get('error'))[:200]
+    except Exception as e:
+        out['ads_error'] = str(e)[:200]
+
+    # ── ٣) الطاقة الحقيقية للفريق ──
+    #
+    # خطة بتوعد بـ٥٠٠ ليد في الشهر لفريق بيعمل ٦ مكالمات في
+    # الأسبوع مش خطة، دي أمنية. الطاقة بتحدّد سقف أي اقتراح.
+    try:
+        tp = team_performance(days=days)
+        out['capacity'] = {
+            'sales_agents': sum(1 for p in tp['team']
+                                if p.get('role') == 'sales_agent'),
+            'customer_contacts_in_period': tp['totals']['customer_contacts'],
+            'agents_with_zero_contact': tp['totals']['agents_with_zero_contact'],
+            'leads_never_contacted': tp['totals']['leads_never_contacted'],
+        }
+    except Exception as e:
+        out['capacity_error'] = str(e)[:200]
+
+    # ── ٤) الإيراد ──
+    try:
+        out['revenue'] = revenue_summary(days=days)
+    except Exception as e:
+        out['revenue_error'] = str(e)[:200]
+
+    out['how_to_use'] = (
+        'الخطة تتبني على الأرقام دي بالاسم والرقم. أي اقتراح لازم '
+        'يعدّي على سقف capacity — ولو الفريق تواصله شبه صفر، أول '
+        'بند في الخطة هو ده مش جلب ليدز جديدة.')
+    return out
+
+
 def _proposal(key, title, detail, impact):
     return {
         '__needs_confirmation__': True,
@@ -325,6 +413,38 @@ def propose_distribute_leads(**_):
         'distribute_batch', 'توزيع الليدز',
         f"فيه {ov.get('unassigned', 0)} ليد ملهمش صاحب و{n_agents} مندوب نشط.",
         'بيغيّر إسناد ليدز كتير مرة واحدة — مفيش تراجع تلقائي.')
+
+
+def propose_train_model(**_):
+    """يقترح إعادة تدريب موديل تقييم العملاء."""
+    ENGAGED = ('contacted', 'interested', 'meeting_set',
+               'negotiation', 'closed_won')
+    NOT_ENGAGED = ('rejected', 'no_answer', 'closed_lost')
+    pos = neg = 0
+    try:
+        rows = db.table('leads').select('status').in_(
+            'status', list(ENGAGED) + list(NOT_ENGAGED)
+        ).limit(20000).execute()
+        for r in (getattr(rows, 'data', None) or []):
+            if r.get('status') in ENGAGED:
+                pos += 1
+            else:
+                neg += 1
+    except Exception as e:
+        logger.warning('propose_train_model: العدّ فشل: %s', e)
+        return _proposal(
+            'train_model', 'تدريب موديل التقييم',
+            'ماقدرتش أعدّ بيانات التدريب — الرقم هيبان بعد التدريب.',
+            'بيستبدل أوزان الموديل الحالي.')
+
+    # ⚠️ العدد بيتقال **قبل** التدريب. موديل بيتدرّب على ٢٠ صف
+    # بيدي رقم كبير ومعناه لا حاجة، والمستخدم بيصدّقه. اللي
+    # موافق لازم يعرف حجم البيانات قبل ما يوافق.
+    return _proposal(
+        'train_model', 'تدريب موديل التقييم',
+        f'هيتدرّب على {pos + neg} ليد ({pos} متفاعل و{neg} لأ). '
+        f'الأرقام اللي هتظهر بتتقاس على ربع محجوز الموديل عمره ما شافه.',
+        'بيستبدل أوزان الموديل الحالي — التقييمات الجديدة هتتغيّر.')
 
 
 def propose_reclaim_stale(**_):
@@ -362,6 +482,7 @@ READ_TOOLS = {
     'search_leads': search_leads,
     'stale_leads': stale_leads,
     'team_performance': team_performance,
+    'marketing_inputs': marketing_inputs,
     'attendance_today': attendance_today,
     'unanswered_customers': unanswered_customers,
     'revenue_summary': revenue_summary,
@@ -370,6 +491,7 @@ READ_TOOLS = {
 
 WRITE_TOOLS = {
     'propose_distribute_leads': propose_distribute_leads,
+    'propose_train_model': propose_train_model,
     'propose_reclaim_stale': propose_reclaim_stale,
     'propose_notify_unanswered': propose_notify_unanswered,
     'propose_pause_watchdog': propose_pause_watchdog,
@@ -410,6 +532,13 @@ _SCHEMAS = [
         'تغيير حالة أو كتابة ملاحظة مش تواصل مع عميل. و attendance_punches '
         'حضور وانصراف، مالوش دعوة بالشغل خالص.',
         {'days': {'type': 'integer', 'description': 'فترة الحساب (افتراضي 30)'}}),
+    _fn('marketing_inputs',
+        'أرقام الشركة اللي أي خطة تسويق تتبني عليها: مصادر الليدز وتحوّل كل '
+        'مصدر، صرف الإعلانات ونتيجتها، طاقة الفريق الحقيقية، والإيراد. '
+        'استخدمها **قبل** ما تكتب أي خطة أو اقتراح تسويقي — من غيرها الخطة '
+        'بتطلع كلام عام ينفع لأي شركة يعني مينفعش لحد. وأي اقتراح لازم '
+        'يعدّي على سقف capacity.',
+        {'days': {'type': 'integer', 'description': 'فترة الحساب (افتراضي 30)'}}),
     _fn('attendance_today', 'مين سجّل حضور النهاردة ومين لسه بره.'),
     _fn('unanswered_customers', 'عملاء بعتوا رسالة ومحدش ردّ عليهم.'),
     _fn('revenue_summary',
@@ -420,6 +549,9 @@ _SCHEMAS = [
     _fn('propose_distribute_leads',
         'يجهّز اقتراح توزيع الليدز غير الموزّعة على المندوبين. '
         '⚠️ مابينفّذش — بيرجّع اقتراح المستخدم لازم يوافق عليه.'),
+    _fn('propose_train_model',
+        'يقترح إعادة تدريب موديل تقييم العملاء على بيانات الليدز الحالية. '
+        'للسؤال «درّب الموديل» أو «حدّث التقييم».'),
     _fn('propose_reclaim_stale',
         'يجهّز اقتراح سحب الليدز الخاملة ورجوعها للبول. ⚠️ مابينفّذش.'),
     _fn('propose_notify_unanswered',

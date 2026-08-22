@@ -315,6 +315,17 @@ def agent_act():
                 {'reclaimed': len(done)},
                 f'تمام، رجّعت {len(done)} ليد للبول ✅')
 
+        if key == 'train_model':
+            # ⚠️ بننده **نفس المسار** اللي زرار «درّب» في الشاشة
+            # بيناديه — مش نسخة تانية من المنطق. نسختين من نفس
+            # التدريب معناها إن واحدة تتصلّح والتانية تفضل غلط،
+            # والفرق مايبانش غير لما التقييمات تختلف بين الطريقتين.
+            #
+            # والصلاحية بتفضل على `check_role` بتاع المسار نفسه —
+            # صائب مش بوابة خلفية.
+            from app import train_ml_model
+            return train_ml_model()
+
         if key == 'notify_unanswered':
             from core import send_push_to_employee
             stuck = lead_watchdog.find_unanswered_customers(db)
