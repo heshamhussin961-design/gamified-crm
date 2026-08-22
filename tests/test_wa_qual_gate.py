@@ -322,3 +322,30 @@ def test_random_number_still_ignored_when_the_list_is_set(qual, monkeypatch):
 
     assert qual(phone='971500000000') is None
     assert not qual.sent
+
+def test_test_number_also_skips_the_prior_chat_guard(qual, monkeypatch):
+    """
+    من غير كده أول تجربة بتعمل صف في `wa_chats`، وكل تجربة بعدها
+    تتقفل — يعني القايمة تبقى بلا فايدة من أول استعمال.
+    """
+    import modules.messaging as messaging
+    monkeypatch.setenv('WA_QUAL_TEST_NUMBERS', '201040241858')
+    monkeypatch.setattr(messaging, '_wa_has_prior_chat', lambda *a: True)
+    monkeypatch.setattr(messaging, '_is_fresh_ad_lead', lambda p: False)
+    monkeypatch.setattr(messaging, '_qual_get', lambda p: None)
+    monkeypatch.setattr(messaging, '_qual_set', lambda *a: None)
+
+    assert qual(phone='201040241858') is not None
+    assert len(qual.sent) == 1
+
+
+def test_prior_chat_still_blocks_everyone_else(qual, monkeypatch):
+    """الاستثناء لأرقام القايمة بس — الحارس لسه قايم لغيرهم."""
+    import modules.messaging as messaging
+    monkeypatch.setenv('WA_QUAL_TEST_NUMBERS', '201040241858')
+    monkeypatch.setattr(messaging, '_wa_has_prior_chat', lambda *a: True)
+    monkeypatch.setattr(messaging, '_is_fresh_ad_lead', lambda p: True)
+    monkeypatch.setattr(messaging, '_qual_get', lambda p: None)
+
+    assert qual(phone='971500001111', ad=AD) is None
+    assert not qual.sent

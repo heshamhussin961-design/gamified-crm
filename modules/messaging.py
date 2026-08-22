@@ -2027,7 +2027,12 @@ def _qual_handle(acc_id, from_phone, chat_jid, chat_id, body, is_customer,
     #                              وبوت بيقاطعها كارثة.
     #   ٢. ليد جاي من إعلان؟    → دي الحالة الوحيدة اللي بنكلّم فيها.
     #   ٣. غير كده              → سكوت. نسجّل وخلاص.
-    if _wa_has_prior_chat(acc_id, chat_jid, chat_id):
+    # رقم التجربة معناه «اعتبر ده ضغط على إعلان دلوقتي» — يبقى لازم
+    # يتخطى حارس الشات القديم كمان، وإلا أول تجربة بتخلّي كل اللي
+    # بعدها متقفول وبيبقى بلا فايدة.
+    is_test = _is_test_number(from_phone)
+
+    if not is_test and _wa_has_prior_chat(acc_id, chat_jid, chat_id):
         return None
 
     # ⚠️ الشرط ده هو **الأهم**، وهو اللي كان ناقص.
@@ -2047,7 +2052,7 @@ def _qual_handle(acc_id, from_phone, chat_jid, chat_id, body, is_customer,
     # حملة حقيقية تشتغل — لأن إشارة الإعلان بتيجي من واتساب نفسه ومش
     # ممكن نزوّرها من تليفوننا. بتتحط في `WA_QUAL_TEST_NUMBERS`
     # (مفصولة بفاصلة) وبتتساب فاضية في الوضع العادي.
-    if not from_ad_now and _is_test_number(from_phone):
+    if not from_ad_now and is_test:
         from_ad_now = True
 
     if not from_ad_now and not _is_fresh_ad_lead(from_phone):
