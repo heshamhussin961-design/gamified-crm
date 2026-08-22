@@ -32,8 +32,11 @@ logger = logging.getLogger(__name__)
 
 # خانات ممنوع الوارد الجديد يلمسها في ليد موجود مهما كان.
 # `assigned_to` هنا لأن سرقة ليد من مندوب أسوأ من التكرار نفسه.
-PROTECTED = frozenset({'id', 'assigned_to', 'created_at', 'is_active',
-                       'phone_clean', 'total_xp', 'contact_count'})
+# `created_by` محمي زي `assigned_to` بالظبط: مين ضاف الليد حقيقة
+# تاريخية مابتتغيّرش. من غيره، أول استيراد إكسل أو ويبهوك بيمرّ على
+# الرقم بيدهس اسم اللي ضافه أصلاً.
+PROTECTED = frozenset({'id', 'assigned_to', 'created_by', 'created_at',
+                       'is_active', 'phone_clean', 'total_xp', 'contact_count'})
 
 
 # أكواد الدول اللي بتظهر في الداتا. لازمة عشان نعرف إن `971963…`

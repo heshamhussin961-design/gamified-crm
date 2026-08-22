@@ -432,7 +432,14 @@ async function loadLeadDetail(id) {
     const name = lead.name || '—';
     $('#ld-title').textContent = name;
     $('#ld-fullname').textContent = name;
-    $('#ld-subtitle').textContent = `Lead ID: ${id.slice(0, 8)}…  ·  ${lead.phone || 'بدون موبايل'}`;
+    // «أضافه» غير «الموظف المسؤول»: التاني بيتغيّر مع كل تحويل،
+    // والأول تاريخ مابيتغيّرش. الليدز القديمة (قبل أغسطس ٢٠٢٦)
+    // و‌اللي جاية من استيراد أو ويبهوك أو بوت مالهاش `created_by` —
+    // بنسيب السطر من غير الجزء ده بدل ما نكتب اسم غلط.
+    const _addedBy = lead.created_by ? empName(lead.created_by) : null;
+    $('#ld-subtitle').textContent =
+      `Lead ID: ${id.slice(0, 8)}…  ·  ${lead.phone || 'بدون موبايل'}`
+      + (_addedBy ? `  ·  ➕ أضافه: ${_addedBy}` : '');
     $('#ld-avatar').textContent = (name.charAt(0) || '?').toUpperCase();
 
     // Status chip

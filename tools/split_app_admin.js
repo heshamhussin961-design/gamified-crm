@@ -42,8 +42,48 @@ const CHECK_ONLY = process.argv.includes('--check');
 
 const RESET = '\x1b[0m', RED = '\x1b[31m', GREEN = '\x1b[32m', DIM = '\x1b[2m', BOLD = '\x1b[1m';
 
-const src = fs.readFileSync(SRC, 'utf8');
-const ast = acorn.parse(src, { ecmaVersion: 2022 });
+// ── من فين نقرا المصدر؟ ──
+//
+// ⚠️ بعد ما التقسيم يتنفّذ، `app-admin.js` بيتشال — فالأداة كانت
+// **بتقع** بـENOENT بدل ما تفحص. وأمر بيقع أسوأ من أمر مش موجود:
+// بيتحط في `npm run check` وبيفشّل كل حاجة لأسباب مالهاش علاقة.
+//
+// لو الأصل موجود → التقسيم لسه مااتعملش، نشتغل عليه.
+// لو مش موجود → نعيد تركيبه من الأجزاء (بترتيبها، من غير الترويسات)
+// ونعيد نفس فحوصات السلامة عليه. ده بيحرس الثابت الحقيقي: إن
+// الأجزاء **لسه** بتلزق لكود سليم، ومفيش دالة اتنقلت لجزء بيتحمّل
+// بعد كود بينديها وقت التحميل.
+let src;
+let REBUILT = false;
+if (fs.existsSync(SRC)) {
+  src = fs.readFileSync(SRC, 'utf8');
+} else if (fs.existsSync(OUT_DIR)) {
+  const parts = fs.readdirSync(OUT_DIR).filter(n => n.endsWith('.js')).sort();
+  if (!parts.length) {
+    console.error(RED + 'لا الأصل موجود ولا فيه أجزاء في ' + path.relative(ROOT, OUT_DIR) + RESET);
+    process.exit(2);
+  }
+  src = parts.map((n) => {
+    const t = fs.readFileSync(path.join(OUT_DIR, n), 'utf8');
+    const end = t.indexOf('*/');          // شيل ترويسة الجزء
+    return end < 0 ? t : t.slice(end + 3);
+  }).join('');
+  REBUILT = true;
+  console.log(DIM + 'الأصل مش موجود — اتعاد تركيبه من ' + parts.length +
+    ' جزء (' + src.length + ' بايت)' + RESET);
+} else {
+  console.error(RED + 'مالقيتش لا ' + path.relative(ROOT, SRC) + ' ولا مجلد الأجزاء' + RESET);
+  process.exit(2);
+}
+
+let ast;
+try {
+  ast = acorn.parse(src, { ecmaVersion: 2022 });
+} catch (e) {
+  console.error(RED + BOLD + '✗ الأجزاء ملزوقة مابتتفسّرش: ' + e.message + RESET);
+  console.error(DIM + '  يعني حد قسم دالة في نص جزئين، أو غيّر الترتيب.' + RESET);
+  process.exit(1);
+}
 const lineAt = (pos) => src.slice(0, pos).split('\n').length;
 
 // ── ١) فحص السلامة: نداء وقت التحميل لدالة معرّفة بعدين ──
@@ -131,6 +171,11 @@ console.log(BOLD + '\nالأجزاء (' + files.length + '):' + RESET);
 files.forEach(f => console.log('  ' + String(f.lines).padStart(5) + ' سطر  ' + f.name));
 
 if (CHECK_ONLY) { console.log(DIM + '\n--check: مااتكتبش أي حاجة' + RESET); process.exit(0); }
+
+if (REBUILT) {
+  console.log(GREEN + BOLD + '\n✓ الأجزاء سليمة — مفيش إعادة تقسيم (الأصل اتشال خلاص)' + RESET);
+  process.exit(0);
+}
 
 // ── ٥) الكتابة ──
 fs.mkdirSync(OUT_DIR, { recursive: true });

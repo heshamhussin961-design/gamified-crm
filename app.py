@@ -1045,7 +1045,9 @@ def get_leads():
             # ⚠️ `pinned_note` **مش عمود** في الجدول — بيتحط على كل صف
             # بعد الاستعلام من `lead_notes` (شوف الحلقة تحت). حطّه هنا
             # بيرمي 42703 ويوقّع المسار كله.
-            'ai_summary, lead_score, contact_count, is_active, '
+            # ⚠️ `created_by` لازم يبقى هنا: الواجهة بتعرض «أضافه: فلان»
+            # في صفحة الليد، ومن غيره بيوصلها `undefined` من غير أي خطأ.
+            'ai_summary, lead_score, contact_count, is_active, created_by, '
             'created_at, updated_at, utm_source, utm_medium, utm_campaign, '
             'projects(name, slug)', count='exact'
         ).eq('is_active', True)
@@ -1763,6 +1765,11 @@ def create_lead():
             'project_id': body.get('project_id') or None,
             'assigned_to': ((body.get('assigned_to') or request.user_id) if (db.table('employees').select('role').eq('id', request.user_id).single().execute().data or {}).get('role') in ('admin', 'manager', 'owner') else request.user_id),
             'source': body.get('source') or 'manual',
+            # ⚠️ `created_by` غير `assigned_to`. التاني بيتغيّر مع كل
+            # تحويل — المندوب يضيف ليد، المدير يحوّله لزميله، وبعد
+            # شهر محدش يعرف مين اللي جابه. ومع العمولات ده بيبقى
+            # خلاف. الأول بيتكتب مرة واحدة ومابيتغيّرش.
+            'created_by': request.user_id,
             'quality': body.get('quality', 'unknown'),
             'ad_campaign_id': body.get('ad_campaign_id') or None,
             'developer': body.get('developer') or None,
