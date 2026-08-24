@@ -2032,6 +2032,11 @@ def _qual_handle(acc_id, from_phone, chat_jid, chat_id, body, is_customer,
     # بعدها متقفول وبيبقى بلا فايدة.
     is_test = _is_test_number(from_phone)
 
+    # قبل أي حاجة: ده شات مع بني آدم أصلاً؟
+    if not _is_personal_chat(chat_jid):
+        logger.info('qual: تجاهلنا شات مش شخصي: %s', chat_jid)
+        return None
+
     if not is_test and _wa_has_prior_chat(acc_id, chat_jid, chat_id):
         return None
 
@@ -2081,6 +2086,33 @@ _AD_SOURCES = ('facebook_lead_ad', 'meta', 'fb_', 'instagram', 'ad')
 # الليد بيتعتبر «طازة» لمدة كام يوم. الستين ليد بتوع يونيو ماينفعش
 # يتبعتلهم أسئلة لو بعتوا رسالة النهاردة — العلاقة بقت قديمة.
 _AD_LEAD_FRESH_DAYS = int(os.getenv('WA_QUAL_AD_DAYS', '30'))
+
+
+def _is_personal_chat(chat_jid):
+    """
+    الشات ده محادثة مع شخص فعلاً؟
+
+    ⚠️ حارس تاني مستقل عن الجيتواي.
+
+    `status@broadcast` = حالات واتساب (الستوري) بتاعة كل جهات
+    الاتصال. واتساب بيسلّمها كأنها رسايل عادية، وهي **مش جروب**
+    فبتعدّي من كل الحراسات اللي بتفحص `is_group`.
+
+    حصل فعلاً: أول ما البوت اتفعّل، حد نشر حالة، والبوت فتح جلسة
+    تأهيل باسم «status» وحاول يبعت الـ٦ أسئلة على الـbroadcast.
+
+    الجيتواي بقى بيفلترها قبل ما يبعت، والحارس ده هنا عشان أي
+    مصدر تاني للرسايل مايعدّيش. البوت بيبعت لناس حقيقيين —
+    حارس واحد مش كفاية.
+
+    المسموح: رقم عادي (`@s.whatsapp.net`) أو معرّف مستعار (`@lid`).
+    """
+    j = str(chat_jid or '')
+    if not j:
+        return False
+    if j.endswith('@g.us') or j.endswith('@broadcast') or j.endswith('@newsletter'):
+        return False
+    return j.endswith('@s.whatsapp.net') or j.endswith('@lid')
 
 
 def _is_test_number(phone):

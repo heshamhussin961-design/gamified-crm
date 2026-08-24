@@ -349,3 +349,55 @@ def test_prior_chat_still_blocks_everyone_else(qual, monkeypatch):
 
     assert qual(phone='971500001111', ad=AD) is None
     assert not qual.sent
+
+
+# ═══════════════════════════════════════════════════════════════
+#  الحاجات اللي مش محادثات عملاء
+# ═══════════════════════════════════════════════════════════════
+
+@pytest.mark.parametrize('jid, ok, why', [
+    ('971501234567@s.whatsapp.net', True, 'رقم عادي'),
+    ('152909845147812@lid', True, 'معرّف مستعار — لسه شخص'),
+    ('status@broadcast', False, 'حالات واتساب (ستوري) — مش محادثة'),
+    ('120363212037979584@g.us', False, 'جروب'),
+    ('abc@newsletter', False, 'قناة'),
+    ('', False, 'فاضي'),
+    (None, False, 'مفيش'),
+])
+def test_only_real_people_pass(jid, ok, why):
+    """
+    ⚠️ `status@broadcast` **مش جروب** — فبيعدّي من كل حارس بيفحص
+    `is_group`.
+
+    وده حصل فعلاً: أول ما البوت اتفعّل على رقم الشركة، حد نشر حالة
+    واتساب، والبوت فتح جلسة تأهيل باسم «status» وحاول يبعت الـ٦
+    أسئلة على الـbroadcast — يعني كان ممكن ينشرها كحالة تشوفها كل
+    جهات اتصال الشركة.
+    """
+    import modules.messaging as messaging
+    assert messaging._is_personal_chat(jid) is ok, why
+
+
+def test_a_status_update_never_starts_a_session(qual, monkeypatch):
+    """الحارس شغّال في مسار التأهيل نفسه مش بس كدالة."""
+    import modules.messaging as messaging
+    monkeypatch.setenv('WA_QUAL_TEST_NUMBERS', 'status')
+    monkeypatch.setattr(messaging, '_wa_has_prior_chat', lambda *a: False)
+    monkeypatch.setattr(messaging, '_is_fresh_ad_lead', lambda p: True)
+    monkeypatch.setattr(messaging, '_qual_get', lambda p: None)
+    started = []
+    monkeypatch.setattr(messaging, '_qual_set',
+                        lambda *a: started.append(a))
+
+    with app_module_ctx():
+        res = messaging._qual_handle(
+            'acc-1', 'status', 'status@broadcast', 'c1', 'أي كلام',
+            is_customer=False, ad_referral=AD)
+    assert res is None, 'الحالة فتحت جلسة تأهيل'
+    assert not started, 'اتكتبت جلسة لـstatus@broadcast'
+    assert not qual.sent, 'اتبعت رسالة على الـbroadcast'
+
+
+def app_module_ctx():
+    import app as app_module
+    return app_module.app.app_context()
