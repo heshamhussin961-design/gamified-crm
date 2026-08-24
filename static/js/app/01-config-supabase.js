@@ -361,7 +361,22 @@ async function initPush() {
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
   if (Notification.permission === 'denied') return;
 
-  const reg = await navigator.serviceWorker.register('/static/sw.js');
+  // ⚠️ النسخة **لازم** تبقى في العنوان.
+  //
+  // من غيرها المتصفح بيشوف نفس الملف للأبد ومابيعملش install
+  // جديد، فالكاش القديم عمره ما بيتمسح. بناخد الرقم من وسم
+  // `<script>` بتاع الصفحة — نفس رقم `asset()` بتاع الباك إند،
+  // يعني بيتغيّر مع كل نشر لوحده.
+  // نسخة البناء متاحة للتشخيص: لو حد شايف سلوك قديم، الرقم ده
+  // بيقول فورًا إذا كان على نسخة قديمة ولا فيه عطل حقيقي.
+  window.__BUILD = ((document.querySelector('script[src*="/static/js/app/01-"]')
+    || {}).src || '').match(/[?&]v=(d+)/)?.[1] || 'dev';
+  console.info('AlSaeb build:', window.__BUILD);
+
+  const _swv = (document.querySelector('script[src*="/static/js/app/01-"]')
+    || {}).src || '';
+  const _v = (_swv.match(/[?&]v=(\d+)/) || [])[1] || Date.now();
+  const reg = await navigator.serviceWorker.register('/static/sw.js?v=' + _v);
   await navigator.serviceWorker.ready;
 
   if (Notification.permission === 'default') {
