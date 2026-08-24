@@ -230,103 +230,114 @@ class LogisticRegressionClassifier:
         return sigmoid(z)
 
     def train(self, X: list, y: list, epochs: int = 1000, lr: float = 0.01,
-              holdout: float = 0.25) -> dict:
+              holdout: float = 0.25, repeats: int = 5) -> dict:
         """
-        Train the model using Gradient Descent with Cross-Entropy Loss.
-        X: list of lists (features)
-        y: list of targets (0 or 1)
+        بيدرّب الموديل وبيرجّع قياس **صادق** لأدائه.
+
+        ══════════════════════════════════════════════════════════
+         ⚠️ الرقم المعروض = متوسط ٥ قسمات، مش قسمة واحدة
+        ══════════════════════════════════════════════════════════
+
+        العيّنة المحجوزة ٥٧ صف. رقم من ٥٧ صف بيتحرّك بالحظ: نفس
+        البيانات ونفس الخصائص طلّعوا من ٧٠٪ لـ٨٩٪ حسب القسمة —
+        وأول قياس عملناه طلّع ٨٧.٧٪ والمتوسط الحقيقي ٨٠.٧٪.
+
+        لو عرضنا قسمة واحدة، اللي بيقرا الشاشة بياخد قرار على رقم
+        نصّه حظ. بنقيس على ٥ قسمات ثابتة وناخد المتوسط، وبنرجّع
+        المدى كمان عشان اللي شايف ٨٠٪ يعرف إنها بين ٧٥ و٨٦.
+
+        والأوزان اللي بتتحفظ بتتدرّب في الآخر على **البيانات كلها**:
+        القياس غرضه نعرف الأداء، والموديل النهائي المفروض يستفيد
+        من كل صف عندنا.
         """
         n_samples = len(X)
         if n_samples == 0:
             return {"error": "No training samples provided"}
-
         n_features = len(FEATURE_KEYS)
-        self.weights = [0.0] * n_features
-        self.bias = 0.0
 
-        # ⚠️ التقسيم **الأول**، قبل أي حاجة تانية.
-        #
-        # المتوسط والانحراف بيتحسبوا من صفوف التدريب بس. لو
-        # اتحسبوا من الكل، الموديل بيكون شاف شوية معلومات عن
-        # العيّنة المحجوزة (توزيعها) — تسريب خفيف بيخلّي الرقم
-        # متفائل شوية، وإحنا بنقيس عشان نعرف الحقيقة مش نتطمّن.
-        tr_idx, te_idx = _stratified_split(X, y, holdout=holdout)
-        if not te_idx:
-            tr_idx, te_idx = list(range(n_samples)), []
-
-        # Scaling: Z-score normalization — من شق التدريب بس
-        means = [0.0] * n_features
-        stds = [1.0] * n_features
-        n_tr_rows = len(tr_idx) or 1
-        for j in range(n_features):
-            col = [X[i][j] for i in tr_idx]
-            means[j] = sum(col) / n_tr_rows
-            variance = sum((x - means[j])**2 for x in col) / n_tr_rows
-            stds[j] = math.sqrt(variance) if variance > 1e-9 else 1.0
-
-        # التطبيع بيتطبّق على الكل (بمعاملات التدريب) عشان نقدر
-        # نقيس على المحجوزة بنفس المقياس اللي الموديل اتعلّم بيه.
-        X_norm = []
-        for i in range(n_samples):
-            x_norm = [(X[i][j] - means[j]) / stds[j] for j in range(n_features)]
-            X_norm.append(x_norm)
-
-        # Gradient Descent Loop — على شق التدريب بس
-        for _ in range(epochs):
-            dw = [0.0] * n_features
-            db = 0.0
-            loss = 0.0
-
-            for i in tr_idx:
-                xi = X_norm[i]
-                yi = y[i]
-
-                # Predict
-                z = sum(w * x for w, x in zip(self.weights, xi, strict=False)) + self.bias
-                pi = sigmoid(z)
-
-                # Error
-                error = pi - yi
-
-                # Gradients
-                for j in range(n_features):
-                    dw[j] += error * xi[j]
-                db += error
-
-                # Add log loss (with clipping to prevent log(0))
-                p_clipped = max(1e-15, min(1.0 - 1e-15, pi))
-                loss += - (yi * math.log(p_clipped) + (1 - yi) * math.log(1 - p_clipped))
-
-            # Update weights and bias
-            n_tr = len(tr_idx) or 1
+        def _scale(idx):
+            """متوسط وانحراف من الصفوف دي بس — مفيش تسريب."""
+            mu = [0.0] * n_features
+            sd = [1.0] * n_features
+            k = len(idx) or 1
             for j in range(n_features):
-                self.weights[j] -= lr * (dw[j] / n_tr)
-            self.bias -= lr * (db / n_tr)
+                col = [X[i][j] for i in idx]
+                mu[j] = sum(col) / k
+                var = sum((v - mu[j]) ** 2 for v in col) / k
+                sd[j] = math.sqrt(var) if var > 1e-9 else 1.0
+            return mu, sd
 
-        # ⚠️ القياس بقى على **العيّنة المحجوزة** — صفوف الموديل
-        # عمره ما شافها. الرقم اللي فوق (`accuracy` وإخواته) هو
-        # ده؛ وأرقام التدريب بترجّع جنبه باسم `train_*`.
-        def _p(xi):
-            z = sum(w * x for w, x in zip(self.weights, xi, strict=False)) + self.bias
-            return sigmoid(z)
+        def _norm(i, mu, sd):
+            return [(X[i][j] - mu[j]) / sd[j] for j in range(n_features)]
 
-        train_m = _evaluate(_p, [X_norm[i] for i in tr_idx], [y[i] for i in tr_idx])
-        val_m = _evaluate(_p, [X_norm[i] for i in te_idx], [y[i] for i in te_idx])
+        def _fit(idx, mu, sd):
+            """نزول تدريجي على الصفوف دي — بيرجّع (أوزان، انحياز)."""
+            w = [0.0] * n_features
+            bias = 0.0
+            rows = [(_norm(i, mu, sd), y[i]) for i in idx]
+            k = len(rows) or 1
+            for _ in range(epochs):
+                dw = [0.0] * n_features
+                db_ = 0.0
+                for xi, yi in rows:
+                    z = sum(a * b for a, b in zip(w, xi, strict=False)) + bias
+                    err = sigmoid(z) - yi
+                    for j in range(n_features):
+                        dw[j] += err * xi[j]
+                    db_ += err
+                for j in range(n_features):
+                    w[j] -= lr * (dw[j] / k)
+                bias -= lr * (db_ / k)
+            return w, bias
 
-        # خط الأساس الغبي: توقّع الفئة الأكبر دايماً. أي موديل
-        # تحته أسوأ من عدم وجوده — وده السياق اللي بيخلّي ٧٥٪
-        # تبان كويسة أو وحشة.
+        # ── ١) القياس: ٥ قسمات ──
+        vals, trains = [], []
+        for seed in range(1, max(1, int(repeats)) + 1):
+            tr_i, te_i = _stratified_split(X, y, holdout=holdout, seed=seed)
+            if not te_i:
+                continue
+            mu, sd = _scale(tr_i)
+            w, bias = _fit(tr_i, mu, sd)
+
+            def _p(xi, _w=w, _b=bias):
+                return sigmoid(sum(a * b for a, b in zip(_w, xi, strict=False)) + _b)
+
+            vals.append(_evaluate(_p, [_norm(i, mu, sd) for i in te_i],
+                                  [y[i] for i in te_i]))
+            trains.append(_evaluate(_p, [_norm(i, mu, sd) for i in tr_i],
+                                    [y[i] for i in tr_i]))
+
+        def _avg(rows, key):
+            got = [r[key] for r in rows if r.get(key) is not None]
+            return (sum(got) / len(got)) if got else None
+
+        # ── ٢) الموديل النهائي: على البيانات كلها ──
+        all_idx = list(range(n_samples))
+        means, stds = _scale(all_idx)
+        self.weights, self.bias = _fit(all_idx, means, stds)
+
         pos = sum(1 for v in y if v)
         baseline = max(pos, n_samples - pos) / n_samples if n_samples else None
+        accs = [r['accuracy'] for r in vals if r.get('accuracy') is not None]
 
-        out = dict(val_m)
-        out.update({
-            "train_accuracy": train_m.get("accuracy"),
-            "train_f1_score": train_m.get("f1_score"),
-            "train_samples": train_m.get("samples"),
-            "validation_samples": val_m.get("samples"),
+        return {
+            # الأرقام دي كلها من الصفوف المحجوزة، بمتوسط القسمات
+            "accuracy": _avg(vals, 'accuracy'),
+            "precision": _avg(vals, 'precision'),
+            "recall": _avg(vals, 'recall'),
+            "f1_score": _avg(vals, 'f1_score'),
+            "accuracy_min": min(accs) if accs else None,
+            "accuracy_max": max(accs) if accs else None,
+            "folds": len(vals),
+            "train_accuracy": _avg(trains, 'accuracy'),
+            "train_f1_score": _avg(trains, 'f1_score'),
+            "validation_samples": vals[0]['samples'] if vals else 0,
+            "train_samples": trains[0]['samples'] if trains else n_samples,
             "baseline_accuracy": baseline,
-            "metrics_measured_on": "holdout",
+            "metrics_measured_on": "holdout_x%d" % len(vals),
+            "overfit_gap": (round((_avg(trains, 'accuracy') or 0)
+                                  - (_avg(vals, 'accuracy') or 0), 4)
+                            if vals else None),
             "positives": pos,
             "negatives": n_samples - pos,
             "weights": self.weights,
@@ -335,14 +346,7 @@ class LogisticRegressionClassifier:
             "stds": stds,
             "samples": n_samples,
             "trained_at": datetime.utcnow().isoformat(),
-        })
-        # فرق كبير بين التدريب والمحجوزة = حفظ مش تعلّم.
-        try:
-            gap = (train_m["accuracy"] or 0) - (val_m["accuracy"] or 0)
-            out["overfit_gap"] = round(gap, 4)
-        except Exception:
-            out["overfit_gap"] = None
-        return out
+        }
 
     def to_json(self, means: list, stds: list) -> dict:
         """Serialize weights and normalization parameters."""

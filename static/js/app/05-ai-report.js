@@ -410,7 +410,16 @@ async function loadMLModelStatus() {
       const dt = new Date(data.trained_at);
       document.getElementById('ml-trained-at').textContent = dt.toLocaleString(window.getLang() === 'ar' ? LOC() : 'en-US');
       document.getElementById('ml-samples').textContent = (data.samples || 0) + ' ' + (window.getLang() === 'ar' ? 'عميل' : 'leads');
-      document.getElementById('ml-accuracy').textContent = ((data.accuracy || 0) * 100).toFixed(1) + '%';
+      // ⚠️ رقم واحد بيخفي إنه متوسط. المدى بيقول للي بيقرا إن
+      // ٨٠٪ دي بين ٧٤ و٨٩ — مش رقم دقيق يتاخد عليه قرار حاسم.
+      const accTxt = ((data.accuracy || 0) * 100).toFixed(1) + '%';
+      const accEl = document.getElementById('ml-accuracy');
+      if (data.accuracy_min != null && data.accuracy_max != null) {
+        accEl.textContent = accTxt + ' (' + (data.accuracy_min * 100).toFixed(0)
+          + '–' + (data.accuracy_max * 100).toFixed(0) + ')';
+      } else {
+        accEl.textContent = accTxt;
+      }
       document.getElementById('ml-precision').textContent = ((data.precision || 0) * 100).toFixed(1) + '%';
       document.getElementById('ml-recall').textContent = ((data.recall || 0) * 100).toFixed(1) + '%';
       document.getElementById('ml-f1-score').textContent = ((data.f1_score || 0) * 100).toFixed(1) + '%';
