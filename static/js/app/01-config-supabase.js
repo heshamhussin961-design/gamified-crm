@@ -35,6 +35,28 @@
 // ============================================================
 // CONFIG + SUPABASE
 // ============================================================
+// ══════════════════════════════════════════════════════════════
+//  ختم نسخة البناء
+// ══════════════════════════════════════════════════════════════
+//
+// ⚠️ **في أول الملف عن قصد** — مش جوّه دالة.
+//
+// النسخة الأولى كانت جوّه دالة تسجيل الإشعارات، واللي بتخرج
+// بدري لو المتصفح مش داعم `PushManager`. فالختم كان بيفضل
+// `dev` بالظبط على الأجهزة اللي محتاجين نشخّصها.
+//
+// الرقم هو نفسه رقم `asset()` بتاع الباك إند — بيتغيّر مع كل
+// نشر. لو حد شايف سلوك قديم، ده بيقول فورًا إذا كان على نسخة
+// قديمة ولا فيه عطل حقيقي.
+window.__BUILD = (function () {
+  try {
+    var el = document.querySelector('script[src*="/static/js/app/01-"]');
+    var m = (el && el.src || '').match(/[?&]v=(\d+)/);
+    return m ? m[1] : 'dev';
+  } catch (e) { return 'dev'; }
+})();
+console.info('AlSaeb build:', window.__BUILD);
+
 var supabase, accessToken = null, currentUser = null;
 const $ = (q) => document.querySelector(q);
 const $$ = (q) => document.querySelectorAll(q);
@@ -367,11 +389,6 @@ async function initPush() {
   // جديد، فالكاش القديم عمره ما بيتمسح. بناخد الرقم من وسم
   // `<script>` بتاع الصفحة — نفس رقم `asset()` بتاع الباك إند،
   // يعني بيتغيّر مع كل نشر لوحده.
-  // نسخة البناء متاحة للتشخيص: لو حد شايف سلوك قديم، الرقم ده
-  // بيقول فورًا إذا كان على نسخة قديمة ولا فيه عطل حقيقي.
-  window.__BUILD = ((document.querySelector('script[src*="/static/js/app/01-"]')
-    || {}).src || '').match(/[?&]v=(d+)/)?.[1] || 'dev';
-  console.info('AlSaeb build:', window.__BUILD);
 
   const _swv = (document.querySelector('script[src*="/static/js/app/01-"]')
     || {}).src || '';
