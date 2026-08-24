@@ -4066,7 +4066,7 @@ def list_employees():
 
 
 @app.route('/api/admin/employees', methods=['POST'])
-@check_role(['admin'])
+@check_role(['admin', 'manager'])
 @audit_log('employee_create', target_type='employee')
 def create_employee():
     """إنشاء موظف جديد (auth user + employee record)"""
@@ -4081,8 +4081,20 @@ def create_employee():
         return error_response('الإيميل والباسورد والاسم مطلوبين', 400)
     if len(password) < 8:
         return error_response('الباسورد لازم 8 حروف على الأقل', 400)
-    if role not in ('sales_agent', 'manager', 'admin'):
-        return error_response('الدور لازم يكون sales_agent أو manager أو admin', 400)
+    # ⚠️ **نفس جدول المنح بتاع التعديل** (`ROLE_GRANTS`).
+    #
+    # القايمة هنا كانت مكتوبة بالنص ومنفصلة عن اللي في
+    # `update_employee` — فأول ما اتزادوا دورين، التعديل قبلهم
+    # والإنشاء رفضهم. قايمتين لنفس القاعدة معناها إن وحدة
+    # تتحدّث والتانية تفضل ورا، والفرق مايبانش غير لما حد يحاول.
+    #
+    # والمسار بقى مفتوح للمدير، فالجدول بيمنع كمان إنه ينشئ
+    # حساب أدمن من الأول — البوابة اللي بتقفل الترقية ومابتقفلش
+    # الإنشاء مش بوابة.
+    if role not in VALID_ROLES:
+        return error_response('دور غير صالح', 400)
+    if role not in ROLE_GRANTS.get(_my_role() or '', set()):
+        return error_response(f'صلاحيتك ماتسمحش تنشئ حساب بدور «{role}»', 403)
 
     # ── Seats limit check (Disabled to allow adding more employees) ──
     # with quiet():
@@ -4129,9 +4141,16 @@ def create_employee():
             return error_response(f'فشل إنشاء حساب الدخول: {ce}', 500)
 
     # ── 2) حفظ بيانات الموظف (مع fallback لو في عمود ناقص) ──
+    # المسمى الافتراضي حسب الدور — «موظف مبيعات» لمحاسب غلط،
+    # وبيظهر في كارت الفريق وفي التقارير.
+    DEFAULT_TITLES = {
+        'owner': 'مالك النظام', 'admin': 'مدير', 'manager': 'مدير فريق',
+        'accountant': 'محاسب', 'telesales': 'تيلي سيلز',
+        'sales_agent': 'موظف مبيعات',
+    }
     full_emp = {
         'id': user_id, 'email': email, 'full_name': full_name, 'role': role,
-        'title': title or ('مدير' if role == 'admin' else 'موظف مبيعات'),
+        'title': title or DEFAULT_TITLES.get(role, 'موظف'),
         'level': 1, 'total_xp': 0, 'current_xp': 0, 'syb_coins': 0,
         'total_deals': 0, 'total_leads': 0, 'avatar_color': '#00e5ff',
         'stamina': 100, 'max_stamina': 100, 'status': 'working',

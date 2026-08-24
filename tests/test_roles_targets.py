@@ -206,3 +206,30 @@ def test_month_bounds_wrap_december_correctly():
     start, nxt = app._month_bounds(datetime(2026, 12, 20, 15, 30))
     assert (start.year, start.month, start.day) == (2026, 12, 1)
     assert (nxt.year, nxt.month, nxt.day) == (2027, 1, 1)
+
+
+def test_create_and_update_use_the_same_role_table():
+    """
+    ⚠️ القايمة كانت مكتوبة بالنص في `create_employee` ومنفصلة عن
+    اللي في `update_employee`. أول ما اتزادوا دورين، التعديل قبلهم
+    والإنشاء رفضهم — والفرق مابانش غير لما حد حاول ينشئ محاسب.
+
+    قايمتين لنفس القاعدة معناها إن وحدة تتحدّث والتانية تفضل ورا.
+    """
+    import inspect
+
+    import app
+    for fn in (app.create_employee, app.update_employee):
+        src = inspect.getsource(fn)
+        assert 'ROLE_GRANTS' in src, f'{fn.__name__} مش بيستخدم جدول المنح'
+        assert 'VALID_ROLES' in src, f'{fn.__name__} مش بيستخدم قايمة الأدوار'
+
+
+def test_every_role_has_a_default_title():
+    """«موظف مبيعات» كمسمى لمحاسب غلط وبيظهر في كارت الفريق."""
+    import inspect
+
+    import app
+    src = inspect.getsource(app.create_employee)
+    for role in core.VALID_ROLES:
+        assert f"'{role}'" in src, f'مفيش مسمى افتراضي للدور {role}'
