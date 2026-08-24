@@ -886,6 +886,7 @@ from core import (  # noqa: E402
     send_email, fire_webhooks, send_push_to_employee, _ip_rate_ok, _client_ip,  # noqa: F401
     _PERSONAL_DOC_CATS,
     _my_role, has_permission, require_permission,  # noqa: F401
+    VALID_ROLES, ROLE_GRANTS, SELLING_ROLES,  # noqa: F401
     XP_CONFIG, get_power_hour_multiplier, get_skill_xp_multiplier,
     quiet,
     # بناء فلاتر PostgREST بأمان — إجباري مع `.or_()` لأنها بتاخد
@@ -1482,6 +1483,18 @@ def update_lead_status(lead_id):
                           'negotiation', 'closed_won', 'closed_lost', 'rejected', 'no_answer', 'hot'}
         if new_status not in valid_statuses:
             return error_response('Invalid lead status provided')
+
+        # ⚠️ **الفرق الوحيد بين التيلي سيلز والمندوب** — وهو هنا.
+        #
+        # التيلي سيلز بيرث كل صلاحيات المندوب (ROLE_ALIASES)، عشان
+        # مانعدّلش ٥١ فحص. الاستثناء الوحيد هو قفل الصفقة: شغله
+        # إنه يكلّم ويحجز ميتنج ويحوّل، والقفل شغل المندوب الميداني.
+        #
+        # المنع عند **نقطة القفل نفسها** مش عند بوابة الشاشة: أي
+        # طريق تاني يوصل لـclosed_won بيعدّي من هنا برضه.
+        if new_status == 'closed_won' and _my_role() == 'telesales':
+            return error_response(
+                'التيلي سيلز مايقفلش صفقات — حوّل الليد لمندوب مبيعات', 403)
 
         # تحقق إن الليد مخصص للموظف
         owner = db.table('leads').select('assigned_to, status').eq(
@@ -4138,22 +4151,41 @@ def create_employee():
 
 
 @app.route('/api/admin/employees/<user_id>', methods=['PATCH'])
-@check_role(['admin'])
+@check_role(['admin', 'manager'])
 @audit_log('employee_update', target_type='employee')
 def update_employee(user_id):
     """تعديل بيانات موظف (دور، وضع احترافي، الخ)"""
     try:
         body = request.get_json() or {}
-        allowed = ['role', 'professional_mode', 'title', 'full_name', 'team', 'team_id', 'email']
+        allowed = ['role', 'professional_mode', 'title', 'full_name', 'team',
+                   'team_id', 'email', 'hire_date', 'phone', 'job_title']
         updates = {k: body[k] for k in allowed if k in body}
-        # تحقّق قيمة الدور: من غيره الأدمن يقدر يحط أي نص كدور، والأخطر
-        # إنه يرفّع نفسه أو غيره لـ`owner` (أعلى صلاحية). القيمة لازم من
-        # القايمة، و`owner` مايمنحهاش إلا `owner` نفسه — منع تصعيد الأدمن.
+
+        # ⚠️ **مين يقدر يمنح مين** — مش مجرد «الدور من القايمة».
+        #
+        # المسار ده بقى مفتوح للمدير كمان (حسين طلب إن المدير
+        # يتحكّم في الفريق). من غير الجدول ده، أول نتيجة إن أي
+        # مدير يقدر يعمل نفسه أدمن — تصعيد صلاحية كامل بطلب واحد.
+        #
+        # `ROLE_GRANTS` في core.py: المدير بيمنح أدوار التنفيذ بس،
+        # والأدمن مايمنحش `owner`، والـowner بيمنح الكل.
         if 'role' in updates:
-            if updates['role'] not in ('sales_agent', 'manager', 'admin', 'owner'):
+            if updates['role'] not in VALID_ROLES:
                 return error_response('دور غير صالح', 400)
-            if updates['role'] == 'owner' and _my_role() != 'owner':
-                return error_response('صلاحية «owner» لا يمنحها إلا مالك النظام', 403)
+            can_grant = ROLE_GRANTS.get(_my_role() or '', set())
+            if updates['role'] not in can_grant:
+                return error_response(
+                    f'صلاحيتك ماتسمحش تمنح دور «{updates["role"]}»', 403)
+
+        # التاريخ لازم يبقى تاريخ. نص غلط بيتحفظ وبيكسر أي حساب
+        # مدة خدمة بعدين، ومكان الاكتشاف بيبقى تقرير مش الحفظ.
+        if updates.get('hire_date'):
+            try:
+                datetime.strptime(str(updates['hire_date'])[:10], '%Y-%m-%d')
+            except ValueError:
+                return error_response('تاريخ التعيين لازم يكون بصيغة YYYY-MM-DD', 400)
+        elif 'hire_date' in updates:
+            updates['hire_date'] = None   # مسح التاريخ
         # تحديث كلمة السر في Supabase Auth — لو فشلت نرجّع خطأ واضح مش نجاح كاذب
         if body.get('password'):
             if len(body['password']) < 8:
@@ -7184,6 +7216,174 @@ def reject_workflow(wf_id):
 
 
 # ==================== KPI INSIGHTS ====================
+
+# ═══════════════════════════════════════════════════════════════
+#  التارجت الشهري لكل موظف
+# ═══════════════════════════════════════════════════════════════
+#
+# المقاييس الأربعة اللي حسين طلبها. الأسماء دي بتتخزن في
+# `kpi_targets.metric` وبتترجم لمصدر الإنجاز الفعلي تحت.
+TARGET_METRICS = {
+    'meetings':   'ميتنجز',
+    'deals':      'صفقات',
+    'calls':      'مكالمات',
+    'commission': 'عمولة',
+}
+
+
+def _month_bounds(now=None):
+    """أول الشهر الحالي وأول اللي بعده — UTC زي باقي النظام."""
+    now = now or datetime.utcnow()
+    start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    if start.month == 12:
+        nxt = start.replace(year=start.year + 1, month=1)
+    else:
+        nxt = start.replace(month=start.month + 1)
+    return start, nxt
+
+
+def _achieved_this_month(employee_ids):
+    """
+    الإنجاز الفعلي للشهر الحالي لكل موظف.
+
+    ⚠️ **الميتنجز بتتعدّ من `actions_log` مش من حالة الليد.**
+
+    حالة الليد بتقول «فيه ميتنج دلوقتي». لو العميل اتحرّك بعدها
+    لـ`negotiation`، الحالة بتتغيّر والميتنج بيختفي من العدّ —
+    يعني المندوب الشاطر اللي بيحرّك عملاءه للمرحلة اللي بعدها
+    كان هيبان أقل من اللي واقف مكانه. سجل الأفعال بيقول «اتعمل
+    ميتنج يوم كذا» وده اللي بيتقاس عليه التارجت.
+
+    استعلام واحد لكل مصدر — مش واحد لكل موظف.
+    """
+    start, nxt = _month_bounds()
+    since, until = start.isoformat(), nxt.isoformat()
+    ids = [i for i in (employee_ids or []) if i]
+    out = {i: {k: 0.0 for k in TARGET_METRICS} for i in ids}
+    if not ids:
+        return out
+
+    # ── الأفعال: ميتنجز + مكالمات + صفقات ──
+    try:
+        acts = db.table('actions_log').select('employee_id, action').in_(
+            'employee_id', ids).gte('created_at', since).lt(
+            'created_at', until).limit(20000).execute()
+        KIND = {'meeting_booked': 'meetings', 'call_made': 'calls',
+                'deal_closed': 'deals'}
+        for r in (getattr(acts, 'data', None) or []):
+            key = KIND.get(r.get('action'))
+            eid = r.get('employee_id')
+            if key and eid in out:
+                out[eid][key] += 1
+    except Exception as e:
+        app.logger.warning('التارجت: عدّ الأفعال فشل: %s', e)
+
+    # ── الصفقات من الليدز كمان ──
+    #
+    # `deal_closed` مش دايماً بيتكتب في `actions_log` (الاستيراد
+    # والتحويلات القديمة)، فبناخد **الأكبر** من المصدرين — عدّ
+    # ناقص في التارجت أسوأ من تكرار.
+    try:
+        won = db.table('leads').select('assigned_to').in_(
+            'assigned_to', ids).eq('status', 'closed_won').gte(
+            'updated_at', since).lt('updated_at', until).limit(20000).execute()
+        by_lead = {}
+        for r in (getattr(won, 'data', None) or []):
+            eid = r.get('assigned_to')
+            if eid in out:
+                by_lead[eid] = by_lead.get(eid, 0) + 1
+        for eid, n in by_lead.items():
+            out[eid]['deals'] = max(out[eid]['deals'], n)
+    except Exception as e:
+        app.logger.warning('التارجت: عدّ الصفقات فشل: %s', e)
+
+    # ── العمولة ──
+    try:
+        txns = db.table('transactions').select(
+            'agent_id, commission_amount').in_('agent_id', ids).gte(
+            'created_at', since).lt('created_at', until).limit(5000).execute()
+        for r in (getattr(txns, 'data', None) or []):
+            eid = r.get('agent_id')
+            if eid in out:
+                out[eid]['commission'] += float(r.get('commission_amount') or 0)
+    except Exception as e:
+        app.logger.warning('التارجت: عدّ العمولات فشل: %s', e)
+
+    return out
+
+
+@app.route('/api/staff/targets', methods=['GET'])
+@check_role(['admin', 'manager'])
+def list_staff_targets():
+    """الفريق + تاريخ التعيين + تارجتات الشهر + الإنجاز الفعلي."""
+    try:
+        emps = db.table('employees').select(
+            'id, full_name, email, role, title, job_title, phone, hire_date, is_active'
+        ).eq('is_active', True).order('full_name').limit(500).execute()
+        people = getattr(emps, 'data', None) or []
+        ids = [p['id'] for p in people if p.get('id')]
+
+        targets = {}
+        try:
+            rows = db.table('kpi_targets').select(
+                'agent_id, metric, target_value').eq(
+                'period', 'monthly').in_('agent_id', ids).limit(5000).execute()
+            for r in (getattr(rows, 'data', None) or []):
+                targets.setdefault(r['agent_id'], {})[r['metric']] = float(
+                    r.get('target_value') or 0)
+        except Exception as e:
+            app.logger.warning('قراءة التارجتات فشلت: %s', e)
+
+        achieved = _achieved_this_month(ids)
+        for p in people:
+            p['targets'] = targets.get(p['id'], {})
+            p['achieved'] = achieved.get(p['id'], {})
+
+        return success_response({'staff': people,
+                                 'metrics': TARGET_METRICS,
+                                 'roles': list(VALID_ROLES)})
+    except Exception as e:
+        return error_response(f'فشل جلب بيانات الفريق: {e}', 500)
+
+
+@app.route('/api/staff/<user_id>/targets', methods=['PUT'])
+@check_role(['admin', 'manager'])
+@audit_log('staff_targets_update', target_type='employee')
+def set_staff_targets(user_id):
+    """
+    حفظ تارجتات الشهر لموظف.
+
+    الحفظ upsert على (agent_id, metric, period) — من غير المفتاح
+    الفريد ده كل ضغطة حفظ كانت هتزوّد صف جديد، والقراءة تاخد
+    واحد عشوائي منهم.
+    """
+    body = request.get_json(silent=True) or {}
+    bad = [k for k in body if k not in TARGET_METRICS]
+    if bad:
+        return error_response(f'مقياس غير معروف: {bad[0]}', 400)
+
+    start, nxt = _month_bounds()
+    saved = {}
+    for metric, raw in body.items():
+        try:
+            value = float(raw or 0)
+        except (TypeError, ValueError):
+            return error_response(f'قيمة «{metric}» لازم تكون رقم', 400)
+        if value < 0:
+            return error_response('التارجت مايكونش بالسالب', 400)
+        try:
+            db.table('kpi_targets').upsert({
+                'agent_id': user_id, 'metric': metric,
+                'target_value': value, 'period': 'monthly',
+                'start_date': start.date().isoformat(),
+                'end_date': nxt.date().isoformat(),
+            }, on_conflict='agent_id,metric,period').execute()
+            saved[metric] = value
+        except Exception as e:
+            return error_response(f'فشل حفظ «{metric}»: {e}', 500)
+
+    return success_response({'targets': saved}, 'اتحفظ ✅')
+
 
 @app.route('/api/kpi', methods=['GET'])
 @check_role(['admin', 'manager'])
