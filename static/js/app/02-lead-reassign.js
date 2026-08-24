@@ -1809,7 +1809,7 @@ async function openEmployeeProfile(empId) {
       const bg = d.xp > 0
         ? 'linear-gradient(180deg,#60A5FA,#2563EB)'
         : 'rgba(148,163,184,.18)';
-      return `<div title="${d.key}: ${d.xp} XP" style="flex:1;min-width:6px;height:${h}px;background:${bg};border-radius:3px"></div>`;
+      return `<div title="${d.key}: ${d.xp} XP" style="flex:1;min-width:6px;max-width:20px;height:${h}px;background:${bg};border-radius:3px"></div>`;
     }).join('');
 
     // ── الشريط الثابت: مين ده وإزاي تقفله ──
@@ -1905,7 +1905,10 @@ async function openEmployeeProfile(empId) {
           <span>XP اليومي (آخر ١٤ يوم)</span>
           ${hasXp ? '' : '<span class="text-slate-600">مفيش نشاط في الفترة دي</span>'}
         </div>
-        <div class="flex items-end gap-1 h-14 px-0.5" dir="ltr">${sparkBars}</div>
+        <!-- ⚠️ max-width على العمود ضروري: من غيره flex:1 بيفرد كل
+             عمود لـ٧٠ بكسل على الشاشة العريضة، فالعمود يبقى **أعرض
+             من طوله** ويبان مربع مش رسم بياني. -->
+        <div class="flex items-end justify-center gap-1.5 h-14" dir="ltr">${sparkBars}</div>
       </div>
 
       <!-- Badges -->
