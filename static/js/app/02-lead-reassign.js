@@ -1095,7 +1095,7 @@ async function loadTeam() {
     // موجودة خلاص ومحدش يستفيد إن نخبّيها عشان رقم إضافي فشل.
     let extra = {};
     try {
-      const st = await api('/api/staff/targets');
+      const st = await getStaffTargets();
       (st.staff || []).forEach((p) => { extra[p.id] = p; });
     } catch (e) {
       console.warn('التارجتات ماوصلتش:', e.message);
@@ -2185,6 +2185,35 @@ function openEditEmployee(emp) {
   $('#edit-employee-modal').classList.remove('hidden');
 }
 
+// ══════════════════════════════════════════════════════════
+//  كاش قصير لبيانات الفريق
+// ══════════════════════════════════════════════════════════
+//
+// ⚠️ `/api/staff/targets` بيرجّع **الفريق كله** مع إنجاز كل
+// واحد — ٣ استعلامات على السيرفر و١٧٨ مللي.
+//
+// وكان بيتنده مرتين ورا بعض: مرة من `loadTeam` ومرة تانية من
+// `loadEmpTargets` أول ما تفتح مودال التعديل — عشان ٤ خانات
+// لموظف واحد. يعني ضغطة «تعديل» = نداء تقيل مالوش لازمة، لأن
+// نفس البيانات كانت جات من ثانيتين.
+//
+// المهلة قصيرة (١٥ ثانية) عن قصد: التارجت بيتغيّر من نفس
+// الشاشة، وكاش طويل معناه إنك تحفظ رقم وتفتح تاني تلاقي
+// القديم. والحفظ بيبطّل الكاش على طول برضه.
+let _staffCache = null;
+const STAFF_CACHE_MS = 15000;
+
+async function getStaffTargets(force) {
+  if (!force && _staffCache && Date.now() - _staffCache.at < STAFF_CACHE_MS) {
+    return _staffCache.data;
+  }
+  const data = await api('/api/staff/targets');
+  _staffCache = { at: Date.now(), data };
+  return data;
+}
+
+function invalidateStaffCache() { _staffCache = null; }
+
 const TARGET_KEYS = [
   ['meetings', 'ميتنجز'], ['deals', 'صفقات'],
   ['calls', 'مكالمات'], ['commission', 'عمولة'],
@@ -2192,7 +2221,7 @@ const TARGET_KEYS = [
 
 async function loadEmpTargets(empId) {
   try {
-    const res = await api('/api/staff/targets');
+    const res = await getStaffTargets();
     const me = (res.staff || []).find((x) => x.id === empId);
     if (!me) return;
     const t = me.targets || {}, a = me.achieved || {};
@@ -2241,6 +2270,8 @@ $('#edit-employee-form')?.addEventListener('submit', async e => {
     if (Object.keys(targets).length) {
       try {
         await api('/api/staff/' + id + '/targets', { method: 'PUT', body: targets });
+        // الرقم اتغيّر — الكاش بقى كذب
+        invalidateStaffCache();
       } catch (te) {
         // بيانات الموظف اتحفظت خلاص — الرسالة لازم تقول ده بالظبط
         toast('البيانات اتحفظت بس التارجت فشل: ' + te.message, 'error');
