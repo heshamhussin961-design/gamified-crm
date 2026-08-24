@@ -233,3 +233,22 @@ def test_every_role_has_a_default_title():
     src = inspect.getsource(app.create_employee)
     for role in core.VALID_ROLES:
         assert f"'{role}'" in src, f'مفيش مسمى افتراضي للدور {role}'
+
+
+def test_action_query_filters_by_type_not_in_python():
+    """
+    ⚠️ الاستعلام كان بيسحب **كل** أفعال الشهر ويرمي أغلبها.
+
+    السيستم معمول لـ١٠٠–١٠٠٠ ليد في اليوم؛ فريق شغّال بيعدّي
+    ٢٠,٠٠٠ فعل في الشهر بسهولة (ملاحظات + تغيير حالة + بصمات).
+    ولو عدّى السقف، الصفوف الزيادة بتتقص **في صمت** والتارجت
+    يقول «٣ ميتنجز» والحقيقة ١٢.
+    """
+    import inspect
+
+    import app
+    src = inspect.getsource(app._achieved_this_month)
+    assert "in_('action'" in src, (
+        'الفلترة على نوع الفعل مش في الاستعلام — بيسحب الكل ويرمي')
+    assert 'ACT_LIMIT' in src and 'وصل السقف' in src, (
+        'مفيش إنذار لو الصفوف اتقصّت — الرقم هيكدب في صمت')

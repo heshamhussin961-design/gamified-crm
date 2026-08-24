@@ -7464,13 +7464,33 @@ def _achieved_this_month(employee_ids):
         return out
 
     # ── الأفعال: ميتنجز + مكالمات + صفقات ──
+    #
+    # ⚠️ الفلترة على **نوع الفعل في الاستعلام نفسه**.
+    #
+    # النسخة الأولى كانت بتسحب كل أفعال الشهر وترمي أغلبها هنا.
+    # في بيانات النهاردة ده ٥٥ صف من ٧٠٠ — يعني ٩٢٪ من اللي
+    # اتسحب اترمى. والأخطر إن السقف ٢٠,٠٠٠: السيستم معمول
+    # لـ١٠٠–١٠٠٠ ليد في اليوم، وفريق شغّال بيعدّي الرقم ده في
+    # شهر بسهولة (ملاحظات + تغيير حالة + بصمات حضور).
+    #
+    # ولو عدّاه، الصفوف الزيادة بتتقص **في صمت** والتارجت يقول
+    # «٣ ميتنجز» والحقيقة ١٢ — رقم غلط في تقييم موظف، ومحدش
+    # يعرف إن فيه حاجة اتقصّت.
+    KIND = {'meeting_booked': 'meetings', 'call_made': 'calls',
+            'deal_closed': 'deals'}
+    ACT_LIMIT = 20000
     try:
         acts = db.table('actions_log').select('employee_id, action').in_(
-            'employee_id', ids).gte('created_at', since).lt(
-            'created_at', until).limit(20000).execute()
-        KIND = {'meeting_booked': 'meetings', 'call_made': 'calls',
-                'deal_closed': 'deals'}
-        for r in (getattr(acts, 'data', None) or []):
+            'employee_id', ids).in_('action', list(KIND)).gte(
+            'created_at', since).lt('created_at', until).limit(
+            ACT_LIMIT).execute()
+        rows = getattr(acts, 'data', None) or []
+        # ولو حصل ووصلنا للسقف رغم الفلترة — نقولها بدل ما نكذب
+        if len(rows) >= ACT_LIMIT:
+            app.logger.error(
+                'التارجت: عدد الأفعال وصل السقف (%s) — الأرقام ناقصة',
+                ACT_LIMIT)
+        for r in rows:
             key = KIND.get(r.get('action'))
             eid = r.get('employee_id')
             if key and eid in out:
