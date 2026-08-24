@@ -34,6 +34,7 @@
     employee_action:   'feed',
     call_made:         'feed',
     whatsapp_sent:     'whatsapp',
+    profile_reminder:  'my-account',
     quest_assigned:    'dashboard',
     level_up:          'dashboard',
     skill_unlocked:    'dashboard',

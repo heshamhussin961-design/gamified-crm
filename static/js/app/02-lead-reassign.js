@@ -1045,7 +1045,39 @@ async function returnEmpLeads(empId, empName) {
   } catch (err) { toast(err.message, 'error'); }
 }
 
+// ══════════════════════════════════════════════════════════
+//  منشور «كمّل بياناتك»
+// ══════════════════════════════════════════════════════════
+//
+// ⚠️ الزرار بيتربط **مرة واحدة**. `loadTeam` بتتنده كل مرة
+// الشاشة تتفتح، ولو الربط جوّاها كان كل فتحة هتزوّد مستمع —
+// افتح الشاشة ٥ مرات، الضغطة الواحدة تبعت المنشور ٥ مرات.
+let _announceBound = false;
+function bindAnnounceProfile() {
+  if (_announceBound) return;
+  const btn = document.getElementById('btn-announce-profile');
+  if (!btn) return;
+  _announceBound = true;
+  __bind(btn, 'click', async () => {
+    // بيبعت إشعار لناس حقيقيين — التأكيد مش رفاهية
+    if (!confirm('هيتبعت إشعار لكل موظف بياناته ناقصة. تمام؟')) return;
+    btn.disabled = true;
+    const old = btn.textContent;
+    btn.textContent = '⏳ بيتبعت...';
+    try {
+      const r = await api('/api/admin/announce-profile', { method: 'POST' });
+      toast(r.message || `اتبعت لـ${r.sent} موظف ✅`);
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = old;
+    }
+  });
+}
+
 async function loadTeam() {
+  bindAnnounceProfile();
   try {
     let members = [];
     try {

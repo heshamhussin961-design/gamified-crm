@@ -1132,14 +1132,39 @@ async function openPR(subjectType, subjectId, name, initialTab){
       else el.closest('div').style.opacity = '';
     });
     $('#pr-tab-fin').style.display = seeAll ? '' : 'none';
-    // كل الحقول للقراءة إلا لو أدمن
+    // ⚠️ التعطيل بقى **لكل خانة على حدة** مش بوليان واحد.
+    //
+    // الموظف بيعدّل بياناته الشخصية ومايعدّلش مرتبه ولا حسابه
+    // البنكي. لو فتحنا الكل بناءً على `canEdit`، الخانة تقبل
+    // الكتابة والسيرفر يرفضها بعدين — والمستخدم يفتكر إنه غلط
+    // في حاجة. الخانة المقفولة من الأول بتقول الحقيقة.
+    //
+    // السيرفر هو اللي بيقرر (`editable_fields`) — الواجهة بتعرض
+    // قراره مش بتاخده.
+    const editable = new Set(d.editable_fields || []);
     document.querySelectorAll('#pr-modal input, #pr-modal select, #pr-modal textarea').forEach(el => {
-      if (el.id && el.id.startsWith('pr-') && !['pr-doc-cat','pr-doc-file'].includes(el.id)) el.disabled = !canEdit;
+      if (!el.id || !el.id.startsWith('pr-')) return;
+      if (['pr-doc-cat', 'pr-doc-file'].includes(el.id)) return;
+      const field = el.id.slice(3);
+      el.disabled = !editable.has(field);
     });
+    // إشارة للموظف إن فيه خانات مش بتاعته — من غيرها بيفتكرها عطل
+    const adminOnly = $('#pr-admin-only-note');
+    if (adminOnly) {
+      const hidden = canEdit && !seeAllEditable(editable);
+      adminOnly.textContent = hidden
+        ? 'الخانات المالية والتعاقدية بتتظبط من الإدارة'
+        : '';
+    }
     $('#pr-actions').style.display = canEdit ? '' : 'none';
     { const u = $('#pr-upload-row'); if (u) u.style.display = canEdit ? '' : 'none'; }
     renderPRDocs(d.documents || []);
   } catch(e){ toast(e.message, 'error'); }
+}
+// الموظف بيعدّل جزء من الحقول بس — دي بتفرّق بينه وبين الأدمن
+// اللي بيعدّل الكل.
+function seeAllEditable(editable) {
+  return PR_FIELDS.every((f) => editable.has(f));
 }
 function hidePR(){ document.getElementById('pr-modal')?.classList.add('hidden'); }
 function setPRTab(tab, btn){
@@ -1151,6 +1176,8 @@ async function savePR(ev){
   const body = {};
   PR_FIELDS.forEach(f => {
     const el = $('#pr-'+f);
+    // الخانة المعطّلة مش بتتبعت — السيرفر هيرفضها برضه، بس
+    // إرسالها بيخلّي رسالة الرفض تظهر على حفظ ناجح تمامًا.
     if (el && !el.disabled) body[f] = el.value || null;
   });
   try {
@@ -1525,6 +1552,36 @@ function closeFileViewer(){
   document.removeEventListener('keydown', _viewerEsc);
 }
 
+// أسماء الحقول الناقصة بالعربي — «date_of_birth» مش رسالة لمستخدم.
+const PR_MISSING_LABELS = {
+  date_of_birth: 'تاريخ الميلاد', nationality: 'الجنسية',
+  address: 'العنوان', personal_email: 'إيميلك الشخصي',
+  emergency_name: 'اسم شخص للطوارئ', emergency_phone: 'رقم الطوارئ',
+};
+
+async function loadProfileNudge(empId) {
+  const box = $('#ma-profile-nudge');
+  if (!box) return;
+  try {
+    const st = await api('/api/me/profile-status');
+    // ⚠️ اللافتة بتتخفي **دايمًا** الأول. من غير كده، لو الموظف
+    // كمّل بياناته وفتح الشاشة تاني، اللافتة القديمة تفضل ظاهرة
+    // وهو مكمّل — وبعدها بيتجاهل كل اللافتات.
+    box.classList.add('hidden');
+    if (st.complete) return;
+    const names = (st.missing || []).map((k) => PR_MISSING_LABELS[k] || k);
+    $('#ma-nudge-missing').textContent =
+      `ناقص ${names.length} من ${st.total}: ${names.join(' · ')}`;
+    box.classList.remove('hidden');
+    __bind($('#ma-nudge-btn'), 'click', () => {
+      openPR('employee', empId, ($('#ma-name')?.textContent) || 'ملفي', 'info');
+    });
+  } catch (e) {
+    // فشل الفحص = مفيش لافتة. لافتة غلط أسوأ من مفيش لافتة.
+    box.classList.add('hidden');
+  }
+}
+
 async function loadMyPersonalCard(empId){
   const wrap = $('#ma-personal-wrap');
   const host = $('#ma-personal');
@@ -1542,6 +1599,8 @@ async function loadMyPersonalCard(empId){
           <span style="color:var(--color-text);text-align:end;word-break:break-word;">${esc(String(val))}</span>
         </div>`;
       });
+
+    loadProfileNudge(empId);
 
     host.innerHTML = rows.length
       ? rows.join('')

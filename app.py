@@ -6838,6 +6838,49 @@ _PR_FIELDS = {
 }
 
 
+# ══════════════════════════════════════════════════════════════
+#  الموظف بيعبّي إيه عن نفسه؟
+# ══════════════════════════════════════════════════════════════
+#
+# ⚠️ **الفلوس مش من ضمنها — عن قصد.**
+#
+# الجدول ده فيه `basic_salary` و`commission_pct` و`iban`. لو
+# الموظف يعدّل ملفه كله، يبقى يقدر يكتب مرتبه ونسبة عمولته
+# بإيده. ودي مش «بيانات شخصية» — دي بنود تعاقد الشركة بتحدّدها.
+#
+# والـIBAN أخطرهم: تغيير رقم الحساب هو **الطريق الكلاسيكي**
+# لتحويل مرتب لحساب تاني. لو اتغيّر، لازم يبقى بقرار إداري
+# متسجّل في `admin_audit_log` مش تعديل صامت من صاحب الحساب.
+#
+# الباقي كله بياناته هو فعلاً: ميلاده وجنسيته وعنوانه وجواز
+# سفره وإقامته ومين يتصلوا بيه في الطوارئ.
+_PR_SELF_FIELDS = {
+    'date_of_birth', 'nationality', 'gender', 'marital_status',
+    'address', 'personal_email',
+    'emergency_name', 'emergency_phone', 'emergency_relation',
+    'passport_no', 'passport_country', 'passport_issue', 'passport_expiry',
+    'emirates_id_no', 'emirates_id_expiry',
+    'visa_no', 'visa_type', 'visa_expiry',
+    'labour_card_no', 'labour_card_expiry',
+}
+
+# الحقول اللي بيتقاس عليها «الملف مكتمل ولا لأ» — الأساسيات اللي
+# الشركة محتاجاها فعلاً، مش كل خانة في الجدول.
+_PR_REQUIRED = (
+    'date_of_birth', 'nationality', 'address', 'personal_email',
+    'emergency_name', 'emergency_phone',
+)
+
+
+def _pr_editable_fields(subject_type, subject_id):
+    """الحقول اللي الشخص ده مسموح له يكتبها في الملف ده."""
+    if _is_admin_user():
+        return set(_PR_FIELDS)
+    if subject_type == 'employee' and str(subject_id) == str(request.user_id):
+        return set(_PR_SELF_FIELDS)
+    return set()
+
+
 def _pr_can_access(subject_type, subject_id):
     """الأدمن وصاحب الملف بس.
 
@@ -6851,9 +6894,25 @@ def _pr_can_access(subject_type, subject_id):
     """
     if _is_admin_user():
         return True, True, True
-    is_owner = (subject_type == 'employee' and str(subject_id) == str(request.user_id))
+
+    is_owner = (subject_type == 'employee'
+                and str(subject_id) == str(request.user_id))
     if is_owner:
-        return True, True, False
+        # ⚠️ بقى **يعدّل** — قبل كده كان بيقرا وبس، والحفظ للأدمن
+        # لوحده. النتيجة إن صف واحد بس في الجدول كله كان متعبّي:
+        # مفيش موظف قدر يكتب بياناته، والأدمن مش هيقعد يكتب
+        # بيانات ١٥ واحد بإيده. الحقول محصورة في `_PR_SELF_FIELDS`.
+        return True, True, True
+
+    # المدير بيشوف ملفات الفريق — **من غير الحسّاس**.
+    #
+    # حسين طلب إن التفاصيل تظهر للأدمن والمدير. بس `_PR_SENSITIVE`
+    # فيه المرتبات والـIBAN وأرقام الجوازات، والمدير زميل مش إدارة
+    # موارد بشرية. `_pr_strip` بتشيلها، فبيشوف البيانات المهنية
+    # والشخصية والطوارئ من غير كشف مرتبات زمايله.
+    if subject_type == 'employee' and _my_role() == 'manager':
+        return True, False, False
+
     return False, False, False
 
 
@@ -6890,26 +6949,64 @@ def get_personal_record(subject_type, subject_id):
             if d.get('file_url'):
                 d['file_url'] = sign_file_url(d['file_url'])
 
+        # ⚠️ الواجهة محتاجة تعرف **أنهي حقول** تتعدّل مش «تتعدّل
+        # ولا لأ». الموظف بيعدّل بياناته الشخصية ومايعدّلش مرتبه،
+        # فبوليان واحد مايوصّلش المعنى ده — والخانة اللي بتقبل
+        # الكتابة وبعدين السيرفر يرفضها أسوأ من خانة مقفولة.
+        editable = sorted(_pr_editable_fields(subject_type, subject_id))
+        filled = sum(1 for k in _PR_REQUIRED if (rec or {}).get(k))
         return success_response({'record': rec, 'documents': docs,
-                                 'is_admin': see_sensitive, 'can_edit': can_edit})
+                                 'is_admin': see_sensitive,
+                                 'can_edit': can_edit,
+                                 'editable_fields': editable,
+                                 'completeness': {
+                                     'filled': filled,
+                                     'total': len(_PR_REQUIRED),
+                                     'missing': [k for k in _PR_REQUIRED
+                                                 if not (rec or {}).get(k)],
+                                 }})
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
 
 
 @app.route('/api/personal-records/<subject_type>/<subject_id>', methods=['PUT'])
-@check_role(['admin'])
+@require_auth
 @audit_log('personal_record_update', 'user')
 def upsert_personal_record(subject_type, subject_id):
-    """إنشاء/تحديث الملف الشخصي — الأدمن فقط."""
+    """
+    إنشاء/تحديث الملف الشخصي.
+
+    الأدمن بيعدّل أي ملف كامل. الموظف بيعدّل **ملفه هو** وفي
+    حدود `_PR_SELF_FIELDS` — من غير المرتب والعمولة والحساب البنكي.
+
+    ⚠️ الفلترة بتحصل على السيرفر مش بالاعتماد على إن الواجهة
+      عطّلت الخانة: أي حد يقدر يبعت الطلب من غير الواجهة أصلاً.
+    """
     if subject_type not in ('employee', 'lead'):
         return error_response('نوع غير صحيح', 400)
+
+    editable = _pr_editable_fields(subject_type, subject_id)
+    if not editable:
+        return error_response('غير مصرّح لك بتعديل الملف ده', 403)
+
     try:
         body = request.get_json() or {}
         col = 'employee_id' if subject_type == 'employee' else 'lead_id'
         updates = {}
+        rejected = []
         for k, v in body.items():
-            if k in _PR_FIELDS:
+            if k in editable:
                 updates[k] = (v if v not in ('', None) else None)
+            elif k in _PR_FIELDS:
+                rejected.append(k)
+
+        # ⚠️ الرفض بيتقال **بصوت**. لو سكتنا، الموظف يعدّل مرتبه
+        # ويشوف «اتحفظ ✅» ويفتكره اتحفظ فعلاً — والرقم زي ما هو.
+        # نجاح كاذب أسوأ من رفض واضح.
+        if rejected and not updates:
+            return error_response(
+                f'الحقول دي بتتظبط من الإدارة مش منك: {", ".join(rejected[:4])}',
+                403)
         updates['updated_at'] = datetime.utcnow().isoformat()
 
         existing = db.table('personal_records').select('id').eq(col, subject_id).limit(1).execute().data or []
@@ -6922,6 +7019,90 @@ def upsert_personal_record(subject_type, subject_id):
         return success_response({}, 'تم الحفظ')
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/me/profile-status', methods=['GET'])
+@require_auth
+def my_profile_status():
+    """
+    ملفي الشخصي مكتمل ولا ناقص؟ — بيغذّي اللافتة في «حسابي».
+
+    خفيف عن قصد: بينده في كل تحميل للوحة، فبيقرا صف واحد بس
+    وبيرجّع أرقام مش الملف كله (البيانات الحسّاسة مالهاش لزمة هنا).
+    """
+    try:
+        rows = db.table('personal_records').select(
+            ', '.join(_PR_REQUIRED)).eq(
+            'employee_id', request.user_id).limit(1).execute().data or []
+        rec = rows[0] if rows else {}
+    except Exception as e:
+        app.logger.warning('فحص اكتمال الملف فشل: %s', e)
+        # ⚠️ الفشل **مايطلّعش لافتة**. لافتة «كمّل بياناتك» لواحد
+        # مكمّلها فعلاً بتخلّيه يتجاهل اللافتات كلها بعد كده.
+        return success_response({'complete': True, 'missing': [], 'error': True})
+
+    missing = [k for k in _PR_REQUIRED if not rec.get(k)]
+    return success_response({
+        'complete': not missing,
+        'missing': missing,
+        'filled': len(_PR_REQUIRED) - len(missing),
+        'total': len(_PR_REQUIRED),
+    })
+
+
+@app.route('/api/admin/announce-profile', methods=['POST'])
+@check_role(['admin', 'manager'])
+@audit_log('announce_profile')
+@rate_limit('announce_profile', max_per_min=2)
+def announce_profile_completion():
+    """
+    منشور لكل الموظفين: «كمّل بياناتك».
+
+    ⚠️ بيروح لللي **ناقصين** بس. إشعار لواحد مكمّل بياناته
+    بيعلّمه إن الإشعارات دي مالهاش لازمة، وبعد كده بيتجاهل
+    اللي مهم. والحد ٢ في الدقيقة عشان مايتبعتش ١٠ مرات.
+    """
+    try:
+        emps = db.table('employees').select('id, full_name').eq(
+            'is_active', True).limit(500).execute().data or []
+        ids = [e['id'] for e in emps if e.get('id')]
+        if not ids:
+            return success_response({'sent': 0}, 'مفيش موظفين نشطين')
+
+        done = set()
+        with quiet():
+            rows = db.table('personal_records').select(
+                'employee_id, ' + ', '.join(_PR_REQUIRED)).in_(
+                'employee_id', ids).limit(1000).execute().data or []
+            for r in rows:
+                if all(r.get(k) for k in _PR_REQUIRED):
+                    done.add(r['employee_id'])
+
+        targets = [i for i in ids if i not in done]
+        if not targets:
+            return success_response({'sent': 0}, 'كل الموظفين مكمّلين بياناتهم ✅')
+
+        with quiet():
+            db.table('activity_feed').insert([{
+                'employee_id': i,
+                'event_type': 'profile_reminder',
+                'title': '🗂️ كمّل بياناتك الشخصية',
+                'message': 'افتح «حسابي» واملا تاريخ ميلادك وجنسيتك وعنوانك وبيانات الطوارئ.',
+                'icon': '🗂️', 'is_public': False, 'metadata': {},
+            } for i in targets]).execute()
+
+        for i in targets:
+            with quiet():
+                send_push_to_employee(
+                    i, '🗂️ كمّل بياناتك',
+                    'محتاجين تاريخ ميلادك وجنسيتك وعنوانك وبيانات الطوارئ.',
+                    '/admin#my-account')
+
+        return success_response({'sent': len(targets),
+                                 'already_done': len(done)},
+                                f'اتبعت لـ{len(targets)} موظف ✅')
+    except Exception as e:
+        return error_response(f'فشل إرسال المنشور: {e}', 500)
 
 
 @app.route('/api/personal-records/expiring', methods=['GET'])

@@ -2264,6 +2264,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <h2 class="text-2xl font-bold text-crm-primary font-heading">الفريق</h2>
         <div class="flex flex-wrap gap-2">
           <button data-h-click="89" class="bg-red-500/10 text-red-400 border border-red-500/20 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-red-500/20 transition-colors cursor-pointer">PDF تقرير</button>
+          <button id="btn-announce-profile" class="bg-yellow-500/10 text-yellow-400 border border-yellow-500/20 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-yellow-500/20 transition-colors cursor-pointer">🗂️ اطلب من الكل يكمّل بياناته</button>
           <button data-h-click="90" class="bg-crm-primary/10 text-crm-primary border border-crm-primary/20 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-crm-primary/20 transition-colors cursor-pointer">+ إضافة موظف</button>
         </div>
       </div>
@@ -3240,8 +3241,12 @@ p,span,div,a,li,td,th{line-height:1.55;}
           🔒 الملف الشخصي متاح لصاحبه وللأدمن فقط.
         </div>
         <div id="pr-readonly" class="hidden" style="padding:var(--space-3) var(--space-4);border-radius:10px;background:rgba(37,99,235,.10);border:1px solid var(--color-primary);color:var(--color-primary);font-size:var(--fs-sm);margin-bottom:var(--space-4);">
-          👁️ ده ملفك — تقدر تشوف بياناتك كاملة، والتعديل بيتم عن طريق الإدارة.
+          👁️ ده ملفك — تقدر تشوف بياناتك كاملة.
         </div>
+        <!-- ⚠️ النص اللي فوق كان بيقول «والتعديل بيتم عن طريق الإدارة».
+             بقى الموظف يعدّل بياناته بنفسه، فالجملة دي كانت هتمنعه
+             يحاول أصلاً — أسوأ نوع من النص القديم: بيقفل باب مفتوح. -->
+        <div id="pr-admin-only-note" style="font-size:var(--fs-xs);color:var(--color-text-dim);margin-bottom:var(--space-3);"></div>
 
         <div class="flex items-center gap-2 flex-wrap" style="margin-bottom:var(--space-4);">
           <button class="acc-chip active" data-h-click="166">بيانات شخصية</button>
@@ -3495,6 +3500,12 @@ p,span,div,a,li,td,th{line-height:1.55;}
           </div>
 
           <!-- بياناتي الشخصية — بتتقرا من الملف الشخصي وبتبان لصاحبها بس -->
+          <!-- لافتة «كمّل بياناتك» — بتظهر بس لو فيه ناقص -->
+          <div id="ma-profile-nudge" class="hidden" style="margin-top:var(--space-4);padding:var(--space-4);border-radius:12px;background:rgba(245,158,11,.12);border:1px solid var(--color-warning);">
+            <div style="font-weight:700;color:var(--color-warning);margin-bottom:6px;">🗂️ بياناتك الشخصية لسه ناقصة</div>
+            <div id="ma-nudge-missing" style="font-size:var(--fs-sm);color:var(--color-text-muted);margin-bottom:10px;"></div>
+            <button id="ma-nudge-btn" class="btn btn-sm" style="background:var(--color-warning);color:#111;font-weight:700;">أكمل بياناتي الآن</button>
+          </div>
           <div id="ma-personal-wrap" class="hidden" style="margin-top:var(--space-4);padding-top:var(--space-4);border-top:1px solid var(--color-divider);">
             <div style="display:flex;align-items:center;gap:6px;margin-bottom:var(--space-3);">
               <span style="font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--color-text);">🔒 بياناتي الشخصية</span>
