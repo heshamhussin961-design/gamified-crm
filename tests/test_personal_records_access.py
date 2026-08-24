@@ -97,3 +97,35 @@ def test_write_is_no_longer_admin_only_but_still_gated():
     src = inspect.getsource(app.upsert_personal_record)
     assert '_pr_editable_fields' in src, 'المسار اتفتح من غير أي فحص!'
     assert '403' in src, 'مفيش رفض للي مش مصرّح له'
+
+
+def test_team_list_never_leaks_sensitive_fields():
+    """
+    ⚠️ شاشة الفريق بقت بتعرض «مين عبّى بياناته» — والرد بيروح لكل
+    مدير.
+
+    السؤال هو «عبّى ولا لأ» مش «إيه اللي كتبه». لو الاستعلام سحب
+    الملف كله، المرتبات والحسابات البنكية وأرقام الجوازات بتبقى
+    في رد بيتبعت لكل مدير — تسريب مستني يحصل.
+    """
+    import inspect
+
+    import app
+    src = inspect.getsource(app.list_staff_targets)
+    assert '_PR_REQUIRED' in src, 'مش بيحدّد الحقول — يبقى بيسحب الكل'
+    for bad in ('basic_salary', 'iban', 'passport_no', 'commission_pct'):
+        assert bad not in src, f'حقل حسّاس بيتسحب في قايمة الفريق: {bad}'
+    assert "select('*')" not in src, 'select(*) على الملف الشخصي'
+
+
+def test_missing_profile_row_counts_as_incomplete():
+    """
+    اللي مالوش صف أصلاً = مابدأش، مش «مكتمل». لو اتعرض كأنه تمام،
+    الشاشة تقول إن الكل مكمّل والحقيقة إن محدش فتح الصفحة.
+    """
+    import inspect
+
+    import app
+    src = inspect.getsource(app.list_staff_targets)
+    assert "'complete': False" in src, (
+        'الموظف اللي مالوش صف مش بيتحسب ناقص')

@@ -7555,9 +7555,38 @@ def list_staff_targets():
             app.logger.warning('قراءة التارجتات فشلت: %s', e)
 
         achieved = _achieved_this_month(ids)
+
+        # ── مين عبّى بياناته ومين لأ ──
+        #
+        # ⚠️ استعلام واحد للفريق كله، وبيجيب **الحقول المطلوبة
+        # بس** — مش الملف. الجدول ده فيه مرتبات وحسابات بنكية
+        # وأرقام جوازات، ومحدش محتاجها هنا: السؤال هو «عبّى ولا
+        # لأ» مش «إيه اللي كتبه». سحب بيانات مالهاش لزمة في رد
+        # بيتبعت لكل مدير هو تسريب مستني يحصل.
+        prof = {}
+        try:
+            rows = db.table('personal_records').select(
+                'employee_id, ' + ', '.join(_PR_REQUIRED)).in_(
+                'employee_id', ids).limit(1000).execute().data or []
+            for r in rows:
+                miss = [k for k in _PR_REQUIRED if not r.get(k)]
+                prof[r['employee_id']] = {
+                    'filled': len(_PR_REQUIRED) - len(miss),
+                    'total': len(_PR_REQUIRED),
+                    'missing': miss,
+                    'complete': not miss,
+                }
+        except Exception as e:
+            app.logger.warning('قراءة اكتمال الملفات فشلت: %s', e)
+
         for p in people:
             p['targets'] = targets.get(p['id'], {})
             p['achieved'] = achieved.get(p['id'], {})
+            # اللي مالوش صف أصلاً = مابدأش — مش «مكتمل»
+            p['profile'] = prof.get(p['id'], {
+                'filled': 0, 'total': len(_PR_REQUIRED),
+                'missing': list(_PR_REQUIRED), 'complete': False,
+            })
 
         return success_response({'staff': people,
                                  'metrics': TARGET_METRICS,

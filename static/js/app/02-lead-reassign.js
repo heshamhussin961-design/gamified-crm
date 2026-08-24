@@ -1100,6 +1100,29 @@ async function loadTeam() {
     } catch (e) {
       console.warn('التارجتات ماوصلتش:', e.message);
     }
+    // ملخّص: كام واحد عبّى بياناته — عشان تعرف من نظرة واحدة
+    // من غير ما تعدّ الكروت بعينك.
+    const sumBox = document.getElementById('profile-summary');
+    if (sumBox) {
+      const withProf = members.filter((m) => (extra[m.id] || {}).profile);
+      if (!withProf.length) {
+        sumBox.classList.add('hidden');
+      } else {
+        const done = withProf.filter((m) => extra[m.id].profile.complete);
+        const late = withProf.filter((m) => !extra[m.id].profile.complete);
+        sumBox.innerHTML =
+          `<div style="font-weight:700;margin-bottom:6px;">🗂️ البيانات الشخصية: `
+          + `<span style="color:var(--color-success)">${done.length} مكمّل</span> · `
+          + `<span style="color:var(--color-warning)">${late.length} ناقص</span>`
+          + ` من ${withProf.length}</div>`
+          + (late.length
+            ? `<div style="color:var(--color-text-muted);">اللي لسه: ${late
+                .map((m) => esc(m.full_name || m.email || '—')).join(' · ')}</div>`
+            : '<div style="color:var(--color-success);">الكل كمّل بياناته ✅</div>');
+        sumBox.classList.remove('hidden');
+      }
+    }
+
     $('#team-list').innerHTML = members.length ? members.map(m => {
       const initial = (m.full_name || m.email || '?')[0].toUpperCase();
       const color = m.avatar_color || '#2563EB';
@@ -1141,6 +1164,17 @@ async function loadTeam() {
         parts.push(`<span class="${ok ? 'text-crm-success' : 'text-slate-400'}">`
           + `${ar} ${got}${want ? '/' + want : ''}</span>`);
       });
+      // ── بياناته الشخصية: عبّاها ولا لأ ──
+      //
+      // ⚠️ اللي مالوش صف في الجدول أصلاً بيبان **ناقص** مش
+      // «مكتمل». الفرق مهم: صف فاضي معناه إنه مابدأش، ولو
+      // اتعرض كأنه تمام، الشاشة بتقول إن الكل مكمّل والحقيقة
+      // إن محدش فتح الصفحة أصلاً.
+      const pf = ex.profile || {};
+      const profBadge = pf.complete
+        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold border bg-green-500/20 text-green-400 border-green-500/30">🗂️ بياناته كاملة</span>'
+        : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold border bg-yellow-500/20 text-yellow-400 border-yellow-500/30">🗂️ ناقص ${(pf.missing || []).length || '?'}</span>`;
+
       const progress = parts.length
         ? `<div class="text-[11px] mt-1 flex flex-wrap gap-x-3">${parts.join('')}</div>`
         : '';
@@ -1151,7 +1185,7 @@ async function loadTeam() {
         <div class="flex-1 min-w-0">
           <div class="font-semibold truncate text-slate-200">${statusDot} ${esc(m.full_name || '—')}</div>
           <div class="text-xs text-slate-500">${esc(m.email || '')} · ${esc(m.title || 'مبتدئ')} · Level ${m.level || 1}</div>
-          <div class="mt-1 flex items-center gap-2 flex-wrap">${roleBadge}<span class="text-[10px] text-slate-500">${hire}</span></div>
+          <div class="mt-1 flex items-center gap-2 flex-wrap">${roleBadge}${profBadge}<span class="text-[10px] text-slate-500">${hire}</span></div>
           ${progress}
         </div>
         <div class="grid grid-cols-3 gap-3 text-center text-sm">
