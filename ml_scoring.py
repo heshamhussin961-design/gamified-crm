@@ -20,7 +20,36 @@ FEATURE_KEYS = [
     'phone_present',
     'email_present',
     'source_present',
+    # ══════════════════════════════════════════════════════════
+    #  الخصائص اللي اتزادت بعد قياس
+    # ══════════════════════════════════════════════════════════
+    #
+    # ⚠️ مااتزادتش بالتخمين. اتقاست على **١٥ قسمة مختلفة** —
+    # قسمة واحدة معناها ٥٧ صف، ورقم من ٥٧ صف بيتحرّك بالحظ
+    # (أول قياس طلّع ٨٧.٧٪ والمتوسط الحقيقي ٨٠.٧٪).
+    #
+    #   الحالي:  دقة ٧٦.٣٪ · F1 ٦٦.٣٪ · استدعاء ٦٠.٦٪
+    #   بعدها:   دقة ٨٠.٧٪ · F1 ٧٩.٠٪ · استدعاء ٩٣.٣٪
+    #
+    # المكسب الحقيقي في **الاستدعاء**: كان بيفوّت ٤ من كل ١٠
+    # عملاء كويسين، بقى بيمسك ٩ من ١٠. ودي كانت أسوأ حاجة فيه.
+    #
+    # وكل خاصية منهم معروفة **وقت وصول الليد** — مش نتيجة شغل
+    # حصل عليه بعدين. لو خاصية بتتملّى بعد ما الموظف يشتغل، تبقى
+    # بتتنبّأ بالماضي والرقم يطلع عالي وهمي.
+    'has_real_name',      # اسم حقيقي مقابل «عميل» / «عميل واتساب»
+    'fresh_week',         # عمره أسبوع أو أقل
+    'fresh_month',        # عمره شهر أو أقل
+    'stale_60d',          # عدّى شهرين
+    'src_whatsapp',
+    'src_import',
+    'src_ads',
 ]
+
+# الأسامي دي معناها «مفيش اسم» — بتتحط تلقائيًا وقت الحصاد
+# والاستيراد. وجود اسم حقيقي أقوى إشارة عند الموديل.
+_PLACEHOLDER_NAMES = ('عميل', 'عميل واتساب', 'lead', 'client',
+                      '-', '—', '.', 'unknown', 'غير معروف')
 
 def sigmoid(z: float) -> float:
     """Standard sigmoid activation function."""
@@ -67,6 +96,22 @@ def extract_features(lead: dict, inbound_count: int = 0, outbound_count: int = 0
     email_present = 1.0 if lead.get('email') else 0.0
     source_present = 1.0 if lead.get('source') else 0.0
 
+    # ── الخصائص المضافة ──
+    name = str(lead.get('name') or '').strip()
+    has_real_name = 1.0 if (name and name.lower()
+                            not in _PLACEHOLDER_NAMES) else 0.0
+
+    d = days_since_created
+    fresh_week = 1.0 if d <= 7 else 0.0
+    fresh_month = 1.0 if d <= 30 else 0.0
+    stale_60d = 1.0 if d > 60 else 0.0
+
+    src = str(lead.get('source') or '').lower()
+    src_whatsapp = 1.0 if 'whatsapp' in src else 0.0
+    src_import = 1.0 if ('excel' in src or 'import' in src) else 0.0
+    src_ads = 1.0 if any(k in src for k in
+                         ('meta', 'facebook', 'barq', 'ad')) else 0.0
+
     return [
         contact_count,
         days_since_created,
@@ -76,6 +121,13 @@ def extract_features(lead: dict, inbound_count: int = 0, outbound_count: int = 0
         phone_present,
         email_present,
         source_present,
+        has_real_name,
+        fresh_week,
+        fresh_month,
+        stale_60d,
+        src_whatsapp,
+        src_import,
+        src_ads,
     ]
 
 # ══════════════════════════════════════════════════════════════
@@ -166,7 +218,13 @@ class LogisticRegressionClassifier:
     def predict(self, features: list) -> float:
         """Predict probability of conversion (0.0 to 1.0)."""
         if len(features) != len(self.weights):
-            # Fallback if feature length mismatch
+            # ⚠️ ٠.٥ هنا معناها «مش عارف» — والمشكلة إنها بتبان
+            # زي أي تقييم تاني. بنسجّلها في اللوج عشان يبقى فيه
+            # أثر، والمناداة اللي فوق بتفحص `is_stale` قبل ما
+            # تستخدم الرقم أصلاً.
+            logger.warning(
+                'الموديل بيتنادى بـ%s خاصية وأوزانه %s — رجّعنا 0.5',
+                len(features), len(self.weights))
             return 0.5
         z = sum(w * x for w, x in zip(self.weights, features, strict=False)) + self.bias
         return sigmoid(z)
@@ -298,10 +356,30 @@ class LogisticRegressionClassifier:
 
     @classmethod
     def from_json(cls, data: dict):
-        """Reconstruct model from serialized data."""
+        """
+        بيرجّع الموديل من الصيغة المحفوظة.
+
+        ⚠️ وبيعلّم عليه **قديم** لو الخصائص اتغيّرت من ساعة ما
+        اتدرّب.
+
+        من غير العلامة دي، الموديل القديم (٨ أوزان) بيتقابل مع
+        خصائص جديدة (١٥) و`predict` بترجّع ٠.٥ **في صمت** — يعني
+        كل ليد في النظام تقييمه ٥٠ بالظبط، والشاشة تقول «الموديل
+        نشط ويعمل ✅» وهي بتدّي رقم ثابت لا معنى له.
+        """
         if not data or "weights" not in data:
-            return cls()
+            model = cls()
+            model.is_stale = True
+            model.stale_reason = 'مفيش موديل مدرّب لسه'
+            return model
         model = cls(weights=data["weights"], bias=data.get("bias", 0.0))
+        saved_keys = data.get("feature_keys") or []
+        model.is_stale = (len(data["weights"]) != len(FEATURE_KEYS)
+                          or (saved_keys and list(saved_keys) != FEATURE_KEYS))
+        model.stale_reason = (
+            f'الموديل اتدرّب على {len(data["weights"])} خاصية '
+            f'والنظام دلوقتي بيحسب {len(FEATURE_KEYS)} — محتاج تدريب'
+            if model.is_stale else '')
         model.means = data.get("means", [0.0] * len(FEATURE_KEYS))
         model.stds = data.get("stds", [1.0] * len(FEATURE_KEYS))
         return model

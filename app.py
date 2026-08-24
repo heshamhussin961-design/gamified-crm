@@ -2655,9 +2655,27 @@ def train_ml_model():
 def get_ml_model_status():
     """جيب حالة وإحصائيات موديل الـ ML الحالي"""
     try:
-        res = db.table('store_items').select('effect').eq('item_type', 'system_config').eq('name', 'ml_model_weights').execute()
+        res = db.table('store_items').select('effect').eq(
+            'item_type', 'system_config').eq(
+            'name', 'ml_model_weights').execute()
         if res.data and res.data[0].get('effect'):
-            model_data = res.data[0]['effect']
+            model_data = dict(res.data[0]['effect'])
+
+            # ⚠️ الشاشة كانت بتقول «نشط ويعمل ✅» طول ما فيه أوزان
+            # محفوظة — حتى لو الأوزان دي اتدرّبت على خصائص قديمة
+            # والنظام بقى بيحسب غيرها. ساعتها كل ليد تقييمه ٥٠
+            # بالظبط والشاشة مطمّنة.
+            saved = model_data.get('weights') or []
+            keys = model_data.get('feature_keys') or []
+            stale = (len(saved) != len(ml_scoring.FEATURE_KEYS)
+                     or (keys and list(keys) != ml_scoring.FEATURE_KEYS))
+            model_data['is_stale'] = bool(stale)
+            if stale:
+                model_data['stale_reason'] = (
+                    f'اتدرّب على {len(saved)} خاصية والنظام بيحسب '
+                    f'{len(ml_scoring.FEATURE_KEYS)} — التقييمات دلوقتي '
+                    f'مش معتمدة، اضغط «درّب الموديل»')
+            model_data['current_feature_keys'] = ml_scoring.FEATURE_KEYS
             return success_response(model_data)
         else:
             return success_response({

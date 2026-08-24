@@ -152,3 +152,63 @@ def test_model_never_sees_holdout_rows_in_scaling():
     expected = sum(X[i][0] for i in tr) / len(tr)
     assert abs(m['means'][0] - expected) < 1e-9, (
         'المتوسط اتحسب من الكل مش من شق التدريب')
+
+
+# ═══════════════════════════════════════════════════════════════
+#  الخصائص المضافة + الموديل القديم
+# ═══════════════════════════════════════════════════════════════
+
+def test_new_features_are_extracted():
+    """
+    الخصائص دي اتزادت بعد قياس على ١٥ قسمة، مش بالتخمين:
+    الاستدعاء اتحرّك من ٦٠.٦٪ لـ٩٣.٣٪.
+    """
+    keys = ml_scoring.FEATURE_KEYS
+    for k in ('has_real_name', 'fresh_week', 'fresh_month', 'stale_60d',
+              'src_whatsapp', 'src_import', 'src_ads'):
+        assert k in keys, f'خاصية ناقصة: {k}'
+    feats = ml_scoring.extract_features(
+        {'name': 'أحمد', 'source': 'facebook_lead_ad',
+         'created_at': datetime.utcnow().isoformat(), 'phone': '+9715'}, 0, 0)
+    assert len(feats) == len(keys), 'عدد القيم مش مطابق لعدد المفاتيح'
+
+
+def test_placeholder_names_are_not_real_names():
+    """
+    «عميل واتساب» اسم بيتحط تلقائيًا وقت الحصاد — مش اسم عميل.
+    لو اتحسب اسم حقيقي، أقوى إشارة عند الموديل تبقى ضوضاء.
+    """
+    i = ml_scoring.FEATURE_KEYS.index('has_real_name')
+    now = datetime.utcnow().isoformat()
+    for placeholder in ('عميل', 'عميل واتساب', '-', '', '   '):
+        f = ml_scoring.extract_features(
+            {'name': placeholder, 'created_at': now}, 0, 0)
+        assert f[i] == 0.0, f'«{placeholder}» اتحسب اسم حقيقي'
+    f = ml_scoring.extract_features({'name': 'محمد علي', 'created_at': now}, 0, 0)
+    assert f[i] == 1.0
+
+
+def test_an_old_model_is_flagged_stale_not_silently_wrong():
+    """
+    ⚠️ أخطر حالة في الملف.
+
+    موديل اتدرّب على ٨ خصائص + نظام بيحسب ١٥ = `predict` بترجّع
+    ٠.٥ **في صمت**. يعني كل ليد في النظام تقييمه ٥٠ بالظبط،
+    والشاشة تقول «نشط ويعمل ✅».
+    """
+    old = {'weights': [0.1] * 8, 'bias': 0.0,
+           'feature_keys': ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']}
+    m = ml_scoring.LogisticRegressionClassifier.from_json(old)
+    assert m.is_stale is True, 'موديل قديم مااتعلّمش عليه'
+    assert m.stale_reason, 'مفيش سبب مكتوب للمستخدم'
+
+
+def test_a_current_model_is_not_flagged():
+    """التحذير الكاذب بيخلّي الناس تتجاهل التحذير الحقيقي."""
+    X = [[float(i % 3)] * len(ml_scoring.FEATURE_KEYS) for i in range(40)]
+    y = [i % 2 for i in range(40)]
+    c = ml_scoring.LogisticRegressionClassifier()
+    metrics = c.train(X, y, epochs=30, lr=0.1)
+    saved = c.to_json(metrics['means'], metrics['stds'])
+    back = ml_scoring.LogisticRegressionClassifier.from_json(saved)
+    assert back.is_stale is False

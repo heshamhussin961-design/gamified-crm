@@ -392,8 +392,21 @@ async function loadMLModelStatus() {
   try {
     const data = await api('/api/admin/ml/status');
     if (data && data.trained_at) {
-      statusBadge.textContent = window.t ? window.t('ml_status_trained') : 'نشِط ويعمل ✅';
-      statusBadge.className = 'font-bold text-crm-success';
+      // ⚠️ «نشِط ويعمل ✅» كانت بتتكتب طول ما فيه أوزان محفوظة —
+      // حتى لو اتدرّبت على خصائص قديمة والنظام بقى بيحسب غيرها.
+      // ساعتها كل ليد تقييمه ٥٠ بالظبط والشاشة مطمّنة.
+      if (data.is_stale) {
+        statusBadge.textContent = '⚠️ محتاج إعادة تدريب';
+        statusBadge.className = 'font-bold text-crm-warning';
+      } else {
+        statusBadge.textContent = window.t ? window.t('ml_status_trained') : 'نشِط ويعمل ✅';
+        statusBadge.className = 'font-bold text-crm-success';
+      }
+      const staleBox = document.getElementById('ml-stale-note');
+      if (staleBox) {
+        staleBox.textContent = data.is_stale ? (data.stale_reason || '') : '';
+        staleBox.style.display = data.is_stale ? '' : 'none';
+      }
       const dt = new Date(data.trained_at);
       document.getElementById('ml-trained-at').textContent = dt.toLocaleString(window.getLang() === 'ar' ? LOC() : 'en-US');
       document.getElementById('ml-samples').textContent = (data.samples || 0) + ' ' + (window.getLang() === 'ar' ? 'عميل' : 'leads');
@@ -436,7 +449,14 @@ function renderFeatureWeights(keys, weights) {
     project_present: { ar: 'تعيين حملة/مشروع', en: 'Campaign Assigned' },
     phone_present: { ar: 'وجود رقم الهاتف', en: 'Phone Present' },
     email_present: { ar: 'وجود البريد الإلكتروني', en: 'Email Present' },
-    source_present: { ar: 'وجود مصدر العميل', en: 'Source Present' }
+    source_present: { ar: 'وجود مصدر العميل', en: 'Source Present' },
+    has_real_name: { ar: 'اسم حقيقي (مش «عميل»)', en: 'Has Real Name' },
+    fresh_week: { ar: 'عمره أسبوع أو أقل', en: 'Under 1 Week' },
+    fresh_month: { ar: 'عمره شهر أو أقل', en: 'Under 1 Month' },
+    stale_60d: { ar: 'عدّى شهرين', en: 'Over 60 Days' },
+    src_whatsapp: { ar: 'مصدره واتساب', en: 'From WhatsApp' },
+    src_import: { ar: 'مصدره استيراد إكسل', en: 'From Excel Import' },
+    src_ads: { ar: 'مصدره إعلانات', en: 'From Ads' }
   };
   const currentLang = window.getLang ? window.getLang() : 'ar';
   const items = keys.map((key, i) => ({
