@@ -134,7 +134,8 @@ async function loadMe() {
     // owner لازم يكون هنا. الباك إند بيعرفه (core.ROLE_ALIASES) بس
     // الواجهة كانت بتقارن بقايمة مكتوبة بالنص — فبتعمل signOut لأي
     // دور جديد وترمي المستخدم بره وهو مصرّح له فعلاً.
-    if (!['owner', 'admin', 'manager', 'sales_agent'].includes(emp.role)) {
+    if (!['owner', 'admin', 'manager', 'sales_agent',
+         'telesales', 'accountant'].includes(emp.role)) {
       toast('❌ حساب غير مصرّح له', 'error');
       clearSessionBackup();
       await supabase.auth.signOut();

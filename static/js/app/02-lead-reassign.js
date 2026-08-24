@@ -1055,12 +1055,63 @@ async function loadTeam() {
       const fallback = await api('/api/manager/dashboard');
       members = fallback.members || [];
     }
+
+    // تاريخ التعيين والتارجت والإنجاز — من مسار تاني.
+    //
+    // ⚠️ الفشل هنا **مايمنعش** عرض الفريق. الكارت من غير تارجت
+    // أفيد من شاشة فاضية: البيانات الأساسية (الأسماء والأدوار)
+    // موجودة خلاص ومحدش يستفيد إن نخبّيها عشان رقم إضافي فشل.
+    let extra = {};
+    try {
+      const st = await api('/api/staff/targets');
+      (st.staff || []).forEach((p) => { extra[p.id] = p; });
+    } catch (e) {
+      console.warn('التارجتات ماوصلتش:', e.message);
+    }
     $('#team-list').innerHTML = members.length ? members.map(m => {
       const initial = (m.full_name || m.email || '?')[0].toUpperCase();
       const color = m.avatar_color || '#2563EB';
-      const roleBadge = m.role === 'admin' ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/20 text-red-400 border border-red-500/30">Admin</span>'
-        : m.role === 'manager' ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/20 text-purple-400 border border-purple-500/30">مدير</span>'
-        : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/20 text-blue-400 border border-blue-500/30">Agent</span>';
+      // ⚠️ الشارة كانت `admin`/`manager` وأي حاجة تانية «Agent».
+      // يعني المحاسب والتيلي سيلز كانوا هيبانوا «Agent» — والشاشة
+      // اللي بتسمّي الدور غلط أسوأ من اللي مابتسمّيهوش.
+      // ⚠️ الألوان **مكتوبة كاملة** مش مركّبة بمتغيّر.
+      //
+      // Tailwind هنا **مترجَم مسبقًا** لملف CSS ثابت (مش CDN)،
+      // يعني الكلاس اللي مش مكتوب حرفيًا في السورس مايتولّدش.
+      // `bg-${'${'}c}-500/20` كان هيطلع كلاس مش موجود في الملف —
+      // الشارة تظهر بلا لون ولا خطأ في الكونسول. اتأكدت إن كل
+      // كلاس تحت موجود فعلاً في static/css/tailwind.min.css.
+      const BADGE = {
+        owner:       ['مالك', 'bg-red-500/20 text-red-400 border-red-500/30'],
+        admin:       ['Admin', 'bg-red-500/20 text-red-400 border-red-500/30'],
+        manager:     ['مدير', 'bg-purple-500/20 text-purple-400 border-purple-500/30'],
+        telesales:   ['تيلي سيلز', 'bg-green-500/20 text-green-400 border-green-500/30'],
+        accountant:  ['محاسب', 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30'],
+        sales_agent: ['مندوب', 'bg-blue-500/20 text-blue-400 border-blue-500/30'],
+      };
+      const [bLabel, bCls] = BADGE[m.role]
+        || [m.role || 'مندوب', 'bg-blue-500/20 text-blue-400 border-blue-500/30'];
+      const roleBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${bCls}">${esc(bLabel)}</span>`;
+
+      // ── تاريخ التعيين + الميتنجز + التارجت ──
+      const ex = extra[m.id] || {};
+      const ach = ex.achieved || {}, tgt = ex.targets || {};
+      const hire = ex.hire_date
+        ? `📅 تعيين ${new Date(ex.hire_date).toLocaleDateString(LOC())}`
+        : '';
+      // بيبان بس لو فيه تارجت أو إنجاز — كارت مليان أصفار مش معلومة
+      const parts = [];
+      [['meetings', 'ميتنج'], ['deals', 'صفقة'], ['calls', 'مكالمة'],
+       ['commission', 'عمولة']].forEach(([k, ar]) => {
+        const got = Math.round(ach[k] || 0), want = Math.round(tgt[k] || 0);
+        if (!got && !want) return;
+        const ok = want && got >= want;
+        parts.push(`<span class="${ok ? 'text-crm-success' : 'text-slate-400'}">`
+          + `${ar} ${got}${want ? '/' + want : ''}</span>`);
+      });
+      const progress = parts.length
+        ? `<div class="text-[11px] mt-1 flex flex-wrap gap-x-3">${parts.join('')}</div>`
+        : '';
       const statusDot = m.status === 'active' ? '🟢' : '🔴';
       return `
       <div class="card rounded-xl p-4 flex items-center gap-4 cursor-pointer" ${__on('click', (event) => { if(!event.target.closest('button')) openEmployeeProfile((m.id)) })}>
@@ -1068,7 +1119,8 @@ async function loadTeam() {
         <div class="flex-1 min-w-0">
           <div class="font-semibold truncate text-slate-200">${statusDot} ${esc(m.full_name || '—')}</div>
           <div class="text-xs text-slate-500">${esc(m.email || '')} · ${esc(m.title || 'مبتدئ')} · Level ${m.level || 1}</div>
-          <div class="mt-1">${roleBadge}</div>
+          <div class="mt-1 flex items-center gap-2 flex-wrap">${roleBadge}<span class="text-[10px] text-slate-500">${hire}</span></div>
+          ${progress}
         </div>
         <div class="grid grid-cols-3 gap-3 text-center text-sm">
           <div><div class="text-crm-primary font-bold font-heading">${(m.total_xp||0).toLocaleString()}</div><div class="text-[10px] text-slate-500">XP</div></div>
@@ -2080,8 +2132,53 @@ function openEditEmployee(emp) {
   }
   roleSel.value = r;
   $('#edit-emp-title').value = emp.title || '';
+  $('#edit-emp-hire-date').value = (emp.hire_date || '').slice(0, 10);
+
+  // ── التارجت الشهري ──
+  //
+  // ⚠️ التارجت مش على صف الموظف — هو في `kpi_targets`، لأن الموظف
+  // ليه أربع تارجتات مش واحد. فبنجيبه من `/api/staff/targets`.
+  //
+  // والحقول بتتفضّى **الأول**: من غير كده لو النداء فشل أو الموظف
+  // مالوش تارجت، بتفضل أرقام الموظف اللي فتحته قبله ظاهرة — وأي
+  // ضغطة حفظ بتنقلها له. الفضا أأمن من رقم قديم.
+  ['meetings', 'deals', 'calls', 'commission'].forEach((k) => {
+    const el = $('#edit-emp-t-' + k);
+    if (el) el.value = '';
+  });
+  const achEl = $('#edit-emp-achieved');
+  if (achEl) achEl.textContent = '';
+  loadEmpTargets(emp.id);
   $('#edit-emp-password').value = '';
   $('#edit-employee-modal').classList.remove('hidden');
+}
+
+const TARGET_KEYS = [
+  ['meetings', 'ميتنجز'], ['deals', 'صفقات'],
+  ['calls', 'مكالمات'], ['commission', 'عمولة'],
+];
+
+async function loadEmpTargets(empId) {
+  try {
+    const res = await api('/api/staff/targets');
+    const me = (res.staff || []).find((x) => x.id === empId);
+    if (!me) return;
+    const t = me.targets || {}, a = me.achieved || {};
+    TARGET_KEYS.forEach(([k]) => {
+      const el = $('#edit-emp-t-' + k);
+      if (el && t[k] != null) el.value = t[k];
+    });
+    // الإنجاز الفعلي جنب التارجت — رقم من غير سياق مايتحكمش بيه
+    const box = $('#edit-emp-achieved');
+    if (box) {
+      box.textContent = 'الشهر ده لحد دلوقتي: ' + TARGET_KEYS
+        .map(([k, ar]) => ar + ' ' + Math.round(a[k] || 0)).join(' · ');
+    }
+  } catch (err) {
+    // فشل جلب التارجت مايمنعش تعديل باقي البيانات
+    const box = $('#edit-emp-achieved');
+    if (box) box.textContent = 'تعذّر جلب التارجت: ' + err.message;
+  }
 }
 
 $('#edit-employee-form')?.addEventListener('submit', async e => {
@@ -2094,11 +2191,32 @@ $('#edit-employee-form')?.addEventListener('submit', async e => {
     email: $('#edit-emp-email').value.trim(),
     role: $('#edit-emp-role').value,
     title: $('#edit-emp-title').value.trim() || undefined,
+    hire_date: $('#edit-emp-hire-date').value || null,
   };
   const newPass = $('#edit-emp-password').value;
   if (newPass && newPass.length >= 6) body.password = newPass;
   try {
     await api('/api/admin/employees/' + id, { method: 'PATCH', body });
+
+    // ⚠️ التارجت بيتبعت لمسار تاني (جدول تاني)، وبيتبعت **بعد**
+    // نجاح حفظ الموظف. لو اتبعت الأول وحفظ الموظف فشل، كان
+    // هيبقى عندك تارجت اتغيّر ورسالة بتقول إن الحفظ فشل.
+    const targets = {};
+    TARGET_KEYS.forEach(([k]) => {
+      const raw = ($('#edit-emp-t-' + k)?.value ?? '').trim();
+      if (raw !== '') targets[k] = Number(raw);
+    });
+    if (Object.keys(targets).length) {
+      try {
+        await api('/api/staff/' + id + '/targets', { method: 'PUT', body: targets });
+      } catch (te) {
+        // بيانات الموظف اتحفظت خلاص — الرسالة لازم تقول ده بالظبط
+        toast('البيانات اتحفظت بس التارجت فشل: ' + te.message, 'error');
+        $('#edit-employee-modal').classList.add('hidden');
+        loadTeam();
+        return;
+      }
+    }
     toast('✅ تم تعديل بيانات الموظف');
     $('#edit-employee-modal').classList.add('hidden');
     loadTeam();

@@ -668,7 +668,7 @@ async function loadSolAdmin() {
       { label: 'مدراء', value: byRole.manager || 0, color: 'var(--color-warning)', sub: 'يديرون فرق' },
       { label: 'سيلز', value: byRole.sales_agent || 0, color: 'var(--color-success)', sub: 'يديرون ليدز' },
     ]);
-    const roleLabels = { admin: 'أدمن', manager: 'مدير فريق', sales_agent: 'موظف مبيعات' };
+    const roleLabels = { owner: 'مالك النظام', admin: 'أدمن', manager: 'مدير فريق', sales_agent: 'موظف مبيعات', telesales: 'تيلي سيلز', accountant: 'محاسب' };
     $('#sola-roles').innerHTML = Object.keys(byRole).length
       ? Object.entries(byRole).map(([role, count]) => `
         <div style="display:flex; align-items:center; justify-content:space-between; padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);">
@@ -1454,7 +1454,7 @@ async function doSendOffer(){
 // ============================================================
 // حسابي — الصفحة الشخصية (أدمن / مدير / موظف)
 // ============================================================
-const ROLE_LABELS_AR = { admin:'أدمن', manager:'مدير', sales_agent:'مندوب مبيعات', accountant:'محاسب', hr:'موارد بشرية' };
+const ROLE_LABELS_AR = { owner:'مالك النظام', admin:'أدمن', manager:'مدير', sales_agent:'مندوب مبيعات', telesales:'تيلي سيلز', accountant:'محاسب', hr:'موارد بشرية' };
 let _myTaskTab = 'pending';
 
 // بيانات الملف الشخصي في كارت "حسابي".
