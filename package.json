@@ -18,7 +18,8 @@
     "split:check": "node tools/split_app_admin.js --check",
     "csp:verify-all": "node tools/convert_inline_handlers.js admin --verify && node tools/convert_inline_handlers.js map --verify && node tools/convert_inline_handlers.js world --verify && node tools/convert_inline_handlers.js landing --verify && node tools/convert_inline_handlers.js offer --verify && node tools/convert_inline_handlers.js skills --verify",
     "test:pages": "node tests_e2e/pages.js",
-    "test:roles": "node tests_e2e/roles.js"
+    "test:roles": "node tests_e2e/roles.js",
+    "test:tz": "node tests_e2e/timezone.js"
   },
   "devDependencies": {
     "acorn": "^8.15.0",

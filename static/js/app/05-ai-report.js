@@ -139,7 +139,7 @@ async function generateAIReport() {
       <div class="card rounded-xl p-5 border border-purple-500/20">
         <div class="flex items-center gap-2 mb-3"><span class="text-xl">🤖</span><h3 class="font-bold text-purple-400 font-heading">تحليل الـ AI</h3></div>
         <p class="text-sm text-slate-300 leading-relaxed whitespace-pre-line">${esc(d.ai_report)}</p>
-        <div class="text-[10px] text-slate-600 mt-3">تم التوليد: ${d.generated_at ? new Date(d.generated_at).toLocaleString(LOC()) : '—'}</div>
+        <div class="text-[10px] text-slate-600 mt-3">تم التوليد: ${d.generated_at ? fmtDateTime(d.generated_at) : '—'}</div>
       </div>` : '<div class="card rounded-xl p-4 text-slate-500 text-sm text-center">لا يوجد AI API Key — الـ fallback text فقط</div>'}`;
   } catch (e) {
     loading.classList.add('hidden');
@@ -364,7 +364,7 @@ async function loadAgentFeed() {
     box.innerHTML = rows.length ? rows.map(f => `
       <div class="pb-2 border-b border-slate-800/60 last:border-0">
         <div class="text-slate-300">${esc(f.text)}</div>
-        <div class="text-[10px] text-slate-600 mt-0.5">${f.at ? new Date(f.at).toLocaleString(LOC()) : ''}</div>
+        <div class="text-[10px] text-slate-600 mt-0.5">${f.at ? fmtDateTime(f.at) : ''}</div>
       </div>`).join('')
       : '<div class="text-slate-500 text-center py-6">مفيش حركة لسه.</div>';
   } catch (e) {
@@ -1227,7 +1227,7 @@ function renderPRDocs(docs){
       <span style="font-size:20px;">${(PR_DOC_LABELS[d.category]||'📎').split(' ')[0]}</span>
       <div style="flex:1;min-width:0;">
         <div style="font-weight:var(--fw-semibold);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(d.title||d.file_name)}</div>
-        <div style="font-size:11px;color:var(--color-text-muted);">${PR_DOC_LABELS[d.category]||d.category||''} · ${d.uploaded_at?new Date(d.uploaded_at).toLocaleDateString(LOC()):''}</div>
+        <div style="font-size:11px;color:var(--color-text-muted);">${PR_DOC_LABELS[d.category]||d.category||''} · ${d.uploaded_at?fmtDate(d.uploaded_at):''}</div>
       </div>
       <button type="button" title="عرض" class="btn btn-ghost btn-sm"
               ${__on('click', () => { viewFile((esc(d.file_url)),(esc(d.title||d.file_name||'مستند'))) })}>👁️</button>
@@ -1321,7 +1321,7 @@ async function loadOffers(){
     ].map(([l,v,c,sub]) => `<div class="kpi-card"><div class="kpi-label">${l}</div><div class="kpi-value" style="color:${c};">${v}</div><div style="font-size:var(--fs-xs);color:var(--color-text-muted);">${sub}</div></div>`).join('');
 
     $('#of-body').innerHTML = all.length ? all.map(o => `<tr>
-        <td style="font-size:var(--fs-xs);color:var(--color-text-muted);white-space:nowrap;">${o.created_at?new Date(o.created_at).toLocaleDateString(LOC()):'—'}</td>
+        <td style="font-size:var(--fs-xs);color:var(--color-text-muted);white-space:nowrap;">${o.created_at?fmtDate(o.created_at):'—'}</td>
         <td style="font-weight:var(--fw-semibold);font-size:var(--fs-sm);">${esc(o.title||'عرض')}</td>
         <td style="font-size:var(--fs-sm);">${esc(o.client_name || o.leads?.name || '—')}<div style="font-size:11px;color:var(--color-text-muted);font-family:var(--font-mono);">${esc(o.client_phone||'')}</div></td>
         <td style="text-align:center;">${o.items_count ?? '—'}</td>
@@ -1337,12 +1337,16 @@ async function loadOffers(){
 // مؤشر تتبع العرض: اتبعت ← اتفتح ← رد
 function _ofAgo(iso){
   if (!iso) return '';
-  const d = new Date(iso), m = Math.floor((Date.now()-d)/60000);
+  // ⚠️ `new Date(iso)` على وقت عاري (من غير Z) بتقراه **محلي**
+  // مش UTC — والسيرفر بيكتب عاري. الفرق بيخلّي «من ٥ دقايق»
+  // تطلع «من ٤ ساعات» أو بالسالب، والرقم يبان معقول فمحدش يشك.
+  const d = (window.toDubai ? window.toDubai(iso) : new Date(iso));
+  const m = Math.floor((Date.now() - d.getTime()) / 60000);
   if (m < 1) return 'دلوقتي';
   if (m < 60) return `من ${m} دقيقة`;
   const h = Math.floor(m/60); if (h < 24) return `من ${h} ساعة`;
   const dd = Math.floor(h/24); if (dd < 30) return `من ${dd} يوم`;
-  return d.toLocaleDateString(LOC());
+  return fmtDate(d);
 }
 function offerTracking(o){
   const sent = !!o.sent_at, opened = (o.view_count||0) > 0, responded = (o.interested_count||0)+(o.rejected_count||0) > 0;
@@ -1733,7 +1737,7 @@ async function loadMyTasks(){
           <div class="t" style="font-weight:var(--fw-semibold);color:var(--color-text);font-size:var(--fs-sm);">${esc(t.title||'مهمة')}</div>
           <div style="font-size:var(--fs-xs);color:var(--color-text-muted);margin-top:2px;">
             ${t.leads?.name ? '👤 '+esc(t.leads.name)+' · ' : ''}
-            ${due ? `<span style="color:${overdue?'var(--color-danger)':'inherit'};">📅 ${due.toLocaleDateString(LOC())}${overdue?' (متأخرة)':''}</span>` : ''}
+            ${due ? `<span style="color:${overdue?'var(--color-danger)':'inherit'};">📅 ${fmtDate(due)}${overdue?' (متأخرة)':''}</span>` : ''}
             ${rewards.length ? ' · '+rewards.join(' ') : ''}
           </div>
         </div>

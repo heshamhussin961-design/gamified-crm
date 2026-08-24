@@ -625,7 +625,7 @@ async function loadActivity() {
             </div>
             <div style="text-align:center;">
               <div style="font-size:11px;color:var(--color-text-muted);">آخر ظهور</div>
-              <div style="font-weight:700;font-size:12px;">${never ? '—' : esc(new Date(e.last_seen).toLocaleString(LOC()))}</div>
+              <div style="font-weight:700;font-size:12px;">${never ? '—' : esc(fmtDateTime(e.last_seen))}</div>
             </div>
             <span class="chip" style="color:${color};border-color:${color};">${badge}</span>
           </div>
@@ -663,7 +663,7 @@ async function openActivityDetail(empId, empName) {
         <div class="text-sm font-semibold text-crm-primary mb-3">الجلسات — دخل امتى وقعد قد إيه</div>
         ${sessions.length ? `<div style="display:grid;gap:8px;">${sessions.map(x => `
           <div style="display:flex;justify-content:space-between;gap:12px;padding:8px 12px;background:var(--color-surface);border:1px solid var(--color-divider);border-radius:8px;flex-wrap:wrap;">
-            <span>${esc(new Date(x['بداية']).toLocaleString(LOC()))}</span>
+            <span>${esc(fmtDateTime(x['بداية']))}</span>
             <span style="color:var(--color-primary);font-weight:600;">${x['دقايق']} دقيقة</span>
             <span style="color:var(--color-text-muted);">${x['طلبات']} حركة</span>
           </div>`).join('')}</div>`
@@ -686,7 +686,7 @@ async function openActivityDetail(empId, empName) {
           </tr></thead>
           <tbody>${rows.length ? rows.map(r => `
             <tr class="border-t border-slate-700/30"${r.method === '~' ? ' style="opacity:.55"' : ''}>
-              <td class="p-3 whitespace-nowrap">${esc(new Date(r.created_at).toLocaleString(LOC()))}</td>
+              <td class="p-3 whitespace-nowrap">${esc(fmtDateTime(r.created_at))}</td>
               <td class="p-3">${r.method === '~'
                 ? '<span class="chip" title="صف مسترجع من سجل قديم — تقريبي">مسترجع</span>'
                 : `<span class="chip">${esc(r.method)}</span>`}</td>

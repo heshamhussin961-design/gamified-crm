@@ -929,18 +929,54 @@ window.LOC = LOC;
 
 /* بدائل بتتبع اللغة. كلها بتتحمّل قيمة فاضية/غلط وترجّع '' —
    تاريخ ناقص مايصحّش يوقّع رسم صف في جدول. */
+/* ═══════════════════════════════════════════════════════════
+   ⚠️ كل التواريخ بتتعرض **بتوقيت دبي**
+   ═══════════════════════════════════════════════════════════
+   حاجتين كانوا غلط:
+
+   ١) الوقت كان بيتعرض بتوقيت **جهاز المستخدم**. الشركة في دبي
+      والفريق ممكن يكون في مصر أو السعودية أو مسافر — يعني نفس
+      صف الحضور يبان بساعة مختلفة لكل واحد، والمدير يقارن أرقام
+      مش على نفس المسطرة.
+
+   ٢) والأخطر: الباك إند بيكتب `datetime.utcnow().isoformat()` —
+      نص من غير أي علامة منطقة زمنية (`2026-08-24T06:24:43`).
+      و`new Date()` بتقرا النص ده على إنه **توقيت محلي** مش UTC.
+      يعني الساعة بتتزحلق بفرق المنطقة كله، والرقم يبان معقول
+      فمحدش يشك.
+
+   `_dxb()` بتقرا العاري كـUTC، والدوال كلها بتعرض بتوقيت دبي. */
+const APP_TZ = 'Asia/Dubai';
+
+function _dxb(v) {
+  if (v instanceof Date) return v;
+  const s = String(v);
+  // نص ISO من غير Z ومن غير +00:00 → نعتبره UTC (ده اللي السيرفر بيكتبه)
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s) && !/[Zz]|[+-]\d{2}:?\d{2}$/.test(s)) {
+    return new Date(s.replace(' ', 'T') + 'Z');
+  }
+  return new Date(s);
+}
+window.toDubai = _dxb;
+
 window.fmtDateTime = function (v, opts) {
   if (!v) return '';
-  try { return new Date(v).toLocaleString(LOC(), opts); } catch (e) { return ''; }
+  try {
+    return _dxb(v).toLocaleString(LOC(), Object.assign({ timeZone: APP_TZ }, opts));
+  } catch (e) { return ''; }
 };
 window.fmtDate = function (v, opts) {
   if (!v) return '';
-  try { return new Date(v).toLocaleDateString(LOC(), opts); } catch (e) { return ''; }
+  try {
+    return _dxb(v).toLocaleDateString(LOC(), Object.assign({ timeZone: APP_TZ }, opts));
+  } catch (e) { return ''; }
 };
 window.fmtTime = function (v, opts) {
   if (!v) return '';
-  try { return new Date(v).toLocaleTimeString(LOC(), opts || { hour: '2-digit', minute: '2-digit' }); }
-  catch (e) { return ''; }
+  try {
+    return _dxb(v).toLocaleTimeString(LOC(), Object.assign(
+      { timeZone: APP_TZ, hour: '2-digit', minute: '2-digit' }, opts));
+  } catch (e) { return ''; }
 };
 window.fmtNum = function (v) {
   if (v == null || v === '') return '';

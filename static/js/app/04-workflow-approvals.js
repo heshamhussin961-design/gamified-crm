@@ -100,7 +100,7 @@ async function loadWorkflow() {
             <span class="chip bg-crm-primary/10 text-crm-primary border border-crm-primary/20">${typeLabels[w.type]||w.type}</span>
             <span class="chip bg-${statusColors[w.status]||'sky-500'}/12 text-${statusColors[w.status]||'sky-500'} border border-${statusColors[w.status]||'sky-500'}/25 mr-2">${statusLabels[w.status]||w.status}</span>
           </div>
-          <span class="text-xs text-slate-500">${new Date(w.created_at).toLocaleString(LOC())}</span>
+          <span class="text-xs text-slate-500">${fmtDateTime(w.created_at)}</span>
         </div>
         <div class="text-sm text-sky-300">${esc(w.notes || 'بدون ملاحظات')}</div>
         <div class="text-xs text-slate-500 mt-1">طلب: ${esc(w.requester?.full_name || '—')}</div>
@@ -798,10 +798,10 @@ function uiPrompt(message, def){
   });
 }
 async function createWaAccount() {
-  let label = await uiPrompt('اسم حساب الواتساب (مثلاً: مبيعات دبي):', 'واتساب ' + new Date().toLocaleDateString(LOC()));
+  let label = await uiPrompt('اسم حساب الواتساب (مثلاً: مبيعات دبي):', 'واتساب ' + fmtDate());
   if (label === null) return;
   label = (label || '').trim();
-  if (!label) label = 'واتساب ' + new Date().toLocaleString(LOC());
+  if (!label) label = 'واتساب ' + fmtDateTime();
   try {
     const r = await api('/api/wa/accounts', { method: 'POST', body: { label } });
     // لو البوابة مش شغّالة، الحساب بيتعمل بس مفيش QR — لازم يعرف

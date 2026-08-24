@@ -254,7 +254,7 @@ async function loadStaffReport() {
                 <div class="pb-2 border-b border-slate-800/60 last:border-0">
                   <div class="text-slate-300">${esc(f.text)}</div>
                   <div class="text-[10px] text-slate-600 mt-0.5">
-                    ${f.at ? new Date(f.at).toLocaleString(LOC()) : ''}
+                    ${f.at ? fmtDateTime(f.at) : ''}
                   </div>
                 </div>`).join('')
             : '<div class="text-slate-500 text-center py-4">مفيش حركة في الفترة دي.</div>'}
@@ -1266,7 +1266,7 @@ async function loadDashboard() {
           <div style="font-size: var(--fs-lg); line-height: 1; padding-top: 2px;">${e.icon || '📌'}</div>
           <div style="flex: 1; min-width: 0;">
             <div style="font-size: var(--fs-sm); color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(e.title)}</div>
-            <div style="font-size: 10px; color: var(--color-text-dim); margin-top: 2px;">${new Date(e.created_at).toLocaleString(LOC())}</div>
+            <div style="font-size: 10px; color: var(--color-text-dim); margin-top: 2px;">${fmtDateTime(e.created_at)}</div>
           </div>
         </div>`).join('') : '<div style="text-align:center; padding: var(--space-6); color: var(--color-text-dim); font-size: var(--fs-sm);">لا توجد أحداث</div>';
     } catch { $('#dash-recent-feed').innerHTML = '<div style="text-align:center; padding: var(--space-6); color: var(--color-text-dim); font-size: var(--fs-sm);">لا توجد أحداث</div>'; }
@@ -1455,7 +1455,7 @@ function subscribeRealtime() {
                   <div class="text-lg mt-0.5">${e.icon || '📌'}</div>
                   <div class="flex-1 min-w-0">
                     <div class="text-sm text-slate-300 truncate">${esc(e.title)}</div>
-                    <div class="text-[10px] text-sky-400/30">${new Date(e.created_at).toLocaleString(LOC())}</div>
+                    <div class="text-[10px] text-sky-400/30">${fmtDateTime(e.created_at)}</div>
                   </div>
                 </div>`).join('') : '';
             }).catch(() => {});

@@ -327,7 +327,7 @@ function renderLeadViews(views) {
     return;
   }
   wrap.innerHTML = '<div class="space-y-2">' + views.map(v => {
-    const when = v.at ? new Date(v.at).toLocaleString(LOC()) : '—';
+    const when = v.at ? fmtDateTime(v.at) : '—';
     return `<div style="display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); padding:var(--space-3); border-radius:var(--radius-md); background:var(--color-bg); border:1px solid var(--color-divider);">
       <div style="display:flex; align-items:center; gap:var(--space-3); min-width:0;">
         <div class="avatar" style="width:34px;height:34px;font-size:var(--fs-sm);">${esc((v.name||'?').charAt(0))}</div>
@@ -355,7 +355,7 @@ function renderLeadHandlers(handlers) {
   };
   const viaColor = { 'تحويل': '#60a5fa', 'مسند': '#2563EB', 'تواصل': '#34d399' };
   wrap.innerHTML = '<div class="space-y-2">' + handlers.map(h => {
-    const when = h.at ? new Date(h.at).toLocaleString(LOC()) : '';
+    const when = h.at ? fmtDateTime(h.at) : '';
     const col = viaColor[h.via] || 'var(--color-text-muted)';
     return `<div style="display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); padding:var(--space-3); border-radius:var(--radius-md); background:var(--color-bg); border:1px solid var(--color-divider);">
       <div style="display:flex; align-items:center; gap:var(--space-3); min-width:0;">
@@ -423,7 +423,7 @@ async function loadLeadDetail(id) {
               <button ${__on('click', () => { deleteLeadNote((n.id)) })} title="مسح" style="background:none; border:none; cursor:pointer; font-size: var(--fs-sm);">🗑️</button>
             </div>
           </div>
-          <div style="font-size: var(--fs-xs); color: var(--color-text-dim); margin-top: var(--space-1);">${n.employees?.full_name ? esc(n.employees.full_name) + ' · ' : ''}${n.created_at ? new Date(n.created_at).toLocaleString(LOC()) : ''}</div>
+          <div style="font-size: var(--fs-xs); color: var(--color-text-dim); margin-top: var(--space-1);">${n.employees?.full_name ? esc(n.employees.full_name) + ' · ' : ''}${n.created_at ? fmtDateTime(n.created_at) : ''}</div>
         </div>`).join('') :
         '<div style="font-size: var(--fs-xs); color: var(--color-text-dim); text-align: center; padding: var(--space-3);">لا توجد ملاحظات بعد</div>';
     }
@@ -456,7 +456,7 @@ async function loadLeadDetail(id) {
     $('#ld-assigned').textContent = data.assigned_name || (lead.assigned_to ? empName(lead.assigned_to) : 'غير مسند');
     renderLeadHandlers(data.handlers || []);
     renderLeadViews(data.views || []);
-    $('#ld-created').textContent = lead.created_at ? new Date(lead.created_at).toLocaleString(LOC()) : '—';
+    $('#ld-created').textContent = lead.created_at ? fmtDateTime(lead.created_at) : '—';
     // اسم المصدر مش مفتاحه — SOURCE_LABELS مكان واحد لكل الشاشات
     $('#ld-source').textContent = sourceLabel(lead.source) || '—';
 
@@ -497,7 +497,7 @@ async function loadLeadDetail(id) {
     // Lock state
     if (lead.is_locked) {
       $('#ld-lock-card').style.display = '';
-      const until = lead.lock_until ? new Date(lead.lock_until).toLocaleString(LOC()) : '—';
+      const until = lead.lock_until ? fmtDateTime(lead.lock_until) : '—';
       $('#ld-lock-info').textContent = `الليد مقفول على موظف. ينتهي القفل: ${until}`;
     } else {
       $('#ld-lock-card').style.display = 'none';
@@ -561,7 +561,7 @@ async function loadLeadDetail(id) {
         <div class="timeline-icon">${t.icon}</div>
         <div class="timeline-body">
           <div class="timeline-title">${esc(t.title)}</div>
-          <div class="timeline-meta">${new Date(t.at).toLocaleString(LOC())}</div>
+          <div class="timeline-meta">${fmtDateTime(t.at)}</div>
           ${t.text ? `<div class="timeline-text">${esc(t.text)}</div>` : ''}
         </div>
       </div>`).join('') :
@@ -722,7 +722,7 @@ async function loadAudit() {
     }
     body.innerHTML = entries.map(e => `
       <tr class="border-t border-slate-700/30 hover:bg-crm-surface/40">
-        <td class="p-3 text-xs text-slate-500 whitespace-nowrap">${new Date(e.created_at).toLocaleString(LOC())}</td>
+        <td class="p-3 text-xs text-slate-500 whitespace-nowrap">${fmtDateTime(e.created_at)}</td>
         <td class="p-3">${esc(e.admin?.full_name || '—')}</td>
         <td class="p-3"><span class="chip status-new">${e.action}</span></td>
         <td class="p-3 text-xs">${e.target_type || ''} ${e.target_id ? e.target_id.slice(0,8) : ''}</td>
@@ -983,7 +983,7 @@ async function toggleEmpLeads(empId, rowEl) {
         <td class="p-2">${lbl(l.status)}</td>
         <td class="p-2 text-xs">${l.developer || '—'}</td>
         <td class="p-2 text-xs">${esc(sourceLabel(l.source) || '—')}</td>
-        <td class="p-2 text-xs">${l.assigned_at ? new Date(l.assigned_at).toLocaleString(LOC()) : '—'}</td>
+        <td class="p-2 text-xs">${l.assigned_at ? fmtDateTime(l.assigned_at) : '—'}</td>
       </tr>`).join('');
     cell.innerHTML = `<div style="overflow-x:auto" class="bg-crm-bg/40 rounded-lg p-2">
         <div class="text-crm-primary font-bold mb-2">👥 عملاء ${empName} (${leads.length})</div>
@@ -1152,7 +1152,7 @@ async function loadTeam() {
       const ex = extra[m.id] || {};
       const ach = ex.achieved || {}, tgt = ex.targets || {};
       const hire = ex.hire_date
-        ? `📅 تعيين ${new Date(ex.hire_date).toLocaleDateString(LOC())}`
+        ? `📅 تعيين ${fmtDate(ex.hire_date)}`
         : '';
       // بيبان بس لو فيه تارجت أو إنجاز — كارت مليان أصفار مش معلومة
       const parts = [];
@@ -1406,7 +1406,7 @@ async function loadBotChats() {
     list.innerHTML = convs.map(c => {
       const bot = botInfo[c.current_bot] || botInfo.khaled;
       const data = c.customer_data || {};
-      const last = c.last_message_at ? new Date(c.last_message_at).toLocaleString(LOC()) : '';
+      const last = c.last_message_at ? fmtDateTime(c.last_message_at) : '';
       const dataPreview = Object.entries(data).slice(0, 3).map(([k,v]) => `<b>${esc(k)}:</b> ${esc(String(v).substring(0,30))}`).join(' · ');
       const isChecked = selectedBotChatIds.has(c.id) ? 'checked' : '';
       return `<div class="card rounded-xl p-4 cursor-pointer hover:border-amber-500/40 relative" ${__on('click', () => { openBotChat((c.id), (esc(c.whatsapp_number)), (c.current_bot)) })}>
@@ -1580,7 +1580,7 @@ async function loadJobApps() {
       const stCls = statusColors[a.status] || statusColors.pending;
       const stLabel = statusLabels[a.status] || a.status;
       const scoreColor = (a.ai_score || 0) >= 70 ? '#22c55e' : (a.ai_score || 0) >= 40 ? '#2563EB' : '#ef4444';
-      const date = a.created_at ? new Date(a.created_at).toLocaleDateString(LOC()) : '';
+      const date = a.created_at ? fmtDate(a.created_at) : '';
       return `<div class="card rounded-xl p-4">
         <div class="flex items-start justify-between mb-2">
           <div class="flex items-start gap-2 flex-1 min-w-0">
@@ -1667,7 +1667,7 @@ function renderArchive() {
     grid.innerHTML = docs.map(d => {
       const isImage = (d.mime_type || '').startsWith('image/');
       const sizeKB = d.file_size ? Math.round(d.file_size / 1024) : 0;
-      const dateStr = d.uploaded_at ? new Date(d.uploaded_at).toLocaleString(LOC()) : '';
+      const dateStr = d.uploaded_at ? fmtDateTime(d.uploaded_at) : '';
       const entityLabels = { employee: '👤 موظف', lead: '🎯 ليد', transaction: '💰 عملية', property: '🏠 عقار', contract: '📜 عقد', general: '📋 عام' };
       return `<div class="card rounded-xl overflow-hidden border border-slate-700/40 hover:border-amber-500/40 transition-all">
         ${isImage
@@ -1900,7 +1900,7 @@ async function openEmployeeProfile(empId) {
         ${returns.length ? `<div class="space-y-1 max-h-40 overflow-y-auto">${returns.map(rt=>`
           <div class="text-xs bg-slate-800/30 rounded-lg p-2 flex justify-between">
             <span class="text-slate-400">${rt.reason?esc(rt.reason):'بدون سبب'}</span>
-            <span class="text-slate-500">${new Date(rt.returned_at).toLocaleString(LOC())}</span>
+            <span class="text-slate-500">${fmtDateTime(rt.returned_at)}</span>
           </div>`).join('')}</div>` : '<div class="text-xs text-slate-500 text-center py-2">لم يُرجَع منه أي ليد</div>'}
       </div>
 
@@ -1910,7 +1910,7 @@ async function openEmployeeProfile(empId) {
         ${notes.length ? `<div class="space-y-2 max-h-60 overflow-y-auto">${notes.map(n=>`
           <div class="text-xs bg-slate-800/30 rounded-lg p-2">
             <div class="text-slate-200 whitespace-pre-wrap">${esc(n.note_text||'')}</div>
-            <div class="text-[10px] text-slate-500 mt-1">${(n.leads&&(n.leads.name||n.leads.phone))?('👤 '+esc(n.leads.name||n.leads.phone)+' · '):''}${new Date(n.created_at).toLocaleString(LOC())}</div>
+            <div class="text-[10px] text-slate-500 mt-1">${(n.leads&&(n.leads.name||n.leads.phone))?('👤 '+esc(n.leads.name||n.leads.phone)+' · '):''}${fmtDateTime(n.created_at)}</div>
           </div>`).join('')}</div>` : '<div class="text-xs text-slate-500 text-center py-2">لا توجد ملاحظات</div>'}
       </div>
 

@@ -437,7 +437,7 @@ async function fetchFeed() {
           <div class="font-medium">${esc(e.title)}</div>
           <div class="text-xs text-slate-500">${esc(e.message || '')}</div>
         </div>
-        <div class="text-xs text-slate-500/40 whitespace-nowrap">${new Date(e.created_at).toLocaleString(LOC())}</div>
+        <div class="text-xs text-slate-500/40 whitespace-nowrap">${fmtDateTime(e.created_at)}</div>
       </div>`).join('') : '<div class="text-slate-500/40">لسه مفيش أحداث.</div>';
   } catch (err) { console.error(err); }
 }
@@ -935,7 +935,7 @@ async function openOwnerDetail(id){
     h+= props.length ? '<div class="space-y-1">'+props.map(function(pr){ return '<div class="card p-2 rounded flex justify-between text-xs"><span>'+esc(pr.title||'عقار')+'</span><span class="text-slate-400">'+(pr.price?Number(pr.price).toLocaleString():'')+' '+(pr.currency||'')+' · '+(pr.city||'')+' · '+(pr.status||'')+'</span></div>'; }).join('')+'</div>' : '<div class="text-xs text-slate-500">لا توجد عقارات</div>';
     h+='</div>';
     h+='<div class="mb-5"><div class="font-bold text-crm-primary mb-2">💼 معاملاته ('+txns.length+')</div>';
-    h+= txns.length ? '<div class="space-y-1">'+txns.map(function(x){ return '<div class="card p-2 rounded flex justify-between text-xs"><span>'+(x.created_at?new Date(x.created_at).toLocaleDateString(LOC()):'')+'</span><span class="text-slate-400">'+(x.amount?Number(x.amount).toLocaleString():(x.deal_value?Number(x.deal_value).toLocaleString():''))+' '+(x.currency||'')+' · '+(x.status||'')+'</span></div>'; }).join('')+'</div>' : '<div class="text-xs text-slate-500">لا توجد معاملات</div>';
+    h+= txns.length ? '<div class="space-y-1">'+txns.map(function(x){ return '<div class="card p-2 rounded flex justify-between text-xs"><span>'+(x.created_at?fmtDate(x.created_at):'')+'</span><span class="text-slate-400">'+(x.amount?Number(x.amount).toLocaleString():(x.deal_value?Number(x.deal_value).toLocaleString():''))+' '+(x.currency||'')+' · '+(x.status||'')+'</span></div>'; }).join('')+'</div>' : '<div class="text-xs text-slate-500">لا توجد معاملات</div>';
     h+='</div>';
     h+=`<div><div class="font-bold text-crm-primary mb-2">📝 ملاحظات</div><textarea id="od-notes" rows="3" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 text-sm">${esc(o.notes||'')}</textarea><button ${__on('click', () => { saveOwnerNotes((o.id)) })} class="mt-2 bg-crm-primary/10 border border-crm-primary/30 text-crm-primary px-3 py-1.5 rounded-lg text-sm">حفظ الملاحظات</button></div>`;
     $('#od-body').innerHTML=h;
@@ -1636,7 +1636,7 @@ function viewTransaction(id) {
   const html = '<div style="font-family:Cairo,sans-serif;padding:20px;min-width:300px">'+
     '<h3 style="font-size:18px;font-weight:700;margin-bottom:16px;color:var(--color-primary)">🧾 تفاصيل العملية</h3>'+
     '<div style="line-height:2.2;font-size:14px">'+
-    '📅 <b>التاريخ:</b> '+(t.created_at ? new Date(t.created_at).toLocaleDateString(LOC()) : '—')+'<br>'+
+    '📅 <b>التاريخ:</b> '+(t.created_at ? fmtDate(t.created_at) : '—')+'<br>'+
     '🏠 <b>العقار:</b> '+((t.listings && t.listings.title) || '—')+'<br>'+
     '👤 <b>المشتري/المستأجر:</b> '+((t.leads && t.leads.name) || '—')+'<br>'+
     '🔖 <b>النوع:</b> '+typeLabel+'<br>'+
@@ -1706,7 +1706,7 @@ async function loadTransactions() {
       const canCollect = (t.status === 'approved' || t.status === 'completed') && t.payment_status !== 'collected';
       return `
       <tr ${__on('click', () => { viewTransaction((t.id)) })} style="cursor:pointer">
-        <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${new Date(t.created_at).toLocaleDateString(LOC())}</td>
+        <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${fmtDate(t.created_at)}</td>
         <td><div style="font-weight: var(--fw-semibold); font-size: var(--fs-sm);">${esc(t.listings?.title || '—')}</div></td>
         <td style="font-size: var(--fs-sm);" ${__on('click', (event) => { event.stopPropagation() })}>${t.owner_id ? `<span ${__on('click', () => { openOwnerDetail((t.owner_id)) })} style="cursor:pointer;color:var(--color-primary);text-decoration:underline">${esc(t.owners?.name || 'المالك')}</span>` : '—'}</td>
         <td style="font-size: var(--fs-sm);">${esc(t.leads?.name || '—')}</td>

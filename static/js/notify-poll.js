@@ -9,7 +9,11 @@
   function tone(f,st,dur,vol){ var c=ensureCtx(); if(!c) return; var o=c.createOscillator(),g=c.createGain(); o.type='sine'; o.frequency.value=f; o.connect(g); g.connect(c.destination); var t0=c.currentTime+st; g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(vol,t0+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t0+dur); o.start(t0); o.stop(t0+dur+0.02); }
   function chime(){ tone(880,0,0.38,0.25); tone(1174,0.12,0.42,0.22); }
   function badge(n){ var btn=document.getElementById('topbar-notifications'); if(!btn) return; btn.style.position='relative'; var b=document.getElementById('np-badge'); if(!b){ b=document.createElement('span'); b.id='np-badge'; b.style.cssText='position:absolute;top:-3px;inset-inline-end:-3px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:#ef4444;color:#fff;font-size:10px;font-weight:800;display:none;align-items:center;justify-content:center;box-shadow:0 0 0 2px var(--color-bg,#0b1220);z-index:5'; btn.appendChild(b); } if(n>0){ b.textContent=n>99?'99+':String(n); b.style.display='flex'; } else b.style.display='none'; }
-  function timeAgo(iso){ try{ var s=Math.floor((Date.now()-new Date(iso).getTime())/1000); if(s<60) return 'الآن'; var m=Math.floor(s/60); if(m<60) return 'منذ '+m+' دقيقة'; var h=Math.floor(m/60); if(h<24) return 'منذ '+h+' ساعة'; return 'منذ '+Math.floor(h/24)+' يوم'; }catch(e){ return ''; } }
+  // ⚠️ نفس عطل الوقت العاري: السيرفر بيكتب وقت من غير علامة
+  // منطقة، و`new Date()` بتقراه محلي. «الآن» كانت بتطلع «منذ
+  // ٤ ساعات» لأي حد بره توقيت السيرفر.
+  function _t(iso){ return (window.toDubai ? window.toDubai(iso) : new Date(iso)).getTime(); }
+  function timeAgo(iso){ try{ var s=Math.floor((Date.now()-_t(iso))/1000); if(s<60) return 'الآن'; var m=Math.floor(s/60); if(m<60) return 'منذ '+m+' دقيقة'; var h=Math.floor(m/60); if(h<24) return 'منذ '+h+' ساعة'; return 'منذ '+Math.floor(h/24)+' يوم'; }catch(e){ return ''; } }
   function esc(s){ return String(s==null?'':s).replace(/[<>&"]/g,function(c){return {'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c];}); }
   // ══════════════════════════════════════════════════════════
   //  الإشعار ده بيفتح إيه؟
