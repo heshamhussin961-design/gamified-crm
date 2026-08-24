@@ -81,13 +81,24 @@ def test_training_convergence():
 # ═══════════════════════════════════════════════════════════════
 
 def _toy(n=80):
-    """بيانات صناعية فيها إشارة حقيقية بسيطة."""
+    """
+    بيانات صناعية فيها إشارة حقيقية بسيطة.
+
+    ⚠️ الطول بيتاخد من `FEATURE_KEYS` مش رقم مكتوب. النسخة
+    الأولى كانت ٨ قيم بالنص، وأول ما اتزادت خصائص، ٤ اختبارات
+    وقعوا بـIndexError — والعطل كان في الاختبار مش في الكود.
+    """
+    n_feat = len(ml_scoring.FEATURE_KEYS)
     X, y = [], []
     for i in range(n):
         strong = i % 2 == 0
-        X.append([5.0 if strong else 0.0, 1.0 if strong else 90.0,
-                  2.0 if strong else 0.0, 1.0, 1.0, 1.0,
-                  1.0 if strong else 0.0, 1.0])
+        row = [0.0] * n_feat
+        row[0] = 5.0 if strong else 0.0
+        row[1] = 1.0 if strong else 90.0
+        row[2] = 2.0 if strong else 0.0
+        for j in range(3, n_feat):
+            row[j] = 1.0 if (strong or j % 2) else 0.0
+        X.append(row)
         y.append(1 if strong else 0)
     return X, y
 
@@ -134,7 +145,7 @@ def test_baseline_is_reported_so_the_number_has_context():
     ٧٥٪ رقم كويس ولا وحش؟ مايتعرفش من غير خط الأساس الغبي
     (توقّع الفئة الأكبر دايماً). لازم يرجع مع النتيجة.
     """
-    X = [[0.0] * 8 for _ in range(100)]
+    X = [[0.0] * len(ml_scoring.FEATURE_KEYS) for _ in range(100)]
     y = [1] * 70 + [0] * 30
     m = ml_scoring.LogisticRegressionClassifier().train(X, y, epochs=50, lr=0.1)
     assert abs(m['baseline_accuracy'] - 0.70) < 1e-9
