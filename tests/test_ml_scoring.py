@@ -152,10 +152,16 @@ def test_baseline_is_reported_so_the_number_has_context():
     assert abs(m['baseline_accuracy'] - 0.70) < 1e-9
 
 
-def test_model_never_sees_holdout_rows_in_scaling():
+def test_scaling_is_per_fold_and_final_model_uses_everything():
     """
-    المتوسط والانحراف من شق التدريب بس. لو اتحسبوا من الكل يبقى
-    الموديل شاف توزيع العيّنة المحجوزة — تسريب بيخلّي الرقم متفائل.
+    ⚠️ الاسم والوصف كانوا بيقولوا عكس اللي بيحصل دلوقتي.
+
+    في **كل قسمة قياس** المتوسط بيتحسب من شق التدريب بتاعها بس —
+    ده اللي بيمنع التسريب ويخلّي الرقم صادق.
+
+    لكن الموديل **النهائي** (الأوزان اللي هتشتغل على ليدز حقيقية)
+    بيتدرّب على البيانات كلها عن قصد: القياس غرضه نعرف الأداء،
+    والموديل المفروض يستفيد من كل صف عندنا.
     """
     X, y = _toy(40)
     m = ml_scoring.LogisticRegressionClassifier().train(X, y, epochs=50, lr=0.1)
