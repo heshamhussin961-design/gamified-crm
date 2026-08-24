@@ -4812,9 +4812,21 @@ p,span,div,a,li,td,th{line-height:1.55;}
 </div>
 
 <!-- EMPLOYEE PROFILE MODAL -->
-<div id="emp-profile-modal" class="hidden fixed inset-0 bg-black/85 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-  <div class="card rounded-2xl w-full max-w-3xl max-h-[92vh] overflow-y-auto border border-amber-500/20" style="background: linear-gradient(135deg, rgba(20,20,20,0.98), rgba(30,30,30,0.98))">
-    <div id="emp-profile-content" class="p-6">
+<!-- ⚠️ الصندوق نفسه **مش** هو اللي بيتزحلق.
+
+     كان `max-h-[92vh] overflow-y-auto` على الكارت كله، يعني الهيدر
+     (الاسم والصورة وزرار الإقفال) بيطلع لفوق ويختفي أول ما تنزل.
+     المحتوى هنا ١٢٩٠ بكسل في صندوق ٩٢vh — يعني بتنزل دايمًا،
+     وبتفضل مش عارف ملف مين اللي انت فيه ولا إزاي تقفله.
+
+     دلوقتي الكارت `flex` عمودي: الهيدر ثابت، والجسم لوحده هو اللي
+     بيتزحلق. و`max-h` بقت `min(92vh, 900px)` عشان مايفردش أكتر من
+     اللازم على الشاشات الطويلة. -->
+<div id="emp-profile-modal" class="hidden fixed inset-0 bg-black/85 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
+  <div class="card rounded-2xl w-full max-w-3xl border border-amber-500/20 flex flex-col overflow-hidden"
+       style="background: linear-gradient(135deg, rgba(20,20,20,0.98), rgba(30,30,30,0.98)); max-height: min(92vh, 900px)">
+    <div id="emp-profile-head" class="flex-none"></div>
+    <div id="emp-profile-content" class="p-4 sm:p-6 pt-0 overflow-y-auto">
       <div class="text-center text-slate-500 py-10">جاري التحميل...</div>
     </div>
   </div>

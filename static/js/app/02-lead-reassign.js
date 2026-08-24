@@ -1762,6 +1762,8 @@ document.getElementById('upload-doc-form')?.addEventListener('submit', async (e)
 async function openEmployeeProfile(empId) {
   const modal = document.getElementById('emp-profile-modal');
   const content = document.getElementById('emp-profile-content');
+  const head = document.getElementById('emp-profile-head');
+  if (head) head.innerHTML = '';
   content.innerHTML = '<div class="text-center text-slate-500 py-10">⏳ جاري التحميل...</div>';
   modal.classList.remove('hidden');
   try {
@@ -1776,33 +1778,68 @@ async function openEmployeeProfile(empId) {
     const returns = data.returns || [];
     const color = e.avatar_color || '#2563EB';
     const initial = (e.full_name || e.email || '?').charAt(0).toUpperCase();
-    const xpPct = Math.min(100, (e.current_xp || 0) / 10);
     const lvlNext = ((e.level || 1) * 1000);
+    // ⚠️ كان `current_xp / 10` — يعني أي حد عدّى ١٠٠٠ نقطة شريطه
+    // مليان ١٠٠٪ دايمًا مهما كان مستواه. `test` عنده ١٧٥٥ من ٢٠٠٠
+    // (٨٨٪) وكان بيبان مكمّل — يعني الشريط مابيقولش أي معلومة.
+    const xpPct = lvlNext > 0
+      ? Math.max(0, Math.min(100, Math.round(((e.current_xp || 0) / lvlNext) * 100)))
+      : 0;
     const statusLight = e.is_locked ? '🔒' : (e.is_active === false ? '⚫' : '🟢');
 
     const daily = data.daily_breakdown || {};
     const dayKeys = Object.keys(daily).sort();
     const maxDay = Math.max(1, ...dayKeys.map(d => daily[d].xp));
-    const sparkBars = dayKeys.slice(-14).map(d => {
-      const h = Math.max(2, (daily[d].xp / maxDay) * 40);
-      return `<div title="${d}: ${daily[d].xp} XP" style="width:14px;height:${h}px;background:linear-gradient(180deg,#3B82F6,#2563EB);border-radius:3px"></div>`;
+    // ⚠️ الرسم كان بيرسم الأيام اللي فيها نشاط بس — يعني عمودين
+    // في نص مساحة فاضية، والشكل يبان مكسور مش «مفيش نشاط».
+    //
+    // بنرسم **آخر ١٤ يوم كاملة**: اليوم الفاضي بيبقى عمود خافت
+    // بدل ما يختفي. الفراغ اللي ليه شكل بيقول معلومة؛ الفراغ
+    // اللي من غير شكل بيبان عطل.
+    const last14 = [];
+    for (let i = 13; i >= 0; i--) {
+      const dt = new Date(Date.now() - i * 864e5);
+      const key = dt.toISOString().slice(0, 10);
+      last14.push({ key, xp: (daily[key] || {}).xp || 0 });
+    }
+    const maxXp = Math.max(1, ...last14.map(d => d.xp));
+    const hasXp = last14.some(d => d.xp > 0);
+    const sparkBars = last14.map(d => {
+      const h = d.xp > 0 ? Math.max(4, Math.round((d.xp / maxXp) * 48)) : 3;
+      const bg = d.xp > 0
+        ? 'linear-gradient(180deg,#60A5FA,#2563EB)'
+        : 'rgba(148,163,184,.18)';
+      return `<div title="${d.key}: ${d.xp} XP" style="flex:1;min-width:6px;height:${h}px;background:${bg};border-radius:3px"></div>`;
     }).join('');
 
-    content.innerHTML = `
-      <div class="flex justify-between items-start mb-4">
-        <div class="flex items-center gap-4">
-          <div class="w-20 h-20 rounded-2xl flex items-center justify-center text-white font-bold text-3xl" style="background:${color};box-shadow:0 0 24px ${color}66">${initial}</div>
-          <div>
-            <div class="flex items-center gap-2 mb-1">
-              <h2 class="text-2xl font-bold text-slate-100">${esc(e.full_name || '—')}</h2>
-              <span>${statusLight}</span>
+    // ── الشريط الثابت: مين ده وإزاي تقفله ──
+    //
+    // الحاجتين دول لازم يفضلوا ظاهرين وانت بتنزل. كانوا جوّه
+    // المحتوى المتزحلق فبيختفوا من أول تمريرة، والمستخدم يفضل
+    // ينزل في أرقام مش فاكر ملف مين اللي فاتحه.
+    if (head) {
+      head.innerHTML = `
+        <div class="flex justify-between items-start gap-3 p-4 sm:p-6 pb-4 border-b border-slate-700/40">
+          <div class="flex items-center gap-3 sm:gap-4 min-w-0">
+            <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center text-white font-bold text-2xl flex-none"
+                 style="background:${color};box-shadow:0 0 20px ${color}55">${initial}</div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <h2 class="text-lg sm:text-xl font-bold text-slate-100 truncate">${esc(e.full_name || '—')}</h2>
+                <span class="flex-none">${statusLight}</span>
+              </div>
+              <div class="text-xs sm:text-sm text-amber-400 font-semibold truncate">${esc(e.title || 'مبتدئ')}</div>
+              <div class="text-[11px] text-slate-500 truncate">${esc(e.email || '')} · ${esc(ROLE_LABELS_AR[e.role] || e.role || 'مندوب')}</div>
             </div>
-            <div class="text-sm text-amber-400 font-semibold">${esc(e.title || 'مبتدئ')}</div>
-            <div class="text-xs text-slate-500">${esc(e.email || '')} · ${esc(e.role || 'agent')}</div>
           </div>
-        </div>
-        <button ${__on('click', () => { document.getElementById('emp-profile-modal').classList.add('hidden') })} class="text-slate-500 hover:text-red-400 text-2xl">✕</button>
-      </div>
+          <button ${__on('click', () => { document.getElementById('emp-profile-modal').classList.add('hidden') })}
+                  title="إغلاق" aria-label="إغلاق"
+                  class="flex-none w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors text-xl">✕</button>
+        </div>`;
+    }
+
+    content.innerHTML = `
+      <div class="pt-4"></div>
 
       <!-- Top stats row -->
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
@@ -1828,7 +1865,11 @@ async function openEmployeeProfile(empId) {
       <div class="mb-5">
         <div class="flex justify-between text-xs text-slate-500 mb-1">
           <span>تقدم المستوى</span>
-          <span>${e.current_xp || 0} / ${lvlNext}</span>
+          <!-- ⚠️ اتجاه LTR ضروري: «1755 / 2000» جوّه فقرة عربية
+               بيتقلب بصريًا لـ«2000 / 1755»، فالمستخدم يقرا إنه
+               محتاج ١٧٥٥ وهو عنده ١٧٥٥ خلاص. الأرقام صح والعرض
+               هو اللي كان بيكدب. -->
+          <span dir="ltr">${(e.current_xp || 0).toLocaleString()} / ${lvlNext.toLocaleString()} <span class="text-slate-600">(${xpPct}%)</span></span>
         </div>
         <div class="h-3 bg-slate-800/50 rounded-full overflow-hidden">
           <div class="h-full" style="width:${xpPct}%;background:linear-gradient(90deg,#3B82F6,#2563EB,#1E3A8A)"></div>
@@ -1860,10 +1901,11 @@ async function openEmployeeProfile(empId) {
           <div><div class="text-xl font-bold text-green-400">${stats.deals_closed || 0}</div><div class="text-[10px] text-slate-500">صفقة</div></div>
           <div><div class="text-xl font-bold text-purple-400">${stats.meetings_booked || 0}</div><div class="text-[10px] text-slate-500">ميتنج</div></div>
         </div>
-        ${dayKeys.length ? `
-          <div class="text-[10px] text-slate-500 mb-1">XP اليومي (آخر 14 يوم)</div>
-          <div class="flex items-end gap-1 h-12">${sparkBars}</div>
-        ` : '<div class="text-xs text-slate-500 text-center py-2">لا توجد بيانات يومية</div>'}
+        <div class="text-[10px] text-slate-500 mb-1.5 flex items-center justify-between">
+          <span>XP اليومي (آخر ١٤ يوم)</span>
+          ${hasXp ? '' : '<span class="text-slate-600">مفيش نشاط في الفترة دي</span>'}
+        </div>
+        <div class="flex items-end gap-1 h-14 px-0.5" dir="ltr">${sparkBars}</div>
       </div>
 
       <!-- Badges -->
