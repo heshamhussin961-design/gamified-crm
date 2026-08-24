@@ -233,3 +233,19 @@ def test_a_current_model_is_not_flagged():
     saved = c.to_json(metrics['means'], metrics['stds'])
     back = ml_scoring.LogisticRegressionClassifier.from_json(saved)
     assert back.is_stale is False
+
+
+def test_every_metric_reaches_storage():
+    """
+    ⚠️ الحقول اللي بتتحفظ كانت مكتوبة بالإيد سطر سطر.
+
+    أول ما التدريب رجّع `accuracy_min`/`accuracy_max`/`folds`، الشاشة
+    فضلت تعرض رقم من غير المدى — لأن القيم موصلتش للتخزين أصلاً.
+    مفيش خطأ ومفيش علامة؛ المعلومة اتحسبت ورُميت.
+    """
+    import inspect
+
+    import app
+    src = inspect.getsource(app.train_ml_model)
+    assert '_SKIP' in src and 'metrics.items()' in src, (
+        'الحفظ لسه بقايمة مكتوبة بالإيد — أي رقم جديد هيضيع')

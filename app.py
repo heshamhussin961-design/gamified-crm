@@ -2611,12 +2611,20 @@ def train_ml_model():
             return error_response(metrics["error"], 400)
 
         model_data = classifier.to_json(metrics["means"], metrics["stds"])
-        model_data["accuracy"] = metrics["accuracy"]
-        model_data["precision"] = metrics["precision"]
-        model_data["recall"] = metrics["recall"]
-        model_data["f1_score"] = metrics["f1_score"]
-        model_data["samples"] = metrics["samples"]
-        model_data["trained_at"] = metrics["trained_at"]
+
+        # ⚠️ الحقول اللي بتتحفظ كانت **مكتوبة بالإيد سطر سطر**.
+        #
+        # أول ما التدريب بقى بيرجّع `accuracy_min` و`accuracy_max`
+        # و`folds`، الشاشة فضلت تعرض «٨٠.٤٪» من غير المدى — لأن
+        # القيم الجديدة موصلتش للتخزين أصلاً. مفيش خطأ ومفيش
+        # علامة؛ المعلومة اتحسبت ورُميت.
+        #
+        # القايمة بقت **استبعاد** بدل تضمين: بنحفظ كل حاجة ماعدا
+        # اللي `to_json` حافظه خلاص. أي رقم جديد بيتحفظ لوحده.
+        _SKIP = {"weights", "bias", "means", "stds", "feature_keys"}
+        for _k, _v in metrics.items():
+            if _k not in _SKIP:
+                model_data[_k] = _v
         # الموديل بيتوقّع إيه بالظبط — لازم يتخزّن مع الأوزان.
         # من غيره حد يقرا "٨٠٪" ويفهمها احتمال قفل صفقة وهي احتمال
         # تفاعل. الرقم بلا تسمية أخطر من مفيش رقم.
