@@ -1017,6 +1017,135 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('online', () => { _ensureFreshToken().catch(() => {}); });
 window.addEventListener('beforeunload', clearViewTimers);
 
+// ═══════════════════════════════════════════════════════════════
+//  التحديث التلقائي — البيانات تتحدّث لوحدها
+// ═══════════════════════════════════════════════════════════════
+//
+//  ⚠️ **اقرا ده قبل ما تزوّد التردد أو تفتح شاشات جديدة.**
+//
+//  آخر مرة كان فيه تحديث تلقائي غير محسوب (الشريط الجانبي كل ٥
+//  ثواني، وفحص ظهور مكسور) النظام كله وقف: نبضة واحدة كانت بتسحب
+//  ٢٠ ألف صف من القاعدة، وكانت شغّالة على كل شاشة للأبد لكل
+//  أدمن/مدير. الفريق كله حسّها «تهنيج».
+//
+//  عشان كده التحديث هنا مقيّد بأربع طبقات:
+//    ١. قايمة شاشات مسموحة بس — شاشات عرض. مافيش فورمات ولا إعدادات.
+//    ٢. ٤٥ ثانية، ومن خلال `viewInterval` (يعني `navigate` بيلغيه).
+//    ٣. التبويب لازم يكون ظاهر.
+//    ٤. `_safeToAutoRefresh()` — مابنقاطعش المستخدم وهو شغّال.
+//
+//  الطبقة الرابعة هي الفرق بين تحديث مفيد وتحديث بيوجع: إعادة رسم
+//  الجدول والمستخدم كاتب في خانة بحث أو محدّد صفوف = شغله ضاع.
+
+// الشاشات اللي التحديث التلقائي يشتغل عليها. **قايمة سماح** مش منع:
+// الشاشة الجديدة مابتاخدش تحديث تلقائي غير لما حد يضيفها هنا عن قصد.
+// العكس (قايمة منع) معناه إن أي شاشة فورم جديدة تتحدّث تحت إيد
+// المستخدم لحد ما حد يلاحظ ويستثنيها.
+const AUTO_REFRESH_VIEWS = new Set([
+  'dashboard', 'leads', 'lead-pool', 'archive', 'transactions',
+  'team', 'attendance', 'att-monthly', 'leaderboard', 'activity',
+  'feed', 'whatsapp', 'bot-chats', 'offers', 'listings', 'owners',
+  'accounts', 'ads', 'kpi', 'staff-report', 'emp-report',
+]);
+const AUTO_REFRESH_MS = 45000;
+
+// إمتى **مانحدّثش**: المستخدم بيشتغل دلوقتي.
+function _safeToAutoRefresh() {
+  if (document.hidden) return false;
+  // مودال مفتوح — إعادة الرسم بتقفله أو بتفضّي اللي جواه
+  if (document.querySelector('.fixed.inset-0:not(.hidden)')) return false;
+  // بيكتب دلوقتي
+  const ae = document.activeElement;
+  if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.type !== 'checkbox') return false;
+  // كاتب حاجة في أي خانة بحث/فلتر وسايبها — التحديث بيمسحها
+  const view = document.querySelector('.view:not(.hidden)');
+  if (view) {
+    for (const el of view.querySelectorAll('input[type=text], input[type=search], textarea')) {
+      if ((el.value || '').trim()) return false;
+    }
+    // محدّد صفوف لعملية جماعية
+    if (view.querySelector('input[type=checkbox]:checked')) return false;
+  }
+  // محدّد نص (بينسخ رقم عميل مثلاً)
+  try { if (String(window.getSelection() || '').trim()) return false; } catch (e) {}
+  return true;
+}
+
+function _startAutoRefresh(name, loader) {
+  if (!AUTO_REFRESH_VIEWS.has(name) || typeof loader !== 'function') return;
+  viewInterval(() => {
+    if (window._currentView !== name) return;
+    if (!_safeToAutoRefresh()) return;
+    try { loader(); } catch (e) { /* التحديث التلقائي ما يكسرش الشاشة */ }
+  }, AUTO_REFRESH_MS);
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  ختم النسخة — الصفحة المفتوحة تعرف إن فيه نشر جديد
+// ═══════════════════════════════════════════════════════════════
+//
+//  الـservice worker بقى network-first على الـHTML، فأي **فتحة
+//  جديدة** بتجيب آخر نسخة. بس الفريق مابيفتحش الصفحة من أول وجديد —
+//  بيسيب التبويب مفتوح اليوم كله. فالإصلاح اللي بننشره الصبح
+//  مايوصلش اللي محتاجه غير بكرة.
+//
+//  ⚠️ **مافيش إعادة تحميل إجبارية.** المندوب ممكن يكون كاتب ملاحظة
+//  أو نص إضافة ليد. الصفحة بتعيد تحميل نفسها **بس** لو مفيش أي شغل
+//  مفتوح (نفس فحص التحديث التلقائي)، وغير كده بتسيب شريط والمستخدم
+//  يدوس لما يخلص.
+let _myBuild = null;
+const _BUILD_CHECK_MS = 300000;   // ٥ دقايق — رقم نسخة، مش بيانات
+
+function _readMyBuild() {
+  const src = (document.querySelector('script[src*="/static/js/app/01-"]') || {}).src || '';
+  return (src.match(/[?&]v=([^&]+)/) || [])[1] || null;
+}
+
+function _showUpdateBar() {
+  if (document.getElementById('rd-update-bar')) return;
+  const bar = document.createElement('div');
+  bar.id = 'rd-update-bar';
+  bar.style.cssText = 'position:fixed;z-index:2147483000;inset-block-end:16px;inset-inline-start:16px;' +
+    'display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;' +
+    'background:var(--color-primary,#2563EB);color:#fff;font-size:13px;font-weight:700;' +
+    'box-shadow:0 6px 24px rgba(0,0,0,.3)';
+  const txt = document.createElement('span');
+  txt.textContent = '🔄 فيه نسخة جديدة من النظام';
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.textContent = 'حدّث دلوقتي';
+  btn.style.cssText = 'background:#fff;color:var(--color-primary,#2563EB);border:none;' +
+    'border-radius:8px;padding:5px 12px;font-weight:800;cursor:pointer';
+  // ⚠️ addEventListener مش onclick — الصفحة تحت CSP صارم.
+  btn.addEventListener('click', () => location.reload());
+  bar.appendChild(txt); bar.appendChild(btn);
+  document.body.appendChild(bar);
+}
+
+async function _checkBuild() {
+  if (document.hidden) return;
+  try {
+    const r = await fetch('/api/build', { cache: 'no-store' });
+    if (!r.ok) return;
+    const b = ((await r.json()).build) || null;
+    if (!b || !_myBuild) { _myBuild = _myBuild || b; return; }
+    if (b === _myBuild) return;
+    // نسخة جديدة. لو المستخدم مش شغّال دلوقتي، نحدّث لوحدنا.
+    if (_safeToAutoRefresh()) { location.reload(); return; }
+    _showUpdateBar();
+  } catch (e) { /* الشبكة واقعة — الفحص الجاي هيتصرّف */ }
+}
+
+function _watchBuild() {
+  _myBuild = _readMyBuild();
+  if (!_myBuild) return;   // ماعرفناش نسخة الصفحة → مانخمّنش
+  setInterval(_checkBuild, _BUILD_CHECK_MS);
+  // الرجوع للتبويب أكتر لحظة المستخدم مستعد فيها لإعادة تحميل
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) _checkBuild();
+  });
+}
+
 function navigate(name, fromPopState) {
   if (!roleAllows(name)) { toast('🔒 مالكش صلاحية للصفحة دي', 'error'); name = 'dashboard'; }
   // ⚠️ التنضيف قبل أي حاجة تانية. لو اتحط بعد `loader[name]()`،
@@ -1085,6 +1214,9 @@ function navigate(name, fromPopState) {
     } else {
       loader();
     }
+    // ⚠️ **بعد** اللودر مش قبله: `clearViewTimers()` فوق بيمسح سجل
+    // التايمرات، فأي تسجيل قبل كده بيتمسح مع القديم.
+    _startAutoRefresh(name, loader);
   }
   // Push to browser history so back-button works
   if (!fromPopState) {
@@ -1113,6 +1245,11 @@ window.addEventListener('langchange', () => {
   try { if (typeof loadOnlineUsers === 'function') loadOnlineUsers(); } catch (e) {}
 });
 window.addEventListener('DOMContentLoaded', () => {
+  // ⚠️ **قبل الـreturn المبكّر تحت.** لو اتحط بعده، أي حد بيفتح
+  // رابط مباشر لليد (وده أكتر رابط بيتبعت في الشات) مايتراقبش
+  // عليه إصدار جديد أبدًا — وهي بالظبط الحالة اللي بيفضل فيها
+  // التبويب مفتوح ساعات.
+  try { _watchBuild(); } catch (e) {}
   const initial = location.hash.replace('#', '');
   // Deep-link to lead-detail: #lead-detail/{id}
   if (initial.startsWith('lead-detail/')) {

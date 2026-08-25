@@ -99,11 +99,25 @@ services:
       postgrest:
         condition: service_started
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:5000/api/config"]
+      # ⚠️ `/api/health/deep` مش `/api/config`.
+      #
+      # `/api/config` بيرجّع 200 **طول ما فلاسك واقف** — حتى لو
+      # PostgREST واقع وكل شاشة في النظام بترمي خطأ. يعني الفحص كان
+      # بيقول «سليم» والنظام مش شغّال عند المستخدم أصلاً، وده أسوأ
+      # من مفيش فحص: بيدّي ثقة غلط.
+      #
+      # المسار الجديد بيعمل أرخص استعلام حقيقي (صف واحد) ويرجّع 503
+      # لو طبقة البيانات مش رادّة. مع autoheal فوق، ده بيخلّي
+      # التطبيق المعلّق يرجع لوحده.
+      #
+      # `retries: 3` × `interval: 30s` = دقيقة ونص قبل أي إعادة
+      # تشغيل — كفاية إن ضغطة لحظية على القاعدة ماتعملش دورة إعادة
+      # تشغيل من غير داعي.
+      test: ["CMD", "curl", "-fsS", "http://localhost:5000/api/health/deep"]
       interval: 30s
-      timeout: 5s
+      timeout: 8s
       retries: 3
-      start_period: 20s
+      start_period: 40s
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
@@ -135,6 +149,42 @@ services:
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
+
+  # ==================== Autoheal ====================
+  # ⚠️ **الفرق بين `restart: unless-stopped` وده مهم، والفرق ده وقع
+  # فعلاً:**
+  #
+  # `restart` بيشتغل لما الكونتينر **يقع** (العملية تموت). لكن أوحش
+  # حالة مش الوقوع — هي إن الكونتينر يفضل «شغّال» والتطبيق جواه
+  # معلّق: جونيكورن ماسك كل الـworkers على استعلام مش راجع، الصفحة
+  # بتلف للأبد، ودوكر شايف العملية حيّة فمابيعملش حاجة.
+  #
+  # الـhealthcheck بيكتشف الحالة دي ويعلّم الكونتينر `unhealthy` —
+  # بس **دوكر كومبوز مابيعيدش تشغيل الـunhealthy لوحده**. مافيش
+  # إعداد لده أصلاً. فالكونتينر بيفضل مكتوب عليه «مريض» لحد ما حد
+  # يدخل بنفسه على السيرفر.
+  #
+  # الخدمة دي هي اللي بتقفل الفجوة: بتتفرّج على أحداث دوكر، وأي
+  # كونتينر يبقى `unhealthy` بتعيد تشغيله.
+  #
+  # `AUTOHEAL_CONTAINER_LABEL=all` معناها: أي كونتينر **عنده
+  # healthcheck**. اللي مالوش (زي postgrest — الصورة من غير شل
+  # فمينفعش نحط لها فحص) مابيتلمسش.
+  autoheal:
+    image: willfarrell/autoheal:latest
+    container_name: alsaeb-autoheal
+    restart: always
+    environment:
+      AUTOHEAL_CONTAINER_LABEL: all
+      AUTOHEAL_INTERVAL: "20"        # يفحص كل ٢٠ ثانية
+      AUTOHEAL_START_PERIOD: "60"    # يستنى دقيقة بعد الإقلاع قبل ما يحكم
+      AUTOHEAL_DEFAULT_STOP_TIMEOUT: "20"
+    volumes:
+      # للقراءة بس — بيحتاج يشوف الأحداث ويبعت أمر restart.
+      - /var/run/docker.sock:/var/run/docker.sock
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
 
 volumes:
   pgdata:
