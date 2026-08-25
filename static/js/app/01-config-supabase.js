@@ -745,11 +745,39 @@ VIEW_SECTION['lead-detail'] = 'sales';
 VIEW_SECTION['att-monthly'] = 'team';
 
 // صلاحيات الأدوار — null = مفيش قيود (أدمن)
+// ⚠️ **أي دور مش مكتوب هنا بياخد «مفيش قيود».**
+//
+// `roleAllows` بتعمل `!s` — يعني الدور اللي مالوش مفتاح هنا بيشوف
+// **كل** الشاشات، بما فيها قاعدة البيانات وسجل الأدمن ووصلات الربط.
+// الافتراضي مفتوح مش مقفول.
+//
+// وده كان حاصل فعلاً: `telesales` و`accountant` موجودين في
+// `VALID_ROLES` من زمان ومكانش لهم مفتاح هنا. اتقاس على الإنتاج:
+//
+//     الدور        قاعدة البيانات   سجل الأدمن   وصلات الربط
+//     sales_agent        ✗              ✗            ✗
+//     telesales          ✓              ✓            ✓     ← غلط
+//     accountant         ✓              ✓            ✓     ← غلط
+//
+// مش تسريب بيانات — السيرفر بيرد 403 على كلهم. لكنه بالظبط العطل
+// اللي الملف ده بيحذّر منه: «منع من غير إخفاء = إحباط». الموظف
+// بيشوف الزرار، يدوس، ياخد رفض، ويسأل ليه.
 const ROLE_ALLOW = {
   admin: null,
   manager: new Set(['dashboard','my-account','leads','offers','lead-pool','distribute','workflow','lead-detail','listings','owners','offplan','developers','transactions','accounts','external-sales','map','ads','projects','whatsapp','integrations','bot-chats','team','attendance','att-monthly','leaderboard','partnerships','kpi','ai-report','emp-report','staff-report','agent-chat']),
   sales_agent: new Set(['dashboard','my-account','leads','offers','lead-pool','lead-detail','listings','owners','offplan','developers','transactions','external-sales','map','ads','projects','attendance','leaderboard','partnerships','agent-chat']),
 };
+// ⚠️ الاتنين دول بياخدوا **نفس** مجموعة المندوب — والسبب من السيرفر
+// مش من التخمين:
+//   · `telesales` بيرث `sales_agent` في `ROLE_ALIASES` (core.py)،
+//     فصلاحياته الفعلية هي هي.
+//   · `accountant` **مالوش أي صلاحية إضافية في أي مسار**:
+//     `modules/accounting._is_accountant()` بتفحص إيميل محدد أو
+//     admin/owner — الدور نفسه مابيدّيش حاجة. فأي شاشة زيادة نعرضها
+//     له هترد 403.
+// النسخة دي بتخلّي الواجهة تقول نفس اللي السيرفر بيقوله بالظبط.
+ROLE_ALLOW.telesales = ROLE_ALLOW.sales_agent;
+ROLE_ALLOW.accountant = ROLE_ALLOW.sales_agent;
 function currentRoleRaw(){ const e = (currentUser && (currentUser.employee || currentUser)) || {}; return e.role || 'admin'; }
 // owner = أدمن + صلاحيات حسّاسة زيادة. الواجهة مالهاش شاشات خاصة
 // بالـowner لسه، فبنعامله كأدمن — نفس ROLE_ALIASES في core.py.

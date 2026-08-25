@@ -41,9 +41,21 @@ const TAG = 'e2e_role_' + Date.now().toString(36);
 const PASSWORD = 'E2e!' + Math.random().toString(36).slice(2, 10) + 'Aa1';
 
 // الأدوار اللي بتتفحص. `owner` مش مسموح في مسار الإنشاء (بيقبل
-// sales_agent/manager/admin بس) فبيتعمل أدمن وبعدين دوره بيتغيّر.
+// sales_agent/manager/admin/telesales/accountant) فبيتعمل أدمن
+// وبعدين دوره بيتغيّر.
+//
+// ⚠️ **`telesales` و`accountant` اتضافوا لأن غيابهم كان فجوة
+// حقيقية.** `VALID_ROLES` في core.py فيها ٦ أدوار، والفحص ده كان
+// بيغطّي ٤. الاتنين الناقصين هما بالظبط اللي أسهل يتنسوا:
+//   · `telesales` بيرث `sales_agent` عن طريق `ROLE_ALIASES` —
+//     والوراثة دي في السيرفر بس، فأي فحص دور في الواجهة بيتعامل
+//     معاه كدور مجهول.
+//   · `accountant` مابيرثش حاجة خالص.
+// يعني لو حصل عطل عندهم، مكانش فيه أي حاجة تمسكه.
 const ROLES = [
   { role: 'sales_agent', label: 'مندوب مبيعات', createAs: 'sales_agent' },
+  { role: 'telesales', label: 'تيلي سيلز', createAs: 'telesales' },
+  { role: 'accountant', label: 'محاسب', createAs: 'accountant' },
   { role: 'manager', label: 'مدير', createAs: 'manager' },
   { role: 'admin', label: 'أدمن', createAs: 'admin' },
   { role: 'owner', label: 'مالك', createAs: 'admin' },
@@ -51,6 +63,16 @@ const ROLES = [
 
 // شاشات لازم **كل** دور يشوفها
 const COMMON = ['dashboard', 'leads', 'my-account'];
+
+// ⚠️ الأدوار اللي صلاحيتها الفعلية = صلاحية المندوب.
+//   · `telesales` بيرث `sales_agent` في `ROLE_ALIASES` (core.py).
+//   · `accountant` مالوش أي صلاحية إضافية في أي مسار —
+//     `_is_accountant()` بتفحص إيميل محدد أو admin/owner.
+// فلازم يتفحصوا بنفس صرامة المندوب: الشاشات الإدارية مخفية،
+// والمسارات الإدارية ممنوعة فعلاً. من غير ده كان بيعدّي عليهم
+// فحص «بيشوف ليدز الفريق» — وهو أصلاً بيشوف بتوعه بس، فالفحص كان
+// بيقيس حاجة تانية خالص ويعدّي بالصدفة.
+const AGENT_LIKE = new Set(['sales_agent', 'telesales', 'accountant']);
 
 // شاشات إدارية — المندوب مالوش دعوة بيها
 const ADMIN_ONLY = ['team', 'activity', 'audit', 'database', 'webhooks', 'customfields'];
@@ -216,14 +238,32 @@ async function login(ctx, email, pass) {
       }
       check(r.role, 'الشاشات المشتركة بترسم', broken.length === 0, broken.join(' · ') || COMMON.join(' · '));
 
-      if (r.role === 'sales_agent') {
-        const leaked = ADMIN_ONLY.filter(s => nav.includes(s));
+      if (AGENT_LIKE.has(r.role)) {
+        // ⚠️ **الفحص ده كان بيعدّي على الفاضي لأكتر من نسخة.**
+        //
+        // كان بيدوّر في `nav` — وهي عناصر `[data-nav]` (روابط
+        // مباشرة زي «لوحة التحكم»). والشاشات الإدارية **مش** هناك
+        // أصلاً: بيتوصلّها من أزرار الأقسام `[data-sec]` وشريط
+        // التابات. فالمصفوفة كانت بتطلع فاضية دايمًا والفحص بيعدّي
+        // لأي دور، حتى واحد شايف قاعدة البيانات وسجل الأدمن.
+        //
+        // اتكشف لما `telesales` و`accountant` طلعوا شايفين كل
+        // الشاشات فعلاً (`ROLE_ALLOW` مكانش فيه مفتاح ليهم) —
+        // والفحص ده كان أخضر طول الوقت.
+        //
+        // دلوقتي بنسأل `roleAllows()` نفسها: هي **مصدر القرار**
+        // الوحيد اللي الواجهة بتبني عليه الإخفاء، فمفيش طريقة
+        // الفحص يعدّي والشاشة ظاهرة.
+        const leaked = await page.evaluate((screens) => {
+          if (typeof roleAllows !== 'function') return ['(roleAllows مش موجودة)'];
+          return screens.filter(sc => roleAllows(sc));
+        }, ADMIN_ONLY);
         check(r.role, 'الشاشات الإدارية مخفية', leaked.length === 0,
           leaked.length ? 'ظاهر له: ' + leaked.join(' · ') : ADMIN_ONLY.length + ' شاشة مخفية');
       }
 
       // ٤ — المنع الحقيقي في الباك إند
-      if (r.role === 'sales_agent') {
+      if (AGENT_LIKE.has(r.role)) {
         const codes = await page.evaluate(async (paths) => {
           const out = [];
           for (const p2 of paths) {
@@ -248,7 +288,7 @@ async function login(ctx, email, pass) {
       // **فاضي** — «شايف صفر ليد لغيره» صح بس مالوش معنى. بندّي
       // المندوب ليد واحد بالظبط، فالفحص يبقى: بيشوف بتاعه، ومش
       // بيشوف الـ٥٤٧ التانيين.
-      if (r.role === 'sales_agent' && r.id) {
+      if (AGENT_LIKE.has(r.role) && r.id) {
         // ⚠️ الاستعارة دي **لازم** ترجع. حذف الموظف بيعمل
         // `UPDATE leads SET assigned_to = NULL` لكل ليداته — يعني
         // الليد المستعار بيفقد صاحبه الأصلي **للأبد**.
@@ -281,7 +321,7 @@ async function login(ctx, email, pass) {
       });
       if (scope.err) {
         check(r.role, 'قايمة الليدز', false, scope.err.slice(0, 60));
-      } else if (r.role === 'sales_agent') {
+      } else if (AGENT_LIKE.has(r.role)) {
         check(r.role, 'المندوب بيشوف ليداته هو بس',
           scope.others === 0 && scope.n > 0,
           scope.others ? '⚠️ شايف ' + scope.others + ' ليد لموظفين تانيين'
