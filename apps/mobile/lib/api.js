@@ -14,6 +14,10 @@ function authHeaders() {
   const h = { ...baseHeaders };
   const t = Session.token;
   if (t) h['Authorization'] = `Bearer ${t}`;
+  // حصة المعدّل على السيرفر بقت لكل جهاز. من غير الهيدر ده كل
+  // أجهزة الموظف بتتحسب جهاز واحد اسمه `web` وبتاكل حصة بعض.
+  const d = Session.deviceId;
+  if (d) h['X-Device-Id'] = d;
   return h;
 }
 
@@ -43,8 +47,53 @@ async function login(email, password) {
   await Session.setRefresh(j.refresh_token);
 }
 
-// ---------- refresh ----------
-async function refresh() {
+/* ══════════════════════════════════════════════════════════════════
+ *  تجديد التوكن — **اقرا ده قبل أي تعديل هنا**
+ * ══════════════════════════════════════════════════════════════════
+ *
+ *  العطل اللي الحتة دي اتكتبت عشانه، وهو مقيس مش نظري:
+ *
+ *  في `clienterr.log` بتاريخ ٢٥/٨، جهاز iPhone حاول يسجّل توكن
+ *  الإشعارات **٤ مرات** بين ١١:٢٩ و١١:٤٥ وكلها رجعت:
+ *      "انتهت صلاحية الجلسة — سجل دخول مرة تانية"
+ *  والخامسة بس هي اللي نجحت. ونفس الحاجة على جهاز سامسونج ١١:١٤.
+ *  المندوب شايف «الجلسة انتهت» وهو مسجّل دخول من دقيقة.
+ *
+ *  السبب: **Supabase بتدوّر الـrefresh token.** أول ما تستعمله،
+ *  بيتحرق ويتولّد واحد جديد. والتطبيق بيطلق طلبات متوازية أول ما
+ *  يفتح (الشاشة + تسجيل الإشعارات + الحضور). كلهم بياخدوا 401 في
+ *  نفس اللحظة، وكل واحد بينده `refresh()` لوحده بنفس الـrefresh
+ *  token. الأول بينجح ويحرقه — والباقي بيستعملوا توكن محروق فيفشلوا.
+ *
+ *  وأوحش من كده: `Session.setRefresh` كانت بتتكتب من كل واحد فيهم،
+ *  فالتوكن الجديد السليم كان ممكن يتكتب فوقه توكن قديم من نداء
+ *  اتأخّر — يعني الجلسة تموت بالكامل والمندوب يعيد تسجيل الدخول.
+ *
+ *  التلات حاجات اللي بيقفلوا ده:
+ *    ١. **نداء واحد بس** (single-flight): أي حد بيطلب تجديد وفيه
+ *       تجديد ماشي، بيستنى نفس الوعد بدل ما يبدأ واحد جديد.
+ *    ٢. **تجديد استباقي**: بنقرا `exp` من التوكن ونجدّد قبل ما
+ *       ينتهي بدقيقتين — فالـ401 مابيحصلش من الأصل.
+ *    ٣. **مانكتبش فوق التوكن لو التجديد فشل** — الفشل بيسيب اللي
+ *       معانا زي ما هو عشان المحاولة الجاية تلاقي حاجة تشتغل بيها.
+ * ══════════════════════════════════════════════════════════════════ */
+
+// ثواني قبل الانتهاء بنجدّد فيها استباقيًا. دقيقتين مش ثانية:
+// الشبكة على تليفون ممكن تاخد ثواني، والساعة في الجهاز ممكن تكون
+// مفروقة شوية عن السيرفر — والاتنين بيخلّوا هامش ضيّق يفشل.
+const TOKEN_MARGIN_MS = 120000;
+
+function tokenExpMs(t) {
+  try {
+    let p = String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    p += '='.repeat((4 - (p.length % 4)) % 4);
+    return (JSON.parse(globalThis.atob(p)).exp || 0) * 1000;
+  } catch { return 0; }   // مش مقروء → نسيبه للسلوك القديم (401 + إعادة محاولة)
+}
+
+let _refreshing = null;
+
+async function _doRefresh() {
   const { supabaseUrl: url, supabaseKey: key, refreshToken: rt } = Session;
   if (!url || !key || !rt) return false;
   try {
@@ -54,11 +103,52 @@ async function refresh() {
       body: JSON.stringify({ refresh_token: rt }),
     });
     const j = await r.json();
-    if (!j.access_token) return false;
+    if (!j.access_token) {
+      // ⚠️ **مانمسحش التوكن هنا.** الفشل ممكن يكون شبكة واقعة أو
+      // سباق — ومسح الجلسة معناه إن المندوب يتقفل بره وهو شغّال.
+      // اللي بيقفله بجد هو تسجيل خروج صريح بس.
+      _reportAuth('refresh-failed', j.error_description || j.error || j.msg || 'مفيش access_token');
+      return false;
+    }
     await Session.setToken(j.access_token);
-    await Session.setRefresh(j.refresh_token || rt);
+    if (j.refresh_token) await Session.setRefresh(j.refresh_token);
     return true;
-  } catch { return false; }
+  } catch (e) {
+    _reportAuth('refresh-network', String(e && e.message).slice(0, 120));
+    return false;
+  }
+}
+
+// نداء واحد مهما اتنده كام مرة — ده جوهر الإصلاح.
+function refresh() {
+  if (!_refreshing) {
+    _refreshing = _doRefresh().finally(() => { _refreshing = null; });
+  }
+  return _refreshing;
+}
+
+// التجديد الاستباقي: لو التوكن قرّب ينتهي، نجدّد **قبل** ما نبعت.
+async function ensureFreshToken() {
+  const t = Session.token;
+  if (!t) return;
+  const exp = tokenExpMs(t);
+  if (exp && exp - Date.now() > TOKEN_MARGIN_MS) return;
+  await refresh();
+}
+
+// تبليغ صامت — نفس مسار `push.js`. من غيره، فشل التجديد بيفضل
+// صندوق أسود زي ما كان، ومحدش هيعرف إنه رجع غير من شكوى موظف.
+function _reportAuth(stage, detail) {
+  try {
+    fetch(`${BASE_URL}/api/_clientlog`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        kind: 'auth', stage, detail: String(detail ?? '').slice(0, 300),
+        platform: Platform.OS, at: new Date().toISOString(),
+      }),
+    }).catch(() => {});
+  } catch { /* المبلّغ ما يرميش */ }
 }
 
 async function req(method, path, body) {
@@ -67,6 +157,7 @@ async function req(method, path, body) {
     headers: authHeaders(),
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
+  await ensureFreshToken();
   let r = await fetch(`${BASE_URL}${path}`, opts());
   if (r.status === 401 && (await refresh())) {
     r = await fetch(`${BASE_URL}${path}`, opts());
