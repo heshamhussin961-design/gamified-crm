@@ -188,6 +188,27 @@ def fake_supabase(monkeypatch):
     return fake
 
 
+# ⚠️ **وضع الوكيل في الاختبارات لازم يكون `active` صراحةً.**
+#
+# الافتراضي في الإنتاج `observe` — يعني التوزيع والسحب التلقائي
+# متوقّفين لحد ما الأدمن يشغّلهم من كارت صائب. لو الاختبارات ورثت
+# الافتراضي ده، كل اختبار توزيع كان هيرجّع 409 ويبان كإنه باج في
+# التوزيع نفسه، والسبب الحقيقي (مفتاح إعدادات) مش هيبان في الرسالة.
+#
+# بنحقن القيمة في كاش الإعدادات مباشرةً بدل ما نكتبها في الفيك —
+# عشان تشتغل حتى مع اختبار داتابيزه مكسورة عن قصد.
+#
+# اختبار وضع المراقبة نفسه في `tests/test_agent_mode.py` وبيحقن
+# `observe` بنفس الطريقة.
+def _seed_agent_mode(mode):
+    with contextlib.suppress(Exception):
+        import time as _t
+
+        import core
+        with core._settings_lock:
+            core._settings_cache['agent_mode'] = ({'mode': mode}, _t.time() + 3600)
+
+
 @pytest.fixture(autouse=True)
 def _clear_perf_caches():
     """
@@ -209,6 +230,7 @@ def _clear_perf_caches():
         with contextlib.suppress(Exception):
             import agent_brain
             agent_brain.invalidate_suggestions_cache()
+        _seed_agent_mode('active')
     _clear()
     yield
     _clear()

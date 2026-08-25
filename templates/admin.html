@@ -2709,8 +2709,12 @@ p,span,div,a,li,td,th{line-height:1.55;}
           </div>
         </div>
 
-        <!-- السرد الحي -->
+        <!-- السرد الحي + كارت الوضع -->
         <div class="space-y-3">
+          <!-- ⚠️ الكارت بيترسم من الجافاسكربت (renderAgentModeCard) مش
+               هنا. الصفحة دي تحت CSP صارم — مفيش onclick ولا سكربت
+               جوّاني، والأزرار اللي بتتبني وقت التشغيل بتتربط بـ__on. -->
+          <div id="agent-mode-card"></div>
           <div class="flex items-center justify-between">
             <h3 class="font-bold text-crm-primary font-heading text-sm">📡 صائب بيحكي</h3>
             <button data-h-click="117" class="text-xs text-slate-500 hover:text-slate-300 cursor-pointer">تحديث ⟳</button>

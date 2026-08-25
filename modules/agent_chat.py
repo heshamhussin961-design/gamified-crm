@@ -27,6 +27,10 @@ from flask import Blueprint, request
 import agent_brain
 from core import (
     _my_role,
+    agent_is_observing,
+    agent_mode,
+    agent_paused_response,
+    AGENT_MODES,
     audit_log,
     check_role,
     db,
@@ -34,6 +38,7 @@ from core import (
     logger,
     rate_limit,
     require_auth,
+    set_setting,
     success_response,
     quiet,
 )
@@ -305,6 +310,13 @@ def agent_act():
         return error_response('مفيش اقتراح محدّد', 400)
 
     try:
+        # ⚠️ الفحص هنا **قبل** أي فرع. الأفعال اللي بتحرّك ليدز
+        # (`reclaim_leads` و`distribute_batch`) ممنوعة في وضع
+        # المراقبة، وباقي الأفعال (تنبيه، تقرير، تدريب) شغّالة عادي —
+        # لأنها بتقرا وتنبّه مش بتنقل ليد من حد لحد.
+        if key in ('reclaim_leads', 'distribute_batch') and agent_is_observing():
+            return agent_paused_response()
+
         import lead_watchdog
         if key == 'reclaim_leads':
             done = lead_watchdog.reclaim_untouched_leads(db)
@@ -395,6 +407,56 @@ def agent_act():
     except Exception as e:
         logger.exception('agent_act %s failed: %s', key, e)
         return error_response(f'الفعل مانفّذش: {e}', 500)
+
+
+# ═══════════════════════════════════════════════════════════════
+#  وضع صائب — نشط / مراقبة
+# ═══════════════════════════════════════════════════════════════
+#
+#  ⚠️ ليه المفتاح ده موجود أصلاً:
+#
+#  التوزيع التلقائي والسحب التلقائي بيغيّروا `assigned_to` من غير ما
+#  حد يدوس حاجة. من ناحية الموظف، الليد اللي كان بيشتغل عليه الصبح
+#  بيختفي من قايمته بالليل — ومحدش يقدر يقوله ليه. الشكوى دي وصلت
+#  فعلاً من الفريق («الليدز بتتسحب مننا»).
+#
+#  `observe` بيخلّي صائب يقرا ويحلّل ويقترح زي ما هو بالظبط —
+#  السرد والتحليل والاقتراحات كلها شغّالة — بس **مافيش ولا ليد
+#  بيتحرّك من غير ما إنسان يدوس**.
+#
+#  الافتراضي `observe`. الوضع اللي بيغيّر بيانات لوحده لازم يبقى
+#  قرار صريح، مش حاجة بتشتغل لوحدها بعد أي نشر.
+
+@bp.route('/api/agent/mode', methods=['GET'])
+@check_role(['admin', 'manager', 'owner'])
+def get_agent_mode():
+    """وضع صائب الحالي + إيه اللي متوقّف فيه."""
+    mode = agent_mode()
+    return success_response({
+        'mode': mode,
+        'observing': mode == 'observe',
+        'blocked': ['توزيع الليدز التلقائي', 'سحب الليدز الخاملة',
+                    'إعادة التعيين بعد انتهاء مؤقّت المتابعة'],
+        'still_on': ['السرد والتحليل', 'الاقتراحات', 'التنبيهات',
+                     'تدريب نموذج التقييم'],
+    })
+
+
+@bp.route('/api/agent/mode', methods=['POST'])
+@check_role(['admin', 'owner'])
+@audit_log('agent_mode_change')
+def put_agent_mode():
+    """تغيير وضع صائب. Body: {"mode": "observe" | "active"}"""
+    mode = ((request.get_json() or {}).get('mode') or '').strip()
+    if mode not in AGENT_MODES:
+        return error_response('الوضع لازم يكون active أو observe', 400)
+    set_setting('agent_mode', {'mode': mode}, request.user_id)
+    agent_brain.invalidate_suggestions_cache()
+    return success_response(
+        {'mode': mode, 'observing': mode == 'observe'},
+        '⏸️ صائب بقى في وضع المراقبة — بيتفرّج ويتعلّم بس، مفيش توزيع ولا سحب'
+        if mode == 'observe' else
+        '▶️ صائب بقى نشط — التوزيع والسحب التلقائي شغّالين تاني')
 
 
 @bp.route('/api/agent/status', methods=['GET'])

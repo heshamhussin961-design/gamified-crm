@@ -198,6 +198,67 @@ function _agentSay(html, tone) {
   box.scrollTop = box.scrollHeight;
 }
 
+
+// ═══════════════════════════════════════════════════════════
+//  كارت وضع صائب — نشط / مراقبة
+// ═══════════════════════════════════════════════════════════
+//
+//  ⚠️ الكارت ده مش زينة. التوزيع والسحب التلقائي بيغيّروا صاحب
+//  الليد من غير ما حد يدوس حاجة — والموظف بيلاقي ليد كان شغّال
+//  عليه اختفى من قايمته ومحدش يعرف يقوله ليه. الشكوى دي وصلت من
+//  الفريق فعلاً، وده المفتاح اللي بيوقّفها.
+//
+//  في وضع المراقبة صائب بيفضل يقرا ويحلّل ويقترح **بالظبط زي ما
+//  هو** — اللي بيقف هو التنفيذ التلقائي بس.
+//
+//  الأزرار بتتبني بـ__on عشان الـCSP الصارم على /admin.
+async function renderAgentModeCard() {
+  const host = document.getElementById('agent-mode-card');
+  if (!host) return;
+  let d;
+  try {
+    d = await api('/api/agent/mode');
+  } catch (e) {
+    // المندوب مالوش صلاحية على المسار ده — الكارت ببساطة مايظهرش.
+    host.innerHTML = '';
+    return;
+  }
+  const observing = !!d.observing;
+  const canSwitch = currentRole() === 'admin' || currentRole() === 'owner';
+  host.innerHTML = `
+    <div class="card rounded-xl p-3" style="border:1px solid ${observing ? 'rgba(245,158,11,.45)' : 'rgba(34,197,94,.40)'}">
+      <div class="flex items-center justify-between gap-2 mb-2">
+        <div class="font-bold text-sm">${observing ? '⏸️ صائب في وضع المراقبة' : '▶️ صائب نشط'}</div>
+        <span class="text-[10px] px-2 py-0.5 rounded-full"
+              style="background:${observing ? 'rgba(245,158,11,.15);color:#f59e0b' : 'rgba(34,197,94,.15);color:#22c55e'}">
+          ${observing ? 'بيتفرّج ويتعلّم' : 'بينفّذ'}
+        </span>
+      </div>
+      <div class="text-[11px] text-slate-400 leading-5 mb-2">
+        ${observing
+          ? '❌ مفيش توزيع تلقائي · ❌ مفيش سحب ليدز من الموظفين<br>✅ التحليل والاقتراحات والتنبيهات شغّالة عادي'
+          : '⚠️ التوزيع التلقائي والسحب شغّالين — الليدز ممكن تتنقل من موظف لموظف من غير ما حد يدوس'}
+      </div>
+      ${canSwitch ? `
+      <button id="agent-mode-btn" ${__on('click', function () { setAgentMode(observing ? 'active' : 'observe', this); })}
+              class="w-full text-xs font-bold px-3 py-2 rounded-lg cursor-pointer"
+              style="background:${observing ? 'rgba(34,197,94,.15);color:#22c55e' : 'rgba(245,158,11,.15);color:#f59e0b'}">
+        ${observing ? '▶️ شغّل الوضع النشط' : '⏸️ أوقف التوزيع والسحب'}
+      </button>` : '<div class="text-[10px] text-slate-500">التغيير للأدمن أو الأونر بس</div>'}
+    </div>`;
+}
+
+async function setAgentMode(mode, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'بنغيّر…'; }
+  try {
+    const d = await api('/api/agent/mode', { method: 'POST', body: { mode }, raw: true });
+    toast(d.message || 'اتغيّر ✅');
+  } catch (e) {
+    toast(e.message || 'التغيير مانفّذش', 'error');
+  }
+  renderAgentModeCard();
+}
+
 async function loadAgentChat() {
   const box = document.getElementById('agent-messages');
   if (!box) return;
@@ -225,6 +286,7 @@ async function loadAgentChat() {
     box.innerHTML = `<div class="text-crm-danger text-sm text-center py-6">${esc(e.message)}</div>`;
   }
   loadAgentFeed();
+  renderAgentModeCard();
 }
 
 // ═══════════════════════════════════════════════════════════

@@ -260,6 +260,29 @@ def reclaim_untouched_leads(db, days=None, limit=200, dry_run=False,
     # ليد من غير أي لمسة بعد التعيين `touch = None` → مايتسحبش.
     victims = [ld for ld in rows
                if (t := _reclaim_touch(ld)) and _days_since(t) >= days]
+
+    # ⚠️ **وضع المراقبة بيقف هنا، مش عند اللي بينده.**
+    #
+    # الدالة دي بتتنده من تلات أماكن (الحارس اليومي، سلّم التارجتات،
+    # وصائب). لو الفحص اتحط عند كل واحد فيهم، أي مكان رابع جديد
+    # بيفوته — والنتيجة إن «إيقاف السحب» يبقى شغّال في ٣ مسارات من ٤،
+    # وده أسوأ من إنه مايشتغلش خالص لأن محدش هيلاحظ.
+    #
+    # `dry_run` بيعدّي عادي: صائب لازم يفضل يقدر **يشوف** ويقول
+    # «فيه ٤٠ ليد خامل» — ده بالظبط معنى «بيتفرّج ويتعلّم».
+    if victims and not dry_run:
+        try:
+            from core import agent_is_observing
+            if agent_is_observing():
+                logger.info('watchdog: وضع المراقبة — %d ليد كانوا هيتسحبوا واتسابوا',
+                            len(victims))
+                dry_run = True
+        except Exception:
+            # ماعرفناش الوضع → **مانسحبش**. نفس منطق `_reclaim_due`:
+            # سحب فايت تأخير، وسحب غلط بيشيل ليد من إيد حد شغّال عليه.
+            logger.warning('watchdog: تعذّر قراءة وضع الوكيل — وقفنا السحب', exc_info=True)
+            dry_run = True
+
     if dry_run or not victims:
         return [{'lead_id': v['id'], 'employee_id': v.get('assigned_to'),
                  'days_idle': _days_since(_reclaim_touch(v))} for v in victims]

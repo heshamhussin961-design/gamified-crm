@@ -19,6 +19,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import smtplib
 import threading
 import time
@@ -551,6 +552,145 @@ def _invalidate_lock_cache(user_id):
         _locked_cache.pop(user_id, None)
 
 
+# ═══════════════════════════════════════════════════════════════════
+#  أجهزة الحساب — ٤ لكل حساب
+# ═══════════════════════════════════════════════════════════════════
+#
+#  ⚠️ السبب اللي الحتة دي اتكتبت عشانه:
+#
+#  حدود المعدّل (rate_limit) كانت متحسبة **لكل حساب**. الموظف اللي فاتح
+#  النظام على الموبايل والكمبيوتر مع بعض كان الجهازين بياكلوا حصة بعض —
+#  والنتيجة 429 على جهاز منهم، والشاشة بتقف من غير أي رسالة مفهومة.
+#  ده بالظبط شكل «الحساب مش بيفتح على أكتر من جهاز».
+#
+#  دلوقتي المفتاح فيه رقم الجهاز، فكل جهاز عنده حصته. والحد ٤ أجهزة
+#  للحساب (LRU) عشان الحصة الكلية تفضل معروفة مش مفتوحة.
+#
+#  ومهم: ده **مابيمنعش** دخول من أي جهاز. الجهاز الخامس بيزقّ أقدم
+#  واحد بره وبيشتغل عادي — الحد على التتبّع والحصة، مش على الدخول.
+MAX_DEVICES_PER_ACCOUNT = int(os.getenv('MAX_DEVICES_PER_ACCOUNT', 4))
+
+_device_seen = {}                     # (user_id, device_id) -> آخر كتابة
+_device_seen_lock = threading.Lock()
+_DEVICE_TOUCH_TTL = 300               # نكتب في القاعدة كل ٥ دقايق للجهاز
+
+
+def _device_of(req):
+    """رقم الجهاز من الهيدر — منظّف ومحدود الطول."""
+    raw = (req.headers.get('X-Device-Id') or '').strip()
+    if not raw:
+        return 'web'
+    # حروف/أرقام/شرط بس، و٦٤ حرف كحد أقصى — القيمة دي بتدخل مفتاح
+    # كاش وصف في القاعدة، فمابنسيبش العميل يبعت أي طول أو أي محتوى.
+    cleaned = re.sub(r'[^A-Za-z0-9_-]', '', raw)[:64]
+    return cleaned or 'web'
+
+
+def _register_device(user_id, device_id, user_agent=''):
+    """يسجّل الجهاز ويشذّب اللي زاد عن الحد — بالتهدئة ومن غير ما يعطّل الطلب."""
+    if not device_id or device_id == 'web':
+        return
+    now_ts = time.time()
+    key = (user_id, device_id)
+    with _device_seen_lock:
+        if now_ts - _device_seen.get(key, 0) < _DEVICE_TOUCH_TTL:
+            return
+        _device_seen[key] = now_ts
+        if len(_device_seen) > 5000:
+            cutoff = now_ts - _DEVICE_TOUCH_TTL
+            for k in [k for k, v in list(_device_seen.items()) if v < cutoff]:
+                _device_seen.pop(k, None)
+
+    def _write():
+        with contextlib.suppress(Exception):
+            db.rpc('touch_account_device', {
+                'p_employee': user_id, 'p_device': device_id,
+                'p_ua': (user_agent or '')[:300],
+                'p_max': MAX_DEVICES_PER_ACCOUNT,
+            }).execute()
+
+    threading.Thread(target=_write, daemon=True).start()
+
+
+# ═══════════════════════════════════════════════════════════════════
+#  إعدادات على مستوى النظام (app_settings)
+# ═══════════════════════════════════════════════════════════════════
+#
+#  كاش ٣٠ ثانية عن قصد: المفاتيح دي بتتقرا في مسارات ساخنة (كل سحب
+#  ليدز بيسأل عن وضع الوكيل)، والتغيير بيبان في نص دقيقة — مقبول
+#  لمفتاح بيتغيّر مرات معدودة في اليوم.
+_settings_cache = {}                  # key -> (value, expires_at)
+_settings_lock = threading.Lock()
+_SETTINGS_TTL = 30
+
+
+def get_setting(key, default=None):
+    """يقرا مفتاح إعدادات (JSONB). بيرجّع default لو مش موجود أو القراءة وقعت."""
+    now_ts = time.time()
+    with _settings_lock:
+        hit = _settings_cache.get(key)
+        if hit and hit[1] > now_ts:
+            return hit[0]
+    value = default
+    try:
+        r = db.table('app_settings').select('value').eq('key', key).limit(1).execute()
+        if r.data:
+            got = r.data[0].get('value')
+            if got is not None:
+                value = got
+    except Exception:
+        # ⚠️ الجدول ممكن مايكونش اتعمل لسه (الترحيل بيتشغّل بعد النشر).
+        # بنرجّع الافتراضي ومانكسرش المسار — ومانكاششش الفشل، عشان أول
+        # ما الترحيل يعدّي القيمة تبان على طول.
+        logger.debug('get_setting(%s) فشل — رجّعنا الافتراضي', key, exc_info=True)
+        return default
+    with _settings_lock:
+        _settings_cache[key] = (value, now_ts + _SETTINGS_TTL)
+    return value
+
+
+def set_setting(key, value, user_id=None):
+    """يكتب مفتاح إعدادات ويشيله من الكاش فورًا."""
+    db.table('app_settings').upsert({
+        'key': key, 'value': value,
+        'updated_at': datetime.utcnow().isoformat(),
+        'updated_by': user_id,
+    }).execute()
+    with _settings_lock:
+        _settings_cache.pop(key, None)
+
+
+# ═══════════════════════════════════════════════════════════════════
+#  وضع الوكيل — active / observe
+# ═══════════════════════════════════════════════════════════════════
+#
+#  observe معناها: صائب بيقرا ويحلّل ويقترح زي ما هو، لكن **مابيحرّكش
+#  ولا ليد**. لا توزيع تلقائي ولا سحب من تحت إيد الموظف.
+#
+#  ⚠️ الفحص ده لازم يتحط عند **كل** نقطة بتغيّر assigned_to تلقائيًا،
+#  مش عند الاقتراح. الاقتراح مش هو اللي بيوجع — التنفيذ هو.
+AGENT_MODES = ('active', 'observe')
+
+
+def agent_mode():
+    """وضع الوكيل الحالي. الافتراضي observe — الوضع الآمن."""
+    v = get_setting('agent_mode') or {}
+    mode = (v.get('mode') if isinstance(v, dict) else v) or 'observe'
+    return mode if mode in AGENT_MODES else 'observe'
+
+
+def agent_is_observing():
+    """True = ممنوع أي توزيع أو سحب تلقائي دلوقتي."""
+    return agent_mode() == 'observe'
+
+
+def agent_paused_response():
+    """الرد الموحّد لما فعل تلقائي يتمنع بسبب وضع المراقبة."""
+    return error_response(
+        '⏸️ صائب في وضع المراقبة — التوزيع والسحب متوقّفين. '
+        'شغّل «الوضع النشط» من كارت صائب لو عايز الفعل ده يتنفّذ.', 409)
+
+
 def require_auth(f):
     """Verifies the JWT token and attaches user to request context (cached)."""
     @wraps(f)
@@ -580,6 +720,11 @@ def require_auth(f):
             return error_response(blocked, 403)
         request.user_id = result[0]
         request.user = result[1]
+        # الجهاز — بيتقرا من هيدر العميل. لو مش موجود بنستعمل `web`،
+        # فالعملاء القدام (ومسارات الكرون) بيشتغلوا زي ما هما.
+        request.device_id = _device_of(request)
+        _register_device(result[0], request.device_id,
+                         request.headers.get('User-Agent', ''))
         # Update last_seen_at (cheap — only every ~60s to avoid DB hammering)
         try:
             now_ts = time.time()
@@ -792,15 +937,26 @@ def rate_limit(endpoint_key, max_per_min=60):
             if not uid:
                 return f(*args, **kwargs)
 
+            # ⚠️ الحصة **لكل جهاز**، مش للحساب كله. الموظف اللي فاتح على
+            # الموبايل والكمبيوتر كان الجهازين بياكلوا حصة بعض ويرجّعوا
+            # 429 — وده شكله للمستخدم إن الشاشة واقفة.
+            #
+            # الجهاز بيتحط في **مفتاح المسار** مش في رقم المستخدم:
+            # `check_rate_limit` بياخد `p_employee_id UUID`، فأي نص
+            # مش UUID كان هيرمي في القاعدة — والدالة بتفشل مفتوحة،
+            # يعني الحد كان هيتلغي بالكامل من غير ما حد ياخد باله.
+            # `p_endpoint` نص، فالتفرقة بتتم هناك بأمان.
+            endpoint = '%s@%s' % (endpoint_key, getattr(request, 'device_id', 'web'))
+
             if RATE_LIMIT_BACKEND == 'db':
                 # Negative-cache: skip DB if recently throttled
-                cache_key = (uid, endpoint_key)
+                cache_key = (uid, endpoint)
                 now_ts = time.time()
                 with _rate_throttle_lock:
                     retry_at = _rate_throttle_cache.get(cache_key)
                 if retry_at and retry_at > now_ts:
                     return error_response('Rate limit exceeded', 429)
-                allowed = _rate_limit_db(uid, endpoint_key, max_per_min)
+                allowed = _rate_limit_db(uid, endpoint, max_per_min)
                 if not allowed:
                     with _rate_throttle_lock:
                         _rate_throttle_cache[cache_key] = now_ts + _RATE_THROTTLE_TTL
@@ -814,7 +970,7 @@ def rate_limit(endpoint_key, max_per_min=60):
 
             # Default: per-worker in-memory sliding window (no DB call per request).
             now_ts = time.time()
-            key = (uid, endpoint_key)
+            key = (uid, endpoint)
             with _rate_cache_lock:
                 hits = _rate_cache.get(key, [])
                 hits = [t for t in hits if t > now_ts - 60]

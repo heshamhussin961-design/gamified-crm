@@ -68,14 +68,34 @@ async function _loadAgentsPanel() {
 //   • التبويب مخفي (مانحمّلش السيرفر على الفاضي).
 //   • الشريط مش ظاهر (مش في صفحة الليدز).
 //   • المستخدم مش أدمن/مدير (المسار محمي أصلاً).
-// ٥ ثواني (طلب حسين تحديث أسرع). آمن لأنه للأدمن/المدير بس وبيقف
-// لما التبويب مخفي — بس كل نبضة بتعدّ الليدز لكل موظف على ١٠ آلاف
-// صف، فلو الأداء اتأثّر بعدين نرجّعها أبطأ.
+// ⚠️ **الحتة دي كانت أكبر مصدر بطء في النظام كله — التفصيلة مهمة.**
+//
+// كانت `setInterval` خام كل **٥ ثواني**، وفحص الظهور بتاعها كان
+// `panel.style.display === 'none'` — والقيمة دي بتفضل `''` بعد ما
+// المستخدم يسيب شاشة الليدز، لأن اللي بيتخفي هو الـ`section` مش
+// الشريط. يعني النبضة كانت شغّالة **على كل شاشة، للأبد**، ومحدش
+// بيوقّفها لا `navigate()` ولا حاجة.
+//
+// وكل نبضة بتنده `/api/admin/employees/report` — اللي كان بيسحب كل
+// صفوف `leads` (٢٠ ألف صف) ويعدّهم في بايثون. يعني لكل أدمن/مدير
+// فاتح النظام: ٢٠ ألف صف من القاعدة كل ٥ ثواني، طول اليوم، على كل
+// الشاشات. ده كان بيبطّئ كل طلب تاني في النظام — وده اللي كل الفريق
+// كان بيحسّه «تهنيج».
+//
+// اتصلّح بتلاتة مع بعض:
+//   ١. `offsetParent` — الفحص الحقيقي للظهور. بيرجّع null لو أي أب
+//      مخفي، مش الشريط نفسه بس.
+//   ٢. `viewInterval` — `navigate()` بيلغيها لما تسيب الشاشة.
+//   ٣. ٢٠ ثانية بدل ٥. الأرقام دي عدّاد جانبي، مش شاشة تداول.
+//
+// ومع الكاش على المسار نفسه (٢٠ ثانية)، النداءات من أجهزة/تبويبات
+// نفس المستخدم بتتجمّع في استعلام واحد.
 let _agentsPollTimer = null;
+const AGENTS_POLL_MS = 20000;
 function _agentsPollTick() {
   try {
     const panel = document.getElementById('lead-agents-panel');
-    if (!panel || panel.style.display === 'none' || document.hidden) return;
+    if (!panel || !panel.offsetParent || document.hidden) return;
     const r = currentRole();
     if (r !== 'admin' && r !== 'owner' && r !== 'manager') return;
     refreshAgentCounts();   // تحديث الأرقام في مكانها — من غير رعشة
@@ -88,7 +108,13 @@ function renderAgentsPanel() {
   if (!wrap || !panel) return;
   if (!AGENTS_PANEL || !AGENTS_PANEL.length) { panel.style.display = 'none'; return; }
   panel.style.display = '';
-  if (!_agentsPollTimer) _agentsPollTimer = setInterval(_agentsPollTick, 5000);
+  // `viewInterval` بيسجّلها في سجل تايمرات الشاشة، و`navigate()`
+  // بيلغي السجل كله قبل ما يحمّل شاشة تانية. المتغيّر بيتصفّر عشان
+  // الرجوع لشاشة الليدز يسجّل واحدة جديدة بدل ما تفضل ميتة.
+  if (!_agentsPollTimer && typeof viewInterval === 'function') {
+    _agentsPollTimer = viewInterval(_agentsPollTick, AGENTS_POLL_MS);
+    _viewTimersHook(() => { _agentsPollTimer = null; });
+  }
   const q = (document.getElementById('lead-agents-search')?.value || '').trim().toLowerCase();
   const list = AGENTS_PANEL.slice().sort((a, b) => (b.leads_count || 0) - (a.leads_count || 0))
     .filter(e => !q || (e.full_name || e.email || '').toLowerCase().includes(q));

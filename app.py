@@ -889,6 +889,9 @@ from core import (  # noqa: E402
     VALID_ROLES, ROLE_GRANTS, SELLING_ROLES,  # noqa: F401
     XP_CONFIG, get_power_hour_multiplier, get_skill_xp_multiplier,
     quiet,
+    # وضع الوكيل + الإعدادات العامة — الفحص لازم يبقى عند كل نقطة
+    # بتحرّك ليد تلقائيًا، مش عند الاقتراح.
+    agent_is_observing, agent_paused_response, agent_mode, get_setting, set_setting,  # noqa: F401
     # بناء فلاتر PostgREST بأمان — إجباري مع `.or_()` لأنها بتاخد
     # تعبير الفلتر كنص كامل، فأي نص مستخدم خام فيها = حقن شروط.
     pgrst_lit, or_ilike,
@@ -1171,7 +1174,20 @@ def get_leads():
                 logger.debug('عطل مكتوم في app.py:769', exc_info=True)
             query = query.or_(",".join(or_parts))
 
-        query = query.order('created_at', desc=True)
+        # ── الترتيب: الجديد فوق ──
+        #
+        # للأدمن: الأحدث إنشاءً.
+        #
+        # للموظف: الأحدث **وصولاً ليه**. الفرق بيبان لما الأدمن يحوّل
+        # له ليد قديم — بترتيب `created_at` لوحده بيروح مدفون في آخر
+        # الصفحات والموظف مايعرفش إنه استلمه أصلاً. الليدز القديمة
+        # اللي `assigned_at` بتاعتها فاضية (قبل الترحيل) بتفضل
+        # مترتّبة بـ`created_at` زي ما كانت — `nullsfirst=False`.
+        if is_admin:
+            query = query.order('created_at', desc=True)
+        else:
+            query = query.order('assigned_at', desc=True, nullsfirst=False)
+            query = query.order('created_at', desc=True)
         query = query.range(*request.page_range)
 
         result = query.execute()
@@ -1654,6 +1670,10 @@ def followup_sweep():
     if not authorized:
         return error_response('forbidden', 403)
 
+    # ⚠️ ده أكتر مسار بيسحب ليدز من تحت إيد الموظف. في وضع المراقبة
+    # بنلغي المؤقّتات المنتهية بس ومابنسحبش حاجة — الوكيل بيتفرّج.
+    observing = agent_is_observing()
+
     try:
         now_iso = datetime.utcnow().isoformat()
         expired = db.table('leads').select(
@@ -1702,7 +1722,7 @@ def followup_sweep():
             except Exception:
                 acted = True  # في الشك، ما نسحبش
 
-            if acted:
+            if acted or observing:
                 db.table('leads').update({
                     'followup_deadline': None, 'followup_set_at': None,
                 }).eq('id', ld['id']).execute()
@@ -1750,6 +1770,10 @@ def followup_sweep():
                 }).execute()
             reassigned.append({'lead': ld.get('name'), 'from': old_name, 'to': new_agent['full_name']})
 
+        if observing:
+            return success_response(
+                {'reassigned': [], 'timers_cleared': cleared, 'observing': True},
+                f'⏸️ وضع المراقبة — مسحبناش أي ليد، ألغينا {cleared} مؤقّت بس')
         return success_response({'reassigned': reassigned, 'timers_cleared': cleared},
                                 f'سحب {len(reassigned)} وليد، ألغى {cleared} مؤقّت (فيه أكشن)')
     except Exception as e:
@@ -1757,7 +1781,10 @@ def followup_sweep():
 
 
 @app.route('/api/leads', methods=['POST'])
-@check_role(['admin', 'manager', 'sales_agent'])
+# ⚠️ `owner` مكتوب صراحةً حتى لو `ROLE_ALIASES` بيورّثه `admin`.
+# الوراثة سهل تتغيّر، والنتيجة ساعتها بتبقى «الأونر مش عارف يضيف
+# ليد» من غير أي رسالة تقول ليه. و`telesales` بيورث `sales_agent`.
+@check_role(['admin', 'manager', 'sales_agent', 'owner'])
 @audit_log('lead_create', target_type='lead')
 def create_lead():
     """إنشاء ليد جديد يدوي (مع ربط بإعلان اختياري)"""
@@ -1783,6 +1810,10 @@ def create_lead():
             # شهر محدش يعرف مين اللي جابه. ومع العمولات ده بيبقى
             # خلاف. الأول بيتكتب مرة واحدة ومابيتغيّرش.
             'created_by': request.user_id,
+            # ⚠️ من غير السطر ده الليد الجديد بيوصل الموظف بـ`assigned_at`
+            # فاضية، وترتيب قايمته (الأحدث وصولاً فوق) بيرجّعه لمكانه
+            # حسب `created_at` بس. يعني المندوب يضيف ليد ومايلقهوش فوق.
+            'assigned_at': datetime.utcnow().isoformat(),
             'quality': body.get('quality', 'unknown'),
             'ad_campaign_id': body.get('ad_campaign_id') or None,
             'developer': body.get('developer') or None,
@@ -2461,6 +2492,12 @@ def bulk_assign_leads():
                         f'لو التوزيع ده مقصود.', 409)
                 if limit > capacity:
                     limit = capacity
+
+        # ⚠️ في وضع المراقبة التوزيع التلقائي متوقّف. المسار ده بيتنده
+        # من زرار الأدمن ومن صائب — والاتنين لازم يقفوا، وإلا «إيقاف
+        # الوكيل» بيبقى كلام على الشاشة بس.
+        if agent_is_observing():
+            return agent_paused_response()
 
         # تنفيذ التوزيع بطلب واحد فقط لقاعدة البيانات
         result = db.rpc('distribute_leads_to_agents', {
@@ -3552,6 +3589,18 @@ _REPORT_PAGE = int(os.getenv('REPORT_PAGE_SIZE', 10000))
 
 @app.route('/api/admin/employees/report', methods=['GET'])
 @check_role(['admin', 'manager'])
+# ⚠️ الكاش مش تحسين تجميلي — هو اللي بيمنع أسوأ حِمل في النظام.
+#
+# الشريط الجانبي في شاشة الليدز كان بينده المسار ده **كل ٥ ثواني**
+# لكل أدمن/مدير فاتح النظام، والمسار كان بيسحب كل صفوف `leads`
+# (صفحتين × ١٠٠٠٠ صف) ويعدّهم في بايثون. يعني ٢٠ ألف صف على الشبكة
+# كل ٥ ثواني لكل مستخدم — والقاعدة بتقف، وكل الشاشات بتبقى بطيئة.
+#
+# اتصلّح على تلات مستويات مع بعض:
+#   ١. الواجهة بقت تنده كل ٢٠ ثانية و**وهي ظاهرة بس**.
+#   ٢. العدّ بقى `GROUP BY` في القاعدة (`employees_lead_report`).
+#   ٣. الكاش ده بيجمّع طلبات الأجهزة/التبويبات المتعددة في نداء واحد.
+@cached_response(ttl=20)
 def employees_lead_report():
     """تقرير شامل: كل موظف وكام ليد أخد + توزيع الحالات + نشاطه."""
     try:
@@ -3561,8 +3610,34 @@ def employees_lead_report():
         from collections import defaultdict
         agg = defaultdict(lambda: defaultdict(int))
         unassigned_n = 0
+
+        # المسار السريع: التجميع بيتعمل في القاعدة ويرجّع عشرات الصفوف
+        # بدل عشرات الآلاف. لو الـRPC لسه ماترحّلش (النشر بيسبق الترحيل)
+        # بنقع على المسار القديم تحت من غير ما حاجة تكسر.
+        aggregated = False
+        try:
+            rpc_rows = db.rpc('employees_lead_report', {}).execute().data
+            # ⚠️ الفحص ده مش شكلي. RPC مش موجود بيرجّع شكل تاني خالص
+            # (dict أو None) — والحلقة تحت كانت هتلف على مفاتيح الـdict
+            # وترمي AttributeError جوّه `try`، فالسقوط للمسار القديم
+            # كان بيتم بالصدفة مش بالتصميم.
+            if not isinstance(rpc_rows, list):
+                raise TypeError('employees_lead_report مرجّعش قايمة')
+            for r in rpc_rows:
+                aid = r.get('assigned_to')
+                cnt = int(r.get('n') or 0)
+                if not aid:
+                    unassigned_n += cnt
+                    continue
+                agg[aid]['total'] += cnt
+                agg[aid][r.get('status') or 'new'] += cnt
+            aggregated = True
+        except Exception:
+            logger.warning('employees_lead_report RPC مش متاح — رجعنا للعدّ في التطبيق',
+                           exc_info=True)
+
         page = 0
-        while True:
+        while not aggregated:
             # ⚠️ `is_active` كان ناقص — فالتقرير كان بيعدّ النسخ المدموجة
             # المعطّلة كمان. النتيجة إن الشريط الجانبي بيقول ٥ ليدز وشاشة
             # الليدز نفسها بتقول ٢ على نفس الصفحة. رقمين متعارضين قدام

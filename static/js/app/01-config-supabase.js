@@ -497,6 +497,35 @@ async function _ensureFreshToken() {
 const _forbiddenUntil = new Map();
 const _FORBIDDEN_TTL = 5 * 60 * 1000;
 
+// ═══════════════════════════════════════════════════════════════
+//  رقم الجهاز — بيتبعت مع كل طلب
+// ═══════════════════════════════════════════════════════════════
+//
+//  ⚠️ ليه ده مهم: حدود المعدّل على السيرفر كانت **لكل حساب**. الموظف
+//  اللي فاتح النظام على الموبايل والكمبيوتر كان الجهازين بياكلوا حصة
+//  بعض، والنتيجة 429 على واحد منهم — والشاشة بتقف من غير أي رسالة.
+//  ده اللي كان شكله «الحساب مش بيفتح على أكتر من جهاز».
+//
+//  الرقم عشوائي وبيتخزّن مرة واحدة، ومالوش أي علاقة بهوية المستخدم —
+//  هو مجرد مفتاح لتفرقة الأجهزة عن بعض. السيرفر بيحتفظ بآخر ٤ أجهزة
+//  لكل حساب، والخامس بيزقّ أقدم واحد بره (مش بيتمنع من الدخول).
+const DEVICE_ID = (function () {
+  try {
+    let d = localStorage.getItem('rd_device_id');
+    if (!d) {
+      d = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random())
+        .replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+      localStorage.setItem('rd_device_id', d);
+    }
+    return d;
+  } catch (e) {
+    // متصفح رافض التخزين (نافذة خاصة) — رقم للجلسة دي بس. أحسن من
+    // إن كل الأجهزة تتحسب واحد.
+    return 'tmp' + String(Date.now());
+  }
+})();
+window.DEVICE_ID = DEVICE_ID;
+
 async function api(path, opts = {}) {
   await _ensureFreshToken();
 
@@ -540,6 +569,7 @@ async function api(path, opts = {}) {
     headers: {
       'Content-Type': 'application/json',
       'Authorization': 'Bearer ' + token,
+      'X-Device-Id': DEVICE_ID,
       ...(opts.headers || {}),
     },
     body: opts.body ? JSON.stringify(opts.body) : undefined,
@@ -906,8 +936,18 @@ function viewInterval(fn, ms) {
   _viewTimers.push(id);
   return id;
 }
+// كولباكات بتتنده لما تايمرات الشاشة تتلغي — عشان اللي مسجّل
+// تايمر يقدر يصفّر المتغيّر بتاعه ويسجّل من جديد لما يرجع للشاشة.
+// من غير ده، متغيّر زي `_agentsPollTimer` بيفضل شايل رقم تايمر
+// **متلغي**، فالشرط `if (!_agentsPollTimer)` مابيسمحش بتسجيل
+// جديد — والعدّاد بيقف خالص بعد أول خروج من الشاشة.
+const _viewTimerHooks = [];
+function _viewTimersHook(fn) {
+  if (typeof fn === 'function' && !_viewTimerHooks.includes(fn)) _viewTimerHooks.push(fn);
+}
 function clearViewTimers() {
   while (_viewTimers.length) clearInterval(_viewTimers.pop());
+  _viewTimerHooks.forEach(fn => { try { fn(); } catch (e) {} });
 }
 // تبويب مخفي = مفيش حد بيتفرج. بنوقف كل تايمرات الشاشة، وأول ما
 // يرجع بنعيد تحميل الشاشة الحالية مرة واحدة (أدق من إننا نكمّل على
