@@ -1180,13 +1180,21 @@ def get_leads():
         #
         # للموظف: الأحدث **وصولاً ليه**. الفرق بيبان لما الأدمن يحوّل
         # له ليد قديم — بترتيب `created_at` لوحده بيروح مدفون في آخر
-        # الصفحات والموظف مايعرفش إنه استلمه أصلاً. الليدز القديمة
-        # اللي `assigned_at` بتاعتها فاضية (قبل الترحيل) بتفضل
-        # مترتّبة بـ`created_at` زي ما كانت — `nullsfirst=False`.
+        # الصفحات والموظف مايعرفش إنه استلمه أصلاً.
+        #
+        # ⚠️ **مافيش `nullslast` هنا، وده مقصود.** `postgrest-py` بتاعت
+        # النسخة دي بتعرف تخرّج `.nullsfirst` بس، و`DESC` في بوستجرس
+        # افتراضيه NULLS FIRST — يعني ليد `assigned_at` بتاعه فاضي كان
+        # هيطلع **فوق** اللي وصل الموظف حالاً. (اتقاس على الإنتاج
+        # بـ`inspect.getsource`، مش تخمين.)
+        #
+        # الضمانة إن الحالة دي مالهاش وجود: تريجر
+        # `trg_stamp_lead_assigned_at` في القاعدة بيختم كل ليد متعيّن.
+        # شوف migrations/lead_assigned_at_always_set.sql.
         if is_admin:
             query = query.order('created_at', desc=True)
         else:
-            query = query.order('assigned_at', desc=True, nullsfirst=False)
+            query = query.order('assigned_at', desc=True)
             query = query.order('created_at', desc=True)
         query = query.range(*request.page_range)
 
