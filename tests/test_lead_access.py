@@ -65,9 +65,25 @@ def test_agent_cannot_patch_another_agents_lead(client, fake_supabase):
     assert res.status_code == 403
 
 
-def test_agent_cannot_reassign_lead_to_self(client, fake_supabase):
-    """السيناريو الأصلي: الموظف بيحوّل ليده لنفسه وياخد العمولة."""
-    _own_lead(fake_supabase)
+def test_agent_cannot_reassign_someone_elses_lead_to_self(client, fake_supabase):
+    """
+    السيناريو الأصلي: الموظف بياخد ليد زميله لنفسه — والعمولة معاه.
+
+    ⚠️ **الفيكستشر اتغيّرت من `_own_lead` لـ`_others_lead` عن قصد،
+    والاختبار بقى أقوى مش أضعف.**
+
+    النسخة القديمة كانت بتحط الليد **بتاع الموظف نفسه** وتبعت
+    `assigned_to: ME` — يعني «حوّله لنفسه وهو أصلاً بتاعه». ده مش
+    تحويل، وماكانش بيختبر السرقة اللي العنوان بيتكلم عنها. اللي كان
+    بيرجّع 403 وقتها هو قاعدة «فيه `assigned_to` في الطلب؟ ارفض» —
+    وهي القاعدة اللي كانت بتمنع المندوب يعدّل **اسم** عميله كمان،
+    لأن الفورم بيبعت المفتاح ده دايمًا (شوف
+    tests/test_lead_edit_permissions.py).
+
+    دلوقتي الفحص على «هل الموظف اتغيّر فعلاً؟»، والاختبار ده بيحط
+    السيناريو الحقيقي: ليد **مش بتاعه** وهو بياخده.
+    """
+    _others_lead(fake_supabase)
     res = client.patch(
         '/api/leads/L1',
         data=json.dumps({'assigned_to': ME}),
@@ -76,6 +92,24 @@ def test_agent_cannot_reassign_lead_to_self(client, fake_supabase):
     )
     assert res.status_code == 403
     # ومحصلش أي تحديث فعلي — الرفض قبل ما يوصل للجدول
+    assert not [c for c in fake_supabase.calls() if c.get('op') == 'update']
+
+
+def test_agent_cannot_hand_own_lead_to_a_colleague(client, fake_supabase):
+    """
+    الاتجاه التاني: ليده هو، بيحاول يديه لزميله من فورم التعديل.
+
+    التحويل بين الموظفين ليه مسار خاص فيه سجل وموافقة — مايعديش من
+    مسار التعديل العادي حتى لو الليد بتاعه.
+    """
+    _own_lead(fake_supabase)
+    res = client.patch(
+        '/api/leads/L1',
+        data=json.dumps({'assigned_to': OTHER}),
+        content_type='application/json',
+        headers=_auth(),
+    )
+    assert res.status_code == 403
     assert not [c for c in fake_supabase.calls() if c.get('op') == 'update']
 
 
