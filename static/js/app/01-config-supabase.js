@@ -152,6 +152,14 @@ async function loadMe() {
   try {
     const res = await api('/api/me');
     currentUser = res.employee || res.data?.employee || res;
+    // ⚠️ `perms` أخت `employee` في الرد مش جواه، والسطر اللي فوق
+    // بيرمي الغلاف ويمسك الموظف بس. من غير النقل ده `perms` بتضيع
+    // و`canSeeMarketing()` بترجع للافتراضي (الأدمن بس) — فمحمد
+    // العدل كان هيتقفل عليه القسم رغم إن السيرفر مسموح له.
+    try {
+      const _wrap = res.data || res;
+      if (_wrap && _wrap.perms) currentUser.perms = _wrap.perms;
+    } catch (e) { /* الافتراضي المقفول هيتصرّف */ }
     const emp = currentUser.employee || currentUser;
     // owner لازم يكون هنا. الباك إند بيعرفه (core.ROLE_ALIASES) بس
     // الواجهة كانت بتقارن بقايمة مكتوبة بالنص — فبتعمل signOut لأي
@@ -765,7 +773,10 @@ VIEW_SECTION['att-monthly'] = 'team';
 const ROLE_ALLOW = {
   admin: null,
   manager: new Set(['dashboard','my-account','leads','offers','lead-pool','distribute','workflow','lead-detail','listings','owners','offplan','developers','transactions','accounts','external-sales','map','ads','projects','whatsapp','integrations','bot-chats','team','attendance','att-monthly','leaderboard','partnerships','kpi','ai-report','emp-report','staff-report','agent-chat']),
-  sales_agent: new Set(['dashboard','my-account','leads','offers','lead-pool','lead-detail','listings','owners','offplan','developers','transactions','external-sales','map','ads','projects','attendance','leaderboard','partnerships','agent-chat']),
+  // ⚠️ `ads` و`projects` (الإعلانات والحملات) **اتشالوا** — قسم
+  // التسويق فيه أرقام الإنفاق وتكلفة المحادثة، ومالوش لازمة عند
+  // المندوب. الوصول بقى عن طريق `MARKETING_VIEWS` تحت.
+  sales_agent: new Set(['dashboard','my-account','leads','offers','lead-pool','lead-detail','listings','owners','offplan','developers','transactions','external-sales','map','attendance','leaderboard','partnerships','agent-chat']),
 };
 // ⚠️ الاتنين دول بياخدوا **نفس** مجموعة المندوب — والسبب من السيرفر
 // مش من التخمين:
@@ -797,8 +808,38 @@ function currentRole(){ const r = currentRoleRaw(); return r === 'owner' ? 'admi
 // المسار. الاتنين مطلوبين: من غير الإخفاء الأدمن بيشوف زرار بيرمي
 // 403، ومن غير المسار الإخفاء مجرد ديكور.
 const OWNER_ONLY = new Set(['activity']);
+// ═══════════════════════════════════════════════════════════════
+//  قسم التسويق — صلاحية بالشخص مش بالدور
+// ═══════════════════════════════════════════════════════════════
+//
+//  ⚠️ ده **مش** فحص دور، وده مقصود:
+//
+//  المطلوب إن التسويق يبان لمحمد العدل ويتقفل عن أميرة — والاتنين
+//  `manager`. فأي فحص بالدور هيدّي الاتنين نفس النتيجة.
+//
+//  القرار بيتاخد في السيرفر (`can_see_marketing` في core.py) وبيوصل
+//  في `/api/me` كـ`perms.marketing`. الواجهة **مابتحسبهوش** —
+//  عندها الدور بس، فحسابه محليًا كان هيقفل التسويق على العدل رغم
+//  إنه مسموح له.
+//
+//  والمسارات نفسها متقفلة بـ`@require_marketing` — الإخفاء هنا
+//  للراحة، والمنع الحقيقي هناك.
+const MARKETING_VIEWS = new Set(['ads', 'projects']);
+function canSeeMarketing(){
+  try {
+    const p = (currentUser && currentUser.perms) || {};
+    if (typeof p.marketing === 'boolean') return p.marketing;
+  } catch (e) { /* تحت */ }
+  // السيرفر ماردّش بالصلاحية (نسخة قديمة مكاشة) → الأدمن والمالك بس.
+  // الافتراضي **مقفول**: قسم فيه أرقام فلوس، والغلط في اتجاه الفتح
+  // أوحش من الغلط في اتجاه القفل.
+  const r = currentRoleRaw();
+  return r === 'admin' || r === 'owner';
+}
+
 function roleAllows(view){
   if (OWNER_ONLY.has(view)) return currentRoleRaw() === 'owner';
+  if (MARKETING_VIEWS.has(view)) return canSeeMarketing();
   const s = ROLE_ALLOW[currentRole()]; return !s || s.has(view);
 }
 function allowedTabs(sec){ return (NAV_TABS[sec] ? NAV_TABS[sec].tabs : []).filter(t => roleAllows(t.v)); }

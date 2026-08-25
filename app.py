@@ -938,6 +938,8 @@ from core import (  # noqa: E402
     # وضع الوكيل + الإعدادات العامة — الفحص لازم يبقى عند كل نقطة
     # بتحرّك ليد تلقائيًا، مش عند الاقتراح.
     agent_is_observing, agent_paused_response, agent_mode, get_setting, set_setting,  # noqa: F401
+    # صلاحية التسويق — استثناء بالشخص مش بالدور (شوف core.py)
+    require_marketing, can_see_marketing, marketing_allowed_ids,  # noqa: F401
     # بناء فلاتر PostgREST بأمان — إجباري مع `.or_()` لأنها بتاخد
     # تعبير الفلتر كنص كامل، فأي نص مستخدم خام فيها = حقن شروط.
     pgrst_lit, or_ilike,
@@ -3295,7 +3297,11 @@ def get_profile():
     return jsonify({
         'employee': emp.data,
         'active_purchases': purchases_data,
-        'pending_quests': pending_count
+        'pending_quests': pending_count,
+        # ⚠️ الواجهة **لازم** تعرف ده من السيرفر مش تحسبه بنفسها.
+        # الاستثناء بالشخص، والواجهة عندها الدور بس — فلو حسبته
+        # محليًا هتقفل التسويق على محمد العدل رغم إنه مسموح له.
+        'perms': {'marketing': can_see_marketing(request.user_id)},
     })
 
 
@@ -9352,7 +9358,7 @@ def weekly_ai_report():
 
 # ── إدارة إعلانات ميتا الحيّة (المرحلة A: تفعيل/تعطيل) ──
 @app.route('/api/admin/ads/live', methods=['GET'])
-@check_role(['admin'])
+@require_marketing
 def ads_live_campaigns():
     """الحملات الحيّة من ميتا بحالتها (ACTIVE/PAUSED) — للتحكم."""
     import meta_ads
@@ -9360,7 +9366,7 @@ def ads_live_campaigns():
 
 
 @app.route('/api/admin/ads/<campaign_id>/status', methods=['POST'])
-@check_role(['admin'])
+@require_marketing
 @audit_log('ad_campaign_status', target_type='campaign')
 def ads_set_status(campaign_id):
     """
@@ -9378,7 +9384,7 @@ def ads_set_status(campaign_id):
 
 
 @app.route('/api/admin/ads/live-summary', methods=['GET'])
-@check_role(['admin', 'manager'])
+@require_marketing
 def ads_live_summary():
     """إجماليات حساب فيسبوك (آخر ٣٠ يوم) — للشريط المجمّع فوق صفحة الإعلانات."""
     import meta_ads
@@ -9389,7 +9395,7 @@ def ads_live_summary():
 
 
 @app.route('/api/admin/ads/live/<campaign_id>', methods=['GET'])
-@check_role(['admin', 'manager'])
+@require_marketing
 def ads_get_live_details(campaign_id):
     """تفاصيل حملة فيسبوك واحدة + إحصائياتها + مجموعاتها — لصفحة التفاصيل."""
     import meta_ads
@@ -9400,7 +9406,7 @@ def ads_get_live_details(campaign_id):
 
 
 @app.route('/api/admin/ads/live/<campaign_id>', methods=['DELETE'])
-@check_role(['admin'])
+@require_marketing
 @audit_log('ad_campaign_delete_live', target_type='campaign')
 def ads_delete_live(campaign_id):
     """يمسح حملة نهائيًا من ميتا. محمي admin + مسجّل. لا رجعة فيه."""
@@ -9412,7 +9418,7 @@ def ads_delete_live(campaign_id):
 
 
 @app.route('/api/admin/ads/live/<campaign_id>/duplicate', methods=['POST'])
-@check_role(['admin'])
+@require_marketing
 @audit_log('ad_campaign_duplicate_live', target_type='campaign')
 def ads_duplicate_live(campaign_id):
     """
@@ -9429,7 +9435,7 @@ def ads_duplicate_live(campaign_id):
 
 
 @app.route('/api/admin/ads/pull-leads', methods=['POST'])
-@check_role(['admin', 'manager'])
+@require_marketing
 @audit_log('ad_pull_leads', target_type='campaign')
 def ads_pull_leads():
     """
@@ -9447,7 +9453,7 @@ def ads_pull_leads():
 
 
 @app.route('/api/admin/ads', methods=['GET'])
-@check_role(['admin', 'manager', 'sales_agent'])
+@require_marketing
 def list_ad_campaigns():
     """كل الإعلانات مع إحصائيات الليدز"""
     try:
@@ -9504,7 +9510,7 @@ def list_ad_campaigns():
 
 
 @app.route('/api/admin/ads', methods=['POST'])
-@check_role(['admin', 'manager', 'sales_agent'])
+@require_marketing
 @audit_log('ad_campaign_create')
 def create_ad_campaign():
     """إنشاء إعلان جديد"""
@@ -9548,7 +9554,7 @@ def create_ad_campaign():
 
 
 @app.route('/api/admin/ads/<ad_id>', methods=['GET'])
-@check_role(['admin', 'manager'])
+@require_marketing
 def get_ad_campaign(ad_id):
     """تفاصيل إعلان واحد مع الليدز المرتبطة"""
     try:
@@ -9569,7 +9575,7 @@ def get_ad_campaign(ad_id):
 
 
 @app.route('/api/admin/ads/<ad_id>', methods=['PATCH'])
-@check_role(['admin', 'manager', 'sales_agent'])
+@require_marketing
 @audit_log('ad_campaign_update')
 def update_ad_campaign(ad_id):
     """تعديل بيانات إعلان"""
@@ -9590,7 +9596,7 @@ def update_ad_campaign(ad_id):
 
 
 @app.route('/api/admin/ads/<ad_id>', methods=['DELETE'])
-@check_role(['admin', 'manager'])
+@require_marketing
 @audit_log('ad_campaign_delete')
 def delete_ad_campaign(ad_id):
     """حذف إعلان (soft: فك ارتباط الليدز أولاً)"""
@@ -9607,7 +9613,7 @@ def delete_ad_campaign(ad_id):
 
 
 @app.route('/api/admin/ads/delete-multiple', methods=['POST'])
-@check_role(['admin', 'manager'])
+@require_marketing
 @audit_log('ad_campaigns_bulk_delete')
 def delete_multiple_ad_campaigns():
     """حذف جماعي للإعلانات."""
@@ -9630,7 +9636,7 @@ def delete_multiple_ad_campaigns():
 
 
 @app.route('/api/admin/ads/dashboard', methods=['GET'])
-@check_role(['admin', 'manager'])
+@require_marketing
 def ads_dashboard():
     """إحصائيات شاملة لكل الإعلانات"""
     try:
@@ -9694,7 +9700,7 @@ def ads_dashboard():
 
 
 @app.route('/api/admin/ads/<ad_id>/update-stats', methods=['POST'])
-@check_role(['admin', 'manager'])
+@require_marketing
 def update_ad_stats(ad_id):
     """تحديث إحصائيات الإعلان يدوياً (impressions, clicks, spent)"""
     try:
@@ -9794,7 +9800,7 @@ def _mark_leadgen(leadgen_id, status, **extra):
 
 
 @app.route('/api/meta/status', methods=['GET'])
-@check_role(['admin', 'manager', 'owner'])
+@require_marketing
 def meta_status():
     """
     الربط شغّال ولا لأ — **بالحقيقة مش بوجود المفاتيح**.
@@ -9822,7 +9828,7 @@ def meta_status():
 
 
 @app.route('/api/meta/sync', methods=['POST'])
-@check_role(['admin', 'manager', 'owner'])
+@require_marketing
 @audit_log('meta_ads_sync')
 def meta_sync():
     """يسحب الصرف والظهور من ميتا ويحدّث الحملات المربوطة."""
@@ -9837,7 +9843,7 @@ def meta_sync():
 
 
 @app.route('/api/meta/cost-per-lead', methods=['GET'])
-@check_role(['admin', 'manager', 'owner'])
+@require_marketing
 def meta_cost_per_lead():
     """
     الصرف مقابل الليدز **اللي وصلت النظام فعلاً**.
@@ -9853,7 +9859,7 @@ def meta_cost_per_lead():
 
 
 @app.route('/api/meta/leadgen-log', methods=['GET'])
-@check_role(['admin', 'manager', 'owner'])
+@require_marketing
 def meta_leadgen_log():
     """
     آخر أحداث ليدز ميتا وحالتها.
@@ -10198,7 +10204,7 @@ def generic_webhook_lead(campaign_id):
 
 
 @app.route('/api/admin/ads/<ad_id>/webhook', methods=['POST'])
-@check_role(['admin', 'manager'])
+@require_marketing
 @audit_log('webhook_key_generate')
 def generate_webhook_key(ad_id):
     """توليد أو تجديد مفتاح الويب هوك لحملة إعلانية."""
@@ -10222,7 +10228,7 @@ def generate_webhook_key(ad_id):
 
 
 @app.route('/api/admin/ads/<ad_id>/webhook', methods=['GET'])
-@check_role(['admin', 'manager'])
+@require_marketing
 def get_webhook_info(ad_id):
     """عرض معلومات الويب هوك لحملة إعلانية."""
     try:
@@ -10241,7 +10247,7 @@ def get_webhook_info(ad_id):
 
 
 @app.route('/api/admin/ads/<ad_id>/webhook', methods=['PATCH'])
-@check_role(['admin', 'manager'])
+@require_marketing
 @audit_log('webhook_settings_update')
 def update_webhook_settings(ad_id):
     """تحديث إعدادات الويب هوك (Facebook IDs, auto_assign)."""

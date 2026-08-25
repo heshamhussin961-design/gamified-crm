@@ -684,6 +684,53 @@ def agent_is_observing():
     return agent_mode() == 'observe'
 
 
+# ═══════════════════════════════════════════════════════════════════
+#  صلاحية قسم التسويق — استثناء **بالشخص** مش بالدور
+# ═══════════════════════════════════════════════════════════════════
+#
+#  ⚠️ ليه ده مش `check_role` عادي:
+#
+#  المطلوب إن التسويق يبان لمحمد العدل ويتقفل عن أميرة — **والاتنين
+#  `manager`**. فأي فحص بالدور هيدّي الاتنين نفس النتيجة، ولا طريقة
+#  تفرّق بينهم غير الشخص نفسه.
+#
+#  البدايل اللي اترفضت:
+#    · ترقية العدل لأدمن → بيديله سجل الأدمن والفوترة وقاعدة
+#      البيانات كمان. صلاحية أوسع بكتير من اللي المطلوب.
+#    · كتابة الإيميلات في الكود → أي تغيير في الفريق محتاج نشر.
+#
+#  القايمة في `app_settings` فبتتغيّر من غير نشر. الأدمن والمالك
+#  داخلين دايمًا من غير ما يتكتبوا فيها.
+#
+#  ⚠️ ده بيقفل **بيانات الإنفاق** (المصروف، تكلفة المحادثة، النقرات)
+#  ومش بيقفل المشاريع كمرجع — `/api/projects` سايبها لأن قايمة
+#  المشاريع بتتعرض في فورم إضافة الليد لكل المندوبين. قفلها كان
+#  هيكسّر إضافة الليدز من غير ما تكون ليها علاقة بالتسويق.
+def marketing_allowed_ids():
+    """أرقام الموظفين المسموح لهم بالتسويق (زيادة على الأدمن والمالك)."""
+    v = get_setting('marketing_access') or {}
+    ids = v.get('employee_ids') if isinstance(v, dict) else None
+    return [str(x) for x in ids] if isinstance(ids, list) else []
+
+
+def can_see_marketing(user_id):
+    """الأدمن والمالك دايمًا، وأي حد مضاف صراحةً في `marketing_access`."""
+    if _role_of(user_id) in ('admin', 'owner'):
+        return True
+    return str(user_id) in marketing_allowed_ids()
+
+
+def require_marketing(f):
+    """ديكوريتر: 403 لو مش مسموح له بالتسويق."""
+    @wraps(f)
+    @require_auth
+    def wrapped(*args, **kwargs):
+        if not can_see_marketing(request.user_id):
+            return error_response('قسم التسويق مقفول على حسابك', 403)
+        return f(*args, **kwargs)
+    return wrapped
+
+
 def agent_paused_response():
     """الرد الموحّد لما فعل تلقائي يتمنع بسبب وضع المراقبة."""
     return error_response(
