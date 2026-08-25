@@ -2157,7 +2157,16 @@ document.getElementById('add-lead-form')?.addEventListener('submit', async (e) =
       email: document.getElementById('al-email').value.trim() || null,
       source: document.getElementById('al-source').value,
       status: document.getElementById('al-status').value,
-      assigned_to: document.getElementById('al-assigned').value || null,
+      // ⚠️ `assigned_to` بيتبعت **بس** لو المستخدم مصرّح له وفعلاً
+      // اختار حد. المندوب مالوش صلاحية على /api/admin/employees،
+      // فالقايمة عنده فاضية والقيمة بتخرج فاضية — وبعتها كانت معناها
+      // «شيل الليد من صاحبه»، والسيرفر كان بيرد 403 على كل تعديل
+      // اسم. الحارس على السيرفر كمان (شوف admin_update_lead).
+      ...((function () {
+        const v = (document.getElementById('al-assigned') || {}).value || '';
+        const r = (typeof currentRole === 'function') ? currentRole() : '';
+        return (v && (r === 'admin' || r === 'manager')) ? { assigned_to: v } : {};
+      })()),
       budget: parseFloat(document.getElementById('al-budget').value) || null,
       preferred_location: document.getElementById('al-location').value.trim() || null,
       property_type: document.getElementById('al-prop-type').value || null,

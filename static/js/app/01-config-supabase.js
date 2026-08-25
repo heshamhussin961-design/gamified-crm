@@ -346,14 +346,27 @@ async function askCallOutcome(leadId, leadName) {
     b.onclick = async () => {
       b.disabled = true;
       try {
+        // ⚠️ **من غير `JSON.stringify` هنا — ده كان الباگ.**
+        //
+        // `api()` بتعمل `JSON.stringify(opts.body)` بنفسها. لما بعتنا
+        // نص متحوّل خلاص، التحويل اتعمل **مرتين**: السيرفر كان بيستلم
+        // سترنج جوّه سترنج، فـ`request.json` بترجّع `str` مش `dict`،
+        // و`data.get('lead_id')` بترمي AttributeError → 500.
+        //
+        // النتيجة: **كل** مكالمة المندوب بيسجّلها كانت بتضيع. الرسالة
+        // اللي بتطلع «ماتسجّلتش — جرّب تاني»، والمحاولة التانية بتفشل
+        // بنفس الطريقة لأن العطل في شكل الطلب مش في الشبكة.
+        //
+        // ده كان المسار الوحيد في النظام كله اللي بيعمل كده (اتفحصت
+        // كل نداءات `api()`) — الباقي بيبعت الكائن زي ما هو.
         await api('/api/actions/call', {
           method: 'POST',
-          body: JSON.stringify({
+          body: {
             lead_id: leadId,
             outcome: o.value,
             follow_up_at: wrap.querySelector('#co-follow').value || null,
             notes: wrap.querySelector('#co-notes').value || null,
-          }),
+          },
         });
         toast('اتسجّلت ✅', 'success');
         close();
@@ -468,9 +481,19 @@ function _tokenExpMs(t) {
 // ⚠️ single-flight: من غيره، ١٠ طلبات متوازية بعد رجوع التبويب
 // بتطلب ١٠ تجديدات في نفس اللحظة. الكل بيستنى نفس الوعد.
 let _refreshing = null;
+
+// ⚠️ الهامش ١٢٠ ثانية مش ٦٠.
+//
+// الشكوى كانت «التوكن مش بيتجدد على طول» — والسبب إن ٦٠ ثانية مش
+// كفاية على تليفون بشبكة ضعيفة: التوكن بيعدّي الفحص وهو فاضلّه ٥٥
+// ثانية، وبعدين الطلب نفسه ياخد ٨ ثواني في الشبكة، ويوصل السيرفر
+// وهو على وشك الانتهاء — أو منتهي لو الساعة في التليفون مضبوطة
+// بفرق بسيط. الهامش الأوسع بيشيل الحالتين.
+const _TOKEN_MARGIN_MS = 120000;
+
 async function _ensureFreshToken() {
   const exp = accessToken ? _tokenExpMs(accessToken) : 0;
-  const needs = !accessToken || (exp && exp - Date.now() < 60000);
+  const needs = !accessToken || (exp && exp - Date.now() < _TOKEN_MARGIN_MS);
   if (!needs) return accessToken;
   if (!_refreshing) {
     _refreshing = (async () => {
@@ -479,7 +502,13 @@ async function _ensureFreshToken() {
         // `refreshSession` بس لو رجعت بتوكن لسه قرّب — يعني المؤقّت
         // كان واقف فعلاً.
         let t = await _freshToken();
-        if (t && _tokenExpMs(t) - Date.now() < 60000 && supabase?.auth?.refreshSession) {
+        // ⚠️ `!t` مضافة للشرط عن قصد. `getSession` بترجّع `null` لو
+        // التخزين اتقفل أو الجلسة اتفكّت — والكود القديم كان بيسيبها
+        // كده ويكمّل من غير توكن، فالطلب بيرمي NO_SESSION والمستخدم
+        // بيتقفل بره وهو مسجّل دخول فعلاً. `refreshSession` بتشتغل من
+        // الـrefresh token اللي لسه في التخزين، فبتنقذ الحالة دي.
+        if (supabase?.auth?.refreshSession
+            && (!t || _tokenExpMs(t) - Date.now() < _TOKEN_MARGIN_MS)) {
           const { data } = await supabase.auth.refreshSession();
           if (data?.session?.access_token) { accessToken = data.session.access_token; t = accessToken; }
         }
@@ -580,8 +609,26 @@ async function api(path, opts = {}) {
   // 401 = التوكن باظ أو انتهى. نجدّده ونجرّب **مرة واحدة** بس.
   // من غير الحد ده بيبقى لوب لا نهائي على السيرفر.
   if (res.status === 401 && !opts._retried) {
+    // ⚠️ `refreshSession` مش `_freshToken`.
+    //
+    // `_freshToken` بتنده `getSession` — واللي بترجّع **نفس التوكن
+    // المخزّن** لو Supabase فاكراه صالح. يعني لما السيرفر يقول
+    // «التوكن ده منتهي» كنا بنجيبه تاني ونبعته تاني، فالمحاولة
+    // التانية مضمون فشلها والمستخدم بيتقفل بره.
+    //
+    // ساعة التليفون المتقدّمة شوية بتعمل الحالة دي بالظبط: العميل
+    // شايف التوكن صالح، والسيرفر شايفه منتهي. الحل الوحيد إننا
+    // نطلب توكن **جديد** فعلاً من الـrefresh token.
     accessToken = null;
-    const fresh = await _freshToken();
+    let fresh = null;
+    try {
+      if (supabase?.auth?.refreshSession) {
+        const { data } = await supabase.auth.refreshSession();
+        fresh = data?.session?.access_token || null;
+        if (fresh) accessToken = fresh;
+      }
+    } catch (e) { /* نجرّب الطريق التاني تحت */ }
+    if (!fresh) fresh = await _freshToken();
     if (fresh) res = await send(fresh);
   }
 
@@ -952,10 +999,22 @@ function clearViewTimers() {
 // تبويب مخفي = مفيش حد بيتفرج. بنوقف كل تايمرات الشاشة، وأول ما
 // يرجع بنعيد تحميل الشاشة الحالية مرة واحدة (أدق من إننا نكمّل على
 // بيانات قديمة).
+// ⚠️ **التجديد قبل إعادة التحميل، مش بعده.**
+//
+// مؤقّت التجديد بتاع Supabase بيقف لما التبويب يتخفي أو التليفون
+// ينام. المندوب اللي قافل الشاشة نص ساعة وراجع، أول حاجة كانت
+// بتحصل هي `navigate()` اللي بتطلق ٥–٧ طلبات مرة واحدة **بتوكن
+// ميت** — كلهم 401، وكلهم بيحاولوا يجدّدوا في نفس اللحظة.
+//
+// دلوقتي بنجدّد الأول (نداء واحد، single-flight)، وبعدين نحمّل.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) clearViewTimers();
-  else if (window._currentView) { try { navigate(window._currentView, true); } catch (e) {} }
+  if (document.hidden) { clearViewTimers(); return; }
+  const go = () => { if (window._currentView) { try { navigate(window._currentView, true); } catch (e) {} } };
+  _ensureFreshToken().then(go, go);   // التجديد فشل؟ نكمّل برضه — 401 هيتصرّف
 });
+
+// رجوع النت بعد انقطاع — نفس القصة: التوكن غالبًا بايظ خلاص.
+window.addEventListener('online', () => { _ensureFreshToken().catch(() => {}); });
 window.addEventListener('beforeunload', clearViewTimers);
 
 function navigate(name, fromPopState) {

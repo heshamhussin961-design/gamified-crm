@@ -1881,13 +1881,43 @@ def admin_update_lead(lead_id):
         if not updates:
             return error_response('لا توجد بيانات للتحديث', 400)
 
-        # إعادة التعيين للأدمن والمانيجر بس. من غير السطر ده الموظف
-        # يبعت {"assigned_to": "<id بتاعه>"} على ليد شريكه وياخده —
-        # والعمولة والـXP معاه. التحويل بين الموظفين ليه مسار خاص
-        # (/api/leads/<id>/transfer) فيه سجل وموافقة.
-        if 'assigned_to' in updates and _my_role() not in ('admin', 'manager', 'owner'):
-            return error_response(
-                'إعادة تعيين الليد للأدمن أو المانيجر — استخدم طلب التحويل', 403)
+        # ── إعادة التعيين: للأدمن والمانيجر بس ──
+        #
+        # من غير الفحص ده الموظف يبعت {"assigned_to": "<id بتاعه>"} على
+        # ليد شريكه وياخده — والعمولة والـXP معاه. التحويل بين الموظفين
+        # ليه مسار خاص (/api/leads/<id>/transfer) فيه سجل وموافقة.
+        #
+        # ⚠️ **بس الفحص لازم يبقى على «هل اتغيّر فعلاً؟» مش على «هل
+        # المفتاح موجود في الطلب؟».** الفرق ده كان بق حقيقي كلّف مندوب
+        # أسبوعين:
+        #
+        #   فورم تعديل الليد بيبعت `assigned_to` **دايمًا**. والمندوب
+        #   مالوش صلاحية على /api/admin/employees، فالقايمة بتفضل
+        #   فاضية والقيمة بتخرج `null`. يعني كل مرة المندوب يعدّل
+        #   **اسم** ليد، الطلب بيحمل `assigned_to: null` — والفحص
+        #   القديم كان بيرد 403 «إعادة التعيين للأدمن أو المانيجر».
+        #
+        #   المندوب شايف إنه بيغيّر اسم، والرسالة بتكلّمه عن تعيين
+        #   مالهوش أي علاقة بيه. اتبلّغت على إنها «رسالة غريبة بتقول
+        #   للأدمن» — ومحدش ربطها بالتعديل.
+        #
+        # وكمان: `null` هنا معناها «شيل الليد من صاحبه». حتى لو الفحص
+        # سمح، المندوب كان هيفقد الليد وهو بيصلّح حرف في الاسم.
+        if 'assigned_to' in updates:
+            _new_owner = updates.get('assigned_to')
+            _cur_owner = None
+            with quiet():
+                _c = db.table('leads').select('assigned_to').eq('id', lead_id).single().execute()
+                _cur_owner = (_c.data or {}).get('assigned_to')
+            # قيمة فاضية أو نفس الموظف = مش إعادة تعيين. بنشيلها من
+            # التحديث خالص بدل ما نرفض الطلب كله.
+            if not _new_owner or _new_owner == _cur_owner:
+                updates.pop('assigned_to', None)
+            elif _my_role() not in ('admin', 'manager', 'owner'):
+                return error_response(
+                    'إعادة تعيين الليد للأدمن أو المانيجر — استخدم طلب التحويل', 403)
+            if not updates:
+                return error_response('لا توجد بيانات للتحديث', 400)
 
         if 'phone' in updates and updates['phone']:
             import re
