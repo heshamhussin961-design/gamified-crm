@@ -62,6 +62,14 @@
         "origin": false
       }
     },
-    "owner": "etch.2002"
+    "owner": "etch.2002",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/f9efa611-bb2a-45f2-82d5-dbc08b13c1c6",
+      "fallbackToCacheTimeout": 0,
+      "checkAutomatically": "ON_LOAD"
+    }
   }
 }
