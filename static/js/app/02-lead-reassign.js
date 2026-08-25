@@ -39,6 +39,16 @@ async function ensureAgentsPanel(force) {
 }
 
 async function _loadAgentsPanel() {
+  // ⚠️ الشريط ده للأدمن والمانيجر بس، والمسارين اللي بيغذّوه
+  // محميين. من غير الفحص ده المندوب كان بياخد 403 على الاتنين في
+  // كل مرة يفتح شاشة الليدز.
+  const _r = (typeof currentRole === 'function') ? currentRole() : '';
+  if (_r !== 'admin' && _r !== 'manager') {
+    AGENTS_PANEL = [];
+    const _p = document.getElementById('lead-agents-panel');
+    if (_p) _p.style.display = 'none';
+    return;
+  }
   try {
     // employees.total_leads عمود مهجور (بيفضل 0 دايماً — محدش بيحدّثه)،
     // فبناخد الأعداد الحقيقية من تقرير الموظفين اللي بيعدّ من جدول الليدز.
@@ -2062,7 +2072,21 @@ async function showAddLeadModal() {
 
   const sel = document.getElementById('al-assigned');
   sel.innerHTML = '<option value="">— تلقائي (بالتناوب) —</option>';
+  // ⚠️ **مانندهش مسار الأدمن أصلاً لو المستخدم مش أدمن/مانيجر.**
+  //
+  // `/api/admin/employees` كان بيتنده في كل فتحة للفورم من أي حد،
+  // والمندوب مالوش صلاحية عليه. النتيجة في لوج nginx: **٢٬٨٥٧ رد
+  // 403** — أكبر رقم أخطاء في النظام كله، وكله على الفاضي.
+  //
+  // والخانة نفسها مالهاش أي معنى للمندوب: الليد بيتعيّنله هو
+  // بالإجبار على السيرفر مهما بعت. فبنخفيها بدل ما نسيبها فاضية
+  // وهو مستني تتملى.
+  const _canAssign = (typeof currentRole === 'function')
+    && (currentRole() === 'admin' || currentRole() === 'manager');
+  const _selRow = sel.closest('div');
+  if (_selRow) _selRow.style.display = _canAssign ? '' : 'none';
   try {
+    if (!_canAssign) throw new Error('skip');
     const r = await api('/api/admin/employees');
     const agents = (r.employees || []).filter(e => !e.is_locked);
     agents.forEach(a => {
@@ -2108,7 +2132,21 @@ async function openEditLead(leadId) {
 
   const sel = document.getElementById('al-assigned');
   sel.innerHTML = '<option value="">— تلقائي (بالتناوب) —</option>';
+  // ⚠️ **مانندهش مسار الأدمن أصلاً لو المستخدم مش أدمن/مانيجر.**
+  //
+  // `/api/admin/employees` كان بيتنده في كل فتحة للفورم من أي حد،
+  // والمندوب مالوش صلاحية عليه. النتيجة في لوج nginx: **٢٬٨٥٧ رد
+  // 403** — أكبر رقم أخطاء في النظام كله، وكله على الفاضي.
+  //
+  // والخانة نفسها مالهاش أي معنى للمندوب: الليد بيتعيّنله هو
+  // بالإجبار على السيرفر مهما بعت. فبنخفيها بدل ما نسيبها فاضية
+  // وهو مستني تتملى.
+  const _canAssign = (typeof currentRole === 'function')
+    && (currentRole() === 'admin' || currentRole() === 'manager');
+  const _selRow = sel.closest('div');
+  if (_selRow) _selRow.style.display = _canAssign ? '' : 'none';
   try {
+    if (!_canAssign) throw new Error('skip');
     const r = await api('/api/admin/employees');
     const agents = (r.employees || []).filter(e => !e.is_locked);
     agents.forEach(a => {
