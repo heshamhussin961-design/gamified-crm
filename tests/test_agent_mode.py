@@ -12,11 +12,21 @@
 هترجّع الافتراضي وتخلّي الاختبار يعدّي لأسباب غلط.
 """
 
+import contextlib
 import json
-
-from conftest import _seed_agent_mode
+import time
 
 ME = 'test-user-id'
+
+
+# ⚠️ نسخة محلية من `conftest._seed_agent_mode` — مش استيراد.
+# `conftest` مش موديول يتستورد باسمه لما pytest بيجري من جوّه
+# الكونتينر (rootdir مختلف)، فالاستيراد كان بيوقّع تجميع الملف كله.
+def _seed_agent_mode(mode):
+    with contextlib.suppress(Exception):
+        import core
+        with core._settings_lock:
+            core._settings_cache['agent_mode'] = ({'mode': mode}, time.time() + 3600)
 
 
 def _auth():
