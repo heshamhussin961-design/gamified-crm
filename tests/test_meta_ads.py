@@ -106,9 +106,24 @@ def test_every_write_to_meta_is_admin_only_and_audited():
 
     القاعدة الحقيقية دلوقتي أضيق وأنفع: الكتابة مسموحة، بس **كل
     مسار** بيوصلها لازم يكون:
-      · محمي بـ@check_role(['admin'])
+      · محمي بحارس صلاحية صريح
       · ومسجّل في التدقيق بـ@audit_log
     عشان مفيش صرف يحصل من غير ما نعرف مين عمله وإمتى.
+
+    ⚠️ **الحارس المقبول بقى اتنين مش واحد**، والسبب مش تخفيف:
+
+      · `@check_role(['admin'])` — زي ما كان.
+      · `@require_marketing` — بيسمح للأدمن والمالك **زائد** ناس
+        محدّدين بالاسم في `app_settings.marketing_access`
+        (`core.can_see_marketing`).
+
+    التاني اتضاف عشان مدير التسويق يقدر يوقّف حملة بتحرق فلوس من
+    غير ما يستنى أدمن. وهو **أضيق** من ترقيته لأدمن — الترقية كانت
+    هتديله سجل الأدمن والفوترة وقاعدة البيانات كمان.
+
+    اللي الاختبار بيحرسه ثابت زي ما هو: **مفيش مسار كتابة من غير
+    حارس، ومفيش صرف من غير أثر.** أي حارس تالت يتضاف لازم يتكتب
+    هنا صراحةً — والافتراضي إن المسار المكشوف بيفشل.
     """
     src = open('app.py', encoding='utf-8').read()
 
@@ -123,9 +138,11 @@ def test_every_write_to_meta_is_admin_only_and_audited():
         start = src.rfind('@app.route', 0, i)
         assert start >= 0, f'{w} بتتنده من بره أي مسار — مين بيحميها؟'
         block = src[start:i]
-        assert "@check_role(['admin'])" in block, (
-            f'مسار بينده {w} من غير @check_role([\'admin\']) — '
-            'أي حد يقدر يصرف فلوس على ميتا.'
+        guards = ("@check_role(['admin'])", '@require_marketing')
+        assert any(g in block for g in guards), (
+            f'مسار بينده {w} من غير أي حارس صلاحية — '
+            'أي حد يقدر يصرف فلوس على ميتا. '
+            f'الحرّاس المقبولة: {" أو ".join(guards)}'
         )
         assert '@audit_log(' in block, (
             f'مسار بينده {w} من غير @audit_log — صرف من غير أثر.'
