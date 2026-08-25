@@ -34,11 +34,21 @@ ACCOUNTING_EMAIL = 'hussein@al-saeb-crm.online'
 
 
 def _is_accountant():
-    """المحاسب المخصّص أو أي أدمن — ليهم صلاحية الكتابة في المصروفات والحسابات."""
+    """المحاسب المخصّص، أو **صاحب دور المحاسب**، أو أي أدمن.
+
+    ⚠️ `'accountant'` اتضاف للقايمة — ومن غيره الدور كان بلا معنى:
+    الفحص كان بيبص على إيميل واحد مكتوب في الكود أو admin/owner، يعني
+    أي حد تديله دور «محاسب» كان بياخد **صفر** صلاحيات محاسبة. الدور
+    موجود في `VALID_ROLES` وفي قايمة التعيين وفي الواجهة — وماكانش
+    بيعمل حاجة في ولا مسار.
+
+    `ACCOUNTING_EMAIL` سايبينه: هو المحاسب الحالي وشيله كان هيقطع
+    وصوله لحد ما دوره يتظبط في القاعدة.
+    """
     try:
         _e = db.table('employees').select('email, role').eq('id', request.user_id).single().execute()
         d = _e.data or {}
-        return ((d.get('email') or '').lower() == ACCOUNTING_EMAIL) or (d.get('role') in ('admin', 'owner'))
+        return ((d.get('email') or '').lower() == ACCOUNTING_EMAIL) or (d.get('role') in ('accountant', 'admin', 'owner'))
     except Exception:
         logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (modules/accounting.py:42)', exc_info=True)
         return False

@@ -2301,13 +2301,12 @@ function openEditEmployee(emp) {
   $('#edit-emp-id').value = emp.id;
   $('#edit-emp-name').value = emp.full_name || '';
   $('#edit-emp-email').value = emp.email || '';
-  // ⚠️ قايمة الرتب فيها sales_agent/manager/admin بس — مفيش «owner».
-  // لو الحساب owner والقايمة مافيهاش الخيار، تعيين .value='owner'
-  // بيفشل بصمت، فالحفظ بيبعت رتبة تانية و**بيخفّض المالك من غير قصد**
-  // (حصل فعلاً لحساب حسين). الحل: نضيف الرتبة الحالية كخيار لو مش
-  // موجودة، فتدوّر صح وماتتغيّرش إلا لو الأدمن غيّرها بإيده.
+  // القايمة بتتبني من `fillRoleOptions` — نفس مصدر فورم الإضافة،
+  // وبتحترم `ROLE_GRANTS` وبتحافظ على الدور الحالي حتى لو مش
+  // ضمن اللي بتقدر تمنحه (كان بيخفّض المالك من غير قصد).
   const roleSel = $('#edit-emp-role');
   const r = emp.role || 'sales_agent';
+  fillRoleOptions(roleSel, r);
   if (roleSel && ![...roleSel.options].some((o) => o.value === r)) {
     const opt = document.createElement('option');
     opt.value = r;

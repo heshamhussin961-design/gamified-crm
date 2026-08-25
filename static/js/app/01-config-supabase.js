@@ -2051,7 +2051,61 @@ function renderEmptyState(cfg) {
 /* زرار «إضافة موظف» الأصلي بينادي تعبير inline مش دالة مسمّاة.
    تكرار التعبير جوّه سترنج onclick بيحتاج هروب اقتباسات وبيتكسر بسهولة،
    فالأنضف دالة واحدة يستخدمها الاتنين. */
+// ═══════════════════════════════════════════════════════════════
+//  قايمة الأدوار — مصدر واحد، بيطابق ROLE_GRANTS في السيرفر
+// ═══════════════════════════════════════════════════════════════
+//
+//  ⚠️ **ليه دالة بدل خيارات مكتوبة في القالب:**
+//
+//  كانت مكتوبة بالإيد في مكانين، والاتنين اختلفوا:
+//    · فورم **الإضافة**  → ٣ أدوار (مندوب، مدير، أدمن)
+//    · فورم **التعديل**  → ٥ أدوار (زيادة تيلي سيلز ومحاسب)
+//
+//  يعني ماكانش ينفع تعمل حساب «تيلي سيلز» من الأول — لازم تعمله
+//  مندوب وبعدين تفتح التعديل وتغيّره. ومحدش لاحظ لأن الفورمين مش
+//  بيتفتحوا ورا بعض.
+//
+//  والقايمة كمان لازم تحترم **مين يقدر يمنح مين**: `ROLE_GRANTS`
+//  في core.py بيقول الأدمن مايقدرش يعمل owner (تصعيد صلاحية).
+//  عرض خيار السيرفر هيرفضه = 403 في وش المستخدم.
+//
+//  ⚠️ `currentRoleRaw()` مش `currentRole()` — التانية بتطبّع
+//  `owner` لـ`admin`، فالمالك كان هيخسر قدرته إنه يعيّن مالك تاني.
+const ROLE_LABELS = {
+  sales_agent: 'موظف مبيعات',
+  telesales: 'تيلي سيلز',
+  accountant: 'محاسب',
+  manager: 'مدير فريق',
+  admin: 'أدمن',
+  owner: 'مالك',
+};
+// مرآة لـ`ROLE_GRANTS` في core.py — أي تعديل هناك لازم يتعمل هنا.
+const ROLE_GRANTS_UI = {
+  owner: ['sales_agent', 'telesales', 'accountant', 'manager', 'admin', 'owner'],
+  admin: ['sales_agent', 'telesales', 'accountant', 'manager', 'admin'],
+  manager: ['sales_agent', 'telesales', 'accountant'],
+};
+
+function fillRoleOptions(sel, current) {
+  if (!sel) return;
+  const mine = (typeof currentRoleRaw === 'function') ? currentRoleRaw() : 'admin';
+  const allowed = ROLE_GRANTS_UI[mine] || ROLE_GRANTS_UI.admin;
+  sel.innerHTML = allowed
+    .map(r => `<option value="${r}">${ROLE_LABELS[r] || r}</option>`).join('');
+  // ⚠️ الدور الحالي بيتضاف حتى لو مش في قايمة المنح.
+  // من غيره، فتح ملف موظف `owner` بحساب أدمن كان بيسيب القايمة على
+  // أول خيار، والحفظ **بيخفّض المالك من غير ما حد يقصد** (حصل فعلاً).
+  if (current && !allowed.includes(current)) {
+    const o = document.createElement('option');
+    o.value = current;
+    o.textContent = (ROLE_LABELS[current] || current) + ' (الدور الحالي)';
+    sel.appendChild(o);
+  }
+  if (current) sel.value = current;
+}
+
 function openEmployeeModal() {
+  fillRoleOptions(document.getElementById('emp-role'), 'sales_agent');
   document.getElementById('employee-modal')?.classList.remove('hidden');
 }
 
