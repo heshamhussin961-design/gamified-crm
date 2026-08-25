@@ -3,6 +3,7 @@ import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import { Api, BASE_URL } from './api';
+import { Session } from './session';
 
 // إظهار الإشعار وهو التطبيق مفتوح
 Notifications.setNotificationHandler({
@@ -33,9 +34,13 @@ Notifications.setNotificationHandler({
  * ══════════════════════════════════════════════════════════════════ */
 function _report(stage, detail) {
   try {
+    // نفس السبب اللي في api.js: من غير الهوية دي، السجل بيقول
+    // «iPhone 17 فشل» ومحدش يعرف ده تليفون مين.
+    const _h = { 'Content-Type': 'application/json' };
+    try { if (Session.token) _h['Authorization'] = `Bearer ${Session.token}`; } catch {}
     fetch(`${BASE_URL}/api/_clientlog`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: _h,
       body: JSON.stringify({
         kind: 'push-register',
         stage,

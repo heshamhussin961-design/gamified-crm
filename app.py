@@ -10697,8 +10697,27 @@ def _client_error_log():
         with quiet():
             if os.path.exists(path) and os.path.getsize(path) > 20 * 1024 * 1024:
                 os.replace(path, path + '.1')
+        # ⚠️ **مين اللي البلاغ ده بتاعه؟**
+        #
+        # السجل كان بيكتب الجهاز والمنصة بس. لما وصلت شكوى «الجلسة
+        # بتنتهي»، لقينا ٥ فشل من iPhone 17 و٤ من SM-A055F — ومفيش
+        # أي طريقة نعرف بيها دول تليفونات مين. اضطرينا نستنتج من وقت
+        # الفشل مقابل آخر ظهور للموظف، وده ترجيح مش دليل.
+        #
+        # الاسم بيتحل من التوكن لو مبعوت. من غير توثيق؟ بيتكتب زي ما
+        # هو — المسار ده لازم يفضل شغّال حتى قبل تسجيل الدخول، لأن
+        # أعطال الدخول نفسها بتتبلّغ منه.
+        _who = ''
+        with quiet():
+            _tok = request.headers.get('Authorization', '').replace('Bearer ', '')
+            if _tok:
+                _u = _verify_token_cached(_tok)
+                if _u:
+                    _e = db.table('employees').select('full_name').eq(
+                        'id', _u[0]).single().execute()
+                    _who = ' | ' + ((_e.data or {}).get('full_name') or _u[0])
         with open(path, 'a') as _f:
-            _f.write(_t.strftime('%Y-%m-%d %H:%M:%S') + ' | ' + body[:2000] + '\n')
+            _f.write(_t.strftime('%Y-%m-%d %H:%M:%S') + _who + ' | ' + body[:2000] + '\n')
     except Exception:
         logger.debug('عطل مكتوم في app.py:8845', exc_info=True)
     return ('', 204)

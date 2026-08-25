@@ -140,9 +140,17 @@ async function ensureFreshToken() {
 // صندوق أسود زي ما كان، ومحدش هيعرف إنه رجع غير من شكوى موظف.
 function _reportAuth(stage, detail) {
   try {
+    // ⚠️ التوكن بيتبعت عشان السجل يعرف ده بلاغ **مين**.
+    // من غيره السجل بيقول «iPhone 17 فشل ٥ مرات» ومحدش يعرف ده
+    // تليفون مين — واللي حصل فعلاً إننا استنتجنا صاحبه من وقت الفشل
+    // مقابل آخر ظهور للموظف. ترجيح مش دليل.
+    // لو التوكن نفسه هو اللي باظ، السيرفر بيكتب البلاغ من غير اسم —
+    // أحسن من إننا مانبلّغش خالص.
+    const h = { 'Content-Type': 'application/json' };
+    try { if (Session.token) h['Authorization'] = `Bearer ${Session.token}`; } catch {}
     fetch(`${BASE_URL}/api/_clientlog`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: h,
       body: JSON.stringify({
         kind: 'auth', stage, detail: String(detail ?? '').slice(0, 300),
         platform: Platform.OS, at: new Date().toISOString(),
