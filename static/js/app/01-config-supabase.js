@@ -776,7 +776,7 @@ const ROLE_ALLOW = {
   // ⚠️ `ads` و`projects` (الإعلانات والحملات) **اتشالوا** — قسم
   // التسويق فيه أرقام الإنفاق وتكلفة المحادثة، ومالوش لازمة عند
   // المندوب. الوصول بقى عن طريق `MARKETING_VIEWS` تحت.
-  sales_agent: new Set(['dashboard','my-account','leads','offers','lead-pool','lead-detail','listings','owners','offplan','developers','transactions','external-sales','map','attendance','leaderboard','partnerships','agent-chat']),
+  sales_agent: new Set(['dashboard','my-account','leads','offers','lead-detail','listings','owners','offplan','developers','transactions','external-sales','map','attendance','leaderboard','partnerships','agent-chat']),
 };
 // ⚠️ الاتنين دول بياخدوا **نفس** مجموعة المندوب — والسبب من السيرفر
 // مش من التخمين:

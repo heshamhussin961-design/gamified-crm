@@ -6895,11 +6895,11 @@ def lead_pool_list():
 
 
 @app.route('/api/lead-pool/claim', methods=['POST'])
-@require_auth
+@check_role(['admin', 'manager', 'owner'])
 @rate_limit('pool_claim', max_per_min=30)
 @audit_log('claim_leads_from_pool', 'lead')
 def lead_pool_claim():
-    """الموظف يأخذ ليدز من الأرشيف — تخصيص ذرّي يمنع إن اتنين ياخدوا نفس الليد."""
+    """توزيع الليدز من الأرشيف — للمدير/الأدمن فقط، مش استلام ذاتي من المندوب."""
     try:
         body = request.get_json() or {}
         ids = body.get('lead_ids') or []
