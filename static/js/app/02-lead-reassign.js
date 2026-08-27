@@ -1034,7 +1034,7 @@ async function toggleEmpLeads(empId, rowEl) {
 
 async function loadEmployeesReport() {
   const body = document.getElementById('emp-report-body');
-  body.innerHTML = '<tr><td colspan="11" class="p-6 text-center text-slate-500">جاري التحميل…</td></tr>';
+  if (!body.children.length) body.innerHTML = '<tr><td colspan="11" class="p-6 text-center text-slate-500">جاري التحميل…</td></tr>';
   try {
     const data = await api('/api/admin/employees/report');
     const rep = data.report || [];
@@ -1421,7 +1421,7 @@ async function loadBotChats() {
   selectedBotChatIds.clear();
   updateBotChatSelectionUI();
   const list = document.getElementById('bot-chats-list');
-  list.innerHTML = '<div class="text-center text-slate-500 py-8 col-span-full">⏳ جاري التحميل...</div>';
+  if (!list.children.length) list.innerHTML = '<div class="text-center text-slate-500 py-8 col-span-full">⏳ جاري التحميل...</div>';
   try {
     const state = document.getElementById('bot-chats-filter').value;
     const qs = state ? '?state=' + state : '';
@@ -1667,7 +1667,7 @@ async function changeJobAppStatus(appId, status) {
 // ─── Archive / Documents ───
 async function loadArchive() {
   const grid = document.getElementById('archive-grid');
-  grid.innerHTML = '<div class="text-center text-slate-500 py-8 col-span-full">جاري التحميل...</div>';
+  if (!grid.children.length) grid.innerHTML = '<div class="text-center text-slate-500 py-8 col-span-full">جاري التحميل...</div>';
   try {
     const et = document.getElementById('archive-filter-entity').value;
     const cat = document.getElementById('archive-filter-cat').value;

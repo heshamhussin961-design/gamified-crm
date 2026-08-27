@@ -216,7 +216,7 @@ async function loadStaffReport() {
   const list = document.getElementById('staff-list');
   const sum = document.getElementById('staff-summary');
   if (!list) return;
-  list.innerHTML = '<div class="text-slate-500 text-sm">بحمّل…</div>';
+  if (!list.children.length) list.innerHTML = '<div class="text-slate-500 text-sm">بحمّل…</div>';
 
   let d;
   try {
@@ -1199,8 +1199,9 @@ async function _checkBuild() {
     const b = ((await r.json()).build) || null;
     if (!b || !_myBuild) { _myBuild = _myBuild || b; return; }
     if (b === _myBuild) return;
-    // نسخة جديدة. لو المستخدم مش شغّال دلوقتي، نحدّث لوحدنا.
-    if (_safeToAutoRefresh()) { location.reload(); return; }
+    // نسخة جديدة — مانعملش reload لوحدنا خالص، حتى لو المستخدم فاضي.
+    // أي reload بيهدّم الصفحة ويبنيها من الأول (فلاش/اختفاء)، فبنسيب
+    // القرار للمستخدم عبر الشريط دايمًا.
     _showUpdateBar();
   } catch (e) { /* الشبكة واقعة — الفحص الجاي هيتصرّف */ }
 }
@@ -2073,7 +2074,11 @@ function renderEmptyState(cfg) {
     // href عشان اللينكات الخارجية، onclick عشان الأفعال جوّه الصفحة
     return c.href
       ? `<a href="${esc(c.href)}" class="btn ${cls}">${inner}</a>`
-      : `<button type="button" class="btn ${cls}" ${__on('click', () => { (c.onclick || '') })}>${inner}</button>`;
+      // كان `() => { (c.onclick || '') }` — بيقيّم الستّرنج وبيرميها من غير ما
+      // ينادي حاجة. الزرار كان شكله شغّال بس مايعملش أي فعل. `c.onclick` هنا
+      // دايمًا اسم دالة عامة زي 'showProjectModal()' — بنستخرج الاسم وننادي
+      // window[name] فعليًا، من غير eval/Function عشان الـCSP.
+      : `<button type="button" class="btn ${cls}" ${__on('click', () => { const fn = (c.onclick || '').replace(/\(\)\s*$/, ''); if (fn && typeof window[fn] === 'function') window[fn](); })}>${inner}</button>`;
   };
   return `
   <div class="es${cfg.small ? ' es-sm' : ''}">

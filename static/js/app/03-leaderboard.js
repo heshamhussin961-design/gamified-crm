@@ -675,7 +675,7 @@ async function loadListings() {
   const status = $('#lst-status')?.value; if (status) qs.set('status', status);
   const search = $('#lst-search')?.value?.trim(); if (search) qs.set('search', search);
   const body = $('#listings-body');
-  body.innerHTML = '<tr><td colspan="8" style="padding: var(--space-6); text-align: center; color: var(--color-text-dim);">جاري التحميل…</td></tr>';
+  if (!body.children.length) body.innerHTML = '<tr><td colspan="8" style="padding: var(--space-6); text-align: center; color: var(--color-text-dim);">جاري التحميل…</td></tr>';
   try {
     const data = await api('/api/listings?' + qs.toString());
     window._listingsAll = data.listings || [];
@@ -1661,7 +1661,7 @@ async function loadTransactions() {
   if (search) qs.set('search', search);
 
   const body = $('#txn-body');
-  body.innerHTML = '<tr><td colspan="8" style="padding: var(--space-6); text-align: center; color: var(--color-text-dim);">جاري التحميل…</td></tr>';
+  if (!body.children.length) body.innerHTML = '<tr><td colspan="8" style="padding: var(--space-6); text-align: center; color: var(--color-text-dim);">جاري التحميل…</td></tr>';
   try {
     const data = await api('/api/transactions?' + qs.toString());
     const txns = data.transactions || [];
