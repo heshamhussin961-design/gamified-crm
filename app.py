@@ -3074,6 +3074,13 @@ def call_outcomes():
 @rate_limit('close_deal', max_per_min=20)
 def close_deal():
     """إغلاق صفقة 🎉 (+ XP كبير + عملات)"""
+    # ⚠️ نفس منع التيلي سيلز اللي في change_lead_status (سطر ~1592) —
+    # المسار ده تاني لقفل صفقة بيدّي XP القفل مباشرة، وكان من غير
+    # الحارس ده أي تيلي سيلز يقدر يقفل هنا من غير ما يعدّي على المنع
+    # اللي مفروض يبقى النقطة الوحيدة. الاتنين لازم يتحدّثوا مع بعض.
+    if _my_role() == 'telesales':
+        return error_response(
+            'التيلي سيلز مايقفلش صفقات — حوّل الليد لمندوب مبيعات', 403)
     data = request.json or {}
     lead_id = data.get('lead_id')
     deal_value = data.get('deal_value', 0)
@@ -4113,10 +4120,16 @@ def admin_delete_multiple_job_applications():
 
 
 @app.route('/api/admin/online-users', methods=['GET'])
-@require_auth
+@check_role(['admin', 'manager'])
 @cached_response(ttl=10)
 def admin_online_users():
-    """الموظفين الفاتحين السيستم في آخر 5 دقايق."""
+    """الموظفين الفاتحين السيستم في آخر 5 دقايق.
+
+    ⚠️ كان `@require_auth` بس رغم مسار `/admin/` — أي دور يقدر يناديه
+    ويشوف إيميل كل موظف أونلاين ودوره وحالة القفل بتاعته. مستخدم فعليًا
+    من شريط الأدمن/المدير بس (`loadOnlineUsers`)، فمفيش استخدام شرعي
+    لمندوب هيتكسر بالتقييد ده.
+    """
     try:
         cutoff = (datetime.utcnow() - timedelta(minutes=5)).isoformat()
         r = db.table('employees').select(
