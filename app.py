@@ -20,6 +20,7 @@ import json
 import logging
 import math
 import os
+import queue
 import re
 import secrets
 import threading
@@ -867,6 +868,28 @@ def public_config():
     })
 
 
+# ⚠️ كان كل تقرير CSP بيفتح `threading.Thread` **جديد** لوحده لتسجيله.
+# المتصفح بيبعت تقرير واحد لكل عنصر مخالف في الصفحة — يعني فتحة صفحة
+# فيها عشرات المخالفات بتبعت عشرات الطلبات في نفس الثانية (اتقاس:
+# ٣٠+ طلب من ٤ متصفحات بس). كل طلب بيفتح Thread بيستنى القاعدة، فطابور
+# منها بيضغط على خيوط gunicorn المحدودة ويسبب 502 عشوائية على طلبات
+# تانية معاه في نفس اللحظة. طابور واحد بحجم محدود وThread استهلاك
+# واحد بيبطّئ التسجيل شوية بس مايفتحش عدد خيوط بلا سقف.
+_csp_report_queue = queue.Queue(maxsize=500)
+
+def _csp_report_worker():
+    while True:
+        item = _csp_report_queue.get()
+        try:
+            db.rpc('record_csp_violation', item).execute()
+        except Exception:
+            pass
+        finally:
+            _csp_report_queue.task_done()
+
+threading.Thread(target=_csp_report_worker, daemon=True).start()
+
+
 @app.route('/api/csp-report', methods=['POST'])
 def csp_report():
     """
@@ -898,17 +921,19 @@ def csp_report():
         # يملا القاعدة بحلقة curl. المفتاح الفريد بيحوّل الإدراج
         # لتحديث عدّاد — الحجم محدود بعدد المخالفات المختلفة.
         if directive:
-            def _save():
-                with quiet('تسجيل مخالفة CSP', level='debug'):
-                    db.rpc('record_csp_violation', {
-                        'p_directive': directive,
-                        'p_blocked': blocked,
-                        'p_document': document,
-                        'p_sample': (r.get('script-sample') or '')[:200] or None,
-                        'p_line': r.get('line-number') if isinstance(
-                            r.get('line-number'), int) else None,
-                    }).execute()
-            threading.Thread(target=_save, daemon=True).start()
+            try:
+                _csp_report_queue.put_nowait({
+                    'p_directive': directive,
+                    'p_blocked': blocked,
+                    'p_document': document,
+                    'p_sample': (r.get('script-sample') or '')[:200] or None,
+                    'p_line': r.get('line-number') if isinstance(
+                        r.get('line-number'), int) else None,
+                })
+            except queue.Full:
+                # طابور ممتلئ = دفعة مخالفات كبيرة جدًا دلوقتي. نسيب التسجيل
+                # ونرد بسرعة — الرد للمتصفح أهم من عدّ مخالفة زيادة.
+                pass
     except Exception:
         # الكتم هنا مقصود — التقرير جاي من المتصفح وممكن يبقى بأي شكل،
         # ومش هنرجّع خطأ عليه. بس الكتم من غير تسجيل بيخفي لو الشكل
