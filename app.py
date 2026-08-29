@@ -606,49 +606,6 @@ def api_build():
     })
 
 
-@app.route('/api/admin/client-versions', methods=['GET'])
-@check_role(['admin', 'manager'])
-def admin_client_versions():
-    """مين شايف آخر نسخة ومين لسه على تبويب قديم — للموظفين اللي
-    فتحوا النظام في آخر ساعة."""
-    try:
-        current = asset('/static/js/app/01-config-supabase.js').split('?v=')[-1]
-        cutoff = (datetime.utcnow() - timedelta(hours=1)).isoformat()
-        rows = db.table('employees').select(
-            'id, full_name, role, avatar_color, avatar_url, last_seen_at, client_build, client_build_at'
-        ).gte('last_seen_at', cutoff).eq('is_active', True).order(
-            'last_seen_at', desc=True).execute().data or []
-        out = []
-        for r in rows:
-            out.append({**r, 'up_to_date': bool(r.get('client_build')) and r['client_build'] == current})
-        return success_response({
-            'current_build': current,
-            'employees': out,
-            'up_to_date': sum(1 for x in out if x['up_to_date']),
-            'outdated': sum(1 for x in out if not x['up_to_date']),
-        })
-    except Exception as e:
-        return error_response(f'خطأ: {str(e)}', 500)
-
-
-@app.route('/api/admin/force-refresh', methods=['POST'])
-@check_role(['admin'])
-@audit_log('force_client_refresh', 'system')
-def admin_force_refresh():
-    """إجبار كل التبويبات المفتوحة على إعادة التحميل — الأدمن والأونر بس."""
-    try:
-        now = datetime.utcnow().isoformat()
-        db.table('app_settings').upsert({
-            'key': 'force_client_refresh',
-            'value': {'at': now, 'by': str(request.user_id)},
-            'updated_at': now,
-            'updated_by': request.user_id,
-        }).execute()
-        return success_response({'force_at': now}, 'كل الأجهزة المفتوحة هتحدّث خلال دقيقة ✅')
-    except Exception as e:
-        return error_response(f'خطأ: {str(e)}', 500)
-
-
 # ═══════════════════════════════════════════════════════════════════
 #  فحص عميق — بيلمس طبقة البيانات فعلاً
 # ═══════════════════════════════════════════════════════════════════
@@ -4398,6 +4355,49 @@ def admin_delete_multiple_job_applications():
         return success_response(None, f'تم حذف {len(app_ids)} من طلبات التوظيف بنجاح')
     except Exception as e:
         return error_response(str(e), 500)
+
+
+@app.route('/api/admin/client-versions', methods=['GET'])
+@check_role(['admin', 'manager'])
+def admin_client_versions():
+    """مين شايف آخر نسخة ومين لسه على تبويب قديم — للموظفين اللي
+    فتحوا النظام في آخر ساعة."""
+    try:
+        current = asset('/static/js/app/01-config-supabase.js').split('?v=')[-1]
+        cutoff = (datetime.utcnow() - timedelta(hours=1)).isoformat()
+        rows = db.table('employees').select(
+            'id, full_name, role, avatar_color, avatar_url, last_seen_at, client_build, client_build_at'
+        ).gte('last_seen_at', cutoff).eq('is_active', True).order(
+            'last_seen_at', desc=True).execute().data or []
+        out = []
+        for r in rows:
+            out.append({**r, 'up_to_date': bool(r.get('client_build')) and r['client_build'] == current})
+        return success_response({
+            'current_build': current,
+            'employees': out,
+            'up_to_date': sum(1 for x in out if x['up_to_date']),
+            'outdated': sum(1 for x in out if not x['up_to_date']),
+        })
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/admin/force-refresh', methods=['POST'])
+@check_role(['admin'])
+@audit_log('force_client_refresh', 'system')
+def admin_force_refresh():
+    """إجبار كل التبويبات المفتوحة على إعادة التحميل — الأدمن والأونر بس."""
+    try:
+        now = datetime.utcnow().isoformat()
+        db.table('app_settings').upsert({
+            'key': 'force_client_refresh',
+            'value': {'at': now, 'by': str(request.user_id)},
+            'updated_at': now,
+            'updated_by': request.user_id,
+        }).execute()
+        return success_response({'force_at': now}, 'كل الأجهزة المفتوحة هتحدّث خلال دقيقة ✅')
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
 
 
 @app.route('/api/admin/online-users', methods=['GET'])
