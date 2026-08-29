@@ -90,9 +90,14 @@ async function loadWorkflow() {
   try {
     const data = await api('/api/workflows?' + qs.toString());
     const items = data.workflows || [];
-    const typeLabels = { deal_approval: 'موافقة صفقة', listing_approval: 'موافقة عقار', discount_approval: 'موافقة خصم', general: 'عام' };
+    const typeLabels = { deal_approval: 'موافقة صفقة', listing_approval: 'موافقة عقار', discount_approval: 'موافقة خصم', general: 'عام', document_download: '📄 طلب تنزيل مستند' };
     const statusLabels = { pending: 'قيد الانتظار', approved: 'تمت الموافقة', rejected: 'مرفوض' };
     const statusColors = { pending: 'yellow-400', approved: 'crm-success', rejected: 'crm-danger' };
+    // ⚠️ طلبات تنزيل المستندات موافقتها للأونر بس (السيرفر بيرفض أي حد
+    // تاني برضه — شوف approve_workflow) — لو عرضنا زرار موافقة/رفض
+    // لمدير أو أدمن عادي هيدوس عليه ويفشل بـ403 من غير ما يفهم ليه.
+    // بنخفي الزرار نفسه بدل ما نسيبه يفشل بصمت.
+    const isOwner = (typeof currentRoleRaw === 'function' ? currentRoleRaw() : '') === 'owner';
     container.innerHTML = items.length ? items.map(w => `
       <div class="card rounded-xl p-4">
         <div class="flex items-center justify-between mb-2">
@@ -104,11 +109,11 @@ async function loadWorkflow() {
         </div>
         <div class="text-sm text-sky-300">${esc(w.notes || 'بدون ملاحظات')}</div>
         <div class="text-xs text-slate-500 mt-1">طلب: ${esc(w.requester?.full_name || '—')}</div>
-        ${w.status === 'pending' ? `
+        ${w.status === 'pending' && (w.type !== 'document_download' || isOwner) ? `
           <div class="flex gap-2 mt-3">
             <button ${__on('click', () => { approveWorkflow((w.id)) })} class="text-xs bg-crm-success/15 border border-crm-success/30 text-crm-success px-3 py-1 rounded-lg hover:bg-crm-success/25">✅ موافقة</button>
             <button ${__on('click', () => { rejectWorkflow((w.id)) })} class="text-xs bg-crm-danger/10 border border-crm-danger/30 text-crm-danger px-3 py-1 rounded-lg hover:bg-crm-danger/20">❌ رفض</button>
-          </div>` : ''}
+          </div>` : (w.status === 'pending' && w.type === 'document_download' ? '<div class="text-xs text-slate-600 mt-2">🔒 الأونر بس يقدر يوافق على ده</div>' : '')}
       </div>`).join('') : '<div class="text-center text-slate-500/40 py-8">لا توجد طلبات موافقة</div>';
   } catch (err) { container.innerHTML = `<div class="text-center text-crm-danger">${esc(err.message)}</div>`; }
 }
