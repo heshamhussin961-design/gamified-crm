@@ -333,6 +333,8 @@
   314: function (event) { if(this.options.length<=1){const src=document.getElementById('own-agent-filter'); if(src){this.innerHTML=src.innerHTML; if(this.options[0])this.options[0].text='— اختر موظف —';}} },
   315: function (event) { exportMasterReportPDF() },
   316: function (event) { exportMasterReportXlsx() },
+  317: function (event) { loadClientVersions() },
+  318: function (event) { forceRefreshAll() },
   // ٩٠٠: زرار تحديث سجل النشاط. رقم بعيد عن نطاق المولّد (١–٣١٤)
   // عشان أي إعادة توليد للقالب ماتدهسوش.
   900: function (event) { loadActivity() },

@@ -783,7 +783,10 @@ def require_auth(f):
             if due:
                 _gc_last_seen(now_ts)
                 # Fire and forget — non-blocking
-                threading.Thread(target=_update_last_seen, args=(result[0],), daemon=True).start()
+                threading.Thread(
+                    target=_update_last_seen,
+                    args=(result[0], request.headers.get('X-App-Build', '')),
+                    daemon=True).start()
         except Exception:
             logger.debug('عطل مكتوم في core.py:438', exc_info=True)
         return f(*args, **kwargs)
@@ -808,11 +811,19 @@ def _gc_last_seen(now_ts):
             _last_seen_throttle.pop(k, None)
 
 
-def _update_last_seen(user_id):
+def _update_last_seen(user_id, client_build=None):
+    """آخر ظهور + نسخة الواجهة اللي المتصفح شغّال عليها.
+
+    الاتنين بيتكتبوا في نفس الطلب لأنهم بيتحدّثوا مع بعض بنفس التهدئة
+    (كل ٦٠ ثانية) — كتابتين منفصلتين معناها ضعف الطلبات على القاعدة
+    لنفس الفايدة.
+    """
     with contextlib.suppress(Exception):
-        db.table('employees').update({
-            'last_seen_at': datetime.utcnow().isoformat()
-        }).eq('id', user_id).execute()
+        payload = {'last_seen_at': datetime.utcnow().isoformat()}
+        if client_build:
+            payload['client_build'] = str(client_build)[:40]
+            payload['client_build_at'] = payload['last_seen_at']
+        db.table('employees').update(payload).eq('id', user_id).execute()
 
 
 # دور `owner` أعلى من `admin` — عنده كل حاجة الأدمن عنده، زائد

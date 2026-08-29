@@ -212,6 +212,49 @@ const _ACTION_AR = {
   check_in: 'حضور', check_out: 'انصراف', lead_updated: 'تعديل ليد',
 };
 
+async function loadClientVersions() {
+  const wrap = document.getElementById('cv-content');
+  if (!wrap) return;
+  if (!wrap.children.length) wrap.innerHTML = '<div class="text-slate-500 text-sm p-4">جاري التحميل…</div>';
+  try {
+    const r = await api('/api/admin/client-versions');
+    const emps = r.employees || [];
+    const fmtAgo = (iso) => {
+      if (!iso) return '—';
+      const mins = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+      return mins < 1 ? 'الآن' : (mins < 60 ? mins + ' د' : Math.floor(mins / 60) + ' س');
+    };
+    wrap.innerHTML = `
+      <div class="grid grid-cols-3 gap-3 mb-4">
+        <div class="card-v2" style="padding:16px;"><div class="text-xs text-slate-400">على آخر نسخة</div><div class="text-2xl font-bold" style="color:var(--color-success,#22c55e)">${r.up_to_date || 0}</div></div>
+        <div class="card-v2" style="padding:16px;"><div class="text-xs text-slate-400">على نسخة قديمة</div><div class="text-2xl font-bold" style="color:var(--color-danger,#ef4444)">${r.outdated || 0}</div></div>
+        <div class="card-v2" style="padding:16px;"><div class="text-xs text-slate-400">النسخة المنشورة</div><div class="text-sm font-bold" style="color:var(--color-primary)">${esc(r.current_build || '—')}</div></div>
+      </div>
+      <div class="space-y-2">
+        ${emps.length ? emps.map(e => `
+          <div class="card-v2" style="padding:12px;display:flex;align-items:center;gap:12px;">
+            ${empAvatarHtml(e, 36)}
+            <div style="flex:1;min-width:0;">
+              <div class="font-semibold text-sm">${esc(e.full_name || '—')}</div>
+              <div class="text-xs text-slate-500">آخر ظهور: ${fmtAgo(e.last_seen_at)} · نسخته: ${esc(e.client_build || 'مش معروفة')}</div>
+            </div>
+            <span class="chip" style="background:${e.up_to_date ? 'rgba(34,197,94,.15)' : 'rgba(239,68,68,.15)'};color:${e.up_to_date ? 'var(--color-success,#22c55e)' : 'var(--color-danger,#ef4444)'};">${e.up_to_date ? '✅ محدّث' : '⚠️ قديم'}</span>
+          </div>`).join('') : '<div class="text-slate-500 text-sm p-4 text-center">مفيش حد فتح النظام في آخر ساعة</div>'}
+      </div>`;
+  } catch (e) {
+    wrap.innerHTML = `<div class="text-red-400 text-sm p-4">${esc(e.message || 'حصل خطأ')}</div>`;
+  }
+}
+
+async function forceRefreshAll() {
+  if (!confirm('كل الأجهزة المفتوحة هتعمل تحديث للصفحة خلال دقيقة. تمام؟')) return;
+  try {
+    await api('/api/admin/force-refresh', { method: 'POST' });
+    toast('✅ الأمر اتبعت — الأجهزة هتحدّث خلال دقيقة');
+    setTimeout(loadClientVersions, 2000);
+  } catch (e) { toast(e.message || 'حصل خطأ', 'error'); }
+}
+
 const STATUS_LABELS_MR = { new:'جديد', contacted:'تواصل', interested:'مهتم', meeting_set:'ميتنج', negotiation:'تفاوض', closed_won:'فاز', closed_lost:'خسارة', no_answer:'مردّش', rejected:'مرفوض' };
 async function loadMasterReport() {
   const wrap = document.getElementById('mr-content');
@@ -681,6 +724,9 @@ async function api(path, opts = {}) {
       'Content-Type': 'application/json',
       'Authorization': 'Bearer ' + token,
       'X-Device-Id': DEVICE_ID,
+      // نسخة الواجهة اللي التبويب ده محمّل بيها — السيرفر بيسجّلها
+      // عشان الأدمن يعرف مين لسه على نسخة قديمة (شاشة «نسخ الأجهزة»).
+      ...(_myBuild ? { 'X-App-Build': _myBuild } : {}),
       ...(opts.headers || {}),
     },
     body: opts.body ? JSON.stringify(opts.body) : undefined,
@@ -833,6 +879,7 @@ const NAV_TABS = {
     { v:'customfields', t:'حقول مخصصة',        i:'ti-adjustments' },
     { v:'webhooks',     t:'وصلات الربط',       i:'ti-link' },
     { v:'database',     t:'قاعدة البيانات',    i:'ti-database' },
+    { v:'client-versions', t:'نسخ الأجهزة',    i:'ti-devices' },
     { v:'audit',        t:'سجل الأدمن',        i:'ti-shield-check' },
   ]},
 };
@@ -1254,7 +1301,10 @@ function _startAutoRefresh(name, loader) {
 //  مفتوح (نفس فحص التحديث التلقائي)، وغير كده بتسيب شريط والمستخدم
 //  يدوس لما يخلص.
 let _myBuild = null;
-const _BUILD_CHECK_MS = 300000;   // ٥ دقايق — رقم نسخة، مش بيانات
+// ⚠️ كانت ٥ دقايق. نزلت لدقيقة عشان «حدّث الكل» يوصل في وقت معقول —
+// أدمن بيصلّح عطل ومستني الفريق يشوف الإصلاح مايستناش ٥ دقايق. الرد
+// نفسه سطرين JSON، فالتكلفة مهملة مقارنة بأي نداء بيانات في الصفحة.
+const _BUILD_CHECK_MS = 60000;
 
 function _readMyBuild() {
   const src = (document.querySelector('script[src*="/static/js/app/01-"]') || {}).src || '';
@@ -1282,17 +1332,32 @@ function _showUpdateBar() {
   document.body.appendChild(bar);
 }
 
+// وقت تحميل التبويب ده — أي `force_at` أحدث منه معناه إن الأدمن ضغط
+// «حدّث الكل» بعد ما الصفحة اتفتحت، يعني الأمر موجّه لينا.
+const _pageLoadedAt = Date.now();
+
 async function _checkBuild() {
   if (document.hidden) return;
   try {
     const r = await fetch('/api/build', { cache: 'no-store' });
     if (!r.ok) return;
-    const b = ((await r.json()).build) || null;
+    const j = await r.json();
+    const b = j.build || null;
+
+    // ⚠️ التحديث الإجباري بيتخطّى شريط «حدّث لما تحب» **عن قصد**.
+    // ده مش التحديث الروتيني — ده الأدمن بيقول «الكل على نسخة واحدة
+    // دلوقتي»، وغالبًا بيتعمل بعد إصلاح عطل. سيبان القرار للمستخدم
+    // هنا معناه إن اللي مش فاتح باله يفضل على النسخة المكسورة.
+    if (j.force_at) {
+      const forcedAt = Date.parse(j.force_at + (/[Zz+]|\d{2}:\d{2}$/.test(j.force_at) ? '' : 'Z'));
+      if (isFinite(forcedAt) && forcedAt > _pageLoadedAt) { location.reload(); return; }
+    }
+
     if (!b || !_myBuild) { _myBuild = _myBuild || b; return; }
     if (b === _myBuild) return;
-    // نسخة جديدة — مانعملش reload لوحدنا خالص، حتى لو المستخدم فاضي.
-    // أي reload بيهدّم الصفحة ويبنيها من الأول (فلاش/اختفاء)، فبنسيب
-    // القرار للمستخدم عبر الشريط دايمًا.
+    // نسخة جديدة عادية — مانعملش reload لوحدنا. أي reload بيهدّم
+    // الصفحة ويبنيها من الأول (فلاش/اختفاء)، فبنسيب القرار للمستخدم
+    // عبر الشريط.
     _showUpdateBar();
   } catch (e) { /* الشبكة واقعة — الفحص الجاي هيتصرّف */ }
 }
@@ -1349,6 +1414,7 @@ function navigate(name, fromPopState) {
     'staff-report': loadStaffReport,
     'weekly-report': loadWeeklyReport,
     'master-report': loadMasterReport,
+    'client-versions': loadClientVersions,
     leaderboard: loadLeaderboard,
     feed: loadFeed,
     audit: loadAudit,

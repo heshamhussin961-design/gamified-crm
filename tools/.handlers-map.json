@@ -1894,5 +1894,17 @@
   "ev": "click",
   "code": "exportMasterReportXlsx()",
   "orig": "onclick=\"exportMasterReportXlsx()\""
+ },
+ {
+  "id": 317,
+  "ev": "click",
+  "code": "loadClientVersions()",
+  "orig": "onclick=\"loadClientVersions()\""
+ },
+ {
+  "id": 318,
+  "ev": "click",
+  "code": "forceRefreshAll()",
+  "orig": "onclick=\"forceRefreshAll()\""
  }
 ]
