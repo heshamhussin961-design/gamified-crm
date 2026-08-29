@@ -503,6 +503,21 @@ def debug_stats():
 
 # ==================== Auth & RBAC Middleware ====================
 
+# ── الأدوار المعتمدة في النظام ──
+VALID_ROLES = ('sales_agent', 'manager', 'admin', 'accountant')
+
+# الأدوار اللي ليها صلاحية على الوحدة المالية (المصروفات، الفواتير، صرف العمولات، التقارير)
+FINANCE_ROLES = ['admin', 'manager', 'accountant']
+# اللي ليهم حق التعديل والاعتماد المالي (المدير بيشوف بس)
+FINANCE_MANAGE_ROLES = ['admin', 'accountant']
+
+DEFAULT_TITLES = {
+    'admin':      'مدير',
+    'manager':    'مدير فريق',
+    'accountant': 'محاسب',
+    'sales_agent': 'موظف مبيعات',
+}
+
 # ──────────────── Auth + Rate Limit in-memory caches (Perf) ────────────────
 # JWT token verification cache: avoids a Supabase HTTP call on every request.
 # TTL is short (5 min) so revoked sessions don't linger long.
@@ -3060,8 +3075,8 @@ def create_employee():
         return error_response('الإيميل والباسورد والاسم مطلوبين', 400)
     if len(password) < 8:
         return error_response('الباسورد لازم 8 حروف على الأقل', 400)
-    if role not in ('sales_agent', 'manager', 'admin'):
-        return error_response('الدور لازم يكون sales_agent أو manager أو admin', 400)
+    if role not in VALID_ROLES:
+        return error_response('الدور لازم يكون sales_agent أو manager أو admin أو accountant', 400)
 
     # ── Seats limit check ──
     with contextlib.suppress(Exception):
@@ -3095,7 +3110,7 @@ def create_employee():
             'email': email,
             'full_name': full_name,
             'role': role,
-            'title': title or ('مدير' if role == 'admin' else 'موظف مبيعات'),
+            'title': title or DEFAULT_TITLES.get(role, 'موظف مبيعات'),
             'level': 1,
             'total_xp': 0,
             'current_xp': 0,
@@ -3108,7 +3123,7 @@ def create_employee():
             'status': 'working',
         }
         result = supabase.table('employees').upsert(emp_data).execute()
-        return success_response(result.data[0] if result.data else emp_data, 'تم إنشاء الموظف بنجاح', 201)
+        return success_response(_first(result.data, emp_data), 'تم إنشاء الموظف بنجاح', 201)
     except Exception as e:
         err_msg = str(e)
         if 'already been registered' in err_msg or 'already exists' in err_msg:
@@ -8883,7 +8898,7 @@ def _invoice_compute(items):
 
 
 @app.route('/api/invoices', methods=['POST'])
-@check_role(['admin', 'manager', 'sales_agent'])
+@check_role(['admin', 'manager', 'sales_agent', 'accountant'])
 @audit_log('invoice_create', 'invoice')
 def create_invoice():
     """إنشاء فاتورة."""
@@ -8911,7 +8926,7 @@ def create_invoice():
 
 
 @app.route('/api/invoices', methods=['GET'])
-@check_role(['admin', 'manager', 'sales_agent'])
+@check_role(['admin', 'manager', 'sales_agent', 'accountant'])
 def list_invoices():
     try:
         q = supabase.table('invoices').select('*').order('created_at', desc=True).limit(200)
@@ -8924,7 +8939,7 @@ def list_invoices():
         return success_response({'invoices': []})
 
 @app.route('/api/invoices/<invoice_id>', methods=['GET'])
-@check_role(['admin', 'manager', 'sales_agent'])
+@check_role(['admin', 'manager', 'sales_agent', 'accountant'])
 def get_invoice(invoice_id):
     try:
         row = supabase.table('invoices').select('*').eq('id', invoice_id).single().execute()
@@ -8936,7 +8951,7 @@ def get_invoice(invoice_id):
 
 
 @app.route('/api/invoices/<invoice_id>/status', methods=['PATCH'])
-@check_role(['admin', 'manager'])
+@check_role(FINANCE_ROLES)
 @audit_log('invoice_status', 'invoice')
 def update_invoice_status(invoice_id):
     data = request.json or {}
@@ -8950,8 +8965,52 @@ def update_invoice_status(invoice_id):
         return error_response(str(e), 500)
 
 
+def _render_invoice_html(inv, auto_print=False):
+    """يبني HTML الفاتورة — يُستخدم للعرض والطباعة والإرسال بالإيميل."""
+    rows = ''.join(
+        f"<tr><td>{i.get('desc','')}</td><td>{i.get('qty',1)}</td>"
+        f"<td>{i.get('price',0)}</td><td>{float(i.get('qty',1))*float(i.get('price',0)):.2f}</td></tr>"
+        for i in (inv.get('items') or [])
+    )
+    cur = inv.get('currency', 'AED')
+    total = float(inv.get('total', 0) or 0)
+    paid = float(inv.get('amount_paid', 0) or 0)
+    remaining = max(total - paid, 0)
+    status_labels = {
+        'draft': 'مسودة', 'sent': 'مُرسلة', 'paid': 'مدفوعة', 'cancelled': 'ملغاة',
+    }
+    paid_block = ''
+    if paid > 0:
+        paid_block = (
+            f'<p class="tot">المدفوع: {paid:.2f} {cur}</p>'
+            f'<p class="tot" style="color:#b45309">المتبقي: {remaining:.2f} {cur}</p>'
+        )
+    print_js = '<script>window.onload=()=>window.print()</script>' if auto_print else ''
+    due = f"· الاستحقاق: {inv['due_date']}" if inv.get('due_date') else ''
+    email_part = ('· ' + inv['client_email']) if inv.get('client_email') else ''
+    return f"""<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
+<title>فاتورة {inv.get('invoice_no','')}</title>
+<style>body{{font-family:'IBM Plex Sans Arabic',Arial;padding:32px;color:#1a1a1a}}
+h1{{color:#D4A847}}table{{width:100%;border-collapse:collapse;margin:16px 0}}
+td,th{{border:1px solid #ddd;padding:8px;text-align:right}}th{{background:#faf6ec}}
+.tot{{text-align:left;font-size:18px;font-weight:bold}}
+.badge{{display:inline-block;padding:4px 12px;border-radius:999px;background:#faf6ec;
+border:1px solid #D4A847;font-size:13px}}
+@media print{{body{{padding:0}}}}</style></head><body>
+<h1>AL SAEB — فاتورة</h1>
+<p>رقم: <b>{inv.get('invoice_no','')}</b> · التاريخ: {(inv.get('created_at') or '')[:10]} {due}</p>
+<p>الحالة: <span class="badge">{status_labels.get(inv.get('status'), inv.get('status',''))}</span></p>
+<p>العميل: <b>{inv.get('client_name','')}</b> {email_part}</p>
+<table><thead><tr><th>البند</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead>
+<tbody>{rows}</tbody></table>
+<p class="tot">المجموع: {inv.get('subtotal',0)} {cur} · الضريبة: {inv.get('tax',0)} {cur}</p>
+<p class="tot">الإجمالي: {total:.2f} {cur}</p>
+{paid_block}
+{print_js}</body></html>"""
+
+
 @app.route('/api/invoices/<invoice_id>/html', methods=['GET'])
-@check_role(['admin', 'manager', 'sales_agent'])
+@check_role(['admin', 'manager', 'sales_agent', 'accountant'])
 def invoice_html(invoice_id):
     """عرض الفاتورة كـ HTML (قابل للطباعة / حفظ PDF من المتصفح)."""
     try:
@@ -8960,27 +9019,664 @@ def invoice_html(invoice_id):
         inv = None
     if not inv:
         return error_response('الفاتورة غير موجودة', 404)
-    rows = ''.join(
-        f"<tr><td>{i.get('desc','')}</td><td>{i.get('qty',1)}</td>"
-        f"<td>{i.get('price',0)}</td><td>{float(i.get('qty',1))*float(i.get('price',0)):.2f}</td></tr>"
-        for i in (inv.get('items') or [])
-    )
+    auto_print = request.args.get('print') in ('1', 'true', 'yes')
+    return Response(_render_invoice_html(inv, auto_print), mimetype='text/html')
+
+
+@app.route('/api/invoices/<invoice_id>/pdf', methods=['GET'])
+@check_role(['admin', 'manager', 'sales_agent', 'accountant'])
+def invoice_pdf(invoice_id):
+    """نسخة الطباعة — تفتح نافذة الطباعة تلقائياً لحفظها PDF."""
+    try:
+        inv = supabase.table('invoices').select('*').eq('id', invoice_id).single().execute().data
+    except Exception:
+        inv = None
+    if not inv:
+        return error_response('الفاتورة غير موجودة', 404)
+    return Response(_render_invoice_html(inv, auto_print=True), mimetype='text/html')
+
+
+@app.route('/api/invoices/<invoice_id>/send', methods=['POST'])
+@check_role(FINANCE_ROLES + ['sales_agent'])
+@audit_log('invoice_send', 'invoice')
+def send_invoice(invoice_id):
+    """إرسال الفاتورة بالإيميل للعميل."""
+    body = request.get_json(silent=True) or {}
+    try:
+        inv = supabase.table('invoices').select('*').eq('id', invoice_id).single().execute().data
+    except Exception:
+        inv = None
+    if not inv:
+        return error_response('الفاتورة غير موجودة', 404)
+
+    to_email = (body.get('to') or inv.get('client_email') or '').strip()
+    if not to_email:
+        return error_response('مفيش إيميل للعميل — ضيف client_email أو ابعت to', 400)
+
     cur = inv.get('currency', 'AED')
-    html = f"""<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
-<title>فاتورة {inv.get('invoice_no','')}</title>
-<style>body{{font-family:'IBM Plex Sans Arabic',Arial;padding:32px;color:#1a1a1a}}
-h1{{color:#D4A847}}table{{width:100%;border-collapse:collapse;margin:16px 0}}
-td,th{{border:1px solid #ddd;padding:8px;text-align:right}}th{{background:#faf6ec}}
-.tot{{text-align:left;font-size:18px;font-weight:bold}}</style></head><body>
-<h1>AL SAEB — فاتورة</h1>
-<p>رقم: <b>{inv.get('invoice_no','')}</b> · التاريخ: {(inv.get('created_at') or '')[:10]}</p>
-<p>العميل: <b>{inv.get('client_name','')}</b> {('· ' + inv['client_email']) if inv.get('client_email') else ''}</p>
-<table><thead><tr><th>البند</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead>
-<tbody>{rows}</tbody></table>
-<p class="tot">المجموع: {inv.get('subtotal',0)} {cur} · الضريبة: {inv.get('tax',0)} {cur}</p>
-<p class="tot">الإجمالي: {inv.get('total',0)} {cur}</p>
-</body></html>"""
-    return Response(html, mimetype='text/html')
+    subject = body.get('subject') or f"فاتورة {inv.get('invoice_no','')} — AL SAEB"
+    text_body = (
+        f"عزيزنا {inv.get('client_name','')}،\n\n"
+        f"مرفق فاتورة رقم {inv.get('invoice_no','')} بقيمة {inv.get('total',0)} {cur}.\n"
+        f"{('تاريخ الاستحقاق: ' + str(inv['due_date'])) if inv.get('due_date') else ''}\n\n"
+        "شكراً لتعاملكم معنا.\nAL SAEB Real Estate"
+    )
+    res = email_client.send_email(
+        to_email, subject, text_body, html=_render_invoice_html(inv)
+    )
+    if not res.get('ok') and not res.get('skipped'):
+        return error_response(f"فشل الإرسال: {res.get('error')}", 502)
+
+    with contextlib.suppress(Exception):
+        supabase.table('invoices').update({
+            'status':  'sent' if inv.get('status') == 'draft' else inv.get('status'),
+            'sent_at': datetime.utcnow().isoformat(),
+        }).eq('id', invoice_id).execute()
+    with contextlib.suppress(Exception):
+        supabase.table('email_log').insert({
+            'lead_id':  inv.get('lead_id'),
+            'to_email': to_email,
+            'subject':  subject,
+            'body':     text_body,
+            'status':   'skipped' if res.get('skipped') else 'sent',
+            'sent_by':  request.user_id,
+        }).execute()
+
+    if res.get('skipped'):
+        return success_response({'skipped': True}, 'الإيميل غير مفعّل — اتسجلت بس')
+    return success_response({'to': to_email}, 'تم إرسال الفاتورة')
+
+
+# ==================== FINANCE — المحاسبة ====================
+# المصروفات · دفعات الفواتير · صرف العمولات · التقارير المالية
+
+EXPENSE_CATEGORIES = (
+    'rent', 'salaries', 'marketing', 'commissions', 'utilities',
+    'office', 'transport', 'legal', 'software', 'other',
+)
+EXPENSE_CATEGORY_LABELS = {
+    'rent': 'إيجار', 'salaries': 'مرتبات', 'marketing': 'تسويق',
+    'commissions': 'عمولات', 'utilities': 'مرافق', 'office': 'مصاريف مكتب',
+    'transport': 'مواصلات', 'legal': 'قانوني', 'software': 'برامج واشتراكات',
+    'other': 'أخرى',
+}
+
+
+def _period_args():
+    """يقرأ from/to من الـ query string — يرجّع (from, to) أو (None, None)."""
+    return (request.args.get('from') or None, request.args.get('to') or None)
+
+
+def _num(v):
+    """تحويل آمن لرقم عشري."""
+    try:
+        return float(v or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _rows(data):
+    """يضمن إن النتيجة list من dicts — يحمي من شكل بيانات غير متوقع."""
+    if isinstance(data, dict):
+        return [data]
+    if not isinstance(data, list):
+        return []
+    return [r for r in data if isinstance(r, dict)]
+
+
+def _first(data, default=None):
+    """أول صف من نتيجة insert/update — Supabase بيرجّع list، بس نتحمّل dict كمان."""
+    rows = _rows(data)
+    return rows[0] if rows else (default if default is not None else {})
+
+
+# ─────────────────────────── المصروفات ───────────────────────────
+
+@app.route('/api/expenses', methods=['GET'])
+@check_role(FINANCE_ROLES)
+def list_expenses():
+    """قائمة المصروفات مع فلاتر وملخص."""
+    try:
+        q = supabase.table('expenses').select(
+            '*, created_by_emp:employees!expenses_created_by_fkey(full_name)'
+        ).order('expense_date', desc=True).limit(500)
+        if request.args.get('status'):
+            q = q.eq('status', request.args['status'])
+        if request.args.get('category'):
+            q = q.eq('category', request.args['category'])
+        date_from, date_to = _period_args()
+        if date_from:
+            q = q.gte('expense_date', date_from)
+        if date_to:
+            q = q.lte('expense_date', date_to)
+        rows = _rows(q.execute().data)
+    except Exception:
+        rows = []
+
+    by_category = {}
+    for r in rows:
+        cat = r.get('category') or 'other'
+        by_category[cat] = by_category.get(cat, 0) + _num(r.get('amount'))
+
+    return success_response({
+        'expenses': rows,
+        'categories': EXPENSE_CATEGORY_LABELS,
+        'summary': {
+            'total_count':    len(rows),
+            'total_amount':   round(sum(_num(r.get('amount')) for r in rows), 2),
+            'pending_amount': round(
+                sum(_num(r.get('amount')) for r in rows if r.get('status') == 'pending'), 2),
+            'paid_amount': round(
+                sum(_num(r.get('amount')) for r in rows if r.get('status') == 'paid'), 2),
+            'by_category': {k: round(v, 2) for k, v in by_category.items()},
+        },
+    })
+
+
+@app.route('/api/expenses', methods=['POST'])
+@check_role(FINANCE_ROLES)
+@audit_log('expense_create', 'expense')
+def create_expense():
+    """تسجيل مصروف جديد."""
+    body = request.get_json(silent=True) or {}
+    description = (body.get('description') or '').strip()
+    if not description:
+        return error_response('وصف المصروف مطلوب', 400)
+    amount = _num(body.get('amount'))
+    if amount <= 0:
+        return error_response('المبلغ لازم يكون أكبر من صفر', 400)
+    category = body.get('category', 'other')
+    if category not in EXPENSE_CATEGORIES:
+        return error_response(f'التصنيف غير صالح. المسموح: {", ".join(EXPENSE_CATEGORIES)}', 400)
+
+    row = {
+        'expense_no':     body.get('expense_no') or ('EXP-' + datetime.utcnow().strftime('%Y%m%d-%H%M%S')),
+        'category':       category,
+        'description':    description,
+        'amount':         amount,
+        'currency':       body.get('currency', 'AED'),
+        'vendor':         body.get('vendor'),
+        'payment_method': body.get('payment_method', 'cash'),
+        'reference':      body.get('reference'),
+        'expense_date':   body.get('expense_date') or datetime.utcnow().strftime('%Y-%m-%d'),
+        'status':         'pending',
+        'receipt_url':    body.get('receipt_url'),
+        'employee_id':    body.get('employee_id'),
+        'created_by':     request.user_id,
+        'notes':          body.get('notes'),
+    }
+    row = {k: v for k, v in row.items() if v is not None}
+    try:
+        data = supabase.table('expenses').insert(row).execute()
+        return success_response({'expense': _first(data.data, row)}, 'تم تسجيل المصروف', 201)
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/expenses/<expense_id>', methods=['PATCH'])
+@check_role(FINANCE_MANAGE_ROLES)
+@audit_log('expense_update', 'expense')
+def update_expense(expense_id):
+    """تعديل مصروف."""
+    body = request.get_json(silent=True) or {}
+    allowed = {
+        'category', 'description', 'amount', 'currency', 'vendor',
+        'payment_method', 'reference', 'expense_date', 'receipt_url',
+        'employee_id', 'notes',
+    }
+    row = {k: v for k, v in body.items() if k in allowed}
+    if not row:
+        return error_response('لا توجد حقول للتحديث', 400)
+    if 'category' in row and row['category'] not in EXPENSE_CATEGORIES:
+        return error_response('التصنيف غير صالح', 400)
+    if 'amount' in row and _num(row['amount']) <= 0:
+        return error_response('المبلغ لازم يكون أكبر من صفر', 400)
+    try:
+        data = supabase.table('expenses').update(row).eq('id', expense_id).execute()
+        return success_response({'expense': _first(data.data, row)}, 'تم التحديث')
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/expenses/<expense_id>/status', methods=['POST'])
+@check_role(FINANCE_MANAGE_ROLES)
+@audit_log('expense_status', 'expense')
+def set_expense_status(expense_id):
+    """اعتماد / رفض / صرف مصروف."""
+    body = request.get_json(silent=True) or {}
+    status = body.get('status')
+    if status not in ('pending', 'approved', 'rejected', 'paid'):
+        return error_response('الحالة غير صالحة', 400)
+    row = {'status': status}
+    if status in ('approved', 'paid'):
+        row['approved_by'] = request.user_id
+        row['approved_at'] = datetime.utcnow().isoformat()
+    try:
+        data = supabase.table('expenses').update(row).eq('id', expense_id).execute()
+        return success_response({'expense': _first(data.data, row)}, 'تم التحديث')
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/expenses/<expense_id>', methods=['DELETE'])
+@check_role(FINANCE_MANAGE_ROLES)
+@audit_log('expense_delete', 'expense')
+def delete_expense(expense_id):
+    """حذف مصروف."""
+    try:
+        supabase.table('expenses').delete().eq('id', expense_id).execute()
+        return success_response({'deleted': expense_id}, 'تم الحذف')
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+# ─────────────────────── دفعات الفواتير ───────────────────────
+
+@app.route('/api/invoices/<invoice_id>/payments', methods=['GET'])
+@check_role(FINANCE_ROLES + ['sales_agent'])
+def list_invoice_payments(invoice_id):
+    """دفعات فاتورة معينة."""
+    try:
+        rows = _rows(supabase.table('invoice_payments').select('*')
+                    .eq('invoice_id', invoice_id).order('paid_at', desc=True).execute().data)
+    except Exception:
+        rows = []
+    return success_response({
+        'payments': rows,
+        'total_paid': round(sum(_num(r.get('amount')) for r in rows), 2),
+    })
+
+
+@app.route('/api/invoices/<invoice_id>/payments', methods=['POST'])
+@check_role(FINANCE_ROLES)
+@audit_log('invoice_payment', 'invoice')
+def record_invoice_payment(invoice_id):
+    """تسجيل دفعة على فاتورة — يحدّث المدفوع وحالة الفاتورة تلقائياً."""
+    body = request.get_json(silent=True) or {}
+    amount = _num(body.get('amount'))
+    if amount <= 0:
+        return error_response('مبلغ الدفعة لازم يكون أكبر من صفر', 400)
+    try:
+        res = supabase.rpc('record_invoice_payment', {
+            'p_invoice_id':     invoice_id,
+            'p_amount':         amount,
+            'p_payment_method': body.get('payment_method', 'bank'),
+            'p_reference':      body.get('reference'),
+            'p_paid_at':        body.get('paid_at') or datetime.utcnow().strftime('%Y-%m-%d'),
+            'p_recorded_by':    request.user_id,
+            'p_notes':          body.get('notes'),
+        }).execute()
+        return success_response({'payment': res.data}, 'تم تسجيل الدفعة', 201)
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 400)
+
+
+# ─────────────────────── صرف العمولات ───────────────────────
+
+@app.route('/api/commissions/statement', methods=['GET'])
+@check_role(FINANCE_ROLES)
+def commissions_statement():
+    """كشف عمولات كل الموظفين — المستحق والمصروف والمتبقي."""
+    date_from, date_to = _period_args()
+    try:
+        q = supabase.table('transactions').select(
+            'agent_id, commission_amount, commission_paid, status, contract_date, created_at'
+        ).in_('status', ['approved', 'completed']).limit(5000)
+        if date_from:
+            q = q.gte('contract_date', date_from)
+        if date_to:
+            q = q.lte('contract_date', date_to)
+        txns = _rows(q.execute().data)
+    except Exception:
+        txns = []
+
+    try:
+        emps = _rows(supabase.table('employees').select('id, full_name, role').execute().data)
+    except Exception:
+        emps = []
+    names = {e['id']: e.get('full_name') for e in emps if e.get('id')}
+
+    agents = {}
+    for t in txns:
+        aid = t.get('agent_id')
+        if not aid:
+            continue
+        rec = agents.setdefault(aid, {
+            'agent_id': aid, 'agent_name': names.get(aid, '—'),
+            'deals_count': 0, 'earned': 0.0, 'paid': 0.0, 'pending': 0.0,
+        })
+        amt = _num(t.get('commission_amount'))
+        rec['deals_count'] += 1
+        rec['earned'] += amt
+        if t.get('commission_paid'):
+            rec['paid'] += amt
+        else:
+            rec['pending'] += amt
+
+    rows = sorted(agents.values(), key=lambda r: r['pending'], reverse=True)
+    for r in rows:
+        for k in ('earned', 'paid', 'pending'):
+            r[k] = round(r[k], 2)
+
+    return success_response({
+        'agents': rows,
+        'summary': {
+            'total_earned':  round(sum(r['earned'] for r in rows), 2),
+            'total_paid':    round(sum(r['paid'] for r in rows), 2),
+            'total_pending': round(sum(r['pending'] for r in rows), 2),
+        },
+    })
+
+
+@app.route('/api/commissions/statement/<agent_id>', methods=['GET'])
+@require_auth
+def agent_commission_statement(agent_id):
+    """كشف عمولات موظف — الموظف يشوف كشفه، والمالية تشوف الكل."""
+    if agent_id != request.user_id:
+        try:
+            emp = supabase.table('employees').select('role') \
+                .eq('id', request.user_id).single().execute()
+            if not emp.data or emp.data.get('role') not in FINANCE_ROLES:
+                return error_response('غير مصرح — تقدر تشوف كشفك أنت بس', 403)
+        except Exception:
+            return error_response('غير مصرح', 403)
+
+    date_from, date_to = _period_args()
+    try:
+        q = supabase.table('transactions').select('*') \
+            .eq('agent_id', agent_id).in_('status', ['approved', 'completed']) \
+            .order('contract_date', desc=True).limit(1000)
+        if date_from:
+            q = q.gte('contract_date', date_from)
+        if date_to:
+            q = q.lte('contract_date', date_to)
+        txns = _rows(q.execute().data)
+    except Exception:
+        txns = []
+
+    earned = sum(_num(t.get('commission_amount')) for t in txns)
+    paid = sum(_num(t.get('commission_amount')) for t in txns if t.get('commission_paid'))
+    try:
+        payouts = supabase.table('commission_payouts').select('*') \
+            .eq('agent_id', agent_id).order('created_at', desc=True).limit(100).execute().data
+        payouts = _rows(payouts)
+    except Exception:
+        payouts = []
+
+    return success_response({
+        'agent_id': agent_id,
+        'deals': txns,
+        'payouts': payouts,
+        'summary': {
+            'deals_count': len(txns),
+            'earned':  round(earned, 2),
+            'paid':    round(paid, 2),
+            'pending': round(earned - paid, 2),
+        },
+    })
+
+
+@app.route('/api/payouts', methods=['GET'])
+@check_role(FINANCE_ROLES)
+def list_payouts():
+    """قائمة صرفيات العمولات."""
+    try:
+        q = supabase.table('commission_payouts').select(
+            '*, agent:employees!commission_payouts_agent_id_fkey(full_name)'
+        ).order('created_at', desc=True).limit(300)
+        if request.args.get('status'):
+            q = q.eq('status', request.args['status'])
+        if request.args.get('agent_id'):
+            q = q.eq('agent_id', request.args['agent_id'])
+        rows = _rows(q.execute().data)
+    except Exception:
+        rows = []
+    return success_response({
+        'payouts': rows,
+        'summary': {
+            'total_count':  len(rows),
+            'total_amount': round(sum(_num(r.get('amount')) for r in rows), 2),
+            'paid_amount': round(
+                sum(_num(r.get('amount')) for r in rows if r.get('status') == 'paid'), 2),
+        },
+    })
+
+
+@app.route('/api/payouts', methods=['POST'])
+@check_role(FINANCE_MANAGE_ROLES)
+@audit_log('payout_create', 'payout')
+def create_payout():
+    """صرف عمولات موظف — يجمع العمولات غير المصروفة ويعلّمها كمدفوعة."""
+    body = request.get_json(silent=True) or {}
+    agent_id = body.get('agent_id')
+    if not agent_id:
+        return error_response('agent_id مطلوب', 400)
+    try:
+        res = supabase.rpc('create_commission_payout', {
+            'p_agent_id':       agent_id,
+            'p_period_start':   body.get('period_start'),
+            'p_period_end':     body.get('period_end'),
+            'p_payment_method': body.get('payment_method', 'bank'),
+            'p_reference':      body.get('reference'),
+            'p_created_by':     request.user_id,
+            'p_notes':          body.get('notes'),
+        }).execute()
+        return success_response({'payout': res.data}, 'تم صرف العمولة', 201)
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 400)
+
+
+@app.route('/api/payouts/<payout_id>', methods=['PATCH'])
+@check_role(FINANCE_MANAGE_ROLES)
+@audit_log('payout_update', 'payout')
+def update_payout(payout_id):
+    """تحديث حالة صرفية."""
+    body = request.get_json(silent=True) or {}
+    status = body.get('status')
+    if status not in ('pending', 'paid', 'cancelled'):
+        return error_response('الحالة غير صالحة', 400)
+    row = {'status': status}
+    if status == 'paid':
+        row['paid_at'] = datetime.utcnow().isoformat()
+    for k in ('reference', 'payment_method', 'notes'):
+        if body.get(k) is not None:
+            row[k] = body[k]
+    try:
+        data = supabase.table('commission_payouts').update(row).eq('id', payout_id).execute()
+        return success_response({'payout': _first(data.data, row)}, 'تم التحديث')
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+# ─────────────────────── التقارير المالية ───────────────────────
+
+def _build_finance_report(date_from, date_to):
+    """يجمع أرقام التقرير المالي للفترة — يُستخدم للعرض والتصدير."""
+    def _range(q, col):
+        if date_from:
+            q = q.gte(col, date_from)
+        if date_to:
+            q = q.lte(col, date_to)
+        return q
+
+    try:
+        txns = _rows(_range(
+            supabase.table('transactions').select('*')
+            .in_('status', ['approved', 'completed']).limit(5000),
+            'contract_date',
+        ).execute().data)
+    except Exception:
+        txns = []
+    try:
+        invoices = _rows(_range(
+            supabase.table('invoices').select('*').neq('status', 'cancelled').limit(2000),
+            'created_at',
+        ).execute().data)
+    except Exception:
+        invoices = []
+    try:
+        expenses = _rows(_range(
+            supabase.table('expenses').select('*')
+            .in_('status', ['approved', 'paid']).limit(2000),
+            'expense_date',
+        ).execute().data)
+    except Exception:
+        expenses = []
+
+    sales_volume = sum(_num(t.get('amount')) for t in txns)
+    gross_revenue = sum(_num(t.get('commission_amount')) for t in txns)
+    commissions_paid = sum(
+        _num(t.get('commission_amount')) for t in txns if t.get('commission_paid'))
+    commissions_due = gross_revenue - commissions_paid
+
+    invoiced = sum(_num(i.get('total')) for i in invoices)
+    collected = sum(_num(i.get('amount_paid')) for i in invoices)
+    total_expenses = sum(_num(e.get('amount')) for e in expenses)
+
+    by_category = {}
+    for e in expenses:
+        cat = e.get('category') or 'other'
+        by_category[cat] = round(by_category.get(cat, 0) + _num(e.get('amount')), 2)
+
+    return {
+        'period':          {'from': date_from, 'to': date_to},
+        'sales_volume':    round(sales_volume, 2),
+        'gross_revenue':   round(gross_revenue, 2),
+        'deals_count':     len(txns),
+        'invoiced':        round(invoiced, 2),
+        'collected':       round(collected, 2),
+        'outstanding':     round(max(invoiced - collected, 0), 2),
+        'expenses':        round(total_expenses, 2),
+        'expenses_by_category': by_category,
+        'commissions_due':  round(commissions_due, 2),
+        'commissions_paid': round(commissions_paid, 2),
+        'net_profit':      round(gross_revenue - total_expenses, 2),
+    }
+
+
+@app.route('/api/finance/summary', methods=['GET'])
+@check_role(FINANCE_ROLES)
+def finance_summary():
+    """ملخص مالي للفترة — إيرادات ومصروفات وصافي الربح."""
+    date_from, date_to = _period_args()
+    return success_response(_build_finance_report(date_from, date_to))
+
+
+@app.route('/api/finance/report', methods=['GET'])
+@check_role(FINANCE_ROLES)
+def finance_report():
+    """تقرير مالي مفصّل — الملخص + أعلى الموظفين + آخر الحركات."""
+    date_from, date_to = _period_args()
+    report = _build_finance_report(date_from, date_to)
+
+    try:
+        emps = _rows(supabase.table('employees').select('id, full_name').execute().data)
+    except Exception:
+        emps = []
+    names = {e['id']: e.get('full_name') for e in emps if e.get('id')}
+
+    try:
+        q = supabase.table('transactions').select(
+            'agent_id, amount, commission_amount'
+        ).in_('status', ['approved', 'completed']).limit(5000)
+        if date_from:
+            q = q.gte('contract_date', date_from)
+        if date_to:
+            q = q.lte('contract_date', date_to)
+        txns = _rows(q.execute().data)
+    except Exception:
+        txns = []
+
+    per_agent = {}
+    for t in txns:
+        aid = t.get('agent_id')
+        if not aid:
+            continue
+        rec = per_agent.setdefault(aid, {
+            'agent_id': aid, 'agent_name': names.get(aid, '—'),
+            'deals': 0, 'volume': 0.0, 'commission': 0.0,
+        })
+        rec['deals'] += 1
+        rec['volume'] += _num(t.get('amount'))
+        rec['commission'] += _num(t.get('commission_amount'))
+    top_agents = sorted(per_agent.values(), key=lambda r: r['commission'], reverse=True)[:10]
+    for r in top_agents:
+        r['volume'] = round(r['volume'], 2)
+        r['commission'] = round(r['commission'], 2)
+
+    report['top_agents'] = top_agents
+    report['expense_labels'] = EXPENSE_CATEGORY_LABELS
+    return success_response(report)
+
+
+@app.route('/api/finance/export', methods=['GET'])
+@check_role(FINANCE_ROLES)
+def finance_export():
+    """تصدير التقرير المالي كملف Excel."""
+    import openpyxl
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    date_from, date_to = _period_args()
+    report = _build_finance_report(date_from, date_to)
+
+    header_font = Font(bold=True, color='FFFFFF', size=11)
+    header_fill = PatternFill(start_color='D4A847', end_color='D4A847', fill_type='solid')
+    title_font = Font(bold=True, size=14, color='1a1a1a')
+
+    def _style_header(ws, headers):
+        for col, h in enumerate(headers, 1):
+            cell = ws.cell(row=1, column=col, value=h)
+            cell.font = header_font
+            cell.fill = header_fill
+            cell.alignment = Alignment(horizontal='right')
+
+    wb = openpyxl.Workbook()
+
+    # ── ورقة الملخص ──
+    ws = wb.active
+    ws.title = 'الملخص'
+    ws.sheet_view.rightToLeft = True
+    period_label = f"من {date_from or 'البداية'} إلى {date_to or 'اليوم'}"
+    ws.cell(row=1, column=1, value='التقرير المالي — AL SAEB').font = title_font
+    ws.cell(row=2, column=1, value=period_label)
+    summary_rows = [
+        ('حجم المبيعات',       report['sales_volume']),
+        ('إجمالي الإيرادات (العمولات)', report['gross_revenue']),
+        ('عدد الصفقات',        report['deals_count']),
+        ('إجمالي الفواتير',    report['invoiced']),
+        ('المُحصَّل',           report['collected']),
+        ('المستحق على العملاء', report['outstanding']),
+        ('إجمالي المصروفات',   report['expenses']),
+        ('عمولات مستحقة للموظفين', report['commissions_due']),
+        ('عمولات مصروفة',      report['commissions_paid']),
+        ('صافي الربح',         report['net_profit']),
+    ]
+    for i, (label, value) in enumerate(summary_rows, start=4):
+        ws.cell(row=i, column=1, value=label).font = Font(bold=True)
+        ws.cell(row=i, column=2, value=value)
+    ws.column_dimensions['A'].width = 30
+    ws.column_dimensions['B'].width = 18
+
+    # ── ورقة المصروفات حسب التصنيف ──
+    ws2 = wb.create_sheet('المصروفات')
+    ws2.sheet_view.rightToLeft = True
+    _style_header(ws2, ['التصنيف', 'المبلغ'])
+    for i, (cat, amount) in enumerate(report['expenses_by_category'].items(), start=2):
+        ws2.cell(row=i, column=1, value=EXPENSE_CATEGORY_LABELS.get(cat, cat))
+        ws2.cell(row=i, column=2, value=amount)
+    ws2.column_dimensions['A'].width = 24
+    ws2.column_dimensions['B'].width = 18
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    wb.close()
+    return send_file(
+        buf,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        as_attachment=True,
+        download_name=f'finance_report_{datetime.utcnow().strftime("%Y%m%d")}.xlsx',
+    )
 
 
 # ==================== HEALTH CHECK ====================

@@ -433,6 +433,13 @@ tailwind.config = {
       <button data-nav="transactions" class="sidebar-link w-full"><i class="ti ti-cash"></i><span data-i18n="nav_transactions">العمليات</span></button>
       <button data-nav="map" class="sidebar-link w-full"><i class="ti ti-map-2"></i><span data-i18n="nav_map">خريطة المدينة</span></button>
       </div>
+      <button class="sidebar-section" data-group="finance" onclick="toggleNavGroup('finance')"><span>💰 المالية</span><i class="ti ti-chevron-down nav-caret"></i></button>
+      <div class="nav-group" id="grp-finance">
+      <button data-nav="finance-report" class="sidebar-link w-full"><i class="ti ti-report-money"></i><span data-i18n="nav_finance_report">التقرير المالي</span></button>
+      <button data-nav="invoices" class="sidebar-link w-full"><i class="ti ti-file-invoice"></i><span data-i18n="nav_invoices">الفواتير</span></button>
+      <button data-nav="expenses" class="sidebar-link w-full"><i class="ti ti-receipt"></i><span data-i18n="nav_expenses">المصروفات</span></button>
+      <button data-nav="payouts" class="sidebar-link w-full"><i class="ti ti-cash-banknote"></i><span data-i18n="nav_payouts">صرف العمولات</span></button>
+      </div>
       <button class="sidebar-section" data-group="marketing" onclick="toggleNavGroup('marketing')"><span>📣 التسويق</span><i class="ti ti-chevron-down nav-caret"></i></button>
       <div class="nav-group" id="grp-marketing">
       <button data-nav="ads" class="sidebar-link w-full"><i class="ti ti-speakerphone"></i><span data-i18n="nav_ads">الإعلانات</span></button>
@@ -1875,6 +1882,133 @@ tailwind.config = {
       </div>
     </section>
 
+    <!-- ═══════ FINANCE — التقرير المالي ═══════ -->
+    <section data-view="finance-report" class="view hidden">
+      <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom: var(--space-5);">
+        <div>
+          <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">التقرير المالي</h1>
+          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">الإيرادات والمصروفات وصافي الربح</p>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <input type="date" id="fin-from" class="input input-sm" onchange="loadFinanceReport()">
+          <span style="color: var(--color-text-dim);">→</span>
+          <input type="date" id="fin-to" class="input input-sm" onchange="loadFinanceReport()">
+          <button onclick="exportFinance()" class="btn btn-secondary btn-sm"><i class="ti ti-file-spreadsheet"></i><span>تصدير Excel</span></button>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="fin-kpis" style="margin-bottom: var(--space-5);"></div>
+      <div class="grid lg:grid-cols-2 gap-5">
+        <div class="card-v2" style="padding: var(--space-5);">
+          <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">📊 المصروفات حسب التصنيف</h3>
+          <div id="fin-expenses-breakdown" class="space-y-2"></div>
+        </div>
+        <div class="card-v2" style="padding: var(--space-5);">
+          <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">🏆 أعلى الموظفين عمولةً</h3>
+          <div id="fin-top-agents" class="space-y-2"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════ FINANCE — الفواتير ═══════ -->
+    <section data-view="invoices" class="view hidden">
+      <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom: var(--space-5);">
+        <div>
+          <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">الفواتير</h1>
+          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">إصدار الفواتير وتحصيل الدفعات</p>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <select id="inv-status-filter" class="input input-sm" onchange="loadInvoices()">
+            <option value="">كل الحالات</option>
+            <option value="draft">مسودة</option>
+            <option value="sent">مُرسلة</option>
+            <option value="paid">مدفوعة</option>
+            <option value="cancelled">ملغاة</option>
+          </select>
+          <button onclick="showInvoiceModal()" class="btn btn-primary btn-sm"><i class="ti ti-plus"></i><span>فاتورة جديدة</span></button>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="inv-kpis" style="margin-bottom: var(--space-5);"></div>
+      <div class="card-v2" style="overflow-x: auto;">
+        <table class="table-v2">
+          <thead><tr>
+            <th>رقم الفاتورة</th><th>العميل</th><th>الإجمالي</th>
+            <th>المدفوع</th><th>المتبقي</th><th>الحالة</th><th>الاستحقاق</th><th></th>
+          </tr></thead>
+          <tbody id="invoices-tbody">
+            <tr><td colspan="8" style="padding: var(--space-6); text-align: center; color: var(--color-text-dim);">جاري التحميل…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ═══════ FINANCE — المصروفات ═══════ -->
+    <section data-view="expenses" class="view hidden">
+      <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom: var(--space-5);">
+        <div>
+          <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">المصروفات</h1>
+          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">تسجيل واعتماد مصروفات الشركة</p>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <select id="exp-status-filter" class="input input-sm" onchange="loadExpenses()">
+            <option value="">كل الحالات</option>
+            <option value="pending">بانتظار الاعتماد</option>
+            <option value="approved">معتمد</option>
+            <option value="paid">مدفوع</option>
+            <option value="rejected">مرفوض</option>
+          </select>
+          <select id="exp-category-filter" class="input input-sm" onchange="loadExpenses()">
+            <option value="">كل التصنيفات</option>
+          </select>
+          <button onclick="showExpenseModal()" class="btn btn-primary btn-sm"><i class="ti ti-plus"></i><span>مصروف جديد</span></button>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="exp-kpis" style="margin-bottom: var(--space-5);"></div>
+      <div class="card-v2" style="overflow-x: auto;">
+        <table class="table-v2">
+          <thead><tr>
+            <th>الرقم</th><th>الوصف</th><th>التصنيف</th><th>المبلغ</th>
+            <th>المورّد</th><th>التاريخ</th><th>الحالة</th><th></th>
+          </tr></thead>
+          <tbody id="expenses-tbody">
+            <tr><td colspan="8" style="padding: var(--space-6); text-align: center; color: var(--color-text-dim);">جاري التحميل…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ═══════ FINANCE — صرف العمولات ═══════ -->
+    <section data-view="payouts" class="view hidden">
+      <div class="flex items-start justify-between gap-4 flex-wrap" style="margin-bottom: var(--space-5);">
+        <div>
+          <h1 style="font-size: var(--fs-3xl); font-weight: var(--fw-extrabold); color: var(--color-text); margin: 0; font-family: var(--font-heading);">صرف العمولات</h1>
+          <p style="font-size: var(--fs-sm); color: var(--color-text-muted); margin-top: var(--space-1);">المستحق لكل موظف وسجل الصرفيات</p>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 lg:grid-cols-3 gap-4" id="pay-kpis" style="margin-bottom: var(--space-5);"></div>
+      <div class="card-v2" style="padding: var(--space-5); margin-bottom: var(--space-5); overflow-x: auto;">
+        <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">💼 كشف العمولات</h3>
+        <table class="table-v2">
+          <thead><tr>
+            <th>الموظف</th><th>الصفقات</th><th>المستحق</th><th>المصروف</th><th>المتبقي</th><th></th>
+          </tr></thead>
+          <tbody id="commissions-tbody">
+            <tr><td colspan="6" style="padding: var(--space-6); text-align: center; color: var(--color-text-dim);">جاري التحميل…</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card-v2" style="padding: var(--space-5); overflow-x: auto;">
+        <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 var(--space-3) 0;">🧾 سجل الصرفيات</h3>
+        <table class="table-v2">
+          <thead><tr>
+            <th>رقم الصرفية</th><th>الموظف</th><th>المبلغ</th><th>الفترة</th><th>الحالة</th><th>التاريخ</th>
+          </tr></thead>
+          <tbody id="payouts-tbody">
+            <tr><td colspan="6" style="padding: var(--space-6); text-align: center; color: var(--color-text-dim);">جاري التحميل…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <!-- ═══════ LEAD ROTATION ═══════ -->
     <section data-view="rotation" class="view hidden">
       <div class="flex items-center justify-between mb-6">
@@ -2783,6 +2917,7 @@ tailwind.config = {
         <option value="sales_agent">موظف مبيعات</option>
         <option value="manager">مدير فريق</option>
         <option value="admin">أدمن</option>
+        <option value="accountant">محاسب</option>
       </select>
       <input id="emp-title" placeholder="المسمى الوظيفي (اختياري)" class="w-full bg-crm-bg border border-slate-700/40 rounded-lg px-3 py-2 text-slate-200 placeholder-slate-600" />
       <div class="flex gap-2">
@@ -2814,6 +2949,7 @@ tailwind.config = {
           <option value="sales_agent">موظف مبيعات</option>
           <option value="manager">مدير فريق</option>
           <option value="admin">أدمن</option>
+          <option value="accountant">محاسب</option>
         </select>
       </div>
       <div>
@@ -3019,6 +3155,11 @@ function navigate(name, fromPopState) {
     owners: loadOwners,
     offplan: loadOffplan,
     transactions: loadTransactions,
+    // FINANCE — المالية
+    'finance-report': loadFinanceReport,
+    invoices: loadInvoices,
+    expenses: loadExpenses,
+    payouts: loadPayouts,
     projects: loadProjects,
     ads: loadAdCampaigns,
     team: loadTeam,
@@ -5750,6 +5891,316 @@ $('#transaction-form').addEventListener('submit', async (e) => {
 });
 
 // ============================================================
+// FINANCE — المالية والمحاسبة
+// ============================================================
+
+const EXPENSE_CATS = {
+  rent: 'إيجار', salaries: 'مرتبات', marketing: 'تسويق', commissions: 'عمولات',
+  utilities: 'مرافق', office: 'مصاريف مكتب', transport: 'مواصلات',
+  legal: 'قانوني', software: 'برامج واشتراكات', other: 'أخرى',
+};
+const FIN_STATUS = {
+  pending: { label: 'معلق', color: 'var(--color-warning)' },
+  approved: { label: 'معتمد', color: 'var(--color-info)' },
+  rejected: { label: 'مرفوض', color: 'var(--color-danger)' },
+  paid: { label: 'مدفوع', color: 'var(--color-success)' },
+  draft: { label: 'مسودة', color: 'var(--color-text-dim)' },
+  sent: { label: 'مُرسلة', color: 'var(--color-info)' },
+  cancelled: { label: 'ملغاة', color: 'var(--color-danger)' },
+};
+
+function _money(v, cur = 'AED') {
+  return (Number(v) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ' + cur;
+}
+
+function _statusChip(status) {
+  const s = FIN_STATUS[status] || { label: status || '—', color: 'var(--color-text-dim)' };
+  return `<span style="display:inline-block;padding:2px 10px;border-radius:999px;font-size:var(--fs-xs);
+    background:color-mix(in srgb, ${s.color} 15%, transparent);color:${s.color};
+    border:1px solid color-mix(in srgb, ${s.color} 40%, transparent);">${s.label}</span>`;
+}
+
+function _finPeriodQS() {
+  const from = $('#fin-from')?.value, to = $('#fin-to')?.value;
+  const p = new URLSearchParams();
+  if (from) p.set('from', from);
+  if (to) p.set('to', to);
+  const qs = p.toString();
+  return qs ? '?' + qs : '';
+}
+
+// ─────────────────── التقرير المالي ───────────────────
+
+async function loadFinanceReport() {
+  try {
+    const d = await api('/api/finance/report' + _finPeriodQS());
+    $('#fin-kpis').innerHTML = _kpiHtml([
+      { label: 'حجم المبيعات', value: _money(d.sales_volume), color: 'var(--color-info)', sub: `${d.deals_count} صفقة` },
+      { label: 'الإيرادات (العمولات)', value: _money(d.gross_revenue), color: 'var(--color-success)' },
+      { label: 'المصروفات', value: _money(d.expenses), color: 'var(--color-danger)' },
+      {
+        label: 'صافي الربح', value: _money(d.net_profit),
+        color: d.net_profit >= 0 ? 'var(--color-success)' : 'var(--color-danger)', size: true,
+      },
+      { label: 'إجمالي الفواتير', value: _money(d.invoiced) },
+      { label: 'المُحصَّل', value: _money(d.collected), color: 'var(--color-success)' },
+      { label: 'مستحق على العملاء', value: _money(d.outstanding), color: 'var(--color-warning)' },
+      { label: 'عمولات مستحقة للموظفين', value: _money(d.commissions_due), color: 'var(--color-warning)', sub: `مصروف: ${_money(d.commissions_paid)}` },
+    ]);
+
+    const cats = Object.entries(d.expenses_by_category || {}).sort((a, b) => b[1] - a[1]);
+    const maxCat = cats.length ? cats[0][1] : 0;
+    $('#fin-expenses-breakdown').innerHTML = cats.length ? cats.map(([cat, amount]) => `
+      <div style="padding: var(--space-2) 0;">
+        <div style="display:flex;justify-content:space-between;font-size:var(--fs-sm);margin-bottom:4px;">
+          <span>${EXPENSE_CATS[cat] || cat}</span><b>${_money(amount)}</b>
+        </div>
+        <div style="height:6px;border-radius:999px;background:var(--color-surface);overflow:hidden;">
+          <div style="height:100%;width:${maxCat ? (amount / maxCat * 100) : 0}%;background:var(--color-danger);"></div>
+        </div>
+      </div>`).join('') : _emptyMsg('لا توجد مصروفات في الفترة');
+
+    $('#fin-top-agents').innerHTML = (d.top_agents || []).length ? d.top_agents.map((a, i) => `
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:var(--space-2) 0;border-bottom:1px solid var(--color-divider);">
+        <span style="font-size:var(--fs-sm);">${i + 1}. ${a.agent_name || '—'} <span style="color:var(--color-text-dim);">(${a.deals} صفقة)</span></span>
+        <b style="color:var(--color-success);">${_money(a.commission)}</b>
+      </div>`).join('') : _emptyMsg('لا توجد صفقات في الفترة');
+  } catch (e) {
+    $('#fin-kpis').innerHTML = `<div style="grid-column:1/-1;color:var(--color-danger);padding:var(--space-4);text-align:center;">${e.message}</div>`;
+  }
+}
+
+function exportFinance() {
+  const qs = _finPeriodQS();
+  fetch('/api/finance/export' + qs, { headers: { 'Authorization': 'Bearer ' + accessToken } })
+    .then(r => r.ok ? r.blob() : Promise.reject(new Error('فشل التصدير')))
+    .then(blob => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'finance_report.xlsx';
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+      toast('✅ تم التصدير');
+    })
+    .catch(e => toast(e.message, 'error'));
+}
+
+// ─────────────────── الفواتير ───────────────────
+
+async function loadInvoices() {
+  const tbody = $('#invoices-tbody');
+  try {
+    const status = $('#inv-status-filter')?.value || '';
+    const d = await api('/api/invoices' + (status ? '?status=' + status : ''));
+    const rows = d.invoices || [];
+    const totals = rows.reduce((acc, r) => {
+      acc.total += Number(r.total) || 0;
+      acc.paid += Number(r.amount_paid) || 0;
+      if (r.status !== 'paid' && r.status !== 'cancelled') acc.openCount++;
+      return acc;
+    }, { total: 0, paid: 0, openCount: 0 });
+
+    $('#inv-kpis').innerHTML = _kpiHtml([
+      { label: 'عدد الفواتير', value: rows.length },
+      { label: 'إجمالي الفواتير', value: _money(totals.total) },
+      { label: 'المُحصَّل', value: _money(totals.paid), color: 'var(--color-success)' },
+      { label: 'المتبقي', value: _money(totals.total - totals.paid), color: 'var(--color-warning)', sub: `${totals.openCount} فاتورة مفتوحة` },
+    ]);
+
+    tbody.innerHTML = rows.length ? rows.map(r => {
+      const paid = Number(r.amount_paid) || 0;
+      const remaining = Math.max((Number(r.total) || 0) - paid, 0);
+      return `<tr>
+        <td><b>${r.invoice_no || '—'}</b></td>
+        <td>${r.client_name || '—'}</td>
+        <td>${_money(r.total, r.currency)}</td>
+        <td style="color:var(--color-success);">${_money(paid, r.currency)}</td>
+        <td style="color:${remaining > 0 ? 'var(--color-warning)' : 'var(--color-text-dim)'};">${_money(remaining, r.currency)}</td>
+        <td>${_statusChip(r.status)}</td>
+        <td>${r.due_date || '—'}</td>
+        <td style="white-space:nowrap;">
+          ${remaining > 0 ? `<button class="btn btn-secondary btn-xs" onclick="promptInvoicePayment('${r.id}', ${remaining})">تحصيل</button>` : ''}
+          <button class="btn btn-ghost btn-xs" onclick="sendInvoice('${r.id}')" title="إرسال بالإيميل"><i class="ti ti-mail"></i></button>
+          <button class="btn btn-ghost btn-xs" onclick="window.open('/api/invoices/${r.id}/pdf','_blank')" title="طباعة"><i class="ti ti-printer"></i></button>
+        </td>
+      </tr>`;
+    }).join('') : `<tr><td colspan="8">${_emptyMsg('لا توجد فواتير')}</td></tr>`;
+  } catch (e) {
+    tbody.innerHTML = `<tr><td colspan="8" style="color:var(--color-danger);padding:var(--space-4);text-align:center;">${e.message}</td></tr>`;
+  }
+}
+
+async function promptInvoicePayment(invoiceId, remaining) {
+  const raw = prompt(`مبلغ الدفعة (المتبقي: ${remaining}):`, remaining);
+  if (raw === null) return;
+  const amount = parseFloat(raw);
+  if (!amount || amount <= 0) return toast('مبلغ غير صالح', 'error');
+  const method = prompt('طريقة الدفع (cash / bank / card / cheque / online):', 'bank') || 'bank';
+  try {
+    await api(`/api/invoices/${invoiceId}/payments`, { method: 'POST', body: { amount, payment_method: method } });
+    toast('✅ تم تسجيل الدفعة');
+    loadInvoices();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function sendInvoice(invoiceId) {
+  if (!confirm('إرسال الفاتورة بالإيميل للعميل؟')) return;
+  try {
+    const r = await api(`/api/invoices/${invoiceId}/send`, { method: 'POST', body: {} });
+    toast(r.skipped ? '⚠️ الإيميل غير مفعّل — اتسجلت بس' : '✅ تم إرسال الفاتورة');
+    loadInvoices();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function showInvoiceModal() {
+  const client = prompt('اسم العميل:');
+  if (!client) return;
+  const email = prompt('إيميل العميل (اختياري):') || null;
+  const desc = prompt('وصف البند:') || 'خدمات عقارية';
+  const price = parseFloat(prompt('المبلغ:', '0') || '0');
+  if (!price || price <= 0) return toast('مبلغ غير صالح', 'error');
+  const taxRate = parseFloat(prompt('نسبة الضريبة % (0 لو مفيش):', '5') || '0');
+  try {
+    await api('/api/invoices', {
+      method: 'POST',
+      body: {
+        client_name: client, client_email: email,
+        items: [{ desc, qty: 1, price }], tax_rate: taxRate,
+      },
+    });
+    toast('✅ تم إنشاء الفاتورة');
+    loadInvoices();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// ─────────────────── المصروفات ───────────────────
+
+async function loadExpenses() {
+  const tbody = $('#expenses-tbody');
+  const catSel = $('#exp-category-filter');
+  if (catSel && catSel.options.length <= 1) {
+    catSel.innerHTML = '<option value="">كل التصنيفات</option>' +
+      Object.entries(EXPENSE_CATS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  }
+  try {
+    const p = new URLSearchParams();
+    if ($('#exp-status-filter')?.value) p.set('status', $('#exp-status-filter').value);
+    if ($('#exp-category-filter')?.value) p.set('category', $('#exp-category-filter').value);
+    const qs = p.toString();
+    const d = await api('/api/expenses' + (qs ? '?' + qs : ''));
+    const rows = d.expenses || [];
+    const s = d.summary || {};
+
+    $('#exp-kpis').innerHTML = _kpiHtml([
+      { label: 'عدد المصروفات', value: s.total_count || 0 },
+      { label: 'الإجمالي', value: _money(s.total_amount), color: 'var(--color-danger)' },
+      { label: 'بانتظار الاعتماد', value: _money(s.pending_amount), color: 'var(--color-warning)' },
+      { label: 'المدفوع', value: _money(s.paid_amount), color: 'var(--color-success)' },
+    ]);
+
+    tbody.innerHTML = rows.length ? rows.map(r => `<tr>
+      <td>${r.expense_no || '—'}</td>
+      <td>${r.description || '—'}</td>
+      <td>${EXPENSE_CATS[r.category] || r.category || '—'}</td>
+      <td style="color:var(--color-danger);"><b>${_money(r.amount, r.currency)}</b></td>
+      <td>${r.vendor || '—'}</td>
+      <td>${r.expense_date || '—'}</td>
+      <td>${_statusChip(r.status)}</td>
+      <td style="white-space:nowrap;">
+        ${r.status === 'pending' ? `
+          <button class="btn btn-secondary btn-xs" onclick="setExpenseStatus('${r.id}','approved')">اعتماد</button>
+          <button class="btn btn-ghost btn-xs" onclick="setExpenseStatus('${r.id}','rejected')">رفض</button>` : ''}
+        ${r.status === 'approved' ? `<button class="btn btn-secondary btn-xs" onclick="setExpenseStatus('${r.id}','paid')">صرف</button>` : ''}
+        <button class="btn btn-ghost btn-xs" onclick="deleteExpense('${r.id}')" title="حذف"><i class="ti ti-trash"></i></button>
+      </td>
+    </tr>`).join('') : `<tr><td colspan="8">${_emptyMsg('لا توجد مصروفات')}</td></tr>`;
+  } catch (e) {
+    tbody.innerHTML = `<tr><td colspan="8" style="color:var(--color-danger);padding:var(--space-4);text-align:center;">${e.message}</td></tr>`;
+  }
+}
+
+async function showExpenseModal() {
+  const description = prompt('وصف المصروف:');
+  if (!description) return;
+  const amount = parseFloat(prompt('المبلغ:', '0') || '0');
+  if (!amount || amount <= 0) return toast('مبلغ غير صالح', 'error');
+  const cats = Object.entries(EXPENSE_CATS).map(([k, v]) => `${k} = ${v}`).join('\n');
+  const category = prompt('التصنيف:\n' + cats, 'other') || 'other';
+  const vendor = prompt('المورّد (اختياري):') || null;
+  try {
+    await api('/api/expenses', { method: 'POST', body: { description, amount, category, vendor } });
+    toast('✅ تم تسجيل المصروف');
+    loadExpenses();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function setExpenseStatus(id, status) {
+  try {
+    await api(`/api/expenses/${id}/status`, { method: 'POST', body: { status } });
+    toast('✅ تم التحديث');
+    loadExpenses();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function deleteExpense(id) {
+  if (!confirm('حذف المصروف نهائياً؟')) return;
+  try {
+    await api(`/api/expenses/${id}`, { method: 'DELETE' });
+    toast('✅ تم الحذف');
+    loadExpenses();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// ─────────────────── صرف العمولات ───────────────────
+
+async function loadPayouts() {
+  try {
+    const [stmt, payouts] = await Promise.all([
+      api('/api/commissions/statement'),
+      api('/api/payouts'),
+    ]);
+    const s = stmt.summary || {};
+    $('#pay-kpis').innerHTML = _kpiHtml([
+      { label: 'إجمالي العمولات المستحقة', value: _money(s.total_earned) },
+      { label: 'المصروف', value: _money(s.total_paid), color: 'var(--color-success)' },
+      { label: 'المتبقي للصرف', value: _money(s.total_pending), color: 'var(--color-warning)', size: true },
+    ]);
+
+    const agents = stmt.agents || [];
+    $('#commissions-tbody').innerHTML = agents.length ? agents.map(a => `<tr>
+      <td><b>${a.agent_name || '—'}</b></td>
+      <td>${a.deals_count}</td>
+      <td>${_money(a.earned)}</td>
+      <td style="color:var(--color-success);">${_money(a.paid)}</td>
+      <td style="color:${a.pending > 0 ? 'var(--color-warning)' : 'var(--color-text-dim)'};"><b>${_money(a.pending)}</b></td>
+      <td>${a.pending > 0 ? `<button class="btn btn-primary btn-xs" onclick="createPayout('${a.agent_id}','${(a.agent_name || '').replace(/'/g, "\\'")}', ${a.pending})">صرف</button>` : ''}</td>
+    </tr>`).join('') : `<tr><td colspan="6">${_emptyMsg('لا توجد عمولات')}</td></tr>`;
+
+    const list = payouts.payouts || [];
+    $('#payouts-tbody').innerHTML = list.length ? list.map(p => `<tr>
+      <td><b>${p.payout_no || '—'}</b></td>
+      <td>${p.agent?.full_name || '—'}</td>
+      <td>${_money(p.amount, p.currency)}</td>
+      <td>${p.period_start || '—'} → ${p.period_end || '—'}</td>
+      <td>${_statusChip(p.status)}</td>
+      <td>${(p.created_at || '').slice(0, 10)}</td>
+    </tr>`).join('') : `<tr><td colspan="6">${_emptyMsg('لا توجد صرفيات')}</td></tr>`;
+  } catch (e) {
+    $('#pay-kpis').innerHTML = `<div style="grid-column:1/-1;color:var(--color-danger);padding:var(--space-4);text-align:center;">${e.message}</div>`;
+  }
+}
+
+async function createPayout(agentId, agentName, pending) {
+  if (!confirm(`صرف عمولات ${agentName} بمبلغ ${pending}؟\nكل العمولات غير المصروفة هتتعلّم كمدفوعة.`)) return;
+  const reference = prompt('رقم التحويل / المرجع (اختياري):') || null;
+  try {
+    const r = await api('/api/payouts', { method: 'POST', body: { agent_id: agentId, reference } });
+    toast(`✅ تم صرف ${r.payout?.amount ?? pending}`);
+    loadPayouts();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// ============================================================
 // LEAD ROTATION
 // ============================================================
 async function loadRotation() {
@@ -7528,7 +7979,7 @@ async function loadSolAdmin() {
       { label: 'مدراء', value: byRole.manager || 0, color: 'var(--color-warning)', sub: 'يديرون فرق' },
       { label: 'سيلز', value: byRole.sales_agent || 0, color: 'var(--color-success)', sub: 'يديرون ليدز' },
     ]);
-    const roleLabels = { admin: 'أدمن', manager: 'مدير فريق', sales_agent: 'موظف مبيعات' };
+    const roleLabels = { admin: 'أدمن', manager: 'مدير فريق', sales_agent: 'موظف مبيعات', accountant: 'محاسب' };
     $('#sola-roles').innerHTML = Object.keys(byRole).length
       ? Object.entries(byRole).map(([role, count]) => `
         <div style="display:flex; align-items:center; justify-content:space-between; padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider);">
@@ -7543,10 +7994,21 @@ async function loadSolAdmin() {
 
 async function loadSolAccounts() {
   try {
-    const data = await api('/api/transactions');
+    const [data, fin] = await Promise.all([
+      api('/api/transactions'),
+      api('/api/finance/summary').catch(() => null),
+    ]);
     const txns = data.transactions || [];
     const summary = data.summary || {};
-    $('#solacc-kpis').innerHTML = _kpiHtml([
+    $('#solacc-kpis').innerHTML = _kpiHtml(fin ? [
+      { label: 'الإيرادات (العمولات)', value: _money(fin.gross_revenue), color: 'var(--color-success)', size: true, sub: `${fin.deals_count} صفقة` },
+      { label: 'المصروفات', value: _money(fin.expenses), color: 'var(--color-danger)', size: true },
+      {
+        label: 'صافي الربح', value: _money(fin.net_profit),
+        color: fin.net_profit >= 0 ? 'var(--color-success)' : 'var(--color-danger)', size: true,
+      },
+      { label: 'مستحق على العملاء', value: _money(fin.outstanding), color: 'var(--color-warning)', sub: `مُحصَّل: ${_money(fin.collected)}` },
+    ] : [
       { label: 'إجمالي المبالغ', value: Number(summary.total_amount||0).toLocaleString(), color: 'var(--color-success)', sub: 'AED', size: true },
       { label: 'العمولات', value: Number(summary.total_commission||0).toLocaleString(), color: 'var(--color-accent)', sub: 'AED', size: true },
       { label: 'إجمالي العمليات', value: summary.total_count || 0, color: 'var(--color-primary)', sub: 'كل الحالات' },
