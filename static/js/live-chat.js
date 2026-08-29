@@ -42,6 +42,18 @@
 
   function injectPanel() {
     if (document.getElementById('livechat-panel')) return;
+
+    // ⚠️ درج (drawer) ملاصق للحافة اليمين بطول الشاشة كاملة تحت
+    // التوب بار — مش صندوق عايم في نص الشاشة. `inset-inline-start:0`
+    // في RTL = يمين. الخلفية (`livechat-backdrop`) بتقفل الشات لو
+    // ضغط برّاه، زي أي درج/مودال في النظام.
+    const backdrop = document.createElement('div');
+    backdrop.id = 'livechat-backdrop';
+    backdrop.style.cssText = 'position:fixed;inset:0;z-index:2147481999;background:rgba(0,0,0,.35);';
+    backdrop.style.display = 'none';
+    backdrop.addEventListener('click', closePanel);
+    document.body.appendChild(backdrop);
+
     const p = document.createElement('div');
     p.id = 'livechat-panel';
     // ⚠️ مفيش كلاس `hidden` هنا ولا `display` جوّه الـcssText. الاتنين
@@ -50,27 +62,31 @@
     // الـstyle attribute أعلى من أي selector كلاس. زرار الإغلاق كان
     // بيضيف الكلاس فعلاً، بس المتصفح كان بيتجاهله. التحكم في الظهور
     // بقى مباشر عن طريق `p.style.display` في open/closePanel بس.
-    p.style.cssText = 'position:fixed;z-index:2147482000;inset-block-start:56px;inset-inline-start:16px;width:360px;max-width:calc(100vw - 24px);height:min(560px,calc(100vh - 90px));background:var(--color-surface,#0f172a);border:1px solid var(--color-divider,#1e293b);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.45);flex-direction:column;overflow:hidden;';
+    p.style.cssText = 'position:fixed;z-index:2147482000;inset-block:64px 0;inset-inline-start:0;width:380px;max-width:88vw;background:var(--color-surface,#0f172a);border-inline-end:1px solid var(--color-divider,#1e293b);box-shadow:-8px 0 30px rgba(0,0,0,.4);flex-direction:column;overflow:hidden;';
     p.style.display = 'none';
     p.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--color-divider,#1e293b);">
-        <div style="font-weight:800;font-size:14px;" id="lc-title">شات الفريق</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--color-divider,#1e293b);flex-shrink:0;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <i class="ti ti-message-circle" style="font-size:18px;color:var(--color-primary,#2563EB);"></i>
+          <div style="font-weight:800;font-size:15px;" id="lc-title">شات الفريق</div>
+        </div>
         <button id="lc-close" class="btn btn-icon btn-ghost btn-sm" title="قفل"><i class="ti ti-x"></i></button>
       </div>
       <div id="lc-list" style="flex:1;overflow-y:auto;padding:8px;"></div>
-      <div id="lc-conv" class="hidden" style="flex:1;display:flex;flex-direction:column;overflow:hidden;">
-        <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--color-divider,#1e293b);">
+      <div id="lc-conv" class="hidden" style="flex:1;display:flex;flex-direction:column;overflow:hidden;min-height:0;">
+        <div style="display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--color-divider,#1e293b);flex-shrink:0;">
           <button id="lc-back" class="btn btn-icon btn-ghost btn-sm"><i class="ti ti-arrow-right"></i></button>
-          <div id="lc-conv-name" style="font-weight:700;font-size:13px;"></div>
+          <div id="lc-conv-name" style="font-weight:700;font-size:14px;"></div>
         </div>
-        <div id="lc-messages" style="flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px;"></div>
-        <div style="display:flex;align-items:center;gap:6px;padding:8px;border-top:1px solid var(--color-divider,#1e293b);">
+        <div id="lc-messages" style="flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;min-height:0;"></div>
+        <div id="lc-mic-hint" class="hidden" style="padding:8px 14px;font-size:11px;color:var(--color-warning,#f59e0b);background:rgba(245,158,11,.1);border-top:1px solid rgba(245,158,11,.25);flex-shrink:0;"></div>
+        <div style="display:flex;align-items:center;gap:6px;padding:10px 12px;border-top:1px solid var(--color-divider,#1e293b);flex-shrink:0;">
           <button id="lc-record" class="btn btn-icon btn-ghost btn-sm" title="رسالة صوتية"><i class="ti ti-microphone"></i></button>
-          <input id="lc-input" type="text" placeholder="اكتب رسالة…" style="flex:1;padding:8px 10px;border-radius:10px;background:var(--color-bg,#0b1220);border:1px solid var(--color-divider,#1e293b);color:var(--color-text,#e2e8f0);font-size:13px;"/>
+          <input id="lc-input" type="text" placeholder="اكتب رسالة…" style="flex:1;padding:9px 12px;border-radius:10px;background:var(--color-bg,#0b1220);border:1px solid var(--color-divider,#1e293b);color:var(--color-text,#e2e8f0);font-size:13px;"/>
           <button id="lc-send" class="btn btn-primary btn-sm" title="بعت"><i class="ti ti-send"></i></button>
         </div>
-        <div id="lc-recording-bar" class="hidden" style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:rgba(239,68,68,.12);border-top:1px solid rgba(239,68,68,.3);">
-          <span style="width:8px;height:8px;border-radius:50%;background:#ef4444;animation:lc-pulse 1s infinite;"></span>
+        <div id="lc-recording-bar" class="hidden" style="display:flex;align-items:center;gap:8px;padding:10px 14px;background:rgba(239,68,68,.12);border-top:1px solid rgba(239,68,68,.3);flex-shrink:0;">
+          <span style="width:8px;height:8px;border-radius:50%;background:#ef4444;animation:lc-pulse 1s infinite;flex-shrink:0;"></span>
           <span id="lc-rec-time" style="font-size:12px;color:#ef4444;font-weight:700;">0:00</span>
           <span style="flex:1;font-size:11px;color:var(--color-text-muted,#94a3b8);">جاري التسجيل… دوس تاني للإيقاف والإرسال</span>
           <button id="lc-cancel-rec" class="btn btn-icon btn-ghost btn-sm" title="إلغاء"><i class="ti ti-x"></i></button>
@@ -91,8 +107,8 @@
   window.toggleLiveChatPanel = togglePanel;
   function openPanel() {
     injectPanel();
-    const p = document.getElementById('livechat-panel');
-    p.style.display = 'flex';
+    document.getElementById('livechat-panel').style.display = 'flex';
+    const bd = document.getElementById('livechat-backdrop'); if (bd) bd.style.display = 'block';
     panelOpen = true;
     loadConversations();
     convPollTimer = setInterval(loadConversations, 10000);
@@ -100,6 +116,7 @@
   function closePanel() {
     const p = document.getElementById('livechat-panel');
     if (p) p.style.display = 'none';
+    const bd = document.getElementById('livechat-backdrop'); if (bd) bd.style.display = 'none';
     panelOpen = false;
     clearInterval(pollTimer); clearInterval(convPollTimer);
     if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
@@ -213,7 +230,25 @@
         const el = document.getElementById('lc-rec-time');
         if (el) el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
       }, 500);
-    } catch (e) { toast('محتاج إذن الميكروفون', 'error'); }
+    } catch (e) {
+      // ⚠️ رسالة عامة زي "محتاج إذن الميكروفون" مش كفاية — المشكلة
+      // الأشهر إن المتصفح كان سجّل "ممنوع" لما هيدر السيرفر كان
+      // قافل المايك من الأصل (قبل إصلاح Permissions-Policy)، ودلوقتي
+      // بيرفض من غير ما يسأل تاني خالص. الحل الوحيد وقتها إعادة ضبط
+      // صلاحية الموقع يدويًا، مش مجرد "اسمح" تاني.
+      const hint = document.getElementById('lc-mic-hint');
+      let msg;
+      if (e.name === 'NotAllowedError' || e.name === 'SecurityError') {
+        msg = '🔒 المايك مرفوض لهذا الموقع. دوس على أيقونة القفل 🔒 جنب رابط الموقع فوق ← الميكروفون ← اسمح، وبعدين حدّث الصفحة.';
+      } else if (e.name === 'NotFoundError') {
+        msg = '🎙️ مفيش ميكروفون متوصّل بالجهاز.';
+      } else {
+        msg = '⚠️ تعذّر فتح الميكروفون: ' + (e.message || e.name || 'خطأ غير معروف');
+      }
+      if (hint) { hint.textContent = msg; hint.classList.remove('hidden'); }
+      toast(msg, 'error');
+      console.warn('live-chat mic error:', e);
+    }
   }
   function cancelRecord() {
     if (mediaRecorder && mediaRecorder.state === 'recording') { mediaRecorder._cancelled = true; mediaRecorder.stop(); }
