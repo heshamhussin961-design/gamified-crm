@@ -177,8 +177,8 @@ function _ledgerRows(rows, kind, dateKey){
       <td><span class="badge ${st[1]}">${st[0]}</span></td>
       <td style="text-align:end;font-family:var(--font-mono);font-weight:var(--fw-bold);color:${tone};">${sign}${_fmtAED(r.amount)} د.إ</td>
       <td ${__on('click', (event) => { event.stopPropagation() })} style="white-space:nowrap;">
-        <button ${__on('click', () => { (kind==='expense'?`editExpense('${r.id}')`:`editRevenue('${r.id}')`) })} class="btn btn-ghost btn-sm" title="تعديل">✏️</button>
-        <button ${__on('click', () => { (kind==='expense'?`deleteExpense('${r.id}')`:`deleteRevenue('${r.id}')`) })} class="btn btn-ghost btn-sm" style="color:var(--color-danger);" title="حذف">🗑️</button>
+        <button ${__on('click', () => { kind==='expense' ? editExpense(r.id) : editRevenue(r.id) })} class="btn btn-ghost btn-sm" title="تعديل">✏️</button>
+        <button ${__on('click', () => { kind==='expense' ? deleteExpense(r.id) : deleteRevenue(r.id) })} class="btn btn-ghost btn-sm" style="color:var(--color-danger);" title="حذف">🗑️</button>
       </td></tr>`;
   }).join('') : `<tr><td colspan="8" style="padding:var(--space-6);text-align:center;color:var(--color-text-dim);">لا توجد نتائج</td></tr>`;
   const shown = list.reduce((s,r)=> s + (r.status!=='cancelled'? Number(r.amount||0):0), 0);
