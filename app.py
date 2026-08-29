@@ -10894,6 +10894,17 @@ def chat_messages_get(other_id):
         return error_response(f'خطأ: {str(e)}', 500)
 
 
+def _notify_chat_message(receiver_id, preview):
+    """بوش نوتيفيكيشن للموبايل عند رسالة شات جديدة — نفس آلية باقي
+    التنبيهات في النظام (send_push_to_employee بتوصل لتطبيق أندرويد/
+    آيفون والويب برضه)، مش بس جرس داخل الصفحة."""
+    with quiet():
+        me = db.table('employees').select('full_name').eq(
+            'id', request.user_id).single().execute().data or {}
+        name = me.get('full_name') or 'زميلك'
+        send_push_to_employee(receiver_id, f'💬 رسالة من {name}', preview)
+
+
 @app.route('/api/chat/messages', methods=['POST'])
 @require_auth
 @rate_limit('chat_send', max_per_min=60)
@@ -10911,6 +10922,7 @@ def chat_send():
         row = db.table('chat_messages').insert({
             'sender_id': request.user_id, 'receiver_id': receiver_id, 'content': content,
         }).execute()
+        _notify_chat_message(receiver_id, content[:120])
         return success_response({'message': row.data[0] if row.data else {}}, 'اتبعتت', 201)
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -10938,6 +10950,7 @@ def chat_voice():
             'voice_url': saved['file_url'],
             'voice_duration_sec': int(duration) if (duration or '').isdigit() else None,
         }).execute()
+        _notify_chat_message(receiver_id, '🎙️ رسالة صوتية')
         return success_response({'message': row.data[0] if row.data else {}}, 'اتبعتت', 201)
     except storage_local.UnsafeFileType as e:
         return error_response(str(e), 400)
