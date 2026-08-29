@@ -657,6 +657,21 @@ async function api(path, opts = {}) {
   return body.data ?? body;
 }
 
+// ⚠️ التنزيل مقفول على الأدمن/الأونر بس في السيرفر (شوف
+// `_gate_document_download` في app.py). الواجهة هنا بس بتعكس نفس
+// القرار — لو `file_url` فاضي والسيرفر حاطط `download_locked`،
+// الأدمن يقدر يطلب موافقة الأونر، وأي حد تاني بيشوف قفل من غير زرار.
+function docDownloadLocked(d) {
+  return !d?.file_url && d?.download_locked === 'needs_owner_approval';
+}
+async function requestDocDownload(id) {
+  try {
+    const r = await api('/api/documents/' + id + '/request-download', { method: 'POST' });
+    if (r && r.file_url) { window.open(r.file_url, '_blank'); toast('✅ اتوافق عليه قبل كده'); return; }
+    toast('⏳ الطلب اتبعت لصاحب النظام للموافقة', 'warn');
+  } catch (e) { toast(e.message || 'حصل خطأ', 'error'); }
+}
+
 function toast(msg, type = 'ok') {
   const host = $('#toast-host');
   const el = document.createElement('div');

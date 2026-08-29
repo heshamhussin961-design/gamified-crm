@@ -1705,10 +1705,13 @@ function renderArchive() {
       const sizeKB = d.file_size ? Math.round(d.file_size / 1024) : 0;
       const dateStr = d.uploaded_at ? fmtDateTime(d.uploaded_at) : '';
       const entityLabels = { employee: '👤 موظف', lead: '🎯 ليد', transaction: '💰 عملية', property: '🏠 عقار', contract: '📜 عقد', general: '📋 عام' };
+      const _locked = docDownloadLocked(d);
       return `<div class="card rounded-xl overflow-hidden border border-slate-700/40 hover:border-amber-500/40 transition-all">
-        ${isImage
-          ? `<a href="${esc(d.file_url)}" target="_blank" class="block aspect-video bg-slate-900 overflow-hidden"><img loading="lazy" decoding="async" src="${esc(d.file_url)}" class="w-full h-full object-cover" alt="${esc(d.title)}"/></a>`
-          : `<a href="${esc(d.file_url)}" target="_blank" class="block aspect-video bg-slate-900 flex items-center justify-center text-5xl">📄</a>`
+        ${d.file_url
+          ? (isImage
+              ? `<a href="${esc(d.file_url)}" target="_blank" class="block aspect-video bg-slate-900 overflow-hidden"><img loading="lazy" decoding="async" src="${esc(d.file_url)}" class="w-full h-full object-cover" alt="${esc(d.title)}"/></a>`
+              : `<a href="${esc(d.file_url)}" target="_blank" class="block aspect-video bg-slate-900 flex items-center justify-center text-5xl">📄</a>`)
+          : `<div class="block aspect-video bg-slate-900 flex items-center justify-center text-5xl opacity-30">🔒</div>`
         }
         <div class="p-3">
           <div class="font-semibold text-slate-100 text-sm truncate mb-1" title="${esc(d.title)}">${esc(d.title)}</div>
@@ -1720,7 +1723,11 @@ function renderArchive() {
             ${d.entity_type === 'employee' && d.entity_id
               ? `<button ${__on('click', () => { openPR('employee',(esc(d.entity_id)),(jsArg(d.owner_name || ''))) })} class="text-xs bg-slate-700/40 border border-slate-600/40 text-slate-300 rounded-lg px-3 py-1.5 hover:bg-slate-700/70" title="ملف الموظف الكامل — فيه المستندات الشخصية المحمية">🗂️</button>`
               : ''}
-            <a href="${esc(d.file_url)}" target="_blank" class="flex-1 text-center text-xs bg-amber-500/15 border border-amber-500/30 text-amber-400 rounded-lg py-1.5 hover:bg-amber-500/25">📥 تحميل</a>
+            ${d.file_url
+              ? `<a href="${esc(d.file_url)}" target="_blank" class="flex-1 text-center text-xs bg-amber-500/15 border border-amber-500/30 text-amber-400 rounded-lg py-1.5 hover:bg-amber-500/25">📥 تحميل</a>`
+              : _locked
+                ? `<button ${__on('click', () => { requestDocDownload((d.id)) })} class="flex-1 text-center text-xs bg-blue-500/15 border border-blue-500/30 text-blue-400 rounded-lg py-1.5 hover:bg-blue-500/25">🔒 اطلب موافقة</button>`
+                : `<span class="flex-1 text-center text-xs text-slate-600 py-1.5">🔒 للأدمن/الأونر بس</span>`}
             <button ${__on('click', () => { deleteDocument((d.id)) })} class="text-xs bg-red-500/15 border border-red-500/30 text-red-400 rounded-lg px-3 py-1.5 hover:bg-red-500/25">🗑️</button>
           </div>
         </div>

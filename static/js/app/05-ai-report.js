@@ -1291,9 +1291,12 @@ function renderPRDocs(docs){
         <div style="font-weight:var(--fw-semibold);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(d.title||d.file_name)}</div>
         <div style="font-size:11px;color:var(--color-text-muted);">${PR_DOC_LABELS[d.category]||d.category||''} · ${d.uploaded_at?fmtDate(d.uploaded_at):''}</div>
       </div>
-      <button type="button" title="عرض" class="btn btn-ghost btn-sm"
+      ${d.file_url ? `<button type="button" title="عرض" class="btn btn-ghost btn-sm"
               ${__on('click', () => { viewFile((esc(d.file_url)),(esc(d.title||d.file_name||'مستند'))) })}>👁️</button>
-      <a href="${esc(d.file_url)}" download title="تحميل" class="btn btn-ghost btn-sm">⬇️</a>
+      <a href="${esc(d.file_url)}" download title="تحميل" class="btn btn-ghost btn-sm">⬇️</a>`
+      : docDownloadLocked(d)
+        ? `<button type="button" title="اطلب موافقة التنزيل من الأونر" class="btn btn-ghost btn-sm" ${__on('click', () => { requestDocDownload((d.id)) })}>🔒</button>`
+        : `<span class="btn btn-ghost btn-sm" title="التنزيل للأدمن/الأونر بس" style="opacity:.5;cursor:default;">🔒</span>`}
       ${_pr.canEdit?`<button type="button" ${__on('click', () => { deletePRDoc((d.id)) })} class="btn btn-ghost btn-sm" style="color:var(--color-danger);">🗑️</button>`:''}
     </div>`).join('') : '<div style="padding:var(--space-4);text-align:center;color:var(--color-text-dim);font-size:var(--fs-sm);">لا توجد مستندات مرفوعة</div>';
 }
@@ -1713,9 +1716,12 @@ async function loadMyPersonalCard(empId){
                       background:var(--color-surface);border:1px solid var(--color-divider);">
             <span>${(PR_DOC_LABELS[doc.category]||'📎').split(' ')[0]}</span>
             <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(doc.title||doc.file_name||'مستند')}</span>
-            <button type="button" title="عرض" class="btn btn-ghost btn-sm" style="padding:2px 8px;"
+            ${doc.file_url ? `<button type="button" title="عرض" class="btn btn-ghost btn-sm" style="padding:2px 8px;"
                     ${__on('click', () => { viewFile((esc(doc.file_url)),(esc(doc.title||doc.file_name||'مستند'))) })}>👁️</button>
-            <a href="${esc(doc.file_url)}" download title="تحميل" class="btn btn-ghost btn-sm" style="padding:2px 8px;">⬇️</a>
+            <a href="${esc(doc.file_url)}" download title="تحميل" class="btn btn-ghost btn-sm" style="padding:2px 8px;">⬇️</a>`
+            : docDownloadLocked(doc)
+              ? `<button type="button" title="اطلب موافقة التنزيل" class="btn btn-ghost btn-sm" style="padding:2px 8px;" ${__on('click', () => { requestDocDownload((doc.id)) })}>🔒</button>`
+              : `<span class="btn btn-ghost btn-sm" style="padding:2px 8px;opacity:.5;">🔒</span>`}
           </div>`).join('');
         dw.classList.remove('hidden');
       } else {

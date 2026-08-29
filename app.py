@@ -3483,6 +3483,96 @@ def get_my_stats():
 # ═══════════════════════════════════════════════════════════════
 # DOCUMENT ARCHIVE
 # ═══════════════════════════════════════════════════════════════
+#
+# ⚠️ تنزيل المستندات مقصور على الأدمن والأونر بس — طلب حسين صراحةً.
+# الرفع يفضل مفتوح لأي حد (مفيش مشكلة فيه). الأونر بياخد رابط التنزيل
+# على طول، والأدمن لازم يطلب ويستنى موافقة أونر على المستند بالتحديد
+# (`_DOWNLOAD_APPROVAL_TTL_H` ساعات صلاحية بعد الموافقة). أي دور تاني
+# مايشوفش رابط تنزيل خالص، ولا يقدر يطلب واحد.
+_DOWNLOAD_APPROVAL_TTL_H = 2
+
+
+def _gate_document_download(doc_row):
+    """يوقّع رابط التنزيل بس لو مسموح، وإلا بيشيله ويحط علم بدل منه.
+
+    بتتنده على كل صف مستند قبل ما يوصل للواجهة — في `/api/documents`
+    و`/api/personal-records/*`. المكانين دول هما المصدر الوحيد لتوقيع
+    الروابط في الكود كله (`sign_file_url` مالهاش نداء تالت)، فالبوابة
+    هنا كافية من غير ما نلمس مسار تقديم الملفات نفسه.
+    """
+    raw_url = doc_row.get('file_url')
+    if not raw_url:
+        return
+    role = _my_role()
+    if role == 'owner':
+        doc_row['file_url'] = sign_file_url(raw_url, uid=request.user_id)
+        return
+    doc_row['file_url'] = None
+    if role != 'admin':
+        return
+    try:
+        recent = db.table('workflows').select('responded_at').eq('type', 'document_download') \
+            .eq('entity_id', doc_row.get('id')).eq('requested_by', request.user_id) \
+            .eq('status', 'approved').order('responded_at', desc=True).limit(1).execute().data
+        if recent and recent[0].get('responded_at'):
+            approved_at = datetime.fromisoformat(recent[0]['responded_at'].replace('Z', '+00:00')).replace(tzinfo=None)
+            if (datetime.utcnow() - approved_at).total_seconds() < _DOWNLOAD_APPROVAL_TTL_H * 3600:
+                doc_row['file_url'] = sign_file_url(raw_url, uid=request.user_id)
+                return
+    except Exception:
+        logger.debug('عطل مكتوم في فحص موافقة تنزيل مستند', exc_info=True)
+    doc_row['download_locked'] = 'needs_owner_approval'
+
+
+@app.route('/api/documents/<doc_id>/request-download', methods=['POST'])
+@check_role(['admin'])
+@rate_limit('doc_download_request', max_per_min=20)
+def request_document_download(doc_id):
+    """الأدمن بيطلب تنزيل مستند بعينه — الأونر بس يقدر يوافق. الأونر
+    نفسه مش محتاج المسار ده، رابطه بيتوقّع مباشرة في `/api/documents`."""
+    try:
+        doc = db.table('documents').select('id, file_url, file_name').eq(
+            'id', doc_id).is_('deleted_at', 'null').single().execute().data
+        if not doc:
+            return error_response('المستند مش موجود', 404)
+
+        recent = db.table('workflows').select('responded_at').eq('type', 'document_download') \
+            .eq('entity_id', doc_id).eq('requested_by', request.user_id) \
+            .eq('status', 'approved').order('responded_at', desc=True).limit(1).execute().data
+        if recent and recent[0].get('responded_at'):
+            approved_at = datetime.fromisoformat(recent[0]['responded_at'].replace('Z', '+00:00')).replace(tzinfo=None)
+            if (datetime.utcnow() - approved_at).total_seconds() < _DOWNLOAD_APPROVAL_TTL_H * 3600:
+                return success_response({'status': 'approved', 'file_url': sign_file_url(doc['file_url'], uid=request.user_id)})
+
+        pending = db.table('workflows').select('id').eq('type', 'document_download') \
+            .eq('entity_id', doc_id).eq('requested_by', request.user_id) \
+            .eq('status', 'pending').limit(1).execute().data
+        if pending:
+            return success_response({'status': 'pending'}, 'الطلب لسه مستنّي موافقة الأونر ⏳')
+
+        db.table('workflows').insert({
+            'type': 'document_download', 'entity_type': 'document', 'entity_id': doc_id,
+            'requested_by': request.user_id, 'status': 'pending',
+            'notes': f"طلب تنزيل مستند: {doc.get('file_name') or doc_id}",
+        }).execute()
+
+        with quiet():
+            me = db.table('employees').select('full_name').eq('id', request.user_id).single().execute().data or {}
+            owners = db.table('employees').select('id').eq('role', 'owner').eq('is_active', True).execute().data or []
+            for o in owners:
+                db.table('activity_feed').insert({
+                    'employee_id': o['id'], 'event_type': 'document_download_request',
+                    'title': f"📄 {me.get('full_name', 'أدمن')} طلب تنزيل مستند: {doc.get('file_name') or ''}",
+                    'message': '', 'icon': '📄', 'is_public': False,
+                    'metadata': {'document_id': doc_id, 'requested_by': request.user_id},
+                }).execute()
+                send_push_to_employee(o['id'], '📄 طلب تنزيل مستند',
+                                       f"{me.get('full_name', 'أدمن')} محتاج موافقتك على تنزيل مستند")
+
+        return success_response({'status': 'pending'}, 'الطلب اتبعت لصاحب النظام للموافقة ✅')
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
 
 @app.route('/api/documents', methods=['GET'])
 @require_auth
@@ -3536,9 +3626,11 @@ def list_documents():
 
         # التوقيع بيتحط **بعد** الفلترة — اللي اتشال من القائمة
         # مابياخدش رابط صالح، فمايقدرش يفتح الملف حتى لو خمّن المسار
+        #
+        # ⚠️ التنزيل الفعلي (مش مجرد الظهور في القايمة) مقصور على
+        # الأدمن والأونر — طلب حسين صراحةً. الرفع يفضل مفتوح للكل.
         for d in rows:
-            if d.get('file_url'):
-                d['file_url'] = sign_file_url(d['file_url'])
+            _gate_document_download(d)
         return jsonify({'documents': rows})
     except Exception as e:
         return error_response(str(e), 500)
@@ -7174,9 +7266,10 @@ def get_personal_record(subject_type, subject_id):
                 'deleted_at', 'null').order('uploaded_at', desc=True).execute().data or []
 
         # التوقيع بعد _pr_can_access — اللي مش مصرّحله وصل 403 خلاص
+        # وبعد كده بوابة التنزيل العامة (أدمن/أونر بس) — شوف
+        # _gate_document_download.
         for d in docs:
-            if d.get('file_url'):
-                d['file_url'] = sign_file_url(d['file_url'])
+            _gate_document_download(d)
 
         # ⚠️ الواجهة محتاجة تعرف **أنهي حقول** تتعدّل مش «تتعدّل
         # ولا لأ». الموظف بيعدّل بياناته الشخصية ومايعدّلش مرتبه،
@@ -7612,16 +7705,42 @@ def create_workflow():
         return error_response(f'خطأ: {str(e)}', 500)
 
 
+def _notify_download_requester(wf, approved):
+    """يبلّغ الأدمن اللي طلب التنزيل إن الأونر ردّ — يقدر يجرّب يفتح
+    المستند تاني (أو /api/documents/<id>/request-download) وياخده."""
+    requester = wf.get('requested_by')
+    if not requester:
+        return
+    with quiet():
+        title = ('✅ اتوافق على طلب تنزيلك — جرّب تاني'
+                  if approved else '❌ اتراض طلب تنزيلك')
+        db.table('activity_feed').insert({
+            'employee_id': requester, 'event_type': 'document_download_response',
+            'title': title, 'message': wf.get('notes') or '', 'icon': '📄',
+            'is_public': False, 'metadata': {'workflow_id': wf.get('id')},
+        }).execute()
+        send_push_to_employee(requester, title, wf.get('notes') or '')
+
+
 @app.route('/api/workflows/<wf_id>/approve', methods=['POST'])
 @check_role(['admin', 'manager'])
 @audit_log('approve_workflow', 'workflow')
 def approve_workflow(wf_id):
     try:
+        wf = db.table('workflows').select('*').eq('id', wf_id).single().execute().data
+        if not wf:
+            return error_response('الطلب مش موجود', 404)
+        # ⚠️ طلبات تنزيل المستندات موافقتها للأونر بس — حتى لو نفس
+        # المسار العام مفتوح لـadmin/manager لأنواع الـworkflow التانية.
+        if wf.get('type') == 'document_download' and _my_role() != 'owner':
+            return error_response('الأونر بس يقدر يوافق على طلبات تنزيل المستندات', 403)
         data = db.table('workflows').update({
             'status': 'approved',
             'approved_by': request.user_id,
             'responded_at': datetime.utcnow().isoformat(),
         }).eq('id', wf_id).execute()
+        if wf.get('type') == 'document_download':
+            _notify_download_requester(wf, approved=True)
         return success_response({'workflow': data.data[0] if data.data else {}})
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -7633,12 +7752,19 @@ def approve_workflow(wf_id):
 def reject_workflow(wf_id):
     try:
         body = request.get_json(silent=True) or {}
+        wf = db.table('workflows').select('*').eq('id', wf_id).single().execute().data
+        if not wf:
+            return error_response('الطلب مش موجود', 404)
+        if wf.get('type') == 'document_download' and _my_role() != 'owner':
+            return error_response('الأونر بس يقدر يرفض طلبات تنزيل المستندات', 403)
         data = db.table('workflows').update({
             'status': 'rejected',
             'approved_by': request.user_id,
             'responded_at': datetime.utcnow().isoformat(),
             'response_notes': body.get('notes', ''),
         }).eq('id', wf_id).execute()
+        if wf.get('type') == 'document_download':
+            _notify_download_requester(wf, approved=False)
         return success_response({'workflow': data.data[0] if data.data else {}})
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -10649,18 +10775,23 @@ if not _FILE_SIGN_KEY_RAW:
 _FILE_SIGN_KEY = _FILE_SIGN_KEY_RAW.encode()
 
 
-def _file_sig(relpath, exp):
+def _file_sig(relpath, exp, uid=''):
     return hmac.new(
-        _FILE_SIGN_KEY, f'{relpath}:{exp}'.encode(), hashlib.sha256
+        _FILE_SIGN_KEY, f'{relpath}:{exp}:{uid}'.encode(), hashlib.sha256
     ).hexdigest()[:32]
 
 
-def sign_file_url(file_url, ttl=_SIGN_TTL):
+def sign_file_url(file_url, ttl=_SIGN_TTL, uid=None):
     """بيضيف توقيع للرابط لو الملف من فئة محمية.
 
     الرابط اللي فيه `?` كان بيترجع زي ما هو من غير توقيع — يعني أي
     مستند اتخزّن رابطه بـquery كان بيتقدّم مكشوف. دلوقتي بنشيل
     الـquery القديم ونوقّع المسار النضيف.
+
+    `uid` (اختياري) — بيتحط جوّه التوقيع نفسه، مش مجرد باراميتر
+    زيادة. لو حد غيّره في الرابط التوقيع بيبوظ. الغرض: `serve_uploaded_file`
+    يعرف يسجّل **مين فعليًا فتح المستند** من غير Authorization هيدر
+    (المتصفح مابيبعتوش مع `<a href>` عادي) — عشان تقرير «مين حمّل إيه».
     """
     if not file_url:
         return file_url
@@ -10669,7 +10800,11 @@ def sign_file_url(file_url, ttl=_SIGN_TTL):
     if not rel.startswith(_SIGNED_PREFIXES):
         return file_url
     exp = int(time.time()) + ttl
-    return f'{base}?exp={exp}&sig={_file_sig(rel, exp)}'
+    uid_part = str(uid) if uid else ''
+    qs = f'exp={exp}&sig={_file_sig(rel, exp, uid_part)}'
+    if uid_part:
+        qs += f'&uid={uid_part}'
+    return f'{base}?{qs}'
 
 
 @app.route(_files_url + '/<path:relpath>')
@@ -10690,10 +10825,22 @@ def serve_uploaded_file(relpath):
         except ValueError:
             exp = 0
         sig = request.args.get('sig', '')
+        uid = request.args.get('uid', '')
         if exp < time.time():
             return error_response('انتهت صلاحية الرابط — افتح المستند من النظام', 403)
-        if not hmac.compare_digest(sig, _file_sig(relpath, exp)):
+        if not hmac.compare_digest(sig, _file_sig(relpath, exp, uid)):
             return error_response('رابط غير صالح', 403)
+        # ⚠️ ده أول تسجيل فعلي لـ«مين فتح مستند إمتى» في النظام —
+        # مفيش جدول لعمليات التنزيل قبل كده خالص. `uid` جاي من داخل
+        # التوقيع نفسه (مش هيدر ممكن يتلغى)، فهو نفس اللي طلب الرابط
+        # فعلًا من `/api/documents` أو `/api/personal-records/*`.
+        if uid:
+            with quiet('تسجيل تنزيل مستند', level='debug'):
+                db.table('admin_audit_log').insert({
+                    'admin_id': uid, 'action': 'document_downloaded',
+                    'target_type': 'document_file', 'target_id': None,
+                    'details': {'path': relpath},
+                }).execute()
 
     resp = send_from_directory(_storage_path, relpath)
 
