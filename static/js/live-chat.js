@@ -243,8 +243,7 @@
         const bubbleStyle = mine
           ? 'align-self:flex-end;background:var(--color-primary,#2563EB);color:#fff;border-radius:14px 14px 4px 14px;'
           : 'align-self:flex-start;background:var(--color-bg,#0b1220);border:1px solid var(--color-divider,#1e293b);color:var(--color-text,#e2e8f0);border-radius:14px 14px 14px 4px;';
-        const body = m.voice_url
-          ? `<audio class="lc-audio" controls preload="metadata" src="${esc(m.voice_url)}" style="max-width:230px;height:34px;display:block;"></audio>`
+        const body = m.voice_url ? voicePlayerHtml(m, mine)
           : `<div style="font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;">${esc(m.content || '')}</div>`;
         // علامة القراءة على رسايلي أنا بس — زي واتساب: صح واحدة =
         // اتبعتت، صحّين زرق = المستلم فتحها فعلاً (`read_at`).
@@ -269,23 +268,83 @@
         el.addEventListener('mouseleave', () => { del.style.opacity = '0'; });
         del.addEventListener('click', (ev) => { ev.stopPropagation(); deleteMessage(del.getAttribute('data-mid')); });
       });
-      // ⚠️ MediaRecorder بيطلّع webm **من غير حقل المدة** في الهيدر
-      // (لأنه بيسجّل بث حي مش ملف مقفول)، فالمتصفح بيقرا
-      // `duration = Infinity` وشريط التشغيل بيقف بدري ومابيتنقّلش.
-      // الحيلة القياسية: نطلب قفزة لمكان بعيد جدًا، فالمتصفح يضطر
-      // يفك الملف كله ويحسب المدة الحقيقية، وبعدها نرجّعه للبداية.
-      wrap.querySelectorAll('.lc-audio').forEach(a => {
-        a.addEventListener('loadedmetadata', function fix() {
-          if (a.duration !== Infinity) return;
-          a.currentTime = 1e101;
-          a.addEventListener('timeupdate', function once() {
-            a.removeEventListener('timeupdate', once);
-            a.currentTime = 0;
-          });
-        });
-      });
+      wrap.querySelectorAll('.lc-voice').forEach(bindVoicePlayer);
       if (scrollBottom) wrap.scrollTop = wrap.scrollHeight;
     } catch (e) { /* بولينج، ما نعملش توست لكل فشلة */ }
+  }
+
+  // ⚠️ مشغّل مخصّص بدل `<audio controls>` — مش تجميل، ده إصلاح عطل.
+  //
+  // MediaRecorder بيطلّع webm **بلا حقل مدة** في الهيدر (بيسجّل بث
+  // حي، فالطول مش معروف وقت الكتابة). المشغّل الافتراضي بيقرا
+  // `duration = Infinity`، فشريط التقدّم بيتصرّف غلط والتشغيل بيقف
+  // بدري. جرّبت حيلة «اقفز لآخر الملف عشان المتصفح يحسب المدة» —
+  // مابتشتغلش بثبات (بتعلّق في القياس).
+  //
+  // الحل: إحنا **عارفين المدة أصلاً** — بنخزّنها في
+  // `voice_duration_sec` وقت الرفع. فبنرسم المشغّل بنفسنا ونعتمد
+  // على `currentTime` (بيشتغل صح حتى لو المدة Infinity) بدل ما
+  // نستنى المتصفح يستنتج طول الملف.
+  function fmtDur(s) {
+    s = Math.max(0, Math.round(s || 0));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+  function voicePlayerHtml(m, mine) {
+    const fg = mine ? '#fff' : 'var(--color-primary,#2563EB)';
+    const track = mine ? 'rgba(255,255,255,.28)' : 'var(--color-divider,#1e293b)';
+    return `<div class="lc-voice" data-src="${esc(m.voice_url)}" data-dur="${Number(m.voice_duration_sec) || 0}"
+                 style="display:flex;align-items:center;gap:10px;min-width:190px;">
+      <button class="lc-v-play" style="width:32px;height:32px;border-radius:50%;border:none;background:${mine ? 'rgba(255,255,255,.2)' : 'var(--color-primary-soft,rgba(37,99,235,.15))'};color:${fg};cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;padding:0;">
+        <svg class="lc-v-icon" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+      </button>
+      <div style="flex:1;min-width:0;">
+        <div class="lc-v-track" style="height:4px;border-radius:3px;background:${track};cursor:pointer;position:relative;">
+          <div class="lc-v-fill" style="height:100%;width:0%;border-radius:3px;background:${fg};"></div>
+        </div>
+        <div class="lc-v-time" style="font-size:10px;opacity:.75;margin-top:4px;">${fmtDur(m.voice_duration_sec)}</div>
+      </div>
+    </div>`;
+  }
+  const PLAY_SVG = '<polygon points="6 3 20 12 6 21 6 3"/>';
+  const PAUSE_SVG = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+  function bindVoicePlayer(box) {
+    const src = box.getAttribute('data-src');
+    const total = Number(box.getAttribute('data-dur')) || 0;
+    const btn = box.querySelector('.lc-v-play');
+    const icon = box.querySelector('.lc-v-icon');
+    const fill = box.querySelector('.lc-v-fill');
+    const time = box.querySelector('.lc-v-time');
+    const trackEl = box.querySelector('.lc-v-track');
+    const audio = new Audio(src);
+    audio.preload = 'metadata';
+
+    const known = () => (isFinite(audio.duration) && audio.duration > 0) ? audio.duration : total;
+    btn.addEventListener('click', () => {
+      // صوت واحد شغّال في المرة — زي أي تطبيق شات
+      document.querySelectorAll('.lc-voice').forEach(o => { if (o !== box && o._audio) { o._audio.pause(); } });
+      if (audio.paused) audio.play().catch(() => toast('تعذّر تشغيل الصوت', 'error'));
+      else audio.pause();
+    });
+    audio.addEventListener('play', () => { icon.innerHTML = PAUSE_SVG; });
+    audio.addEventListener('pause', () => { icon.innerHTML = PLAY_SVG; });
+    audio.addEventListener('ended', () => {
+      icon.innerHTML = PLAY_SVG; fill.style.width = '0%'; time.textContent = fmtDur(total); audio.currentTime = 0;
+    });
+    audio.addEventListener('timeupdate', () => {
+      const d = known();
+      if (d > 0) fill.style.width = Math.min(100, (audio.currentTime / d) * 100) + '%';
+      time.textContent = fmtDur(audio.currentTime) + ' / ' + fmtDur(d);
+    });
+    trackEl.addEventListener('click', (e) => {
+      const d = known();
+      if (!d) return;
+      const r = trackEl.getBoundingClientRect();
+      // RTL: الشريط بيمتلي من اليمين، فالنسبة معكوسة
+      const ratio = document.dir === 'rtl' || getComputedStyle(document.body).direction === 'rtl'
+        ? (r.right - e.clientX) / r.width : (e.clientX - r.left) / r.width;
+      try { audio.currentTime = Math.max(0, Math.min(d, ratio * d)); } catch (err) {}
+    });
+    box._audio = audio;
   }
 
   async function deleteMessage(id) {
