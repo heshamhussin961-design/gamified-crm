@@ -1444,6 +1444,44 @@ def _find_omar(supabase) -> str | None:
     return None
 
 
+def _parse_budget(raw):
+    """يحوّل ميزانية مكتوبة بالكلام لرقم — أو None لو مش مفهومة.
+
+    ⚠️ عمود `budget` في الجدول numeric، والبوت بيجيب اللي العميل كتبه
+    حرفيًا («مليون ونص»، «500 الف»). الإدخال كان بيقع بـ
+    `invalid input syntax for type numeric` — يعني **الليد كله**
+    مابيتسجّلش، مش الميزانية بس. رقم تقريبي أنفع من ليد ضايع؛
+    والنص الأصلي بيفضل في الملاحظات على أي حال.
+    """
+    if raw is None:
+        return None
+    if isinstance(raw, (int, float)):
+        return float(raw)
+    t = str(raw).strip().lower()
+    if not t:
+        return None
+    # أرقام صريحة (مع فواصل)
+    m = re.search(r'(\d[\d,.]*)', t.replace('،', ','))
+    num = None
+    if m:
+        with contextlib.suppress(ValueError):
+            num = float(m.group(1).replace(',', ''))
+    has_m = any(w in t for w in ('مليون', 'ملايين', 'million', 'm'))
+    has_k = any(w in t for w in ('الف', 'ألف', 'thousand', 'k'))
+    half = any(w in t for w in ('ونص', 'و نص', 'ونصف', 'و نصف'))
+    if has_m:
+        base = num if num else 1.0
+        if half:
+            base += 0.5
+        return base * 1_000_000
+    if has_k:
+        base = num if num else 1.0
+        if half:
+            base += 0.5
+        return base * 1_000
+    return num
+
+
 def _create_lead_from_bot(supabase, phone: str, data: dict, assigned_to: str | None, summary: str):
     """Upsert a lead from a bot handoff.
 
@@ -1465,8 +1503,9 @@ def _create_lead_from_bot(supabase, phone: str, data: dict, assigned_to: str | N
         }
         if data.get('name'):
             updates['name'] = data['name']
-        if data.get('budget'):
-            updates['budget'] = data['budget']
+        _bud = _parse_budget(data.get('budget'))
+        if _bud is not None:
+            updates['budget'] = _bud
         # ⚠️ البوت بيسمّيها `area` والجدول بيسمّيها `preferred_location`.
         # الاتنين مقبولين هنا، وإلا المنطقة اللي العميل قالها بتضيع
         # وتفضل في الملاحظات كنص محدش يقدر يفلتر عليه.
@@ -1482,8 +1521,13 @@ def _create_lead_from_bot(supabase, phone: str, data: dict, assigned_to: str | N
         if existing.data:
             supabase.table('leads').update(updates).eq('id', existing.data[0]['id']).execute()
         else:
+            # ⚠️ `phone_clean` كان محسوب فوق ومااتحطّش في الصف خالص.
+            # والعمود NOT NULL، فكل إدخال ليد من البوت كان بيفشل بـ
+            # violates not-null constraint — يعني التحويل بيحصل،
+            # المندوب بياخد إشعار، وبيدوّر على ليد مش موجود.
             row = {'name': data.get('name') or 'عميل من البوت',
-                   'phone': phone, 'source': 'whatsapp_bot', **updates}
+                   'phone': phone, 'phone_clean': phone_clean,
+                   'source': 'whatsapp_bot', **updates}
             supabase.table('leads').insert(row).execute()
     except Exception as e:
         logger.error('Create lead from bot error: %s', e)
