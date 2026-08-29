@@ -44,8 +44,14 @@
     if (document.getElementById('livechat-panel')) return;
     const p = document.createElement('div');
     p.id = 'livechat-panel';
-    p.className = 'hidden';
-    p.style.cssText = 'position:fixed;z-index:2147482000;inset-block-start:56px;inset-inline-start:16px;width:360px;max-width:calc(100vw - 24px);height:min(560px,calc(100vh - 90px));background:var(--color-surface,#0f172a);border:1px solid var(--color-divider,#1e293b);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.45);display:flex;flex-direction:column;overflow:hidden;';
+    // ⚠️ مفيش كلاس `hidden` هنا ولا `display` جوّه الـcssText. الاتنين
+    // مع بعض كانوا بيبوظوا زرار القفل: `display:flex` inline بيغلب
+    // أي `.hidden{display:none}` جاي من كلاس — الـspecificity بتاعت
+    // الـstyle attribute أعلى من أي selector كلاس. زرار الإغلاق كان
+    // بيضيف الكلاس فعلاً، بس المتصفح كان بيتجاهله. التحكم في الظهور
+    // بقى مباشر عن طريق `p.style.display` في open/closePanel بس.
+    p.style.cssText = 'position:fixed;z-index:2147482000;inset-block-start:56px;inset-inline-start:16px;width:360px;max-width:calc(100vw - 24px);height:min(560px,calc(100vh - 90px));background:var(--color-surface,#0f172a);border:1px solid var(--color-divider,#1e293b);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.45);flex-direction:column;overflow:hidden;';
+    p.style.display = 'none';
     p.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--color-divider,#1e293b);">
         <div style="font-weight:800;font-size:14px;" id="lc-title">شات الفريق</div>
@@ -85,14 +91,15 @@
   window.toggleLiveChatPanel = togglePanel;
   function openPanel() {
     injectPanel();
-    document.getElementById('livechat-panel').classList.remove('hidden');
+    const p = document.getElementById('livechat-panel');
+    p.style.display = 'flex';
     panelOpen = true;
     loadConversations();
     convPollTimer = setInterval(loadConversations, 10000);
   }
   function closePanel() {
     const p = document.getElementById('livechat-panel');
-    if (p) p.classList.add('hidden');
+    if (p) p.style.display = 'none';
     panelOpen = false;
     clearInterval(pollTimer); clearInterval(convPollTimer);
     if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
