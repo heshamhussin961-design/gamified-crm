@@ -2424,13 +2424,29 @@ def wa_gateway_inbound():
             bot_result = handle_incoming_message(db, from_phone, body, media)
             reply = bot_result.get('reply')
             if reply:
-                wa_gateway.send_message(acc_id, chat_jid, reply, reason='bot')
-                replied = True
-                with quiet():
-                    db.table('wa_messages').insert({
-                        'account_id': acc_id, 'chat_id': chat_id, 'direction': 'outbound',
-                        'body': reply, 'type': 'text',
-                    }).execute()
+                # ⚠️ **لازم نفحص نتيجة الإرسال قبل ما نسجّلها.**
+                #
+                # كان بيدوّر `send_message` ويكتب صف `outbound` طوالي من غير ما يبص
+                # على الرد. والدالة دي بترجّع `{ok: False, skipped: True}` من غير
+                # ما ترمي استثناء في حالتين على الأقل: قفل الإرسال
+                # (`WA_SEND_ONLY_QUAL`) وفشل الجيتواي.
+                #
+                # النتيجة كانت أسوأ من رسالة ضايعة: الـCRM بيقول للمستخدم
+                # إن البوت رد، والعميل ماوصلوش حاجة خالص — فمحدش بيتابعه
+                # لأن الشاشة مطمّناهم. سجل غلط أخطر من مفيش سجل.
+                _snd = wa_gateway.send_message(acc_id, chat_jid, reply, reason='bot')
+                if _snd.get('ok'):
+                    replied = True
+                    with quiet():
+                        db.table('wa_messages').insert({
+                            'account_id': acc_id, 'chat_id': chat_id, 'direction': 'outbound',
+                            'body': reply, 'type': 'text',
+                        }).execute()
+                else:
+                    logger.warning(
+                        'wa: رد البوت ماوصلش للواتساب — %s | لـ%s | أول ٤٠ حرف: %s',
+                        _snd.get('reason') or _snd.get('error') or 'unknown',
+                        from_phone, (reply or '')[:40])
             # ── لو حصل تحويل لموظف، نسجّله ونبعت للموظف على الواتساب ──
             notify = bot_result.get('notify') or {}
             if notify.get('type') in ('sales_handoff', 'hr_handoff'):
