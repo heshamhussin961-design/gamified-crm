@@ -488,16 +488,26 @@ def generate_text(prompt: str, max_tokens: int = 1200, system: str = '',
                 t in model_name.lower() for t in ('gpt', 'o1', 'o3', 'o4'))) else _DEFAULT_OPENAI_MODEL
             msgs = ([{'role': 'system', 'content': system}] if system else []) + \
                    [{'role': 'user', 'content': prompt}]
-            kwargs = {
-                'model': model, 'messages': msgs,
-                'max_tokens': max_tokens, 'temperature': temperature,
-            }
+            # ⚠️ **الموديلات الجديدة رفضت `max_tokens` بالاسم ده.**
+            #
+            # من gpt-5 وطالع الاسم بقى `max_completion_tokens`، والقديم
+            # بيرجّع 400: "Unsupported parameter: 'max_tokens'". الـfallback
+            # اللي تحت كان بيشيل `response_format` و`temperature` بس
+            # ومابيلمسش `max_tokens` — يعني أي محاولة نشغّل موديل جديد
+            # كانت بتفشل، والنظام يفضل حبيس gpt-4o من غير ما حد يعرف
+            # السبب. الاسم بيتحدّد من عيلة الموديل مش بالتجربة والخطأ.
+            _new_family = any(t in model.lower() for t in ('gpt-5', 'o1', 'o3', 'o4'))
+            kwargs = {'model': model, 'messages': msgs}
+            kwargs['max_completion_tokens' if _new_family else 'max_tokens'] = max_tokens
+            if not _new_family:
+                # موديلات الاستدلال الجديدة بتقبل الافتراضي بس
+                kwargs['temperature'] = temperature
             if json_mode:
                 kwargs['response_format'] = {'type': 'json_object'}
             try:
                 resp = client.chat.completions.create(**kwargs)
             except Exception:
-                # بعض الموديلات مابتقبلش response_format أو temperature
+                # آخر خط دفاع: شيل أي حاجة اختيارية ممكن الموديل يرفضها
                 kwargs.pop('response_format', None)
                 kwargs.pop('temperature', None)
                 resp = client.chat.completions.create(**kwargs)
