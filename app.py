@@ -11027,7 +11027,14 @@ import os as _os
 _storage_path = _os.path.abspath(_os.getenv('FILE_STORAGE_PATH', 'uploads'))
 _files_url = _os.getenv('FILE_STORAGE_URL', '/files').rstrip('/')
 
-_INLINE_SAFE = ('.jpg', '.jpeg', '.png', '.webp', '.gif', '.pdf')
+# ⚠️ الصوت لازم يبقى `inline`. لو اتقدّم كـ`attachment` المتصفح
+# بيعامله كتحميل: `<audio>` بيشغّل أول جزء وصل وبعدين بيقف، والتنقّل
+# داخل المقطع مابيشتغلش خالص — ده كان سبب «الفويس بيسمع أول ثانيتين
+# وبس». الامتدادات دي كلها ملفات وسائط مش قابلة للتنفيذ في المتصفح،
+# فتقديمها inline مابيفتحش نفس باب الـHTML/SVG اللي القايمة دي أصلاً
+# موجودة عشانه.
+_INLINE_SAFE = ('.jpg', '.jpeg', '.png', '.webp', '.gif', '.pdf',
+                '.webm', '.ogg', '.oga', '.mp3', '.wav', '.m4a', '.aac')
 
 # البصمة الأولى لكل نوع — بتتقرا من أول بايتات الملف
 _MAGIC = (

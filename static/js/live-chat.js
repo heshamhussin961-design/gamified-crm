@@ -88,24 +88,39 @@
         <div id="lc-messages" style="flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;min-height:0;"></div>
         <div id="lc-mic-hint" class="hidden" style="padding:8px 14px;font-size:11px;color:var(--color-warning,#f59e0b);background:rgba(245,158,11,.1);border-top:1px solid rgba(245,158,11,.25);flex-shrink:0;"></div>
 
-        <!-- شريط الكتابة العادي -->
-        <div id="lc-compose" style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-top:1px solid var(--color-divider,#1e293b);flex-shrink:0;">
-          <input id="lc-input" type="text" placeholder="اكتب رسالة…" style="flex:1;padding:10px 14px;border-radius:22px;background:var(--color-bg,#0b1220);border:1px solid var(--color-divider,#1e293b);color:var(--color-text,#e2e8f0);font-size:13.5px;outline:none;"/>
-          <button id="lc-record" title="رسالة صوتية" style="width:40px;height:40px;border-radius:50%;border:none;background:var(--color-bg,#0b1220);color:var(--color-text-muted,#94a3b8);cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:all .15s;"><i class="ti ti-microphone" style="font-size:18px;"></i></button>
-          <button id="lc-send" title="إرسال" style="width:42px;height:42px;border-radius:50%;border:none;background:var(--color-primary,#2563EB);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 2px 8px rgba(37,99,235,.4);transition:transform .12s;"><i class="ti ti-send" style="font-size:18px;"></i></button>
+        <!-- شريط الكتابة: خانة النص أصغر، والزرارين جنب بعض على
+             اليسار بنفس المقاس عشان يبانوا زوج مرتّب مش زرارين
+             مختلفين. الأيقونات SVG مرسومة هنا مباشرة — أيقونات
+             Tabler بتيجي من خط خارجي، ولو الخط اتأخر أو اتحجب الزرار
+             بيبان **فاضي** (وده اللي حصل: «علامة المايك والإرسال مش
+             ظاهرة»). SVG مالوش الاعتماد ده. -->
+        <div id="lc-compose" style="display:flex;align-items:center;gap:8px;padding:12px;border-top:1px solid var(--color-divider,#1e293b);flex-shrink:0;">
+          <input id="lc-input" type="text" placeholder="اكتب رسالة…" style="flex:1;min-width:0;padding:10px 16px;border-radius:22px;background:var(--color-bg,#0b1220);border:1px solid var(--color-divider,#1e293b);color:var(--color-text,#e2e8f0);font-size:13.5px;outline:none;"/>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <button id="lc-record" title="رسالة صوتية" style="width:40px;height:40px;border-radius:50%;border:1px solid var(--color-divider,#1e293b);background:var(--color-bg,#0b1220);color:var(--color-text-muted,#94a3b8);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .15s;padding:0;">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg>
+            </button>
+            <button id="lc-send" title="إرسال" style="width:40px;height:40px;border-radius:50%;border:none;background:var(--color-primary,#2563EB);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 10px rgba(37,99,235,.45);transition:transform .12s;padding:0;">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="transform:scaleX(-1);"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+            </button>
+          </div>
         </div>
 
         <!-- وضع التسجيل: بيحلّ محل شريط الكتابة زي واتساب، مش شريط
              أحمر تحذيري تحته. موجة صوت حيّة + وقت + سلة للإلغاء +
              زرار أزرق للإرسال. -->
-        <div id="lc-recording-bar" style="display:none;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--color-divider,#1e293b);flex-shrink:0;">
-          <button id="lc-cancel-rec" title="إلغاء" style="width:38px;height:38px;border-radius:50%;border:none;background:transparent;color:var(--color-danger,#ef4444);cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;"><i class="ti ti-trash" style="font-size:18px;"></i></button>
-          <div style="flex:1;display:flex;align-items:center;gap:10px;padding:8px 14px;border-radius:22px;background:var(--color-bg,#0b1220);min-width:0;">
+        <div id="lc-recording-bar" style="display:none;align-items:center;gap:8px;padding:12px;border-top:1px solid var(--color-divider,#1e293b);flex-shrink:0;">
+          <button id="lc-cancel-rec" title="إلغاء" style="width:40px;height:40px;border-radius:50%;border:1px solid rgba(239,68,68,.3);background:transparent;color:var(--color-danger,#ef4444);cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;padding:0;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          </button>
+          <div style="flex:1;display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:22px;background:var(--color-bg,#0b1220);min-width:0;">
             <span style="width:9px;height:9px;border-radius:50%;background:#ef4444;animation:lc-pulse 1.2s infinite;flex-shrink:0;"></span>
             <span id="lc-rec-time" style="font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--color-text,#e2e8f0);flex-shrink:0;">0:00</span>
             <div id="lc-wave" style="flex:1;display:flex;align-items:center;gap:2px;height:22px;overflow:hidden;"></div>
           </div>
-          <button id="lc-send-voice" title="إرسال" style="width:42px;height:42px;border-radius:50%;border:none;background:var(--color-primary,#2563EB);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 2px 8px rgba(37,99,235,.4);"><i class="ti ti-send" style="font-size:18px;"></i></button>
+          <button id="lc-send-voice" title="إرسال" style="width:40px;height:40px;border-radius:50%;border:none;background:var(--color-primary,#2563EB);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 2px 10px rgba(37,99,235,.45);padding:0;">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="transform:scaleX(-1);"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          </button>
         </div>
       </div>
       <style>
@@ -229,7 +244,7 @@
           ? 'align-self:flex-end;background:var(--color-primary,#2563EB);color:#fff;border-radius:14px 14px 4px 14px;'
           : 'align-self:flex-start;background:var(--color-bg,#0b1220);border:1px solid var(--color-divider,#1e293b);color:var(--color-text,#e2e8f0);border-radius:14px 14px 14px 4px;';
         const body = m.voice_url
-          ? `<audio controls src="${esc(m.voice_url)}" style="max-width:230px;height:34px;display:block;"></audio>`
+          ? `<audio class="lc-audio" controls preload="metadata" src="${esc(m.voice_url)}" style="max-width:230px;height:34px;display:block;"></audio>`
           : `<div style="font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;">${esc(m.content || '')}</div>`;
         // علامة القراءة على رسايلي أنا بس — زي واتساب: صح واحدة =
         // اتبعتت، صحّين زرق = المستلم فتحها فعلاً (`read_at`).
@@ -253,6 +268,21 @@
         el.addEventListener('mouseenter', () => { del.style.opacity = '1'; });
         el.addEventListener('mouseleave', () => { del.style.opacity = '0'; });
         del.addEventListener('click', (ev) => { ev.stopPropagation(); deleteMessage(del.getAttribute('data-mid')); });
+      });
+      // ⚠️ MediaRecorder بيطلّع webm **من غير حقل المدة** في الهيدر
+      // (لأنه بيسجّل بث حي مش ملف مقفول)، فالمتصفح بيقرا
+      // `duration = Infinity` وشريط التشغيل بيقف بدري ومابيتنقّلش.
+      // الحيلة القياسية: نطلب قفزة لمكان بعيد جدًا، فالمتصفح يضطر
+      // يفك الملف كله ويحسب المدة الحقيقية، وبعدها نرجّعه للبداية.
+      wrap.querySelectorAll('.lc-audio').forEach(a => {
+        a.addEventListener('loadedmetadata', function fix() {
+          if (a.duration !== Infinity) return;
+          a.currentTime = 1e101;
+          a.addEventListener('timeupdate', function once() {
+            a.removeEventListener('timeupdate', once);
+            a.currentTime = 0;
+          });
+        });
       });
       if (scrollBottom) wrap.scrollTop = wrap.scrollHeight;
     } catch (e) { /* بولينج، ما نعملش توست لكل فشلة */ }
