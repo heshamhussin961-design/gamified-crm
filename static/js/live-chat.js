@@ -82,6 +82,7 @@
   }
 
   function togglePanel() { panelOpen ? closePanel() : openPanel(); }
+  window.toggleLiveChatPanel = togglePanel;
   function openPanel() {
     injectPanel();
     document.getElementById('livechat-panel').classList.remove('hidden');
@@ -230,6 +231,8 @@
   function boot() {
     if (!document.getElementById('topbar-notifications')) { setTimeout(boot, 500); return; }
     injectButton();
+    const navBtn = document.getElementById('livechat-nav-btn');
+    if (navBtn && !navBtn._lcBound) { navBtn._lcBound = true; navBtn.addEventListener('click', openPanel); }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
