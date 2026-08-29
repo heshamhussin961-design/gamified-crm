@@ -1,0 +1,236 @@
+/* شات مباشر بين كل الموظفين — نص + فويس نوت. مفيش أرشيف: أي رسالة
+ * بتتمسح تلقائيًا بعد ٢٤ ساعة من السيرفر (شوف /api/chat/purge في
+ * app.py)، والملف ده مايحطش أي كاش محلي دائم برضه (sessionStorage
+ * بس لحالة الشاشة المفتوحة، مش للرسائل نفسها).
+ *
+ * مبني بالكامل هنا وقت التشغيل (مش جوّه admin.html) عشان مانلمسش
+ * قايمة data-h-click الثابتة — كل عناصره بتتربط بـaddEventListener
+ * مباشرة، وده مسموح تحت الـCSP الصارم (الممنوع بس onclick="" في
+ * الـHTML الخام).
+ */
+(function () {
+  'use strict';
+  if (window._liveChatInit) return;
+  window._liveChatInit = true;
+
+  let panelOpen = false;
+  let activePeer = null;
+  let pollTimer = null;
+  let convPollTimer = null;
+  let mediaRecorder = null;
+  let recordedChunks = [];
+  let recordStart = 0;
+
+  function esc(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+  function fmtTime(iso) {
+    try { return new Date(iso).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
+  }
+
+  function injectButton() {
+    const host = document.getElementById('topbar-notifications');
+    if (!host || document.getElementById('livechat-btn')) return;
+    const btn = document.createElement('button');
+    btn.id = 'livechat-btn';
+    btn.className = 'btn btn-icon btn-ghost btn-sm';
+    btn.title = 'شات الفريق';
+    btn.style.position = 'relative';
+    btn.innerHTML = '<i class="ti ti-message-circle" style="font-size:17px;"></i>' +
+      '<span id="livechat-badge" class="hidden" style="position:absolute;top:6px;inset-inline-end:6px;width:8px;height:8px;background:var(--color-primary,#2563EB);border-radius:50%;box-shadow:0 0 0 2px var(--color-surface);"></span>';
+    btn.addEventListener('click', togglePanel);
+    host.parentNode.insertBefore(btn, host);
+  }
+
+  function injectPanel() {
+    if (document.getElementById('livechat-panel')) return;
+    const p = document.createElement('div');
+    p.id = 'livechat-panel';
+    p.className = 'hidden';
+    p.style.cssText = 'position:fixed;z-index:2147482000;inset-block-start:56px;inset-inline-end:16px;width:360px;max-width:calc(100vw - 24px);height:min(560px,calc(100vh - 90px));background:var(--color-surface,#0f172a);border:1px solid var(--color-divider,#1e293b);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.45);display:flex;flex-direction:column;overflow:hidden;';
+    p.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--color-divider,#1e293b);">
+        <div style="font-weight:800;font-size:14px;" id="lc-title">شات الفريق</div>
+        <button id="lc-close" class="btn btn-icon btn-ghost btn-sm" title="قفل"><i class="ti ti-x"></i></button>
+      </div>
+      <div id="lc-list" style="flex:1;overflow-y:auto;padding:8px;"></div>
+      <div id="lc-conv" class="hidden" style="flex:1;display:flex;flex-direction:column;overflow:hidden;">
+        <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--color-divider,#1e293b);">
+          <button id="lc-back" class="btn btn-icon btn-ghost btn-sm"><i class="ti ti-arrow-right"></i></button>
+          <div id="lc-conv-name" style="font-weight:700;font-size:13px;"></div>
+        </div>
+        <div id="lc-messages" style="flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px;"></div>
+        <div style="display:flex;align-items:center;gap:6px;padding:8px;border-top:1px solid var(--color-divider,#1e293b);">
+          <button id="lc-record" class="btn btn-icon btn-ghost btn-sm" title="رسالة صوتية"><i class="ti ti-microphone"></i></button>
+          <input id="lc-input" type="text" placeholder="اكتب رسالة…" style="flex:1;padding:8px 10px;border-radius:10px;background:var(--color-bg,#0b1220);border:1px solid var(--color-divider,#1e293b);color:var(--color-text,#e2e8f0);font-size:13px;"/>
+          <button id="lc-send" class="btn btn-primary btn-sm" title="بعت"><i class="ti ti-send"></i></button>
+        </div>
+        <div id="lc-recording-bar" class="hidden" style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:rgba(239,68,68,.12);border-top:1px solid rgba(239,68,68,.3);">
+          <span style="width:8px;height:8px;border-radius:50%;background:#ef4444;animation:lc-pulse 1s infinite;"></span>
+          <span id="lc-rec-time" style="font-size:12px;color:#ef4444;font-weight:700;">0:00</span>
+          <span style="flex:1;font-size:11px;color:var(--color-text-muted,#94a3b8);">جاري التسجيل… دوس تاني للإيقاف والإرسال</span>
+          <button id="lc-cancel-rec" class="btn btn-icon btn-ghost btn-sm" title="إلغاء"><i class="ti ti-x"></i></button>
+        </div>
+      </div>
+      <style>@keyframes lc-pulse{0%,100%{opacity:1}50%{opacity:.3}}</style>`;
+    document.body.appendChild(p);
+
+    document.getElementById('lc-close').addEventListener('click', closePanel);
+    document.getElementById('lc-back').addEventListener('click', backToList);
+    document.getElementById('lc-send').addEventListener('click', sendText);
+    document.getElementById('lc-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendText(); });
+    document.getElementById('lc-record').addEventListener('click', toggleRecord);
+    document.getElementById('lc-cancel-rec').addEventListener('click', cancelRecord);
+  }
+
+  function togglePanel() { panelOpen ? closePanel() : openPanel(); }
+  function openPanel() {
+    injectPanel();
+    document.getElementById('livechat-panel').classList.remove('hidden');
+    panelOpen = true;
+    loadConversations();
+    convPollTimer = setInterval(loadConversations, 10000);
+  }
+  function closePanel() {
+    const p = document.getElementById('livechat-panel');
+    if (p) p.classList.add('hidden');
+    panelOpen = false;
+    clearInterval(pollTimer); clearInterval(convPollTimer);
+    if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+  }
+  function backToList() {
+    document.getElementById('lc-conv').classList.add('hidden');
+    document.getElementById('lc-list').classList.remove('hidden');
+    document.getElementById('lc-title').textContent = 'شات الفريق';
+    clearInterval(pollTimer);
+    activePeer = null;
+  }
+
+  const roleLabels = { admin: 'أدمن', owner: 'أونر', manager: 'مدير', sales_agent: 'مبيعات', telesales: 'تيلي سيلز', accountant: 'محاسب' };
+
+  async function loadConversations() {
+    try {
+      const r = await api('/api/chat/conversations');
+      const list = document.getElementById('lc-list');
+      if (!list) return;
+      const convs = r.conversations || [];
+      const anyUnread = convs.some(c => c.last_message);
+      const badge = document.getElementById('livechat-badge');
+      if (badge) badge.classList.toggle('hidden', !anyUnread);
+      list.innerHTML = convs.length ? convs.map(c => `
+        <div class="lc-item" data-id="${esc(c.id)}" style="display:flex;align-items:center;gap:10px;padding:9px 8px;border-radius:10px;cursor:pointer;">
+          <div style="width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:13px;background:${c.avatar_color || '#2563EB'};">${esc((c.full_name || '?').charAt(0).toUpperCase())}</div>
+          <div style="flex:1;min-width:0;">
+            <div style="display:flex;justify-content:space-between;gap:6px;">
+              <span style="font-weight:700;font-size:13px;">${esc(c.full_name || '—')}</span>
+              <span style="font-size:10px;color:var(--color-text-muted,#94a3b8);">${roleLabels[c.role] || c.role || ''}</span>
+            </div>
+            <div style="font-size:11px;color:var(--color-text-muted,#94a3b8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.last_message ? esc(c.last_message) : 'ابدأ محادثة'}</div>
+          </div>
+        </div>`).join('') : '<div style="text-align:center;padding:20px;color:var(--color-text-muted,#94a3b8);font-size:12px;">مفيش موظفين تانيين</div>';
+      list.querySelectorAll('.lc-item').forEach(el => {
+        el.addEventListener('mouseover', () => { el.style.background = 'var(--color-primary-soft, rgba(37,99,235,.08))'; });
+        el.addEventListener('mouseout', () => { el.style.background = ''; });
+        el.addEventListener('click', () => openConversation(el.getAttribute('data-id'), convs.find(c => c.id === el.getAttribute('data-id'))));
+      });
+    } catch (e) { /* التحديث الدوري ما يكسرش الشاشة */ }
+  }
+
+  function openConversation(peerId, peerObj) {
+    activePeer = peerId;
+    document.getElementById('lc-list').classList.add('hidden');
+    document.getElementById('lc-conv').classList.remove('hidden');
+    document.getElementById('lc-title').textContent = (peerObj && peerObj.full_name) || 'محادثة';
+    document.getElementById('lc-conv-name').textContent = (peerObj && peerObj.full_name) || '—';
+    loadMessages(true);
+    clearInterval(pollTimer);
+    pollTimer = setInterval(() => loadMessages(false), 3000);
+  }
+
+  async function loadMessages(scrollBottom) {
+    if (!activePeer) return;
+    try {
+      const r = await api('/api/chat/messages/' + activePeer);
+      const wrap = document.getElementById('lc-messages');
+      if (!wrap) return;
+      const me = (typeof currentUser !== 'undefined' && currentUser && (currentUser.employee || currentUser).id) || null;
+      wrap.innerHTML = (r.messages || []).map(m => {
+        const mine = m.sender_id === me;
+        const bubbleStyle = mine
+          ? 'align-self:flex-end;background:var(--color-primary,#2563EB);color:#fff;'
+          : 'align-self:flex-start;background:var(--color-bg,#0b1220);border:1px solid var(--color-divider,#1e293b);color:var(--color-text,#e2e8f0);';
+        const body = m.voice_url
+          ? `<audio controls src="${esc(m.voice_url)}" style="max-width:220px;height:32px;"></audio>`
+          : `<div style="font-size:13px;white-space:pre-wrap;word-break:break-word;">${esc(m.content || '')}</div>`;
+        return `<div style="max-width:80%;padding:8px 10px;border-radius:12px;${bubbleStyle}">
+          ${body}<div style="font-size:9px;opacity:.7;margin-top:3px;">${fmtTime(m.created_at)}</div>
+        </div>`;
+      }).join('') || '<div style="text-align:center;color:var(--color-text-muted,#94a3b8);font-size:12px;padding:20px;">لسه مفيش رسايل — ابدأ إنت</div>';
+      if (scrollBottom) wrap.scrollTop = wrap.scrollHeight;
+    } catch (e) { /* بولينج، ما نعملش توست لكل فشلة */ }
+  }
+
+  async function sendText() {
+    const input = document.getElementById('lc-input');
+    const text = (input.value || '').trim();
+    if (!text || !activePeer) return;
+    input.value = '';
+    try {
+      await api('/api/chat/messages', { method: 'POST', body: { receiver_id: activePeer, content: text } });
+      loadMessages(true);
+    } catch (e) { toast(e.message || 'فشل الإرسال', 'error'); }
+  }
+
+  async function toggleRecord() {
+    if (mediaRecorder && mediaRecorder.state === 'recording') { mediaRecorder.stop(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recordedChunks = [];
+      mediaRecorder = new MediaRecorder(stream);
+      mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recordedChunks.push(e.data); };
+      mediaRecorder.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop());
+        document.getElementById('lc-recording-bar').classList.add('hidden');
+        clearInterval(window._lcRecTimer);
+        const cancelled = mediaRecorder._cancelled;
+        mediaRecorder = null;
+        if (cancelled || !recordedChunks.length) return;
+        const blob = new Blob(recordedChunks, { type: 'audio/webm' });
+        const durationSec = Math.round((Date.now() - recordStart) / 1000);
+        await sendVoice(blob, durationSec);
+      };
+      mediaRecorder.start();
+      recordStart = Date.now();
+      document.getElementById('lc-recording-bar').classList.remove('hidden');
+      window._lcRecTimer = setInterval(() => {
+        const s = Math.floor((Date.now() - recordStart) / 1000);
+        const el = document.getElementById('lc-rec-time');
+        if (el) el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+      }, 500);
+    } catch (e) { toast('محتاج إذن الميكروفون', 'error'); }
+  }
+  function cancelRecord() {
+    if (mediaRecorder && mediaRecorder.state === 'recording') { mediaRecorder._cancelled = true; mediaRecorder.stop(); }
+  }
+  async function sendVoice(blob, durationSec) {
+    if (!activePeer) return;
+    try {
+      const fd = new FormData();
+      fd.append('file', blob, 'voice.webm');
+      fd.append('receiver_id', activePeer);
+      fd.append('duration_sec', String(durationSec));
+      const r = await fetch('/api/chat/voice', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + accessToken, 'X-Device-Id': (typeof DEVICE_ID !== 'undefined' ? DEVICE_ID : '') },
+        body: fd,
+      });
+      if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.message || 'فشل إرسال الرسالة الصوتية'); }
+      loadMessages(true);
+    } catch (e) { toast(e.message || 'فشل إرسال الرسالة الصوتية', 'error'); }
+  }
+
+  function boot() {
+    if (!document.getElementById('topbar-notifications')) { setTimeout(boot, 500); return; }
+    injectButton();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();

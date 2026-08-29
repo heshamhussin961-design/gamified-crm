@@ -32,7 +32,7 @@ log = logging.getLogger(__name__)
 FILE_STORAGE_PATH = os.getenv('FILE_STORAGE_PATH', 'uploads')
 FILE_STORAGE_URL = os.getenv('FILE_STORAGE_URL', '/files')
 
-CATEGORIES = ['documents', 'avatars', 'listings', 'brochures', 'imports', 'misc']
+CATEGORIES = ['documents', 'avatars', 'listings', 'brochures', 'imports', 'misc', 'chat_voice']
 
 # Max file sizes per category (bytes)
 #
@@ -54,6 +54,7 @@ MAX_SIZES = {
     'brochures': 10 * 1024 * 1024,    # 10MB (كان 20 — غير قابل للوصول)
     'imports': 10 * 1024 * 1024,      # 10MB (كان 50 — غير قابل للوصول)
     'misc': 10 * 1024 * 1024,         # 10MB
+    'chat_voice': 8 * 1024 * 1024,    # 8MB — فويس نوت قصيرة، مش ملف صوتي كامل
 }
 
 # ─────────────────────────────────────────────────────────────
@@ -70,6 +71,7 @@ MAX_SIZES = {
 _DOCS = {'.pdf', '.doc', '.docx', '.xls', '.xlsx', '.xlsm', '.csv',
          '.txt', '.ppt', '.pptx', '.zip', '.rar'}
 _IMAGES = {'.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic'}
+_AUDIO = {'.webm', '.ogg', '.oga', '.mp3', '.wav', '.m4a', '.aac'}
 
 ALLOWED_EXTENSIONS = {
     'documents': _DOCS | _IMAGES,
@@ -78,6 +80,7 @@ ALLOWED_EXTENSIONS = {
     'brochures': {'.pdf'} | _IMAGES,
     'imports':   {'.xlsx', '.xlsm', '.xls', '.csv'},
     'misc':      _DOCS | _IMAGES,
+    'chat_voice': _AUDIO,
 }
 
 # ممنوعة في كل الفئات مهما كانت الإعدادات — تنفيذ كود أو HTML

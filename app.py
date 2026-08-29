@@ -260,7 +260,8 @@ CSRF_EXEMPT_PATHS = {'/api/_clientlog', '/api/webhooks/whatsapp', '/webhook/face
                      '/api/activity/sessions/sweep',
                      '/api/backup/alert',
                      '/api/leads/hot-noreply/run',
-                     '/api/reports/weekly-performance/notify'}
+                     '/api/reports/weekly-performance/notify',
+                     '/api/chat/purge'}
 
 @app.before_request
 def reset_tenant_context():
@@ -10836,6 +10837,140 @@ def admin_cleanup():
     return success_response({
         'cleaned': cleaned, 'message_days': msg_days, 'log_days': log_days,
     }, message='تم التنظيف')
+
+
+# ==================== LIVE CHAT ====================
+#
+# شات مباشر بين أي موظف وأي موظف — سيلز، مدير، أدمن، أونر، كل حد
+# مع كل حد. طلب حسين صراحةً: **مفيش أرشيف دائم خالص**. الرسالة
+# بتتمسح بعد ٢٤ ساعة بالظبط (`/api/chat/purge`، كرون كل ساعة) —
+# مش تصنيف أو نقل لمكان تاني، حذف فعلي من القاعدة ومن القرص لو
+# فويس نوت. القراءة والإرسال بتفلتر بآخر ٢٤ ساعة برضه كطبقة حماية
+# تانية، فحتى لو الكرون اتأخر، محدش يشوف رسالة أقدم من يوم.
+
+@app.route('/api/chat/conversations', methods=['GET'])
+@require_auth
+def chat_conversations():
+    """كل الموظفين النشطين (غير نفسك) + آخر رسالة بينكم لو موجودة."""
+    try:
+        cutoff = (datetime.utcnow() - timedelta(hours=24)).isoformat()
+        emps = db.table('employees').select('id, full_name, role, avatar_color').eq(
+            'is_active', True).neq('id', request.user_id).order('full_name').execute().data or []
+        msgs = db.table('chat_messages').select(
+            'sender_id, receiver_id, content, voice_url, created_at'
+        ).gte('created_at', cutoff).or_(
+            f'sender_id.eq.{request.user_id},receiver_id.eq.{request.user_id}'
+        ).order('created_at', desc=True).limit(500).execute().data or []
+        last_by_peer = {}
+        for m in msgs:
+            peer = m['receiver_id'] if m['sender_id'] == request.user_id else m['sender_id']
+            if peer not in last_by_peer:
+                last_by_peer[peer] = m
+        out = []
+        for e in emps:
+            lm = last_by_peer.get(e['id'])
+            preview = None
+            if lm:
+                preview = lm.get('content') or ('🎙️ رسالة صوتية' if lm.get('voice_url') else None)
+            out.append({**e, 'last_message': preview, 'last_at': lm['created_at'] if lm else None})
+        out.sort(key=lambda x: x['last_at'] or '', reverse=True)
+        return success_response({'conversations': out})
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/chat/messages/<other_id>', methods=['GET'])
+@require_auth
+def chat_messages_get(other_id):
+    """محادثتك مع موظف بعينه — آخر ٢٤ ساعة بس، ٥٠٠ رسالة أقصى."""
+    try:
+        cutoff = (datetime.utcnow() - timedelta(hours=24)).isoformat()
+        me = request.user_id
+        rows = db.table('chat_messages').select('*').gte('created_at', cutoff).or_(
+            f'and(sender_id.eq.{me},receiver_id.eq.{other_id}),and(sender_id.eq.{other_id},receiver_id.eq.{me})'
+        ).order('created_at').limit(500).execute().data or []
+        return success_response({'messages': rows})
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/chat/messages', methods=['POST'])
+@require_auth
+@rate_limit('chat_send', max_per_min=60)
+def chat_send():
+    try:
+        body = request.get_json() or {}
+        receiver_id = body.get('receiver_id')
+        content = (body.get('content') or '').strip()[:2000]
+        if not receiver_id or not content:
+            return error_response('محتاجين المستلم ونص الرسالة', 400)
+        target = db.table('employees').select('id').eq('id', receiver_id).eq(
+            'is_active', True).limit(1).execute().data
+        if not target:
+            return error_response('المستلم مش موجود', 404)
+        row = db.table('chat_messages').insert({
+            'sender_id': request.user_id, 'receiver_id': receiver_id, 'content': content,
+        }).execute()
+        return success_response({'message': row.data[0] if row.data else {}}, 'اتبعتت', 201)
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/chat/voice', methods=['POST'])
+@require_auth
+@rate_limit('chat_voice', max_per_min=20)
+def chat_voice():
+    """فويس نوت — نفس بوابة رفع المستندات (فحص امتداد + سقف حجم)،
+    بس فئة `chat_voice` منفصلة عشان الحذف بعد ٢٤ ساعة يلمس مجلدها بس."""
+    try:
+        receiver_id = request.form.get('receiver_id')
+        duration = request.form.get('duration_sec')
+        f = request.files.get('file')
+        if not receiver_id or not f:
+            return error_response('محتاجين المستلم وملف صوت', 400)
+        target = db.table('employees').select('id').eq('id', receiver_id).eq(
+            'is_active', True).limit(1).execute().data
+        if not target:
+            return error_response('المستلم مش موجود', 404)
+        saved = storage_local.save_file(f, category='chat_voice')
+        row = db.table('chat_messages').insert({
+            'sender_id': request.user_id, 'receiver_id': receiver_id,
+            'voice_url': saved['file_url'],
+            'voice_duration_sec': int(duration) if (duration or '').isdigit() else None,
+        }).execute()
+        return success_response({'message': row.data[0] if row.data else {}}, 'اتبعتت', 201)
+    except storage_local.UnsafeFileType as e:
+        return error_response(str(e), 400)
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/chat/purge', methods=['POST'])
+def chat_purge():
+    """كرون كل ساعة — بيمسح أي رسالة عمرها أكتر من ٢٤ ساعة، فويس نوت
+    ملفها من القرص كمان مش القاعدة بس. محمي بـCRON_SECRET."""
+    secret = os.getenv('CRON_SECRET', '')
+    if not secret or not hmac.compare_digest(request.headers.get('X-Cron-Secret', ''), secret):
+        return error_response('forbidden', 403)
+    try:
+        cutoff = (datetime.utcnow() - timedelta(hours=24)).isoformat()
+        old = db.table('chat_messages').select('voice_url').lt(
+            'created_at', cutoff).not_.is_('voice_url', 'null').execute().data or []
+        removed_files = 0
+        for m in old:
+            try:
+                rel = (m.get('voice_url') or '').split('/files/', 1)[-1]
+                if rel:
+                    full = os.path.join(storage_local.FILE_STORAGE_PATH, rel)
+                    if os.path.isfile(full):
+                        os.remove(full)
+                        removed_files += 1
+            except Exception:
+                logger.debug('فشل حذف ملف فويس نوت منتهي', exc_info=True)
+        deleted = db.table('chat_messages').delete().lt('created_at', cutoff).execute()
+        return success_response({'deleted_rows': len(deleted.data or []), 'deleted_files': removed_files})
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
 
 
 # ==================== RUN ====================

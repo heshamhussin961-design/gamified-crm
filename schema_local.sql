@@ -807,6 +807,22 @@ CREATE TABLE IF NOT EXISTS revenues (
   created_by    uuid REFERENCES employees(id) ON DELETE SET NULL
 );
 
+-- شات مباشر بين كل الموظفين — بلا أرشيف. رسالة عمرها ٢٤ ساعة بالظبط
+-- (`chat_messages/purge` cron)، مفيش نسخة احتياطية ولا سجل دائم بقرار
+-- صريح من حسين.
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  sender_id uuid NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  receiver_id uuid NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  content text,
+  voice_url text,
+  voice_duration_sec int,
+  created_at timestamptz DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_chat_pair ON chat_messages (least(sender_id, receiver_id), greatest(sender_id, receiver_id), created_at);
+CREATE INDEX IF NOT EXISTS idx_chat_receiver ON chat_messages (receiver_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_chat_created ON chat_messages (created_at);
+
 -- Person/Party details (who is the other party — owner/buyer/tenant)
 DO $$ BEGIN ALTER TABLE transactions ADD COLUMN party_role TEXT CHECK (party_role IN ('owner', 'buyer', 'tenant', 'seller', 'landlord')); EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 DO $$ BEGIN ALTER TABLE transactions ADD COLUMN party_name TEXT; EXCEPTION WHEN duplicate_column THEN NULL; END $$;

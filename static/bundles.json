@@ -60,7 +60,8 @@
       "/static/js/leads-extras.js",
       "/static/js/transactions-extras.js",
       "/static/js/txn-docs.js",
-      "/static/js/txn-edit-docs.js"
+      "/static/js/txn-edit-docs.js",
+      "/static/js/live-chat.js"
     ]
   }
 }
