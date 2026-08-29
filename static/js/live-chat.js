@@ -74,9 +74,13 @@
       </div>
       <div id="lc-list" style="flex:1;overflow-y:auto;padding:8px;"></div>
       <div id="lc-conv" class="hidden" style="flex:1;display:flex;flex-direction:column;overflow:hidden;min-height:0;">
-        <div style="display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--color-divider,#1e293b);flex-shrink:0;">
+        <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--color-divider,#1e293b);flex-shrink:0;">
           <button id="lc-back" class="btn btn-icon btn-ghost btn-sm"><i class="ti ti-arrow-right"></i></button>
-          <div id="lc-conv-name" style="font-weight:700;font-size:14px;"></div>
+          <div id="lc-conv-avatar" style="width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:13px;background:#2563EB;flex-shrink:0;"></div>
+          <div style="min-width:0;">
+            <div id="lc-conv-name" style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+            <div id="lc-conv-role" style="font-size:10.5px;color:var(--color-text-muted,#94a3b8);"></div>
+          </div>
         </div>
         <div id="lc-messages" style="flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;min-height:0;"></div>
         <div id="lc-mic-hint" class="hidden" style="padding:8px 14px;font-size:11px;color:var(--color-warning,#f59e0b);background:rgba(245,158,11,.1);border-top:1px solid rgba(245,158,11,.25);flex-shrink:0;"></div>
@@ -141,16 +145,16 @@
       const badge = document.getElementById('livechat-badge');
       if (badge) badge.classList.toggle('hidden', !anyUnread);
       list.innerHTML = convs.length ? convs.map(c => `
-        <div class="lc-item" data-id="${esc(c.id)}" style="display:flex;align-items:center;gap:10px;padding:9px 8px;border-radius:10px;cursor:pointer;">
-          <div style="width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:13px;background:${c.avatar_color || '#2563EB'};">${esc((c.full_name || '?').charAt(0).toUpperCase())}</div>
+        <div class="lc-item" data-id="${esc(c.id)}" style="display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:12px;cursor:pointer;transition:background .12s;">
+          <div style="width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:15px;background:${c.avatar_color || '#2563EB'};flex-shrink:0;">${esc((c.full_name || '?').charAt(0).toUpperCase())}</div>
           <div style="flex:1;min-width:0;">
-            <div style="display:flex;justify-content:space-between;gap:6px;">
-              <span style="font-weight:700;font-size:13px;">${esc(c.full_name || '—')}</span>
-              <span style="font-size:10px;color:var(--color-text-muted,#94a3b8);">${roleLabels[c.role] || c.role || ''}</span>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px;">
+              <span style="font-weight:700;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.full_name || '—')}</span>
+              <span style="font-size:10px;color:var(--color-text-muted,#94a3b8);background:var(--color-bg,#0b1220);padding:2px 7px;border-radius:20px;flex-shrink:0;">${roleLabels[c.role] || c.role || ''}</span>
             </div>
-            <div style="font-size:11px;color:var(--color-text-muted,#94a3b8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.last_message ? esc(c.last_message) : 'ابدأ محادثة'}</div>
+            <div style="font-size:11.5px;color:${c.last_message ? 'var(--color-text-muted,#94a3b8)' : 'var(--color-text-dim,#64748b)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.last_message ? esc(c.last_message) : 'ابدأ محادثة'}</div>
           </div>
-        </div>`).join('') : '<div style="text-align:center;padding:20px;color:var(--color-text-muted,#94a3b8);font-size:12px;">مفيش موظفين تانيين</div>';
+        </div>`).join('') : '<div style="text-align:center;padding:28px 20px;color:var(--color-text-muted,#94a3b8);font-size:12.5px;">مفيش موظفين تانيين</div>';
       list.querySelectorAll('.lc-item').forEach(el => {
         el.addEventListener('mouseover', () => { el.style.background = 'var(--color-primary-soft, rgba(37,99,235,.08))'; });
         el.addEventListener('mouseout', () => { el.style.background = ''; });
@@ -163,8 +167,18 @@
     activePeer = peerId;
     document.getElementById('lc-list').classList.add('hidden');
     document.getElementById('lc-conv').classList.remove('hidden');
-    document.getElementById('lc-title').textContent = (peerObj && peerObj.full_name) || 'محادثة';
-    document.getElementById('lc-conv-name').textContent = (peerObj && peerObj.full_name) || '—';
+    const name = (peerObj && peerObj.full_name) || '—';
+    document.getElementById('lc-title').textContent = 'شات الفريق';
+    document.getElementById('lc-conv-name').textContent = name;
+    const av = document.getElementById('lc-conv-avatar');
+    if (av) {
+      av.textContent = name.charAt(0).toUpperCase();
+      av.style.background = (peerObj && peerObj.avatar_color) || '#2563EB';
+    }
+    const rl = document.getElementById('lc-conv-role');
+    if (rl) rl.textContent = (peerObj && (roleLabels[peerObj.role] || peerObj.role)) || '';
+    const hint = document.getElementById('lc-mic-hint');
+    if (hint) hint.classList.add('hidden');
     loadMessages(true);
     clearInterval(pollTimer);
     pollTimer = setInterval(() => loadMessages(false), 3000);
@@ -179,16 +193,18 @@
       const me = (typeof currentUser !== 'undefined' && currentUser && (currentUser.employee || currentUser).id) || null;
       wrap.innerHTML = (r.messages || []).map(m => {
         const mine = m.sender_id === me;
+        // فقاعة بذيل مدبّب ناحية صاحبها — نفس عُرف أي تطبيق شات،
+        // بيخلّي «مين قال إيه» واضح من غير ما تقرا.
         const bubbleStyle = mine
-          ? 'align-self:flex-end;background:var(--color-primary,#2563EB);color:#fff;'
-          : 'align-self:flex-start;background:var(--color-bg,#0b1220);border:1px solid var(--color-divider,#1e293b);color:var(--color-text,#e2e8f0);';
+          ? 'align-self:flex-end;background:var(--color-primary,#2563EB);color:#fff;border-radius:14px 14px 4px 14px;'
+          : 'align-self:flex-start;background:var(--color-bg,#0b1220);border:1px solid var(--color-divider,#1e293b);color:var(--color-text,#e2e8f0);border-radius:14px 14px 14px 4px;';
         const body = m.voice_url
-          ? `<audio controls src="${esc(m.voice_url)}" style="max-width:220px;height:32px;"></audio>`
-          : `<div style="font-size:13px;white-space:pre-wrap;word-break:break-word;">${esc(m.content || '')}</div>`;
-        return `<div style="max-width:80%;padding:8px 10px;border-radius:12px;${bubbleStyle}">
-          ${body}<div style="font-size:9px;opacity:.7;margin-top:3px;">${fmtTime(m.created_at)}</div>
+          ? `<audio controls src="${esc(m.voice_url)}" style="max-width:230px;height:34px;display:block;"></audio>`
+          : `<div style="font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;">${esc(m.content || '')}</div>`;
+        return `<div style="max-width:82%;padding:9px 12px;box-shadow:0 1px 2px rgba(0,0,0,.15);${bubbleStyle}">
+          ${body}<div style="font-size:9.5px;opacity:.65;margin-top:4px;text-align:${mine ? 'left' : 'right'};">${fmtTime(m.created_at)}</div>
         </div>`;
-      }).join('') || '<div style="text-align:center;color:var(--color-text-muted,#94a3b8);font-size:12px;padding:20px;">لسه مفيش رسايل — ابدأ إنت</div>';
+      }).join('') || '<div style="text-align:center;color:var(--color-text-muted,#94a3b8);font-size:12.5px;padding:28px 20px;">لسه مفيش رسايل — ابدأ إنت</div>';
       if (scrollBottom) wrap.scrollTop = wrap.scrollHeight;
     } catch (e) { /* بولينج، ما نعملش توست لكل فشلة */ }
   }
