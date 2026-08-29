@@ -258,7 +258,9 @@ CSRF_EXEMPT_PATHS = {'/api/_clientlog', '/api/webhooks/whatsapp', '/webhook/face
                      '/api/leads/followup-sweep',
                      '/api/attendance/auto-checkout',
                      '/api/activity/sessions/sweep',
-                     '/api/backup/alert'}
+                     '/api/backup/alert',
+                     '/api/leads/hot-noreply/run',
+                     '/api/reports/weekly-performance/notify'}
 
 @app.before_request
 def reset_tenant_context():
@@ -1730,6 +1732,70 @@ def set_lead_followup(lead_id):
                                 'تم ضبط مؤقّت المتابعة ⏰')
     except Exception as e:
         return error_response(f'Followup Error: {str(e)}', 500)
+
+
+@app.route('/api/reports/weekly-performance', methods=['GET'])
+@check_role(['admin', 'manager'])
+def weekly_performance_report():
+    """أداء كل مندوب في آخر ٧ أيام مقابل متوسط الفريق — شاشة يفتحها
+    المدير/الأدمن وقت ما يحب، مش بس لما ييجي الإشعار."""
+    try:
+        cutoff = (datetime.utcnow() - timedelta(days=7)).isoformat()
+        agents = db.table('employees').select('id, full_name').in_(
+            'role', ['sales_agent', 'telesales']).eq('is_active', True).execute().data or []
+        actions = db.table('actions_log').select('employee_id, xp_earned').gte(
+            'created_at', cutoff).execute().data or []
+        deals = db.table('transactions').select('agent_id, commission_amount').gte(
+            'created_at', cutoff).eq('status', 'completed').execute().data or []
+
+        stats = {a['id']: {'employee_id': a['id'], 'name': a['full_name'],
+                            'xp': 0, 'actions': 0, 'deals': 0, 'commission': 0.0} for a in agents}
+        for row in actions:
+            s = stats.get(row.get('employee_id'))
+            if s:
+                s['xp'] += row.get('xp_earned') or 0
+                s['actions'] += 1
+        for row in deals:
+            s = stats.get(row.get('agent_id'))
+            if s:
+                s['deals'] += 1
+                s['commission'] += float(row.get('commission_amount') or 0)
+
+        rows = list(stats.values())
+        n = len(rows) or 1
+        avg = {
+            'xp': round(sum(r['xp'] for r in rows) / n, 1),
+            'actions': round(sum(r['actions'] for r in rows) / n, 1),
+            'deals': round(sum(r['deals'] for r in rows) / n, 2),
+            'commission': round(sum(r['commission'] for r in rows) / n, 2),
+        }
+        rows.sort(key=lambda r: r['xp'], reverse=True)
+        return success_response({'agents': rows, 'average': avg, 'period_days': 7})
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/reports/weekly-performance/notify', methods=['POST'])
+def weekly_performance_notify():
+    """بيبعت تنبيه أسبوعي لكل أدمن/مدير إن تقرير الأداء جاهز — التقرير
+    نفسه بيتفتح من الشاشة وقت ما حد يحب، ده بس تذكير. محمي بـCRON_SECRET."""
+    secret = os.getenv('CRON_SECRET', '')
+    if not secret or not hmac.compare_digest(request.headers.get('X-Cron-Secret', ''), secret):
+        return error_response('forbidden', 403)
+    try:
+        managers = db.table('employees').select('id').in_(
+            'role', ['admin', 'manager']).eq('is_active', True).execute().data or []
+        title = '📊 التقرير الأسبوعي لأداء الفريق جاهز — افتحه من التقارير'
+        for m in managers:
+            with quiet():
+                db.table('activity_feed').insert({
+                    'employee_id': m['id'], 'event_type': 'weekly_performance_ready',
+                    'title': title, 'message': '', 'icon': '📊', 'is_public': False,
+                }).execute()
+                send_push_to_employee(m['id'], '📊 التقرير الأسبوعي جاهز', title)
+        return success_response({'notified': len(managers)})
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
 
 
 @app.route('/api/leads/followup-sweep', methods=['POST'])
@@ -7499,6 +7565,30 @@ def get_developers():
         return success_response({'developers': q.execute().data})
     except Exception:
         return success_response({'developers': []})
+
+
+@app.route('/api/developers/<dev_id>/commission-rate', methods=['PATCH'])
+@check_role(['admin', 'manager'])
+@audit_log('set_developer_commission_rate', 'developer')
+def set_developer_commission_rate(dev_id):
+    """نسبة العمولة الافتراضية المتفق عليها مع المطوّر — الأدمن والمدير بس."""
+    try:
+        body = request.get_json() or {}
+        rate = body.get('rate')
+        if rate is None or float(rate) < 0 or float(rate) > 100:
+            return error_response('النسبة لازم تكون رقم بين 0 و100', 400)
+        data = db.table('developers').update({
+            'default_commission_rate': float(rate),
+            'commission_rate_set_by': request.user_id,
+            'commission_rate_updated_at': datetime.utcnow().isoformat(),
+        }).eq('id', dev_id).execute()
+        if not data.data:
+            return error_response('المطوّر مش موجود', 404)
+        return success_response({'developer': data.data[0]}, 'اتحفظت النسبة ✅')
+    except (TypeError, ValueError):
+        return error_response('النسبة لازم تكون رقم', 400)
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
 
 
 @app.route('/api/offplan', methods=['GET'])

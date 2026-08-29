@@ -2676,6 +2676,9 @@ CREATE TABLE IF NOT EXISTS public.developers (
     source_id text,
     organization_id uuid DEFAULT '00000000-0000-0000-0000-000000000001'::uuid
 );
+ALTER TABLE public.developers ADD COLUMN IF NOT EXISTS default_commission_rate numeric(5,2);
+ALTER TABLE public.developers ADD COLUMN IF NOT EXISTS commission_rate_set_by uuid REFERENCES employees(id) ON DELETE SET NULL;
+ALTER TABLE public.developers ADD COLUMN IF NOT EXISTS commission_rate_updated_at timestamptz;
 ALTER TABLE ONLY public.developers
     ADD CONSTRAINT developers_name_key UNIQUE (name);
 ALTER TABLE ONLY public.developers

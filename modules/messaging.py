@@ -1046,6 +1046,62 @@ def escalations_run():
         return error_response(f'escalations error: {str(e)}', 500)
 
 
+@bp.route('/api/leads/hot-noreply/run', methods=['POST'])
+def hot_lead_noreply_run():
+    """ليدز 'ساخنة' من غير أي رد لأكتر من ساعتين — تنبيه للمدير/الأدمن.
+
+    محمي بـCRON_SECRET زي باقي مسارات الكرون. المرة الواحدة بس لكل
+    ليد (dedupe عبر activity_feed) — أول ما حد يتواصل معاه، الشرط
+    (last_contact_at IS NULL) بيبطّل من نفسه.
+    """
+    denied = _cron_denied()
+    if denied:
+        return denied
+    try:
+        cutoff = (datetime.utcnow() - timedelta(hours=2)).isoformat()
+        leads = db.table('leads').select(
+            'id, name, phone, assigned_to, created_at'
+        ).eq('quality', 'hot').eq('status', 'new').eq('is_active', True) \
+            .lt('created_at', cutoff).is_('last_contact_at', 'null').limit(200).execute().data or []
+        if not leads:
+            return success_response({'flagged': 0, 'checked': 0})
+
+        already = db.table('activity_feed').select('metadata').eq(
+            'event_type', 'hot_lead_noreply').limit(3000).execute().data or []
+        alerted_ids = {(a.get('metadata') or {}).get('lead_id') for a in already}
+
+        managers = db.table('employees').select('id').in_(
+            'role', ['admin', 'manager']).eq('is_active', True).execute().data or []
+
+        flagged = 0
+        for ld in leads:
+            if ld['id'] in alerted_ids:
+                continue
+            agent_name = 'مش متعين'
+            if ld.get('assigned_to'):
+                try:
+                    a = db.table('employees').select('full_name').eq(
+                        'id', ld['assigned_to']).single().execute().data
+                    agent_name = (a or {}).get('full_name') or agent_name
+                except Exception:
+                    pass
+            title = f"🔥 ليد ساخن من غير رد أكتر من ساعتين: {ld.get('name') or ld.get('phone')} — عند {agent_name}"
+            for m in managers:
+                try:
+                    db.table('activity_feed').insert({
+                        'employee_id': m['id'], 'event_type': 'hot_lead_noreply',
+                        'title': title, 'message': '', 'icon': '🔥', 'is_public': False,
+                        'metadata': {'lead_id': ld['id'], 'agent_id': ld.get('assigned_to')},
+                    }).execute()
+                    send_push_to_employee(m['id'], '🔥 ليد ساخن محتاج رد', title)
+                except Exception:
+                    logger.debug('فشل تنبيه ليد ساخن لموظف', exc_info=True)
+            flagged += 1
+        return success_response({'flagged': flagged, 'checked': len(leads)})
+    except Exception as e:
+        return error_response(f'hot lead check error: {str(e)}', 500)
+
+
 @bp.route('/api/my/handoffs', methods=['GET'])
 @require_auth
 def my_handoffs():

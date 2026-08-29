@@ -212,6 +212,45 @@ const _ACTION_AR = {
   check_in: 'حضور', check_out: 'انصراف', lead_updated: 'تعديل ليد',
 };
 
+async function loadWeeklyReport() {
+  const wrap = document.getElementById('wr-table');
+  if (!wrap) return;
+  if (!wrap.children.length) wrap.innerHTML = '<div class="text-slate-500 text-sm p-4">جاري التحميل…</div>';
+  try {
+    const r = await api('/api/reports/weekly-performance');
+    const agents = r.agents || [];
+    const avg = r.average || {};
+    if (!agents.length) { wrap.innerHTML = '<div class="text-slate-500 text-sm p-4">مفيش مندوبين نشطين</div>'; return; }
+    const cmp = (v, a) => v >= a ? 'color:var(--color-success)' : 'color:var(--color-danger)';
+    wrap.innerHTML = `
+      <div class="card-v2 mb-4" style="padding:16px">
+        <div class="text-xs text-slate-500 mb-2">متوسط الفريق آخر ٧ أيام</div>
+        <div class="flex gap-4 flex-wrap text-sm">
+          <div>⭐ ${avg.xp || 0} XP</div>
+          <div>🎯 ${avg.actions || 0} حركة</div>
+          <div>🤝 ${avg.deals || 0} صفقة</div>
+          <div>💰 ${_fmtAED ? _fmtAED(avg.commission || 0) : (avg.commission || 0)} د.إ عمولة</div>
+        </div>
+      </div>
+      <div class="space-y-2">
+        ${agents.map(a => `
+          <div class="card-v2" style="padding:14px">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <div class="font-bold">${esc(a.name || '—')}</div>
+              <div class="flex gap-4 text-sm flex-wrap">
+                <span style="${cmp(a.xp, avg.xp)}">⭐ ${a.xp} XP</span>
+                <span style="${cmp(a.actions, avg.actions)}">🎯 ${a.actions} حركة</span>
+                <span style="${cmp(a.deals, avg.deals)}">🤝 ${a.deals} صفقة</span>
+                <span style="${cmp(a.commission, avg.commission)}">💰 ${a.commission.toLocaleString()} د.إ</span>
+              </div>
+            </div>
+          </div>`).join('')}
+      </div>`;
+  } catch (e) {
+    wrap.innerHTML = `<div class="text-red-400 text-sm p-4">${esc(e.message || 'حصل خطأ')}</div>`;
+  }
+}
+
 async function loadStaffReport() {
   const list = document.getElementById('staff-list');
   const sum = document.getElementById('staff-summary');
@@ -746,6 +785,7 @@ const NAV_TABS = {
   ]},
   reports:    { label:'التقارير', tabs:[
     { v:'kpi',          t:'مؤشرات الأداء',     i:'ti-chart-line' },
+    { v:'weekly-report', t:'الأداء الأسبوعي',  i:'ti-calendar-stats' },
     { v:'staff-report', t:'الموظفين',          i:'ti-user-search' },
     { v:'ai-report',    t:'تقرير AI',          i:'ti-robot' },
     { v:'agent-chat',   t:'شات الوكيل',        i:'ti-message-chatbot' },
@@ -787,7 +827,7 @@ VIEW_SECTION['att-monthly'] = 'team';
 // بيشوف الزرار، يدوس، ياخد رفض، ويسأل ليه.
 const ROLE_ALLOW = {
   admin: null,
-  manager: new Set(['dashboard','my-account','leads','offers','lead-pool','distribute','workflow','lead-detail','listings','owners','offplan','developers','transactions','accounts','external-sales','map','ads','projects','whatsapp','integrations','bot-chats','team','attendance','att-monthly','leaderboard','partnerships','kpi','ai-report','emp-report','staff-report','agent-chat']),
+  manager: new Set(['dashboard','my-account','leads','offers','lead-pool','distribute','workflow','lead-detail','listings','owners','offplan','developers','transactions','accounts','external-sales','map','ads','projects','whatsapp','integrations','bot-chats','team','attendance','att-monthly','leaderboard','partnerships','kpi','weekly-report','ai-report','emp-report','staff-report','agent-chat']),
   // ⚠️ `ads` و`projects` (الإعلانات والحملات) **اتشالوا** — قسم
   // التسويق فيه أرقام الإنفاق وتكلفة المحادثة، ومالوش لازمة عند
   // المندوب. الوصول بقى عن طريق `MARKETING_VIEWS` تحت.
@@ -1271,6 +1311,7 @@ function navigate(name, fromPopState) {
     'ai-report': loadAIReportTab,
     'agent-chat': loadAgentChat,
     'staff-report': loadStaffReport,
+    'weekly-report': loadWeeklyReport,
     leaderboard: loadLeaderboard,
     feed: loadFeed,
     audit: loadAudit,

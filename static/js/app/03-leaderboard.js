@@ -1264,9 +1264,37 @@ function renderDevelopers() {
         ${d.email ? `<div>✉️ <span dir="ltr">${esc(d.email)}</span></div>` : ''}
         ${d.website ? `<div>🌐 <a href="${d.website}" target="_blank" ${__on('click', (event) => { event.stopPropagation() })} class="text-crm-primary hover:underline">الموقع</a></div>` : ''}
       </div>
+      ${_devCommissionHtml(d)}
       <button ${__on('click', (event) => { event.stopPropagation();viewDeveloperProjects((nm)) })} class="btn btn-secondary btn-sm mt-3">🏗️ مشاريعه</button>
     </div>`;
   }, '<div class="col-span-full text-center text-slate-500/40 py-8">لا يوجد مطوّرين بهذا الاسم</div>');
+}
+
+// نسبة العمولة المتفق عليها مع المطوّر — الأدمن/المدير بس يقدروا
+// يعدّلوها (نفس تقييد السيرفر في set_developer_commission_rate).
+function _devCommissionHtml(d) {
+  const canEdit = ['admin', 'manager'].includes(typeof currentRole === 'function' ? currentRole() : '');
+  const rate = d.default_commission_rate;
+  if (!canEdit) {
+    return rate != null ? `<div class="text-xs mt-2" style="color:var(--color-primary);">💰 عمولة متفق عليها: ${rate}%</div>` : '';
+  }
+  return `<div class="flex items-center gap-1 mt-2" ${__on('click', (event) => { event.stopPropagation() })}>
+    <span class="text-xs" style="color:var(--color-text-muted);">💰 عمولة:</span>
+    <input type="number" min="0" max="100" step="0.1" value="${rate != null ? rate : ''}" placeholder="—"
+           style="width:60px;padding:2px 4px;border-radius:6px;background:var(--color-surface);border:1px solid var(--color-divider);color:var(--color-text);font-size:12px;"
+           ${__on('change', (event) => { setDevCommissionRate((d.id), (event.target.value)) })}/>
+    <span class="text-xs" style="color:var(--color-text-muted);">%</span>
+  </div>`;
+}
+async function setDevCommissionRate(devId, value) {
+  const rate = parseFloat(value);
+  if (isNaN(rate) || rate < 0 || rate > 100) { toast('النسبة لازم تكون رقم بين 0 و100', 'error'); return; }
+  try {
+    await api('/api/developers/' + devId + '/commission-rate', { method: 'PATCH', body: { rate } });
+    const d = (window._devCache || []).find(x => x.id === devId);
+    if (d) d.default_commission_rate = rate;
+    toast('✅ اتحفظت النسبة');
+  } catch (e) { toast(e.message || 'حصل خطأ', 'error'); }
 }
 
 function viewDeveloperProjects(name) {

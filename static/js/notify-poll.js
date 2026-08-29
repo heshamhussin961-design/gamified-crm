@@ -44,7 +44,10 @@
     skill_unlocked:    'dashboard',
     item_purchased:    'dashboard',
     checkout_reminder: 'attendance',
-    offer:             'offers'
+    offer:             'offers',
+    weekly_performance_ready: 'weekly-report',
+    document_download_request: 'workflow',
+    document_download_response: 'workflow'
   };
   function npView(type){
     type = type || '';
