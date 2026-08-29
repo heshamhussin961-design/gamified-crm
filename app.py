@@ -10889,6 +10889,14 @@ def chat_messages_get(other_id):
         rows = db.table('chat_messages').select('*').gte('created_at', cutoff).or_(
             f'and(sender_id.eq.{me},receiver_id.eq.{other_id}),and(sender_id.eq.{other_id},receiver_id.eq.{me})'
         ).order('created_at').limit(500).execute().data or []
+        # فتح المحادثة = قراءة. بنعلّم اللي جايلي منه بس (مش اللي أنا
+        # باعته)، واللي لسه مش متعلّم — عشان مانكتبش على القاعدة كل
+        # ٣ ثواني مع كل نبضة تحديث.
+        if any(m.get('receiver_id') == me and not m.get('read_at') for m in rows):
+            with quiet('تعليم رسائل الشات كمقروءة', level='debug'):
+                db.table('chat_messages').update({
+                    'read_at': datetime.utcnow().isoformat()
+                }).eq('receiver_id', me).eq('sender_id', other_id).is_('read_at', 'null').execute()
         return success_response({'messages': rows})
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -10924,6 +10932,31 @@ def chat_send():
         }).execute()
         _notify_chat_message(receiver_id, content[:120])
         return success_response({'message': row.data[0] if row.data else {}}, 'اتبعتت', 201)
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/chat/messages/<msg_id>', methods=['DELETE'])
+@require_auth
+def chat_delete(msg_id):
+    """مسح رسالة — صاحبها بس. الفويس نوت بيتمسح ملفها من القرص كمان،
+    مش الصف بس، عشان مايفضلش صوت متاح على السيرفر بعد ما اتمسح."""
+    try:
+        row = db.table('chat_messages').select('id, sender_id, voice_url').eq(
+            'id', msg_id).limit(1).execute().data
+        if not row:
+            return error_response('الرسالة مش موجودة', 404)
+        msg = row[0]
+        if str(msg.get('sender_id')) != str(request.user_id):
+            return error_response('تقدر تمسح رسايلك انت بس', 403)
+        if msg.get('voice_url'):
+            with quiet('حذف ملف فويس نوت ممسوح', level='debug'):
+                rel = msg['voice_url'].split('/files/', 1)[-1]
+                full = os.path.join(storage_local.FILE_STORAGE_PATH, rel)
+                if rel and os.path.isfile(full):
+                    os.remove(full)
+        db.table('chat_messages').delete().eq('id', msg_id).execute()
+        return success_response({'deleted': msg_id}, 'اتمسحت')
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
 

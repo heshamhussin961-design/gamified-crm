@@ -20,6 +20,9 @@
   let mediaRecorder = null;
   let recordedChunks = [];
   let recordStart = 0;
+  let audioCtx = null;
+  let analyser = null;
+  let waveRAF = null;
 
   function esc(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
   function fmtTime(iso) {
@@ -84,19 +87,33 @@
         </div>
         <div id="lc-messages" style="flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;min-height:0;"></div>
         <div id="lc-mic-hint" class="hidden" style="padding:8px 14px;font-size:11px;color:var(--color-warning,#f59e0b);background:rgba(245,158,11,.1);border-top:1px solid rgba(245,158,11,.25);flex-shrink:0;"></div>
-        <div style="display:flex;align-items:center;gap:6px;padding:10px 12px;border-top:1px solid var(--color-divider,#1e293b);flex-shrink:0;">
-          <button id="lc-record" class="btn btn-icon btn-ghost btn-sm" title="رسالة صوتية"><i class="ti ti-microphone"></i></button>
-          <input id="lc-input" type="text" placeholder="اكتب رسالة…" style="flex:1;padding:9px 12px;border-radius:10px;background:var(--color-bg,#0b1220);border:1px solid var(--color-divider,#1e293b);color:var(--color-text,#e2e8f0);font-size:13px;"/>
-          <button id="lc-send" class="btn btn-primary btn-sm" title="بعت"><i class="ti ti-send"></i></button>
+
+        <!-- شريط الكتابة العادي -->
+        <div id="lc-compose" style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-top:1px solid var(--color-divider,#1e293b);flex-shrink:0;">
+          <input id="lc-input" type="text" placeholder="اكتب رسالة…" style="flex:1;padding:10px 14px;border-radius:22px;background:var(--color-bg,#0b1220);border:1px solid var(--color-divider,#1e293b);color:var(--color-text,#e2e8f0);font-size:13.5px;outline:none;"/>
+          <button id="lc-record" title="رسالة صوتية" style="width:40px;height:40px;border-radius:50%;border:none;background:var(--color-bg,#0b1220);color:var(--color-text-muted,#94a3b8);cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:all .15s;"><i class="ti ti-microphone" style="font-size:18px;"></i></button>
+          <button id="lc-send" title="إرسال" style="width:42px;height:42px;border-radius:50%;border:none;background:var(--color-primary,#2563EB);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 2px 8px rgba(37,99,235,.4);transition:transform .12s;"><i class="ti ti-send" style="font-size:18px;"></i></button>
         </div>
-        <div id="lc-recording-bar" class="hidden" style="display:flex;align-items:center;gap:8px;padding:10px 14px;background:rgba(239,68,68,.12);border-top:1px solid rgba(239,68,68,.3);flex-shrink:0;">
-          <span style="width:8px;height:8px;border-radius:50%;background:#ef4444;animation:lc-pulse 1s infinite;flex-shrink:0;"></span>
-          <span id="lc-rec-time" style="font-size:12px;color:#ef4444;font-weight:700;">0:00</span>
-          <span style="flex:1;font-size:11px;color:var(--color-text-muted,#94a3b8);">جاري التسجيل… دوس تاني للإيقاف والإرسال</span>
-          <button id="lc-cancel-rec" class="btn btn-icon btn-ghost btn-sm" title="إلغاء"><i class="ti ti-x"></i></button>
+
+        <!-- وضع التسجيل: بيحلّ محل شريط الكتابة زي واتساب، مش شريط
+             أحمر تحذيري تحته. موجة صوت حيّة + وقت + سلة للإلغاء +
+             زرار أزرق للإرسال. -->
+        <div id="lc-recording-bar" style="display:none;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--color-divider,#1e293b);flex-shrink:0;">
+          <button id="lc-cancel-rec" title="إلغاء" style="width:38px;height:38px;border-radius:50%;border:none;background:transparent;color:var(--color-danger,#ef4444);cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;"><i class="ti ti-trash" style="font-size:18px;"></i></button>
+          <div style="flex:1;display:flex;align-items:center;gap:10px;padding:8px 14px;border-radius:22px;background:var(--color-bg,#0b1220);min-width:0;">
+            <span style="width:9px;height:9px;border-radius:50%;background:#ef4444;animation:lc-pulse 1.2s infinite;flex-shrink:0;"></span>
+            <span id="lc-rec-time" style="font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--color-text,#e2e8f0);flex-shrink:0;">0:00</span>
+            <div id="lc-wave" style="flex:1;display:flex;align-items:center;gap:2px;height:22px;overflow:hidden;"></div>
+          </div>
+          <button id="lc-send-voice" title="إرسال" style="width:42px;height:42px;border-radius:50%;border:none;background:var(--color-primary,#2563EB);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 2px 8px rgba(37,99,235,.4);"><i class="ti ti-send" style="font-size:18px;"></i></button>
         </div>
       </div>
-      <style>@keyframes lc-pulse{0%,100%{opacity:1}50%{opacity:.3}}</style>`;
+      <style>
+        @keyframes lc-pulse{0%,100%{opacity:1}50%{opacity:.25}}
+        #lc-record:hover{background:var(--color-primary-soft,rgba(37,99,235,.12))!important;color:var(--color-primary,#2563EB)!important;}
+        #lc-send:active,#lc-send-voice:active{transform:scale(.92);}
+        .lc-wave-bar{width:3px;border-radius:2px;background:var(--color-primary,#2563EB);opacity:.85;transition:height .08s linear;}
+      </style>`;
     document.body.appendChild(p);
 
     document.getElementById('lc-close').addEventListener('click', closePanel);
@@ -105,6 +122,9 @@
     document.getElementById('lc-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendText(); });
     document.getElementById('lc-record').addEventListener('click', toggleRecord);
     document.getElementById('lc-cancel-rec').addEventListener('click', cancelRecord);
+    document.getElementById('lc-send-voice').addEventListener('click', () => {
+      if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+    });
   }
 
   function togglePanel() { panelOpen ? closePanel() : openPanel(); }
@@ -211,12 +231,39 @@
         const body = m.voice_url
           ? `<audio controls src="${esc(m.voice_url)}" style="max-width:230px;height:34px;display:block;"></audio>`
           : `<div style="font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;">${esc(m.content || '')}</div>`;
-        return `<div style="max-width:82%;padding:9px 12px;box-shadow:0 1px 2px rgba(0,0,0,.15);${bubbleStyle}">
-          ${body}<div style="font-size:9.5px;opacity:.65;margin-top:4px;text-align:${mine ? 'left' : 'right'};">${fmtTime(m.created_at)}</div>
+        // علامة القراءة على رسايلي أنا بس — زي واتساب: صح واحدة =
+        // اتبعتت، صحّين زرق = المستلم فتحها فعلاً (`read_at`).
+        const ticks = mine
+          ? (m.read_at
+              ? '<span title="اتقرت" style="margin-inline-start:5px;color:#7dd3fc;letter-spacing:-3px;">✓✓</span>'
+              : '<span title="اتبعتت" style="margin-inline-start:5px;opacity:.75;">✓</span>')
+          : '';
+        // الحذف لصاحب الرسالة بس — بيمسح الصوت من القرص كمان لو فويس.
+        const delBtn = mine
+          ? `<button class="lc-del" data-mid="${esc(m.id)}" title="مسح الرسالة" style="position:absolute;inset-inline-start:-26px;top:50%;transform:translateY(-50%);width:22px;height:22px;border:none;border-radius:50%;background:transparent;color:var(--color-text-dim,#64748b);cursor:pointer;opacity:0;transition:opacity .12s;display:flex;align-items:center;justify-content:center;"><i class="ti ti-trash" style="font-size:13px;"></i></button>`
+          : '';
+        return `<div class="lc-msg" style="position:relative;max-width:82%;padding:9px 12px;box-shadow:0 1px 2px rgba(0,0,0,.15);${bubbleStyle}">
+          ${delBtn}${body}
+          <div style="font-size:9.5px;opacity:.7;margin-top:4px;display:flex;align-items:center;justify-content:${mine ? 'flex-start' : 'flex-end'};gap:2px;">${fmtTime(m.created_at)}${ticks}</div>
         </div>`;
       }).join('') || '<div style="text-align:center;color:var(--color-text-muted,#94a3b8);font-size:12.5px;padding:28px 20px;">لسه مفيش رسايل — ابدأ إنت</div>';
+      wrap.querySelectorAll('.lc-msg').forEach(el => {
+        const del = el.querySelector('.lc-del');
+        if (!del) return;
+        el.addEventListener('mouseenter', () => { del.style.opacity = '1'; });
+        el.addEventListener('mouseleave', () => { del.style.opacity = '0'; });
+        del.addEventListener('click', (ev) => { ev.stopPropagation(); deleteMessage(del.getAttribute('data-mid')); });
+      });
       if (scrollBottom) wrap.scrollTop = wrap.scrollHeight;
     } catch (e) { /* بولينج، ما نعملش توست لكل فشلة */ }
+  }
+
+  async function deleteMessage(id) {
+    if (!id || !confirm('تمسح الرسالة دي؟')) return;
+    try {
+      await api('/api/chat/messages/' + id, { method: 'DELETE' });
+      loadMessages(false);
+    } catch (e) { toast(e.message || 'فشل المسح', 'error'); }
   }
 
   async function sendText() {
@@ -230,6 +277,50 @@
     } catch (e) { toast(e.message || 'فشل الإرسال', 'error'); }
   }
 
+  // موجة صوت حيّة بتتحرّك مع صوتك فعلاً (AnalyserNode) — مش أنيميشن
+  // وهمي. ده الفرق اللي بيخلّي الواحد يعرف إن المايك شغّال بجد.
+  function startWave(stream) {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      audioCtx = new Ctx();
+      const src = audioCtx.createMediaStreamSource(stream);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      src.connect(analyser);
+      const wave = document.getElementById('lc-wave');
+      if (!wave) return;
+      const BARS = 28;
+      wave.innerHTML = Array.from({ length: BARS }, () => '<div class="lc-wave-bar" style="height:3px;"></div>').join('');
+      const bars = wave.querySelectorAll('.lc-wave-bar');
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      const step = Math.floor(data.length / BARS) || 1;
+      const tick = () => {
+        if (!analyser) return;
+        analyser.getByteFrequencyData(data);
+        for (let i = 0; i < BARS; i++) {
+          const v = data[i * step] / 255;
+          bars[i].style.height = Math.max(3, Math.round(v * 22)) + 'px';
+        }
+        waveRAF = requestAnimationFrame(tick);
+      };
+      tick();
+    } catch (e) { /* الموجة تحسين شكلي — فشلها ما يمنعش التسجيل */ }
+  }
+  function stopWave() {
+    if (waveRAF) cancelAnimationFrame(waveRAF);
+    waveRAF = null; analyser = null;
+    if (audioCtx) { try { audioCtx.close(); } catch (e) {} audioCtx = null; }
+    const wave = document.getElementById('lc-wave');
+    if (wave) wave.innerHTML = '';
+  }
+  function showRecordingUI(on) {
+    const compose = document.getElementById('lc-compose');
+    const bar = document.getElementById('lc-recording-bar');
+    if (compose) compose.style.display = on ? 'none' : 'flex';
+    if (bar) bar.style.display = on ? 'flex' : 'none';
+  }
+
   async function toggleRecord() {
     if (mediaRecorder && mediaRecorder.state === 'recording') { mediaRecorder.stop(); return; }
     try {
@@ -239,7 +330,8 @@
       mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recordedChunks.push(e.data); };
       mediaRecorder.onstop = async () => {
         stream.getTracks().forEach(t => t.stop());
-        document.getElementById('lc-recording-bar').classList.add('hidden');
+        stopWave();
+        showRecordingUI(false);
         clearInterval(window._lcRecTimer);
         const cancelled = mediaRecorder._cancelled;
         mediaRecorder = null;
@@ -250,12 +342,13 @@
       };
       mediaRecorder.start();
       recordStart = Date.now();
-      document.getElementById('lc-recording-bar').classList.remove('hidden');
+      showRecordingUI(true);
+      startWave(stream);
       window._lcRecTimer = setInterval(() => {
         const s = Math.floor((Date.now() - recordStart) / 1000);
         const el = document.getElementById('lc-rec-time');
         if (el) el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-      }, 500);
+      }, 200);
     } catch (e) {
       // ⚠️ رسالة عامة زي "محتاج إذن الميكروفون" مش كفاية — المشكلة
       // الأشهر إن المتصفح كان سجّل "ممنوع" لما هيدر السيرفر كان

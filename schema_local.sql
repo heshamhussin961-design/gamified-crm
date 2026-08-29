@@ -817,8 +817,10 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   content text,
   voice_url text,
   voice_duration_sec int,
-  created_at timestamptz DEFAULT now()
+  created_at timestamptz DEFAULT now(),
+  read_at timestamptz
 );
+DO $$ BEGIN ALTER TABLE chat_messages ADD COLUMN read_at timestamptz; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 CREATE INDEX IF NOT EXISTS idx_chat_pair ON chat_messages (least(sender_id, receiver_id), greatest(sender_id, receiver_id), created_at);
 CREATE INDEX IF NOT EXISTS idx_chat_receiver ON chat_messages (receiver_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_chat_created ON chat_messages (created_at);
