@@ -55,11 +55,17 @@ def _is_accountant():
 
 
 def _can_view_accounts():
-    """قراءة لوحة الحسابات — أدمن أو مدير أو المحاسب."""
+    """قراءة لوحة الحسابات — أدمن أو مدير أو المحاسب.
+
+    ⚠️ `'accountant'` كان ناقص هنا رغم وجوده في `_is_accountant()` فوق —
+    يعني صاحب دور المحاسب كان يقدر يضيف مصروفات (`_is_accountant`)
+    لكن مايقدرش يشوف لوحة الحسابات نفسها ولا دفتر الإيرادات (الدالة
+    دي). نفس الشخص، صلاحية ناقصة في نص المسارات بس.
+    """
     try:
         _e = db.table('employees').select('email, role').eq('id', request.user_id).single().execute()
         d = _e.data or {}
-        return (d.get('role') in ('admin', 'manager', 'owner')) or ((d.get('email') or '').lower() == ACCOUNTING_EMAIL)
+        return (d.get('role') in ('admin', 'manager', 'owner', 'accountant')) or ((d.get('email') or '').lower() == ACCOUNTING_EMAIL)
     except Exception:
         logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (modules/accounting.py:52)', exc_info=True)
         return False

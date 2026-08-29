@@ -777,18 +777,18 @@ const ROLE_ALLOW = {
   // التسويق فيه أرقام الإنفاق وتكلفة المحادثة، ومالوش لازمة عند
   // المندوب. الوصول بقى عن طريق `MARKETING_VIEWS` تحت.
   sales_agent: new Set(['dashboard','my-account','leads','offers','lead-detail','listings','owners','offplan','developers','transactions','external-sales','map','attendance','leaderboard','partnerships','agent-chat']),
+  // ⚠️ كان `accountant` بياخد نفس مجموعة المندوب بالظبط — من غير
+  // وصول لشاشة الحسابات نفسها، رغم إن `modules/accounting.py`
+  // (`_is_accountant`) بيدّي دور `accountant` صلاحية مصروفات/عمولات
+  // فعلية في السيرفر من زمان. يعني الدور كان فعّال في الباك إند
+  // ومقفول في الواجهة — محاسب حقيقي كان يدخل يلاقي مفيش تاب حسابات
+  // خالص. دلوقتي بتاخد شاشتها الحقيقية: لوحة الحسابات + العمليات.
+  accountant: new Set(['dashboard','my-account','accounts','transactions']),
 };
-// ⚠️ الاتنين دول بياخدوا **نفس** مجموعة المندوب — والسبب من السيرفر
-// مش من التخمين:
-//   · `telesales` بيرث `sales_agent` في `ROLE_ALIASES` (core.py)،
-//     فصلاحياته الفعلية هي هي.
-//   · `accountant` **مالوش أي صلاحية إضافية في أي مسار**:
-//     `modules/accounting._is_accountant()` بتفحص إيميل محدد أو
-//     admin/owner — الدور نفسه مابيدّيش حاجة. فأي شاشة زيادة نعرضها
-//     له هترد 403.
-// النسخة دي بتخلّي الواجهة تقول نفس اللي السيرفر بيقوله بالظبط.
+// ⚠️ `telesales` بياخد نفس مجموعة المندوب — والسبب من السيرفر مش من
+// التخمين: بيرث `sales_agent` في `ROLE_ALIASES` (core.py)، فصلاحياته
+// الفعلية هي هي.
 ROLE_ALLOW.telesales = ROLE_ALLOW.sales_agent;
-ROLE_ALLOW.accountant = ROLE_ALLOW.sales_agent;
 function currentRoleRaw(){ const e = (currentUser && (currentUser.employee || currentUser)) || {}; return e.role || 'admin'; }
 // owner = أدمن + صلاحيات حسّاسة زيادة. الواجهة مالهاش شاشات خاصة
 // بالـowner لسه، فبنعامله كأدمن — نفس ROLE_ALIASES في core.py.
