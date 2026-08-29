@@ -536,19 +536,31 @@ def call_bot(bot_name: str, user_message: str, extra_context: str = '',
                 return {'route': 'yusuf', 'reply': 'تمام يا فندم، هوصّلك لزميلي يوسف مستشار المبيعات على طول.'}
             if kw_route == 'sara':
                 return {'route': 'sara', 'reply': 'أهلاً بيك، هوصّلك لزميلتي سارة من الموارد البشرية.'}
-        # Fallback — if AI didn't return valid JSON (localized by detected language)
+        # رد احتياطي لما الـAI يفشل يرجّع JSON صالح.
+        #
+        # ⚠️ رد خالد كان بيقول «العقارات أو فرص العمل» — وده يناقض
+        # البرومبت نفسه اللي بيقول بالحرف: «التوظيف مش من خدماتنا
+        # اللي بنعلن عنها، ماتعرضش وظائف». يعني أول ما الـAI يتعثر،
+        # البوت يبدأ يعرض وظائف على عملاء عقارات.
+        #
+        # وكمان «ممكن توضح أكتر؟» لوحدها بتخلي البوت يبان غبي —
+        # رد فاضي مابيقولش للعميل يعمل إيه. البديل بيسأل سؤال
+        # محدد يقدر يرد عليه.
         if lang == 'en':
             fallback = {
-                'khaled': {'route': 'khaled', 'reply': 'You can ask me about properties or job opportunities.'},
-                'yusuf':  {'handoff': False, 'reply': 'Could you clarify a bit more, please?'},
-                'sara':   {'qualified': None, 'reply': 'Could you clarify a bit more?'},
-            }.get(bot_name, {'reply': "Sorry, I didn't get that. Could you clarify?"})
+                'khaled': {'route': 'khaled', 'reply': "I'm here to help with property — buying, renting or investment. What are you looking for?"},
+                'yusuf':  {'handoff': False, 'reply': 'What type of property are you looking for, and in which area?'},
+                'sara':   {'qualified': None, 'reply': 'Could you tell me which role you are applying for?'},
+            }.get(bot_name, {'reply': 'What are you looking for exactly?'})
         else:
             fallback = {
-                'khaled': {'route': 'khaled', 'reply': 'حضرتك تقدر تسألني عن العقارات أو فرص العمل.'},
-                'yusuf':  {'handoff': False, 'reply': 'ممكن توضح أكتر يا فندم؟'},
-                'sara':   {'qualified': None, 'reply': 'ممكن توضح أكتر؟'},
-            }.get(bot_name, {'reply': 'مش فاهم، ممكن توضح؟'})
+                'khaled': {'route': 'khaled', 'reply': 'أنا معاك في أي حاجة عقارية — شراء، إيجار، أو استثمار. بتدوّر على إيه؟'},
+                'yusuf':  {'handoff': False, 'reply': 'بتدوّر على أنهي نوع عقار، وفي أنهي منطقة؟'},
+                'sara':   {'qualified': None, 'reply': 'تقدر تقولّي بتقدّم لأنهي وظيفة؟'},
+            }.get(bot_name, {'reply': 'بتدوّر على إيه بالظبط؟'})
+        # علم للقياس: الرد ده جه من الاحتياطي مش من الـAI.
+        # من غيره مفيش طريقة نعرف نسبة الفشل الحقيقية.
+        fallback['_fallback'] = True
         return fallback
 
     return parsed
@@ -1164,7 +1176,9 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
 
     # 6. Save bot reply + update conversation
     if reply_text:
-        _append_message(supabase, conv['id'], 'bot', current_bot, reply_text)
+        _append_message(supabase, conv['id'], 'bot', current_bot, reply_text,
+                        is_fallback=bool(result.get('_fallback')),
+                        handoff=bool(handoff_to))
     with contextlib.suppress(Exception):
         supabase.table('bot_conversations').update(update_fields).eq('id', conv['id']).execute()
 
@@ -1328,13 +1342,22 @@ def _get_or_create_conversation(supabase, phone: str) -> dict | None:
         return None
 
 
-def _append_message(supabase, conv_id: str, role: str, bot_name: str | None, content: str):
+def _append_message(supabase, conv_id: str, role: str, bot_name: str | None, content: str,
+                    is_fallback: bool = False, handoff: bool = False):
+    """يخزّن رسالة في المحادثة.
+
+    `is_fallback` / `handoff` مش زينة — دول أساس قياس جودة البوت.
+    من غيرهم مفيش طريقة نفرّق بين رد فهم العميل ورد احتياطي
+    طلع لما الـAI فشل — والاتنين شكلهم واحد في الأرشيف.
+    """
     with contextlib.suppress(Exception):
         supabase.table('bot_messages').insert({
             'conversation_id': conv_id,
             'role': role,
             'bot_name': bot_name,
             'content': content[:2000],
+            'is_fallback': bool(is_fallback),
+            'handoff': bool(handoff),
         }).execute()
 
 

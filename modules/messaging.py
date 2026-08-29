@@ -15,6 +15,7 @@ import os
 
 from flask import Blueprint, request
 
+import contextlib
 import hashlib
 import hmac
 
@@ -450,6 +451,102 @@ def whatsapp_verify():
 
 
 # ==================== BOT FOLLOW-UPS & ANALYTICS ====================
+
+@bp.route('/api/bot/quality', methods=['GET'])
+@check_role(['admin', 'manager'])
+def bot_quality():
+    """جودة الإيجنت — مقاييس بتتحسب من الواقع، محدش بيقيّم بإيده.
+
+    ⚠️ كل رقم هنا مربوط بإشارة حقيقية من سلوك العميل، مش تقدير ذاتي
+    من الموديل لنفسه. موديل بيقيّم ردوده بنفسه بيدي نسبة عالية دايمًا
+    — مؤشر بيطمّن ومابيقولش حاجة.
+
+    المقاييس:
+      • معدل الإيصال  — ردود وصلت العميل فعلًا ÷ كل الردود
+      • معدل الفهم     — ردود جات من الـAI ÷ كل الردود (الباقي احتياطي)
+      • معدل التفاعل   — العميل رد بعد رد البوت (أقوى إشارة جودة)
+      • معدل التحويل   — ردود انتهت بتحويل لموظف بشري
+    """
+    try:
+        days = min(max(int(request.args.get('days', 30)), 1), 180)
+        cutoff = (datetime.utcnow() - timedelta(days=days)).isoformat()
+
+        msgs = db.table('bot_messages').select(
+            'id, conversation_id, role, content, created_at, is_fallback, handoff'
+        ).gte('created_at', cutoff).order('created_at').limit(5000).execute().data or []
+
+        bot_msgs = [m for m in msgs if m.get('role') == 'bot']
+        user_msgs = [m for m in msgs if m.get('role') == 'user']
+
+        # التحيات الآلية مش ردود — مادخلش في قياس الجودة وإلا بتلعب في الأرقام.
+        greet = ('أهلاً بيك تاني', 'مساء الخير 🙏', 'لسه بدوّر لحضرتك')
+        real = [m for m in bot_msgs
+                if not any(g in (m.get('content') or '') for g in greet)]
+
+        total = len(real)
+        ai_replies = sum(1 for m in real if not m.get('is_fallback'))
+        handoffs = sum(1 for m in real if m.get('handoff'))
+
+        # الإيصال: رد البوت له مقابل outbound فعلي في نفس الدقيقتين
+        sent_rows = db.table('wa_messages').select('ts').eq(
+            'direction', 'outbound').gte('ts', cutoff).limit(5000).execute().data or []
+        sent_ts = []
+        for r in sent_rows:
+            with contextlib.suppress(Exception):
+                sent_ts.append(datetime.fromisoformat(
+                    str(r['ts']).replace('Z', '+00:00')).replace(tzinfo=None))
+        delivered = 0
+        for m in real:
+            with contextlib.suppress(Exception):
+                t = datetime.fromisoformat(
+                    str(m['created_at']).replace('Z', '+00:00')).replace(tzinfo=None)
+                if any(abs((x - t).total_seconds()) < 120 for x in sent_ts):
+                    delivered += 1
+
+        # التفاعل: بعد كل رد بوت، هل العميل رد بعديها في نفس المحادثة؟
+        by_conv = {}
+        for m in msgs:
+            by_conv.setdefault(m.get('conversation_id'), []).append(m)
+        engaged = 0
+        engage_base = 0
+        for conv_msgs in by_conv.values():
+            for i, m in enumerate(conv_msgs):
+                if m.get('role') != 'bot':
+                    continue
+                if any(g in (m.get('content') or '') for g in greet):
+                    continue
+                engage_base += 1
+                if any(n.get('role') == 'user' for n in conv_msgs[i + 1:]):
+                    engaged += 1
+
+        convs = db.table('bot_conversations').select('id, state').gte(
+            'created_at', cutoff).limit(2000).execute().data or []
+
+        def pct(a, b):
+            return round(a / b * 100, 1) if b else None
+
+        return success_response({
+            'period_days': days,
+            'totals': {
+                'replies': total,
+                'customer_messages': len(user_msgs),
+                'conversations': len(convs),
+            },
+            'metrics': {
+                'delivery_rate': pct(delivered, total),
+                'comprehension_rate': pct(ai_replies, total),
+                'engagement_rate': pct(engaged, engage_base),
+                'handoff_rate': pct(handoffs, total),
+            },
+            'raw': {
+                'delivered': delivered, 'ai_replies': ai_replies,
+                'engaged': engaged, 'engage_base': engage_base,
+                'handoffs': handoffs,
+            },
+        })
+    except Exception as e:
+        return error_response('خطأ: ' + str(e), 500)
+
 
 @bp.route('/api/bot/followups/run', methods=['POST'])
 def bot_run_followups():
