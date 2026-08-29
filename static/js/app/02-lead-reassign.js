@@ -1217,7 +1217,7 @@ async function loadTeam() {
       const statusDot = m.status === 'active' ? '🟢' : '🔴';
       return `
       <div class="card rounded-xl p-4 flex items-center gap-4 cursor-pointer" ${__on('click', (event) => { if(!event.target.closest('button')) openEmployeeProfile((m.id)) })}>
-        <div class="w-11 h-11 rounded-full flex items-center justify-center text-white font-bold text-lg" style="background:${color}; box-shadow:0 0 12px ${color}44">${initial}</div>
+        ${empAvatarHtml(m, 44, `box-shadow:0 0 12px ${color}44;`)}
         <div class="flex-1 min-w-0">
           <div class="font-semibold truncate text-slate-200">${statusDot} ${esc(m.full_name || '—')}</div>
           <div class="text-xs text-slate-500">${esc(m.email || '')} · ${esc(m.title || 'مبتدئ')} · Level ${m.level || 1}</div>
@@ -1864,8 +1864,7 @@ async function openEmployeeProfile(empId) {
       head.innerHTML = `
         <div class="flex justify-between items-start gap-3 p-4 sm:p-6 pb-4 border-b border-slate-700/40">
           <div class="flex items-center gap-3 sm:gap-4 min-w-0">
-            <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center text-white font-bold text-2xl flex-none"
-                 style="background:${color};box-shadow:0 0 20px ${color}55">${initial}</div>
+            ${empAvatarHtml(e, 64, `box-shadow:0 0 20px ${color}55;border-radius:16px;`)}
             <div class="min-w-0">
               <div class="flex items-center gap-2">
                 <h2 class="text-lg sm:text-xl font-bold text-slate-100 truncate">${esc(e.full_name || '—')}</h2>

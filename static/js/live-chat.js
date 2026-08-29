@@ -76,7 +76,7 @@
       <div id="lc-conv" class="hidden" style="flex:1;display:flex;flex-direction:column;overflow:hidden;min-height:0;">
         <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--color-divider,#1e293b);flex-shrink:0;">
           <button id="lc-back" class="btn btn-icon btn-ghost btn-sm"><i class="ti ti-arrow-right"></i></button>
-          <div id="lc-conv-avatar" style="width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:13px;background:#2563EB;flex-shrink:0;"></div>
+          <div id="lc-conv-avatar" style="flex-shrink:0;display:flex;"></div>
           <div style="min-width:0;">
             <div id="lc-conv-name" style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
             <div id="lc-conv-role" style="font-size:10.5px;color:var(--color-text-muted,#94a3b8);"></div>
@@ -135,6 +135,19 @@
 
   const roleLabels = { admin: 'أدمن', owner: 'أونر', manager: 'مدير', sales_agent: 'مبيعات', telesales: 'تيلي سيلز', accountant: 'محاسب' };
 
+  // صورة الموظف الحقيقية لو رافع واحدة (`avatar_url`)، وإلا أول حرف
+  // من اسمه على لون حسابه. الاتنين بنفس المقاس بالظبط عشان القايمة
+  // ماتترجّعش لما بعض الناس يبقى عندهم صور والباقي لأ.
+  function avatarHtml(person, size) {
+    const s = size || 40;
+    const base = `width:${s}px;height:${s}px;border-radius:50%;flex-shrink:0;object-fit:cover;`;
+    if (person && person.avatar_url) {
+      return `<img src="${esc(person.avatar_url)}" alt="${esc(person.full_name || '')}" style="${base}display:block;"/>`;
+    }
+    const letter = esc(((person && person.full_name) || '?').charAt(0).toUpperCase());
+    return `<div style="${base}display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:${Math.round(s * 0.38)}px;background:${(person && person.avatar_color) || '#2563EB'};">${letter}</div>`;
+  }
+
   async function loadConversations() {
     try {
       const r = await api('/api/chat/conversations');
@@ -146,7 +159,7 @@
       if (badge) badge.classList.toggle('hidden', !anyUnread);
       list.innerHTML = convs.length ? convs.map(c => `
         <div class="lc-item" data-id="${esc(c.id)}" style="display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:12px;cursor:pointer;transition:background .12s;">
-          <div style="width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:15px;background:${c.avatar_color || '#2563EB'};flex-shrink:0;">${esc((c.full_name || '?').charAt(0).toUpperCase())}</div>
+          ${avatarHtml(c, 40)}
           <div style="flex:1;min-width:0;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px;">
               <span style="font-weight:700;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.full_name || '—')}</span>
@@ -171,10 +184,7 @@
     document.getElementById('lc-title').textContent = 'شات الفريق';
     document.getElementById('lc-conv-name').textContent = name;
     const av = document.getElementById('lc-conv-avatar');
-    if (av) {
-      av.textContent = name.charAt(0).toUpperCase();
-      av.style.background = (peerObj && peerObj.avatar_color) || '#2563EB';
-    }
+    if (av) av.innerHTML = avatarHtml(peerObj, 34);
     const rl = document.getElementById('lc-conv-role');
     if (rl) rl.textContent = (peerObj && (roleLabels[peerObj.role] || peerObj.role)) || '';
     const hint = document.getElementById('lc-mic-hint');

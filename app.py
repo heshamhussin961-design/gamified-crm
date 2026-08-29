@@ -4356,7 +4356,7 @@ def admin_online_users():
     try:
         cutoff = (datetime.utcnow() - timedelta(minutes=5)).isoformat()
         r = db.table('employees').select(
-            'id, full_name, email, avatar_color, role, title, level, last_seen_at, is_locked'
+            'id, full_name, email, avatar_color, avatar_url, role, title, level, last_seen_at, is_locked'
         ).gte('last_seen_at', cutoff).order('last_seen_at', desc=True).execute()
         users = r.data or []
         # Filter out locked + add online status (active in last 2 min)
@@ -4507,7 +4507,7 @@ def list_employees():
             # `is_active` كان مش مرجّع خالص، فالواجهة مكانش عندها طريقة
             # تعرف إن الحساب مقفول — وحساب `test` المقفول كان بيظهر في
             # شريط اختيار الموظفين زي أي مندوب شغّال.
-            'id, email, full_name, role, level, title, total_xp, syb_coins, total_deals, total_leads, status, is_active, avatar_color, professional_mode, created_at'
+            'id, email, full_name, role, level, title, total_xp, syb_coins, total_deals, total_leads, status, is_active, avatar_color, avatar_url, professional_mode, created_at'
         ).order('created_at', desc=True).execute()
         return success_response({'employees': result.data})
     except Exception:
@@ -10854,7 +10854,7 @@ def chat_conversations():
     """كل الموظفين النشطين (غير نفسك) + آخر رسالة بينكم لو موجودة."""
     try:
         cutoff = (datetime.utcnow() - timedelta(hours=24)).isoformat()
-        emps = db.table('employees').select('id, full_name, role, avatar_color').eq(
+        emps = db.table('employees').select('id, full_name, role, avatar_color, avatar_url').eq(
             'is_active', True).neq('id', request.user_id).order('full_name').execute().data or []
         msgs = db.table('chat_messages').select(
             'sender_id, receiver_id, content, voice_url, created_at'

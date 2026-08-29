@@ -1497,7 +1497,7 @@ async function loadOnlineUsers() {
             : `${Math.floor(u.minutes_ago/60)}${isEn ? 'h' : 'س'}`);
       return `<div style="display:inline-flex; align-items:center; gap:var(--space-2); padding:4px var(--space-2); border-radius:var(--radius-full); background:var(--color-surface); border:1px solid var(--color-divider); font-size:var(--fs-xs);">
         ${dot}
-        <div style="width:20px; height:20px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; font-size:10px; font-weight:var(--fw-bold); background:${color};">${initial}</div>
+        ${empAvatarHtml(u, 20)}
         <span style="color:var(--color-text); font-weight:var(--fw-medium);">${esc(u.full_name || u.email || '—')}</span>
         ${lockBadge}
         <span style="color:var(--color-text-dim); font-size:10px;">· ${ago}</span>
@@ -2693,6 +2693,22 @@ async function ensureEmpNames() {
   return _empNamesInFlight;
 }
 function empName(id) { return id ? ((EMP_NAMES && EMP_NAMES[id]) || id.slice(0, 8)) : '—'; }
+
+// ⚠️ صورة الموظف الحقيقية لو رافع واحدة، وإلا أول حرف على لون حسابه.
+// الصور بتتخزّن في `employees.avatar_url` كـdata URL من صفحة «حسابي»،
+// لكن معظم الشاشات كانت بترسم الحرف الأول بس وتتجاهلها — فالموظف
+// يرفع صورته ومايشوفهاش هو ولا زمايله في أي مكان. مقاس واحد للاتنين
+// عشان الصفوف ماتترجّعش لما بعض الناس عندهم صور والباقي لأ.
+function empAvatarHtml(person, size, extraStyle) {
+  const s = size || 40;
+  const base = `width:${s}px;height:${s}px;border-radius:50%;flex-shrink:0;object-fit:cover;${extraStyle || ''}`;
+  if (person && person.avatar_url) {
+    return `<img src="${esc(person.avatar_url)}" alt="${esc(person.full_name || '')}" style="${base}display:block;"/>`;
+  }
+  const letter = esc(((person && (person.full_name || person.email)) || '?').charAt(0).toUpperCase());
+  const color = (person && person.avatar_color) || '#2563EB';
+  return `<div style="${base}display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:${Math.round(s * 0.4)}px;background:${color};">${letter}</div>`;
+}
 
 // ============================================================
 // Pixxi agents side panel (صفحة الليدز)
