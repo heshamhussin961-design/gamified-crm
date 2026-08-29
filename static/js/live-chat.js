@@ -45,7 +45,7 @@
     const p = document.createElement('div');
     p.id = 'livechat-panel';
     p.className = 'hidden';
-    p.style.cssText = 'position:fixed;z-index:2147482000;inset-block-start:56px;inset-inline-end:16px;width:360px;max-width:calc(100vw - 24px);height:min(560px,calc(100vh - 90px));background:var(--color-surface,#0f172a);border:1px solid var(--color-divider,#1e293b);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.45);display:flex;flex-direction:column;overflow:hidden;';
+    p.style.cssText = 'position:fixed;z-index:2147482000;inset-block-start:56px;inset-inline-start:16px;width:360px;max-width:calc(100vw - 24px);height:min(560px,calc(100vh - 90px));background:var(--color-surface,#0f172a);border:1px solid var(--color-divider,#1e293b);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.45);display:flex;flex-direction:column;overflow:hidden;';
     p.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--color-divider,#1e293b);">
         <div style="font-weight:800;font-size:14px;" id="lc-title">شات الفريق</div>
