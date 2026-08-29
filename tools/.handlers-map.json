@@ -1882,5 +1882,17 @@
   "ev": "focusin",
   "code": "if(this.options.length<=1){const src=document.getElementById('own-agent-filter'); if(src){this.innerHTML=src.innerHTML; if(this.options[0])this.options[0].text='— اختر موظف —';}}",
   "orig": "onfocus=\"if(this.options.length<=1){const src=document.getElementById('own-agent-filter'); if(src){this.innerHTML=src.innerHTML; if(this.options[0])this.options[0].text='— اختر موظف —';}}\""
+ },
+ {
+  "id": 315,
+  "ev": "click",
+  "code": "exportMasterReportPDF()",
+  "orig": "onclick=\"exportMasterReportPDF()\""
+ },
+ {
+  "id": 316,
+  "ev": "click",
+  "code": "exportMasterReportXlsx()",
+  "orig": "onclick=\"exportMasterReportXlsx()\""
  }
 ]

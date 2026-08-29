@@ -331,6 +331,8 @@
   // ٣١٤: كان `onfocus` — بيتحوّل لـ`focusin` لأن `focus` مابيطلعش
   // لفوق فالتفويض مايشوفوش.
   314: function (event) { if(this.options.length<=1){const src=document.getElementById('own-agent-filter'); if(src){this.innerHTML=src.innerHTML; if(this.options[0])this.options[0].text='— اختر موظف —';}} },
+  315: function (event) { exportMasterReportPDF() },
+  316: function (event) { exportMasterReportXlsx() },
   // ٩٠٠: زرار تحديث سجل النشاط. رقم بعيد عن نطاق المولّد (١–٣١٤)
   // عشان أي إعادة توليد للقالب ماتدهسوش.
   900: function (event) { loadActivity() },

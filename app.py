@@ -1734,6 +1734,70 @@ def set_lead_followup(lead_id):
         return error_response(f'Followup Error: {str(e)}', 500)
 
 
+@app.route('/api/reports/master', methods=['GET'])
+@check_role(['admin', 'manager'])
+def master_report():
+    """التقرير الشامل: مالي (إيراد/مصروف/صافي ربح) + ليدز (حسب الحالة
+    والمصدر) + أداء كل موظف (٣٠ يوم) — الأونر والأدمن والمدير بس.
+    غرضه الربط بين الأقسام في مكان واحد قابل للتصدير، مش تكرار
+    لشاشات الحسابات/الليدز المنفصلة.
+    """
+    try:
+        from collections import defaultdict
+
+        # ── المالية (نفس منطق ledger-overview) ──
+        rev = db.table('revenues').select('amount, status, category').limit(5000).execute().data or []
+        exp = db.table('expenses').select('amount, status, category').limit(5000).execute().data or []
+        rev_total = sum(float(r.get('amount') or 0) for r in rev if r.get('status') != 'cancelled')
+        exp_total = sum(float(e.get('amount') or 0) for e in exp if e.get('status') != 'cancelled')
+        exp_by_cat = defaultdict(float)
+        for e in exp:
+            if e.get('status') != 'cancelled':
+                exp_by_cat[e.get('category') or 'other'] += float(e.get('amount') or 0)
+
+        # ── الليدز حسب الحالة والمصدر ──
+        leads = db.table('leads').select('status, source').eq('is_active', True).limit(10000).execute().data or []
+        by_status = defaultdict(int); by_source = defaultdict(int)
+        for ld in leads:
+            by_status[ld.get('status') or 'new'] += 1
+            by_source[ld.get('source') or 'غير محدد'] += 1
+
+        # ── أداء الموظفين آخر ٣٠ يوم ──
+        cutoff = (datetime.utcnow() - timedelta(days=30)).isoformat()
+        agents = db.table('employees').select('id, full_name, role').in_(
+            'role', ['sales_agent', 'telesales']).eq('is_active', True).execute().data or []
+        actions = db.table('actions_log').select('employee_id, xp_earned').gte(
+            'created_at', cutoff).execute().data or []
+        deals = db.table('transactions').select('agent_id, commission_amount').gte(
+            'created_at', cutoff).eq('status', 'completed').execute().data or []
+        stats = {a['id']: {'name': a['full_name'], 'xp': 0, 'actions': 0, 'deals': 0, 'commission': 0.0} for a in agents}
+        for row in actions:
+            s = stats.get(row.get('employee_id'))
+            if s:
+                s['xp'] += row.get('xp_earned') or 0
+                s['actions'] += 1
+        for row in deals:
+            s = stats.get(row.get('agent_id'))
+            if s:
+                s['deals'] += 1
+                s['commission'] += float(row.get('commission_amount') or 0)
+
+        return success_response({
+            'financial': {
+                'revenue_total': round(rev_total, 2), 'expense_total': round(exp_total, 2),
+                'net_profit': round(rev_total - exp_total, 2),
+                'expense_by_category': dict(exp_by_cat),
+            },
+            'leads': {
+                'total': len(leads), 'by_status': dict(by_status), 'by_source': dict(by_source),
+            },
+            'employees': sorted(stats.values(), key=lambda x: x['commission'], reverse=True),
+            'period_days': 30,
+        })
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
 @app.route('/api/reports/weekly-performance', methods=['GET'])
 @check_role(['admin', 'manager'])
 def weekly_performance_report():

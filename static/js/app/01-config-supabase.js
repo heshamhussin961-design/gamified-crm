@@ -212,6 +212,41 @@ const _ACTION_AR = {
   check_in: 'حضور', check_out: 'انصراف', lead_updated: 'تعديل ليد',
 };
 
+const STATUS_LABELS_MR = { new:'جديد', contacted:'تواصل', interested:'مهتم', meeting_set:'ميتنج', negotiation:'تفاوض', closed_won:'فاز', closed_lost:'خسارة', no_answer:'مردّش', rejected:'مرفوض' };
+async function loadMasterReport() {
+  const wrap = document.getElementById('mr-content');
+  if (!wrap) return;
+  if (!wrap.children.length) wrap.innerHTML = '<div class="text-slate-500 text-sm p-4">جاري التحميل…</div>';
+  try {
+    const r = await api('/api/reports/master');
+    window._masterReportCache = r;
+    const f = r.financial || {}, l = r.leads || {}, emps = r.employees || [];
+    const profitColor = f.net_profit >= 0 ? 'var(--color-success)' : 'var(--color-danger)';
+    wrap.innerHTML = `
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+        <div class="card-v2" style="padding:16px;"><div class="text-xs text-slate-400">الإيرادات</div><div class="text-2xl font-bold" style="color:var(--color-primary)">${(f.revenue_total||0).toLocaleString()} د.إ</div></div>
+        <div class="card-v2" style="padding:16px;"><div class="text-xs text-slate-400">المصروفات</div><div class="text-2xl font-bold" style="color:var(--color-danger)">${(f.expense_total||0).toLocaleString()} د.إ</div></div>
+        <div class="card-v2" style="padding:16px;"><div class="text-xs text-slate-400">صافي الربح</div><div class="text-2xl font-bold" style="color:${profitColor}">${(f.net_profit||0).toLocaleString()} د.إ</div></div>
+        <div class="card-v2" style="padding:16px;"><div class="text-xs text-slate-400">إجمالي الليدز</div><div class="text-2xl font-bold">${(l.total||0).toLocaleString()}</div></div>
+      </div>
+      <div class="card-v2 mb-4" style="padding:16px;"><div class="font-bold mb-3">الليدز حسب الحالة</div>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+        ${Object.entries(l.by_status || {}).map(([s, c]) => `<div style="padding:10px;border:1px solid var(--color-divider);border-radius:8px;text-align:center;"><div class="text-lg font-bold">${c}</div><div class="text-xs text-slate-400">${STATUS_LABELS_MR[s] || s}</div></div>`).join('')}
+        </div>
+      </div>
+      <div class="card-v2 mb-4" style="padding:16px;"><div class="font-bold mb-3">أداء الموظفين (٣٠ يوم)</div>
+        <div class="space-y-2">
+        ${emps.map(e => `<div style="display:flex;justify-content:space-between;padding:10px;border:1px solid var(--color-divider);border-radius:8px;">
+          <div class="font-semibold">${esc(e.name || '—')}</div>
+          <div class="flex gap-4 text-sm flex-wrap"><span>⭐ ${e.xp}</span><span>🤝 ${e.deals} صفقة</span><span>💰 ${e.commission.toLocaleString()} د.إ</span></div>
+        </div>`).join('') || '<div class="text-slate-500 text-sm">مفيش بيانات</div>'}
+        </div>
+      </div>`;
+  } catch (e) {
+    wrap.innerHTML = `<div class="text-red-400 text-sm p-4">${esc(e.message || 'حصل خطأ')}</div>`;
+  }
+}
+
 async function loadWeeklyReport() {
   const wrap = document.getElementById('wr-table');
   if (!wrap) return;
@@ -786,6 +821,7 @@ const NAV_TABS = {
   reports:    { label:'التقارير', tabs:[
     { v:'kpi',          t:'مؤشرات الأداء',     i:'ti-chart-line' },
     { v:'weekly-report', t:'الأداء الأسبوعي',  i:'ti-calendar-stats' },
+    { v:'master-report', t:'التقرير الشامل',   i:'ti-report' },
     { v:'staff-report', t:'الموظفين',          i:'ti-user-search' },
     { v:'ai-report',    t:'تقرير AI',          i:'ti-robot' },
     { v:'agent-chat',   t:'شات الوكيل',        i:'ti-message-chatbot' },
@@ -827,7 +863,7 @@ VIEW_SECTION['att-monthly'] = 'team';
 // بيشوف الزرار، يدوس، ياخد رفض، ويسأل ليه.
 const ROLE_ALLOW = {
   admin: null,
-  manager: new Set(['dashboard','my-account','leads','offers','lead-pool','distribute','workflow','lead-detail','listings','owners','offplan','developers','transactions','accounts','external-sales','map','ads','projects','whatsapp','integrations','bot-chats','team','attendance','att-monthly','leaderboard','partnerships','kpi','weekly-report','ai-report','emp-report','staff-report','agent-chat']),
+  manager: new Set(['dashboard','my-account','leads','offers','lead-pool','distribute','workflow','lead-detail','listings','owners','offplan','developers','transactions','accounts','external-sales','map','ads','projects','whatsapp','integrations','bot-chats','team','attendance','att-monthly','leaderboard','partnerships','kpi','weekly-report','master-report','ai-report','emp-report','staff-report','agent-chat']),
   // ⚠️ `ads` و`projects` (الإعلانات والحملات) **اتشالوا** — قسم
   // التسويق فيه أرقام الإنفاق وتكلفة المحادثة، ومالوش لازمة عند
   // المندوب. الوصول بقى عن طريق `MARKETING_VIEWS` تحت.
@@ -1312,6 +1348,7 @@ function navigate(name, fromPopState) {
     'agent-chat': loadAgentChat,
     'staff-report': loadStaffReport,
     'weekly-report': loadWeeklyReport,
+    'master-report': loadMasterReport,
     leaderboard: loadLeaderboard,
     feed: loadFeed,
     audit: loadAudit,

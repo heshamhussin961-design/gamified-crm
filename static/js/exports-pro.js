@@ -165,6 +165,36 @@
   window.exportOwnersPDF = function(){ try{ const r=ownRows(); if(!r.length) return toast(t('لا يوجد ملاك','No owners'),'error'); toPDF(t('قائمة الملاك','Owners List'),'',H_OWN(),r.map(ownRow),[t('الإجمالي','Total')+': '+r.length]); }catch(e){toast(e.message,'error');} };
   window.exportOwnersCSV = function(){ try{ const r=ownRows(); if(!r.length) return toast(t('لا يوجد ملاك','No owners'),'error'); toXlsx('owners_'+new Date().toISOString().slice(0,10)+'.xlsx', t('قائمة الملاك','Owners List'), H_OWN(), r.map(ownRow), [5,20,16,24,12,18,12]); }catch(e){toast(e.message,'error');} };
 
+  // ===== MASTER REPORT (مالي + ليدز + أداء موظفين) =====
+  function masterData(){ return window._masterReportCache || null; }
+  function masterRows(r){
+    const f=r.financial||{}, l=r.leads||{}, emps=r.employees||[];
+    const rows=[
+      [t('الإيرادات','Revenue'), (f.revenue_total||0)+' AED', ''],
+      [t('المصروفات','Expenses'), (f.expense_total||0)+' AED', ''],
+      [t('صافي الربح','Net Profit'), (f.net_profit||0)+' AED', ''],
+      [t('إجمالي الليدز','Total Leads'), l.total||0, ''],
+      ['', '', ''],
+      [t('— أداء الموظفين (٣٠ يوم) —','— Employee Performance (30d) —'), '', ''],
+    ];
+    emps.forEach(e => rows.push([e.name||'—', (t('عمولة','Commission')+': '+e.commission+' AED'), (t('صفقات','Deals')+': '+e.deals+' — XP: '+e.xp)]));
+    return rows;
+  }
+  window.exportMasterReportPDF = async function(){
+    try{
+      const r = masterData(); if(!r) return toast(t('التقرير لسه مافتحش','Report not loaded yet'),'error');
+      const H = isEn() ? ['Item','Value','Detail'] : ['البند','القيمة','تفاصيل'];
+      toPDF(t('التقرير الشامل','Master Report'), t('مالي + ليدز + أداء الموظفين','Financial + leads + employee performance'), H, masterRows(r), []);
+    }catch(e){ toast(e.message,'error'); }
+  };
+  window.exportMasterReportXlsx = async function(){
+    try{
+      const r = masterData(); if(!r) return toast(t('التقرير لسه مافتحش','Report not loaded yet'),'error');
+      const H = isEn() ? ['Item','Value','Detail'] : ['البند','القيمة','تفاصيل'];
+      await toXlsx('master_report_'+new Date().toISOString().slice(0,10)+'.xlsx', t('التقرير الشامل','Master Report'), H, masterRows(r), [24,20,30]);
+    }catch(e){ toast(e.message,'error'); }
+  };
+
   // ===== ATTENDANCE (daily) =====
   window.exportAttendancePDF = async function(){ try{
     const date=(document.getElementById('att-date')||{}).value || new Date().toISOString().slice(0,10);
