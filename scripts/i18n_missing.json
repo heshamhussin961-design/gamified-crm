@@ -1,645 +1,5 @@
 [
   {
-    "text": "اضغط لعرض التفاصيل",
-    "count": 1800,
-    "kinds": [
-      "title"
-    ],
-    "screens": [
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ]
-  },
-  {
-    "text": "اعمل حملة جديدة زي دي (موقوفة)",
-    "count": 1800,
-    "kinds": [
-      "title"
-    ],
-    "screens": [
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ]
-  },
-  {
-    "text": "تشغيل الحملة على فيسبوك",
-    "count": 360,
-    "kinds": [
-      "title"
-    ],
-    "screens": [
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ]
-  },
-  {
-    "text": "إيقاف الحملة على فيسبوك",
-    "count": 360,
-    "kinds": [
-      "title"
-    ],
-    "screens": [
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ]
-  },
-  {
-    "text": "📄 نسخة",
-    "count": 100,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "ads"
-    ]
-  },
-  {
-    "text": "▶️ تشغيل",
-    "count": 66,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "ads"
-    ]
-  },
-  {
-    "text": "⏸️ إيقاف",
-    "count": 34,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "ads"
-    ]
-  },
-  {
-    "text": "آخر سنة",
-    "count": 33,
-    "kinds": [
-      "option",
-      "text"
-    ],
-    "screens": [
-      "_shell",
-      "dashboard",
-      "leads",
-      "lead-pool",
-      "offers",
-      "owners",
-      "listings",
-      "offplan",
-      "developers",
-      "external-sales",
-      "archive",
-      "distribute",
-      "accounts",
-      "transactions",
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ]
-  },
-  {
-    "text": "كل الفترات",
-    "count": 33,
-    "kinds": [
-      "option",
-      "text"
-    ],
-    "screens": [
-      "_shell",
-      "dashboard",
-      "leads",
-      "lead-pool",
-      "offers",
-      "owners",
-      "listings",
-      "offplan",
-      "developers",
-      "external-sales",
-      "archive",
-      "distribute",
-      "accounts",
-      "transactions",
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ]
-  },
-  {
-    "text": "🔍 بحث بالاسم أو صاحب الملف...",
-    "count": 32,
-    "kinds": [
-      "placeholder"
-    ],
-    "screens": [
-      "_shell",
-      "dashboard",
-      "leads",
-      "lead-pool",
-      "offers",
-      "owners",
-      "listings",
-      "offplan",
-      "developers",
-      "external-sales",
-      "archive",
-      "distribute",
-      "accounts",
-      "transactions",
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ]
-  },
-  {
-    "text": "اسأل صائب...",
-    "count": 32,
-    "kinds": [
-      "placeholder"
-    ],
-    "screens": [
-      "_shell",
-      "dashboard",
-      "leads",
-      "lead-pool",
-      "offers",
-      "owners",
-      "listings",
-      "offplan",
-      "developers",
-      "external-sales",
-      "archive",
-      "distribute",
-      "accounts",
-      "transactions",
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ]
-  },
-  {
-    "text": "شات الفريق",
-    "count": 32,
-    "kinds": [
-      "title"
-    ],
-    "screens": [
-      "_shell",
-      "dashboard",
-      "leads",
-      "lead-pool",
-      "offers",
-      "owners",
-      "listings",
-      "offplan",
-      "developers",
-      "external-sales",
-      "archive",
-      "distribute",
-      "accounts",
-      "transactions",
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ]
-  },
-  {
-    "text": "التحويل للوضع الفاتح",
-    "count": 32,
-    "kinds": [
-      "title"
-    ],
-    "screens": [
-      "_shell",
-      "dashboard",
-      "leads",
-      "lead-pool",
-      "offers",
-      "owners",
-      "listings",
-      "offplan",
-      "developers",
-      "external-sales",
-      "archive",
-      "distribute",
-      "accounts",
-      "transactions",
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ]
-  },
-  {
-    "text": "اسحب ليدز الإعلانات من فيسبوك دلوقتي",
-    "count": 32,
-    "kinds": [
-      "title"
-    ],
-    "screens": [
-      "_shell",
-      "dashboard",
-      "leads",
-      "lead-pool",
-      "offers",
-      "owners",
-      "listings",
-      "offplan",
-      "developers",
-      "external-sales",
-      "archive",
-      "distribute",
-      "accounts",
-      "transactions",
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ]
-  },
-  {
-    "text": "طي القايمة الجانبية",
-    "count": 32,
-    "kinds": [
-      "aria-label"
-    ],
-    "screens": [
-      "_shell",
-      "dashboard",
-      "leads",
-      "lead-pool",
-      "offers",
-      "owners",
-      "listings",
-      "offplan",
-      "developers",
-      "external-sales",
-      "archive",
-      "distribute",
-      "accounts",
-      "transactions",
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ]
-  },
-  {
-    "text": "تفعيل أو إيقاف التوزيع التلقائي",
-    "count": 32,
-    "kinds": [
-      "aria-label"
-    ],
-    "screens": [
-      "_shell",
-      "dashboard",
-      "leads",
-      "lead-pool",
-      "offers",
-      "owners",
-      "listings",
-      "offplan",
-      "developers",
-      "external-sales",
-      "archive",
-      "distribute",
-      "accounts",
-      "transactions",
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ]
-  },
-  {
-    "text": "النهاردة (Last 24 hours)",
-    "count": 32,
-    "kinds": [
-      "option"
-    ],
-    "screens": [
-      "_shell",
-      "dashboard",
-      "leads",
-      "lead-pool",
-      "offers",
-      "owners",
-      "listings",
-      "offplan",
-      "developers",
-      "external-sales",
-      "archive",
-      "distribute",
-      "accounts",
-      "transactions",
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ]
-  },
-  {
-    "text": "تيلي سيلز",
-    "count": 32,
-    "kinds": [
-      "option"
-    ],
-    "screens": [
-      "_shell",
-      "dashboard",
-      "leads",
-      "lead-pool",
-      "offers",
-      "owners",
-      "listings",
-      "offplan",
-      "developers",
-      "external-sales",
-      "archive",
-      "distribute",
-      "accounts",
-      "transactions",
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ]
-  },
-  {
-    "text": "ليدز مش مخصّصة لحد — في أرشيف الليدز",
-    "count": 30,
-    "kinds": [
-      "title"
-    ],
-    "screens": [
-      "leads",
-      "lead-pool",
-      "offers",
-      "owners",
-      "listings",
-      "offplan",
-      "developers",
-      "external-sales",
-      "archive",
-      "distribute",
-      "accounts",
-      "transactions",
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ]
-  },
-  {
-    "text": "إعلان فيسبوك",
-    "count": 24,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "leads"
-    ]
-  },
-  {
     "text": "تفاصيل المبيعات (2024-2026)",
     "count": 23,
     "kinds": [
@@ -669,6 +29,9 @@
       "master-report",
       "reports-center",
       "client-versions"
+    ],
+    "paths": [
+      "div#archive-grid > div.card.rounded-xl > div.p-3 > div.font-semibold.text-slate-100"
     ]
   },
   {
@@ -701,6 +64,9 @@
       "master-report",
       "reports-center",
       "client-versions"
+    ],
+    "paths": [
+      "div#archive-grid > div.card.rounded-xl > div.p-3 > div.font-semibold.text-slate-100"
     ]
   },
   {
@@ -733,6 +99,9 @@
       "master-report",
       "reports-center",
       "client-versions"
+    ],
+    "paths": [
+      "div#archive-grid > div.card.rounded-xl > div.p-3 > div.font-semibold.text-slate-100"
     ]
   },
   {
@@ -765,6 +134,9 @@
       "master-report",
       "reports-center",
       "client-versions"
+    ],
+    "paths": [
+      "div#archive-grid > div.card.rounded-xl > div.p-3 > div.font-semibold.text-slate-100"
     ]
   },
   {
@@ -797,186 +169,9 @@
       "master-report",
       "reports-center",
       "client-versions"
-    ]
-  },
-  {
-    "text": "صاحب الملف",
-    "count": 22,
-    "kinds": [
-      "title"
     ],
-    "screens": [
-      "archive",
-      "distribute",
-      "accounts",
-      "transactions",
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ]
-  },
-  {
-    "text": "ملف الموظف الكامل — فيه المستندات الشخصية المحمية",
-    "count": 22,
-    "kinds": [
-      "title"
-    ],
-    "screens": [
-      "archive",
-      "distribute",
-      "accounts",
-      "transactions",
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ]
-  },
-  {
-    "text": "💰 عمولة:",
-    "count": 20,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "developers"
-    ]
-  },
-  {
-    "text": "🏢 رقم الشركة (مفيش صاحب)",
-    "count": 18,
-    "kinds": [
-      "text",
-      "option"
-    ],
-    "screens": [
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ]
-  },
-  {
-    "text": "مندوب",
-    "count": 11,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "🗂️ ناقص 6",
-    "count": 11,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "رجع للأرشيف 30/07/2026",
-    "count": 10,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ]
-  },
-  {
-    "text": "🔒 اطلب موافقة",
-    "count": 6,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "archive"
-    ]
-  },
-  {
-    "text": "الأداء الأسبوعي",
-    "count": 6,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "kpi",
-      "staff-report",
-      "weekly-report",
-      "master-report",
-      "reports-center"
-    ]
-  },
-  {
-    "text": "التقرير الشامل",
-    "count": 6,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "kpi",
-      "staff-report",
-      "weekly-report",
-      "master-report",
-      "reports-center"
-    ]
-  },
-  {
-    "text": "مركز التقارير",
-    "count": 6,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "kpi",
-      "staff-report",
-      "weekly-report",
-      "master-report",
-      "reports-center"
+    "paths": [
+      "div#archive-grid > div.card.rounded-xl > div.p-3 > div.font-semibold.text-slate-100"
     ]
   },
   {
@@ -987,6 +182,9 @@
     ],
     "screens": [
       "staff-report"
+    ],
+    "paths": [
+      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
     ]
   },
   {
@@ -997,6 +195,9 @@
     ],
     "screens": [
       "lead-pool"
+    ],
+    "paths": [
+      "div#lp-list > div.lp-card > div.lp-av"
     ]
   },
   {
@@ -1007,6 +208,9 @@
     ],
     "screens": [
       "staff-report"
+    ],
+    "paths": [
+      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
     ]
   },
   {
@@ -1017,6 +221,9 @@
     ],
     "screens": [
       "staff-report"
+    ],
+    "paths": [
+      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
     ]
   },
   {
@@ -1027,26 +234,9 @@
     ],
     "screens": [
       "staff-report"
-    ]
-  },
-  {
-    "text": "🔄 عميل's status changed by Shoieb.",
-    "count": 4,
-    "kinds": [
-      "text"
     ],
-    "screens": [
-      "staff-report"
-    ]
-  },
-  {
-    "text": "🎯 0 حركة",
-    "count": 4,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "weekly-report"
+    "paths": [
+      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
     ]
   },
   {
@@ -1057,36 +247,9 @@
     ],
     "screens": [
       "lead-pool"
-    ]
-  },
-  {
-    "text": "🗂️ ناقص ?",
-    "count": 3,
-    "kinds": [
-      "text"
     ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "🗂️ بياناته كاملة",
-    "count": 3,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "تعديل ليد: 1",
-    "count": 3,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
+    "paths": [
+      "div#lp-list > div.lp-card > div.lp-av"
     ]
   },
   {
@@ -1097,77 +260,35 @@
     ],
     "screens": [
       "staff-report"
+    ],
+    "paths": [
+      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
     ]
   },
   {
-    "text": "نسخ الأجهزة",
+    "text": "📞 mohamed elsayed called عميل. Hopefully a real conversation.",
     "count": 3,
     "kinds": [
       "text"
     ],
     "screens": [
-      "audit",
-      "client-versions"
+      "staff-report"
+    ],
+    "paths": [
+      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
     ]
   },
   {
-    "text": "▲ -100% عن الشهر السابق",
-    "count": 2,
+    "text": "🔄 Shoieb moved the status of عميل.",
+    "count": 3,
     "kinds": [
       "text"
     ],
     "screens": [
-      "accounts"
-    ]
-  },
-  {
-    "text": "💰 400 AED · يومي",
-    "count": 2,
-    "kinds": [
-      "text"
+      "staff-report"
     ],
-    "screens": [
-      "ads"
-    ]
-  },
-  {
-    "text": "— بطاقة العمل",
-    "count": 2,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "منتهي 25d ago",
-    "count": 2,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "مكالمة 4",
-    "count": 2,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "ميتنج 1",
-    "count": 2,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
+    "paths": [
+      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
     ]
   },
   {
@@ -1178,46 +299,35 @@
     ],
     "screens": [
       "staff-report"
+    ],
+    "paths": [
+      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
     ]
   },
   {
-    "text": "💬 Message from mazen to عميل — good.",
+    "text": "🔄 mohamed elsayed moved the status of عميل.",
     "count": 2,
     "kinds": [
       "text"
     ],
     "screens": [
       "staff-report"
+    ],
+    "paths": [
+      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
     ]
   },
   {
-    "text": "📞 mohamed elsayed كلّم عميل. يا رب تكون مكالمة بمعنى الكلمة.",
+    "text": "🔄 عميل's status changed by Shoieb.",
     "count": 2,
     "kinds": [
       "text"
     ],
     "screens": [
       "staff-report"
-    ]
-  },
-  {
-    "text": "🔄 عميل's status changed by mohamed elsayed.",
-    "count": 2,
-    "kinds": [
-      "text"
     ],
-    "screens": [
-      "staff-report"
-    ]
-  },
-  {
-    "text": "✅ محدّث",
-    "count": 2,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "client-versions"
+    "paths": [
+      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
     ]
   },
   {
@@ -1228,16 +338,9 @@
     ],
     "screens": [
       "leads"
-    ]
-  },
-  {
-    "text": "تأهيل واتساب",
-    "count": 1,
-    "kinds": [
-      "text"
     ],
-    "screens": [
-      "leads"
+    "paths": [
+      "tbody#leads-body > tr > td > div"
     ]
   },
   {
@@ -1248,6 +351,9 @@
     ],
     "screens": [
       "leads"
+    ],
+    "paths": [
+      "tbody#leads-body > tr > td > div"
     ]
   },
   {
@@ -1258,6 +364,9 @@
     ],
     "screens": [
       "leads"
+    ],
+    "paths": [
+      "tbody#leads-body > tr > td > div"
     ]
   },
   {
@@ -1268,6 +377,9 @@
     ],
     "screens": [
       "leads"
+    ],
+    "paths": [
+      "tbody#leads-body > tr > td > div"
     ]
   },
   {
@@ -1278,6 +390,9 @@
     ],
     "screens": [
       "lead-pool"
+    ],
+    "paths": [
+      "div#lp-list > div.lp-card > div.lp-av"
     ]
   },
   {
@@ -1288,6 +403,9 @@
     ],
     "screens": [
       "lead-pool"
+    ],
+    "paths": [
+      "div.lp-card > div > div > span"
     ]
   },
   {
@@ -1298,6 +416,9 @@
     ],
     "screens": [
       "lead-pool"
+    ],
+    "paths": [
+      "div.lp-card > div > div > span"
     ]
   },
   {
@@ -1308,6 +429,9 @@
     ],
     "screens": [
       "lead-pool"
+    ],
+    "paths": [
+      "div.lp-card > div > div > span"
     ]
   },
   {
@@ -1318,6 +442,9 @@
     ],
     "screens": [
       "lead-pool"
+    ],
+    "paths": [
+      "div.lp-card > div > div > span"
     ]
   },
   {
@@ -1328,6 +455,9 @@
     ],
     "screens": [
       "lead-pool"
+    ],
+    "paths": [
+      "div.lp-card > div > div > span"
     ]
   },
   {
@@ -1338,6 +468,9 @@
     ],
     "screens": [
       "lead-pool"
+    ],
+    "paths": [
+      "div.lp-card > div > div > span"
     ]
   },
   {
@@ -1348,6 +481,9 @@
     ],
     "screens": [
       "lead-pool"
+    ],
+    "paths": [
+      "div#lp-list > div.lp-card > div.lp-av"
     ]
   },
   {
@@ -1358,6 +494,9 @@
     ],
     "screens": [
       "lead-pool"
+    ],
+    "paths": [
+      "div.lp-card > div > div > span"
     ]
   },
   {
@@ -1368,6 +507,9 @@
     ],
     "screens": [
       "lead-pool"
+    ],
+    "paths": [
+      "div#lp-list > div.lp-card > div.lp-av"
     ]
   },
   {
@@ -1378,6 +520,9 @@
     ],
     "screens": [
       "lead-pool"
+    ],
+    "paths": [
+      "div.lp-card > div > div > span"
     ]
   },
   {
@@ -1388,6 +533,9 @@
     ],
     "screens": [
       "lead-pool"
+    ],
+    "paths": [
+      "div#lp-list > div.lp-card > div.lp-av"
     ]
   },
   {
@@ -1398,6 +546,9 @@
     ],
     "screens": [
       "lead-pool"
+    ],
+    "paths": [
+      "div.lp-card > div > div > span"
     ]
   },
   {
@@ -1408,6 +559,9 @@
     ],
     "screens": [
       "lead-pool"
+    ],
+    "paths": [
+      "div#lp-list > div.lp-card > div.lp-av"
     ]
   },
   {
@@ -1418,6 +572,9 @@
     ],
     "screens": [
       "lead-pool"
+    ],
+    "paths": [
+      "div.lp-card > div > div > span"
     ]
   },
   {
@@ -1428,6 +585,9 @@
     ],
     "screens": [
       "lead-pool"
+    ],
+    "paths": [
+      "div.lp-card > div > div > span"
     ]
   },
   {
@@ -1438,6 +598,9 @@
     ],
     "screens": [
       "lead-pool"
+    ],
+    "paths": [
+      "div#lp-list > div.lp-card > div.lp-av"
     ]
   },
   {
@@ -1448,6 +611,9 @@
     ],
     "screens": [
       "lead-pool"
+    ],
+    "paths": [
+      "div.lp-card > div > div > span"
     ]
   },
   {
@@ -1458,6 +624,9 @@
     ],
     "screens": [
       "lead-pool"
+    ],
+    "paths": [
+      "div.lp-card > div > div > span"
     ]
   },
   {
@@ -1468,6 +637,9 @@
     ],
     "screens": [
       "lead-pool"
+    ],
+    "paths": [
+      "div.lp-card > div > div > span"
     ]
   },
   {
@@ -1478,6 +650,9 @@
     ],
     "screens": [
       "lead-pool"
+    ],
+    "paths": [
+      "div#lp-list > div.lp-card > div.lp-av"
     ]
   },
   {
@@ -1488,36 +663,9 @@
     ],
     "screens": [
       "lead-pool"
-    ]
-  },
-  {
-    "text": "2 إجمالي",
-    "count": 1,
-    "kinds": [
-      "text"
     ],
-    "screens": [
-      "offers"
-    ]
-  },
-  {
-    "text": "0% من اللي اتفتح",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "offers"
-    ]
-  },
-  {
-    "text": "👀 شاف العرض 3 مرة — لسه مردّش",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "offers"
+    "paths": [
+      "div.lp-card > div > div > span"
     ]
   },
   {
@@ -1528,76 +676,9 @@
     ],
     "screens": [
       "offers"
-    ]
-  },
-  {
-    "text": "👀 شاف العرض 1 مرة — لسه مردّش",
-    "count": 1,
-    "kinds": [
-      "text"
     ],
-    "screens": [
-      "offers"
-    ]
-  },
-  {
-    "text": "📋 عام · documents · 69KB",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "archive"
-    ]
-  },
-  {
-    "text": "📋 عام · documents · 147KB",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "archive"
-    ]
-  },
-  {
-    "text": "📋 عام · documents · 187KB",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "archive"
-    ]
-  },
-  {
-    "text": "📋 عام · documents · 204KB",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "archive"
-    ]
-  },
-  {
-    "text": "📋 عام · documents · 0KB",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "archive"
-    ]
-  },
-  {
-    "text": "👤 موظف · other · 49KB",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "archive"
+    "paths": [
+      "tbody#of-body > tr > td"
     ]
   },
   {
@@ -1608,6 +689,9 @@
     ],
     "screens": [
       "accounts"
+    ],
+    "paths": [
+      "div#acc-ov-exp-labels > div > div > span"
     ]
   },
   {
@@ -1618,6 +702,9 @@
     ],
     "screens": [
       "accounts"
+    ],
+    "paths": [
+      "div#acc-ov-exp-labels > div > div > span"
     ]
   },
   {
@@ -1628,6 +715,9 @@
     ],
     "screens": [
       "accounts"
+    ],
+    "paths": [
+      "div#acc-ov-exp-labels > div > div > span"
     ]
   },
   {
@@ -1638,6 +728,9 @@
     ],
     "screens": [
       "accounts"
+    ],
+    "paths": [
+      "div#acc-ov-exp-labels > div > div > span"
     ]
   },
   {
@@ -1648,6 +741,9 @@
     ],
     "screens": [
       "accounts"
+    ],
+    "paths": [
+      "div#acc-ov-exp-labels > div > div > span"
     ]
   },
   {
@@ -1658,16 +754,9 @@
     ],
     "screens": [
       "accounts"
-    ]
-  },
-  {
-    "text": "حملات فيسبوك المباشرة",
-    "count": 1,
-    "kinds": [
-      "text"
     ],
-    "screens": [
-      "ads"
+    "paths": [
+      "div#acc-ov-exp-labels > div > div > span"
     ]
   },
   {
@@ -1678,136 +767,9 @@
     ],
     "screens": [
       "ads"
-    ]
-  },
-  {
-    "text": "⬇️ سحب ليدز فيسبوك",
-    "count": 1,
-    "kinds": [
-      "text"
     ],
-    "screens": [
-      "ads"
-    ]
-  },
-  {
-    "text": "🔄 تحديث",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "ads"
-    ]
-  },
-  {
-    "text": "المصروف (30 days)",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "ads"
-    ]
-  },
-  {
-    "text": "محادثات واتساب",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "ads"
-    ]
-  },
-  {
-    "text": "تكلفة المحادثة",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "ads"
-    ]
-  },
-  {
-    "text": "💰 300 AED · يومي",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "ads"
-    ]
-  },
-  {
-    "text": "💰 75 AED · يومي",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "ads"
-    ]
-  },
-  {
-    "text": "التتبّع اليدوي (ميزانية / ليدز محلية)",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "ads"
-    ]
-  },
-  {
-    "text": "جدول تكتب فيه حملاتك يدويًا لمتابعة الميزانية وتكلفة الليد داخليًا. منفصل عن حملات فيسبوك الحقيقية اللي فوق.",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "ads"
-    ]
-  },
-  {
-    "text": "🤖 البوت بيرد",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "whatsapp"
-    ]
-  },
-  {
-    "text": "صاحب الرقم",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "whatsapp"
-    ]
-  },
-  {
-    "text": "🔇 وقّف الرد",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "whatsapp"
-    ]
-  },
-  {
-    "text": "971504530550 · مع خالد",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "bot-chats"
+    "paths": [
+      "div#ads-live-panel > div.flex.items-center > div > p.text-[11px].text-slate-500"
     ]
   },
   {
@@ -1818,16 +780,9 @@
     ],
     "screens": [
       "bot-chats"
-    ]
-  },
-  {
-    "text": "971555377823 · مع خالد",
-    "count": 1,
-    "kinds": [
-      "text"
     ],
-    "screens": [
-      "bot-chats"
+    "paths": [
+      "div#bot-chats-list > div.card.rounded-xl > div.mt-2.text-[11px]"
     ]
   },
   {
@@ -1838,46 +793,9 @@
     ],
     "screens": [
       "bot-chats"
-    ]
-  },
-  {
-    "text": "558399135398 · مع خالد",
-    "count": 1,
-    "kinds": [
-      "text"
     ],
-    "screens": [
-      "bot-chats"
-    ]
-  },
-  {
-    "text": "971509778987 · مع خالد",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "bot-chats"
-    ]
-  },
-  {
-    "text": "971555513323 · مع خالد",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "bot-chats"
-    ]
-  },
-  {
-    "text": "971553037145 · مع خالد",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "bot-chats"
+    "paths": [
+      "div#bot-chats-list > div.card.rounded-xl > div.mt-2.text-[11px]"
     ]
   },
   {
@@ -1888,296 +806,9 @@
     ],
     "screens": [
       "bot-chats"
-    ]
-  },
-  {
-    "text": "971582479116 · مع خالد",
-    "count": 1,
-    "kinds": [
-      "text"
     ],
-    "screens": [
-      "bot-chats"
-    ]
-  },
-  {
-    "text": "96893856404 · مع خالد",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "bot-chats"
-    ]
-  },
-  {
-    "text": "923101543164 · مع خالد",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "bot-chats"
-    ]
-  },
-  {
-    "text": "971582826972 · مع خالد",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "bot-chats"
-    ]
-  },
-  {
-    "text": "201040241858 · مع خالد",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "bot-chats"
-    ]
-  },
-  {
-    "text": "152909845147812 · مع خالد",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "bot-chats"
-    ]
-  },
-  {
-    "text": "🗂️ اطلب من الكل يكمّل بياناته",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "🗂️ البيانات الشخصية:",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "3 مكمّل",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "12 ناقص",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "من 15",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "اللي لسه: Shoieb · test · Reem · asaad · omar · Naif · Mohamed Elhagag · Mohamed Eladl · mazen · amira · Bashir · motaz",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "⚠️ مستندات قربت تنتهي (5) — منها 5 منتهي بالفعل",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "منتهي 729047d ago",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "— العقد",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "منتهي 482d ago",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "— الإقامة",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "— الهوية الإماراتية",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "منتهي 7d ago",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "📅 تعيين 15/01/2026",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "ميتنج 0/9",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "صفقة 0/2",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "مكالمة 0/100",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "عمولة 0/50000",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "مكالمة 1",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "مكالمة 8",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "🗂️ ناقص 1",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "team"
-    ]
-  },
-  {
-    "text": "8 agents, 432 leads assigned, limit 1 actions/day. 🔴 have work but aren't touching it: Bashir, Naif, Mohamed Elhagag, asaad. 🟢 Most active: mohamed elsayed (24 حركة).",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ]
-  },
-  {
-    "text": "✏️ Reem عدّل بيانات عميل.",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
+    "paths": [
+      "div#bot-chats-list > div.card.rounded-xl > div.text-[11px].text-slate-400"
     ]
   },
   {
@@ -2188,16 +819,61 @@
     ],
     "screens": [
       "staff-report"
+    ],
+    "paths": [
+      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
     ]
   },
   {
-    "text": "واتساب: 2",
+    "text": "✏️ Reem edited عميل's details.",
     "count": 1,
     "kinds": [
       "text"
     ],
     "screens": [
       "staff-report"
+    ],
+    "paths": [
+      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+    ]
+  },
+  {
+    "text": "✏️ mazen edited عميل's details.",
+    "count": 1,
+    "kinds": [
+      "text"
+    ],
+    "screens": [
+      "staff-report"
+    ],
+    "paths": [
+      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+    ]
+  },
+  {
+    "text": "💬 mazen sent a WhatsApp to عميل.",
+    "count": 1,
+    "kinds": [
+      "text"
+    ],
+    "screens": [
+      "staff-report"
+    ],
+    "paths": [
+      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+    ]
+  },
+  {
+    "text": "💬 Message from mazen to عميل — good.",
+    "count": 1,
+    "kinds": [
+      "text"
+    ],
+    "screens": [
+      "staff-report"
+    ],
+    "paths": [
+      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
     ]
   },
   {
@@ -2208,176 +884,22 @@
     ],
     "screens": [
       "staff-report"
+    ],
+    "paths": [
+      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
     ]
   },
   {
-    "text": "✏️ mazen عدّل بيانات عميل.",
+    "text": "🔄 عميل's status changed by mohamed elsayed.",
     "count": 1,
     "kinds": [
       "text"
     ],
     "screens": [
       "staff-report"
-    ]
-  },
-  {
-    "text": "واتساب: 11",
-    "count": 1,
-    "kinds": [
-      "text"
     ],
-    "screens": [
-      "staff-report"
-    ]
-  },
-  {
-    "text": "مكالمات: 8",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ]
-  },
-  {
-    "text": "اجتماعات: 1",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ]
-  },
-  {
-    "text": "نتايج المكالمات: answered: 4 · no_answer: 4",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ]
-  },
-  {
-    "text": "Active: 24 actions in two weeks (1.7/day), over the limit. ونسبة الرد على مكالماته 50٪.",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ]
-  },
-  {
-    "text": "📞 Call from mohamed elsayed to عميل — logged.",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ]
-  },
-  {
-    "text": "🔄 mohamed elsayed moved the status of عميل.",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ]
-  },
-  {
-    "text": "🔄 Shoieb moved the status of عميل.",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ]
-  },
-  {
-    "text": "🗂️ بياناتك الشخصية لسه ناقصة",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "my-account"
-    ]
-  },
-  {
-    "text": "ناقص 6 من 6: تاريخ الميلاد · الجنسية · العنوان · إيميلك الشخصي · اسم شخص للطوارئ · رقم الطوارئ",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "my-account"
-    ]
-  },
-  {
-    "text": "أكمل بياناتي الآن",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "my-account"
-    ]
-  },
-  {
-    "text": "لسه مدخلتش بياناتك — دوس",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "my-account"
-    ]
-  },
-  {
-    "text": "فوق.",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "my-account"
-    ]
-  },
-  {
-    "text": "أداء كل مندوب في Last 7 days مقابل متوسط الفريق",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "weekly-report"
-    ]
-  },
-  {
-    "text": "متوسط الفريق Last 7 days",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "weekly-report"
-    ]
-  },
-  {
-    "text": "🎯 9.8 حركة",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "weekly-report"
+    "paths": [
+      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
     ]
   },
   {
@@ -2388,76 +910,9 @@
     ],
     "screens": [
       "weekly-report"
-    ]
-  },
-  {
-    "text": "🎯 35 حركة",
-    "count": 1,
-    "kinds": [
-      "text"
     ],
-    "screens": [
-      "weekly-report"
-    ]
-  },
-  {
-    "text": "🎯 20 حركة",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "weekly-report"
-    ]
-  },
-  {
-    "text": "🎯 13 حركة",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "weekly-report"
-    ]
-  },
-  {
-    "text": "🎯 10 حركة",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "weekly-report"
-    ]
-  },
-  {
-    "text": "مالي + ليدز + أداء الموظفين Last 30 days — الأونر والأدمن والمدير بس",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "master-report"
-    ]
-  },
-  {
-    "text": "الليدز حسب الحالة",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "master-report"
-    ]
-  },
-  {
-    "text": "أداء الموظفين (30 days)",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "master-report"
+    "paths": [
+      "div#wr-table > div.card-v2.mb-4 > div.flex.gap-4 > div"
     ]
   },
   {
@@ -2468,106 +923,9 @@
     ],
     "screens": [
       "reports-center"
-    ]
-  },
-  {
-    "text": "الفترة:",
-    "count": 1,
-    "kinds": [
-      "text"
     ],
-    "screens": [
-      "reports-center"
-    ]
-  },
-  {
-    "text": "الفترة بتأثر على التقارير اللي ليها تاريخ بس",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "reports-center"
-    ]
-  },
-  {
-    "text": "الموظفين والأداء",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "reports-center"
-    ]
-  },
-  {
-    "text": "مين شايف آخر تحديث ومين لسه على تبويب قديم — آخر ساعة",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "client-versions"
-    ]
-  },
-  {
-    "text": "حدّث الكل إجباري",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "client-versions"
-    ]
-  },
-  {
-    "text": "على آخر نسخة",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "client-versions"
-    ]
-  },
-  {
-    "text": "على نسخة قديمة",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "client-versions"
-    ]
-  },
-  {
-    "text": "النسخة المنشورة",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "client-versions"
-    ]
-  },
-  {
-    "text": "آخر ظهور: الآن · نسخته: 1788086015",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "client-versions"
-    ]
-  },
-  {
-    "text": "آخر ظهور: 2 min · نسخته: 1788086015",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "client-versions"
+    "paths": [
+      "main#main-content > section.view > div.mb-4 > div.text-xs.text-slate-500"
     ]
   }
 ]

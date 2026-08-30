@@ -103,7 +103,11 @@ function SCAN() {
   while ((node = walk.nextNode())) {
     const p = node.parentElement;
     if (!p || SKIP[p.nodeName]) continue;
-    const t = norm(node.nodeValue || '');
+    // ⚠️ المحرّك بيخزّن الأصل في node.__ar لما يترجم. لازم نبلّغ
+    // بالأصل مش بالناتج: القواعد التجميلية (، → , و د.إ → AED)
+    // بتشتغل حتى لو باقي السطر عربي، فالنص المعروض مابيصلحش مفتاح
+    // قاموس — يطابقش الأصل وتفضل الترجمة مش شغّالة.
+    const t = norm(node.__ar || node.nodeValue || '');
     if (!t || !AR.test(t)) continue;
     if (!visible(p) || isData(p)) continue;
     found.push({ text: t, where: p.tagName.toLowerCase(), kind: 'text', path: pathOf(p) });
