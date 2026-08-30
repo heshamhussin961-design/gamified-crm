@@ -53,16 +53,25 @@ def test_call_bot_parses_ai_json(monkeypatch):
 
 
 def test_call_bot_fallback_arabic(monkeypatch):
+    """
+    ⚠️ كوميت c4d6e44 (٢٠٢٦-٠٨-٣٠) بدّل الرد الاحتياطي من عبارة عامة
+    ثابتة («يا فندم») لسؤال توضيحي حقيقي. مبنعتمدش على نص الرسالة —
+    ده بيتغيّر مع كل تحسين — بنعتمد على العلامة `_fallback` اللي
+    قياس جودة البوت بيقرا منها.
+    """
     monkeypatch.setattr(bot_agents, 'generate_text', lambda *a, **k: 'not json')
     res = bot_agents.call_bot('yusuf', 'عايز شقة')
-    assert res['handoff'] is False and 'يا فندم' in res['reply']
+    assert res['handoff'] is False
+    assert res.get('_fallback') is True
+    assert res['reply'].strip()   # مش رد فاضي
 
 
 def test_call_bot_fallback_english(monkeypatch):
     monkeypatch.setattr(bot_agents, 'generate_text', lambda *a, **k: 'garbage')
     res = bot_agents.call_bot('yusuf', 'I want an apartment please')
     assert res['handoff'] is False
-    assert 'clarify' in res['reply'].lower()
+    assert res.get('_fallback') is True
+    assert res['reply'].strip()
 
 
 # ── orchestrator ──────────────────────────────────────────────────────
