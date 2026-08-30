@@ -1,931 +1,961 @@
-[
-  {
-    "text": "تفاصيل المبيعات (2024-2026)",
-    "count": 23,
-    "kinds": [
-      "text",
-      "title"
-    ],
-    "screens": [
-      "archive",
-      "distribute",
-      "accounts",
-      "transactions",
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ],
-    "paths": [
-      "div#archive-grid > div.card.rounded-xl > div.p-3 > div.font-semibold.text-slate-100"
-    ]
-  },
-  {
-    "text": "حسابات 2026",
-    "count": 23,
-    "kinds": [
-      "text",
-      "title"
-    ],
-    "screens": [
-      "archive",
-      "distribute",
-      "accounts",
-      "transactions",
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ],
-    "paths": [
-      "div#archive-grid > div.card.rounded-xl > div.p-3 > div.font-semibold.text-slate-100"
-    ]
-  },
-  {
-    "text": "حسابات 2025",
-    "count": 23,
-    "kinds": [
-      "text",
-      "title"
-    ],
-    "screens": [
-      "archive",
-      "distribute",
-      "accounts",
-      "transactions",
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ],
-    "paths": [
-      "div#archive-grid > div.card.rounded-xl > div.p-3 > div.font-semibold.text-slate-100"
-    ]
-  },
-  {
-    "text": "حسابات 2024",
-    "count": 23,
-    "kinds": [
-      "text",
-      "title"
-    ],
-    "screens": [
-      "archive",
-      "distribute",
-      "accounts",
-      "transactions",
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ],
-    "paths": [
-      "div#archive-grid > div.card.rounded-xl > div.p-3 > div.font-semibold.text-slate-100"
-    ]
-  },
-  {
-    "text": "أخرى — حساب معتز البنكي.png",
-    "count": 23,
-    "kinds": [
-      "text",
-      "title"
-    ],
-    "screens": [
-      "archive",
-      "distribute",
-      "accounts",
-      "transactions",
-      "ads",
-      "projects",
-      "whatsapp",
-      "bot-chats",
-      "integrations",
-      "team",
-      "attendance",
-      "leaderboard",
-      "partnerships",
-      "kpi",
-      "staff-report",
-      "activity",
-      "audit",
-      "my-account",
-      "weekly-report",
-      "master-report",
-      "reports-center",
-      "client-versions"
-    ],
-    "paths": [
-      "div#archive-grid > div.card.rounded-xl > div.p-3 > div.font-semibold.text-slate-100"
-    ]
-  },
-  {
-    "text": "📝 mohamed elsayed wrote a note on عميل.",
-    "count": 6,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ],
-    "paths": [
-      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
-    ]
-  },
-  {
-    "text": "م",
-    "count": 5,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div#lp-list > div.lp-card > div.lp-av"
-    ]
-  },
-  {
-    "text": "📝 mazen wrote a note on عميل.",
-    "count": 5,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ],
-    "paths": [
-      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
-    ]
-  },
-  {
-    "text": "📝 Shoieb wrote a note on عميل.",
-    "count": 5,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ],
-    "paths": [
-      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
-    ]
-  },
-  {
-    "text": "🔄 عميل's status changed by Reem.",
-    "count": 4,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ],
-    "paths": [
-      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
-    ]
-  },
-  {
-    "text": "ع",
-    "count": 3,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div#lp-list > div.lp-card > div.lp-av"
-    ]
-  },
-  {
-    "text": "📝 Reem wrote a note on عميل.",
-    "count": 3,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ],
-    "paths": [
-      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
-    ]
-  },
-  {
-    "text": "📞 mohamed elsayed called عميل. Hopefully a real conversation.",
-    "count": 3,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ],
-    "paths": [
-      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
-    ]
-  },
-  {
-    "text": "🔄 Shoieb moved the status of عميل.",
-    "count": 3,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ],
-    "paths": [
-      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
-    ]
-  },
-  {
-    "text": "🔄 عميل's status changed by mazen.",
-    "count": 2,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ],
-    "paths": [
-      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
-    ]
-  },
-  {
-    "text": "🔄 mohamed elsayed moved the status of عميل.",
-    "count": 2,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ],
-    "paths": [
-      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
-    ]
-  },
-  {
-    "text": "🔄 عميل's status changed by Shoieb.",
-    "count": 2,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ],
-    "paths": [
-      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
-    ]
-  },
-  {
-    "text": "الحمدلله",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "leads"
-    ],
-    "paths": [
-      "tbody#leads-body > tr > td > div"
-    ]
-  },
-  {
-    "text": "احمد الصاوى",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "leads"
-    ],
-    "paths": [
-      "tbody#leads-body > tr > td > div"
-    ]
-  },
-  {
-    "text": "عبدالله الكعبي",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "leads"
-    ],
-    "paths": [
-      "tbody#leads-body > tr > td > div"
-    ]
-  },
-  {
-    "text": "ام احمدفاطمه عبد الرحمن",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "leads"
-    ],
-    "paths": [
-      "tbody#leads-body > tr > td > div"
-    ]
-  },
-  {
-    "text": "ن",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div#lp-list > div.lp-card > div.lp-av"
-    ]
-  },
-  {
-    "text": "نجوى",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div.lp-card > div > div > span"
-    ]
-  },
-  {
-    "text": "مهتم فيردانا 3",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div.lp-card > div > div > span"
-    ]
-  },
-  {
-    "text": "عماد",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div.lp-card > div > div > span"
-    ]
-  },
-  {
-    "text": "مهتم فيردانا 4",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div.lp-card > div > div > span"
-    ]
-  },
-  {
-    "text": "مهتم فيردانا 2",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div.lp-card > div > div > span"
-    ]
-  },
-  {
-    "text": "محمد",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div.lp-card > div > div > span"
-    ]
-  },
-  {
-    "text": "ز",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div#lp-list > div.lp-card > div.lp-av"
-    ]
-  },
-  {
-    "text": "زمان رازق",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div.lp-card > div > div > span"
-    ]
-  },
-  {
-    "text": "ِ",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div#lp-list > div.lp-card > div.lp-av"
-    ]
-  },
-  {
-    "text": "ِالجوري الاحمر",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div.lp-card > div > div > span"
-    ]
-  },
-  {
-    "text": "ح",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div#lp-list > div.lp-card > div.lp-av"
-    ]
-  },
-  {
-    "text": "حسن كنعان",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div.lp-card > div > div > span"
-    ]
-  },
-  {
-    "text": "ا",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div#lp-list > div.lp-card > div.lp-av"
-    ]
-  },
-  {
-    "text": "ام عبدالعزيز",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div.lp-card > div > div > span"
-    ]
-  },
-  {
-    "text": "عليا",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div.lp-card > div > div > span"
-    ]
-  },
-  {
-    "text": "ه",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div#lp-list > div.lp-card > div.lp-av"
-    ]
-  },
-  {
-    "text": "هندي",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div.lp-card > div > div > span"
-    ]
-  },
-  {
-    "text": "منصور",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div.lp-card > div > div > span"
-    ]
-  },
-  {
-    "text": "علي",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div.lp-card > div > div > span"
-    ]
-  },
-  {
-    "text": "د",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div#lp-list > div.lp-card > div.lp-av"
-    ]
-  },
-  {
-    "text": "د. موهان <هندي>",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "lead-pool"
-    ],
-    "paths": [
-      "div.lp-card > div > div > span"
-    ]
-  },
-  {
-    "text": "عزبة الجسمي",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "offers"
-    ],
-    "paths": [
-      "tbody#of-body > tr > td"
-    ]
-  },
-  {
-    "text": "دعاية وتسويق 2025",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "accounts"
-    ],
-    "paths": [
-      "div#acc-ov-exp-labels > div > div > span"
-    ]
-  },
-  {
-    "text": "مصاريف يومية 2024",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "accounts"
-    ],
-    "paths": [
-      "div#acc-ov-exp-labels > div > div > span"
-    ]
-  },
-  {
-    "text": "مصاريف موظفين 2024",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "accounts"
-    ],
-    "paths": [
-      "div#acc-ov-exp-labels > div > div > span"
-    ]
-  },
-  {
-    "text": "مصاريف تأسيس 2024",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "accounts"
-    ],
-    "paths": [
-      "div#acc-ov-exp-labels > div > div > span"
-    ]
-  },
-  {
-    "text": "مصاريف شركة 2024",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "accounts"
-    ],
-    "paths": [
-      "div#acc-ov-exp-labels > div > div > span"
-    ]
-  },
-  {
-    "text": "مصاريف تأجير 2024",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "accounts"
-    ],
-    "paths": [
-      "div#acc-ov-exp-labels > div > div > span"
-    ]
-  },
-  {
-    "text": "حملاتك الحقيقية على فيسبوك — شغّل, أوقف, اعمل نسخة, أو احذف. الفلوس حقيقية ⚠️",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "ads"
-    ],
-    "paths": [
-      "div#ads-live-panel > div.flex.items-center > div > p.text-[11px].text-slate-500"
-    ]
-  },
-  {
-    "text": "اسم: Abdulrahman Ali Alahli | نوع: أربع غرف أو بنت هاوس | ميزانية: غير محددة | غرض: كلاهما",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "bot-chats"
-    ],
-    "paths": [
-      "div#bot-chats-list > div.card.rounded-xl > div.mt-2.text-[11px]"
-    ]
-  },
-  {
-    "text": "اسم العميل: حسين هشام | نوع العقار: فيلا | الإمارة/المنطقة: دبي | الغرض: سكن شخصي",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "bot-chats"
-    ],
-    "paths": [
-      "div#bot-chats-list > div.card.rounded-xl > div.mt-2.text-[11px]"
-    ]
-  },
-  {
-    "text": "نانسي",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "bot-chats"
-    ],
-    "paths": [
-      "div#bot-chats-list > div.card.rounded-xl > div.text-[11px].text-slate-400"
-    ]
-  },
-  {
-    "text": "🔄 Reem moved the status of عميل.",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ],
-    "paths": [
-      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
-    ]
-  },
-  {
-    "text": "✏️ Reem edited عميل's details.",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ],
-    "paths": [
-      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
-    ]
-  },
-  {
-    "text": "✏️ mazen edited عميل's details.",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ],
-    "paths": [
-      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
-    ]
-  },
-  {
-    "text": "💬 mazen sent a WhatsApp to عميل.",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ],
-    "paths": [
-      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
-    ]
-  },
-  {
-    "text": "💬 Message from mazen to عميل — good.",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ],
-    "paths": [
-      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
-    ]
-  },
-  {
-    "text": "🔄 mazen moved the status of عميل.",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ],
-    "paths": [
-      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
-    ]
-  },
-  {
-    "text": "🔄 عميل's status changed by mohamed elsayed.",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "staff-report"
-    ],
-    "paths": [
-      "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
-    ]
-  },
-  {
-    "text": "💰 0 AED عمولة",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "weekly-report"
-    ],
-    "paths": [
-      "div#wr-table > div.card-v2.mb-4 > div.flex.gap-4 > div"
-    ]
-  },
-  {
-    "text": "تقرير مفصّل لكل قسم — كل الصفوف وكل الأعمدة, PDF أو Excel",
-    "count": 1,
-    "kinds": [
-      "text"
-    ],
-    "screens": [
-      "reports-center"
-    ],
-    "paths": [
-      "main#main-content > section.view > div.mb-4 > div.text-xs.text-slate-500"
-    ]
-  }
-]
+{
+  "gaps": [
+    {
+      "text": "المصروفات",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "reports-center"
+      ],
+      "paths": [
+        "div#rc-list > div.card-v2 > div > div.font-bold.text-sm"
+      ]
+    },
+    {
+      "text": "مشاريع على الخريطة",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "reports-center"
+      ],
+      "paths": [
+        "div#rc-list > div.card-v2 > div > div.font-bold.text-sm"
+      ]
+    },
+    {
+      "text": "المطورين",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "reports-center"
+      ],
+      "paths": [
+        "div#rc-list > div.card-v2 > div > div.font-bold.text-sm"
+      ]
+    },
+    {
+      "text": "الحضور",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "reports-center"
+      ],
+      "paths": [
+        "div#rc-list > div.card-v2 > div > div.font-bold.text-sm"
+      ]
+    },
+    {
+      "text": "محادثات البوت",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "reports-center"
+      ],
+      "paths": [
+        "div#rc-list > div.card-v2 > div > div.font-bold.text-sm"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "text": "تفاصيل المبيعات (2024-2026)",
+      "count": 23,
+      "kinds": [
+        "text",
+        "title"
+      ],
+      "screens": [
+        "archive",
+        "distribute",
+        "accounts",
+        "transactions",
+        "ads",
+        "projects",
+        "whatsapp",
+        "bot-chats",
+        "integrations",
+        "team",
+        "attendance",
+        "leaderboard",
+        "partnerships",
+        "kpi",
+        "staff-report",
+        "activity",
+        "audit",
+        "my-account",
+        "weekly-report",
+        "master-report",
+        "reports-center",
+        "client-versions"
+      ],
+      "paths": [
+        "div#archive-grid > div.card.rounded-xl > div.p-3 > div.font-semibold.text-slate-100"
+      ]
+    },
+    {
+      "text": "حسابات 2026",
+      "count": 23,
+      "kinds": [
+        "text",
+        "title"
+      ],
+      "screens": [
+        "archive",
+        "distribute",
+        "accounts",
+        "transactions",
+        "ads",
+        "projects",
+        "whatsapp",
+        "bot-chats",
+        "integrations",
+        "team",
+        "attendance",
+        "leaderboard",
+        "partnerships",
+        "kpi",
+        "staff-report",
+        "activity",
+        "audit",
+        "my-account",
+        "weekly-report",
+        "master-report",
+        "reports-center",
+        "client-versions"
+      ],
+      "paths": [
+        "div#archive-grid > div.card.rounded-xl > div.p-3 > div.font-semibold.text-slate-100"
+      ]
+    },
+    {
+      "text": "حسابات 2025",
+      "count": 23,
+      "kinds": [
+        "text",
+        "title"
+      ],
+      "screens": [
+        "archive",
+        "distribute",
+        "accounts",
+        "transactions",
+        "ads",
+        "projects",
+        "whatsapp",
+        "bot-chats",
+        "integrations",
+        "team",
+        "attendance",
+        "leaderboard",
+        "partnerships",
+        "kpi",
+        "staff-report",
+        "activity",
+        "audit",
+        "my-account",
+        "weekly-report",
+        "master-report",
+        "reports-center",
+        "client-versions"
+      ],
+      "paths": [
+        "div#archive-grid > div.card.rounded-xl > div.p-3 > div.font-semibold.text-slate-100"
+      ]
+    },
+    {
+      "text": "حسابات 2024",
+      "count": 23,
+      "kinds": [
+        "text",
+        "title"
+      ],
+      "screens": [
+        "archive",
+        "distribute",
+        "accounts",
+        "transactions",
+        "ads",
+        "projects",
+        "whatsapp",
+        "bot-chats",
+        "integrations",
+        "team",
+        "attendance",
+        "leaderboard",
+        "partnerships",
+        "kpi",
+        "staff-report",
+        "activity",
+        "audit",
+        "my-account",
+        "weekly-report",
+        "master-report",
+        "reports-center",
+        "client-versions"
+      ],
+      "paths": [
+        "div#archive-grid > div.card.rounded-xl > div.p-3 > div.font-semibold.text-slate-100"
+      ]
+    },
+    {
+      "text": "أخرى — حساب معتز البنكي.png",
+      "count": 23,
+      "kinds": [
+        "text",
+        "title"
+      ],
+      "screens": [
+        "archive",
+        "distribute",
+        "accounts",
+        "transactions",
+        "ads",
+        "projects",
+        "whatsapp",
+        "bot-chats",
+        "integrations",
+        "team",
+        "attendance",
+        "leaderboard",
+        "partnerships",
+        "kpi",
+        "staff-report",
+        "activity",
+        "audit",
+        "my-account",
+        "weekly-report",
+        "master-report",
+        "reports-center",
+        "client-versions"
+      ],
+      "paths": [
+        "div#archive-grid > div.card.rounded-xl > div.p-3 > div.font-semibold.text-slate-100"
+      ]
+    },
+    {
+      "text": "📝 mohamed elsayed كتب ملاحظة على عميل.",
+      "count": 6,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "staff-report"
+      ],
+      "paths": [
+        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+      ]
+    },
+    {
+      "text": "م",
+      "count": 5,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div#lp-list > div.lp-card > div.lp-av"
+      ]
+    },
+    {
+      "text": "📝 mazen كتب ملاحظة على عميل.",
+      "count": 5,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "staff-report"
+      ],
+      "paths": [
+        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+      ]
+    },
+    {
+      "text": "📝 Shoieb كتب ملاحظة على عميل.",
+      "count": 5,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "staff-report"
+      ],
+      "paths": [
+        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+      ]
+    },
+    {
+      "text": "ع",
+      "count": 3,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div#lp-list > div.lp-card > div.lp-av"
+      ]
+    },
+    {
+      "text": "📝 Reem كتب ملاحظة على عميل.",
+      "count": 3,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "staff-report"
+      ],
+      "paths": [
+        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+      ]
+    },
+    {
+      "text": "🔄 Reem حرّك حالة عميل.",
+      "count": 3,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "staff-report"
+      ],
+      "paths": [
+        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+      ]
+    },
+    {
+      "text": "🔄 Shoieb حرّك حالة عميل.",
+      "count": 3,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "staff-report"
+      ],
+      "paths": [
+        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+      ]
+    },
+    {
+      "text": "🔄 عميل اتغيّرت حالته على إيد Reem.",
+      "count": 2,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "staff-report"
+      ],
+      "paths": [
+        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+      ]
+    },
+    {
+      "text": "🔄 عميل اتغيّرت حالته على إيد mazen.",
+      "count": 2,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "staff-report"
+      ],
+      "paths": [
+        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+      ]
+    },
+    {
+      "text": "💬 mazen بعت واتساب لـعميل.",
+      "count": 2,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "staff-report"
+      ],
+      "paths": [
+        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+      ]
+    },
+    {
+      "text": "📞 mohamed elsayed رفع السماعة ودق لـعميل. ده اللي بنستناه.",
+      "count": 2,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "staff-report"
+      ],
+      "paths": [
+        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+      ]
+    },
+    {
+      "text": "🔄 عميل اتغيّرت حالته على إيد mohamed elsayed.",
+      "count": 2,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "staff-report"
+      ],
+      "paths": [
+        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+      ]
+    },
+    {
+      "text": "🔄 عميل اتغيّرت حالته على إيد Shoieb.",
+      "count": 2,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "staff-report"
+      ],
+      "paths": [
+        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+      ]
+    },
+    {
+      "text": "الحمدلله",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "leads"
+      ],
+      "paths": [
+        "tbody#leads-body > tr > td > div"
+      ]
+    },
+    {
+      "text": "احمد الصاوى",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "leads"
+      ],
+      "paths": [
+        "tbody#leads-body > tr > td > div"
+      ]
+    },
+    {
+      "text": "عبدالله الكعبي",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "leads"
+      ],
+      "paths": [
+        "tbody#leads-body > tr > td > div"
+      ]
+    },
+    {
+      "text": "ام احمدفاطمه عبد الرحمن",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "leads"
+      ],
+      "paths": [
+        "tbody#leads-body > tr > td > div"
+      ]
+    },
+    {
+      "text": "ن",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div#lp-list > div.lp-card > div.lp-av"
+      ]
+    },
+    {
+      "text": "نجوى",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div.lp-card > div > div > span"
+      ]
+    },
+    {
+      "text": "مهتم فيردانا 3",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div.lp-card > div > div > span"
+      ]
+    },
+    {
+      "text": "عماد",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div.lp-card > div > div > span"
+      ]
+    },
+    {
+      "text": "مهتم فيردانا 4",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div.lp-card > div > div > span"
+      ]
+    },
+    {
+      "text": "مهتم فيردانا 2",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div.lp-card > div > div > span"
+      ]
+    },
+    {
+      "text": "محمد",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div.lp-card > div > div > span"
+      ]
+    },
+    {
+      "text": "ز",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div#lp-list > div.lp-card > div.lp-av"
+      ]
+    },
+    {
+      "text": "زمان رازق",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div.lp-card > div > div > span"
+      ]
+    },
+    {
+      "text": "ِ",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div#lp-list > div.lp-card > div.lp-av"
+      ]
+    },
+    {
+      "text": "ِالجوري الاحمر",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div.lp-card > div > div > span"
+      ]
+    },
+    {
+      "text": "ح",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div#lp-list > div.lp-card > div.lp-av"
+      ]
+    },
+    {
+      "text": "حسن كنعان",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div.lp-card > div > div > span"
+      ]
+    },
+    {
+      "text": "ا",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div#lp-list > div.lp-card > div.lp-av"
+      ]
+    },
+    {
+      "text": "ام عبدالعزيز",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div.lp-card > div > div > span"
+      ]
+    },
+    {
+      "text": "عليا",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div.lp-card > div > div > span"
+      ]
+    },
+    {
+      "text": "ه",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div#lp-list > div.lp-card > div.lp-av"
+      ]
+    },
+    {
+      "text": "هندي",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div.lp-card > div > div > span"
+      ]
+    },
+    {
+      "text": "منصور",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div.lp-card > div > div > span"
+      ]
+    },
+    {
+      "text": "علي",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div.lp-card > div > div > span"
+      ]
+    },
+    {
+      "text": "د",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div#lp-list > div.lp-card > div.lp-av"
+      ]
+    },
+    {
+      "text": "د. موهان <هندي>",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "lead-pool"
+      ],
+      "paths": [
+        "div.lp-card > div > div > span"
+      ]
+    },
+    {
+      "text": "عزبة الجسمي",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "offers"
+      ],
+      "paths": [
+        "tbody#of-body > tr > td"
+      ]
+    },
+    {
+      "text": "دعاية وتسويق 2025",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "accounts"
+      ],
+      "paths": [
+        "div#acc-ov-exp-labels > div > div > span"
+      ]
+    },
+    {
+      "text": "مصاريف يومية 2024",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "accounts"
+      ],
+      "paths": [
+        "div#acc-ov-exp-labels > div > div > span"
+      ]
+    },
+    {
+      "text": "مصاريف موظفين 2024",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "accounts"
+      ],
+      "paths": [
+        "div#acc-ov-exp-labels > div > div > span"
+      ]
+    },
+    {
+      "text": "مصاريف تأسيس 2024",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "accounts"
+      ],
+      "paths": [
+        "div#acc-ov-exp-labels > div > div > span"
+      ]
+    },
+    {
+      "text": "مصاريف شركة 2024",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "accounts"
+      ],
+      "paths": [
+        "div#acc-ov-exp-labels > div > div > span"
+      ]
+    },
+    {
+      "text": "مصاريف تأجير 2024",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "accounts"
+      ],
+      "paths": [
+        "div#acc-ov-exp-labels > div > div > span"
+      ]
+    },
+    {
+      "text": "اسم: Abdulrahman Ali Alahli | نوع: أربع غرف أو بنت هاوس | ميزانية: غير محددة | غرض: كلاهما",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "bot-chats"
+      ],
+      "paths": [
+        "div#bot-chats-list > div.card.rounded-xl > div.mt-2.text-[11px]"
+      ]
+    },
+    {
+      "text": "اسم العميل: حسين هشام | نوع العقار: فيلا | الإمارة/المنطقة: دبي | الغرض: سكن شخصي",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "bot-chats"
+      ],
+      "paths": [
+        "div#bot-chats-list > div.card.rounded-xl > div.mt-2.text-[11px]"
+      ]
+    },
+    {
+      "text": "نانسي",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "bot-chats"
+      ],
+      "paths": [
+        "div#bot-chats-list > div.card.rounded-xl > div.text-[11px].text-slate-400"
+      ]
+    },
+    {
+      "text": "✏️ Reem عدّل بيانات عميل.",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "staff-report"
+      ],
+      "paths": [
+        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+      ]
+    },
+    {
+      "text": "🔄 mazen حرّك حالة عميل.",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "staff-report"
+      ],
+      "paths": [
+        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+      ]
+    },
+    {
+      "text": "✏️ mazen عدّل بيانات عميل.",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "staff-report"
+      ],
+      "paths": [
+        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+      ]
+    },
+    {
+      "text": "📞 مكالمة من mohamed elsayed لـعميل — تسجّلت عندي.",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "staff-report"
+      ],
+      "paths": [
+        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+      ]
+    },
+    {
+      "text": "🔄 mohamed elsayed حرّك حالة عميل.",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "staff-report"
+      ],
+      "paths": [
+        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+      ]
+    }
+  ]
+}

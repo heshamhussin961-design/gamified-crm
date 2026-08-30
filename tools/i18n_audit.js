@@ -26,7 +26,8 @@ const fs = require('fs');
 const { chromium } = require('playwright-core');
 
 const URL = process.env.E2E_URL || 'https://al-saeb-crm.online';
-const OUT = process.env.I18N_OUT || path.join(__dirname, '..', 'scripts', 'i18n_missing.json');
+const ROOT_SCRIPTS = path.join(__dirname, '..', 'scripts');
+const OUT = process.env.I18N_OUT || path.join(ROOT_SCRIPTS, 'i18n_missing.json');
 const HEADED = process.env.E2E_HEADED === '1';
 const WAIT = Number(process.env.I18N_WAIT || 3500);
 
@@ -103,12 +104,16 @@ function SCAN() {
   while ((node = walk.nextNode())) {
     const p = node.parentElement;
     if (!p || SKIP[p.nodeName]) continue;
-    // ⚠️ المحرّك بيخزّن الأصل في node.__ar لما يترجم. لازم نبلّغ
-    // بالأصل مش بالناتج: القواعد التجميلية (، → , و د.إ → AED)
-    // بتشتغل حتى لو باقي السطر عربي، فالنص المعروض مابيصلحش مفتاح
-    // قاموس — يطابقش الأصل وتفضل الترجمة مش شغّالة.
-    const t = norm(node.__ar || node.nodeValue || '');
-    if (!t || !AR.test(t)) continue;
+    // ⚠️ حاجتين مختلفتين هنا، وخلطهم بيبوّظ الفحص في الاتجاهين:
+    //   · **الحكم** بيتاخد على النص المعروض دلوقتي. لو مفيهوش عربي
+    //     يبقى اتترجم خلاص — حتى لو الأصل كان عربي.
+    //   · **المُبلَّغ عنه** هو الأصل (node.__ar). القواعد التجميلية
+    //     (، → , و د.إ → AED) بتشتغل حتى لو باقي السطر عربي، فالنص
+    //     المعروض مابيصلحش مفتاح قاموس — مش هيطابق الأصل أبدًا.
+    const shown = norm(node.nodeValue || '');
+    if (!shown || !AR.test(shown)) continue;
+    const t = norm(node.__ar || shown);
+    if (!t) continue;
     if (!visible(p) || isData(p)) continue;
     found.push({ text: t, where: p.tagName.toLowerCase(), kind: 'text', path: pathOf(p) });
   }
@@ -183,6 +188,17 @@ function SCAN() {
     }
   }
 
+  // ─── فصل بيانات المستخدمين عن ثغرات الواجهة ───
+  // الاستثناء بالمكان مش بالنص — أسماء العملاء بتتغيّر كل يوم،
+  // والحاوية لأ. كده الفحص يفضل يمسك أي نص واجهة جديد.
+  const allowPath = path.join(ROOT_SCRIPTS, 'i18n_data_allowlist.json');
+  let ALLOW = [];
+  if (fs.existsSync(allowPath)) {
+    ALLOW = (JSON.parse(fs.readFileSync(allowPath, 'utf8')).paths || []);
+  }
+  const isAllowed = r => (r.paths || []).length > 0 &&
+    r.paths.every(p => ALLOW.some(a => p.includes(a.match)));
+
   record(await page.evaluate(SCAN), '_shell');
 
   for (const screen of SCREENS) {
@@ -196,9 +212,16 @@ function SCAN() {
     await page.waitForTimeout(WAIT);
     const items = await page.evaluate(SCAN);
     record(items, screen);
-    const uniq = new Set(items.map(i => i.text)).size;
-    const mark = uniq === 0 ? GREEN + '✓' : RED + '✗';
-    console.log('  ' + mark + RESET + ' ' + screen.padEnd(18) + DIM + uniq + ' نص عربي فاضل' + RESET);
+    // البيانات مش ثغرة — العدّاد لازم يعدّ الواجهة بس، وإلا كل
+    // شاشة فيها اسم عميل هتبان حمرا للأبد.
+    const gapTexts = new Set(items
+      .filter(i => !(i.path && ALLOW.some(a => i.path.includes(a.match))))
+      .map(i => i.text));
+    const dataN = new Set(items.map(i => i.text)).size - gapTexts.size;
+    const mark = gapTexts.size === 0 ? GREEN + '✓' : RED + '✗';
+    console.log('  ' + mark + RESET + ' ' + screen.padEnd(18) +
+      DIM + gapTexts.size + ' ثغرة واجهة' +
+      (dataN ? ' · ' + dataN + ' بيانات' : '') + RESET);
   }
 
   const rows = [...all.entries()]
@@ -211,22 +234,29 @@ function SCAN() {
     }))
     .sort((a, b) => b.count - a.count);
 
+  const gaps = rows.filter(r => !isAllowed(r));   // ثغرات واجهة — دي بتفشّل
+  const data = rows.filter(r => isAllowed(r));    // بيانات مستخدمين — للعلم بس
+
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
-  fs.writeFileSync(OUT, JSON.stringify(rows, null, 2), 'utf8');
+  fs.writeFileSync(OUT, JSON.stringify({ gaps, data }, null, 2), 'utf8');
 
   console.log(DIM + '─'.repeat(74) + RESET);
-  if (!rows.length) {
-    console.log(GREEN + BOLD + '✓ مفيش ولا حرف عربي فاضل — التغطية كاملة' + RESET);
+  console.log(DIM + data.length + ' نص بيانات مستخدمين (أسماء/ملفات/تصنيفات) — مالهاش ترجمة' + RESET);
+
+  if (!gaps.length) {
+    console.log(GREEN + BOLD + '✓ مفيش ولا حرف واجهة عربي — التغطية كاملة' + RESET);
   } else {
-    console.log(RED + BOLD + '✗ ' + rows.length + ' نص عربي لسه مترجمش' + RESET);
-    console.log(DIM + '  اتكتبوا في ' + path.relative(process.cwd(), OUT) + RESET);
-    for (const r of rows.slice(0, 25)) {
+    console.log(RED + BOLD + '✗ ' + gaps.length + ' نص واجهة لسه مترجمش' + RESET);
+    console.log(DIM + '  التفاصيل في ' + path.relative(process.cwd(), OUT) + RESET);
+    for (const r of gaps.slice(0, 25)) {
       console.log('   ' + String(r.count).padStart(4) + '×  ' +
-        r.text.slice(0, 60) + '   ' + DIM + '[' + r.screens.slice(0, 3).join(',') + ']' + RESET);
+        r.text.slice(0, 56) + '   ' + DIM + '[' + r.screens.slice(0, 3).join(',') + ']' + RESET);
     }
-    if (rows.length > 25) console.log(DIM + '   … و' + (rows.length - 25) + ' غيرهم' + RESET);
+    if (gaps.length > 25) console.log(DIM + '   … و' + (gaps.length - 25) + ' غيرهم' + RESET);
+    console.log(DIM + '  لو واحد منهم بيانات مستخدم، زوّد مساره في ' +
+      'scripts/i18n_data_allowlist.json' + RESET);
   }
 
   await browser.close();
-  process.exit(rows.length ? 1 : 0);
+  process.exit(gaps.length ? 1 : 0);
 })().catch(e => { console.error(RED + (e && e.stack || e) + RESET); process.exit(2); });

@@ -102,6 +102,13 @@
     'مركز التقارير': 'Reports centre',
     'تقرير مفصّل لكل قسم — كل الصفوف وكل الأعمدة، PDF أو Excel':
       'A detailed report for every section — all rows and all columns, PDF or Excel',
+    /* أسماء الأقسام جاية من /api/reports/sections — الباك إند
+       بيبعتها بالعربي، والمحرّك بيترجمها في الـDOM */
+    'المصروفات': 'Expenses',
+    'المطورين': 'Developers',
+    'الحضور': 'Attendance',
+    'محادثات البوت': 'Bot conversations',
+    'مشاريع على الخريطة': 'Projects on the map',
 
     /* ── نسخ الأجهزة / التحديث الإجباري ── */
     'نسخ الأجهزة': 'Device versions',

@@ -9,7 +9,7 @@
     "csp:check-handlers": "node tools/check_handlers_resolve.js",
     "csp:analyze-runtime": "node tools/analyze_runtime_handlers.js",
     "test:e2e": "node tests_e2e/smoke.js",
-    "verify": "npm run check && npm run test:e2e && npm run test:pages && npm run test:flows && npm run test:roles && npm run test:devices && npm run test:live",
+    "verify": "npm run check && npm run test:e2e && npm run test:pages && npm run test:flows && npm run test:roles && npm run test:devices && npm run test:live && npm run i18n:audit",
     "lint:frontend": "node tools/lint_frontend.js",
     "check": "npm run lint:frontend && npm run typecheck && npm run split:check && npm run csp:verify-all && npm run csp:check-handlers",
     "prepush": "npm run check",
@@ -22,7 +22,9 @@
     "test:tz": "node tests_e2e/timezone.js",
     "test:sw": "node tests_e2e/sw-cache.js",
     "test:devices": "node tests_e2e/devices.js",
-    "test:live": "node tests_e2e/live-refresh.js"
+    "test:live": "node tests_e2e/live-refresh.js",
+    "i18n:audit": "node tools/i18n_audit.js",
+    "i18n:check": "node tools/i18n_translate.js"
   },
   "devDependencies": {
     "acorn": "^8.15.0",
