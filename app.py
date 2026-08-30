@@ -495,6 +495,13 @@ def add_security_headers(response):
             "connect-src 'self' blob: https://*.supabase.co wss://*.supabase.co "
             "https://ipapi.co https://hooks.zapier.com",
             "frame-ancestors 'self'",
+            # ⚠️ من غير السطر ده مفيش `media-src`، فبيقع على
+            # `default-src 'self'` — و`blob:` مش جوّاه. الرسايل
+            # الصوتية في شات الفريق بتتجاب كاملة وتتشغّل من blob
+            # (البث المباشر بيتقطع لأن ملف MediaRecorder مالوش مدة)،
+            # فكانت بترفض بـMEDIA_ERR_SRC_NOT_SUPPORTED وسطر واحد
+            # في الكونسول — الزرار بيتضغط وما بيحصلش حاجة.
+            "media-src 'self' blob: data:",
             # عارض الملفات بيعرض الـPDF في iframe من نفس الدومين
             "frame-src 'self' blob:",
             "base-uri 'self'",
