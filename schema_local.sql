@@ -814,10 +814,13 @@ CREATE TABLE IF NOT EXISTS revenues (
 -- ⚠️ صفقة واحدة = قيد إيراد واحد. من غير القيد ده، أي استدعاء
 -- تاني لـ_sync_revenue_from_transaction (approve بعد تعديل، أو
 -- collect جزئي بعد collect كامل) هيولّد قيد جديد بدل ما يحدّث
--- الموجود، والإيرادات تتضاعف. جزئي (WHERE) عشان القيود اليدوية
--- (transaction_id فاضي) تفضل حرة تتكرر عادي.
+-- الموجود، والإيرادات تتضاعف.
+-- ⚠️ فهرس عادي مش جزئي — PostgREST بيولّد `ON CONFLICT(transaction_id)`
+-- من غير شرط WHERE، وبوستجريس مايقدرش يطابقه بفهرس جزئي (خطأ 42P10).
+-- فهرس UNIQUE عادي شغّال مع NULL عادي (NULL ≠ NULL في يونيك بوستجريس)
+-- فالقيود اليدوية (transaction_id فاضي) تفضل حرة تتكرر زي ما هي.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_revenues_transaction_unique
-  ON revenues(transaction_id) WHERE transaction_id IS NOT NULL;
+  ON revenues(transaction_id);
 
 -- شات مباشر بين كل الموظفين — بلا أرشيف. رسالة عمرها ٢٤ ساعة بالظبط
 -- (`chat_messages/purge` cron)، مفيش نسخة احتياطية ولا سجل دائم بقرار

@@ -354,7 +354,12 @@ def accounts_ledger_overview():
             cur, prev = series[ms[-1]], series[ms[-2]]
             return round((cur - prev) / prev * 100, 1) if prev else None
 
-        net = round(R['total'] - E['total'], 2)
+        # ⚠️ من إيراد **متحصّل فعليًا** بس، مش إجمالي المُسجّل
+        # (متحصّل + معلّق). ده بالظبط العطل اللي خلّى الشاشة دي
+        # تقول «+931,337 ربح» في نفس اللحظة اللي التقرير الشامل
+        # (بيحسب من نفس المنطق: متحصّل − مصروفات) بيقول «-1,770,857
+        # خسارة» — إيراد معلّق مش ربح لحد ما يتحصّل فعليًا.
+        net = round(R['paid'] - E['total'], 2)
         return success_response({
             'kpis': {
                 'revenue_total': R['total'], 'revenue_pending': R['pending'], 'revenue_paid': R['paid'],
