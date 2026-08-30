@@ -25,8 +25,15 @@
   let waveRAF = null;
 
   function esc(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+  // الشات بيتبني وقت التشغيل، ومحرّك الترجمة بيمشي على الـDOM بعد
+  // الحقن — بس السمات (title) على عناصر بتتولد وتتشال بسرعة ممكن
+  // تفوته. `__t` بيترجم وقت البناء، فالنتيجة أكيدة.
+  function t(s) { return (window.__t ? window.__t(s) : s); }
   function fmtTime(iso) {
-    try { return new Date(iso).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
+    // ⚠️ اللغة مش مثبّتة على 'ar' — الساعة كانت بتطلع «٠٢:٣٧ م»
+    // جوّه واجهة إنجليزي بالكامل.
+    const loc = (window.getLang && window.getLang() === 'en') ? 'en-GB' : 'ar';
+    try { return new Date(iso).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
   }
 
   function injectButton() {
@@ -236,7 +243,32 @@
       const wrap = document.getElementById('lc-messages');
       if (!wrap) return;
       const me = (typeof currentUser !== 'undefined' && currentUser && (currentUser.employee || currentUser).id) || null;
-      wrap.innerHTML = (r.messages || []).map(m => {
+
+      /* ══ ليه مابنرسمش على طول ══
+         النبضة بتيجي كل ٣ ثواني وكانت بتمسح `innerHTML` وتبنيه من
+         أول وجديد **في كل مرة**. يعني عنصر `<audio>` اللي شغّال
+         بيتشال من الصفحة وهو بينطق — وده بالظبط «الفويس بيشتغل
+         ثانيتين ويقف». مش عطل في الملف ولا في السيرفر: الملف بيتقدّم
+         كامل (200 بالطول الكامل، و206 على Range).
+
+         فحصين قبل أي رسم:
+           ١. لو مفيش أي تغيير في اللستة، مانلمسش الـDOM أصلاً —
+              ده كمان بيوقّف رعشة الفقاعات.
+           ٢. ولو في رسالة صوتية شغّالة دلوقتي، نأجّل الرسم لحد ما
+              تخلص. رسالة جديدة هتستنى نبضة أو اتنين — أهون بكتير
+              من إن الصوت يتقطع في وشّه. */
+      const msgs = r.messages || [];
+      const sig = msgs.map(m => m.id + ':' + (m.read_at ? 'r' : '') +
+                                (m.delivered_at ? 'd' : '')).join(',');
+      const playing = [...wrap.querySelectorAll('.lc-voice')]
+        .some(o => o._audio && !o._audio.paused);
+      if (playing) return;
+      if (sig === wrap._lcSig && !scrollBottom) return;
+      wrap._lcSig = sig;
+
+      // حرّر مشغّلات الصوت القديمة قبل ما نمسح الماركب اللي شايلها
+      wrap.querySelectorAll('.lc-voice').forEach(o => { if (o._release) o._release(); });
+      wrap.innerHTML = msgs.map(m => {
         const mine = m.sender_id === me;
         // فقاعة بذيل مدبّب ناحية صاحبها — نفس عُرف أي تطبيق شات،
         // بيخلّي «مين قال إيه» واضح من غير ما تقرا.
@@ -245,13 +277,18 @@
           : 'align-self:flex-start;background:var(--color-bg,#0b1220);border:1px solid var(--color-divider,#1e293b);color:var(--color-text,#e2e8f0);border-radius:14px 14px 14px 4px;';
         const body = m.voice_url ? voicePlayerHtml(m, mine)
           : `<div style="font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;">${esc(m.content || '')}</div>`;
-        // علامة القراءة على رسايلي أنا بس — زي واتساب: صح واحدة =
-        // اتبعتت، صحّين زرق = المستلم فتحها فعلاً (`read_at`).
-        const ticks = mine
-          ? (m.read_at
-              ? '<span title="اتقرت" style="margin-inline-start:5px;color:#7dd3fc;letter-spacing:-3px;">✓✓</span>'
-              : '<span title="اتبعتت" style="margin-inline-start:5px;opacity:.75;">✓</span>')
-          : '';
+        // ─── علامات الحالة — نفس واتساب بالظبط ───
+        //   ✓        اتبعتت للسيرفر
+        //   ✓✓ رمادي وصلت لجهاز المستلم (التطبيق مفتوح عنده)
+        //   ✓✓ أزرق  فتح المحادثة وشافها
+        // «اتقرت» بتتضمّن «وصلت» — فبنسأل عن read_at الأول.
+        const ticks = mine ? (
+          m.read_at
+            ? '<span class="lc-tick" title="' + t('اتقرت') + '" style="margin-inline-start:5px;color:#53bdeb;letter-spacing:-4px;font-weight:700;">✓✓</span>'
+            : (m.delivered_at
+                ? '<span class="lc-tick" title="' + t('وصلت') + '" style="margin-inline-start:5px;opacity:.8;letter-spacing:-4px;font-weight:700;">✓✓</span>'
+                : '<span class="lc-tick" title="' + t('اتبعتت') + '" style="margin-inline-start:5px;opacity:.65;font-weight:700;">✓</span>')
+        ) : '';
         // الحذف لصاحب الرسالة بس — بيمسح الصوت من القرص كمان لو فويس.
         const delBtn = mine
           ? `<button class="lc-del" data-mid="${esc(m.id)}" title="مسح الرسالة" style="position:absolute;inset-inline-start:-26px;top:50%;transform:translateY(-50%);width:22px;height:22px;border:none;border-radius:50%;background:transparent;color:var(--color-text-dim,#64748b);cursor:pointer;opacity:0;transition:opacity .12s;display:flex;align-items:center;justify-content:center;"><i class="ti ti-trash" style="font-size:13px;"></i></button>`
@@ -315,16 +352,66 @@
     const fill = box.querySelector('.lc-v-fill');
     const time = box.querySelector('.lc-v-time');
     const trackEl = box.querySelector('.lc-v-track');
-    const audio = new Audio(src);
-    audio.preload = 'metadata';
+    const audio = new Audio();
+    // ⚠️ `preload='metadata'` هو اللي كان بيوقّف التشغيل بعد ثانيتين.
+    // ملف الـMediaRecorder مالوش مدة في الهيدر ولا فهرس Cues، فالمتصفح
+    // بيسحب أول جزء بس، وبعدين مايعرفش يكمّل — بيقف عند حدود اللي
+    // حمّله. مش عطل في السيرفر: اتأكدت إنه بيرجّع 200 بالطول الكامل
+    // و206 على طلب Range وaccept-ranges شغّال.
+    audio.preload = 'auto';
+
+    // والإصلاح الحقيقي: بنجيب الملف **كامل** الأول ونشغّله من الذاكرة.
+    // كده مفيش بث ولا تفاوض على المدى — الحاجة كلها موجودة قبل ما
+    // نضغط تشغيل. الرسايل الصوتية بتتمسح بعد ٢٤ ساعة وحجمها كيلوبايتات،
+    // فتحميلها كامل مالوش تكلفة تُذكر.
+    let objUrl = null, loading = null;
+    function ensureLoaded() {
+      if (objUrl) return Promise.resolve();
+      if (loading) return loading;
+      loading = fetch(src, { credentials: 'same-origin' })
+        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+        .then(b => { objUrl = URL.createObjectURL(b); audio.src = objUrl; })
+        .catch(e => {
+          // آخر محاولة: شغّل من الرابط مباشرة بدل ما مايشتغلش خالص
+          audio.src = src;
+          loading = null;
+          throw e;
+        });
+      return loading;
+    }
 
     const known = () => (isFinite(audio.duration) && audio.duration > 0) ? audio.duration : total;
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       // صوت واحد شغّال في المرة — زي أي تطبيق شات
       document.querySelectorAll('.lc-voice').forEach(o => { if (o !== box && o._audio) { o._audio.pause(); } });
-      if (audio.paused) audio.play().catch(() => toast('تعذّر تشغيل الصوت', 'error'));
-      else audio.pause();
+      if (!audio.paused) { audio.pause(); return; }
+      try { await ensureLoaded(); } catch (e) { /* بنكمّل على الرابط المباشر */ }
+      await fixDuration();
+      audio.play().catch(() => toast(t('تعذّر تشغيل الصوت'), 'error'));
     });
+
+    // ⚠️ ملف MediaRecorder بيقول `duration = Infinity` — يبقى شريط
+    // التقدّم والسحب مالهمش معنى. الحيلة المعروفة إنك تسحب لمكان
+    // بعيد فالمتصفح يحسب الطول الحقيقي. جرّبت `1e101` قبل كده
+    // وعلّقت الصفحة؛ رقم معقول + مهلة قصوى بيخلّوها آمنة: أسوأ
+    // حالة نكمّل من غير سحب، مش نعلّق.
+    let durFixed = false;
+    function fixDuration() {
+      if (durFixed || isFinite(audio.duration)) { durFixed = true; return Promise.resolve(); }
+      return new Promise(res => {
+        const done = () => {
+          durFixed = true;
+          audio.removeEventListener('timeupdate', onT);
+          clearTimeout(tm);
+          try { audio.currentTime = 0; } catch (e) {}
+          res();
+        };
+        const onT = () => { if (audio.duration !== Infinity) done(); };
+        const tm = setTimeout(done, 1200);
+        audio.addEventListener('timeupdate', onT);
+        try { audio.currentTime = 1e6; } catch (e) { done(); }
+      });
+    }
     audio.addEventListener('play', () => { icon.innerHTML = PAUSE_SVG; });
     audio.addEventListener('pause', () => { icon.innerHTML = PLAY_SVG; });
     audio.addEventListener('ended', () => {
@@ -345,6 +432,12 @@
       try { audio.currentTime = Math.max(0, Math.min(d, ratio * d)); } catch (err) {}
     });
     box._audio = audio;
+    // الفقاعات بتتعاد رسمها مع كل نبضة تحديث — من غير التحرير ده
+    // بنكوّم نسخة من كل رسالة صوتية في الذاكرة كل ٣ ثواني.
+    box._release = () => {
+      try { audio.pause(); } catch (e) {}
+      if (objUrl) { try { URL.revokeObjectURL(objUrl); } catch (e) {} objUrl = null; }
+    };
   }
 
   async function deleteMessage(id) {

@@ -11280,7 +11280,7 @@ def chat_conversations():
         emps = db.table('employees').select('id, full_name, role, avatar_color, avatar_url').eq(
             'is_active', True).neq('id', request.user_id).order('full_name').execute().data or []
         msgs = db.table('chat_messages').select(
-            'sender_id, receiver_id, content, voice_url, created_at'
+            'sender_id, receiver_id, content, voice_url, created_at, delivered_at'
         ).gte('created_at', cutoff).or_(
             f'sender_id.eq.{request.user_id},receiver_id.eq.{request.user_id}'
         ).order('created_at', desc=True).limit(500).execute().data or []
@@ -11297,6 +11297,16 @@ def chat_conversations():
                 preview = lm.get('content') or ('🎙️ رسالة صوتية' if lm.get('voice_url') else None)
             out.append({**e, 'last_message': preview, 'last_at': lm['created_at'] if lm else None})
         out.sort(key=lambda x: x['last_at'] or '', reverse=True)
+        # ✓✓ رمادي = وصلت لجهاز المستلم. النبضة دي هي إشارة «التطبيق
+        # مفتوح عنده» — نفس معنى الصحّين في واتساب: وصلت للجهاز، مش
+        # اتقرت. القراءة بتتعلّم لما يفتح المحادثة نفسها.
+        if any(m.get('receiver_id') == request.user_id and not m.get('delivered_at')
+               for m in msgs):
+            with quiet('تعليم رسائل الشات كواصلة', level='debug'):
+                db.table('chat_messages').update({
+                    'delivered_at': datetime.utcnow().isoformat()
+                }).eq('receiver_id', request.user_id).is_(
+                    'delivered_at', 'null').gte('created_at', cutoff).execute()
         return success_response({'conversations': out})
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -11317,6 +11327,9 @@ def chat_messages_get(other_id):
         # ٣ ثواني مع كل نبضة تحديث.
         if any(m.get('receiver_id') == me and not m.get('read_at') for m in rows):
             with quiet('تعليم رسائل الشات كمقروءة', level='debug'):
+                # ⚠️ `read_at` بس. لو كتبنا `delivered_at` هنا كمان
+                # هنمسح وقت الوصول الحقيقي بوقت متأخر عنه. الواجهة
+                # بتعتبر «اتقرت» بتتضمّن «وصلت» — فمفيش داعي.
                 db.table('chat_messages').update({
                     'read_at': datetime.utcnow().isoformat()
                 }).eq('receiver_id', me).eq('sender_id', other_id).is_('read_at', 'null').execute()
@@ -11621,6 +11634,11 @@ def serve_uploaded_file(relpath):
     # من الملف. ده ضروري للملفات اللي اترفعت قبل إصلاح الامتداد —
     # اسمها بقى زي `abc_pdf` من غير نقطة، والمتصفح مش عارف يعرضها.
     guessed = mimetypes.guess_type(relpath)[0] or _sniff_type(relpath)
+    # ⚠️ `.webm` بيترجم لـ`video/webm` — والرسايل الصوتية بتتسجّل
+    # webm صوت بس. المتصفح بيتعامل معاها كفيديو، وبيقرا مقدار
+    # صغير ويقف. أي حاجة جوّه `chat_voice/` صوت بحكم المسار.
+    if relpath.startswith('chat_voice/') and guessed and guessed.startswith('video/'):
+        guessed = 'audio/' + guessed.split('/', 1)[1]
     if guessed:
         resp.headers['Content-Type'] = guessed
         if guessed.startswith('image/') or guessed == 'application/pdf':

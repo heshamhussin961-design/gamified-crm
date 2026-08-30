@@ -826,6 +826,11 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   read_at timestamptz
 );
 DO $$ BEGIN ALTER TABLE chat_messages ADD COLUMN read_at timestamptz; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+-- ✓ اتبعتت · ✓✓ رمادي وصلت لجهازه · ✓✓ أزرق فتحها — زي واتساب.
+-- الوصول بيتعلّم لما المستلم ينبض على قايمة المحادثات (يعني التطبيق
+-- مفتوح عنده)، والقراءة لما يفتح المحادثة نفسها.
+DO $$ BEGIN ALTER TABLE chat_messages ADD COLUMN delivered_at timestamptz; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+CREATE INDEX IF NOT EXISTS idx_chat_undelivered ON chat_messages (receiver_id) WHERE delivered_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_chat_pair ON chat_messages (least(sender_id, receiver_id), greatest(sender_id, receiver_id), created_at);
 CREATE INDEX IF NOT EXISTS idx_chat_receiver ON chat_messages (receiver_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_chat_created ON chat_messages (created_at);
