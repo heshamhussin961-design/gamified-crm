@@ -1669,15 +1669,17 @@ function renderLiveAdCard(c) {
         ${effNote}
         <span class="font-semibold text-slate-200 truncate">${esc(c.name || '—')}</span>
       </div>
-      <!-- ⚠️ رقم الحملة الطويل (LTR) بيتلزّق باللي قبله («يومي»،
-           عربي) من غير أي فاصل ظاهر — الـflex gap مابيحلّش المشكلة
-           لأن السبب في إعادة ترتيب الاتجاه البصري (bidi) نفسه، مش
-           غياب مسافة. حل أكيد: مفتاح ثابت + dir="ltr" حوالين الرقم،
-           بدل الاعتماد على تباعد قد ينكسر مع أي طول تاني للنص جنبه. -->
-      <div class="text-[11px] text-slate-500 mt-1 flex flex-wrap gap-x-4 gap-y-0.5">
+      <!-- ⚠️ صنف "gap-x-4" مش كافي هنا — جرّبته واتحقق إنه مش بيفصل
+           فعليًا بين آخر عنصر (رقم الحملة) واللي قبله. رقم الحملة
+           الطويل (LTR) بيتلزّق باللي قبله («يومي») من غير أي فاصل
+           مرئي. الحل الأكيد: فاصل نصي حرفي (middot) بين العناصر،
+           مش الاعتماد على الـflex gap. -->
+      <div class="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center gap-y-0.5">
         <span>🎯 ${esc(c.objective || '—')}</span>
+        <span class="mx-1.5 text-slate-700">·</span>
         <span>💰 ${budget}${btype ? ' · ' + btype : ''}</span>
-        <span>#<span class="font-mono" dir="ltr">${esc(c.id)}</span></span>
+        <span class="mx-1.5 text-slate-700">·</span>
+        <span dir="ltr">#<span class="font-mono">${esc(c.id)}</span></span>
       </div>
     </div>
     <div class="flex items-center gap-2 shrink-0" ${__on('click', (event) => { event.stopPropagation(); })}>
