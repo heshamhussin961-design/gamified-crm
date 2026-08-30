@@ -1669,14 +1669,15 @@ function renderLiveAdCard(c) {
         ${effNote}
         <span class="font-semibold text-slate-200 truncate">${esc(c.name || '—')}</span>
       </div>
-      <!-- ⚠️ dir="ltr" على رقم الحملة إجباري: من غيره اللاصق العربي
-           جنبه («يومي») بيتلزّق عليه مباشرة بلا فاصل — نفس عطل
-           اتجاه النص اللي في كارت الـXP، هنا سببه رقم طويل جوّه
-           صف RTL مالوش سياق اتجاه خاص بيه. -->
+      <!-- ⚠️ رقم الحملة الطويل (LTR) بيتلزّق باللي قبله («يومي»،
+           عربي) من غير أي فاصل ظاهر — الـflex gap مابيحلّش المشكلة
+           لأن السبب في إعادة ترتيب الاتجاه البصري (bidi) نفسه، مش
+           غياب مسافة. حل أكيد: مفتاح ثابت + dir="ltr" حوالين الرقم،
+           بدل الاعتماد على تباعد قد ينكسر مع أي طول تاني للنص جنبه. -->
       <div class="text-[11px] text-slate-500 mt-1 flex flex-wrap gap-x-4 gap-y-0.5">
         <span>🎯 ${esc(c.objective || '—')}</span>
         <span>💰 ${budget}${btype ? ' · ' + btype : ''}</span>
-        <span class="font-mono" dir="ltr">${esc(c.id)}</span>
+        <span>#<span class="font-mono" dir="ltr">${esc(c.id)}</span></span>
       </div>
     </div>
     <div class="flex items-center gap-2 shrink-0" ${__on('click', (event) => { event.stopPropagation(); })}>
