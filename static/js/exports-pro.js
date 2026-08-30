@@ -73,13 +73,20 @@
   }
 
   // ---------- PDF (print window, perfect Arabic) ----------
-  function toPDF(title, subtitle, headers, rows, summary) {
+  function toPDF(title, subtitle, headers, rows, summary, groups) {
     const dir = isEn() ? 'ltr' : 'rtl';
     const align = isEn() ? 'left' : 'right';
     const now = new Date().toLocaleString(locale());
     const th = headers.map(h => '<th>'+esc(h)+'</th>').join('');
     const trs = rows.map(r => '<tr>'+r.map(c => '<td>'+esc(c)+'</td>').join('')+'</tr>').join('');
     const sums = (summary||[]).map(s => '<span class="pill">'+esc(s)+'</span>').join('');
+    // ⚠️ التوزيعات جزء من التقرير مش زيادة — من غيرها الملف كشف
+    // صفوف، واللي بيقراه لازم يعدّ بنفسه عشان يعرف أنهي مصدر أحسن.
+    const grpHtml = (groups||[]).map(function(g){
+      var gh = (g.headers||[]).map(function(h){return '<th>'+esc(h)+'</th>';}).join('');
+      var gr = (g.rows||[]).map(function(r){return '<tr>'+r.map(function(c){return '<td>'+esc(c)+'</td>';}).join('')+'</tr>';}).join('');
+      return '<h3 class="gt">'+esc(g.title)+'</h3><table class="gtbl"><thead><tr>'+gh+'</tr></thead><tbody>'+gr+'</tbody></table>';
+    }).join('');
     // ⚠️ كان `window.open('', '_blank')` — رابط فاضي معناه `about:blank`،
     // وفي تطبيق الويندوز (Electron) ده بيتسلّم لنظام التشغيل فيطلع
     // دايالوج «Get an app to open this 'about' link»، وبعدها `w`
@@ -101,6 +108,8 @@
       'th{background:#2563eb;color:#fff;padding:7px 6px;text-align:'+align+';font-weight:700;border:1px solid #1d4ed8}'+
       'td{padding:6px;border:1px solid #e2e8f0;text-align:'+align+'}'+
       'tr:nth-child(even) td{background:#f8fafc}'+
+      '.gt{font-size:13px;font-weight:800;color:#2563eb;margin:16px 0 6px;padding-top:10px;border-top:1px solid #e2e8f0}'+
+      '.gtbl{width:auto;min-width:320px;margin-bottom:8px}'+
       '.ft{margin-top:16px;font-size:10px;color:#94a3b8;text-align:center;border-top:1px solid #e2e8f0;padding-top:6px}'+
       '@media print{body{margin:0}@page{margin:12mm}}'+
       '</style></head><body>'+
@@ -108,6 +117,7 @@
       '<div class="meta">'+t('تاريخ التصدير','Generated')+'<br>'+now+'<br>'+t('عدد السجلات','Records')+': '+rows.length+'</div></div>'+
       '<div class="pills">'+sums+'</div>'+
       '<table><thead><tr>'+th+'</tr></thead><tbody>'+trs+'</tbody></table>'+
+      grpHtml+
       '<div class="ft">AL SAEB CRM &bull; '+now+'</div>'+
       '</body></html>'
     );

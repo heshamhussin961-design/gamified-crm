@@ -1759,6 +1759,72 @@ def set_lead_followup(lead_id):
 # بيرجّع البيانات كاملة من القاعدة مباشرة، فالتقرير بيبقى كل الصفوف
 # وكل الأعمدة مهما كان المعروض على الشاشة.
 
+# ⚠️ القيم في القاعدة إنجليزية (`closed_won`, `facebook_lead_ad`,
+# `due`) — وده صح للتخزين، غلط في تقرير بيتبعت لمحاسب أو مدير.
+# التقرير كان بيطلعها زي ما هي فاللي بيقراه بيترجم في دماغه أو
+# بيتجاهل العمود. الترجمة هنا مكانها الصح: وقت بناء التقرير.
+_RPT_STATUS = {
+    'new': 'جديد', 'contacted': 'تم التواصل', 'interested': 'مهتم',
+    'meeting_set': 'ميتنج محدد', 'negotiation': 'تفاوض', 'closed_won': 'فاز',
+    'closed_lost': 'خسارة', 'no_answer': 'لم يرد', 'not_interested': 'غير مهتم',
+    'rejected': 'مرفوض', 'junk': 'غير صالح', 'qualified': 'مؤهل',
+    'callback': 'معاودة اتصال', 'follow_up': 'متابعة',
+    'pending': 'معلّق', 'approved': 'معتمد', 'completed': 'مكتمل',
+    'cancelled': 'ملغي', 'paid': 'مدفوع', 'due': 'مستحق',
+    'collected': 'محصّل', 'partial': 'جزئي', 'overdue': 'متأخر',
+    'present': 'حاضر', 'late': 'متأخر', 'absent': 'غائب',
+    'available': 'متاح', 'reserved': 'محجوز', 'sold': 'مباع',
+    'rented': 'مؤجّر', 'off_market': 'خارج السوق',
+    'upcoming': 'قادم', 'active': 'نشط',
+}
+_RPT_SOURCE = {
+    'facebook_lead_ad': 'إعلان فيسبوك', 'whatsapp_bot': 'بوت واتساب',
+    'whatsapp': 'واتساب', 'website': 'الموقع', 'manual': 'يدوي',
+    'import': 'استيراد', 'referral': 'ترشيح', 'walk_in': 'زيارة مباشرة',
+    'instagram': 'إنستجرام', 'google': 'جوجل', 'propertyfinder': 'بروبرتي فايندر',
+}
+_RPT_QUALITY = {'hot': 'ساخن', 'warm': 'دافئ', 'cold': 'بارد', 'unknown': 'غير محدد'}
+_RPT_MISC = {
+    'sale': 'بيع', 'rent': 'إيجار', 'cash': 'كاش', 'bank': 'تحويل بنكي',
+    'cheque': 'شيك', 'card': 'بطاقة', 'transport': 'مواصلات',
+    'company': 'شركة', 'individual': 'فرد', 'other': 'أخرى',
+    'rent_exp': 'إيجار', 'ads': 'إعلانات', 'salary': 'رواتب',
+    'utilities': 'مرافق', 'marketing': 'تسويق', 'office': 'مكتب',
+    'admin': 'أدمن', 'owner': 'مالك', 'manager': 'مدير',
+    'sales_agent': 'مندوب مبيعات', 'telesales': 'تيلي سيلز', 'accountant': 'محاسب',
+}
+
+
+def _ar(v, table=None):
+    """يترجم قيمة للعربي لو ليها ترجمة، وإلا يرجّعها زي ما هي."""
+    if v in (None, ''):
+        return '—'
+    k = str(v)
+    for t in ([table] if table else [_RPT_STATUS, _RPT_SOURCE, _RPT_QUALITY, _RPT_MISC]):
+        if t and k in t:
+            return t[k]
+    return k
+
+
+def _money(v):
+    """رقم بفواصل — تقرير مالي فيه 503250 بدل 503,250 صعب يتقرا."""
+    try:
+        n = float(v or 0)
+    except (TypeError, ValueError):
+        return v or '—'
+    return '{:,.0f}'.format(n) if n == int(n) else '{:,.2f}'.format(n)
+
+
+def _breakdown(rows, key_fn, val_fn=None, top=12):
+    """توزيع مرتّب تنازليًا — ده اللي بيحوّل كشف صفوف لتقرير."""
+    agg = {}
+    for r in rows:
+        k = key_fn(r) or '—'
+        agg[k] = agg.get(k, 0) + (val_fn(r) if val_fn else 1)
+    out = sorted(agg.items(), key=lambda x: x[1], reverse=True)[:top]
+    return [[k, _money(v) if val_fn else v] for k, v in out]
+
+
 _REPORT_SECTIONS = {
     'leads':        'الليدز',
     'transactions': 'العمليات والعمولات',
@@ -1829,6 +1895,7 @@ def report_section(name):
                     (db.table('employees').select('id, full_name').execute().data or [])}
 
         headers, rows, summary = [], [], []
+        groups = []   # تجميعات التقرير (توزيعات) — بتتعرض تحت الجدول
 
         if name == 'leads':
             data = fetch_all(lambda: db.table('leads').select(
@@ -1841,12 +1908,32 @@ def report_section(name):
                        'مرات التواصل', 'التاريخ']
             for i, r in enumerate(data, 1):
                 rows.append([i, r.get('name') or '—', r.get('phone') or '—', r.get('email') or '—',
-                             r.get('status') or '—', r.get('source') or '—', r.get('quality') or '—',
+                             _ar(r.get('status'), _RPT_STATUS), _ar(r.get('source'), _RPT_SOURCE),
+                             _ar(r.get('quality'), _RPT_QUALITY),
                              r.get('lead_score') or 0, r.get('budget') or '—',
                              r.get('property_type') or '—', r.get('preferred_location') or '—',
                              emp.get(r.get('assigned_to')) or 'غير مسند',
                              r.get('contact_count') or 0, fmt_d(r.get('created_at'))])
-            summary = ['الإجمالي: {}'.format(len(data))]
+            won = sum(1 for r in data if r.get('status') == 'closed_won')
+            untouched = sum(1 for r in data if not (r.get('contact_count') or 0))
+            unassigned = sum(1 for r in data if not r.get('assigned_to'))
+            summary = ['الإجمالي: {}'.format(len(data)),
+                       'فاز: {}'.format(won),
+                       'معدل التحويل: {}%'.format(round(won / len(data) * 100, 1) if data else 0),
+                       'لم يتواصل معهم أحد: {}'.format(untouched),
+                       'غير مسندة: {}'.format(unassigned)]
+            groups = [
+                {'title': 'حسب الحالة', 'headers': ['الحالة', 'عدد'],
+                 'rows': _breakdown(data, lambda r: _ar(r.get('status'), _RPT_STATUS))},
+                {'title': 'حسب المصدر', 'headers': ['المصدر', 'عدد'],
+                 'rows': _breakdown(data, lambda r: _ar(r.get('source'), _RPT_SOURCE))},
+                {'title': 'حسب الجودة', 'headers': ['الجودة', 'عدد'],
+                 'rows': _breakdown(data, lambda r: _ar(r.get('quality'), _RPT_QUALITY))},
+                {'title': 'حسب الموظف', 'headers': ['الموظف', 'عدد'],
+                 'rows': _breakdown(data, lambda r: emp.get(r.get('assigned_to')) or 'غير مسند')},
+                {'title': 'حسب الشهر', 'headers': ['الشهر', 'عدد'],
+                 'rows': _breakdown(data, lambda r: str(r.get('created_at') or '')[:7])},
+            ]
 
         elif name == 'transactions':
             data = fetch_all(lambda: db.table('transactions').select(
@@ -1862,14 +1949,30 @@ def report_section(name):
                 comm += num(r.get('commission_amount'))
                 coll += num(r.get('collected_amount'))
                 rows.append([i, fmt_d(r.get('created_at')), fmt_d(r.get('contract_date')),
-                             r.get('type') or '—', num(r.get('amount')), r.get('commission_rate') or 0,
-                             num(r.get('commission_amount')), r.get('status') or '—',
-                             r.get('payment_status') or '—', num(r.get('collected_amount')),
+                             _ar(r.get('type'), _RPT_MISC), _money(r.get('amount')),
+                             r.get('commission_rate') or 0,
+                             _money(r.get('commission_amount')), _ar(r.get('status'), _RPT_STATUS),
+                             _ar(r.get('payment_status'), _RPT_STATUS),
+                             _money(r.get('collected_amount')),
                              emp.get(r.get('agent_id')) or '—'])
-            summary = ['عدد: {}'.format(len(data)),
-                       'إجمالي المبيعات: {:,.0f}'.format(tot),
-                       'العمولات: {:,.0f}'.format(comm),
-                       'المحصّل: {:,.0f}'.format(coll)]
+            avg = tot / len(data) if data else 0
+            summary = ['عدد الصفقات: {}'.format(len(data)),
+                       'إجمالي المبيعات: {} د.إ'.format(_money(tot)),
+                       'إجمالي العمولات: {} د.إ'.format(_money(comm)),
+                       'المحصّل: {} د.إ'.format(_money(coll)),
+                       'المتبقي: {} د.إ'.format(_money(comm - coll)),
+                       'متوسط الصفقة: {} د.إ'.format(_money(avg))]
+            groups = [
+                {'title': 'العمولات حسب الموظف', 'headers': ['الموظف', 'العمولة'],
+                 'rows': _breakdown(data, lambda r: emp.get(r.get('agent_id')) or '—',
+                                    lambda r: num(r.get('commission_amount')))},
+                {'title': 'المبيعات حسب الشهر', 'headers': ['الشهر', 'المبلغ'],
+                 'rows': _breakdown(data, lambda r: str(r.get('created_at') or '')[:7],
+                                    lambda r: num(r.get('amount')))},
+                {'title': 'حسب حالة التحصيل', 'headers': ['الحالة', 'العمولة'],
+                 'rows': _breakdown(data, lambda r: _ar(r.get('payment_status'), _RPT_STATUS),
+                                    lambda r: num(r.get('commission_amount')))},
+            ]
 
         elif name in ('expenses', 'revenues'):
             date_col = 'expense_date' if name == 'expenses' else 'entry_date'
@@ -1882,10 +1985,20 @@ def report_section(name):
                 if r.get('status') != 'cancelled':
                     tot += num(r.get('amount'))
                 rows.append([i, fmt_d(r.get(date_col)), r.get('label') or '—',
-                             r.get('category') or '—', num(r.get('amount')),
-                             r.get('currency') or 'AED', r.get('payment_method') or '—',
-                             r.get('status') or '—', r.get('note') or ''])
-            summary = ['عدد: {}'.format(len(data)), 'الإجمالي: {:,.0f} د.إ'.format(tot)]
+                             _ar(r.get('category'), _RPT_MISC), _money(r.get('amount')),
+                             r.get('currency') or 'AED', _ar(r.get('payment_method'), _RPT_MISC),
+                             _ar(r.get('status'), _RPT_STATUS), r.get('note') or ''])
+            summary = ['عدد السجلات: {}'.format(len(data)),
+                       'الإجمالي: {} د.إ'.format(_money(tot)),
+                       'المتوسط: {} د.إ'.format(_money(tot / len(data) if data else 0))]
+            groups = [
+                {'title': 'حسب الفئة', 'headers': ['الفئة', 'المبلغ'],
+                 'rows': _breakdown(data, lambda r: _ar(r.get('category'), _RPT_MISC),
+                                    lambda r: num(r.get('amount')))},
+                {'title': 'حسب الشهر', 'headers': ['الشهر', 'المبلغ'],
+                 'rows': _breakdown(data, lambda r: str(r.get(date_col) or '')[:7],
+                                    lambda r: num(r.get('amount')))},
+            ]
 
         elif name == 'listings':
             data = fetch_all(lambda: db.table('listings').select('*').order(
@@ -1893,8 +2006,8 @@ def report_section(name):
             headers = ['#', 'العنوان', 'النوع', 'الحالة', 'السعر', 'العملة', 'المنطقة',
                        'غرف', 'حمامات', 'المساحة', 'التاريخ']
             for i, r in enumerate(data, 1):
-                rows.append([i, r.get('title') or '—', r.get('listing_type') or '—',
-                             r.get('status') or '—', num(r.get('price')),
+                rows.append([i, r.get('title') or '—', _ar(r.get('listing_type'), _RPT_MISC),
+                             _ar(r.get('status'), _RPT_STATUS), _money(r.get('price')),
                              r.get('currency') or 'AED',
                              r.get('location') or r.get('area') or '—',
                              r.get('bedrooms') or '—', r.get('bathrooms') or '—',
@@ -1931,7 +2044,7 @@ def report_section(name):
             headers = ['#', 'الاسم', 'الموبايل', 'الإيميل', 'النوع', 'الجنسية', 'التاريخ']
             for i, r in enumerate(data, 1):
                 rows.append([i, r.get('name') or '—', r.get('phone') or '—',
-                             r.get('email') or '—', r.get('type') or '—',
+                             r.get('email') or '—', _ar(r.get('type'), _RPT_MISC),
                              r.get('nationality') or '—', fmt_d(r.get('created_at'))])
             summary = ['عدد الملّاك: {}'.format(len(data))]
 
@@ -1955,11 +2068,13 @@ def report_section(name):
                        'حركات الفترة', 'صفقات الفترة', 'عمولات الفترة']
             for i, e in enumerate(emps, 1):
                 rows.append([i, e.get('full_name') or '—', e.get('email') or '—',
-                             e.get('role') or '—', e.get('title') or '—',
+                             _ar(e.get('role'), _RPT_MISC), e.get('title') or '—',
                              e.get('level') or 1, e.get('total_xp') or 0,
                              act_n.get(e['id'], 0), deal_n.get(e['id'], 0),
-                             round(comm_n.get(e['id'], 0), 2)])
-            summary = ['عدد الموظفين: {}'.format(len(emps))]
+                             _money(comm_n.get(e['id'], 0))])
+            summary = ['عدد الموظفين: {}'.format(len(emps)),
+                       'إجمالي الصفقات: {}'.format(sum(deal_n.values())),
+                       'إجمالي العمولات: {} د.إ'.format(_money(sum(comm_n.values())))]
 
         elif name == 'attendance':
             data = fetch_all(lambda: db.table('attendance').select('*').gte(
@@ -1972,8 +2087,11 @@ def report_section(name):
                 rows.append([i, fmt_d(r.get('date')), emp.get(r.get('employee_id')) or '—',
                              ci[11:16] if len(ci) > 15 else '—',
                              co[11:16] if len(co) > 15 else '—',
-                             r.get('hours_worked') or '—', r.get('status') or '—'])
-            summary = ['عدد السجلات: {}'.format(len(data))]
+                             r.get('hours_worked') or '—', _ar(r.get('status'), _RPT_STATUS)])
+            late = sum(1 for r in data if r.get('status') == 'late')
+            summary = ['عدد السجلات: {}'.format(len(data)), 'متأخر: {}'.format(late)]
+            groups = [{'title': 'حسب الحالة', 'headers': ['الحالة', 'عدد'],
+                       'rows': _breakdown(data, lambda r: _ar(r.get('status'), _RPT_STATUS))}]
 
         elif name == 'bot':
             data = fetch_all(lambda: db.table('bot_messages').select(
@@ -1991,7 +2109,7 @@ def report_section(name):
         return success_response({
             'section': name, 'label': _REPORT_SECTIONS[name],
             'headers': headers, 'rows': rows, 'summary': summary,
-            'count': len(rows), 'period_days': days,
+            'groups': groups, 'count': len(rows), 'period_days': days,
         })
     except Exception as e:
         return error_response('خطأ: ' + str(e), 500)

@@ -305,11 +305,21 @@ async function exportSectionReport(key, label, kind) {
     }
     if (info) info.textContent = r.count + ' صف';
     const title = 'تقرير ' + label;
+    // التوزيعات بتتحط في نفس الملف تحت الجدول — تقرير من غير
+    // تجميع بيسيب اللي بيقراه يعدّ بنفسه.
+    const groups = r.groups || [];
     if (kind === 'pdf') {
-      window.AlSaebPDF(title, 'آخر ' + days + ' يوم', r.headers, r.rows, r.summary || []);
+      window.AlSaebPDF(title, 'آخر ' + days + ' يوم', r.headers, r.rows, r.summary || [], groups);
     } else {
       const fname = 'report_' + key + '_' + new Date().toISOString().slice(0, 10) + '.xlsx';
-      await window.AlSaebXlsx(fname, title, r.headers, r.rows);
+      const rows = r.rows.slice();
+      groups.forEach(g => {
+        rows.push([]);
+        rows.push(['— ' + g.title + ' —']);
+        rows.push(g.headers);
+        g.rows.forEach(gr => rows.push(gr));
+      });
+      await window.AlSaebXlsx(fname, title, r.headers, rows);
     }
   } catch (e) {
     if (info) info.textContent = 'فشل';
