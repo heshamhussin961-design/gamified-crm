@@ -23,6 +23,10 @@
   let audioCtx = null;
   let analyser = null;
   let waveRAF = null;
+  let replyingTo = null;      // { id, preview } — الرسالة اللي بنرد عليها
+  let searchQuery = '';
+  let typingSentAt = 0;       // آخر مرة بعتنا نبضة «بيكتب» — مايتبعتش أكتر من مرة كل ثانيتين
+  let lastMsgs = [];          // آخر دفعة رسائل اتحمّلت — مرجع للردود والبحث من غير جولة تانية للسيرفر
   // src → { url } أو { p } وهو لسه بيحمّل. بيعيش أطول من أي
   // مشغّل، فإعادة الرسم مابتسحبش الملف من تحت التشغيل.
   const VOICE_CACHE = new Map();
@@ -90,21 +94,43 @@
         <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--color-divider,#1e293b);flex-shrink:0;">
           <button id="lc-back" class="btn btn-icon btn-ghost btn-sm"><i class="ti ti-arrow-right"></i></button>
           <div id="lc-conv-avatar" style="flex-shrink:0;display:flex;"></div>
-          <div style="min-width:0;">
+          <div style="min-width:0;flex:1;">
             <div id="lc-conv-name" style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
             <div id="lc-conv-role" style="font-size:10.5px;color:var(--color-text-muted,#94a3b8);"></div>
           </div>
+          <button id="lc-search-toggle" title="بحث في الرسائل" style="width:32px;height:32px;border-radius:50%;border:none;background:transparent;color:var(--color-text-muted,#94a3b8);cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;padding:0;">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </button>
+        </div>
+        <div id="lc-search-row" class="hidden" style="display:none;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--color-divider,#1e293b);flex-shrink:0;">
+          <input id="lc-search-input" type="text" placeholder="بحث في الرسائل..." style="flex:1;min-width:0;padding:7px 12px;border-radius:16px;background:var(--color-bg,#0b1220);border:1px solid var(--color-divider,#1e293b);color:var(--color-text,#e2e8f0);font-size:12.5px;outline:none;"/>
+          <span id="lc-search-count" style="font-size:10.5px;color:var(--color-text-muted,#94a3b8);white-space:nowrap;flex-shrink:0;"></span>
         </div>
         <div id="lc-messages" style="flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;min-height:0;"></div>
         <div id="lc-mic-hint" class="hidden" style="padding:8px 14px;font-size:11px;color:var(--color-warning,#f59e0b);background:rgba(245,158,11,.1);border-top:1px solid rgba(245,158,11,.25);flex-shrink:0;"></div>
 
-        <!-- شريط الكتابة: خانة النص أصغر، والزرارين جنب بعض على
+        <!-- شريط الرد — بيبان فوق شريط الكتابة لما تختار "رد" على
+             رسالة، زي أي تطبيق شات. الاقتباس بيتشال لما ترسل أو
+             تدوس × . -->
+        <div id="lc-reply-bar" class="hidden" style="display:none;align-items:center;gap:8px;padding:8px 14px;border-top:1px solid var(--color-divider,#1e293b);background:var(--color-bg,#0b1220);flex-shrink:0;">
+          <div style="flex:1;min-width:0;border-inline-start:3px solid var(--color-primary,#2563EB);padding-inline-start:8px;">
+            <div style="font-size:10.5px;font-weight:700;color:var(--color-primary,#2563EB);">↩️ رد</div>
+            <div id="lc-reply-text" style="font-size:12px;color:var(--color-text-muted,#94a3b8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+          </div>
+          <button id="lc-reply-cancel" title="إلغاء الرد" style="width:24px;height:24px;border-radius:50%;border:none;background:transparent;color:var(--color-text-muted,#94a3b8);cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;padding:0;font-size:16px;line-height:1;">×</button>
+        </div>
+
+        <!-- شريط الكتابة: خانة النص أصغر، والزراير جنب بعض على
              اليسار بنفس المقاس عشان يبانوا زوج مرتّب مش زرارين
              مختلفين. الأيقونات SVG مرسومة هنا مباشرة — أيقونات
              Tabler بتيجي من خط خارجي، ولو الخط اتأخر أو اتحجب الزرار
              بيبان **فاضي** (وده اللي حصل: «علامة المايك والإرسال مش
              ظاهرة»). SVG مالوش الاعتماد ده. -->
         <div id="lc-compose" style="display:flex;align-items:center;gap:8px;padding:12px;border-top:1px solid var(--color-divider,#1e293b);flex-shrink:0;">
+          <input id="lc-file-input" type="file" class="hidden" style="display:none;"/>
+          <button id="lc-attach" title="إرفاق ملف أو صورة" style="width:40px;height:40px;border-radius:50%;border:1px solid var(--color-divider,#1e293b);background:var(--color-bg,#0b1220);color:var(--color-text-muted,#94a3b8);cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;padding:0;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+          </button>
           <input id="lc-input" type="text" placeholder="اكتب رسالة…" style="flex:1;min-width:0;padding:10px 16px;border-radius:22px;background:var(--color-bg,#0b1220);border:1px solid var(--color-divider,#1e293b);color:var(--color-text,#e2e8f0);font-size:13.5px;outline:none;"/>
           <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
             <button id="lc-record" title="رسالة صوتية" style="width:40px;height:40px;border-radius:50%;border:1px solid var(--color-divider,#1e293b);background:var(--color-bg,#0b1220);color:var(--color-text-muted,#94a3b8);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .15s;padding:0;">
@@ -145,10 +171,25 @@
     document.getElementById('lc-back').addEventListener('click', backToList);
     document.getElementById('lc-send').addEventListener('click', sendText);
     document.getElementById('lc-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendText(); });
+    document.getElementById('lc-input').addEventListener('input', pingTyping);
     document.getElementById('lc-record').addEventListener('click', toggleRecord);
     document.getElementById('lc-cancel-rec').addEventListener('click', cancelRecord);
     document.getElementById('lc-send-voice').addEventListener('click', () => {
       if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+    });
+    document.getElementById('lc-reply-cancel').addEventListener('click', clearReplying);
+    document.getElementById('lc-attach').addEventListener('click', () => {
+      document.getElementById('lc-file-input').click();
+    });
+    document.getElementById('lc-file-input').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (file) sendFile(file);
+    });
+    document.getElementById('lc-search-toggle').addEventListener('click', toggleSearch);
+    document.getElementById('lc-search-input').addEventListener('input', (e) => {
+      searchQuery = e.target.value || '';
+      applySearchFilter();
     });
   }
 
@@ -175,6 +216,7 @@
     document.querySelectorAll('.lc-voice').forEach(o => { if (o._release) o._release(); });
     VOICE_CACHE.forEach(v => { if (v.url) { try { URL.revokeObjectURL(v.url); } catch (e) {} } });
     VOICE_CACHE.clear();
+    clearReplying();
   }
   function backToList() {
     document.getElementById('lc-conv').classList.add('hidden');
@@ -182,6 +224,97 @@
     document.getElementById('lc-title').textContent = 'شات الفريق';
     clearInterval(pollTimer);
     activePeer = null;
+    clearReplying();
+    closeSearch();
+  }
+
+  function toggleSearch() {
+    const row = document.getElementById('lc-search-row');
+    if (!row) return;
+    const opening = row.style.display === 'none' || !row.style.display;
+    if (opening) {
+      row.style.display = 'flex'; row.classList.remove('hidden');
+      const inp = document.getElementById('lc-search-input');
+      if (inp) inp.focus();
+    } else {
+      closeSearch();
+    }
+  }
+  function closeSearch() {
+    const row = document.getElementById('lc-search-row');
+    if (row) { row.style.display = 'none'; row.classList.add('hidden'); }
+    const inp = document.getElementById('lc-search-input');
+    if (inp) inp.value = '';
+    searchQuery = '';
+    applySearchFilter();
+  }
+  // بيفلتر الفقاعات المرسومة خلاص بدل ما يطلب من السيرفر — الرسائل
+  // كلها محمّلة أصلاً (٥٠٠ أقصى)، فمفيش داعي لجولة شبكة لكل حرف
+  // بيتكتب في خانة البحث.
+  function applySearchFilter() {
+    const wrap = document.getElementById('lc-messages');
+    if (!wrap) return;
+    const q = searchQuery.trim().toLowerCase();
+    let count = 0;
+    wrap.querySelectorAll('.lc-msg').forEach(el => {
+      const mid = el.getAttribute('data-mid');
+      const msg = lastMsgs.find(m => m.id === mid);
+      const raw = (msg && msg.content) || '';
+      const textEl = el.querySelector('.lc-msg-text');
+      if (!q) {
+        el.style.display = '';
+        if (textEl) textEl.textContent = raw;
+        return;
+      }
+      const idx = raw.toLowerCase().indexOf(q);
+      const match = idx !== -1;
+      el.style.display = match ? '' : 'none';
+      if (match) {
+        count++;
+        if (textEl) {
+          textEl.innerHTML = esc(raw.slice(0, idx)) +
+            '<mark style="background:#f59e0b;color:#1a1a1a;border-radius:2px;padding:0 1px;">' +
+            esc(raw.slice(idx, idx + q.length)) + '</mark>' + esc(raw.slice(idx + q.length));
+        }
+      } else if (textEl) {
+        textEl.textContent = raw;
+      }
+    });
+    const cnt = document.getElementById('lc-search-count');
+    if (cnt) cnt.textContent = q ? (count + ' ' + t('نتيجة')) : '';
+  }
+
+  function msgPreview(m) {
+    if (!m) return t('رسالة محذوفة');
+    if (m.content) return m.content.slice(0, 90);
+    if (m.voice_url) return t('🎙️ رسالة صوتية');
+    if (m.file_url) return '📎 ' + (m.file_name || t('ملف'));
+    return '';
+  }
+  function setReplying(msgId) {
+    const msg = lastMsgs.find(m => m.id === msgId);
+    if (!msg) return;
+    replyingTo = msg;
+    const bar = document.getElementById('lc-reply-bar');
+    const txt = document.getElementById('lc-reply-text');
+    if (txt) txt.textContent = msgPreview(msg);
+    if (bar) { bar.style.display = 'flex'; bar.classList.remove('hidden'); }
+    const inp = document.getElementById('lc-input');
+    if (inp) inp.focus();
+  }
+  function clearReplying() {
+    replyingTo = null;
+    const bar = document.getElementById('lc-reply-bar');
+    if (bar) { bar.style.display = 'none'; bar.classList.add('hidden'); }
+  }
+
+  // نبضة «بيكتب دلوقتي» — مرة كل ثانيتين أقصى، مش مع كل حرف.
+  function pingTyping() {
+    if (!activePeer) return;
+    const now = Date.now();
+    if (now - typingSentAt < 2000) return;
+    typingSentAt = now;
+    api('/api/chat/typing', { method: 'POST', body: { receiver_id: activePeer } }).catch(() => {});
   }
 
   const roleLabels = { admin: 'أدمن', owner: 'أونر', manager: 'مدير', sales_agent: 'مبيعات', telesales: 'تيلي سيلز', accountant: 'محاسب' };
@@ -237,9 +370,15 @@
     const av = document.getElementById('lc-conv-avatar');
     if (av) av.innerHTML = avatarHtml(peerObj, 34);
     const rl = document.getElementById('lc-conv-role');
-    if (rl) rl.textContent = (peerObj && (roleLabels[peerObj.role] || peerObj.role)) || '';
+    if (rl) {
+      const label = (peerObj && (roleLabels[peerObj.role] || peerObj.role)) || '';
+      rl.textContent = label;
+      rl.dataset.roleLabel = label;   // مرجع نرجعله بعد ما يبان "بيكتب…"
+    }
     const hint = document.getElementById('lc-mic-hint');
     if (hint) hint.classList.add('hidden');
+    clearReplying();
+    closeSearch();
     loadMessages(true);
     clearInterval(pollTimer);
     pollTimer = setInterval(() => loadMessages(false), 3000);
@@ -267,8 +406,14 @@
               تخلص. رسالة جديدة هتستنى نبضة أو اتنين — أهون بكتير
               من إن الصوت يتقطع في وشّه. */
       const msgs = r.messages || [];
+      lastMsgs = msgs;
+      const idMap = new Map(msgs.map(m => [m.id, m]));
+      // مؤشر «بيكتب دلوقتي» — بيحل محل تسمية الدور مؤقتًا. الدور
+      // الحقيقي متخزّن في data-role-label من openConversation.
+      const roleEl = document.getElementById('lc-conv-role');
+      if (roleEl) roleEl.textContent = r.peer_typing ? t('بيكتب الآن…') : (roleEl.dataset.roleLabel || '');
       const sig = msgs.map(m => m.id + ':' + (m.read_at ? 'r' : '') +
-                                (m.delivered_at ? 'd' : '')).join(',');
+                                (m.delivered_at ? 'd' : '')).join(',') + '|typing:' + (r.peer_typing ? 1 : 0);
       // «مشغول» = بينطق **أو** لسه بيجيب الملف. التحميل لازم
       // يتحسب: الضغطة بتسبق الصوت بجزء من الثانية، ولو الرسم اتعاد
       // في الفتحة دي العنصر بيتشال قبل ما يبدأ.
@@ -288,7 +433,14 @@
           ? 'align-self:flex-end;background:var(--color-primary,#2563EB);color:#fff;border-radius:14px 14px 4px 14px;'
           : 'align-self:flex-start;background:var(--color-bg,#0b1220);border:1px solid var(--color-divider,#1e293b);color:var(--color-text,#e2e8f0);border-radius:14px 14px 14px 4px;';
         const body = m.voice_url ? voicePlayerHtml(m, mine)
-          : `<div style="font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;">${esc(m.content || '')}</div>`;
+          : m.file_url ? fileBubbleHtml(m, mine)
+          : `<div class="lc-msg-text" style="font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;">${esc(m.content || '')}</div>`;
+        // اقتباس الرد — لو الرسالة الأصلية اتمسحت أو خرجت من نافذة
+        // الـ٥٠٠ رسالة المحمّلة، msgPreview بترجع "رسالة محذوفة"
+        // بدل ما تفشل بصمت.
+        const quoteHtml = m.reply_to_id
+          ? `<div class="lc-quote" style="font-size:11.5px;opacity:.8;border-inline-start:2px solid ${mine ? 'rgba(255,255,255,.5)' : 'var(--color-primary,#2563EB)'};padding-inline-start:6px;margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:230px;">${esc(msgPreview(idMap.get(m.reply_to_id)))}</div>`
+          : '';
         // ─── علامات الحالة — نفس واتساب بالظبط ───
         //   ✓        اتبعتت للسيرفر
         //   ✓✓ رمادي وصلت لجهاز المستلم (التطبيق مفتوح عنده)
@@ -301,24 +453,34 @@
                 ? '<span class="lc-tick" title="' + t('وصلت') + '" style="margin-inline-start:5px;opacity:.8;letter-spacing:-4px;font-weight:700;">✓✓</span>'
                 : '<span class="lc-tick" title="' + t('اتبعتت') + '" style="margin-inline-start:5px;opacity:.65;font-weight:700;">✓</span>')
         ) : '';
-        // الحذف لصاحب الرسالة بس — بيمسح الصوت من القرص كمان لو فويس.
+        // الحذف لصاحب الرسالة بس — بيمسح المرفق من القرص كمان لو
+        // فويس أو ملف. الرد متاح لأي رسالة، عشان كده على الجنب التاني.
         const delBtn = mine
           ? `<button class="lc-del" data-mid="${esc(m.id)}" title="مسح الرسالة" style="position:absolute;inset-inline-start:-26px;top:50%;transform:translateY(-50%);width:22px;height:22px;border:none;border-radius:50%;background:transparent;color:var(--color-text-dim,#64748b);cursor:pointer;opacity:0;transition:opacity .12s;display:flex;align-items:center;justify-content:center;"><i class="ti ti-trash" style="font-size:13px;"></i></button>`
           : '';
-        return `<div class="lc-msg" style="position:relative;max-width:82%;padding:9px 12px;box-shadow:0 1px 2px rgba(0,0,0,.15);${bubbleStyle}">
-          ${delBtn}${body}
+        const replyBtn = `<button class="lc-reply-btn" data-mid="${esc(m.id)}" title="${t('رد')}" style="position:absolute;inset-inline-end:-26px;top:50%;transform:translateY(-50%);width:22px;height:22px;border:none;border-radius:50%;background:transparent;color:var(--color-text-dim,#64748b);cursor:pointer;opacity:0;transition:opacity .12s;display:flex;align-items:center;justify-content:center;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg></button>`;
+        return `<div class="lc-msg" data-mid="${esc(m.id)}" style="position:relative;max-width:82%;padding:9px 12px;box-shadow:0 1px 2px rgba(0,0,0,.15);${bubbleStyle}">
+          ${delBtn}${replyBtn}${quoteHtml}${body}
           <div style="font-size:9.5px;opacity:.7;margin-top:4px;display:flex;align-items:center;justify-content:${mine ? 'flex-start' : 'flex-end'};gap:2px;">${fmtTime(m.created_at)}${ticks}</div>
         </div>`;
       }).join('') || '<div style="text-align:center;color:var(--color-text-muted,#94a3b8);font-size:12.5px;padding:28px 20px;">لسه مفيش رسايل — ابدأ إنت</div>';
       wrap.querySelectorAll('.lc-msg').forEach(el => {
         const del = el.querySelector('.lc-del');
-        if (!del) return;
-        el.addEventListener('mouseenter', () => { del.style.opacity = '1'; });
-        el.addEventListener('mouseleave', () => { del.style.opacity = '0'; });
-        del.addEventListener('click', (ev) => { ev.stopPropagation(); deleteMessage(del.getAttribute('data-mid')); });
+        const reply = el.querySelector('.lc-reply-btn');
+        el.addEventListener('mouseenter', () => {
+          if (del) del.style.opacity = '1';
+          if (reply) reply.style.opacity = '1';
+        });
+        el.addEventListener('mouseleave', () => {
+          if (del) del.style.opacity = '0';
+          if (reply) reply.style.opacity = '0';
+        });
+        if (del) del.addEventListener('click', (ev) => { ev.stopPropagation(); deleteMessage(del.getAttribute('data-mid')); });
+        if (reply) reply.addEventListener('click', (ev) => { ev.stopPropagation(); setReplying(reply.getAttribute('data-mid')); });
       });
       wrap.querySelectorAll('.lc-voice').forEach(bindVoicePlayer);
       if (scrollBottom) wrap.scrollTop = wrap.scrollHeight;
+      applySearchFilter();
     } catch (e) { /* بولينج، ما نعملش توست لكل فشلة */ }
   }
 
@@ -353,6 +515,30 @@
         <div class="lc-v-time" style="font-size:10px;opacity:.75;margin-top:4px;">${fmtDur(m.voice_duration_sec)}</div>
       </div>
     </div>`;
+  }
+  // صورة بتتعرض كاملة جوّه الفقاعة، أي ملف تاني شريحة اسم+حجم قابلة
+  // للفتح في تاب جديد — نفس منطق مرفقات واتساب.
+  function fmtSize(b) {
+    if (!b) return '';
+    if (b < 1024 * 1024) return Math.round(b / 1024) + ' KB';
+    return (b / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+  function fileBubbleHtml(m, mine) {
+    if ((m.file_type || '').indexOf('image/') === 0) {
+      return `<a href="${esc(m.file_url)}" target="_blank" rel="noopener noreferrer" style="display:block;max-width:230px;">
+        <img src="${esc(m.file_url)}" alt="${esc(m.file_name || '')}" style="max-width:100%;max-height:260px;border-radius:10px;display:block;object-fit:cover;"/>
+      </a>`;
+    }
+    const fg = mine ? '#fff' : 'var(--color-primary,#2563EB)';
+    return `<a href="${esc(m.file_url)}" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;gap:8px;text-decoration:none;color:inherit;min-width:190px;">
+      <div style="width:34px;height:34px;border-radius:8px;background:${mine ? 'rgba(255,255,255,.2)' : 'var(--color-primary-soft,rgba(37,99,235,.15))'};display:flex;align-items:center;justify-content:center;flex-shrink:0;color:${fg};">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      </div>
+      <div style="min-width:0;">
+        <div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px;">${esc(m.file_name || t('ملف'))}</div>
+        <div style="font-size:10px;opacity:.7;">${esc(fmtSize(m.file_size))}</div>
+      </div>
+    </a>`;
   }
   const PLAY_SVG = '<polygon points="6 3 20 12 6 21 6 3"/>';
   const PAUSE_SVG = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
@@ -467,8 +653,11 @@
     const text = (input.value || '').trim();
     if (!text || !activePeer) return;
     input.value = '';
+    const body = { receiver_id: activePeer, content: text };
+    if (replyingTo) body.reply_to_id = replyingTo.id;
+    clearReplying();
     try {
-      await api('/api/chat/messages', { method: 'POST', body: { receiver_id: activePeer, content: text } });
+      await api('/api/chat/messages', { method: 'POST', body });
       loadMessages(true);
     } catch (e) { toast(e.message || 'فشل الإرسال', 'error'); }
   }
@@ -575,14 +764,39 @@
       fd.append('file', blob, 'voice.webm');
       fd.append('receiver_id', activePeer);
       fd.append('duration_sec', String(durationSec));
+      if (replyingTo) fd.append('reply_to_id', replyingTo.id);
       const r = await fetch('/api/chat/voice', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + accessToken, 'X-Device-Id': (typeof DEVICE_ID !== 'undefined' ? DEVICE_ID : '') },
         body: fd,
       });
       if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.message || 'فشل إرسال الرسالة الصوتية'); }
+      clearReplying();
       loadMessages(true);
     } catch (e) { toast(e.message || 'فشل إرسال الرسالة الصوتية', 'error'); }
+  }
+
+  // ⚠️ سقف الحجم هنا **تجميلي بس** — بيمنع رفعة كبيرة أوي من غير
+  // ما المستخدم يستنى. الفحص الحقيقي (النوع والحجم) في السيرفر
+  // (`storage_local.save_file`)، ومفيش طريقة تتلف من غيره.
+  const CHAT_FILE_MAX = 10 * 1024 * 1024;
+  async function sendFile(file) {
+    if (!activePeer) return;
+    if (file.size > CHAT_FILE_MAX) { toast(t('الملف كبير أوي (الحد ١٠ ميجا)'), 'error'); return; }
+    try {
+      const fd = new FormData();
+      fd.append('file', file, file.name);
+      fd.append('receiver_id', activePeer);
+      if (replyingTo) fd.append('reply_to_id', replyingTo.id);
+      const r = await fetch('/api/chat/file', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + accessToken, 'X-Device-Id': (typeof DEVICE_ID !== 'undefined' ? DEVICE_ID : '') },
+        body: fd,
+      });
+      if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.message || 'فشل الرفع'); }
+      clearReplying();
+      loadMessages(true);
+    } catch (e) { toast(e.message || 'فشل الرفع', 'error'); }
   }
 
   function boot() {

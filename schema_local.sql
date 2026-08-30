@@ -845,6 +845,29 @@ CREATE INDEX IF NOT EXISTS idx_chat_pair ON chat_messages (least(sender_id, rece
 CREATE INDEX IF NOT EXISTS idx_chat_receiver ON chat_messages (receiver_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_chat_created ON chat_messages (created_at);
 
+-- مرفقات (صور/ملفات) — نفس فكرة voice_url، بس عامة لأي نوع ملف.
+-- الصور بتتعرض inline، الباقي بيبان كشريحة اسم+حجم قابلة للتحميل.
+DO $$ BEGIN ALTER TABLE chat_messages ADD COLUMN file_url text; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE chat_messages ADD COLUMN file_name text; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE chat_messages ADD COLUMN file_type text; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+DO $$ BEGIN ALTER TABLE chat_messages ADD COLUMN file_size int; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+
+-- الرد على رسالة بعينها (reply/quote). SET NULL لو الأصلية اتمسحت —
+-- الرد بيفضل موجود، بس بيبان "رسالة محذوفة" بدل ما يختفي هو كمان.
+DO $$ BEGIN ALTER TABLE chat_messages ADD COLUMN reply_to_id uuid REFERENCES chat_messages(id) ON DELETE SET NULL; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+
+-- ⚠️ جدول منفصل مش عمود — «بيكتب دلوقتي» حالة لحظية عمرها ثواني،
+-- مالهاش لازمة تتلوّث بيها chat_messages (الجدول ده مالوش استعلامات
+-- تاريخية أصلاً، صف واحد بيتحدّث فوق نفسه لكل زوج مرسل/مستقبل).
+-- عمر الصف بيتحسب وقت القراءة (updated_at أحدث من ٦ ثواني) —
+-- مفيش كرون تنظيف لازم، الصفوف القديمة بتتجاهل مش بتتمسح.
+CREATE TABLE IF NOT EXISTS chat_typing (
+  sender_id uuid NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  receiver_id uuid NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (sender_id, receiver_id)
+);
+
 -- Person/Party details (who is the other party — owner/buyer/tenant)
 DO $$ BEGIN ALTER TABLE transactions ADD COLUMN party_role TEXT CHECK (party_role IN ('owner', 'buyer', 'tenant', 'seller', 'landlord')); EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 DO $$ BEGIN ALTER TABLE transactions ADD COLUMN party_name TEXT; EXCEPTION WHEN duplicate_column THEN NULL; END $$;

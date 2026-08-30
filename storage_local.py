@@ -32,7 +32,7 @@ log = logging.getLogger(__name__)
 FILE_STORAGE_PATH = os.getenv('FILE_STORAGE_PATH', 'uploads')
 FILE_STORAGE_URL = os.getenv('FILE_STORAGE_URL', '/files')
 
-CATEGORIES = ['documents', 'avatars', 'listings', 'brochures', 'imports', 'misc', 'chat_voice']
+CATEGORIES = ['documents', 'avatars', 'listings', 'brochures', 'imports', 'misc', 'chat_voice', 'chat_files']
 
 # Max file sizes per category (bytes)
 #
@@ -55,6 +55,7 @@ MAX_SIZES = {
     'imports': 10 * 1024 * 1024,      # 10MB (كان 50 — غير قابل للوصول)
     'misc': 10 * 1024 * 1024,         # 10MB
     'chat_voice': 8 * 1024 * 1024,    # 8MB — فويس نوت قصيرة، مش ملف صوتي كامل
+    'chat_files': 10 * 1024 * 1024,   # 10MB — صور/ملفات الشات الداخلي
 }
 
 # ─────────────────────────────────────────────────────────────
@@ -81,6 +82,7 @@ ALLOWED_EXTENSIONS = {
     'imports':   {'.xlsx', '.xlsm', '.xls', '.csv'},
     'misc':      _DOCS | _IMAGES,
     'chat_voice': _AUDIO,
+    'chat_files': _DOCS | _IMAGES,
 }
 
 # ممنوعة في كل الفئات مهما كانت الإعدادات — تنفيذ كود أو HTML

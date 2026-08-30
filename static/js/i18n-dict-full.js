@@ -723,5 +723,14 @@
     'اتقرت': 'Read',
     'قفل': 'Close',
     'مسح الرسالة': 'Delete message',
+    '↩️ رد': '↩️ Reply',
+    'رد': 'Reply',
+    'بيكتب الآن…': 'typing…',
+    'رسالة محذوفة': 'Message deleted',
+    'ملف': 'File',
+    'نتيجة': 'result(s)',
+    'بحث في الرسائل': 'Search messages',
+    'بحث في الرسائل...': 'Search messages...',
+    'إرفاق ملف أو صورة': 'Attach a file or image',
   });
 })();

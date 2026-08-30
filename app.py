@@ -11371,7 +11371,37 @@ def chat_messages_get(other_id):
                 db.table('chat_messages').update({
                     'read_at': datetime.utcnow().isoformat()
                 }).eq('receiver_id', me).eq('sender_id', other_id).is_('read_at', 'null').execute()
-        return success_response({'messages': rows})
+        # مؤشر «بيكتب دلوقتي» — بيتحسب حي (آخر ٦ ثواني) مش متخزّن
+        # كحالة دايمة، عشان لو الطرف قفل التاب من غير ما يبعت، مايفضلش
+        # عالق «بيكتب» للأبد.
+        peer_typing = False
+        with quiet('فحص حالة الكتابة', level='debug'):
+            typing_cutoff = (datetime.utcnow() - timedelta(seconds=6)).isoformat()
+            t = db.table('chat_typing').select('updated_at').eq(
+                'sender_id', other_id).eq('receiver_id', me).gte(
+                'updated_at', typing_cutoff).limit(1).execute().data
+            peer_typing = bool(t)
+        return success_response({'messages': rows, 'peer_typing': peer_typing})
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/chat/typing', methods=['POST'])
+@require_auth
+@rate_limit('chat_typing', max_per_min=60)
+def chat_typing():
+    """نبضة «بيكتب دلوقتي» — الواجهة بتبعتها كل ما المستخدم يكتب،
+    ومهملة/متجاهلة بعد ٦ ثواني من غيرها (شوف chat_messages_get)."""
+    try:
+        body = request.get_json() or {}
+        receiver_id = body.get('receiver_id')
+        if not receiver_id:
+            return error_response('محتاجين المستلم', 400)
+        db.table('chat_typing').upsert({
+            'sender_id': request.user_id, 'receiver_id': receiver_id,
+            'updated_at': datetime.utcnow().isoformat(),
+        }, on_conflict='sender_id,receiver_id').execute()
+        return success_response({})
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
 
@@ -11385,6 +11415,21 @@ def _notify_chat_message(receiver_id, preview):
             'id', request.user_id).single().execute().data or {}
         name = me.get('full_name') or 'زميلك'
         send_push_to_employee(receiver_id, f'💬 رسالة من {name}', preview)
+
+
+def _resolve_reply_to(sender_id, receiver_id, reply_to_id):
+    """بيرجّع reply_to_id لو فعلاً رسالة بين نفس الاتنين، وإلا None.
+
+    ⚠️ من غير الفحص ده، حد يقدر يبعت reply_to_id لرسالة في محادثة
+    تانية مالوش صلاحية عليها — والاقتباس هيسرّب سطر منها في محادثة
+    هو طرف فيها."""
+    if not reply_to_id:
+        return None
+    orig = db.table('chat_messages').select('id').eq('id', reply_to_id).or_(
+        f'and(sender_id.eq.{pgrst_lit(sender_id)},receiver_id.eq.{pgrst_lit(receiver_id)}),'
+        f'and(sender_id.eq.{pgrst_lit(receiver_id)},receiver_id.eq.{pgrst_lit(sender_id)})'
+    ).limit(1).execute().data
+    return reply_to_id if orig else None
 
 
 @app.route('/api/chat/messages', methods=['POST'])
@@ -11401,9 +11446,13 @@ def chat_send():
             'is_active', True).limit(1).execute().data
         if not target:
             return error_response('المستلم مش موجود', 404)
-        row = db.table('chat_messages').insert({
+        insert_row = {
             'sender_id': request.user_id, 'receiver_id': receiver_id, 'content': content,
-        }).execute()
+        }
+        reply_to = _resolve_reply_to(request.user_id, receiver_id, body.get('reply_to_id'))
+        if reply_to:
+            insert_row['reply_to_id'] = reply_to
+        row = db.table('chat_messages').insert(insert_row).execute()
         _notify_chat_message(receiver_id, content[:120])
         return success_response({'message': row.data[0] if row.data else {}}, 'اتبعتت', 201)
     except Exception as e:
@@ -11416,16 +11465,18 @@ def chat_delete(msg_id):
     """مسح رسالة — صاحبها بس. الفويس نوت بيتمسح ملفها من القرص كمان،
     مش الصف بس، عشان مايفضلش صوت متاح على السيرفر بعد ما اتمسح."""
     try:
-        row = db.table('chat_messages').select('id, sender_id, voice_url').eq(
+        row = db.table('chat_messages').select('id, sender_id, voice_url, file_url').eq(
             'id', msg_id).limit(1).execute().data
         if not row:
             return error_response('الرسالة مش موجودة', 404)
         msg = row[0]
         if str(msg.get('sender_id')) != str(request.user_id):
             return error_response('تقدر تمسح رسايلك انت بس', 403)
-        if msg.get('voice_url'):
-            with quiet('حذف ملف فويس نوت ممسوح', level='debug'):
-                rel = msg['voice_url'].split('/files/', 1)[-1]
+        for _url in (msg.get('voice_url'), msg.get('file_url')):
+            if not _url:
+                continue
+            with quiet('حذف ملف مرفق ممسوح', level='debug'):
+                rel = _url.split('/files/', 1)[-1]
                 full = os.path.join(storage_local.FILE_STORAGE_PATH, rel)
                 if rel and os.path.isfile(full):
                     os.remove(full)
@@ -11452,12 +11503,50 @@ def chat_voice():
         if not target:
             return error_response('المستلم مش موجود', 404)
         saved = storage_local.save_file(f, category='chat_voice')
-        row = db.table('chat_messages').insert({
+        insert_row = {
             'sender_id': request.user_id, 'receiver_id': receiver_id,
             'voice_url': saved['file_url'],
             'voice_duration_sec': int(duration) if (duration or '').isdigit() else None,
-        }).execute()
+        }
+        reply_to = _resolve_reply_to(request.user_id, receiver_id, request.form.get('reply_to_id'))
+        if reply_to:
+            insert_row['reply_to_id'] = reply_to
+        row = db.table('chat_messages').insert(insert_row).execute()
         _notify_chat_message(receiver_id, '🎙️ رسالة صوتية')
+        return success_response({'message': row.data[0] if row.data else {}}, 'اتبعتت', 201)
+    except storage_local.UnsafeFileType as e:
+        return error_response(str(e), 400)
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@app.route('/api/chat/file', methods=['POST'])
+@require_auth
+@rate_limit('chat_file', max_per_min=20)
+def chat_file():
+    """رفع صورة/ملف في الشات — نفس فكرة chat_voice، فئة chat_files
+    منفصلة عشان التنظيف بعد ٢٤ ساعة يلمس مجلدها بس."""
+    try:
+        receiver_id = request.form.get('receiver_id')
+        f = request.files.get('file')
+        if not receiver_id or not f:
+            return error_response('محتاجين المستلم وملف', 400)
+        target = db.table('employees').select('id').eq('id', receiver_id).eq(
+            'is_active', True).limit(1).execute().data
+        if not target:
+            return error_response('المستلم مش موجود', 404)
+        orig_name = f.filename or 'ملف'
+        saved = storage_local.save_file(f, category='chat_files')
+        insert_row = {
+            'sender_id': request.user_id, 'receiver_id': receiver_id,
+            'file_url': saved['file_url'], 'file_name': orig_name[:200],
+            'file_type': saved.get('mime_type') or '', 'file_size': saved.get('file_size'),
+        }
+        reply_to = _resolve_reply_to(request.user_id, receiver_id, request.form.get('reply_to_id'))
+        if reply_to:
+            insert_row['reply_to_id'] = reply_to
+        row = db.table('chat_messages').insert(insert_row).execute()
+        _notify_chat_message(receiver_id, '📎 ' + orig_name[:100])
         return success_response({'message': row.data[0] if row.data else {}}, 'اتبعتت', 201)
     except storage_local.UnsafeFileType as e:
         return error_response(str(e), 400)
@@ -11474,20 +11563,26 @@ def chat_purge():
         return error_response('forbidden', 403)
     try:
         cutoff = (datetime.utcnow() - timedelta(hours=24)).isoformat()
-        old = db.table('chat_messages').select('voice_url').lt(
-            'created_at', cutoff).not_.is_('voice_url', 'null').execute().data or []
+        old = db.table('chat_messages').select('voice_url, file_url').lt(
+            'created_at', cutoff).or_('voice_url.not.is.null,file_url.not.is.null').execute().data or []
         removed_files = 0
         for m in old:
-            try:
-                rel = (m.get('voice_url') or '').split('/files/', 1)[-1]
-                if rel:
-                    full = os.path.join(storage_local.FILE_STORAGE_PATH, rel)
-                    if os.path.isfile(full):
-                        os.remove(full)
-                        removed_files += 1
-            except Exception:
-                logger.debug('فشل حذف ملف فويس نوت منتهي', exc_info=True)
+            for _url in (m.get('voice_url'), m.get('file_url')):
+                if not _url:
+                    continue
+                try:
+                    rel = _url.split('/files/', 1)[-1]
+                    if rel:
+                        full = os.path.join(storage_local.FILE_STORAGE_PATH, rel)
+                        if os.path.isfile(full):
+                            os.remove(full)
+                            removed_files += 1
+                except Exception:
+                    logger.debug('فشل حذف ملف مرفق منتهي', exc_info=True)
         deleted = db.table('chat_messages').delete().lt('created_at', cutoff).execute()
+        with quiet('تنظيف حالة الكتابة القديمة', level='debug'):
+            db.table('chat_typing').delete().lt(
+                'updated_at', (datetime.utcnow() - timedelta(hours=1)).isoformat()).execute()
         return success_response({'deleted_rows': len(deleted.data or []), 'deleted_files': removed_files})
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
