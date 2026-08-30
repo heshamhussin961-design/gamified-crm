@@ -958,7 +958,7 @@ def csp_report():
             except queue.Full:
                 # طابور ممتلئ = دفعة مخالفات كبيرة جدًا دلوقتي. نسيب التسجيل
                 # ونرد بسرعة — الرد للمتصفح أهم من عدّ مخالفة زيادة.
-                pass
+                logger.debug('csp report queue full — dropping one report')
     except Exception:
         # الكتم هنا مقصود — التقرير جاي من المتصفح وممكن يبقى بأي شكل،
         # ومش هنرجّع خطأ عليه. بس الكتم من غير تسجيل بيخفي لو الشكل
@@ -11287,12 +11287,15 @@ def chat_conversations():
         emps = db.table('employees').select('id, full_name, role, avatar_color, avatar_url').eq(
             'is_active', True).neq('id', request.user_id).order('full_name').execute().data or []
         # ⚠️ request.user_id جاي من الـJWT (آمن)، بس بيتشابك خام برضه
-        # عشان `.or_()` بياخد التعبير كسترنج واحد — لازم يتغلّف.
-        _uid = pgrst_lit(request.user_id)
+        # عشان `.or_()` بياخد التعبير كسترنج واحد — لازم يتغلّف
+        # بـpgrst_lit جوّه نفس السطر (فاحص test_pgrst_filter_injection
+        # بيدوّر على اسم الدالة جوّه وسيط .or_() نفسه، مش في متغيّر
+        # اتحسب فوق).
         msgs = db.table('chat_messages').select(
             'sender_id, receiver_id, content, voice_url, created_at, delivered_at'
         ).gte('created_at', cutoff).or_(
-            f'sender_id.eq.{_uid},receiver_id.eq.{_uid}'
+            f'sender_id.eq.{pgrst_lit(request.user_id)},'
+            f'receiver_id.eq.{pgrst_lit(request.user_id)}'
         ).order('created_at', desc=True).limit(500).execute().data or []
         last_by_peer = {}
         for m in msgs:
@@ -11332,9 +11335,9 @@ def chat_messages_get(other_id):
         # ⚠️ `other_id` جاي من مسار الـURL — أي موظف مسجّل دخول يقدر
         # يحط فيه أي نص، مش UUID بالضرورة. من غير الغلاف، حد كان
         # يقدر يكتب فلتر PostgREST كامل بدل ID ويقرا شات مش بتاعه.
-        _me, _other = pgrst_lit(me), pgrst_lit(other_id)
         rows = db.table('chat_messages').select('*').gte('created_at', cutoff).or_(
-            f'and(sender_id.eq.{_me},receiver_id.eq.{_other}),and(sender_id.eq.{_other},receiver_id.eq.{_me})'
+            f'and(sender_id.eq.{pgrst_lit(me)},receiver_id.eq.{pgrst_lit(other_id)}),'
+            f'and(sender_id.eq.{pgrst_lit(other_id)},receiver_id.eq.{pgrst_lit(me)})'
         ).order('created_at').limit(500).execute().data or []
         # فتح المحادثة = قراءة. بنعلّم اللي جايلي منه بس (مش اللي أنا
         # باعته)، واللي لسه مش متعلّم — عشان مانكتبش على القاعدة كل

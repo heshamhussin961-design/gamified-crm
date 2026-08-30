@@ -1200,12 +1200,10 @@ def hot_lead_noreply_run():
                 continue
             agent_name = 'مش متعين'
             if ld.get('assigned_to'):
-                try:
+                with quiet('اسم مندوب الليد الساخن'):
                     a = db.table('employees').select('full_name').eq(
                         'id', ld['assigned_to']).single().execute().data
                     agent_name = (a or {}).get('full_name') or agent_name
-                except Exception:
-                    pass
             title = f"🔥 ليد ساخن من غير رد أكتر من ساعتين: {ld.get('name') or ld.get('phone')} — عند {agent_name}"
             for m in managers:
                 try:
