@@ -408,8 +408,7 @@
 
     // الترتيب مقصود: مدة العنصر لو صالحة، بعدين المقيسة، وآخر
     // حاجة المتخزّنة وقت التسجيل — دي دايمًا موجودة.
-    const known = () => (isFinite(audio.duration) && audio.duration > 0) ? audio.duration
-                      : (probedDur || total);
+    const known = () => (isFinite(audio.duration) && audio.duration > 0) ? audio.duration : total;
     btn.addEventListener('click', async () => {
       // صوت واحد شغّال في المرة — زي أي تطبيق شات
       document.querySelectorAll('.lc-voice').forEach(o => { if (o !== box && o._audio) { o._audio.pause(); } });
@@ -417,39 +416,17 @@
       box._busy = true;   // من دلوقتي لحد ما الصوت يبدأ، الرسم ممنوع
       try {
         try { await ensureLoaded(); } catch (e) { /* بنكمّل على الرابط المباشر */ }
-        probeDuration();   // مش بننتظرها — التشغيل مايستناش القياس
         await audio.play().catch(() => toast(t('تعذّر تشغيل الصوت'), 'error'));
       } finally { box._busy = false; }
     });
 
-    /* ملف MediaRecorder بيقول `duration = Infinity` — يبقى شريط
-       التقدّم والسحب مالهمش معنى. الحيلة المعروفة إنك تسحب لمكان
-       بعيد فالمتصفح يحسب الطول الحقيقي.
-       ⚠️ بس **مش على العنصر اللي بيشغّل**. جرّبتها عليه فالمدة
-       ظبطت (٥.٩٤ ث) وبعدها التشغيل انتهى فورًا عند صفر — السحب
-       بيسيب حالته مكسورة. القياس بقى على عنصر منفصل يتُرمى بعده،
-       والعنصر اللي بينطق مابيتلمسش قبل التشغيل. */
-    let probedDur = 0, probing = false;
-    function probeDuration() {
-      const u = objUrlOf();
-      if (probedDur || probing || !u) return;
-      probing = true;
-      const p = new Audio(u);
-      const done = () => {
-        clearTimeout(tm);
-        p.removeEventListener('timeupdate', onT);
-        if (isFinite(p.duration) && p.duration > 0) probedDur = p.duration;
-        try { p.src = ''; } catch (e) {}
-        probing = false;
-      };
-      const onT = () => { if (p.duration !== Infinity) done(); };
-      // مهلة قصوى: جرّبت `1e101` قبل كده وعلّقت الصفحة. أسوأ حالة
-      // هنا إننا نفضل على المدة المتخزّنة، مش إن الصفحة تقف.
-      const tm = setTimeout(done, 1500);
-      p.addEventListener('timeupdate', onT);
-      p.addEventListener('error', done);
-      try { p.currentTime = 1e6; } catch (e) { done(); }
-    }
+    /* ⚠️ مفيش قياس للمدة هنا — بنعتمد على `voice_duration_sec`
+       المتخزّنة وقت التسجيل.
+       الحيلة المعروفة (تسحب لمكان بعيد فالمتصفح يحسب الطول) بتشتغل
+       فعلاً — طلّعت ٥.٩٤ ث بدل Infinity — بس بتخرّب التشغيل: على
+       نفس العنصر بينتهي عند صفر، وعلى عنصر تاني بنفس رابط الـblob
+       بيتقطع في النص. المتصفح بيشارك المورد بين الاتنين. المدة
+       المتخزّنة دقيقة كفاية للشريط، والتشغيل السليم أهم. */
     audio.addEventListener('play', () => { icon.innerHTML = PAUSE_SVG; });
     audio.addEventListener('pause', () => { icon.innerHTML = PLAY_SVG; });
     audio.addEventListener('ended', () => {

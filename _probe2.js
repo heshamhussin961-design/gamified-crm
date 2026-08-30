@@ -75,9 +75,11 @@ function creds() {
     if (!box) return { why: 'مفيش مشغّل' };
     window.__dbg = [];
     const a = box._audio;
-    ['play', 'playing', 'ended', 'error', 'waiting', 'stalled']
+    ['play','playing','ended','error','waiting','stalled','suspend','emptied','abort']
       .forEach(ev => a.addEventListener(ev, () =>
         window.__dbg.push(ev + ' t=' + Math.round(a.currentTime * 100) / 100)));
+    const _p = a.pause.bind(a);
+    a.pause = function(){ window.__dbg.push('PAUSE@'+Math.round(a.currentTime*100)/100+' | '+(new Error().stack||'').split(String.fromCharCode(10)).slice(1,5).join(' << ')); return _p(); };
     box.querySelector('.lc-v-play').click();
     await new Promise(r => setTimeout(r, 5000));
     return { src: box.getAttribute('data-src'), dur: String(a.duration),
