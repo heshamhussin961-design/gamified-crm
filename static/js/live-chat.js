@@ -23,6 +23,9 @@
   let audioCtx = null;
   let analyser = null;
   let waveRAF = null;
+  // src → { url } أو { p } وهو لسه بيحمّل. بيعيش أطول من أي
+  // مشغّل، فإعادة الرسم مابتسحبش الملف من تحت التشغيل.
+  const VOICE_CACHE = new Map();
 
   function esc(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
   // الشات بيتبني وقت التشغيل، ومحرّك الترجمة بيمشي على الـDOM بعد
@@ -166,6 +169,12 @@
     panelOpen = false;
     clearInterval(pollTimer); clearInterval(convPollTimer);
     if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+    // قفل الشات هو المكان الوحيد اللي بنفضّي فيه الكاش — إعادة الرسم
+    // بتحصل كل ٣ ثواني، ولو لغينا الروابط هناك بنسحب الملف من تحت
+    // مشغّل لسه بيحمّل.
+    document.querySelectorAll('.lc-voice').forEach(o => { if (o._release) o._release(); });
+    VOICE_CACHE.forEach(v => { if (v.url) { try { URL.revokeObjectURL(v.url); } catch (e) {} } });
+    VOICE_CACHE.clear();
   }
   function backToList() {
     document.getElementById('lc-conv').classList.add('hidden');
@@ -260,9 +269,12 @@
       const msgs = r.messages || [];
       const sig = msgs.map(m => m.id + ':' + (m.read_at ? 'r' : '') +
                                 (m.delivered_at ? 'd' : '')).join(',');
-      const playing = [...wrap.querySelectorAll('.lc-voice')]
-        .some(o => o._audio && !o._audio.paused);
-      if (playing) return;
+      // «مشغول» = بينطق **أو** لسه بيجيب الملف. التحميل لازم
+      // يتحسب: الضغطة بتسبق الصوت بجزء من الثانية، ولو الرسم اتعاد
+      // في الفتحة دي العنصر بيتشال قبل ما يبدأ.
+      const busy = [...wrap.querySelectorAll('.lc-voice')]
+        .some(o => o._busy || (o._audio && !o._audio.paused));
+      if (busy) return;
       if (sig === wrap._lcSig && !scrollBottom) return;
       wrap._lcSig = sig;
 
@@ -364,21 +376,35 @@
     // كده مفيش بث ولا تفاوض على المدى — الحاجة كلها موجودة قبل ما
     // نضغط تشغيل. الرسايل الصوتية بتتمسح بعد ٢٤ ساعة وحجمها كيلوبايتات،
     // فتحميلها كامل مالوش تكلفة تُذكر.
-    let objUrl = null, loading = null;
+    //
+    // ⚠️ الكاش على مستوى الملف مش جوّه المشغّل. المشغّل بيتبني من
+    // أول وجديد مع كل إعادة رسم، ولو الـblob كان مملوكًا ليه كان
+    // بيتلغي تحته وهو لسه بيحمّل: تضغط تشغيل → الجلب بياخد جزء من
+    // الثانية → النبضة بتوصل ومعاها رسالة جديدة → الرسم بيتعاد
+    // ويلغي الرابط → الجلب بيخلص ونشغّل عنصر مصدره اتسحب منه،
+    // فينتهي عند صفر على طول. ده كان سبب «بيشتغل ثانيتين ويقف»
+    // الفاضل بعد إصلاح إعادة الرسم.
     function ensureLoaded() {
-      if (objUrl) return Promise.resolve();
-      if (loading) return loading;
-      loading = fetch(src, { credentials: 'same-origin' })
+      const hit = VOICE_CACHE.get(src);
+      if (hit && hit.url) { audio.src = hit.url; return Promise.resolve(); }
+      if (hit && hit.p) return hit.p.then(u => { audio.src = u; });
+      const p = fetch(src, { credentials: 'same-origin' })
         .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
-        .then(b => { objUrl = URL.createObjectURL(b); audio.src = objUrl; })
+        .then(b => {
+          const u = URL.createObjectURL(b);
+          VOICE_CACHE.set(src, { url: u });
+          audio.src = u;
+          return u;
+        })
         .catch(e => {
-          // آخر محاولة: شغّل من الرابط مباشرة بدل ما مايشتغلش خالص
-          audio.src = src;
-          loading = null;
+          VOICE_CACHE.delete(src);
+          audio.src = src;   // آخر محاولة: من الرابط مباشرة
           throw e;
         });
-      return loading;
+      VOICE_CACHE.set(src, { p });
+      return p;
     }
+    const objUrlOf = () => (VOICE_CACHE.get(src) || {}).url || null;
 
     // الترتيب مقصود: مدة العنصر لو صالحة، بعدين المقيسة، وآخر
     // حاجة المتخزّنة وقت التسجيل — دي دايمًا موجودة.
@@ -388,9 +414,12 @@
       // صوت واحد شغّال في المرة — زي أي تطبيق شات
       document.querySelectorAll('.lc-voice').forEach(o => { if (o !== box && o._audio) { o._audio.pause(); } });
       if (!audio.paused) { audio.pause(); return; }
-      try { await ensureLoaded(); } catch (e) { /* بنكمّل على الرابط المباشر */ }
-      probeDuration();   // مش بننتظرها — التشغيل مايستناش القياس
-      audio.play().catch(() => toast(t('تعذّر تشغيل الصوت'), 'error'));
+      box._busy = true;   // من دلوقتي لحد ما الصوت يبدأ، الرسم ممنوع
+      try {
+        try { await ensureLoaded(); } catch (e) { /* بنكمّل على الرابط المباشر */ }
+        probeDuration();   // مش بننتظرها — التشغيل مايستناش القياس
+        await audio.play().catch(() => toast(t('تعذّر تشغيل الصوت'), 'error'));
+      } finally { box._busy = false; }
     });
 
     /* ملف MediaRecorder بيقول `duration = Infinity` — يبقى شريط
@@ -402,9 +431,10 @@
        والعنصر اللي بينطق مابيتلمسش قبل التشغيل. */
     let probedDur = 0, probing = false;
     function probeDuration() {
-      if (probedDur || probing || !objUrl) return;
+      const u = objUrlOf();
+      if (probedDur || probing || !u) return;
       probing = true;
-      const p = new Audio(objUrl);
+      const p = new Audio(u);
       const done = () => {
         clearTimeout(tm);
         p.removeEventListener('timeupdate', onT);
@@ -442,10 +472,9 @@
     box._audio = audio;
     // الفقاعات بتتعاد رسمها مع كل نبضة تحديث — من غير التحرير ده
     // بنكوّم نسخة من كل رسالة صوتية في الذاكرة كل ٣ ثواني.
-    box._release = () => {
-      try { audio.pause(); } catch (e) {}
-      if (objUrl) { try { URL.revokeObjectURL(objUrl); } catch (e) {} objUrl = null; }
-    };
+    // بنوقف بس. إلغاء الرابط مسؤولية الكاش عند قفل الشات — لو
+    // اتلغى هنا، أي مشغّل تاني لنفس الرسالة بيلاقي مصدره فاضي.
+    box._release = () => { try { audio.pause(); } catch (e) {} };
   }
 
   async function deleteMessage(id) {
