@@ -1292,14 +1292,20 @@ def run_followups(supabase, idle_hours: int = 24, max_followups: int = 2) -> lis
             phone = conv.get('whatsapp_number')
             if not phone:
                 continue
+            # ⚠️ **مابنسجّلش الرسالة هنا.** الدالة دي بترجّع الرسايل
+            # عشان اللي بينده عليها يبعتها — والإرسال ده كان بيفشل
+            # (بيانات Meta placeholder) والرسالة تتسجّل برضه. النتيجة:
+            # تحيات آلية بتتحشر جوّه أرشيف محادثة نشطة والعميل
+            # ماشافهاش، والأسوأ إن `_get_history` بيمرّرها للموديل
+            # فالبوت يفتكر إنه رحّب بالعميل مرتين وهو ماعملش.
+            # التسجيل بقى مسؤولية اللي بيبعت، بعد ما يتأكد إنها وصلت.
             cd['_fu'] = sent + 1
             with contextlib.suppress(Exception):
                 supabase.table('bot_conversations').update({
                     'customer_data': cd,
-                    'last_message_at': datetime.utcnow().isoformat(),
                 }).eq('id', conv['id']).execute()
-                _append_message(supabase, conv['id'], 'bot', bot, message)
-            out.append({'phone': phone, 'message': message})
+            out.append({'phone': phone, 'message': message,
+                        'conv_id': conv['id'], 'bot': bot})
     except Exception as e:
         logger.error('run_followups error: %s', e)
     return out

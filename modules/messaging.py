@@ -562,8 +562,32 @@ def bot_run_followups():
         sent = 0
         for item in run_followups(db, idle_hours=idle):
             if item.get('phone') and item.get('message'):
-                whatsapp_client.send_text(item['phone'], item['message'])
-                sent += 1
+                # الإرسال الحقيقي عبر جيتواي الواتساب المربوط (Baileys).
+                # `whatsapp_client` بيروح لـMeta Graph API، واللي بياناته
+                # placeholder على السيرفر ده — فكل متابعة كانت بتفشل
+                # بـ400 في صمت. الجيتواي هو القناة الشغّالة فعلاً.
+                _ok = False
+                with quiet('إرسال متابعة البوت'):
+                    _acc = db.table('wa_accounts').select('id').eq(
+                        'status', 'connected').limit(1).execute().data
+                    if _acc:
+                        _r = wa_gateway.send_message(
+                            _acc[0]['id'], item['phone'], item['message'],
+                            reason='followup')
+                        _ok = bool(_r.get('ok'))
+                if _ok:
+                    sent += 1
+                    # التسجيل بعد النجاح بس — أرشيف المحادثة لازم يعكس
+                    # اللي العميل شافه فعلاً، مش اللي حاولنا نبعته.
+                    with quiet():
+                        from bot_agents import _append_message
+                        _append_message(db, item.get('conv_id'), 'bot',
+                                        item.get('bot'), item['message'])
+                        db.table('bot_conversations').update({
+                            'last_message_at': datetime.utcnow().isoformat(),
+                        }).eq('id', item.get('conv_id')).execute()
+                else:
+                    logger.warning('متابعة البوت ماوصلتش لـ%s', item['phone'])
         reactivated = 0
         for item in reactivate_stale_handoffs(supabase):
             reactivated += 1
@@ -2599,6 +2623,26 @@ def _create_escalation_from_bot(account_id, customer_phone, chat_jid, bot_result
             recommended_action=rec, ai_score=score, account_id=account_id, chat_jid=chat_jid)
         if h:
             escalation.send_first_notification(db, h, _sender('escalation'))
+
+        # ⚠️ التحويل كان بيبعت واتساب للموظف **وبس**. لو الرسالة
+        # ماوصلتش (قفل إرسال، رقم مش مسجّل، الموظف مش شايف واتساب
+        # الشغل)، الليد بيتسند له ومحدش بيقوله. اتقاس على الإنتاج:
+        # تحويلين حقيقيين لـReem ومحمد elsayed من غير أي إشعار.
+        # دلوقتي نفس مسار الإشعارات المستخدم في كل النظام — جرس
+        # داخل الصفحة + بوش على الموبايل.
+        if employee_id:
+            _t = '🤖 ليد جديد من البوت'
+            _b = (summary or customer_name or customer_phone or '')[:160]
+            with quiet():
+                db.table('activity_feed').insert({
+                    'employee_id': employee_id, 'event_type': 'bot_handoff',
+                    'title': _t + ': ' + (customer_name or customer_phone or ''),
+                    'message': _b, 'icon': '🤖', 'is_public': False,
+                    'metadata': {'lead_id': lead_id, 'phone': customer_phone},
+                }).execute()
+            with quiet():
+                send_push_to_employee(employee_id, _t, _b,
+                                      '/admin#lead-' + str(lead_id) if lead_id else '/admin')
     except Exception as e:
         logger.error('escalation creation failed: %s', e)
 
