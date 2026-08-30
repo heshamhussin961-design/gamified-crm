@@ -142,9 +142,26 @@ async function loadKPI() {
       <div class="card rounded-xl p-4"><div class="text-xs text-slate-500 mb-1">معدل التحويل</div><div class="text-2xl font-bold text-crm-accent font-heading">${kpis.conversion_rate || 0}%</div></div>
       <div class="card rounded-xl p-4"><div class="text-xs text-slate-500 mb-1">متوسط وقت الإغلاق</div><div class="text-2xl font-bold text-yellow-400 font-heading">${kpis.avg_close_days || 0} يوم</div></div>`;
     // Team performance chart
+    // ⚠️ لو كل المندوبين صفقاتهم صفر، Chart.js بيرسم محور من 0 لـ1
+    // من غير أعمدة ظاهرة — بتبان كأن الرسم باظ، مش إن الفريق
+    // فعلاً صفر صفقات النهارده. لازم حالة فاضية واضحة تفرّق بين
+    // الاتنين.
     const team = data.team_performance || [];
-    if (team.length) {
-      const ctx = document.getElementById('kpi-team-chart');
+    const teamHasData = team.some(t => Number(t.deals) > 0);
+    const kpiTeamWrap = document.getElementById('kpi-team-chart')?.parentElement;
+    if (team.length && !teamHasData && kpiTeamWrap) {
+      if (kpiChart) { kpiChart.destroy(); kpiChart = null; }
+      const empty = kpiTeamWrap.querySelector('.kpi-team-empty') || document.createElement('div');
+      empty.className = 'kpi-team-empty text-center text-slate-500 text-sm py-10';
+      empty.textContent = window.__t ? window.__t('مفيش صفقات مسجّلة للفريق في الفترة دي') : 'مفيش صفقات مسجّلة للفريق في الفترة دي';
+      if (!empty.isConnected) kpiTeamWrap.appendChild(empty);
+      document.getElementById('kpi-team-chart').style.display = 'none';
+    } else if (team.length) {
+      const oldEmpty = kpiTeamWrap?.querySelector('.kpi-team-empty');
+      if (oldEmpty) oldEmpty.remove();
+      const canvas = document.getElementById('kpi-team-chart');
+      canvas.style.display = '';
+      const ctx = canvas;
       if (kpiChart) kpiChart.destroy();
       kpiChart = new Chart(ctx, {
         type: 'bar',
@@ -1652,10 +1669,14 @@ function renderLiveAdCard(c) {
         ${effNote}
         <span class="font-semibold text-slate-200 truncate">${esc(c.name || '—')}</span>
       </div>
+      <!-- ⚠️ dir="ltr" على رقم الحملة إجباري: من غيره اللاصق العربي
+           جنبه («يومي») بيتلزّق عليه مباشرة بلا فاصل — نفس عطل
+           اتجاه النص اللي في كارت الـXP، هنا سببه رقم طويل جوّه
+           صف RTL مالوش سياق اتجاه خاص بيه. -->
       <div class="text-[11px] text-slate-500 mt-1 flex flex-wrap gap-x-4 gap-y-0.5">
         <span>🎯 ${esc(c.objective || '—')}</span>
         <span>💰 ${budget}${btype ? ' · ' + btype : ''}</span>
-        <span class="font-mono">${esc(c.id)}</span>
+        <span class="font-mono" dir="ltr">${esc(c.id)}</span>
       </div>
     </div>
     <div class="flex items-center gap-2 shrink-0" ${__on('click', (event) => { event.stopPropagation(); })}>
@@ -1691,7 +1712,8 @@ async function openLiveAdDetail(campaignId) {
   const [stLabel, stColor] = LIVE_ST[c.status] || [c.status, 'slate'];
   const budget = c.budget ? `${Number(c.budget).toLocaleString()} AED${c.budget_type === 'daily' ? ' / يومي' : (c.budget_type === 'lifetime' ? ' / إجمالي' : '')}` : '—';
   const fmt = (n) => (n == null ? '—' : Number(n).toLocaleString());
-  const dt = (s) => s ? new Date(s).toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+  // ⚠️ 'ar-EG' من غير الامتداد بترجّع أرقام هندية — استخدم LOC()
+  const dt = (s) => s ? new Date(s).toLocaleDateString(window.LOC ? window.LOC() : 'ar-EG-u-nu-latn', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
   const isActive = c.status === 'ACTIVE';
 
   const stat = (label, val, color) => `<div class="rounded-lg p-3 text-center border border-slate-700/40 bg-crm-surface/40">

@@ -711,6 +711,7 @@
     'صفقات': 'Deals',
     'إجمالي': 'Total',
     'نقطة': 'pts',
+    'مفيش صفقات مسجّلة للفريق في الفترة دي': 'No deals recorded for the team in this period',
 
     /* ─────────── شات الفريق ─────────── */
     'اكتب رسالة…': 'Type a message…',

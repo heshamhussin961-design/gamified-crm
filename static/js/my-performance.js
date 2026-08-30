@@ -51,7 +51,12 @@
     card.innerHTML =
       '<div class="mp-top"><div class="mp-id"><div class="mp-av" style="background:' + color + '">' + initial + '</div>' +
       '<div><div class="mp-name">أهلاً، ' + name + ' 👋</div><div class="mp-sub">' + (emp.title || 'مبتدئ') + ' · المستوى ' + level + (streak ? ' · 🔥 ' + streak + ' يوم متتالي' : '') + '</div></div></div>' +
-      '<div class="mp-xpwrap"><div class="mp-xprow"><span>تقدّم المستوى</span><span>' + curXp.toLocaleString() + ' / ' + nextXp.toLocaleString() + ' XP</span></div><div class="mp-xpbar"><div class="mp-xpfill" style="width:0"></div></div></div></div>' +
+      /* ⚠️ dir="ltr" إجباري هنا. الرقمين والشرطة المائلة لغة لاتينية
+         جوّه فقرة عربية — من غيرها المتصفح بيقلبهم بصريًا فيبان
+         "٢٠٠٠ / ١٧٥٥" (الهدف قبل الرصيد) بدل "١٧٥٥ / ٢٠٠٠". نفس
+         العطل اتصلح قبل كده في 02-lead-reassign.js، الكارت ده كان
+         ناقصه. */
+      '<div class="mp-xpwrap"><div class="mp-xprow"><span>تقدّم المستوى</span><span dir="ltr">' + curXp.toLocaleString() + ' / ' + nextXp.toLocaleString() + ' XP</span></div><div class="mp-xpbar"><div class="mp-xpfill" style="width:0"></div></div></div></div>' +
       '<div class="mp-grid">' + grid + '</div>';
     var anchor = document.getElementById('dash-quick-stats');
     if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(card, anchor);

@@ -3342,20 +3342,20 @@ p,span,div,a,li,td,th{line-height:1.55;}
               <div><label class="block text-sm mb-1">رقم الجواز</label><input id="pr-passport_no" class="input w-full pr-sens" /></div>
               <div><label class="block text-sm mb-1">بلد الإصدار</label><input id="pr-passport_country" class="input w-full" /></div>
               <div><label class="block text-sm mb-1">تاريخ الإصدار</label><input id="pr-passport_issue" type="date" class="input w-full" /></div>
-              <div><label class="block text-sm mb-1">تاريخ الانتهاء</label><input id="pr-passport_expiry" type="date" class="input w-full" /></div>
+              <div><label class="block text-sm mb-1">تاريخ الانتهاء</label><input id="pr-passport_expiry" type="date" min="1925-01-01" max="2200-01-01" class="input w-full" /></div>
             </div>
             <h4 style="font-size:var(--fs-sm);font-weight:var(--fw-bold);margin:var(--space-4) 0 var(--space-2);">🪪 الهوية الإماراتية</h4>
             <div class="grid grid-cols-2 gap-3">
               <div><label class="block text-sm mb-1">رقم الهوية</label><input id="pr-emirates_id_no" class="input w-full pr-sens" placeholder="784-XXXX-XXXXXXX-X" /></div>
-              <div><label class="block text-sm mb-1">تاريخ الانتهاء</label><input id="pr-emirates_id_expiry" type="date" class="input w-full" /></div>
+              <div><label class="block text-sm mb-1">تاريخ الانتهاء</label><input id="pr-emirates_id_expiry" type="date" min="1925-01-01" max="2200-01-01" class="input w-full" /></div>
             </div>
             <h4 style="font-size:var(--fs-sm);font-weight:var(--fw-bold);margin:var(--space-4) 0 var(--space-2);">📄 الإقامة وبطاقة العمل</h4>
             <div class="grid grid-cols-2 gap-3">
               <div><label class="block text-sm mb-1">رقم الإقامة</label><input id="pr-visa_no" class="input w-full pr-sens" /></div>
               <div><label class="block text-sm mb-1">نوع الإقامة</label><input id="pr-visa_type" class="input w-full" placeholder="عمل / استثمار" /></div>
-              <div><label class="block text-sm mb-1">انتهاء الإقامة</label><input id="pr-visa_expiry" type="date" class="input w-full" /></div>
+              <div><label class="block text-sm mb-1">انتهاء الإقامة</label><input id="pr-visa_expiry" type="date" min="1925-01-01" max="2200-01-01" class="input w-full" /></div>
               <div><label class="block text-sm mb-1">رقم بطاقة العمل</label><input id="pr-labour_card_no" class="input w-full pr-sens" /></div>
-              <div><label class="block text-sm mb-1">انتهاء بطاقة العمل</label><input id="pr-labour_card_expiry" type="date" class="input w-full" /></div>
+              <div><label class="block text-sm mb-1">انتهاء بطاقة العمل</label><input id="pr-labour_card_expiry" type="date" min="1925-01-01" max="2200-01-01" class="input w-full" /></div>
             </div>
           </div>
 
@@ -3366,7 +3366,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
               <div class="grid grid-cols-3 gap-3">
                 <div><label class="block text-sm mb-1">تاريخ التعيين</label><input id="pr-hire_date" type="date" class="input w-full" /></div>
                 <div><label class="block text-sm mb-1">نوع العقد</label><input id="pr-contract_type" class="input w-full" placeholder="دائم / مؤقت" /></div>
-                <div><label class="block text-sm mb-1">انتهاء العقد</label><input id="pr-contract_expiry" type="date" class="input w-full" /></div>
+                <div><label class="block text-sm mb-1">انتهاء العقد</label><input id="pr-contract_expiry" type="date" min="1925-01-01" max="2200-01-01" class="input w-full" /></div>
               </div>
               <h4 style="font-size:var(--fs-sm);font-weight:var(--fw-bold);margin:var(--space-4) 0 var(--space-2);">💰 الراتب والحساب البنكي</h4>
               <div class="grid grid-cols-3 gap-3">

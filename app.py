@@ -8026,8 +8026,18 @@ def expiring_documents():
                 if not d:
                     continue
                 ds = str(d)[:10]
+                # ⚠️ سنة اتكتبت بشكل غلط (زي "0030-08-07" بدل
+                # "2030-08-07") بتحسب فرق أيام بالآلاف وتظهر «منتهي
+                # من 729047 يوم». مش تاريخ فاضي — تاريخ فاسد، وبردو
+                # مايستاهلش يوصل للمستخدم كأنه حقيقي.
+                try:
+                    parsed = date.fromisoformat(ds)
+                except ValueError:
+                    continue
+                if parsed.year < 1900 or parsed.year > 2200:
+                    continue
                 if ds <= limit_date:
-                    left = (date.fromisoformat(ds) - today).days
+                    left = (parsed - today).days
                     out.append({
                         'subject_type': r.get('subject_type'),
                         'subject_id': r.get('employee_id') or r.get('lead_id'),
@@ -8614,7 +8624,14 @@ def get_kpi():
         # KPI Targets
         try:
             targets = db.table('kpi_targets').select('*').eq('period', 'monthly').execute()
-            targets_data = targets.data or []
+            # ⚠️ `metric` متخزّن بالإنجليزي (deals/calls/...) — نفس
+            # مفتاح TARGET_METRICS فوق. من غير الترجمة هنا كان بيوصل
+            # للواجهة خام، فكارت «أهداف الشهر» كان بيعرض كلمات
+            # إنجليزي جوّه شاشة عربي بالكامل.
+            targets_data = [
+                {**row, 'metric': TARGET_METRICS.get(row.get('metric'), row.get('metric'))}
+                for row in (targets.data or [])
+            ]
         except Exception:
             targets_data = []
 
