@@ -1,71 +1,5 @@
 {
-  "gaps": [
-    {
-      "text": "المصروفات",
-      "count": 1,
-      "kinds": [
-        "text"
-      ],
-      "screens": [
-        "reports-center"
-      ],
-      "paths": [
-        "div#rc-list > div.card-v2 > div > div.font-bold.text-sm"
-      ]
-    },
-    {
-      "text": "مشاريع على الخريطة",
-      "count": 1,
-      "kinds": [
-        "text"
-      ],
-      "screens": [
-        "reports-center"
-      ],
-      "paths": [
-        "div#rc-list > div.card-v2 > div > div.font-bold.text-sm"
-      ]
-    },
-    {
-      "text": "المطورين",
-      "count": 1,
-      "kinds": [
-        "text"
-      ],
-      "screens": [
-        "reports-center"
-      ],
-      "paths": [
-        "div#rc-list > div.card-v2 > div > div.font-bold.text-sm"
-      ]
-    },
-    {
-      "text": "الحضور",
-      "count": 1,
-      "kinds": [
-        "text"
-      ],
-      "screens": [
-        "reports-center"
-      ],
-      "paths": [
-        "div#rc-list > div.card-v2 > div > div.font-bold.text-sm"
-      ]
-    },
-    {
-      "text": "محادثات البوت",
-      "count": 1,
-      "kinds": [
-        "text"
-      ],
-      "screens": [
-        "reports-center"
-      ],
-      "paths": [
-        "div#rc-list > div.card-v2 > div > div.font-bold.text-sm"
-      ]
-    }
-  ],
+  "gaps": [],
   "data": [
     {
       "text": "تفاصيل المبيعات (2024-2026)",
@@ -334,6 +268,19 @@
       ]
     },
     {
+      "text": "🔄 mohamed elsayed حرّك حالة عميل.",
+      "count": 3,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "staff-report"
+      ],
+      "paths": [
+        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+      ]
+    },
+    {
       "text": "🔄 Shoieb حرّك حالة عميل.",
       "count": 3,
       "kinds": [
@@ -373,33 +320,7 @@
       ]
     },
     {
-      "text": "💬 mazen بعت واتساب لـعميل.",
-      "count": 2,
-      "kinds": [
-        "text"
-      ],
-      "screens": [
-        "staff-report"
-      ],
-      "paths": [
-        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
-      ]
-    },
-    {
-      "text": "📞 mohamed elsayed رفع السماعة ودق لـعميل. ده اللي بنستناه.",
-      "count": 2,
-      "kinds": [
-        "text"
-      ],
-      "screens": [
-        "staff-report"
-      ],
-      "paths": [
-        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
-      ]
-    },
-    {
-      "text": "🔄 عميل اتغيّرت حالته على إيد mohamed elsayed.",
+      "text": "📞 مكالمة من mohamed elsayed لـعميل — تسجّلت عندي.",
       "count": 2,
       "kinds": [
         "text"
@@ -932,7 +853,7 @@
       ]
     },
     {
-      "text": "📞 مكالمة من mohamed elsayed لـعميل — تسجّلت عندي.",
+      "text": "💬 mazen بعت واتساب لـعميل.",
       "count": 1,
       "kinds": [
         "text"
@@ -945,7 +866,20 @@
       ]
     },
     {
-      "text": "🔄 mohamed elsayed حرّك حالة عميل.",
+      "text": "💬 رسالة من mazen لـعميل — ماشي كده.",
+      "count": 1,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "staff-report"
+      ],
+      "paths": [
+        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+      ]
+    },
+    {
+      "text": "📞 mohamed elsayed كلّم عميل. يا رب تكون مكالمة بمعنى الكلمة.",
       "count": 1,
       "kinds": [
         "text"

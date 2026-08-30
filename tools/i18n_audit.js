@@ -212,16 +212,12 @@ function SCAN() {
     await page.waitForTimeout(WAIT);
     const items = await page.evaluate(SCAN);
     record(items, screen);
-    // البيانات مش ثغرة — العدّاد لازم يعدّ الواجهة بس، وإلا كل
-    // شاشة فيها اسم عميل هتبان حمرا للأبد.
-    const gapTexts = new Set(items
-      .filter(i => !(i.path && ALLOW.some(a => i.path.includes(a.match))))
-      .map(i => i.text));
-    const dataN = new Set(items.map(i => i.text)).size - gapTexts.size;
-    const mark = gapTexts.size === 0 ? GREEN + '✓' : RED + '✗';
-    console.log('  ' + mark + RESET + ' ' + screen.padEnd(18) +
-      DIM + gapTexts.size + ' ثغرة واجهة' +
-      (dataN ? ' · ' + dataN + ' بيانات' : '') + RESET);
+    // ⚠️ التصنيف مابيتعملش هنا. نفس النص بيظهر مرة كعقدة نص (وليها
+    // مسار) ومرة كسمة title (ومالهاش مسار)، فالحكم على الظهور
+    // الواحد بيطلّع أرقام بتناقض الإجمالي. التصنيف بيتعمل مرة
+    // واحدة بعد ما كل الشاشات تتجمّع، والجدول بيتطبع من هناك.
+    console.log(DIM + '  · ' + screen.padEnd(18) +
+      new Set(items.map(i => i.text)).size + ' نص عربي' + RESET);
   }
 
   const rows = [...all.entries()]
@@ -240,6 +236,24 @@ function SCAN() {
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify({ gaps, data }, null, 2), 'utf8');
 
+  console.log(DIM + '─'.repeat(74) + RESET);
+
+  // جدول لكل شاشة — من التصنيف النهائي، فمجموعه بيطابق الإجمالي
+  const perScreen = new Map();
+  for (const r of rows) {
+    for (const s of r.screens) {
+      const e = perScreen.get(s) || { gaps: 0, data: 0 };
+      if (isAllowed(r)) e.data++; else e.gaps++;
+      perScreen.set(s, e);
+    }
+  }
+  for (const s of ['_shell', ...SCREENS]) {
+    const e = perScreen.get(s);
+    if (!e) { console.log('  ' + GREEN + '✓' + RESET + ' ' + s.padEnd(18) + DIM + 'نضيفة' + RESET); continue; }
+    const mark = e.gaps === 0 ? GREEN + '✓' : RED + '✗';
+    console.log('  ' + mark + RESET + ' ' + s.padEnd(18) + DIM + e.gaps + ' ثغرة واجهة' +
+      (e.data ? ' · ' + e.data + ' بيانات' : '') + RESET);
+  }
   console.log(DIM + '─'.repeat(74) + RESET);
   console.log(DIM + data.length + ' نص بيانات مستخدمين (أسماء/ملفات/تصنيفات) — مالهاش ترجمة' + RESET);
 
