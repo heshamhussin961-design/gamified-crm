@@ -170,6 +170,39 @@ for (const rel of FILES) {
   }
 }
 
+/* ─── حارس نصوص الرسوم البيانية ───
+ * النص جوّه <canvas> بيكسل مرسوم، مش عقدة DOM. المحرّك مابيلمسهوش
+ * والفحص بالمتصفح مابيشوفهوش — الطريقة الوحيدة اللي اتكشف بيها كانت
+ * البص على لقطة شاشة. عشان ماتتكررش، بندوّر على أي نص عربي بيتحط
+ * كـlabel في Chart.js من غير ما يعدّي على __t. */
+const chartGaps = [];
+for (const rel of FILES) {
+  const p = path.join(ROOT, rel);
+  if (!fs.existsSync(p) || rel.endsWith('.html')) continue;
+  const src = fs.readFileSync(p, 'utf8');
+  // ⚠️ لازم نحصرها جوّه `new Chart(`. حقول الفورم بتستخدم نفس
+  // المفتاح `label:` وهي عناصر DOM عادية — المحرّك بيترجمها،
+  // وحسابها هنا إنذار كاذب.
+  // وأضيق من كده: جوّه `datasets:[…]` تحديدًا. نافذة بعد
+  // `new Chart(` لوحدها بتبلع كروت KPI اللي بتستخدم نفس المفتاح.
+  const starts = [];
+  const rc = /datasets\s*:\s*\[/g;
+  let mm;
+  while ((mm = rc.exec(src))) starts.push(mm.index);
+  for (let i = 0; i < starts.length; i++) {
+    const from = starts[i];
+    const to = Math.min(starts[i + 1] || src.length, from + 2000);
+    const block = src.slice(from, to);
+    const re = /label\s*:\s*(['"])((?:\\.|(?!\1).)*)\1/g;
+    let m;
+    while ((m = re.exec(block))) {
+      if (!AR.test(m[2])) continue;
+      const line = src.slice(0, from + m.index).split('\n').length;
+      chartGaps.push(rel + ':' + line + '  label: ' + m[2]);
+    }
+  }
+}
+
 const rows = [...gaps.entries()]
   .map(([text, files]) => ({ text, files: [...files] }))
   .sort((a, b) => a.text.localeCompare(b.text, 'ar'));
@@ -182,7 +215,15 @@ console.log(`${scanned} عقدة نص · ` + GREEN + `${covered} مغطّاة` +
   ' · ' + (rows.length ? RED : GREEN) + `${rows.length} ثغرة فريدة` + RESET);
 console.log(DIM + '  التفاصيل في ' + path.relative(process.cwd(), OUT) + RESET);
 
+if (chartGaps.length) {
+  console.log(RED + BOLD + chartGaps.length +
+    ' نص عربي بيتحط كـlabel في رسم بياني من غير __t' + RESET);
+  for (const g of chartGaps) console.log('   ' + g);
+  console.log(DIM + '  استخدم (window.__t?window.__t(\'…\'):\'…\') — نص الـcanvas' +
+    ' مابيوصلهوش محرّك الترجمة' + RESET);
+}
+
 if (SHOW_ALL) {
   for (const r of rows) console.log('  ' + r.text.slice(0, 70) + DIM + '  [' + r.files[0] + ']' + RESET);
 }
-process.exit(rows.length ? 1 : 0);
+process.exit((rows.length || chartGaps.length) ? 1 : 0);

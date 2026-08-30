@@ -151,7 +151,7 @@ async function loadKPI() {
         data: {
           labels: team.map(t => t.name),
           datasets: [{
-            label: 'صفقات',
+            label: (window.__t?window.__t('صفقات'):'صفقات'),
             data: team.map(t => t.deals),
             backgroundColor: 'rgba(37,99,235,0.6)',
             borderColor: '#2563EB',
@@ -213,7 +213,7 @@ async function loadScoreDistribution() {
     scoreChart = new Chart(ctx, {
       type: 'doughnut',
       data: {
-        labels: labels.map(l => l + ' نقطة'),
+        labels: labels.map(l => l + ' ' + (window.__t ? window.__t('نقطة') : 'نقطة')),
         datasets: [{
           data: values,
           backgroundColor: colors.map(c => c + '88'),

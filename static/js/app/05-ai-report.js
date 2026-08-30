@@ -723,8 +723,8 @@ async function loadSolMarketing() {
         type: 'bar',
         data: { labels: campaigns.map(c => c.name),
           datasets: [
-            { label: 'إجمالي', data: campaigns.map(c => c.total), backgroundColor: 'rgba(212,168,71,0.5)', borderColor: '#D4A847', borderWidth: 1 },
-            { label: 'صفقات', data: campaigns.map(c => c.won), backgroundColor: 'rgba(34,197,94,0.5)', borderColor: '#22c55e', borderWidth: 1 },
+            { label: (window.__t?window.__t('إجمالي'):'إجمالي'), data: campaigns.map(c => c.total), backgroundColor: 'rgba(212,168,71,0.5)', borderColor: '#D4A847', borderWidth: 1 },
+            { label: (window.__t?window.__t('صفقات'):'صفقات'), data: campaigns.map(c => c.won), backgroundColor: 'rgba(34,197,94,0.5)', borderColor: '#22c55e', borderWidth: 1 },
           ],
         },
         options: { responsive: true, maintainAspectRatio: false,
