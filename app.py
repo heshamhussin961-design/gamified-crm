@@ -908,7 +908,7 @@ def _csp_report_worker():
         try:
             db.rpc('record_csp_violation', item).execute()
         except Exception:
-            pass
+            logger.debug('csp violation record failed', exc_info=True)
         finally:
             _csp_report_queue.task_done()
 
@@ -11286,10 +11286,13 @@ def chat_conversations():
         cutoff = (datetime.utcnow() - timedelta(hours=24)).isoformat()
         emps = db.table('employees').select('id, full_name, role, avatar_color, avatar_url').eq(
             'is_active', True).neq('id', request.user_id).order('full_name').execute().data or []
+        # ⚠️ request.user_id جاي من الـJWT (آمن)، بس بيتشابك خام برضه
+        # عشان `.or_()` بياخد التعبير كسترنج واحد — لازم يتغلّف.
+        _uid = pgrst_lit(request.user_id)
         msgs = db.table('chat_messages').select(
             'sender_id, receiver_id, content, voice_url, created_at, delivered_at'
         ).gte('created_at', cutoff).or_(
-            f'sender_id.eq.{request.user_id},receiver_id.eq.{request.user_id}'
+            f'sender_id.eq.{_uid},receiver_id.eq.{_uid}'
         ).order('created_at', desc=True).limit(500).execute().data or []
         last_by_peer = {}
         for m in msgs:
@@ -11326,8 +11329,12 @@ def chat_messages_get(other_id):
     try:
         cutoff = (datetime.utcnow() - timedelta(hours=24)).isoformat()
         me = request.user_id
+        # ⚠️ `other_id` جاي من مسار الـURL — أي موظف مسجّل دخول يقدر
+        # يحط فيه أي نص، مش UUID بالضرورة. من غير الغلاف، حد كان
+        # يقدر يكتب فلتر PostgREST كامل بدل ID ويقرا شات مش بتاعه.
+        _me, _other = pgrst_lit(me), pgrst_lit(other_id)
         rows = db.table('chat_messages').select('*').gte('created_at', cutoff).or_(
-            f'and(sender_id.eq.{me},receiver_id.eq.{other_id}),and(sender_id.eq.{other_id},receiver_id.eq.{me})'
+            f'and(sender_id.eq.{_me},receiver_id.eq.{_other}),and(sender_id.eq.{_other},receiver_id.eq.{_me})'
         ).order('created_at').limit(500).execute().data or []
         # فتح المحادثة = قراءة. بنعلّم اللي جايلي منه بس (مش اللي أنا
         # باعته)، واللي لسه مش متعلّم — عشان مانكتبش على القاعدة كل
