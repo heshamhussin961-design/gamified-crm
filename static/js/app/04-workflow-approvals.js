@@ -1217,7 +1217,7 @@ async function loadMonthlyAttendance() {
     const res = await api(`/api/admin/attendance/monthly?year=${year}&month=${month}`);
     const rows = (res.summary || (res.data && res.data.summary) || []);
     if (!rows.length) { container.innerHTML = '<div class="text-slate-500 text-sm text-center py-8">لا توجد بيانات لهذا الشهر</div>'; return; }
-    const months = ['','يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+    const months = (window.__months?window.__months():['','يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر']);
     container.innerHTML = `
     <div class="text-sm text-slate-400 mb-3">تقرير ${months[month]} ${year} — ${rows.length} موظف</div>
     <table class="w-full text-sm border-collapse">
@@ -1258,7 +1258,7 @@ async function exportMonthlyPDF() {
   await ensureLib('pdf');   // jsPDF مابقاش متحمّل مقدماً
   const year = document.getElementById('att-m-year')?.value || new Date().getFullYear();
   const month = document.getElementById('att-m-month')?.value || (new Date().getMonth() + 1);
-  const months = ['','يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+  const months = (window.__months?window.__months():['','يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر']);
   try {
     const res = await api(`/api/admin/attendance/monthly?year=${year}&month=${month}`);
     const rows = (res.summary || (res.data && res.data.summary) || []);

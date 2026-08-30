@@ -228,7 +228,7 @@
   }catch(e){toast(e.message,'error');} };
 
   // ===== MONTHLY ATTENDANCE =====
-  const monAr=['','يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+  const monAr=(window.__months?window.__months():['','يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر']);
   const monEn=['','January','February','March','April','May','June','July','August','September','October','November','December'];
   async function monData(){ const y=(document.getElementById('att-m-year')||{}).value||new Date().getFullYear(); const m=(document.getElementById('att-m-month')||{}).value||(new Date().getMonth()+1); const res=await api('/api/admin/attendance/monthly?year='+y+'&month='+m); return {y,m,rows:(res.summary||(res.data&&res.data.summary)||[])}; }
   window.exportMonthlyPDF = async function(){ try{

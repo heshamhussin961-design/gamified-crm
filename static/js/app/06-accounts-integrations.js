@@ -29,12 +29,13 @@ const catColor = (c) => (ACC_CAT[c] ? ACC_CAT[c][1] : '#94A3B8');
 const catIcon  = (c) => (ACC_CAT[c] && ACC_CAT[c][2] ? ACC_CAT[c][2] : '•');
 const ACC_PER_PAGE = 15;
 // تاريخ بصيغة مقروءة: "8 يوليو 2026"
-const _AR_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+// بيتقرا وقت الرسم مش وقت التحميل — عشان يتبع اللغة المختارة
+function _months12(){ return (window.__months?window.__months():['','يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر']).slice(1); }
 function accDate(iso){
   if (!iso) return '—';
   const p = String(iso).slice(0,10).split('-');
   if (p.length < 3) return iso;
-  return `${+p[2]} ${_AR_MONTHS[+p[1]-1] || p[1]} ${p[0]}`;
+  return `${+p[2]} ${_months12()[+p[1]-1] || p[1]} ${p[0]}`;
 }
 const _acc = { tab:'overview', expData:null, revData:null, expStatus:'', revStatus:'',
                editExp:null, editRev:null, expPage:1, revPage:1 };
@@ -93,12 +94,12 @@ function renderAccDonut(byCat){
 function renderAccLine(monthly){
   const ctx = document.getElementById('acc-line'); if (!ctx) return;
   if (window._accLine) window._accLine.destroy();
-  const labels = monthly.map(m => { const [y,mo]=m.month.split('-'); return ['','يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'][+mo]||m.month; });
+  const labels = monthly.map(m => { const [y,mo]=m.month.split('-'); return (window.__months?window.__months():['','يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'])[+mo]||m.month; });
   window._accLine = new Chart(ctx, {
     type:'line',
     data:{ labels, datasets:[
-      { label:'إيرادات', data: monthly.map(m=>m.revenue), borderColor:'#22C55E', backgroundColor:'rgba(34,197,94,.12)', fill:true, tension:.4 },
-      { label:'مصروفات', data: monthly.map(m=>m.expenses), borderColor:'#EF4444', backgroundColor:'rgba(239,68,68,.12)', fill:true, tension:.4 },
+      { label:(window.__t?window.__t('إيرادات'):'إيرادات'), data: monthly.map(m=>m.revenue), borderColor:'#22C55E', backgroundColor:'rgba(34,197,94,.12)', fill:true, tension:.4 },
+      { label:(window.__t?window.__t('مصروفات'):'مصروفات'), data: monthly.map(m=>m.expenses), borderColor:'#EF4444', backgroundColor:'rgba(239,68,68,.12)', fill:true, tension:.4 },
     ]},
     options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{ labels:{ color:getComputedStyle(document.body).getPropertyValue('--color-text-muted') } } }, scales:{ y:{ ticks:{ color:'#94A3B8' } }, x:{ ticks:{ color:'#94A3B8' } } } },
   });

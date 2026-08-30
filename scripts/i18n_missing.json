@@ -1,282 +1,13 @@
 {
-  "gaps": [
-    {
-      "text": "👁️ ده ملفك — تقدر تشوف بياناتك كاملة.",
-      "count": 32,
-      "kinds": [
-        "text"
-      ],
-      "screens": [
-        "_shell",
-        "dashboard",
-        "leads",
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
-        "offplan",
-        "developers",
-        "external-sales",
-        "archive",
-        "distribute",
-        "accounts",
-        "transactions",
-        "ads",
-        "projects",
-        "whatsapp",
-        "bot-chats",
-        "integrations",
-        "team",
-        "attendance",
-        "leaderboard",
-        "partnerships",
-        "kpi",
-        "staff-report",
-        "activity",
-        "audit",
-        "my-account",
-        "weekly-report",
-        "master-report",
-        "reports-center",
-        "client-versions"
-      ],
-      "paths": [
-        "div#pr-readonly"
-      ]
-    },
-    {
-      "text": "الإيرادات، العمولات، التحصيل، المصروفات، صافي الربح، والعائد على الإعلانات",
-      "count": 32,
-      "kinds": [
-        "text"
-      ],
-      "screens": [
-        "_shell",
-        "dashboard",
-        "leads",
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
-        "offplan",
-        "developers",
-        "external-sales",
-        "archive",
-        "distribute",
-        "accounts",
-        "transactions",
-        "ads",
-        "projects",
-        "whatsapp",
-        "bot-chats",
-        "integrations",
-        "team",
-        "attendance",
-        "leaderboard",
-        "partnerships",
-        "kpi",
-        "staff-report",
-        "activity",
-        "audit",
-        "my-account",
-        "weekly-report",
-        "master-report",
-        "reports-center",
-        "client-versions"
-      ],
-      "paths": [
-        "div.sol-panel > div.flex.items-start > div > p"
-      ]
-    },
-    {
-      "text": "🎯 التارجت الشهري",
-      "count": 32,
-      "kinds": [
-        "text"
-      ],
-      "screens": [
-        "_shell",
-        "dashboard",
-        "leads",
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
-        "offplan",
-        "developers",
-        "external-sales",
-        "archive",
-        "distribute",
-        "accounts",
-        "transactions",
-        "ads",
-        "projects",
-        "whatsapp",
-        "bot-chats",
-        "integrations",
-        "team",
-        "attendance",
-        "leaderboard",
-        "partnerships",
-        "kpi",
-        "staff-report",
-        "activity",
-        "audit",
-        "my-account",
-        "weekly-report",
-        "master-report",
-        "reports-center",
-        "client-versions"
-      ],
-      "paths": [
-        "form#edit-employee-form > div.border-t.border-slate-700/40 > div.text-xs.text-slate-400"
-      ]
-    },
-    {
-      "text": "(سيبه فاضي أو صفر لو مفيش تارجت)",
-      "count": 32,
-      "kinds": [
-        "text"
-      ],
-      "screens": [
-        "_shell",
-        "dashboard",
-        "leads",
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
-        "offplan",
-        "developers",
-        "external-sales",
-        "archive",
-        "distribute",
-        "accounts",
-        "transactions",
-        "ads",
-        "projects",
-        "whatsapp",
-        "bot-chats",
-        "integrations",
-        "team",
-        "attendance",
-        "leaderboard",
-        "partnerships",
-        "kpi",
-        "staff-report",
-        "activity",
-        "audit",
-        "my-account",
-        "weekly-report",
-        "master-report",
-        "reports-center",
-        "client-versions"
-      ],
-      "paths": [
-        "form#edit-employee-form > div.border-t.border-slate-700/40 > div.text-xs.text-slate-400 > span.text-slate-600"
-      ]
-    },
-    {
-      "text": "ميتنجز",
-      "count": 32,
-      "kinds": [
-        "text"
-      ],
-      "screens": [
-        "_shell",
-        "dashboard",
-        "leads",
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
-        "offplan",
-        "developers",
-        "external-sales",
-        "archive",
-        "distribute",
-        "accounts",
-        "transactions",
-        "ads",
-        "projects",
-        "whatsapp",
-        "bot-chats",
-        "integrations",
-        "team",
-        "attendance",
-        "leaderboard",
-        "partnerships",
-        "kpi",
-        "staff-report",
-        "activity",
-        "audit",
-        "my-account",
-        "weekly-report",
-        "master-report",
-        "reports-center",
-        "client-versions"
-      ],
-      "paths": [
-        "div.border-t.border-slate-700/40 > div.grid.grid-cols-2 > div > label.text-[11px].text-slate-500"
-      ]
-    },
-    {
-      "text": "عمولة (درهم)",
-      "count": 32,
-      "kinds": [
-        "text"
-      ],
-      "screens": [
-        "_shell",
-        "dashboard",
-        "leads",
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
-        "offplan",
-        "developers",
-        "external-sales",
-        "archive",
-        "distribute",
-        "accounts",
-        "transactions",
-        "ads",
-        "projects",
-        "whatsapp",
-        "bot-chats",
-        "integrations",
-        "team",
-        "attendance",
-        "leaderboard",
-        "partnerships",
-        "kpi",
-        "staff-report",
-        "activity",
-        "audit",
-        "my-account",
-        "weekly-report",
-        "master-report",
-        "reports-center",
-        "client-versions"
-      ],
-      "paths": [
-        "div.border-t.border-slate-700/40 > div.grid.grid-cols-2 > div > label.text-[11px].text-slate-500"
-      ]
-    }
-  ],
+  "gaps": [],
   "data": [
     {
       "text": "م",
-      "count": 145,
+      "count": 125,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -309,15 +40,11 @@
     },
     {
       "text": "ع",
-      "count": 87,
+      "count": 75,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -584,17 +311,32 @@
       ]
     },
     {
-      "text": "الحمدلله",
-      "count": 30,
+      "text": "🔄 عميل اتغيّرت حالته على إيد Reem.",
+      "count": 32,
       "kinds": [
         "text"
       ],
       "screens": [
-        "leads",
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
+        "staff-report",
+        "activity",
+        "audit",
+        "my-account",
+        "weekly-report",
+        "master-report",
+        "reports-center",
+        "client-versions"
+      ],
+      "paths": [
+        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+      ]
+    },
+    {
+      "text": "الحمدلله",
+      "count": 25,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
         "offplan",
         "developers",
         "external-sales",
@@ -627,16 +369,11 @@
     },
     {
       "text": "احمد الصاوى",
-      "count": 30,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "leads",
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -669,16 +406,11 @@
     },
     {
       "text": "عبدالله الكعبي",
-      "count": 30,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "leads",
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -711,16 +443,11 @@
     },
     {
       "text": "ام احمدفاطمه عبد الرحمن",
-      "count": 30,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "leads",
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -753,15 +480,11 @@
     },
     {
       "text": "ن",
-      "count": 29,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -794,15 +517,11 @@
     },
     {
       "text": "نجوى",
-      "count": 29,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -835,15 +554,11 @@
     },
     {
       "text": "مهتم فيردانا 3",
-      "count": 29,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -876,15 +591,11 @@
     },
     {
       "text": "عماد",
-      "count": 29,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -917,15 +628,11 @@
     },
     {
       "text": "مهتم فيردانا 4",
-      "count": 29,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -958,15 +665,11 @@
     },
     {
       "text": "مهتم فيردانا 2",
-      "count": 29,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -999,15 +702,11 @@
     },
     {
       "text": "محمد",
-      "count": 29,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -1040,15 +739,11 @@
     },
     {
       "text": "ز",
-      "count": 29,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -1081,15 +776,11 @@
     },
     {
       "text": "زمان رازق",
-      "count": 29,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -1122,15 +813,11 @@
     },
     {
       "text": "ِ",
-      "count": 29,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -1163,15 +850,11 @@
     },
     {
       "text": "ِالجوري الاحمر",
-      "count": 29,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -1204,15 +887,11 @@
     },
     {
       "text": "ح",
-      "count": 29,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -1245,15 +924,11 @@
     },
     {
       "text": "حسن كنعان",
-      "count": 29,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -1286,15 +961,11 @@
     },
     {
       "text": "ا",
-      "count": 29,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -1327,15 +998,11 @@
     },
     {
       "text": "ام عبدالعزيز",
-      "count": 29,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -1368,15 +1035,11 @@
     },
     {
       "text": "عليا",
-      "count": 29,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -1409,15 +1072,11 @@
     },
     {
       "text": "ه",
-      "count": 29,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -1450,15 +1109,11 @@
     },
     {
       "text": "هندي",
-      "count": 29,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -1491,15 +1146,11 @@
     },
     {
       "text": "منصور",
-      "count": 29,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -1532,15 +1183,11 @@
     },
     {
       "text": "علي",
-      "count": 29,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -1573,15 +1220,11 @@
     },
     {
       "text": "د",
-      "count": 29,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -1614,15 +1257,11 @@
     },
     {
       "text": "د. موهان <هندي>",
-      "count": 29,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "lead-pool",
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -1655,14 +1294,11 @@
     },
     {
       "text": "عزبة الجسمي",
-      "count": 28,
+      "count": 25,
       "kinds": [
         "text"
       ],
       "screens": [
-        "offers",
-        "owners",
-        "listings",
         "offplan",
         "developers",
         "external-sales",
@@ -1714,7 +1350,7 @@
       ]
     },
     {
-      "text": "🔄 Reem حرّك حالة عميل.",
+      "text": "📞 mohamed elsayed كلّم عميل. يا رب تكون مكالمة بمعنى الكلمة.",
       "count": 24,
       "kinds": [
         "text"
@@ -1946,7 +1582,7 @@
       ]
     },
     {
-      "text": "🔄 عميل اتغيّرت حالته على إيد Reem.",
+      "text": "🔄 mazen حرّك حالة عميل.",
       "count": 16,
       "kinds": [
         "text"
@@ -1966,67 +1602,7 @@
       ]
     },
     {
-      "text": "🔄 عميل اتغيّرت حالته على إيد mazen.",
-      "count": 16,
-      "kinds": [
-        "text"
-      ],
-      "screens": [
-        "staff-report",
-        "activity",
-        "audit",
-        "my-account",
-        "weekly-report",
-        "master-report",
-        "reports-center",
-        "client-versions"
-      ],
-      "paths": [
-        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
-      ]
-    },
-    {
-      "text": "💬 رسالة من mazen لـعميل — ماشي كده.",
-      "count": 16,
-      "kinds": [
-        "text"
-      ],
-      "screens": [
-        "staff-report",
-        "activity",
-        "audit",
-        "my-account",
-        "weekly-report",
-        "master-report",
-        "reports-center",
-        "client-versions"
-      ],
-      "paths": [
-        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
-      ]
-    },
-    {
-      "text": "📞 mohamed elsayed رفع السماعة ودق لـعميل. ده اللي بنستناه.",
-      "count": 16,
-      "kinds": [
-        "text"
-      ],
-      "screens": [
-        "staff-report",
-        "activity",
-        "audit",
-        "my-account",
-        "weekly-report",
-        "master-report",
-        "reports-center",
-        "client-versions"
-      ],
-      "paths": [
-        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
-      ]
-    },
-    {
-      "text": "🔄 عميل اتغيّرت حالته على إيد mohamed elsayed.",
+      "text": "🔄 mohamed elsayed حرّك حالة عميل.",
       "count": 16,
       "kinds": [
         "text"
@@ -2063,6 +1639,33 @@
       ],
       "paths": [
         "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+      ]
+    },
+    {
+      "text": "نانسي",
+      "count": 15,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "bot-chats",
+        "integrations",
+        "team",
+        "attendance",
+        "leaderboard",
+        "partnerships",
+        "kpi",
+        "staff-report",
+        "activity",
+        "audit",
+        "my-account",
+        "weekly-report",
+        "master-report",
+        "reports-center",
+        "client-versions"
+      ],
+      "paths": [
+        "div#bot-chats-list > div.card.rounded-xl > div.text-[11px].text-slate-400"
       ]
     },
     {
@@ -2120,19 +1723,12 @@
       ]
     },
     {
-      "text": "نانسي",
-      "count": 15,
+      "text": "🔄 Reem حرّك حالة عميل.",
+      "count": 8,
       "kinds": [
         "text"
       ],
       "screens": [
-        "bot-chats",
-        "integrations",
-        "team",
-        "attendance",
-        "leaderboard",
-        "partnerships",
-        "kpi",
         "staff-report",
         "activity",
         "audit",
@@ -2143,11 +1739,31 @@
         "client-versions"
       ],
       "paths": [
-        "div#bot-chats-list > div.card.rounded-xl > div.text-[11px].text-slate-400"
+        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
       ]
     },
     {
       "text": "✏️ Reem عدّل بيانات عميل.",
+      "count": 8,
+      "kinds": [
+        "text"
+      ],
+      "screens": [
+        "staff-report",
+        "activity",
+        "audit",
+        "my-account",
+        "weekly-report",
+        "master-report",
+        "reports-center",
+        "client-versions"
+      ],
+      "paths": [
+        "div.mt-3 > div.card.rounded-xl > div.pb-2.border-b > div.text-slate-300"
+      ]
+    },
+    {
+      "text": "🔄 عميل اتغيّرت حالته على إيد mazen.",
       "count": 8,
       "kinds": [
         "text"
@@ -2187,7 +1803,7 @@
       ]
     },
     {
-      "text": "🔄 mazen حرّك حالة عميل.",
+      "text": "💬 mazen بعت واتساب لـعميل.",
       "count": 8,
       "kinds": [
         "text"
@@ -2207,7 +1823,7 @@
       ]
     },
     {
-      "text": "📞 مكالمة من mohamed elsayed لـعميل — تسجّلت عندي.",
+      "text": "💬 رسالة من mazen لـعميل — ماشي كده.",
       "count": 8,
       "kinds": [
         "text"
@@ -2227,7 +1843,7 @@
       ]
     },
     {
-      "text": "🔄 mohamed elsayed حرّك حالة عميل.",
+      "text": "🔄 عميل اتغيّرت حالته على إيد mohamed elsayed.",
       "count": 8,
       "kinds": [
         "text"

@@ -236,6 +236,27 @@
     var b = document.getElementById('lang-toggle-btn');
     if (b) b.textContent = lang==='en'?'AR':'EN';
   }
+  /* ⚠️ نصوص الـcanvas (الرسوم البيانية) — المحرّك مابيشوفهاش.
+     المحرّك بيمشي على عُقد الـDOM؛ اللي جوّه <canvas> بيكسل مرسوم،
+     مفيش عقدة نص أصلاً. لا الفحص بالمتصفح ولا الاستخراج الثابت
+     بيمسكوها — اتكشفت بالبص على لقطة شاشة.
+     الحل: الكود اللي بيبني الرسم بينده __t وقت الرسم. */
+  window.__t = function (ar) {
+    if (lang !== 'en') return ar;
+    var k = norm(String(ar == null ? '' : ar));
+    return DICT[k] || ar;
+  };
+
+  var _MON_AR = ['يناير','فبراير','مارس','أبريل','مايو','يونيو',
+                 'يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+  var _MON_EN = ['January','February','March','April','May','June',
+                 'July','August','September','October','November','December'];
+  // بترجّع مصفوفة الشهور بالفهرس 1-12 (الخانة صفر فاضية) — نفس
+  // الشكل اللي الكود القديم بيستخدمه
+  window.__months = function () {
+    return [''].concat(lang === 'en' ? _MON_EN : _MON_AR);
+  };
+
   window.toggleLang = function(){ lang = lang==='en'?'ar':'en'; localStorage.setItem('alsaeb_lang', lang); try{location.reload();}catch(_){apply();} };
   window.__applyLang = apply;
   // ⚠️ التجميع في إطار واحد (rAF) بدل المعالجة المتزامنة لكل تعديل.
