@@ -249,6 +249,17 @@ def create_revenue():
         body = request.get_json() or {}
         if body.get('amount') is None:
             return error_response('المبلغ مطلوب', 400)
+        # ⚠️ الفئتين دول قيدهم بيتولّد تلقائي من الصفقة نفسها
+        # (_sync_revenue_from_transaction) عند الاعتماد أو التحصيل.
+        # قيد يدوي بنفس الفئة بيبقى نسخة تانية من نفس العمولة —
+        # مضاعفة صافي الربح على الفاضي. لو العمولة دي مش مرتبطة
+        # بصفقة في النظام، سجّلها بفئة تانية (زي "أخرى") مع توضيح
+        # في الملاحظة.
+        if body.get('category') in _REVENUE_CATS.values() and not body.get('transaction_id'):
+            return error_response(
+                'قيود عمولة البيع/الإيجار بتتسجّل تلقائيًا من الصفقة نفسها '
+                '(اعتماد الصفقة أو تحصيلها) — مش بإضافة يدوية. لو العمولة '
+                'دي مش مرتبطة بصفقة في النظام، اختار فئة تانية.', 400)
         row = {
             'label': body.get('label'),
             'category': body.get('category', 'other'),
@@ -463,6 +474,62 @@ def _compute_partner_split(user_id, lead_id, commission):
         return None
 
 
+_REVENUE_CATS = {'sale': 'sale_commission', 'rent': 'rent_commission'}
+
+
+def _sync_revenue_from_transaction(txn_id):
+    """
+    قيد إيراد واحد لكل صفقة مُعتمدة — بيتحدّث لوحده، مايتكتبش يدوي.
+
+    ⚠️ **هنا كان أصل اللخبطة الكبيرة.** دفتر الإيرادات (`revenues`)
+    كان جدول منفصل تمامًا بيتملى بإيد المحاسب، من غير أي رابط بجدول
+    الصفقات (`transactions`) اللي فيه التحصيل الحقيقي. النتيجة:
+    لوحة الحسابات كانت بتقول «931,337 ربح» (من قيود يدوية اتكتبت
+    «مدفوعة بالكامل») في نفس اللحظة اللي التقرير الشامل بيقول
+    «-1,770,857 خسارة» (لأن ولا صفقة واحدة فعليًا اتحصّلت — كل
+    الـ55 صفقة `payment_status='due'`). نفس البيانات، رقمين
+    متناقضين بفارق 2.7 مليون، وكل واحد شايف واحد بس حسب دوره.
+
+    الحل: الصفقة هي مصدر الحقيقة الوحيد. أي اعتماد أو تحصيل عليها
+    بيعمل upsert لقيد إيراد مرتبط بـ`transaction_id` (فهرس فريد —
+    شوف الـschema)، مش قيد جديد كل مرة. القيد ده بيتحدّث تلقائيًا،
+    مش المفروض حد يلمسه يدوي (`create_revenue` بترفض فئتين
+    sale_commission/rent_commission تحديدًا لنفس السبب).
+
+    الحالة: `pending` لحد ما `payment_status` يبقى `collected`
+    بالكامل — حتى لو `partial`. جزء من العمولة اتحصّل مش عمولة
+    "خلصت"، ولوحة الحسابات لازم تعكس ده صادق.
+    """
+    try:
+        t = db.table('transactions').select(
+            'id, type, amount, commission_amount, status, payment_status, '
+            'lead_id, agent_id, collected_date, property_title, notes'
+        ).eq('id', txn_id).single().execute().data
+        if not t:
+            return
+        if t.get('status') not in ('approved', 'completed'):
+            # لسه مش معتمدة — ملهاش إيراد. لو كان ليها قيد قديم
+            # (رجعت لـpending بعد تعديل)، نلغيه بدل ما نسيبه يكذب.
+            db.table('revenues').update({'status': 'cancelled'}).eq(
+                'transaction_id', txn_id).execute()
+            return
+        commission = float(t.get('commission_amount') or 0)
+        collected = t.get('payment_status') == 'collected'
+        row = {
+            'transaction_id': txn_id,
+            'lead_id': t.get('lead_id'),
+            'category': _REVENUE_CATS.get(t.get('type'), 'sale_commission'),
+            'label': t.get('property_title') or (t.get('notes') or '')[:80] or 'عمولة صفقة',
+            'amount': commission,
+            'status': 'paid' if collected else 'pending',
+            'entry_date': t.get('collected_date') or datetime.utcnow().date().isoformat(),
+            'created_by': t.get('agent_id'),
+        }
+        db.table('revenues').upsert(row, on_conflict='transaction_id').execute()
+    except Exception:
+        logger.warning('تعذّر مزامنة قيد الإيراد للصفقة %s', txn_id, exc_info=True)
+
+
 @bp.route('/api/transactions', methods=['POST'])
 @check_role(['admin', 'manager', 'sales_agent'])
 def create_transaction():
@@ -539,7 +606,10 @@ def create_transaction():
         except Exception:
             logger.debug('عطل مكتوم في modules/accounting.py:519', exc_info=True)
         data = db.table('transactions').insert(row).execute()
-        return success_response({'transaction': data.data[0] if data.data else {}}, 'Transaction created', 201)
+        new_txn = data.data[0] if data.data else {}
+        if new_txn.get('id'):
+            _sync_revenue_from_transaction(new_txn['id'])
+        return success_response({'transaction': new_txn}, 'Transaction created', 201)
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
 
@@ -579,6 +649,11 @@ def update_transaction(txn_id):
         if not row:
             return error_response('لا توجد حقول للتحديث', 400)
         data = db.table('transactions').update(row).eq('id', txn_id).execute()
+        # ⚠️ لو التعديل لمس الحالة أو التحصيل، قيد الإيراد المرتبط
+        # بيقدّم من نفسه — العملية دي المسار التاني (غير /approve
+        # و/collect) اللي بيقدر يغيّر الحالتين دول.
+        if {'status', 'payment_status', 'collected_amount'} & row.keys():
+            _sync_revenue_from_transaction(txn_id)
         return success_response({'transaction': data.data[0] if data.data else {}}, 'تم التحديث')
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -589,6 +664,13 @@ def update_transaction(txn_id):
 @audit_log('delete_transaction', 'transaction')
 def delete_transaction(txn_id):
     try:
+        # ⚠️ لازم قبل الحذف مش بعده. الـFK بين revenues و transactions
+        # معمول ON DELETE SET NULL — يعني بعد الحذف مفيش transaction_id
+        # نلاقي بيه القيد أصلاً، وهيفضل معلّق كإيراد حقيقي لصفقة مالهاش
+        # وجود.
+        with quiet('إلغاء قيد الإيراد قبل حذف الصفقة'):
+            db.table('revenues').update({'status': 'cancelled'}).eq(
+                'transaction_id', txn_id).execute()
         db.table('transactions').delete().eq('id', txn_id).execute()
         return success_response({}, 'تم حذف العملية')
     except Exception as e:
@@ -604,16 +686,17 @@ def approve_transaction(txn_id):
             'approved_by': request.user_id,
             'approved_at': datetime.utcnow().isoformat(),
         }).eq('id', txn_id).execute()
+        _sync_revenue_from_transaction(txn_id)
         return success_response({'transaction': data.data[0] if data.data else {}})
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
 
 
 @bp.route('/api/transactions/<txn_id>/collect', methods=['POST'])
-@check_role(['admin', 'manager'])
+@check_role(['admin', 'manager', 'accountant'])
 @audit_log('collect_transaction', 'transaction')
 def collect_transaction(txn_id):
-    """تسجيل تحصيل عملية (كليًا أو جزئيًا)."""
+    """تسجيل تحصيل عملية (كليًا أو جزئيًا) — المحاسب من ضمن اللي يقدروا."""
     try:
         from datetime import date
         body = request.get_json() or {}
@@ -633,6 +716,7 @@ def collect_transaction(txn_id):
         }
         row = {k: v for k, v in row.items() if v is not None}
         data = db.table('transactions').update(row).eq('id', txn_id).execute()
+        _sync_revenue_from_transaction(txn_id)
         return success_response({'transaction': data.data[0] if data.data else {}}, 'تم تسجيل التحصيل')
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)

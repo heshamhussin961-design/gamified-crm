@@ -811,6 +811,13 @@ CREATE TABLE IF NOT EXISTS revenues (
   transaction_id uuid REFERENCES transactions(id) ON DELETE SET NULL,
   created_by    uuid REFERENCES employees(id) ON DELETE SET NULL
 );
+-- ⚠️ صفقة واحدة = قيد إيراد واحد. من غير القيد ده، أي استدعاء
+-- تاني لـ_sync_revenue_from_transaction (approve بعد تعديل، أو
+-- collect جزئي بعد collect كامل) هيولّد قيد جديد بدل ما يحدّث
+-- الموجود، والإيرادات تتضاعف. جزئي (WHERE) عشان القيود اليدوية
+-- (transaction_id فاضي) تفضل حرة تتكرر عادي.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_revenues_transaction_unique
+  ON revenues(transaction_id) WHERE transaction_id IS NOT NULL;
 
 -- شات مباشر بين كل الموظفين — بلا أرشيف. رسالة عمرها ٢٤ ساعة بالظبط
 -- (`chat_messages/purge` cron)، مفيش نسخة احتياطية ولا سجل دائم بقرار

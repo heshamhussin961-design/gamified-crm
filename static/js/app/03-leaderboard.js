@@ -1732,6 +1732,13 @@ async function loadTransactions() {
       const payMap = { collected: ['badge-success','✅ محصّل'], partial: ['badge-warning','◐ جزئي'], overdue: ['badge-danger','⚠️ متأخر'], due: ['badge-muted','⏳ مستحق'], cancelled: ['badge-muted','ملغي'] };
       const pm = payMap[t.payment_status || 'due'] || payMap.due;
       const canCollect = (t.status === 'approved' || t.status === 'completed') && t.payment_status !== 'collected';
+      // ⚠️ المحاسب يقدر يسجّل تحصيل بس — مايقدرش يعدّل/يحذف/يوافق
+      // على صفقة (ده قرار تجاري، لسه مقصور على أدمن/مدير في
+      // الباك إند). من غير الإخفاء هنا كان هيشوف الأزرار وتفشل
+      // بـ403 لما يدوس — منع من غير إخفاء بيبقى إحباط، مش أمان.
+      const _role = typeof currentRole === 'function' ? currentRole() : '';
+      const canEditDelete = ['admin', 'manager', 'sales_agent'].includes(_role);
+      const canApprove = ['admin', 'manager'].includes(_role);
       return `
       <tr ${__on('click', () => { viewTransaction((t.id)) })} style="cursor:pointer">
         <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${fmtDate(t.created_at)}</td>
@@ -1743,9 +1750,9 @@ async function loadTransactions() {
         <td style="text-align: end; font-family: var(--font-mono); color: var(--color-success); font-weight: var(--fw-semibold);">${Number(t.commission_amount||0).toLocaleString()}</td>
         <td><span class="badge ${statusBadge}">${statusLabel}</span><br><span class="badge ${pm[0]}" style="font-size:10px;margin-top:3px;display:inline-block;">${pm[1]}</span></td>
         <td style="display:flex;gap:4px;align-items:center;flex-wrap:wrap" ${__on('click', (event) => { event.stopPropagation() })}>
-          <button ${__on('click', () => { editTransaction((t.id)) })} class="btn btn-ghost btn-sm" title="تعديل">✏️</button>
-          <button ${__on('click', () => { deleteTransaction((t.id)) })} class="btn btn-ghost btn-sm" title="حذف" style="color:var(--color-danger)">🗑️</button>
-          ${t.status === 'pending' ? `<button ${__on('click', () => { approveTxn((t.id)) })} class="btn btn-success btn-sm" title="موافقة">✅</button>` : ''}
+          ${canEditDelete ? `<button ${__on('click', () => { editTransaction((t.id)) })} class="btn btn-ghost btn-sm" title="تعديل">✏️</button>` : ''}
+          ${canEditDelete ? `<button ${__on('click', () => { deleteTransaction((t.id)) })} class="btn btn-ghost btn-sm" title="حذف" style="color:var(--color-danger)">🗑️</button>` : ''}
+          ${(canApprove && t.status === 'pending') ? `<button ${__on('click', () => { approveTxn((t.id)) })} class="btn btn-success btn-sm" title="موافقة">✅</button>` : ''}
           ${canCollect ? `<button ${__on('click', () => { collectTxn((t.id), (Number(t.commission_amount||0)), (Number(t.collected_amount||0))) })} class="btn btn-secondary btn-sm" title="تسجيل تحصيل">💵</button>` : ''}
         </td>
       </tr>`;
