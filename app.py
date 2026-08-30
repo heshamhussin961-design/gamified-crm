@@ -8033,8 +8033,12 @@ def expiring_documents():
                 try:
                     parsed = date.fromisoformat(ds)
                 except ValueError:
+                    logger.warning('تاريخ مستند غير صالح (%s) في personal_records %s.%s',
+                                    ds, r.get('id'), f)
                     continue
                 if parsed.year < 1900 or parsed.year > 2200:
+                    logger.warning('سنة غير معقولة (%s) في personal_records %s.%s',
+                                    ds, r.get('id'), f)
                     continue
                 if ds <= limit_date:
                     left = (parsed - today).days
