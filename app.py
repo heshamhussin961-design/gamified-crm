@@ -1799,6 +1799,22 @@ def report_section(name):
         cutoff = (datetime.utcnow() - timedelta(days=days)).isoformat()
         LIM = 5000
 
+        # ⚠️ **PostgREST بيقصّ عند حد أقصى ومابيقولش.** الليدز ٢٠ ألف صف
+        # والتقرير كان بيطلع ٥٠٠٠ — يعني نص البيانات ناقصة والملف
+        # شكله سليم، وده أسوأ من تقرير بيفشل: المحاسب بيبني قرار على
+        # أرقام ناقصة وهو فاكرها كاملة. الدالة دي بتجيب على دفعات
+        # لحد ما الدفعة ترجع أقل من المطلوب (يعني خلصت).
+        def fetch_all(build_query, page=1000, cap=60000):
+            out = []
+            start = 0
+            while start < cap:
+                chunk = build_query().range(start, start + page - 1).execute().data or []
+                out.extend(chunk)
+                if len(chunk) < page:
+                    break
+                start += page
+            return out
+
         def fmt_d(v):
             return (str(v) if v else '')[:10]
 
@@ -1815,11 +1831,10 @@ def report_section(name):
         headers, rows, summary = [], [], []
 
         if name == 'leads':
-            data = db.table('leads').select(
+            data = fetch_all(lambda: db.table('leads').select(
                 'name, phone, email, status, source, quality, lead_score, budget, '
                 'property_type, preferred_location, assigned_to, contact_count, created_at'
-            ).eq('is_active', True).gte('created_at', cutoff).order(
-                'created_at', desc=True).limit(LIM).execute().data or []
+            ).eq('is_active', True).gte('created_at', cutoff).order('created_at', desc=True))
             emp = emp_map()
             headers = ['#', 'الاسم', 'الموبايل', 'الإيميل', 'الحالة', 'المصدر', 'الجودة',
                        'التقييم', 'الميزانية', 'نوع العقار', 'المنطقة', 'الموظف',
@@ -1834,10 +1849,10 @@ def report_section(name):
             summary = ['الإجمالي: {}'.format(len(data))]
 
         elif name == 'transactions':
-            data = db.table('transactions').select(
+            data = fetch_all(lambda: db.table('transactions').select(
                 'created_at, contract_date, type, amount, commission_rate, commission_amount, '
                 'status, payment_status, collected_amount, agent_id'
-            ).gte('created_at', cutoff).order('created_at', desc=True).limit(LIM).execute().data or []
+            ).gte('created_at', cutoff).order('created_at', desc=True))
             emp = emp_map()
             headers = ['#', 'التاريخ', 'تاريخ العقد', 'النوع', 'المبلغ', 'نسبة العمولة%',
                        'العمولة', 'الحالة', 'حالة التحصيل', 'المحصّل', 'الموظف']
@@ -1858,8 +1873,8 @@ def report_section(name):
 
         elif name in ('expenses', 'revenues'):
             date_col = 'expense_date' if name == 'expenses' else 'entry_date'
-            data = db.table(name).select('*').gte(date_col, fmt_d(cutoff)).order(
-                date_col, desc=True).limit(LIM).execute().data or []
+            data = fetch_all(lambda: db.table(name).select('*').gte(
+                date_col, fmt_d(cutoff)).order(date_col, desc=True))
             headers = ['#', 'التاريخ', 'البيان', 'الفئة', 'المبلغ', 'العملة',
                        'طريقة الدفع', 'الحالة', 'ملاحظات']
             tot = 0
@@ -1873,8 +1888,8 @@ def report_section(name):
             summary = ['عدد: {}'.format(len(data)), 'الإجمالي: {:,.0f} د.إ'.format(tot)]
 
         elif name == 'listings':
-            data = db.table('listings').select('*').order(
-                'created_at', desc=True).limit(LIM).execute().data or []
+            data = fetch_all(lambda: db.table('listings').select('*').order(
+                'created_at', desc=True))
             headers = ['#', 'العنوان', 'النوع', 'الحالة', 'السعر', 'العملة', 'المنطقة',
                        'غرف', 'حمامات', 'المساحة', 'التاريخ']
             for i, r in enumerate(data, 1):
@@ -1901,7 +1916,7 @@ def report_section(name):
             summary = ['عدد المشاريع: {}'.format(len(data))]
 
         elif name == 'developers':
-            data = db.table('developers').select('*').order('name').limit(LIM).execute().data or []
+            data = fetch_all(lambda: db.table('developers').select('*').order('name'))
             headers = ['#', 'الاسم', 'التليفون', 'الإيميل', 'الموقع', 'نسبة العمولة%']
             for i, r in enumerate(data, 1):
                 rate = r.get('default_commission_rate')
@@ -1947,8 +1962,8 @@ def report_section(name):
             summary = ['عدد الموظفين: {}'.format(len(emps))]
 
         elif name == 'attendance':
-            data = db.table('attendance').select('*').gte(
-                'date', fmt_d(cutoff)).order('date', desc=True).limit(LIM).execute().data or []
+            data = fetch_all(lambda: db.table('attendance').select('*').gte(
+                'date', fmt_d(cutoff)).order('date', desc=True))
             emp = emp_map()
             headers = ['#', 'التاريخ', 'الموظف', 'الحضور', 'الانصراف', 'الساعات', 'الحالة']
             for i, r in enumerate(data, 1):
@@ -1961,9 +1976,9 @@ def report_section(name):
             summary = ['عدد السجلات: {}'.format(len(data))]
 
         elif name == 'bot':
-            data = db.table('bot_messages').select(
+            data = fetch_all(lambda: db.table('bot_messages').select(
                 'role, bot_name, content, is_fallback, handoff, created_at'
-            ).gte('created_at', cutoff).order('created_at', desc=True).limit(LIM).execute().data or []
+            ).gte('created_at', cutoff).order('created_at', desc=True))
             headers = ['#', 'التاريخ', 'الطرف', 'البوت', 'الرسالة', 'احتياطي؟', 'تحويل؟']
             for i, r in enumerate(data, 1):
                 rows.append([i, str(r.get('created_at') or '')[:16],
