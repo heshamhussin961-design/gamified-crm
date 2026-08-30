@@ -76,6 +76,11 @@ function SCAN() {
     return false;
   }
 
+  // ⚠️ **مابنتخطّاش المخفي.** المودالز والتبويبات والقوايم المنسدلة
+  // كلها موجودة في الـDOM ومخفية لحد ما المستخدم يفتحها — ولو
+  // عدّيناها، الفحص بيقول «صفر» والمستخدم بيفتح المودال ويلاقيه
+  // عربي. ده بالظبط اللي حصل في أول نسخة من الأداة دي.
+  // بنسجّل الحالة عشان التقرير يفرّق، بس الاتنين بيتحاسبوا.
   function visible(el) {
     for (let n = el; n && n !== document.body; n = n.parentElement) {
       if (n.classList && n.classList.contains('hidden')) return false;
@@ -114,8 +119,9 @@ function SCAN() {
     if (!shown || !AR.test(shown)) continue;
     const t = norm(node.__ar || shown);
     if (!t) continue;
-    if (!visible(p) || isData(p)) continue;
-    found.push({ text: t, where: p.tagName.toLowerCase(), kind: 'text', path: pathOf(p) });
+    if (isData(p)) continue;
+    found.push({ text: t, where: p.tagName.toLowerCase(), kind: 'text',
+                 path: pathOf(p), hidden: !visible(p) });
   }
 
   ['placeholder', 'title', 'aria-label'].forEach(a => {
@@ -123,14 +129,15 @@ function SCAN() {
       const v = norm(el.getAttribute(a) || '');
       if (!v || !AR.test(v)) return;
       if (isData(el)) return;
-      found.push({ text: v, where: el.tagName.toLowerCase(), kind: a });
+      found.push({ text: v, where: el.tagName.toLowerCase(), kind: a,
+                   path: pathOf(el), hidden: !visible(el) });
     });
   });
 
   document.querySelectorAll('option').forEach(o => {
     const v = norm(o.textContent || '');
     if (v && AR.test(v) && !isData(o)) {
-      found.push({ text: v, where: 'option', kind: 'option' });
+      found.push({ text: v, where: 'option', kind: 'option', path: pathOf(o) });
     }
   });
 
