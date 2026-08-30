@@ -1750,6 +1750,238 @@ def set_lead_followup(lead_id):
         return error_response(f'Followup Error: {str(e)}', 500)
 
 
+# مركز التقارير — مصدر واحد لكل تقرير قابل للتصدير.
+#
+# ⚠️ كانت كل شاشة بتعمل تصديرها بنفسها من البيانات اللي قدامها في
+# المتصفح — يعني التقرير بيطلع بالصفحة المعروضة بس (٢٥ صف)، وناقص
+# أي عمود مش معروض في الجدول. وأقسام كتير (العمليات، العقارات،
+# المشاريع، المطورين، البوت) ماكانش ليها تصدير أصلاً. المصدر هنا
+# بيرجّع البيانات كاملة من القاعدة مباشرة، فالتقرير بيبقى كل الصفوف
+# وكل الأعمدة مهما كان المعروض على الشاشة.
+
+_REPORT_SECTIONS = {
+    'leads':        'الليدز',
+    'transactions': 'العمليات والعمولات',
+    'expenses':     'المصروفات',
+    'revenues':     'الإيرادات',
+    'listings':     'العقارات',
+    'offplan':      'مشاريع على الخريطة',
+    'developers':   'المطورين',
+    'owners':       'الملّاك',
+    'employees':    'الموظفين والأداء',
+    'attendance':   'الحضور',
+    'bot':          'محادثات البوت',
+}
+
+
+@app.route('/api/reports/sections', methods=['GET'])
+@check_role(['admin', 'manager'])
+def report_sections():
+    """قايمة التقارير المتاحة — الواجهة بتبني القايمة منها."""
+    return success_response({'sections': [
+        {'key': k, 'label': v} for k, v in _REPORT_SECTIONS.items()
+    ]})
+
+
+@app.route('/api/reports/section/<name>', methods=['GET'])
+@check_role(['admin', 'manager'])
+def report_section(name):
+    """بيانات تقرير قسم واحد — رؤوس أعمدة + صفوف جاهزة للتصدير.
+
+    الرد موحّد لكل الأقسام (headers + rows + summary)، عشان الواجهة
+    تصدّر أي قسم بنفس الكود من غير حالة خاصة لكل واحد — وأي قسم
+    جديد يبقى إضافة هنا بس.
+    """
+    if name not in _REPORT_SECTIONS:
+        return error_response('تقرير مش معروف', 404)
+    try:
+        days = min(max(int(request.args.get('days', 90)), 1), 3650)
+        cutoff = (datetime.utcnow() - timedelta(days=days)).isoformat()
+        LIM = 5000
+
+        def fmt_d(v):
+            return (str(v) if v else '')[:10]
+
+        def num(v):
+            try:
+                return float(v) if v not in (None, '') else 0
+            except (TypeError, ValueError):
+                return 0
+
+        def emp_map():
+            return {e['id']: e.get('full_name') for e in
+                    (db.table('employees').select('id, full_name').execute().data or [])}
+
+        headers, rows, summary = [], [], []
+
+        if name == 'leads':
+            data = db.table('leads').select(
+                'name, phone, email, status, source, quality, lead_score, budget, '
+                'property_type, preferred_location, assigned_to, contact_count, created_at'
+            ).eq('is_active', True).gte('created_at', cutoff).order(
+                'created_at', desc=True).limit(LIM).execute().data or []
+            emp = emp_map()
+            headers = ['#', 'الاسم', 'الموبايل', 'الإيميل', 'الحالة', 'المصدر', 'الجودة',
+                       'التقييم', 'الميزانية', 'نوع العقار', 'المنطقة', 'الموظف',
+                       'مرات التواصل', 'التاريخ']
+            for i, r in enumerate(data, 1):
+                rows.append([i, r.get('name') or '—', r.get('phone') or '—', r.get('email') or '—',
+                             r.get('status') or '—', r.get('source') or '—', r.get('quality') or '—',
+                             r.get('lead_score') or 0, r.get('budget') or '—',
+                             r.get('property_type') or '—', r.get('preferred_location') or '—',
+                             emp.get(r.get('assigned_to')) or 'غير مسند',
+                             r.get('contact_count') or 0, fmt_d(r.get('created_at'))])
+            summary = ['الإجمالي: {}'.format(len(data))]
+
+        elif name == 'transactions':
+            data = db.table('transactions').select(
+                'created_at, contract_date, type, amount, commission_rate, commission_amount, '
+                'status, payment_status, collected_amount, agent_id'
+            ).gte('created_at', cutoff).order('created_at', desc=True).limit(LIM).execute().data or []
+            emp = emp_map()
+            headers = ['#', 'التاريخ', 'تاريخ العقد', 'النوع', 'المبلغ', 'نسبة العمولة%',
+                       'العمولة', 'الحالة', 'حالة التحصيل', 'المحصّل', 'الموظف']
+            tot = comm = coll = 0
+            for i, r in enumerate(data, 1):
+                tot += num(r.get('amount'))
+                comm += num(r.get('commission_amount'))
+                coll += num(r.get('collected_amount'))
+                rows.append([i, fmt_d(r.get('created_at')), fmt_d(r.get('contract_date')),
+                             r.get('type') or '—', num(r.get('amount')), r.get('commission_rate') or 0,
+                             num(r.get('commission_amount')), r.get('status') or '—',
+                             r.get('payment_status') or '—', num(r.get('collected_amount')),
+                             emp.get(r.get('agent_id')) or '—'])
+            summary = ['عدد: {}'.format(len(data)),
+                       'إجمالي المبيعات: {:,.0f}'.format(tot),
+                       'العمولات: {:,.0f}'.format(comm),
+                       'المحصّل: {:,.0f}'.format(coll)]
+
+        elif name in ('expenses', 'revenues'):
+            date_col = 'expense_date' if name == 'expenses' else 'entry_date'
+            data = db.table(name).select('*').gte(date_col, fmt_d(cutoff)).order(
+                date_col, desc=True).limit(LIM).execute().data or []
+            headers = ['#', 'التاريخ', 'البيان', 'الفئة', 'المبلغ', 'العملة',
+                       'طريقة الدفع', 'الحالة', 'ملاحظات']
+            tot = 0
+            for i, r in enumerate(data, 1):
+                if r.get('status') != 'cancelled':
+                    tot += num(r.get('amount'))
+                rows.append([i, fmt_d(r.get(date_col)), r.get('label') or '—',
+                             r.get('category') or '—', num(r.get('amount')),
+                             r.get('currency') or 'AED', r.get('payment_method') or '—',
+                             r.get('status') or '—', r.get('note') or ''])
+            summary = ['عدد: {}'.format(len(data)), 'الإجمالي: {:,.0f} د.إ'.format(tot)]
+
+        elif name == 'listings':
+            data = db.table('listings').select('*').order(
+                'created_at', desc=True).limit(LIM).execute().data or []
+            headers = ['#', 'العنوان', 'النوع', 'الحالة', 'السعر', 'العملة', 'المنطقة',
+                       'غرف', 'حمامات', 'المساحة', 'التاريخ']
+            for i, r in enumerate(data, 1):
+                rows.append([i, r.get('title') or '—', r.get('listing_type') or '—',
+                             r.get('status') or '—', num(r.get('price')),
+                             r.get('currency') or 'AED',
+                             r.get('location') or r.get('area') or '—',
+                             r.get('bedrooms') or '—', r.get('bathrooms') or '—',
+                             r.get('area_sqft') or r.get('size') or '—',
+                             fmt_d(r.get('created_at'))])
+            summary = ['عدد العقارات: {}'.format(len(data))]
+
+        elif name == 'offplan':
+            data = db.table('offplan_projects').select('*').order(
+                'created_at', desc=True).limit(LIM).execute().data or []
+            headers = ['#', 'المشروع', 'المطور', 'المنطقة', 'المدينة', 'الحالة',
+                       'وحدات', 'مباع', 'من سعر', 'لسعر', 'التسليم']
+            for i, r in enumerate(data, 1):
+                rows.append([i, r.get('name') or '—', r.get('developer') or '—',
+                             r.get('location') or '—', r.get('city') or '—',
+                             r.get('status') or '—', r.get('total_units') or '—',
+                             r.get('sold_units') or 0, num(r.get('price_from')),
+                             num(r.get('price_to')), fmt_d(r.get('handover_date'))])
+            summary = ['عدد المشاريع: {}'.format(len(data))]
+
+        elif name == 'developers':
+            data = db.table('developers').select('*').order('name').limit(LIM).execute().data or []
+            headers = ['#', 'الاسم', 'التليفون', 'الإيميل', 'الموقع', 'نسبة العمولة%']
+            for i, r in enumerate(data, 1):
+                rate = r.get('default_commission_rate')
+                rows.append([i, r.get('name') or '—', r.get('phone') or '—',
+                             r.get('email') or '—', r.get('website') or '—',
+                             rate if rate is not None else '—'])
+            summary = ['عدد المطورين: {}'.format(len(data))]
+
+        elif name == 'owners':
+            data = db.table('owners').select('*').order(
+                'created_at', desc=True).limit(LIM).execute().data or []
+            headers = ['#', 'الاسم', 'الموبايل', 'الإيميل', 'النوع', 'الجنسية', 'التاريخ']
+            for i, r in enumerate(data, 1):
+                rows.append([i, r.get('name') or '—', r.get('phone') or '—',
+                             r.get('email') or '—', r.get('type') or '—',
+                             r.get('nationality') or '—', fmt_d(r.get('created_at'))])
+            summary = ['عدد الملّاك: {}'.format(len(data))]
+
+        elif name == 'employees':
+            emps = db.table('employees').select(
+                'id, full_name, email, role, title, level, total_xp'
+            ).eq('is_active', True).execute().data or []
+            acts = db.table('actions_log').select('employee_id').gte(
+                'created_at', cutoff).limit(LIM).execute().data or []
+            txs = db.table('transactions').select('agent_id, commission_amount').gte(
+                'created_at', cutoff).eq('status', 'completed').limit(LIM).execute().data or []
+            act_n, deal_n, comm_n = {}, {}, {}
+            for a in acts:
+                k = a.get('employee_id')
+                act_n[k] = act_n.get(k, 0) + 1
+            for t in txs:
+                k = t.get('agent_id')
+                deal_n[k] = deal_n.get(k, 0) + 1
+                comm_n[k] = comm_n.get(k, 0) + num(t.get('commission_amount'))
+            headers = ['#', 'الاسم', 'الإيميل', 'الدور', 'اللقب', 'المستوى', 'XP',
+                       'حركات الفترة', 'صفقات الفترة', 'عمولات الفترة']
+            for i, e in enumerate(emps, 1):
+                rows.append([i, e.get('full_name') or '—', e.get('email') or '—',
+                             e.get('role') or '—', e.get('title') or '—',
+                             e.get('level') or 1, e.get('total_xp') or 0,
+                             act_n.get(e['id'], 0), deal_n.get(e['id'], 0),
+                             round(comm_n.get(e['id'], 0), 2)])
+            summary = ['عدد الموظفين: {}'.format(len(emps))]
+
+        elif name == 'attendance':
+            data = db.table('attendance').select('*').gte(
+                'date', fmt_d(cutoff)).order('date', desc=True).limit(LIM).execute().data or []
+            emp = emp_map()
+            headers = ['#', 'التاريخ', 'الموظف', 'الحضور', 'الانصراف', 'الساعات', 'الحالة']
+            for i, r in enumerate(data, 1):
+                ci = str(r.get('check_in') or '')
+                co = str(r.get('check_out') or '')
+                rows.append([i, fmt_d(r.get('date')), emp.get(r.get('employee_id')) or '—',
+                             ci[11:16] if len(ci) > 15 else '—',
+                             co[11:16] if len(co) > 15 else '—',
+                             r.get('hours_worked') or '—', r.get('status') or '—'])
+            summary = ['عدد السجلات: {}'.format(len(data))]
+
+        elif name == 'bot':
+            data = db.table('bot_messages').select(
+                'role, bot_name, content, is_fallback, handoff, created_at'
+            ).gte('created_at', cutoff).order('created_at', desc=True).limit(LIM).execute().data or []
+            headers = ['#', 'التاريخ', 'الطرف', 'البوت', 'الرسالة', 'احتياطي؟', 'تحويل؟']
+            for i, r in enumerate(data, 1):
+                rows.append([i, str(r.get('created_at') or '')[:16],
+                             'عميل' if r.get('role') == 'user' else 'بوت',
+                             r.get('bot_name') or '—', (r.get('content') or '')[:300],
+                             'نعم' if r.get('is_fallback') else 'لا',
+                             'نعم' if r.get('handoff') else 'لا'])
+            summary = ['عدد الرسائل: {}'.format(len(data))]
+
+        return success_response({
+            'section': name, 'label': _REPORT_SECTIONS[name],
+            'headers': headers, 'rows': rows, 'summary': summary,
+            'count': len(rows), 'period_days': days,
+        })
+    except Exception as e:
+        return error_response('خطأ: ' + str(e), 500)
+
+
 @app.route('/api/reports/master', methods=['GET'])
 @check_role(['admin', 'manager'])
 def master_report():

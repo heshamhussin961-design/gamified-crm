@@ -2695,6 +2695,24 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <div id="cv-content"></div>
     </section>
 
+    <section data-view="reports-center" class="view hidden">
+      <div class="mb-4">
+        <h2 class="text-2xl font-bold text-crm-primary font-heading">مركز التقارير</h2>
+        <div class="text-xs text-slate-500">تقرير مفصّل لكل قسم — كل الصفوف وكل الأعمدة، PDF أو Excel</div>
+      </div>
+      <div class="card-v2 mb-4" style="padding:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+        <label class="text-sm text-slate-400">الفترة:</label>
+        <select id="rc-days" style="padding:8px 12px;border-radius:8px;background:var(--color-bg);border:1px solid var(--color-divider);color:var(--color-text);">
+          <option value="30">آخر 30 يوم</option>
+          <option value="90" selected>آخر 90 يوم</option>
+          <option value="365">آخر سنة</option>
+          <option value="3650">كل الفترات</option>
+        </select>
+        <span class="text-xs text-slate-500">الفترة بتأثر على التقارير اللي ليها تاريخ بس</span>
+      </div>
+      <div id="rc-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+    </section>
+
     <section data-view="master-report" class="view hidden">
       <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
         <div>

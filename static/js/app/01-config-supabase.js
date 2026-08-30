@@ -256,6 +256,67 @@ async function forceRefreshAll() {
 }
 
 const STATUS_LABELS_MR = { new:'جديد', contacted:'تواصل', interested:'مهتم', meeting_set:'ميتنج', negotiation:'تفاوض', closed_won:'فاز', closed_lost:'خسارة', no_answer:'مردّش', rejected:'مرفوض' };
+// ── مركز التقارير ──────────────────────────────────────────────
+//
+// ⚠️ التصدير هنا بياخد البيانات من السيرفر مش من الجدول المعروض.
+// التصديرات القديمة كانت بتقرا الصفحة اللي قدام المستخدم (٢٥ صف)
+// وتسمّيها «تقرير» — فالملف بيطلع ناقص من غير ما حد ياخد باله.
+let _rcSections = null;
+
+async function loadReportsCenter() {
+  const wrap = document.getElementById('rc-list');
+  if (!wrap) return;
+  if (!wrap.children.length) wrap.innerHTML = '<div class="text-slate-500 text-sm p-4">جاري التحميل…</div>';
+  try {
+    if (!_rcSections) {
+      const r = await api('/api/reports/sections');
+      _rcSections = r.sections || [];
+    }
+    wrap.innerHTML = _rcSections.map(sec => `
+      <div class="card-v2" style="padding:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;">
+        <div style="min-width:0;">
+          <div class="font-bold text-sm">${esc(sec.label)}</div>
+          <div class="text-xs text-slate-500" id="rc-c-${esc(sec.key)}">—</div>
+        </div>
+        <div class="flex gap-2 flex-shrink-0">
+          <button class="btn btn-secondary btn-sm rc-pdf" data-k="${esc(sec.key)}" data-l="${esc(sec.label)}">PDF</button>
+          <button class="btn btn-secondary btn-sm rc-xls" data-k="${esc(sec.key)}" data-l="${esc(sec.label)}">Excel</button>
+        </div>
+      </div>`).join('');
+    wrap.querySelectorAll('.rc-pdf').forEach(b => b.addEventListener('click',
+      () => exportSectionReport(b.dataset.k, b.dataset.l, 'pdf')));
+    wrap.querySelectorAll('.rc-xls').forEach(b => b.addEventListener('click',
+      () => exportSectionReport(b.dataset.k, b.dataset.l, 'xlsx')));
+  } catch (e) {
+    wrap.innerHTML = `<div class="text-red-400 text-sm p-4">${esc(e.message || 'حصل خطأ')}</div>`;
+  }
+}
+
+async function exportSectionReport(key, label, kind) {
+  const days = document.getElementById('rc-days')?.value || 90;
+  const info = document.getElementById('rc-c-' + key);
+  if (info) info.textContent = 'بيجهّز…';
+  try {
+    const r = await api('/api/reports/section/' + key + '?days=' + days);
+    if (!r.rows || !r.rows.length) {
+      if (info) info.textContent = 'مفيش بيانات في الفترة دي';
+      toast('مفيش بيانات في ' + label, 'warn');
+      return;
+    }
+    if (info) info.textContent = r.count + ' صف';
+    const title = 'تقرير ' + label;
+    if (kind === 'pdf') {
+      window.AlSaebPDF(title, 'آخر ' + days + ' يوم', r.headers, r.rows, r.summary || []);
+    } else {
+      const fname = 'report_' + key + '_' + new Date().toISOString().slice(0, 10) + '.xlsx';
+      await window.AlSaebXlsx(fname, title, r.headers, r.rows);
+    }
+  } catch (e) {
+    if (info) info.textContent = 'فشل';
+    toast(e.message || 'حصل خطأ', 'error');
+  }
+}
+
 async function loadMasterReport() {
   const wrap = document.getElementById('mr-content');
   if (!wrap) return;
@@ -868,6 +929,7 @@ const NAV_TABS = {
     { v:'kpi',          t:'مؤشرات الأداء',     i:'ti-chart-line' },
     { v:'weekly-report', t:'الأداء الأسبوعي',  i:'ti-calendar-stats' },
     { v:'master-report', t:'التقرير الشامل',   i:'ti-report' },
+    { v:'reports-center', t:'مركز التقارير',   i:'ti-file-export' },
     { v:'staff-report', t:'الموظفين',          i:'ti-user-search' },
     { v:'ai-report',    t:'تقرير AI',          i:'ti-robot' },
     { v:'agent-chat',   t:'شات الوكيل',        i:'ti-message-chatbot' },
@@ -910,7 +972,7 @@ VIEW_SECTION['att-monthly'] = 'team';
 // بيشوف الزرار، يدوس، ياخد رفض، ويسأل ليه.
 const ROLE_ALLOW = {
   admin: null,
-  manager: new Set(['dashboard','my-account','leads','offers','lead-pool','distribute','workflow','lead-detail','listings','owners','offplan','developers','transactions','accounts','external-sales','map','ads','projects','whatsapp','integrations','bot-chats','team','attendance','att-monthly','leaderboard','partnerships','kpi','weekly-report','master-report','ai-report','emp-report','staff-report','agent-chat']),
+  manager: new Set(['dashboard','my-account','leads','offers','lead-pool','distribute','workflow','lead-detail','listings','owners','offplan','developers','transactions','accounts','external-sales','map','ads','projects','whatsapp','integrations','bot-chats','team','attendance','att-monthly','leaderboard','partnerships','kpi','weekly-report','master-report','reports-center','ai-report','emp-report','staff-report','agent-chat']),
   // ⚠️ `ads` و`projects` (الإعلانات والحملات) **اتشالوا** — قسم
   // التسويق فيه أرقام الإنفاق وتكلفة المحادثة، ومالوش لازمة عند
   // المندوب. الوصول بقى عن طريق `MARKETING_VIEWS` تحت.
@@ -1414,6 +1476,7 @@ function navigate(name, fromPopState) {
     'staff-report': loadStaffReport,
     'weekly-report': loadWeeklyReport,
     'master-report': loadMasterReport,
+    'reports-center': loadReportsCenter,
     'client-versions': loadClientVersions,
     leaderboard: loadLeaderboard,
     feed: loadFeed,
