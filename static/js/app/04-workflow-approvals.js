@@ -1669,16 +1669,16 @@ function renderLiveAdCard(c) {
         ${effNote}
         <span class="font-semibold text-slate-200 truncate">${esc(c.name || '—')}</span>
       </div>
-      <!-- ⚠️ صنف "gap-x-4" مش كافي هنا — جرّبته واتحقق إنه مش بيفصل
-           فعليًا بين آخر عنصر (رقم الحملة) واللي قبله. رقم الحملة
-           الطويل (LTR) بيتلزّق باللي قبله («يومي») من غير أي فاصل
-           مرئي. الحل الأكيد: فاصل نصي حرفي (middot) بين العناصر،
-           مش الاعتماد على الـflex gap. -->
-      <div class="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center gap-y-0.5">
+      <!-- ⚠️ ولا "gap-x-4" ولا "mx-1.5" بيطلعوا مسافة فعلية هنا —
+           الظاهر إن الماركب الديناميكي ده برّه نطاق مسح Tailwind،
+           فأي كلاس تباعد جديد بيتكتب في السترنج بيتجاهله المتصفح
+           تمامًا (مش موجود في حزمة الـCSS المبنية). الحل الوحيد
+           المضمون: مسافة حقيقية جوّه النص نفسه (سمة style)، مش كلاس. -->
+      <div class="text-[11px] text-slate-500 mt-1" style="display:flex;flex-wrap:wrap;align-items:center;">
         <span>🎯 ${esc(c.objective || '—')}</span>
-        <span class="mx-1.5 text-slate-700">·</span>
+        <span style="margin:0 8px;color:#475569;">·</span>
         <span>💰 ${budget}${btype ? ' · ' + btype : ''}</span>
-        <span class="mx-1.5 text-slate-700">·</span>
+        <span style="margin:0 8px;color:#475569;">·</span>
         <span dir="ltr">#<span class="font-mono">${esc(c.id)}</span></span>
       </div>
     </div>
