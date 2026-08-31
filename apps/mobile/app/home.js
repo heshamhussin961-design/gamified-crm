@@ -46,6 +46,7 @@ export default function Home() {
       <View style={s.header}>
         <Text style={s.headerTitle}>{t(current.tkey)}</Text>
         <View style={{ flexDirection: 'row', gap: 16 }}>
+          <TouchableOpacity onPress={() => router.push('/chat')}><Text style={s.icon}>💬</Text></TouchableOpacity>
           <TouchableOpacity onPress={() => router.push('/notifications')}><Text style={s.icon}>🔔</Text></TouchableOpacity>
           <TouchableOpacity onPress={logout}><Text style={s.icon}>⎋</Text></TouchableOpacity>
         </View>

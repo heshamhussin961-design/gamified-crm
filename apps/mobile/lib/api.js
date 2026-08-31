@@ -285,6 +285,21 @@ export const Api = {
   ptAccept(id) { return post(`/api/partnerships/${id}/accept`); },
   ptReject(id) { return post(`/api/partnerships/${id}/reject`); },
   ptEnd(id) { return post(`/api/partnerships/${id}/end`); },
+
+  // الشات الداخلي — نفس الـAPI اللي شاشة الويب بتستخدمها
+  // (`/api/chat/*`)، آخر ٢٤ ساعة بس (قرار السيرفر، مش هنا).
+  async chatConversations() {
+    const j = await get('/api/chat/conversations');
+    return (j.data || j).conversations || [];
+  },
+  async chatMessages(otherId) {
+    const j = await get(`/api/chat/messages/${otherId}`);
+    const d = j.data || j;
+    return { messages: d.messages || [], peerTyping: !!d.peer_typing };
+  },
+  chatSend(receiverId, content) {
+    return post('/api/chat/messages', { receiver_id: receiverId, content });
+  },
 };
 
 // مفاتيح حالات الليد (الترتيب مهم) — النص بيتترجم من prefs

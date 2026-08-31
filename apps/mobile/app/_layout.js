@@ -67,6 +67,8 @@ function Nav() {
       <Stack.Screen name="lead/[id]" options={{ title: t('leadDetails') }} />
       <Stack.Screen name="add-lead" options={{ title: t('addLead') }} />
       <Stack.Screen name="notifications" options={{ title: t('notifications') }} />
+      <Stack.Screen name="chat/index" options={{ title: t('chat') }} />
+      <Stack.Screen name="chat/[id]" options={{ title: t('chat') }} />
     </Stack>
   );
 }

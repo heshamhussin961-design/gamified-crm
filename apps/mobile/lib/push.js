@@ -108,19 +108,38 @@ export async function registerForPush() {
     // native. شكل التوكن `ExponentPushToken[…]`، والسيرفر بيفرّق بيه
     // بين المسارين (`firebase_client.send_push`).
     //
-    // ⚠️ `projectId` إجباري في SDK 51+ — من غيره الدالة بترمي.
-    const projectId =
-      Constants?.expoConfig?.extra?.eas?.projectId ??
-      Constants?.easConfig?.projectId;
-    if (!projectId) {
-      _report('no-project-id', JSON.stringify(Constants?.expoConfig?.extra));
-      return null;
+    // ⚠️ اتأكد حيًا (٣١/٨) إن خدمة Expo بتاعة الأندرويد باظت:
+    // `Unable to retrieve the FCM server key... InvalidCredentials`
+    // — مفتاح الربط القديم بين Expo وFirebase اتلغى من جوجل ومحتاج
+    // إعادة رفع من لوحة Expo (خارج الكود ده). كل توكن Android شكله
+    // `ExponentPushToken[…]` بقى **مايوصلش خالص** لحد ما ده يتظبط.
+    //
+    // الحل هنا: أندرويد بياخد توكن FCM الخام مباشرة (`getDevicePushTokenAsync`)
+    // ويتخطّى خدمة Expo كليًا — نفس المسار اللي أثبتنا إنه شغّال فعلاً
+    // (`firebase_client.send_fcm_push` على السيرفر، بمفتاح Firebase
+    // بتاعنا احنا مش بتاع Expo). iOS يفضل على خدمة Expo لأنها مؤكدة
+    // شغّالة له (الـAPNs bridging مش متاح من غير مكتبة native تانية
+    // وقعت في البناء قبل كده).
+    //
+    // ⚠️ `projectId` إجباري لـgetExpoPushTokenAsync في SDK 51+ —
+    // من غيره الدالة بترمي. مش مطلوب لمسار الأندرويد الخام.
+    let token;
+    if (Platform.OS === 'android') {
+      const tokenData = await Notifications.getDevicePushTokenAsync();
+      token = tokenData?.data;
+    } else {
+      const projectId =
+        Constants?.expoConfig?.extra?.eas?.projectId ??
+        Constants?.easConfig?.projectId;
+      if (!projectId) {
+        _report('no-project-id', JSON.stringify(Constants?.expoConfig?.extra));
+        return null;
+      }
+      const tokenData = await Notifications.getExpoPushTokenAsync({ projectId });
+      token = tokenData?.data;
     }
-
-    const tokenData = await Notifications.getExpoPushTokenAsync({ projectId });
-    const token = tokenData?.data;
     if (!token) {
-      _report('no-token', 'getExpoPushTokenAsync رجّع فاضي');
+      _report('no-token', 'getDevicePushTokenAsync/getExpoPushTokenAsync رجّع فاضي');
       return null;
     }
 
