@@ -332,6 +332,22 @@
     return `<div style="${base}display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:${Math.round(s * 0.38)}px;background:${(person && person.avatar_color) || '#2563EB'};">${letter}</div>`;
   }
 
+  // ⚠️ الفرق بين لابتوب وديسكتوب مش موجود في الـUser-Agent —
+  // مستحيل نعرفه من غير تطبيق مخصّص. اللي نقدر نقوله بثقة: موبايل
+  // ولا كمبيوتر، وأنهي نظام تشغيل.
+  function deviceIcon(device) {
+    if (!device) return '';
+    return device.mobile ? '📱' : '💻';
+  }
+  // "أونلاين دلوقتي" أو "آخر ظهور: Xد/Xس" — نفس منطق شريط
+  // "الموظفين أونلاين"، بس هنا لكل شخص في قايمة الشات.
+  function presenceText(c) {
+    if (c.is_online) return t('أونلاين الآن');
+    if (c.minutes_ago == null) return t('غير متصل');
+    const m = c.minutes_ago;
+    const ago = m < 60 ? `${m}${t('د')}` : `${Math.floor(m / 60)}${t('س')}`;
+    return t('آخر ظهور') + ': ' + ago;
+  }
   async function loadConversations() {
     try {
       const r = await api('/api/chat/conversations');
@@ -343,13 +359,17 @@
       if (badge) badge.classList.toggle('hidden', !anyUnread);
       list.innerHTML = convs.length ? convs.map(c => `
         <div class="lc-item" data-id="${esc(c.id)}" style="display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:12px;cursor:pointer;transition:background .12s;">
-          ${avatarHtml(c, 40)}
+          <div style="position:relative;flex-shrink:0;">
+            ${avatarHtml(c, 40)}
+            <span style="position:absolute;bottom:-1px;inset-inline-end:-1px;width:11px;height:11px;border-radius:50%;border:2px solid var(--color-surface,#0f172a);background:${c.is_online ? 'var(--color-success,#22c55e)' : 'var(--color-text-dim,#64748b)'};"></span>
+          </div>
           <div style="flex:1;min-width:0;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px;">
-              <span style="font-weight:700;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.full_name || '—')}</span>
-              <span style="font-size:10px;color:var(--color-text-muted,#94a3b8);background:var(--color-bg,#0b1220);padding:2px 7px;border-radius:20px;flex-shrink:0;">${roleLabels[c.role] || c.role || ''}</span>
+              <span title="${esc(c.full_name || '')}" style="font-weight:700;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;">${esc(c.full_name || '—')}</span>
+              <span style="font-size:9.5px;color:var(--color-text-muted,#94a3b8);background:var(--color-bg,#0b1220);padding:2px 6px;border-radius:20px;flex-shrink:0;">${roleLabels[c.role] || c.role || ''}</span>
             </div>
-            <div style="font-size:11.5px;color:${c.last_message ? 'var(--color-text-muted,#94a3b8)' : 'var(--color-text-dim,#64748b)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.last_message ? esc(c.last_message) : 'ابدأ محادثة'}</div>
+            <div style="font-size:11.5px;color:${c.last_message ? 'var(--color-text-muted,#94a3b8)' : 'var(--color-text-dim,#64748b)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.last_message ? esc(c.last_message) : t('ابدأ محادثة')}</div>
+            <div style="font-size:10px;color:${c.is_online ? 'var(--color-success,#22c55e)' : 'var(--color-text-dim,#64748b)'};margin-top:1px;">${deviceIcon(c.device)} ${esc(presenceText(c))}</div>
           </div>
         </div>`).join('') : '<div style="text-align:center;padding:28px 20px;color:var(--color-text-muted,#94a3b8);font-size:12.5px;">مفيش موظفين تانيين</div>';
       list.querySelectorAll('.lc-item').forEach(el => {
@@ -371,7 +391,9 @@
     if (av) av.innerHTML = avatarHtml(peerObj, 34);
     const rl = document.getElementById('lc-conv-role');
     if (rl) {
-      const label = (peerObj && (roleLabels[peerObj.role] || peerObj.role)) || '';
+      const roleTxt = (peerObj && (roleLabels[peerObj.role] || peerObj.role)) || '';
+      const presence = peerObj ? presenceText(peerObj) : '';
+      const label = roleTxt && presence ? roleTxt + ' · ' + presence : (roleTxt || presence);
       rl.textContent = label;
       rl.dataset.roleLabel = label;   // مرجع نرجعله بعد ما يبان "بيكتب…"
     }

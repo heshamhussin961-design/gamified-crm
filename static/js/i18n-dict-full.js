@@ -732,5 +732,6 @@
     'بحث في الرسائل': 'Search messages',
     'بحث في الرسائل...': 'Search messages...',
     'إرفاق ملف أو صورة': 'Attach a file or image',
+    'أونلاين الآن': 'Online now',
   });
 })();

@@ -4773,21 +4773,24 @@ def admin_force_refresh():
 
 
 @app.route('/api/admin/online-users', methods=['GET'])
-@check_role(['admin', 'manager'])
+@require_auth
 @cached_response(ttl=10)
 def admin_online_users():
     """الموظفين الفاتحين السيستم في آخر 5 دقايق.
 
-    ⚠️ كان `@require_auth` بس رغم مسار `/admin/` — أي دور يقدر يناديه
-    ويشوف إيميل كل موظف أونلاين ودوره وحالة القفل بتاعته. مستخدم فعليًا
-    من شريط الأدمن/المدير بس (`loadOnlineUsers`)، فمفيش استخدام شرعي
-    لمندوب هيتكسر بالتقييد ده.
+    ⚠️ من غير `@check_role`، كل موظف — مش الأدمن/المدير بس — بيقدر
+    يشوف شريط "مين أونلاين". ده قرار متعمد من حسين: عايزها تبان لكل
+    الفريق، مش أداة إدارية. بس الإيميل وحالة القفل معلومات إدارية —
+    بتترجع للأدمن/المدير/الأونر بس، مش لكل حد بيسأل.
     """
     try:
+        privileged = _my_role() in ('admin', 'manager', 'owner')
+        cols = 'id, full_name, avatar_color, avatar_url, role, title, level, last_seen_at'
+        if privileged:
+            cols += ', email, is_locked'
         cutoff = (datetime.utcnow() - timedelta(minutes=5)).isoformat()
-        r = db.table('employees').select(
-            'id, full_name, email, avatar_color, avatar_url, role, title, level, last_seen_at, is_locked'
-        ).gte('last_seen_at', cutoff).order('last_seen_at', desc=True).execute()
+        r = db.table('employees').select(cols).gte(
+            'last_seen_at', cutoff).order('last_seen_at', desc=True).execute()
         users = r.data or []
         # Filter out locked + add online status (active in last 2 min)
         now = datetime.utcnow()
@@ -11299,21 +11302,49 @@ def admin_cleanup():
 # فويس نوت. القراءة والإرسال بتفلتر بآخر ٢٤ ساعة برضه كطبقة حماية
 # تانية، فحتى لو الكرون اتأخر، محدش يشوف رسالة أقدم من يوم.
 
+
+def _platform_of(user_agent):
+    """موبايل ولا كمبيوتر، وأنهي نظام — من الـUser-Agent.
+
+    ⚠️ سقفها هنا: مفيش فرق حقيقي بين لابتوب وديسكتوب في الـUser-Agent
+    — المتصفح مابيقولوش، فمستحيل نعرفه من غير تطبيق مخصّص بيسأل
+    الجهاز مباشرة. اللي نقدر نقوله بثقة: موبايل ولا لأ، والنظام."""
+    ua = (user_agent or '').lower()
+    if not ua:
+        return None
+    mobile = any(k in ua for k in ('android', 'iphone', 'ipad', 'mobile'))
+    if 'android' in ua:
+        os_name = 'Android'
+    elif 'iphone' in ua or 'ipad' in ua or 'ios' in ua:
+        os_name = 'iOS'
+    elif 'windows' in ua:
+        os_name = 'Windows'
+    elif 'mac os' in ua or 'macintosh' in ua:
+        os_name = 'macOS'
+    elif 'linux' in ua:
+        os_name = 'Linux'
+    else:
+        os_name = None
+    return {'mobile': mobile, 'os': os_name}
+
+
 @app.route('/api/chat/conversations', methods=['GET'])
 @require_auth
 def chat_conversations():
-    """كل الموظفين النشطين (غير نفسك) + آخر رسالة بينكم لو موجودة."""
+    """كل الموظفين النشطين (غير نفسك) + آخر رسالة بينكم لو موجودة +
+    حالة أونلاين/آخر ظهور/نوع الجهاز — نفس فكرة واتساب."""
     try:
         cutoff = (datetime.utcnow() - timedelta(hours=24)).isoformat()
-        emps = db.table('employees').select('id, full_name, role, avatar_color, avatar_url').eq(
-            'is_active', True).neq('id', request.user_id).order('full_name').execute().data or []
+        emps = db.table('employees').select(
+            'id, full_name, role, avatar_color, avatar_url, last_seen_at'
+        ).eq('is_active', True).neq('id', request.user_id).order('full_name').execute().data or []
         # ⚠️ request.user_id جاي من الـJWT (آمن)، بس بيتشابك خام برضه
         # عشان `.or_()` بياخد التعبير كسترنج واحد — لازم يتغلّف
         # بـpgrst_lit جوّه نفس السطر (فاحص test_pgrst_filter_injection
         # بيدوّر على اسم الدالة جوّه وسيط .or_() نفسه، مش في متغيّر
         # اتحسب فوق).
         msgs = db.table('chat_messages').select(
-            'sender_id, receiver_id, content, voice_url, created_at, delivered_at'
+            'sender_id, receiver_id, content, voice_url, file_url, file_name, created_at, delivered_at'
         ).gte('created_at', cutoff).or_(
             f'sender_id.eq.{pgrst_lit(request.user_id)},'
             f'receiver_id.eq.{pgrst_lit(request.user_id)}'
@@ -11323,13 +11354,45 @@ def chat_conversations():
             peer = m['receiver_id'] if m['sender_id'] == request.user_id else m['sender_id']
             if peer not in last_by_peer:
                 last_by_peer[peer] = m
+
+        # آخر جهاز استخدمه كل موظف — نوع تقريبي (موبايل/كمبيوتر) من
+        # الـUser-Agent. ⚠️ ده أقصى دقة ممكنة من غير تطبيق مخصّص:
+        # الفرق بين لابتوب وديسكتوب مش موجود في الـUser-Agent أصلاً،
+        # النظام مايعرفوش. اللي بنعرفه فعلاً: موبايل ولا لأ، والنظام
+        # (ويندوز/ماك/أندرويد/iOS) والمتصفح.
+        devices = {}
+        with quiet('جلب آخر جهاز لكل موظف', level='debug'):
+            emp_ids = [e['id'] for e in emps]
+            rows = db.table('account_devices').select(
+                'employee_id, user_agent, last_seen'
+            ).in_('employee_id', emp_ids).order('last_seen', desc=True).execute().data or []
+            for r in rows:
+                if r['employee_id'] not in devices:
+                    devices[r['employee_id']] = _platform_of(r.get('user_agent'))
+
+        now = datetime.utcnow()
         out = []
         for e in emps:
             lm = last_by_peer.get(e['id'])
             preview = None
             if lm:
-                preview = lm.get('content') or ('🎙️ رسالة صوتية' if lm.get('voice_url') else None)
-            out.append({**e, 'last_message': preview, 'last_at': lm['created_at'] if lm else None})
+                preview = (lm.get('content')
+                           or ('🎙️ رسالة صوتية' if lm.get('voice_url') else None)
+                           or (('📎 ' + lm['file_name']) if lm.get('file_name') else
+                               ('📎 ملف' if lm.get('file_url') else None)))
+            is_online = False
+            minutes_ago = None
+            if e.get('last_seen_at'):
+                with quiet('حساب حالة الأونلاين', level='debug'):
+                    ls = datetime.fromisoformat(
+                        e['last_seen_at'].replace('Z', '+00:00')).replace(tzinfo=None)
+                    minutes_ago = int((now - ls).total_seconds() / 60)
+                    is_online = minutes_ago < 2
+            out.append({
+                **e, 'last_message': preview, 'last_at': lm['created_at'] if lm else None,
+                'is_online': is_online, 'minutes_ago': minutes_ago,
+                'device': devices.get(e['id']),
+            })
         out.sort(key=lambda x: x['last_at'] or '', reverse=True)
         # ✓✓ رمادي = وصلت لجهاز المستلم. النبضة دي هي إشارة «التطبيق
         # مفتوح عنده» — نفس معنى الصحّين في واتساب: وصلت للجهاز، مش

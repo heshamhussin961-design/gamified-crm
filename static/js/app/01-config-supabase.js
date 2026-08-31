@@ -1677,6 +1677,22 @@ async function loadMyDashboard() {
     host.innerHTML = `
       <div class="mb-4"><h2 class="text-xl font-bold font-heading">أهلاً ${esc(me.full_name || '')} \ud83d\udc4b</h2>
         <p class="text-sm text-slate-400">ملخّص شغلك النهاردة</p></div>
+
+      <!-- ⚠️ نفس الشريط اللي في داشبورد الأدمن، بنفس المعرّفات
+           (#online-count, #online-users-list) — كان مقصور على
+           الأدمن/المدير لأن الداشبورد ده كان بيستبدل الـHTML كله من
+           غيره. مطلوب صراحةً إنه يبان لكل موظف. -->
+      <div class="card-v2 mb-4" style="padding: var(--space-3) var(--space-4); display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap;">
+        <div class="flex items-center gap-2" style="flex-shrink: 0;">
+          <span style="width: 8px; height: 8px; background: var(--color-success); border-radius: 50%; box-shadow: 0 0 8px rgba(34,197,94,0.6);" class="animate-pulse"></span>
+          <span style="font-weight: var(--fw-semibold); font-size: var(--fs-sm);">الموظفين أونلاين</span>
+          <span id="online-count" class="badge badge-success">0 / 0</span>
+        </div>
+        <div id="online-users-list" class="flex flex-wrap gap-2" style="flex: 1;">
+          <span class="skeleton" style="height: 24px; width: 100px;"></span>
+        </div>
+      </div>
+
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
         <div class="card-v2" style="padding:16px;"><div class="text-xs text-slate-400">ليدزي</div><div class="text-2xl font-bold">${d.total_leads || 0}</div></div>
         <div class="card-v2" style="padding:16px;"><div class="text-xs text-slate-400">صفقاتي</div><div class="text-2xl font-bold" style="color:var(--color-success,#22c55e)">${me.total_deals || 0}</div></div>
@@ -1689,6 +1705,7 @@ async function loadMyDashboard() {
         ${order.map(s => `<div style="padding:10px;border:1px solid var(--color-divider);border-radius:8px;text-align:center;"><div class="text-lg font-bold">${pl[s] || 0}</div><div class="text-xs text-slate-400">${labels[s] || s}</div></div>`).join('')}
         </div>
       </div>`;
+    startOnlineUsersPolling();
   } catch (err) { host.innerHTML = `<div class="text-red-400 text-sm p-4">${esc(err.message || '')}</div>`; }
 }
 
