@@ -71,6 +71,26 @@ def _can_view_accounts():
         return False
 
 
+def _my_role_here():
+    try:
+        d = db.table('employees').select('role').eq('id', request.user_id).single().execute().data or {}
+        return d.get('role')
+    except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (modules/accounting.py:74)', exc_info=True)
+        return None
+
+
+def _can_see_all_transactions():
+    """يشوف صفقات وعمولات **كل** الفريق — أدمن/مدير/أونر/محاسب.
+
+    ⚠️ ده الإصلاح لتسريب حقيقي: `/api/transactions` كان مفتوح بـ
+    `@require_auth` بس، من غير أي فلترة — أي مندوب مبيعات كان يشوف
+    مبلغ وعمولة **كل** صفقة لكل زميل في الشركة، وإجمالي عمولات
+    الشركة كله في الـsummary. اتأكد بفحص حي: مندوب واحد شاف ٥٥ صفقة
+    و2,702,194 د.إ إجمالي عمولات — مش صفقاته هو بس."""
+    return _my_role_here() in ('admin', 'manager', 'owner', 'accountant')
+
+
 @bp.route('/api/expenses', methods=['GET'])
 @require_auth
 def get_expenses():
@@ -133,6 +153,10 @@ def create_expense():
             'payment_method': body.get('payment_method'),
             'status': body.get('status', 'paid'),
             'note': body.get('note'),
+            # ⚠️ لو حددت لمصروف رواتب، ده اللي بيخلّي الموظف يشوف
+            # "اتحصّل راتبك" في شاشته الشخصية — من غيره مفيش رابط
+            # بين قيد المصروف والموظف صاحبه أصلاً.
+            'employee_id': body.get('employee_id'),
             'created_by': request.user_id,
         }
         row = {k: v for k, v in row.items() if v is not None}
@@ -149,7 +173,7 @@ def update_expense(eid):
         return error_response('غير مصرّح', 403)
     try:
         body = request.get_json() or {}
-        allowed = ['label', 'category', 'amount', 'currency', 'expense_date', 'payment_method', 'status', 'note']
+        allowed = ['label', 'category', 'amount', 'currency', 'expense_date', 'payment_method', 'status', 'note', 'employee_id']
         updates = {k: v for k, v in body.items() if k in allowed}
         data = db.table('expenses').update(updates).eq('id', eid).execute()
         return success_response({'expense': data.data[0] if data.data else {}})
@@ -165,6 +189,43 @@ def delete_expense(eid):
     try:
         db.table('expenses').delete().eq('id', eid).execute()
         return success_response({}, 'تم الحذف')
+    except Exception as e:
+        return error_response(f'خطأ: {str(e)}', 500)
+
+
+@bp.route('/api/me/salary', methods=['GET'])
+@require_auth
+def my_salary_status():
+    """راتبي أنا بس — نزل الشهر ده ولا لسه، وآخر ١٢ دفعة.
+
+    ⚠️ ده بالظبط الفرق المطلوب: الموظف يشوف حالته هو، مش حسابات
+    الشركة. مفيش هنا أي رقم عن زميل أو إجمالي الشركة."""
+    try:
+        from datetime import date
+        today = date.today()
+        month_start = today.replace(day=1).isoformat()
+
+        basic = None
+        with quiet('جلب الراتب الأساسي', level='debug'):
+            pr = db.table('personal_records').select('basic_salary').eq(
+                'employee_id', request.user_id).eq('subject_type', 'employee').limit(1).execute().data
+            if pr:
+                basic = pr[0].get('basic_salary')
+
+        rows = db.table('expenses').select(
+            'id, amount, expense_date, status, payment_method, note'
+        ).eq('employee_id', request.user_id).eq('category', 'salary').neq(
+            'status', 'cancelled').order('expense_date', desc=True).limit(12).execute().data or []
+
+        paid_this_month = any(
+            (r.get('expense_date') or '') >= month_start and r.get('status') != 'pending'
+            for r in rows)
+
+        return success_response({
+            'basic_salary': basic,
+            'paid_this_month': paid_this_month,
+            'payments': rows,
+        })
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
 
@@ -422,6 +483,12 @@ def get_transactions():
         q = db.table('transactions').select(
             '*, listings(title), leads(name, phone), owners(name), agents:employees!transactions_agent_id_fkey(full_name)'
         ).order('created_at', desc=True).limit(100)
+        # ⚠️ المندوب/التيلي سيلز يشوف صفقاته هو بس — مش مبلغ ولا عمولة
+        # زمايله. أدمن/مدير/أونر/محاسب يشوفوا الكل، زي ما هو مطلوب
+        # لشغلهم. من غير الفلتر ده، إجمالي عمولات الشركة كان بيوصل
+        # لأي مندوب يفتح الشاشة.
+        if not _can_see_all_transactions():
+            q = q.eq('agent_id', request.user_id)
         if status:
             q = q.eq('status', status)
         if search:
@@ -624,7 +691,12 @@ def create_transaction():
 def get_transaction(txn_id):
     try:
         data = db.table('transactions').select('*, listings(title), leads(name)').eq('id', txn_id).single().execute()
-        return success_response({'transaction': data.data or {}})
+        txn = data.data or {}
+        # نفس منطق القايمة — مش بس القايمة كانت مسرّبة، فتح صفقة
+        # بمعرّفها المباشر كان بيدّي نفس التفاصيل من غير أي فحص.
+        if txn.get('agent_id') != request.user_id and not _can_see_all_transactions():
+            return error_response('غير مصرّح لك بالوصول لهذه الصفقة', 403)
+        return success_response({'transaction': txn})
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 404)
 
@@ -653,6 +725,13 @@ def update_transaction(txn_id):
         row['updated_at'] = datetime.utcnow().isoformat()
         if not row:
             return error_response('لا توجد حقول للتحديث', 400)
+        # ⚠️ المسار ده مفتوح لـsales_agent كمان (شوف @check_role فوق)،
+        # ومن غير الفحص ده كان أي مندوب يقدر يعدّل صفقة زميل — يغيّر
+        # مبلغها أو عمولتها أو حتى ينقلها لنفسه (agent_id).
+        if not _can_see_all_transactions():
+            cur = db.table('transactions').select('agent_id').eq('id', txn_id).limit(1).execute().data
+            if not cur or cur[0].get('agent_id') != request.user_id:
+                return error_response('تقدر تعدّل صفقاتك انت بس', 403)
         data = db.table('transactions').update(row).eq('id', txn_id).execute()
         # ⚠️ لو التعديل لمس الحالة أو التحصيل، قيد الإيراد المرتبط
         # بيقدّم من نفسه — العملية دي المسار التاني (غير /approve

@@ -794,6 +794,11 @@ CREATE TABLE IF NOT EXISTS expenses (
 DO $$ BEGIN ALTER TABLE expenses ADD COLUMN label text; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 DO $$ BEGIN ALTER TABLE expenses ADD COLUMN payment_method text; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 DO $$ BEGIN ALTER TABLE expenses ADD COLUMN status text DEFAULT 'paid'; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+-- ⚠️ الرابط اللي بيخلّي مصروف رواتب يبقى معروف مين صاحبه. من غيره
+-- الموظف مالوش طريقة يعرف "راتبي اتحصّل ولا لأ" — المصروف مسجّل
+-- بس مربوط بمين كتبه (created_by)، مش بمين مستحقه.
+DO $$ BEGIN ALTER TABLE expenses ADD COLUMN employee_id uuid REFERENCES employees(id) ON DELETE SET NULL; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
+CREATE INDEX IF NOT EXISTS idx_expenses_employee ON expenses(employee_id) WHERE employee_id IS NOT NULL;
 
 -- Revenues (الإيرادات) — دفتر الإيرادات
 CREATE TABLE IF NOT EXISTS revenues (

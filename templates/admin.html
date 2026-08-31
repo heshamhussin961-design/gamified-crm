@@ -3593,6 +3593,14 @@ p,span,div,a,li,td,th{line-height:1.55;}
         </div>
       </div>
 
+      <!-- راتبي — للموظف بس، مش حسابات الشركة. شوف modules/accounting.py:
+           /api/me/salary بيرجّع راتب الموظف نفسه بس، مفيش رقم عن زميل
+           ولا إجمالي الشركة. -->
+      <div class="card-v2 mb-4" style="padding: var(--space-5);">
+        <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin:0 0 var(--space-3);">💰 راتبي</h3>
+        <div id="ma-salary"></div>
+      </div>
+
       <!-- My tasks -->
       <div class="card-v2" style="padding: var(--space-5);">
         <div class="flex items-center justify-between gap-3 flex-wrap" style="margin-bottom: var(--space-4);">

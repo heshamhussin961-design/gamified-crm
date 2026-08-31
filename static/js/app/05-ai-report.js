@@ -1735,6 +1735,32 @@ async function loadMyPersonalCard(empId){
   }
 }
 
+async function loadMySalary(){
+  const host = $('#ma-salary');
+  if (!host) return;
+  try {
+    const d = await api('/api/me/salary');
+    const paid = !!d.paid_this_month;
+    const basic = d.basic_salary != null ? Number(d.basic_salary).toLocaleString() + ' د.إ' : '—';
+    const rows = (d.payments || []).slice(0, 6).map(p => `
+      <div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--color-divider);">
+        <span style="color:var(--color-text-muted);">${esc(p.expense_date || '—')}</span>
+        <span style="color:var(--color-text);">${Number(p.amount||0).toLocaleString()} د.إ</span>
+        <span style="color:${p.status === 'pending' ? 'var(--color-warning)' : 'var(--color-success)'};">${p.status === 'pending' ? 'معلّق' : 'مدفوع'}</span>
+      </div>`).join('');
+    host.innerHTML = `
+      <div class="flex items-center justify-between" style="margin-bottom:var(--space-3);">
+        <span style="color:var(--color-text-muted);">الراتب الأساسي: <b style="color:var(--color-text);">${basic}</b></span>
+        <span class="badge" style="background:${paid ? 'var(--color-success)' : 'var(--color-warning)'};color:#fff;padding:4px 10px;border-radius:999px;font-size:12px;">
+          ${paid ? '✅ اتحصّل الشهر ده' : '⏳ لسه ما اتحصّلش الشهر ده'}
+        </span>
+      </div>
+      ${rows || '<div style="color:var(--color-text-muted);">مفيش دفعات مسجّلة لسه.</div>'}`;
+  } catch (e) {
+    host.innerHTML = '';
+  }
+}
+
 async function loadMyAccount(){
   try {
     const days = $('#ma-days')?.value || '7';
@@ -1764,6 +1790,7 @@ async function loadMyAccount(){
     else { av.textContent = (name.trim().charAt(0)||'؟').toUpperCase(); if (e.avatar_color) av.style.background = e.avatar_color; }
 
     loadMyPersonalCard(e.id);
+    loadMySalary();
 
     const s = st.stats || {};
     $('#ma-stats').innerHTML = [
