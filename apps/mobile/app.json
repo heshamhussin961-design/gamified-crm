@@ -57,7 +57,8 @@
           "microphonePermission": "التطبيق يحتاج الوصول للميكروفون عشان تبعت رسايل صوتية في الشات.",
           "recordAudioAndroid": true
         }
-      ]
+      ],
+      "expo-asset"
     ],
     "extra": {
       "eas": {
