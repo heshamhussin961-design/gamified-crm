@@ -4,12 +4,9 @@ import {
   ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {
-  useAudioRecorder, useAudioRecorderState, RecordingPresets,
-  AudioModule, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus,
-} from 'expo-audio';
 import { Api, BASE_URL } from '../lib/api';
 import { usePrefs } from '../lib/prefs';
+import { Audio, audioAvailable } from '../lib/audio-safe';
 
 function fmtTime(iso) {
   if (!iso) return '';
@@ -26,21 +23,21 @@ function fmtDur(sec) {
 }
 
 // ─── علامات الحالة — نفس واتساب ونفس شاشة الويب بالظبط ───
-//   ✓        اتبعتت للسيرفر (مفيش delivered_at ولا read_at)
+//   ✓        اتبعتت للسيرفر
 //   ✓✓ رمادي وصلت لجهاز المستلم
 //   ✓✓ أزرق  فتح المحادثة وشافها
-function Ticks({ item, theme }) {
+function Ticks({ item }) {
   if (item.read_at) return <Text style={[s0.tick, { color: '#53bdeb' }]}>✓✓</Text>;
   if (item.delivered_at) return <Text style={[s0.tick, { opacity: 0.75 }]}>✓✓</Text>;
   return <Text style={[s0.tick, { opacity: 0.6 }]}>✓</Text>;
 }
 
-// فقاعة رسالة صوتية — زر تشغيل + مدة، شكل واتساب (بيضاوية، لون
-// مختلف حسب مين البعتها). كومبوننت لوحده عشان useAudioPlayer هوك
-// لازم عدد ثابت من الاستدعاءات، ومش ممكن يتنادى جوّه map بشكل مباشر.
+/* فقاعة رسالة صوتية — زر تشغيل + شريط تقدّم + المدة، شكل واتساب.
+ * ⚠️ الكومبوننت ده بيتـ**رسم** بشرط (لو المكتبة موجودة)، مش بينده
+ * هوكاته بشرط — عشان كده الهوكس هنا آمنة. */
 function VoiceBubble({ url, mine, theme, durationSec }) {
-  const player = useAudioPlayer(url);
-  const status = useAudioPlayerStatus(player);
+  const player = Audio.useAudioPlayer(url);
+  const status = Audio.useAudioPlayerStatus(player);
   const dur = status.duration || durationSec || 0;
   const progress = dur > 0 ? Math.min(1, (status.currentTime || 0) / dur) : 0;
   return (
@@ -49,35 +46,91 @@ function VoiceBubble({ url, mine, theme, durationSec }) {
       onPress={() => { status.playing ? player.pause() : player.play(); }}
     >
       <View style={[s0.playBtn, { backgroundColor: mine ? 'rgba(13,17,38,0.15)' : theme.gold }]}>
-        <Text style={{ fontSize: 14, color: mine ? '#0D1126' : '#0D1126' }}>{status.playing ? '⏸' : '▶'}</Text>
+        <Text style={{ fontSize: 14, color: '#0D1126' }}>{status.playing ? '⏸' : '▶'}</Text>
       </View>
       <View style={s0.waveWrap}>
         <View style={s0.waveTrack}>
           <View style={[s0.waveFill, { width: `${progress * 100}%`, backgroundColor: mine ? '#0D1126' : theme.gold }]} />
         </View>
         <Text style={[s0.voiceDur, mine && { color: '#0D1126' }]}>
-          {fmtDur(status.playing || status.currentTime ? status.currentTime : dur)}
+          {fmtDur(status.currentTime || dur)}
         </Text>
       </View>
     </TouchableOpacity>
   );
 }
 
-// ⚠️ نفس قرار السيرفر: آخر ٢٤ ساعة بس (`/api/chat/messages/<id>`)،
-// مفيش صفحات قديمة تتحمّل هنا — اتفاق متعمّد مع شاشة الويب.
-export default function ChatThreadScreen({ otherId, otherName }) {
+// نص بديل لما المكتبة مش متاحة — الرسالة تفضل باينة إنها صوتية
+function VoiceFallback({ mine, styles }) {
+  return <Text style={mine ? styles.bubbleTxtMine : styles.bubbleTxt}>🎙️ رسالة صوتية</Text>;
+}
+
+/* زرار المايك — كل منطق التسجيل متعزّل هنا، وبيترسم بس لو المكتبة
+ * موجودة. دوسة تبدأ، دوسة تانية توقف وتبعت. */
+function MicButton({ onSend, disabled, theme, t, styles }) {
+  const recorder = Audio.useAudioRecorder(Audio.RecordingPresets.HIGH_QUALITY);
+  const recState = Audio.useAudioRecorderState(recorder);
+  const [seconds, setSeconds] = useState(0);
+  const timerRef = useRef(null);
+
+  useEffect(() => () => clearInterval(timerRef.current), []);
+
+  async function toggle() {
+    try {
+      if (recState.isRecording) {
+        await recorder.stop();
+        clearInterval(timerRef.current);
+        const uri = recorder.uri;
+        const dur = seconds;
+        setSeconds(0);
+        if (uri) await onSend(uri, dur);
+        return;
+      }
+      const perm = await Audio.AudioModule.requestRecordingPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert(t('error'), t('micPermissionNeeded'));
+        return;
+      }
+      await Audio.setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await recorder.prepareToRecordAsync();
+      recorder.record();
+      setSeconds(0);
+      timerRef.current = setInterval(() => setSeconds((x) => x + 1), 1000);
+    } catch (e) {
+      clearInterval(timerRef.current);
+      setSeconds(0);
+      Alert.alert(t('error'), String((e && e.message) || e));
+    }
+  }
+
+  return (
+    <>
+      {recState.isRecording ? (
+        <View style={styles.recordingWrap}>
+          <View style={styles.recDot} />
+          <Text style={styles.recordingTxt}>{t('recording')} · {fmtDur(seconds)}</Text>
+        </View>
+      ) : null}
+      <TouchableOpacity
+        style={[styles.micBtn, recState.isRecording && styles.micBtnActive]}
+        onPress={toggle}
+        disabled={disabled}
+      >
+        <Text style={{ fontSize: 20 }}>{recState.isRecording ? '⏹' : '🎙️'}</Text>
+      </TouchableOpacity>
+    </>
+  );
+}
+
+// ⚠️ نفس قرار السيرفر: آخر ٢٤ ساعة بس (`/api/chat/messages/<id>`).
+export default function ChatThreadScreen({ otherId }) {
   const { theme, t } = usePrefs();
   const insets = useSafeAreaInsets();
   const s = styles(theme);
   const [messages, setMessages] = useState(null);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
-  const [recSeconds, setRecSeconds] = useState(0);
   const listRef = useRef(null);
-  const recTimerRef = useRef(null);
-
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const recState = useAudioRecorderState(recorder);
 
   const load = useCallback(async () => {
     try {
@@ -92,6 +145,9 @@ export default function ChatThreadScreen({ otherId, otherName }) {
     return () => clearInterval(id);
   }, [load]);
 
+  const scrollSoon = () =>
+    setTimeout(() => listRef.current?.scrollToEnd?.({ animated: true }), 100);
+
   async function send() {
     const content = text.trim();
     if (!content || sending) return;
@@ -100,50 +156,31 @@ export default function ChatThreadScreen({ otherId, otherName }) {
     try {
       await Api.chatSend(otherId, content);
       await load();
-      setTimeout(() => listRef.current?.scrollToEnd?.({ animated: true }), 100);
+      scrollSoon();
     } catch {
-      setText(content);  // نرجّع النص عشان المستخدم مايفقدش اللي كتبه
+      setText(content);   // نرجّع النص عشان المستخدم مايفقدش اللي كتبه
+      Alert.alert(t('error'), t('sendFailed'));
     } finally {
       setSending(false);
     }
   }
 
-  // تسجيل صوتي — دوسة تبدأ، دوسة تانية توقف وتبعت (مش هولد زي واتساب
-  // بالظبط، بس أضمن على أجهزة مختلفة من غير جيستشر معقّد).
-  async function toggleRecord() {
-    if (recState.isRecording) {
-      await recorder.stop();
-      clearInterval(recTimerRef.current);
-      const uri = recorder.uri;
-      const dur = recSeconds;
-      setRecSeconds(0);
-      if (!uri) return;
-      setSending(true);
-      try {
-        await Api.chatSendVoice(otherId, uri, dur);
-        await load();
-        setTimeout(() => listRef.current?.scrollToEnd?.({ animated: true }), 100);
-      } catch {
-        Alert.alert(t('error'), t('voiceSendFailed'));
-      } finally {
-        setSending(false);
-      }
-      return;
+  async function sendVoice(uri, dur) {
+    setSending(true);
+    try {
+      await Api.chatSendVoice(otherId, uri, dur);
+      await load();
+      scrollSoon();
+    } catch {
+      Alert.alert(t('error'), t('voiceSendFailed'));
+    } finally {
+      setSending(false);
     }
-    const perm = await AudioModule.requestRecordingPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert(t('error'), t('micPermissionNeeded'));
-      return;
-    }
-    await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-    await recorder.prepareToRecordAsync();
-    recorder.record();
-    setRecSeconds(0);
-    recTimerRef.current = setInterval(() => setRecSeconds((x) => x + 1), 1000);
   }
-  useEffect(() => () => clearInterval(recTimerRef.current), []);
 
-  if (messages === null) return <View style={s.center}><ActivityIndicator size="large" color={theme.gold} /></View>;
+  if (messages === null) {
+    return <View style={s.center}><ActivityIndicator size="large" color={theme.gold} /></View>;
+  }
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -158,17 +195,21 @@ export default function ChatThreadScreen({ otherId, otherName }) {
           const mine = item.sender_id !== otherId;
           return (
             <View style={[s.bubbleRow, mine ? s.bubbleRowMine : null]}>
-              <View style={[s.bubble, mine ? s.bubbleMine : s.bubbleTheirs, item.voice_url && s.bubbleVoice]}>
-                {item.content ? <Text style={mine ? s.bubbleTxtMine : s.bubbleTxt}>{item.content}</Text> : null}
-                {item.file_url && !item.content
-                  ? <Text style={mine ? s.bubbleTxtMine : s.bubbleTxt}>📎 {item.file_name || t('chat')}</Text>
-                  : null}
-                {item.voice_url
-                  ? <VoiceBubble url={`${BASE_URL}${item.voice_url}`} mine={mine} theme={theme} durationSec={item.voice_duration_sec} />
-                  : null}
+              <View style={[s.bubble, mine ? s.bubbleMine : s.bubbleTheirs]}>
+                {item.content ? (
+                  <Text style={mine ? s.bubbleTxtMine : s.bubbleTxt}>{item.content}</Text>
+                ) : null}
+                {item.file_url && !item.content ? (
+                  <Text style={mine ? s.bubbleTxtMine : s.bubbleTxt}>📎 {item.file_name || t('chat')}</Text>
+                ) : null}
+                {item.voice_url ? (
+                  audioAvailable
+                    ? <VoiceBubble url={`${BASE_URL}${item.voice_url}`} mine={mine} theme={theme} durationSec={item.voice_duration_sec} />
+                    : <VoiceFallback mine={mine} styles={s} />
+                ) : null}
                 <View style={s.metaRow}>
                   <Text style={[s.time, mine && { color: 'rgba(13,17,38,0.65)' }]}>{fmtTime(item.created_at)}</Text>
-                  {mine ? <Ticks item={item} theme={theme} /> : null}
+                  {mine ? <Ticks item={item} /> : null}
                 </View>
               </View>
             </View>
@@ -176,34 +217,21 @@ export default function ChatThreadScreen({ otherId, otherName }) {
         }}
       />
       <View style={[s.inputRow, { paddingBottom: Math.max(insets.bottom, 10) }]}>
-        {recState.isRecording ? (
-          <View style={s.recordingWrap}>
-            <View style={s.recDot} />
-            <Text style={s.recordingTxt}>{t('recording')} · {fmtDur(recSeconds)}</Text>
-          </View>
-        ) : (
-          <TextInput
-            style={s.input}
-            value={text}
-            onChangeText={setText}
-            placeholder={t('typeMessage')}
-            placeholderTextColor={theme.muted}
-            multiline
-          />
-        )}
+        <TextInput
+          style={s.input}
+          value={text}
+          onChangeText={setText}
+          placeholder={t('typeMessage')}
+          placeholderTextColor={theme.muted}
+          multiline
+        />
         {text.trim() ? (
           <TouchableOpacity style={s.sendBtn} onPress={send} disabled={sending}>
             {sending ? <ActivityIndicator color="#0D1126" size="small" /> : <Text style={s.sendTxt}>{t('send')}</Text>}
           </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            style={[s.micBtn, recState.isRecording && s.micBtnActive]}
-            onPress={toggleRecord}
-            disabled={sending}
-          >
-            <Text style={{ fontSize: 20 }}>{recState.isRecording ? '⏹' : '🎙️'}</Text>
-          </TouchableOpacity>
-        )}
+        ) : audioAvailable ? (
+          <MicButton onSend={sendVoice} disabled={sending} theme={theme} t={t} styles={s} />
+        ) : null}
       </View>
     </KeyboardAvoidingView>
   );
@@ -224,7 +252,6 @@ const styles = (c) => StyleSheet.create({
   bubbleRow: { flexDirection: 'row', marginBottom: 8 },
   bubbleRowMine: { justifyContent: 'flex-end' },
   bubble: { maxWidth: '78%', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8 },
-  bubbleVoice: { paddingVertical: 6 },
   bubbleTheirs: { backgroundColor: c.card, borderBottomStartRadius: 2 },
   bubbleMine: { backgroundColor: c.gold, borderBottomEndRadius: 2 },
   bubbleTxt: { color: c.text, fontSize: 14 },

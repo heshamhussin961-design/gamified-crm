@@ -4,6 +4,11 @@ import * as Updates from 'expo-updates';
 import { Stack } from 'expo-router';
 import { Session } from '../lib/session';
 import { PrefsProvider, usePrefs } from '../lib/prefs';
+import { installCrashReporter } from '../lib/crash-reporter';
+
+// ⚠️ لازم يتركّب قبل أي حاجة تانية — الهدف منه إنه يمسك الأخطاء
+// اللي بتحصل وقت الإقلاع نفسه، وهي أصعب نوع نشخّصه من غيره.
+installCrashReporter();
 
 // اتجاه من اليمين لليسار (عربي) — بيتغير من الإعدادات
 try { I18nManager.allowRTL(true); I18nManager.forceRTL(true); } catch {}
