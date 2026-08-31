@@ -182,6 +182,28 @@ const get = (p) => req('GET', p);
 const post = (p, b) => req('POST', p, b || {});
 const patch = (p, b) => req('PATCH', p, b || {});
 
+// ⚠️ رفع ملف (multipart) لازم headers مختلفة عن باقي النداءات —
+// من غير `Content-Type` يدوي، عشان fetch يحط الـboundary بنفسه.
+// لو حطينا `application/json` زي `authHeaders()` العادية، السيرفر
+// بيرفض الطلب من الأول.
+async function reqForm(path, formData) {
+  await ensureFreshToken();
+  const h = { 'X-Requested-With': 'AlSaebMobile', 'Accept': 'application/json' };
+  if (Session.token) h['Authorization'] = `Bearer ${Session.token}`;
+  if (Session.deviceId) h['X-Device-Id'] = Session.deviceId;
+  let r = await fetch(`${BASE_URL}${path}`, { method: 'POST', headers: h, body: formData });
+  if (r.status === 401 && (await refresh())) {
+    if (Session.token) h['Authorization'] = `Bearer ${Session.token}`;
+    r = await fetch(`${BASE_URL}${path}`, { method: 'POST', headers: h, body: formData });
+  }
+  if (r.status >= 300) {
+    let msg = '';
+    try { const j = await r.json(); msg = j.message || j.error || ''; } catch {}
+    throw new Error(msg || `خطأ في الخادم (${r.status})`);
+  }
+  return r.json();
+}
+
 export const Api = {
   login, loadConfig,
 
@@ -299,6 +321,14 @@ export const Api = {
   },
   chatSend(receiverId, content) {
     return post('/api/chat/messages', { receiver_id: receiverId, content });
+  },
+  chatSendVoice(receiverId, fileUri, durationSec) {
+    const fd = new FormData();
+    fd.append('receiver_id', receiverId);
+    fd.append('duration_sec', String(Math.round(durationSec || 0)));
+    // @ts-ignore — شكل React Native لملف الـFormData، مش شكل الويب
+    fd.append('file', { uri: fileUri, name: 'voice.m4a', type: 'audio/m4a' });
+    return reqForm('/api/chat/voice', fd);
   },
 };
 

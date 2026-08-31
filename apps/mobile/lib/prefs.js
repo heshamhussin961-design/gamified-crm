@@ -87,6 +87,9 @@ const STRINGS = {
     typeMessage: 'اكتب رسالة...', send: 'إرسال',
     noMessages: 'ابدأ المحادثة', online: 'أونلاين',
     sendFailed: 'الرسالة ما اتبعتتش',
+    recording: 'بيسجّل...', tapMicToStart: 'دوس على المايك عشان تسجّل',
+    micPermissionNeeded: 'محتاج إذن الميكروفون عشان تبعت رسالة صوتية',
+    voiceSendFailed: 'الرسالة الصوتية ما اتبعتتش',
   },
   en: {
     leads: 'Leads', projects: 'Projects', tasks: 'Tasks',
@@ -150,6 +153,9 @@ const STRINGS = {
     typeMessage: 'Type a message...', send: 'Send',
     noMessages: 'Start the conversation', online: 'Online',
     sendFailed: 'Message failed to send',
+    recording: 'Recording...', tapMicToStart: 'Tap the mic to record',
+    micPermissionNeeded: 'Microphone permission is needed to send voice messages',
+    voiceSendFailed: 'Voice message failed to send',
   },
 };
 

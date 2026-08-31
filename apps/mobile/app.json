@@ -25,9 +25,7 @@
         "android.permission.INTERNET",
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_COARSE_LOCATION",
-        "android.permission.POST_NOTIFICATIONS"
-      ],
-      "blockedPermissions": [
+        "android.permission.POST_NOTIFICATIONS",
         "android.permission.RECORD_AUDIO"
       ]
     },
@@ -51,6 +49,13 @@
         {
           "icon": "./assets/icon.png",
           "color": "#D4AF37"
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "التطبيق يحتاج الوصول للميكروفون عشان تبعت رسايل صوتية في الشات.",
+          "recordAudioAndroid": true
         }
       ]
     ],
