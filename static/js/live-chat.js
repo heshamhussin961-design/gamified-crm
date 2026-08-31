@@ -27,6 +27,10 @@
   let searchQuery = '';
   let typingSentAt = 0;       // آخر مرة بعتنا نبضة «بيكتب» — مايتبعتش أكتر من مرة كل ثانيتين
   let lastMsgs = [];          // آخر دفعة رسائل اتحمّلت — مرجع للردود والبحث من غير جولة تانية للسيرفر
+  const lastNotifiedAt = {};  // peerId → آخر last_at اتعمله إشعار، عشان مانكررش نفس الرسالة
+  let notifySeeded = false;   // أول نبضة بعد فتح الصفحة بتسجّل الموجود من غير إشعار — وإلا كل محادثة قديمة هتزن مرة واحدة
+  let soundMuted = false;
+  try { soundMuted = localStorage.getItem('lc_sound_muted') === '1'; } catch (e) {}
   // src → { url } أو { p } وهو لسه بيحمّل. بيعيش أطول من أي
   // مشغّل، فإعادة الرسم مابتسحبش الملف من تحت التشغيل.
   const VOICE_CACHE = new Map();
@@ -87,7 +91,12 @@
           <i class="ti ti-message-circle" style="font-size:18px;color:var(--color-primary,#2563EB);"></i>
           <div style="font-weight:800;font-size:15px;" id="lc-title">شات الفريق</div>
         </div>
-        <button id="lc-close" class="btn btn-icon btn-ghost btn-sm" title="قفل"><i class="ti ti-x"></i></button>
+        <div style="display:flex;align-items:center;gap:2px;">
+          <button id="lc-mute" title="كتم صوت التنبيهات" style="width:28px;height:28px;border-radius:50%;border:none;background:transparent;color:var(--color-text-muted,#94a3b8);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;">
+            <svg id="lc-mute-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          </button>
+          <button id="lc-close" class="btn btn-icon btn-ghost btn-sm" title="قفل"><i class="ti ti-x"></i></button>
+        </div>
       </div>
       <div id="lc-list" style="flex:1;overflow-y:auto;padding:8px;"></div>
       <div id="lc-conv" class="hidden" style="flex:1;display:flex;flex-direction:column;overflow:hidden;min-height:0;">
@@ -191,6 +200,48 @@
       searchQuery = e.target.value || '';
       applySearchFilter();
     });
+    document.getElementById('lc-mute').addEventListener('click', toggleMute);
+    updateMuteIcon();
+  }
+
+  const MUTE_ICON = '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>';
+  const MUTED_ICON = '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>';
+  function updateMuteIcon() {
+    const icon = document.getElementById('lc-mute-icon');
+    const btn = document.getElementById('lc-mute');
+    if (icon) icon.innerHTML = soundMuted ? MUTED_ICON : MUTE_ICON;
+    if (btn) btn.title = soundMuted ? t('شغّل صوت التنبيهات') : t('كتم صوت التنبيهات');
+  }
+  function toggleMute() {
+    soundMuted = !soundMuted;
+    try { localStorage.setItem('lc_sound_muted', soundMuted ? '1' : '0'); } catch (e) {}
+    updateMuteIcon();
+  }
+
+  // ⚠️ نغمة قصيرة مولّدة بـWeb Audio — مش ملف صوت. أي ملف هيحتاج
+  // مسار CSP وتحميل، والنغمة دي حرفين كود وبتشتغل فورًا من غير
+  // طلب شبكة. سياق صوت منفصل عن بتاع تسجيل الفويس نوت (`audioCtx`
+  // فوق) عشان ماتتلخبطش لو المستخدم بيسجّل ورسالة توصله في نفس اللحظة.
+  let _pingCtx = null;
+  function playPingSound() {
+    if (soundMuted) return;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!_pingCtx || _pingCtx.state === 'closed') _pingCtx = new Ctx();
+      const ctx = _pingCtx;
+      const t0 = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, t0);
+      osc.frequency.exponentialRampToValueAtTime(660, t0 + 0.12);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(0.22, t0 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.28);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(t0); osc.stop(t0 + 0.3);
+    } catch (e) { /* الصوت تحسين، مش أساسي — فشله ما يوقفش الإشعار */ }
   }
 
   function togglePanel() { panelOpen ? closePanel() : openPanel(); }
@@ -821,11 +872,70 @@
     } catch (e) { toast(e.message || 'فشل الرفع', 'error'); }
   }
 
+  // ─── إشعار داخل الصفحة ───
+  // بطاقة صغيرة في الركن، منفصلة عن نظام toast() العام: دي لازم
+  // تتضغط وتفتح المحادثة، وtoast() العام نص بس بيختفي من غير رد فعل.
+  function showChatNotification(conv) {
+    const host = document.body;
+    const card = document.createElement('div');
+    card.className = 'lc-notify-card';
+    card.style.cssText = 'position:fixed;bottom:20px;inset-inline-end:20px;z-index:2147483000;display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:var(--color-surface,#0f172a);border:1px solid var(--color-divider,#1e293b);box-shadow:0 8px 30px rgba(0,0,0,.35);cursor:pointer;max-width:300px;animation:lc-notify-in .25s cubic-bezier(.22,.61,.36,1) both;';
+    card.innerHTML = `
+      ${avatarHtml(conv, 36)}
+      <div style="min-width:0;flex:1;">
+        <div style="font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(conv.full_name || '')}</div>
+        <div style="font-size:11.5px;color:var(--color-text-muted,#94a3b8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(conv.last_message || '')}</div>
+      </div>`;
+    card.addEventListener('click', () => {
+      card.remove();
+      openPanel();
+      openConversation(conv.id, conv);
+    });
+    host.appendChild(card);
+    setTimeout(() => { card.style.animation = 'lc-notify-out .2s ease both'; setTimeout(() => card.remove(), 200); }, 6000);
+  }
+
+  // ─── المراقب الخلفي — شغّال طول ما الصفحة مفتوحة، مش بس والدرج
+  // مفتوح ───
+  // بيبني خط أساس صامت أول نبضة (وإلا كل محادثة قديمة من آخر ٢٤
+  // ساعة هتزنّ مرة واحدة أول ما الصفحة تفتح)، وبعدين أي last_at
+  // أحدث من المُسجّل = رسالة جديدة فعلاً.
+  async function pollForNewMessages() {
+    try {
+      const r = await api('/api/chat/conversations');
+      const convs = r.conversations || [];
+      if (!notifySeeded) {
+        convs.forEach(c => { if (c.last_at) lastNotifiedAt[c.id] = c.last_at; });
+        notifySeeded = true;
+        return;
+      }
+      for (const c of convs) {
+        if (!c.last_at || c.last_from_me) continue;   // مفيش رسالة، أو آخر رسالة أنا اللي بعتها
+        if (lastNotifiedAt[c.id] === c.last_at) continue;
+        lastNotifiedAt[c.id] = c.last_at;
+        // الشخص فاتح نفس المحادثة دي دلوقتي؟ ما نزعجوش، الرسالة
+        // هتبان في المحادثة نفسها خلال ٣ ثواني (نبضة loadMessages).
+        if (panelOpen && activePeer === c.id) continue;
+        playPingSound();
+        showChatNotification(c);
+      }
+    } catch (e) { /* بولينج خلفي، ما يكسرش حاجة */ }
+  }
+
   function boot() {
     if (!document.getElementById('topbar-notifications')) { setTimeout(boot, 500); return; }
     injectButton();
     const navBtn = document.getElementById('livechat-nav-btn');
     if (navBtn && !navBtn._lcBound) { navBtn._lcBound = true; navBtn.addEventListener('click', openPanel); }
+    if (!document.getElementById('lc-notify-style')) {
+      const s = document.createElement('style');
+      s.id = 'lc-notify-style';
+      s.textContent = '@keyframes lc-notify-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}' +
+        '@keyframes lc-notify-out{from{opacity:1}to{opacity:0;transform:translateY(6px)}}';
+      document.head.appendChild(s);
+    }
+    pollForNewMessages();
+    setInterval(pollForNewMessages, 15000);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

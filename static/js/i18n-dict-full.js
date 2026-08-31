@@ -733,5 +733,7 @@
     'بحث في الرسائل...': 'Search messages...',
     'إرفاق ملف أو صورة': 'Attach a file or image',
     'أونلاين الآن': 'Online now',
+    'كتم صوت التنبيهات': 'Mute notification sound',
+    'شغّل صوت التنبيهات': 'Turn on notification sound',
   });
 })();

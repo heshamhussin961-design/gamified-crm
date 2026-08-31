@@ -11392,6 +11392,10 @@ def chat_conversations():
                 **e, 'last_message': preview, 'last_at': lm['created_at'] if lm else None,
                 'is_online': is_online, 'minutes_ago': minutes_ago,
                 'device': devices.get(e['id']),
+                # ⚠️ لازم عشان الواجهة تفرّق «رسالة وصلتني» عن «أنا اللي
+                # بعتها من جهاز تاني» — من غيرها إشعار داخل الصفحة كان
+                # هيدّي تنبيه على رسالتك انت نفسك.
+                'last_from_me': (lm.get('sender_id') == request.user_id) if lm else None,
             })
         out.sort(key=lambda x: x['last_at'] or '', reverse=True)
         # ✓✓ رمادي = وصلت لجهاز المستلم. النبضة دي هي إشارة «التطبيق
