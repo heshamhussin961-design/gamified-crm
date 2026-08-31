@@ -119,21 +119,20 @@
     var url=firstNoBaseline?'/api/my/notifications?limit=1':('/api/my/notifications?limit=30'+(baseSince?('&since='+encodeURIComponent(baseSince)):''));
     callApi(url).then(function(res){ var d=res||{},events=d.events||[]; if(!primed){ if(firstNoBaseline){ setSeen(d.server_time); } else if(events.length){ unread=events.length; badge(unread); showOne(events[0],true); } primed=true; } else if(events.length){ events.slice().reverse().forEach(function(ev){ showOne(ev,true); }); unread+=events.length; badge(unread); } lastSeen=d.server_time||lastSeen; }).catch(function(){});
   }
-  // ⚠️ كان كل ١٥ ثانية ومن غير أي إيقاف.
+  // ⚠️ كانت ٦٠ ثانية ووقف كامل لما التبويب يبقى مخفي — يعني تحويل
+  // ليد لمندوب كان ممكن ياخد دقيقة كاملة عشان يسمع رنة، وأصلاً
+  // مايسمعش خالص لو الشاشة في الخلفية. طلب صريح: الرنة لازم توصل
+  // "أول بأول" لأي حد، أدمن أو أونر أو مندوب، من غير ما يستنى.
   //
-  // ده كان أكتر مصدر حِمل ثابت على السيرفر: كل تبويب مفتوح =
-  // ٢٤٠ طلب في الساعة، والطلب اللي بيصادف انتهاء كاش التوكن
-  // بياخد ٤٠٠ مللي (نداء شبكة لـSupabase). ١٠ مستخدمين قاعدين
-  // ساكتين = ٢,٤٠٠ طلب في الساعة على الفاضي.
-  //
-  // ٦٠ ثانية كفاية لإشعار «نشاط موظف»، والـpolling بيقف خالص لما
-  // التبويب يبقى مخفي — تبويب في الخلفية مش محتاج يزنّ.
-  var POLL_MS = 60000, pollTimer = null;
-  function startPolling(){ if(pollTimer) return; pollTimer = setInterval(poll, POLL_MS); }
+  // ١٠ ثواني وهو شغّال بيبان قدام المستخدم، و٣٠ ثانية (مش وقف
+  // كامل) وهو في الخلفية — عشان التبويب المفتوح ورا نافذة تانية
+  // (مش مقفول) يفضل يزنّ من غير ما يستنى المستخدم يرجعله.
+  var POLL_MS = 10000, POLL_MS_HIDDEN = 30000, pollTimer = null;
+  function startPolling(ms){ stopPolling(); pollTimer = setInterval(poll, ms || POLL_MS); }
   function stopPolling(){ if(pollTimer){ clearInterval(pollTimer); pollTimer = null; } }
   function onVisibility(){
-    if(document.hidden){ stopPolling(); }
-    else { poll(); startPolling(); }   // لحظة الرجوع بنلحق الفايت فوراً
+    if(document.hidden){ startPolling(POLL_MS_HIDDEN); }
+    else { poll(); startPolling(POLL_MS); }   // لحظة الرجوع بنلحق الفايت فوراً
   }
   function init(){
     (function _startPoll(){ if(!window.accessToken){ setTimeout(_startPoll, 800); return; } poll(); startPolling(); })();
