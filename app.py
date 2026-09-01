@@ -5060,6 +5060,12 @@ def create_employee():
 def update_employee(user_id):
     """تعديل بيانات موظف (دور، وضع احترافي، الخ)"""
     try:
+        # ⚠️ المسار ده بيغيّر الإيميل وكلمة السر كمان. من غير الفحص
+        # ده، المدير كان يقدر يغيّر إيميل الأونر ويسيطر على حسابه —
+        # تصعيد صلاحية كامل من شاشة «تعديل موظف» العادية.
+        denied = _can_manage_employee(user_id, allow_self=True)
+        if denied:
+            return denied
         body = request.get_json() or {}
         allowed = ['role', 'professional_mode', 'title', 'full_name', 'team',
                    'team_id', 'email', 'hire_date', 'phone', 'job_title']
@@ -5118,12 +5124,50 @@ def update_employee(user_id):
         return error_response(f"Employee Update Error: {str(e)}", 500)
 
 
+def _can_manage_employee(target_id, allow_self=False):
+    """هل صاحب الطلب مسموح له يقفل/يمسح/يعدّل الموظف ده؟
+
+    ⚠️ **الحماية دي مالهاش بديل.** المدير بقى يقدر يقفل ويمسح
+    (طلب صريح: المدير والأدمن والأونر يعملوا كل حاجة). من غير
+    الفحص ده، أول نتيجة إن **المدير يقفل الأونر** — يعني موظف
+    يقدر يقفل صاحب النظام بره نظامه بضغطة زرار، وميعرفش يرجع
+    غير من قاعدة البيانات مباشرة.
+
+    نفس جدول `ROLE_GRANTS` اللي بيحكم منح الأدوار بيحكم هنا:
+    ماتقدرش تتصرف في حد دوره أعلى من اللي انت أصلاً بتقدر تمنحه.
+      • الأونر  → الكل
+      • الأدمن  → الكل ما عدا الأونر
+      • المدير  → المندوب والتيلي سيلز والمحاسب بس
+    بيرجّع None لو مسموح، أو رد الخطأ الجاهز لو ممنوع.
+    """
+    if str(target_id) == str(request.user_id):
+        # التعديل على النفس مسموح (تغيير اسمك مثلاً)، لكن القفل
+        # والمسح لأ — عشان محدش يقفل نفسه بره النظام بالغلط.
+        return None if allow_self else error_response(
+            'مش ممكن تعمل كده على حسابك انت', 400)
+    my_role = _my_role() or ''
+    can_grant = ROLE_GRANTS.get(my_role, set())
+    with quiet('جلب دور الموظف الهدف', level='debug'):
+        row = db.table('employees').select('role, full_name').eq(
+            'id', target_id).limit(1).execute().data
+        if not row:
+            return error_response('الموظف مش موجود', 404)
+        target_role = row[0].get('role') or ''
+        if target_role not in can_grant:
+            return error_response(
+                f'صلاحيتك ماتسمحش تتصرف في حساب دوره «{target_role}»', 403)
+    return None
+
+
 @app.route('/api/admin/employees/<user_id>/lock', methods=['POST'])
-@check_role(['admin'])
+@check_role(['admin', 'manager'])
 @audit_log('employee_locked', 'employee')
 def lock_employee(user_id):
     """قفل الموظف — يمنعه من تسجيل الدخول."""
     try:
+        denied = _can_manage_employee(user_id)
+        if denied:
+            return denied
         body = request.get_json(silent=True) or {}
         reason = (body.get('reason') or '').strip()[:200] or 'تم القفل بواسطة الأدمن'
         db.table('employees').update({
@@ -5138,11 +5182,14 @@ def lock_employee(user_id):
 
 
 @app.route('/api/admin/employees/<user_id>/unlock', methods=['POST'])
-@check_role(['admin'])
+@check_role(['admin', 'manager'])
 @audit_log('employee_unlocked', 'employee')
 def unlock_employee(user_id):
     """فتح القفل — يسمح للموظف بتسجيل الدخول مرة أخرى."""
     try:
+        denied = _can_manage_employee(user_id)
+        if denied:
+            return denied
         db.table('employees').update({
             'is_locked': False,
             'locked_at': None,
@@ -5155,12 +5202,16 @@ def unlock_employee(user_id):
 
 
 @app.route('/api/admin/employees/<user_id>', methods=['DELETE'])
-@check_role(['admin'])
+@check_role(['admin', 'manager'])
 @audit_log('employee_delete', target_type='employee')
 def delete_employee(user_id):
     """حذف موظف (auth + employee record)"""
     if user_id == request.user_id:
         return error_response('مش ممكن تحذف نفسك', 400)
+    # ⚠️ نفس حماية القفل — المدير مايقدرش يمسح أدمن ولا أونر.
+    denied = _can_manage_employee(user_id)
+    if denied:
+        return denied
     try:
         # حذف كل السجلات المرتبطة بالموظف — شامل كل الجداول
         emp_id_tables = [

@@ -1230,7 +1230,7 @@ async function loadTeam() {
           <div><div class="text-yellow-400 font-bold font-heading">${(m.syb_coins||0).toLocaleString()}</div><div class="text-[10px] text-slate-500">عملات</div></div>
         </div>
         <button ${__on('click', () => { toggleEmpMode((m.id), (!m.professional_mode)) })} class="p-2 rounded-lg hover:bg-crm-primary/20 text-slate-500 hover:text-crm-primary transition cursor-pointer" title="${m.professional_mode ? 'وضع احترافي — اضغط للتبديل للعب' : 'وضع لعب — اضغط للتبديل لاحترافي'}">${m.professional_mode ? '💼' : '🎮'}</button>
-        <button ${__on('click', () => { toggleLockEmployee((m.id), (m.is_locked ? 'true' : 'false'), (jsArg(m.full_name))) })} class="p-2 rounded-lg ${m.is_locked ? 'bg-red-500/20 text-red-400' : 'hover:bg-amber-500/20 text-slate-500 hover:text-amber-400'} transition cursor-pointer" title="${m.is_locked ? 'مقفول — اضغط لفتح الموظف' : 'اقفل دخول الموظف'}">${m.is_locked ? '🔒' : '🔓'}</button>
+        <button ${__on('click', function () { toggleLockEmployee((m.id), !!m.is_locked, (jsArg(m.full_name)), this) })} class="p-2 rounded-lg ${m.is_locked ? 'bg-red-500/20 text-red-400' : 'hover:bg-amber-500/20 text-slate-500 hover:text-amber-400'} transition cursor-pointer" title="${m.is_locked ? 'مقفول — اضغط لفتح الموظف' : 'اقفل دخول الموظف'}">${m.is_locked ? '🔒' : '🔓'}</button>
         ${(currentRole()==='admin' || String(m.id)===String(currentUser?.employee?.id || currentUser?.id)) ? `<button ${__on('click', () => { openPR('employee',(m.id),(jsArg(m.full_name))) })} class="p-2 rounded-lg hover:bg-emerald-500/20 text-slate-500 hover:text-emerald-400 transition cursor-pointer" title="الملف الشخصي والمستندات">🗂️</button>` : ''}
         <button ${__on('click', () => { openEditEmployee(m) })} class="p-2 rounded-lg hover:bg-blue-500/20 text-slate-500 hover:text-blue-400 transition cursor-pointer" title="تعديل الموظف">✏️</button>
         <button ${__on('click', () => { deleteEmployee((m.id),(jsArg(m.full_name))) })} class="p-2 rounded-lg hover:bg-red-500/20 text-slate-500 hover:text-red-400 transition cursor-pointer" title="حذف الموظف">🗑️</button>
@@ -2269,10 +2269,24 @@ document.getElementById('add-lead-form')?.addEventListener('submit', async (e) =
   }
 });
 
-async function toggleLockEmployee(id, isCurrentlyLocked, name) {
+/* ⚠️ `isCurrentlyLocked` لازم تبقى **قيمة منطقية** — مش نص.
+ *
+ * الصف كان بيبعت `m.is_locked ? 'true' : 'false'` — نص. و`!'false'`
+ * في الجافاسكريبت بتساوي **false** (أي نص مش فاضي بيتحسب صح)، يعني
+ * `willLock` كانت بتطلع false مهما كانت الحالة، والزرار كان بينده
+ * `/unlock` على موظف مش مقفول أصلاً. النتيجة: القفل **عمره ما اشتغل**،
+ * والسيرفر بيرد 200 فمفيش ولا رسالة خطأ تدل على حاجة.
+ * اتأكد بضغط حقيقي في متصفح: `false → false`. */
+async function toggleLockEmployee(id, isCurrentlyLocked, name, btnEl) {
   const willLock = !isCurrentlyLocked;
-  // Optimistic UI — update the clicked button immediately
-  const btn = event && event.currentTarget;
+  // ⚠️ الزرار بييجي كوسيط من `this` بتاع المعالج.
+  //
+  // كان `event.currentTarget` — والمعالجات كلها متفوّضة على
+  // `document` (شوف handlers.js)، يعني `currentTarget` كان بيرجّع
+  // **الـdocument** مش الزرار. فالتحديث المتفائل كان بيكتب على
+  // الصفحة نفسها، و`__bind` كان بيربط معالج جديد على الـdocument
+  // مع كل ضغطة — معالج بيشتغل مع أي كليك في أي مكان في الصفحة.
+  const btn = btnEl || null;
   if (btn) {
     btn.innerHTML = willLock ? '🔒' : '🔓';
     btn.title = willLock ? 'مقفول — اضغط لفتح الموظف' : 'اقفل دخول الموظف';
@@ -2290,7 +2304,7 @@ async function toggleLockEmployee(id, isCurrentlyLocked, name) {
       // معالج inline على /admin، فالضغطة التانية على الزرار كانت
       // مابتعملش حاجة خالص. `__bind` بيسجّل الدالة في جدول التفويض.
       window.__bind(btn, 'click', function () {
-        toggleLockEmployee(id, willLock, name);
+        toggleLockEmployee(id, willLock, name, this);
       });
     }
   } catch (err) {
