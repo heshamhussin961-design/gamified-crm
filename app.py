@@ -4940,12 +4940,25 @@ def list_employees():
             # `is_active` كان مش مرجّع خالص، فالواجهة مكانش عندها طريقة
             # تعرف إن الحساب مقفول — وحساب `test` المقفول كان بيظهر في
             # شريط اختيار الموظفين زي أي مندوب شغّال.
-            'id, email, full_name, role, level, title, total_xp, syb_coins, total_deals, total_leads, status, is_active, avatar_color, avatar_url, professional_mode, created_at'
+            #
+            # ⚠️ ونفس الغلط بالظبط اتكرر مع `is_locked` — وده اللي خلّى
+            # **زرار القفل كله ميت**: الواجهة بتقرا `m.is_locked`
+            # وبترسم بيه شكل الزرار وبتحسب منه الاتجاه (قفل ولا فتح).
+            # الحقل مكانش راجع، يعني `undefined` على طول:
+            #   • الأيقونة بتفضل 🔓 حتى لو الموظف مقفول فعلاً
+            #   • ومستحيل تفتح حد، لأن الزرار عمره ما بيوصل لحالة «مقفول»
+            # الحقل بيتخزّن صح في القاعدة والقفل بيشتغل — بس مفيش حاجة
+            # بتوصّل الحالة للواجهة. عمود ناقص في `select` عطّل ميزة كاملة.
+            'id, email, full_name, role, level, title, total_xp, syb_coins, '
+            'total_deals, total_leads, status, is_active, is_locked, locked_at, '
+            'avatar_color, avatar_url, professional_mode, created_at'
         ).order('created_at', desc=True).execute()
         return success_response({'employees': result.data})
     except Exception:
+        logger.warning('فشل جلب الموظفين بالحقول الكاملة — رجعنا للحقول الأساسية', exc_info=True)
         result = db.table('employees').select(
-            'id, email, full_name, role, level, title, total_xp, syb_coins, total_deals, total_leads, is_active, created_at'
+            'id, email, full_name, role, level, title, total_xp, syb_coins, '
+            'total_deals, total_leads, is_active, is_locked, created_at'
         ).order('created_at', desc=True).execute()
         return success_response({'employees': result.data})
 
