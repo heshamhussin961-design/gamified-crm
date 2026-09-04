@@ -201,7 +201,7 @@ OFFICE_LNG = _env_num('OFFICE_LNG', 0.0, float)
 OFFICE_RADIUS_M = _env_num('OFFICE_RADIUS_METERS', 200, int)
 REQUIRE_GPS_CHECKIN = os.getenv('REQUIRE_GPS_CHECKIN', 'false').split('#', 1)[0].strip().lower() == 'true'
 # أقصى دقة (نصف قطر الخطأ بالمتر) نقبلها؛ القراءة الأسوأ من كده تُعتبر غير موثوقة
-GPS_MAX_ACCURACY_M = _env_num('GPS_MAX_ACCURACY_METERS', 100, int)
+GPS_MAX_ACCURACY_M = _env_num('GPS_MAX_ACCURACY_METERS', 150, int)
 
 # ==================== SMTP Email Config ====================
 SMTP_HOST = os.getenv('SMTP_HOST', '')
