@@ -889,6 +889,56 @@ def check_role(roles):
     return decorator
 
 
+# ═══════════════════════════════════════════════════════════════
+#  الحسابات — حسين وحده
+# ═══════════════════════════════════════════════════════════════
+#
+# طلب حسين (٤ سبتمبر ٢٠٢٦): محدش يضيف ولا يمسح ولا يعدّل في أي
+# حساب غيره هو. والسبب واقعة حقيقية — دور ريم اتحوّل من
+# `sales_agent` لـ`admin` بالغلط من شاشة تعديل الموظف، وفضلت
+# شايفة ليدز الفريق كله لحد ما اتكشف من سجل التدقيق.
+#
+# ⚠️ الفحص هنا **مش** بالدور. `check_role(['admin'])` كان بيسمح
+# لأي أدمن — وعددهم بيزيد — وده بالظبط اللي حصل. الهوية بتتقارن
+# بالإيميل من قاعدة البيانات.
+#
+# الإيميل بيتظبط من البيئة عشان ما يبقاش مدفون في الكود: لو
+# حسين غيّر إيميله أو سلّم النظام لحد تاني، السطر ده في `.env`
+# هو اللي بيتعدّل مش الكود.
+ACCOUNTS_OWNER_EMAIL = (os.getenv('ACCOUNTS_OWNER_EMAIL')
+                        or 'hussein@al-saeb-crm.online').strip().lower()
+
+# الرسالة اللي بيشوفها أي حد تاني. حسين طلبها بالنص.
+ACCOUNTS_OWNER_MSG = '🔒 الحسابات بيتحكم فيها حسين بس — كلّم حسين'
+
+
+def is_accounts_owner(user_id: str) -> bool:
+    """هل المستخدم ده هو صاحب النظام اللي ليه حق التحكم في الحسابات؟"""
+    if not user_id:
+        return False
+    try:
+        row = db.table('employees').select('email').eq('id', user_id).single().execute()
+        email = ((row.data or {}).get('email') or '').strip().lower()
+        return bool(email) and email == ACCOUNTS_OWNER_EMAIL
+    except Exception:
+        # ⚠️ الفشل بيقفل مش بيفتح. لو القراءة وقعت، الرد «مش إنت»
+        # أسوأ حاجة فيه إن حسين نفسه يتقفل دقيقة — والعكس معناه
+        # إن أي حد يعدّل الحسابات وقت عطل في الداتابيز.
+        logger.warning('فشل التأكد من هوية صاحب الحسابات', exc_info=True)
+        return False
+
+
+def require_accounts_owner(f):
+    """Decorator: الحسابات (إضافة/تعديل/حذف/قفل) لصاحب النظام وحده."""
+    @wraps(f)
+    @require_auth
+    def wrapped(*args, **kwargs):
+        if not is_accounts_owner(request.user_id):
+            return error_response(ACCOUNTS_OWNER_MSG, 403)
+        return f(*args, **kwargs)
+    return wrapped
+
+
 # حقول ممنوع تتخزن نص صريح في سجل التدقيق.
 # من غير الإخفاء ده، أي تغيير باسورد بيخلي كلمة السر مكتوبة في
 # admin_audit_log — وده سجل بيتقرا من الأدمن وبيتصدّر في التقارير.

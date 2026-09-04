@@ -982,6 +982,8 @@ from core import (  # noqa: E402
     send_email, fire_webhooks, send_push_to_employee, _ip_rate_ok, _client_ip,  # noqa: F401
     _PERSONAL_DOC_CATS,
     _my_role, has_permission, require_permission,  # noqa: F401
+    # الحسابات لصاحب النظام وحده — طلب حسين بعد واقعة ترقية ريم بالغلط
+    require_accounts_owner, is_accounts_owner, ACCOUNTS_OWNER_MSG,  # noqa: F401
     VALID_ROLES, ROLE_GRANTS, SELLING_ROLES,  # noqa: F401
     XP_CONFIG, get_power_hour_multiplier, get_skill_xp_multiplier,
     quiet,
@@ -4969,7 +4971,7 @@ def list_employees():
 
 
 @app.route('/api/admin/employees', methods=['POST'])
-@check_role(['admin', 'manager'])
+@require_accounts_owner
 @audit_log('employee_create', target_type='employee')
 def create_employee():
     """إنشاء موظف جديد (auth user + employee record)"""
@@ -5073,7 +5075,7 @@ def create_employee():
 
 
 @app.route('/api/admin/employees/<user_id>', methods=['PATCH'])
-@check_role(['admin', 'manager'])
+@require_auth
 @audit_log('employee_update', target_type='employee')
 def update_employee(user_id):
     """تعديل بيانات موظف (دور، وضع احترافي، الخ)"""
@@ -5081,10 +5083,29 @@ def update_employee(user_id):
         # ⚠️ المسار ده بيغيّر الإيميل وكلمة السر كمان. من غير الفحص
         # ده، المدير كان يقدر يغيّر إيميل الأونر ويسيطر على حسابه —
         # تصعيد صلاحية كامل من شاشة «تعديل موظف» العادية.
-        denied = _can_manage_employee(user_id, allow_self=True)
-        if denied:
-            return denied
         body = request.get_json() or {}
+
+        # ── مين يعدّل مين — طلب حسين (٤ سبتمبر ٢٠٢٦) ──
+        #
+        # الحسابات بقت لحسين وحده. الفحص القديم (`ROLE_GRANTS` في
+        # `_can_manage_employee`) كان بيمنع التصعيد لفوق بس — أي
+        # أدمن كان لسه بيقدر يعدّل أي مندوب، وده اللي حوّل دور ريم
+        # لـ`admin` بالغلط وخلّاها تشوف ليدز الفريق كله يومين.
+        #
+        # ⚠️ الفحص بالهوية مش بالدور. عدد الأدمنز بيزيد، والدور
+        # نفسه بيتعدّل من نفس الشاشة دي — فحص بالدور معناه إن اللي
+        # وصل للشاشة بالغلط يقدر يوسّعها لنفسه.
+        #
+        # الحقول اللي تحت يقدر أي موظف يظبّطها في **حسابه هو**؛ أي
+        # حاجة تانية (دور، إيميل، باسورد، فريق، تاريخ تعيين) تعديل
+        # حساب، ومكانها عند حسين.
+        _SELF_EDITABLE = {'full_name', 'title', 'job_title', 'phone',
+                          'professional_mode'}
+        if not is_accounts_owner(request.user_id):
+            if str(user_id) != str(request.user_id):
+                return error_response(ACCOUNTS_OWNER_MSG, 403)
+            if set(body) - _SELF_EDITABLE:
+                return error_response(ACCOUNTS_OWNER_MSG, 403)
         allowed = ['role', 'professional_mode', 'title', 'full_name', 'team',
                    'team_id', 'email', 'hire_date', 'phone', 'job_title']
         updates = {k: body[k] for k in allowed if k in body}
@@ -5178,7 +5199,7 @@ def _can_manage_employee(target_id, allow_self=False):
 
 
 @app.route('/api/admin/employees/<user_id>/lock', methods=['POST'])
-@check_role(['admin', 'manager'])
+@require_accounts_owner
 @audit_log('employee_locked', 'employee')
 def lock_employee(user_id):
     """قفل الموظف — يمنعه من تسجيل الدخول."""
@@ -5200,7 +5221,7 @@ def lock_employee(user_id):
 
 
 @app.route('/api/admin/employees/<user_id>/unlock', methods=['POST'])
-@check_role(['admin', 'manager'])
+@require_accounts_owner
 @audit_log('employee_unlocked', 'employee')
 def unlock_employee(user_id):
     """فتح القفل — يسمح للموظف بتسجيل الدخول مرة أخرى."""
@@ -5220,7 +5241,7 @@ def unlock_employee(user_id):
 
 
 @app.route('/api/admin/employees/<user_id>', methods=['DELETE'])
-@check_role(['admin', 'manager'])
+@require_accounts_owner
 @audit_log('employee_delete', target_type='employee')
 def delete_employee(user_id):
     """حذف موظف (auth + employee record)"""
@@ -6732,7 +6753,7 @@ def run_retention():
 
 
 @app.route('/api/admin/users/<user_id>/gdpr-delete', methods=['POST'])
-@require_permission('gdpr.delete')
+@require_accounts_owner
 @audit_log('gdpr_delete', 'user')
 def gdpr_delete_user(user_id):
     """Right-to-delete: anonymise + revoke. Cannot be undone."""
