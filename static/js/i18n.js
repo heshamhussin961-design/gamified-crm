@@ -21,6 +21,18 @@
        القاموس بيطابق العقدة كاملة، والقيمة بتغيّر النص كل مرة —
        فالقاعدة بتمسك الجزء الثابت وتسيب القيمة زي ما هي. ── */
     [/💰 عمولة متفق عليها:/, '💰 Agreed commission:'],
+    [/^\s*مش عارف الاقتراح ده:/, 'Unknown suggestion:'],
+    [/^\s*الفعل مانفّذش:/, 'The action did not run:'],
+    [/^\s*خطأ في الشراء:/, 'Purchase error:'],
+    [/^\s*خطأ في قراءة الملف:/, 'Could not read the file:'],
+    [/^\s*تعذّر بدء الحجز \(يمكن فيه حجز نشط بالفعل\):/,
+     'Could not start the hold (there may already be an active one):'],
+    [/^\s*تعذّر الإنهاء:/, 'Could not end it:'],
+    [/^\s*تعذّر التصدير:/, 'Export failed:'],
+    [/^\s*تعذّر قراءة الحساب:/, 'Could not read the account:'],
+    [/^\s*تعذّر التحديث:/, 'Update failed:'],
+    [/بوابة الواتساب مش مستجيبة \((.+?)\) — مفيش QR هيطلع\./,
+     'The WhatsApp gateway is not responding ($1) — no QR will appear.'],
     [/^\s*خطأ في تسجيل الحضور:/, 'Check-in error:'],
     [/^\s*خطأ في تسجيل الانصراف:/, 'Check-out error:'],
     [/^\s*خطأ في الخروج التلقائي:/, 'Auto check-out error:'],

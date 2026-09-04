@@ -173,5 +173,69 @@
     'device_token مطلوب للهواتف': 'device_token is required for mobile',
     'subscription مطلوب للويب': 'subscription is required for web',
     'خطأ في التحويل:': 'Transfer error:',
+
+    /* ─────────── modules/accounting.py ─────────── */
+    'المبلغ مطلوب': 'An amount is required',
+    'قيود عمولة البيع/الإيجار بتتسجّل تلقائيًا من الصفقة نفسها':
+      'Sale and rent commission entries are posted automatically from the deal itself',
+    'غير مصرّح لك بالوصول لهذه الصفقة': 'You are not allowed to access this deal',
+    'لا توجد حقول للتحديث': 'No fields to update',
+    'تقدر تعدّل صفقاتك انت بس': 'You can only edit your own deals',
+
+    /* ─────────── modules/agent_chat.py ─────────── */
+    'اكتب سؤالك': 'Type your question',
+    'السؤال طويل — اختصره شوية': 'That question is too long — shorten it a little',
+    'مفيش اقتراح محدّد': 'No specific suggestion',
+    'الوضع لازم يكون active أو observe': 'The mode must be active or observe',
+
+    /* ─────────── modules/gamification.py ─────────── */
+    'عنوان المهمة مطلوب': 'A quest title is required',
+    'المهمة غير موجودة': 'Quest not found',
+    'اسم السكواد مطلوب': 'A squad name is required',
+    'squad_id مطلوب': 'squad_id is required',
+    'السكواد ممتلئ (حد أقصى 4)': 'The squad is full (max 4)',
+
+    /* ─────────── modules/messaging.py ─────────── */
+    'template مطلوب — لازم قالب معتمد من Meta':
+      'A template is required — it must be a Meta-approved template',
+    'اسم الحساب مطلوب': 'An account name is required',
+    'account_id و subject_id مطلوبين': 'account_id and subject_id are required',
+    'account_id و to و text مطلوبين': 'account_id, to and text are required',
+    'to و body مطلوبين': 'to and body are required',
+    'اكتب سبب واضح للحجز (10 حروف على الأقل)':
+      'Give a clear reason for the hold (at least 10 characters)',
+    'اكتب سبب التصدير (10 حروف على الأقل)':
+      'Give a reason for the export (at least 10 characters)',
+    'مفيش حجز نشط بالمعرّف ده': 'No active hold with that id',
+    'المحادثة غير موجودة': 'Conversation not found',
+    'enabled مطلوب (true أو false)': 'enabled is required (true or false)',
+    'الرقم ده مربوط بموظف — البوت مايردش على رقم موظف.':
+      'That number belongs to an employee — the bot does not reply to an employee number.',
+    'الحساب غير موجود': 'Account not found',
+    'employee_id مطلوب (أو null لرقم الشركة)':
+      'employee_id is required (or null for the company number)',
+    'الموظف ده مش نشط': 'That employee is not active',
+    'الموظف ده مش موجود': 'That employee does not exist',
+    'اسم ملف غير صالح': 'Invalid file name',
+    'الملف مش متاح': 'The file is not available',
+    'SMS غير مفعّل — ظبّط مفاتيح Twilio': 'SMS is not enabled — configure the Twilio keys',
+
+    /* ─────────── modules/offers.py ─────────── */
+    'العرض غير موجود': 'Offer not found',
+    'طلبات كتير — استنى شوية': 'Too many requests — wait a moment',
+    'رد غير صالح': 'Invalid response',
+    'الاسم مطلوب': 'A name is required',
+    'الملف فاضي — لازم يكون فيه صف عناوين + بيانات':
+      'The file is empty — it needs a header row plus data',
+    'الملف لازم يحتوي على عمود "الاسم" أو "name"':
+      'The file must contain a column named “الاسم” or “name”',
+
+    /* ─────────── core.py ─────────── */
+    'قسم التسويق مقفول على حسابك': 'The marketing section is closed for your account',
+    '⏸️ صائب في وضع المراقبة — التوزيع والسحب متوقّفين.':
+      '⏸️ Saeb is in observe mode — distribution and pull-back are paused.',
+    'انتهت صلاحية الجلسة — سجل دخول مرة تانية': 'Your session expired — sign in again',
+    'حسابك مش مربوط بشركة': 'Your account is not linked to a company',
+    'غير مصرّح لك بالوصول لهذه الصفحة': 'You are not allowed to open this page',
   });
 })();
