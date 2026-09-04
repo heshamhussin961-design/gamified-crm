@@ -1292,7 +1292,7 @@ function renderPRDocs(docs){
         <div style="font-size:11px;color:var(--color-text-muted);">${PR_DOC_LABELS[d.category]||d.category||''} · ${d.uploaded_at?fmtDate(d.uploaded_at):''}</div>
       </div>
       ${d.file_url ? `<button type="button" title="عرض" class="btn btn-ghost btn-sm"
-              ${__on('click', () => { viewFile((esc(d.file_url)),(esc(d.title||d.file_name||'مستند'))) })}>👁️</button>
+              ${__on('click', () => { viewFile((d.file_url),(d.title||d.file_name||'مستند')) })}>👁️</button>
       <a href="${esc(d.file_url)}" download title="تحميل" class="btn btn-ghost btn-sm">⬇️</a>`
       : docDownloadLocked(d)
         ? `<button type="button" title="اطلب موافقة التنزيل من الأونر" class="btn btn-ghost btn-sm" ${__on('click', () => { requestDocDownload((d.id)) })}>🔒</button>`
@@ -1717,7 +1717,7 @@ async function loadMyPersonalCard(empId){
             <span>${(PR_DOC_LABELS[doc.category]||'📎').split(' ')[0]}</span>
             <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(doc.title||doc.file_name||'مستند')}</span>
             ${doc.file_url ? `<button type="button" title="عرض" class="btn btn-ghost btn-sm" style="padding:2px 8px;"
-                    ${__on('click', () => { viewFile((esc(doc.file_url)),(esc(doc.title||doc.file_name||'مستند'))) })}>👁️</button>
+                    ${__on('click', () => { viewFile((doc.file_url),(doc.title||doc.file_name||'مستند')) })}>👁️</button>
             <a href="${esc(doc.file_url)}" download title="تحميل" class="btn btn-ghost btn-sm" style="padding:2px 8px;">⬇️</a>`
             : docDownloadLocked(doc)
               ? `<button type="button" title="اطلب موافقة التنزيل" class="btn btn-ghost btn-sm" style="padding:2px 8px;" ${__on('click', () => { requestDocDownload((doc.id)) })}>🔒</button>`
