@@ -22,7 +22,7 @@ const ROOT = path.join(__dirname, '..');
 // ─── القواميس ───
 const sandbox = { window: {} };
 vm.createContext(sandbox);
-for (const f of ['i18n-dict.js', 'i18n-dict-extra.js', 'i18n-dict-ui.js', 'i18n-dict-full.js']) {
+for (const f of ['i18n-dict.js', 'i18n-dict-extra.js', 'i18n-dict-ui.js', 'i18n-dict-full.js', 'i18n-dict-pages.js']) {
   const p = path.join(ROOT, 'static', 'js', f);
   if (!fs.existsSync(p)) continue;
   vm.runInContext(fs.readFileSync(p, 'utf8'), sandbox, { filename: f });

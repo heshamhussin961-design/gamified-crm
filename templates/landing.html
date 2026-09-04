@@ -703,5 +703,11 @@ footer .flinks a:hover{color:var(--gold)}
      (مولّد آليًا: node tools/convert_inline_handlers.js landing) -->
 <script src="{{ asset('/static/js/handlers.js') }}"></script>
 <script src="{{ asset('/static/js/handlers-generated-landing.js') }}"></script>
+<!-- محرّك الترجمة بالقاموس (نفس بتاع /admin) — بيمسك أي نص عربي فاضل -->
+<script defer src="{{ asset('/static/js/i18n-dict-extra.js') }}"></script>
+<script defer src="{{ asset('/static/js/i18n-dict-ui.js') }}"></script>
+<script defer src="{{ asset('/static/js/i18n-dict-full.js') }}"></script>
+<script defer src="{{ asset('/static/js/i18n-dict-pages.js') }}"></script>
+<script defer src="{{ asset('/static/js/i18n.js') }}"></script>
 </body>
 </html>

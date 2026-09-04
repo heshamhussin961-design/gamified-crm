@@ -38,10 +38,21 @@ const FILES = [
   ...fs.readdirSync(path.join(ROOT, 'static', 'js', 'inline'))
     .filter(f => f.endsWith('.js'))
     .map(f => path.join('static', 'js', 'inline', f)),
-  'static/js/live-chat.js',
-  'static/js/exports-pro.js',
-  'static/js/handlers.js',
-  'templates/admin.html',
+  // باقي سكربتات الواجهة (مش القواميس ولا محرّك الترجمة ولا المولّدات)
+  ...fs.readdirSync(path.join(ROOT, 'static', 'js'))
+    .filter(f => f.endsWith('.js')
+      && !f.endsWith('.min.js')          // مكتبات خارجية
+      && f !== 'supabase.js'
+      && !f.startsWith('i18n')
+      && !f.startsWith('handlers-generated'))
+    .map(f => path.join('static', 'js', f)),
+  ...fs.readdirSync(path.join(ROOT, 'static', 'js', 'pages'))
+    .filter(f => f.endsWith('.js'))
+    .map(f => path.join('static', 'js', 'pages', f)),
+  // كل القوالب، مش صفحة الأدمن بس
+  ...fs.readdirSync(path.join(ROOT, 'templates'))
+    .filter(f => f.endsWith('.html'))
+    .map(f => path.join('templates', f)),
 ];
 
 const RESET = '\x1b[0m', RED = '\x1b[31m', GREEN = '\x1b[32m',
