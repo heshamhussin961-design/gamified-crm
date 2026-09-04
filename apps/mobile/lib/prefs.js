@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { I18nManager } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
+import { Api } from './api';
 
 // ─────────── الألوان ───────────
 const LIGHT = {
@@ -190,6 +191,10 @@ export function PrefsProvider({ children }) {
   async function setLang(next) {
     setLangState(next);
     try { await SecureStore.setItemAsync(KEY_LANG, next); } catch {}
+    // السيرفر لازم يعرفها كمان — الإشعارات بتتبني هناك وعمرها ما
+    // بتعدّي على التطبيق، فمن غير السطر ده الإشعار بيفضل عربي.
+    // بيفشل في صمت: تفضيل لغة مش سبب يوقّع الشاشة.
+    try { await Api.setLanguage(next); } catch {}
     try {
       const rtl = next === 'ar';
       I18nManager.allowRTL(rtl);

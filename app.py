@@ -978,6 +978,7 @@ from core import (  # noqa: E402
     require_auth, check_role, audit_log, rate_limit, cached_response,
     paginated, paginated_response, PAGE_SIZE_MAX,  # noqa: F401
     _invalidate_lock_cache, invalidate_role_cache,
+    lang_of, invalidate_lang_cache,  # noqa: F401
     # بنية تحتية مشتركة اتنقلت للنواة كمان
     send_email, fire_webhooks, send_push_to_employee, _ip_rate_ok, _client_ip,  # noqa: F401
     _PERSONAL_DOC_CATS,
@@ -3860,6 +3861,30 @@ def get_profile():
         # محليًا هتقفل التسويق على محمد العدل رغم إنه مسموح له.
         'perms': {'marketing': can_see_marketing(request.user_id)},
     })
+
+
+@app.route('/api/me/language', methods=['POST'])
+@require_auth
+def set_my_language():
+    """يحفظ لغة الواجهة اللي الموظف مختارها.
+
+    ⚠️ ده **تفضيل** مش تعديل حساب، عشان كده مش داخل تحت قفل
+    «الحسابات لحسين»: الموظف بيغيّر لغته هو بس، والقيمة الوحيدة
+    المسموحة `ar` أو `en`.
+
+    السيرفر محتاجها عشان الإشعارات — دي الحاجة الوحيدة اللي
+    بتوصل للموظف من غير ما تعدّي على المتصفح.
+    """
+    lang = ((request.get_json(silent=True) or {}).get('lang') or '').strip().lower()
+    if lang not in ('ar', 'en'):
+        return error_response('اللغة لازم تكون ar أو en', 400)
+    try:
+        db.table('employees').update({'language': lang}).eq(
+            'id', request.user_id).execute()
+        invalidate_lang_cache(request.user_id)
+        return success_response({'lang': lang})
+    except Exception as e:
+        return error_response(f'فشل حفظ اللغة: {e}', 500)
 
 
 @app.route('/api/me/push-token', methods=['POST'])

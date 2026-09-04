@@ -322,7 +322,28 @@
     return [''].concat(lang === 'en' ? _MON_EN : _MON_AR);
   };
 
-  window.toggleLang = function(){ lang = lang==='en'?'ar':'en'; localStorage.setItem('alsaeb_lang', lang); try{location.reload();}catch(_){apply();} };
+  /* ⚠️ الاختيار بيتبعت للسيرفر كمان — مش للواجهة بس.
+     الإشعارات بتتبني على السيرفر وعمرها ما بتعدّي على المتصفح،
+     فمن غير السطر ده الموظف الإنجليزي بيفضل يستلم إشعارات عربي.
+     الطلب بيفشل في صمت عن قصد: تفضيل لغة مش سبب يوقّع تبديل اللغة. */
+  function _saveLangOnServer(l){
+    try {
+      if (typeof window.api === 'function') {
+        window.api('/api/me/language', { method: 'POST', body: { lang: l } })
+          .catch(function(){});
+        return;
+      }
+      var tok = window.accessToken;
+      if (!tok) return;
+      fetch('/api/me/language', {
+        method: 'POST', keepalive: true,
+        headers: { 'Content-Type': 'application/json',
+                   'Authorization': 'Bearer ' + tok },
+        body: JSON.stringify({ lang: l })
+      }).catch(function(){});
+    } catch (_e) { /* مايوقفش تبديل اللغة */ }
+  }
+  window.toggleLang = function(){ lang = lang==='en'?'ar':'en'; localStorage.setItem('alsaeb_lang', lang); _saveLangOnServer(lang); try{setTimeout(function(){location.reload();},120);}catch(_){apply();} };
   window.__applyLang = apply;
   // ⚠️ التجميع في إطار واحد (rAF) بدل المعالجة المتزامنة لكل تعديل.
   //

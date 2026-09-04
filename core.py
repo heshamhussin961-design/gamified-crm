@@ -1408,8 +1408,65 @@ def _ip_rate_ok(key: str, max_per_min: int = 30) -> bool:
 _PERSONAL_DOC_CATS = {'passport', 'emirates_id', 'visa', 'salary_cert', 'contract', 'id'}
 
 
+# ═══════════════════════════════════════════════════════════════
+#  لغة الموظف
+# ═══════════════════════════════════════════════════════════════
+#
+# الواجهة بتترجم في المتصفح، فالسيرفر مكانش محتاج يعرف اللغة خالص.
+# الإشعارات كسرت الافتراض ده: بتروح من هنا لتليفون الموظف على طول،
+# فالموظف الإنجليزي كان بيلاقي واجهة إنجليزي وإشعارات عربي.
+#
+# الاختيار بيتحفظ من نفس زرار اللغة (`/api/me/language`)، والكاش
+# قصير زي كاش الدور — التبديل بيبان في أول إشعار بعد دقيقة.
+_lang_cache = {}
+_lang_cache_lock = threading.Lock()
+_LANG_TTL = 60
+
+
+def lang_of(employee_id) -> str:
+    """'en' لو الموظف مختار إنجليزي، وإلا 'ar'."""
+    if not employee_id:
+        return 'ar'
+    now_ts = time.time()
+    with _lang_cache_lock:
+        hit = _lang_cache.get(employee_id)
+        if hit and hit[1] > now_ts:
+            return hit[0]
+    lang = 'ar'
+    try:
+        row = db.table('employees').select('language').eq(
+            'id', employee_id).single().execute()
+        if ((row.data or {}).get('language') or 'ar').lower() == 'en':
+            lang = 'en'
+    except Exception:
+        # العمود ممكن يكون لسه ما اترحّلش. العربي هو الافتراضي
+        # الصح هنا — مش خطأ يوقف الإشعار.
+        logger.debug('تعذّر قراءة لغة الموظف', exc_info=True)
+    with _lang_cache_lock:
+        _lang_cache[employee_id] = (lang, now_ts + _LANG_TTL)
+    return lang
+
+
+def invalidate_lang_cache(employee_id=None):
+    with _lang_cache_lock:
+        if employee_id:
+            _lang_cache.pop(employee_id, None)
+        else:
+            _lang_cache.clear()
+
+
 def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/agent'):
     """ابعت Push Notification لموظف محدد (كل أجهزته)."""
+    # الترجمة هنا مش عند الـ٢٥ موضع اللي بينده: تلت الإشعارات نصها
+    # مش مكتوب عند النداء أصلاً (جاي من lead_watchdog أو
+    # sales_targets أو من صف في الداتابيز)، فالمكان ده هو الوحيد
+    # اللي بيشوفهم كلهم.
+    with contextlib.suppress(Exception):
+        _lang = lang_of(employee_id)
+        if _lang == 'en':
+            import push_i18n
+            title = push_i18n.translate_push(title, _lang)
+            body = push_i18n.translate_push(body, _lang)
     vapid_private = os.getenv('VAPID_PRIVATE_KEY', '')
     vapid_email = os.getenv('VAPID_EMAIL', 'mailto:admin@al-saeb-crm.online')
 

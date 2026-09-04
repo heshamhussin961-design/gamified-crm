@@ -214,6 +214,10 @@ export const Api = {
   //
   // مابيمنعش الإشعار من الوصول (التوجيه على شكل التوكن مش على العمود)،
   // بس بيخلّي أي إحصائية أو فلترة بالمنصة تكدب.
+  // لغة الواجهة — السيرفر بيستخدمها في نص الإشعار
+  setLanguage(lang) {
+    return post('/api/me/language', { lang });
+  },
   savePushToken(token) {
     return post('/api/me/push-token', { token, platform: Platform.OS });
   },
