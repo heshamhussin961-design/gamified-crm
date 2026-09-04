@@ -595,9 +595,12 @@ INSERT INTO permissions (code, description) VALUES
 ON CONFLICT (code) DO NOTHING;
 
 INSERT INTO role_permissions (role, permission) VALUES
-  ('agent', 'leads.view'), ('agent', 'leads.edit'),
-  ('agent', 'actions.log'), ('agent', 'deals.close'),
-  ('agent', 'store.buy'),   ('agent', 'team.view'),
+  -- الاسم لازم يطابق VALID_ROLES في core.py. كان 'agent' والنظام
+  -- بيستخدم 'sales_agent'، فكل مندوب كان بصفر صلاحيات (اتصلح في
+  -- migrations/fix_sales_agent_permissions.sql).
+  ('sales_agent', 'leads.view'), ('sales_agent', 'leads.edit'),
+  ('sales_agent', 'actions.log'), ('sales_agent', 'deals.close'),
+  ('sales_agent', 'store.buy'),   ('sales_agent', 'team.view'),
   ('manager', 'leads.view'),   ('manager', 'leads.edit'),
   ('manager', 'leads.assign'), ('manager', 'leads.archive'),
   ('manager', 'actions.log'),  ('manager', 'deals.close'),
