@@ -344,6 +344,10 @@
     } catch (_e) { /* مايوقفش تبديل اللغة */ }
   }
   window.toggleLang = function(){ lang = lang==='en'?'ar':'en'; localStorage.setItem('alsaeb_lang', lang); _saveLangOnServer(lang); try{setTimeout(function(){location.reload();},120);}catch(_){apply();} };
+  // ⚠️ اسم خاص بيفضل موجود حتى لو حد غطّى `window.toggleLang`.
+  // المحرّك القديم بيتحمّل بعدنا و`function toggleLang(){}`
+  // بتاعته بتغطّي بتاعتنا — فبيفوّض هنا (شوف static/i18n.js).
+  window.__toggleLangFull = window.toggleLang;
   window.__applyLang = apply;
   // ⚠️ التجميع في إطار واحد (rAF) بدل المعالجة المتزامنة لكل تعديل.
   //

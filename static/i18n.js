@@ -852,6 +852,18 @@ function setLang(lang) {
 }
 
 function toggleLang() {
+  // ⚠️ **الملف ده بيتحمّل بعد `static/js/i18n.js`** (ده defer وهو
+  // سكربت عادي في آخر الـbody)، فالتعريف ده بيغطّي
+  // `window.toggleLang` بتاع المحرّك الجديد.
+  //
+  // والمحرّك الجديد هو اللي بيترجم الصفحة كلها — القديم بيترجم
+  // `data-i18n` بس (القايمة الجانبية والهيدر). من غير التفويض ده
+  // الزرار كان بيترجم النص ويسيب النص: القايمة إنجليزي، وتبويبات
+  // التقارير وشات الوكيل عربي، لحد ما المستخدم يعمل refresh.
+  if (typeof window.__toggleLangFull === 'function') {
+    window.__toggleLangFull();
+    return;
+  }
   setLang(getLang() === 'ar' ? 'en' : 'ar');
 }
 
