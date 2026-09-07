@@ -16,6 +16,7 @@ from flask import Blueprint, request
 import ai_client
 
 from core import (
+    lang_of,
     db,
     success_response,
     error_response,
@@ -926,8 +927,16 @@ def accounts_export_csv():
         buf = io.StringIO()
         buf.write('﻿')  # BOM عشان Excel يقرأ العربي صح
         w = csv.writer(buf)
-        w.writerow(['التاريخ', 'النوع', 'المبلغ', 'العمولة', 'النسبة%', 'حالة الصفقة',
-                    'حالة التحصيل', 'المحصّل', 'تاريخ الاستحقاق', 'تاريخ التحصيل', 'الموظف', 'العميل'])
+        # العناوين بلغة الموظف اللي طلب التصدير. الملف بيتفتح في
+        # إكسل بره النظام، فمفيش حاجة تترجمه بعد كده.
+        if lang_of(request.user_id) == 'en':
+            w.writerow(['Date', 'Type', 'Amount', 'Commission', 'Rate%', 'Deal status',
+                        'Collection status', 'Collected', 'Due date', 'Collected on',
+                        'Agent', 'Client'])
+        else:
+            w.writerow(['التاريخ', 'النوع', 'المبلغ', 'العمولة', 'النسبة%', 'حالة الصفقة',
+                        'حالة التحصيل', 'المحصّل', 'تاريخ الاستحقاق', 'تاريخ التحصيل',
+                        'الموظف', 'العميل'])
         for t in rows:
             w.writerow([
                 (t.get('created_at') or '')[:10], t.get('type') or '', t.get('amount') or 0,

@@ -11320,19 +11320,42 @@ def invoice_html(invoice_id):
         for i in (inv.get('items') or [])
     )
     cur = inv.get('currency', 'AED')
-    html = f"""<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
-<title>فاتورة {inv.get('invoice_no','')}</title>
-<style>body{{font-family:'IBM Plex Sans Arabic',Arial;padding:32px;color:#1a1a1a}}
+    # ⚠️ الفاتورة بتتولّد على السيرفر، فمحرّك الترجمة اللي في
+    # المتصفح عمره ما بيشوفها. بتمشي على لغة الموظف اللي فاتحها —
+    # هو اللي بيطبعها ويبعتها. واتجاه الصفحة بيتقلب معاها، لأن
+    # فاتورة إنجليزي في تخطيط RTL بتطلع مبعثرة.
+    _en = lang_of(request.user_id) == 'en'
+    L = {
+        'dir': 'ltr' if _en else 'rtl',
+        'lang': 'en' if _en else 'ar',
+        'align': 'left' if _en else 'right',
+        'tot_align': 'right' if _en else 'left',
+        'font': "Arial,'IBM Plex Sans Arabic'" if _en else "'IBM Plex Sans Arabic',Arial",
+        'invoice': 'Invoice' if _en else 'فاتورة',
+        'no': 'No' if _en else 'رقم',
+        'date': 'Date' if _en else 'التاريخ',
+        'client': 'Client' if _en else 'العميل',
+        'item': 'Item' if _en else 'البند',
+        'qty': 'Qty' if _en else 'الكمية',
+        'price': 'Price' if _en else 'السعر',
+        'line': 'Total' if _en else 'الإجمالي',
+        'subtotal': 'Subtotal' if _en else 'المجموع',
+        'tax': 'VAT' if _en else 'الضريبة',
+        'grand': 'Total' if _en else 'الإجمالي',
+    }
+    html = f"""<!doctype html><html dir="{L['dir']}" lang="{L['lang']}"><head><meta charset="utf-8">
+<title>{L['invoice']} {inv.get('invoice_no','')}</title>
+<style>body{{font-family:{L['font']};padding:32px;color:#1a1a1a}}
 h1{{color:#D4A847}}table{{width:100%;border-collapse:collapse;margin:16px 0}}
-td,th{{border:1px solid #ddd;padding:8px;text-align:right}}th{{background:#faf6ec}}
-.tot{{text-align:left;font-size:18px;font-weight:bold}}</style></head><body>
-<h1>AL SAEB — فاتورة</h1>
-<p>رقم: <b>{inv.get('invoice_no','')}</b> · التاريخ: {(inv.get('created_at') or '')[:10]}</p>
-<p>العميل: <b>{inv.get('client_name','')}</b> {('· ' + inv['client_email']) if inv.get('client_email') else ''}</p>
-<table><thead><tr><th>البند</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead>
+td,th{{border:1px solid #ddd;padding:8px;text-align:{L['align']}}}th{{background:#faf6ec}}
+.tot{{text-align:{L['tot_align']};font-size:18px;font-weight:bold}}</style></head><body>
+<h1>AL SAEB — {L['invoice']}</h1>
+<p>{L['no']}: <b>{inv.get('invoice_no','')}</b> · {L['date']}: {(inv.get('created_at') or '')[:10]}</p>
+<p>{L['client']}: <b>{inv.get('client_name','')}</b> {('· ' + inv['client_email']) if inv.get('client_email') else ''}</p>
+<table><thead><tr><th>{L['item']}</th><th>{L['qty']}</th><th>{L['price']}</th><th>{L['line']}</th></tr></thead>
 <tbody>{rows}</tbody></table>
-<p class="tot">المجموع: {inv.get('subtotal',0)} {cur} · الضريبة: {inv.get('tax',0)} {cur}</p>
-<p class="tot">الإجمالي: {inv.get('total',0)} {cur}</p>
+<p class="tot">{L['subtotal']}: {inv.get('subtotal',0)} {cur} · {L['tax']}: {inv.get('tax',0)} {cur}</p>
+<p class="tot">{L['grand']}: {inv.get('total',0)} {cur}</p>
 </body></html>"""
     return Response(html, mimetype='text/html')
 
