@@ -1601,8 +1601,14 @@ def _create_lead_from_bot(supabase, phone: str, data: dict, assigned_to: str | N
             # والعمود NOT NULL، فكل إدخال ليد من البوت كان بيفشل بـ
             # violates not-null constraint — يعني التحويل بيحصل،
             # المندوب بياخد إشعار، وبيدوّر على ليد مش موجود.
+            # ⚠️ ميتا بتبعت الرقم كـ`wa_id` — أرقام بس من غير `+`
+            # (`8617729920083`). كده المندوب مايعرفش الرقم بتاع أنهي
+            # دولة، و`tel:` و`wa.me` مابيشتغلوش صح مع الأرقام
+            # الأجنبية. بنخزّنه بالشكل الدولي.
+            import phone_country
             row = {'name': data.get('name') or 'عميل من البوت',
-                   'phone': phone, 'phone_clean': phone_clean,
+                   'phone': phone_country.to_international(phone),
+                   'phone_clean': phone_clean,
                    'source': 'whatsapp_bot', **updates}
             supabase.table('leads').insert(row).execute()
     except Exception as e:

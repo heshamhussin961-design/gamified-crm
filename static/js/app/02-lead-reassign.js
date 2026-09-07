@@ -491,7 +491,12 @@ async function loadLeadDetail(id) {
     $('#ld-status-select').value = lead.status || 'new';
 
     // Contact details
-    $('#ld-phone').textContent = lead.phone || '—';
+    // ⚠️ مفتاح الدولة لوحده مايقولش حاجة لحد بيبص بسرعة —
+    // `+8617729920083` رقم طويل، ومحدش بيفتكر إن ٨٦ الصين. اسم
+    // الدولة جنبه بيوفّر بحث، ومهم مع ليدز الواتساب اللي بتيجي من
+    // بره من غير ما حد يختارها.
+    const _pc = (typeof phoneCountry === 'function') ? phoneCountry(lead.phone) : null;
+    $('#ld-phone').textContent = (lead.phone || '—') + (_pc ? `  ·  ${_pc}` : '');
     $('#ld-email').textContent = lead.email || '—';
     $('#ld-campaign').textContent = lead.projects?.name || '—';
     await ensureEmpNames();
