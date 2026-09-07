@@ -33,6 +33,7 @@ import ai_client
 from flask import Blueprint, Response, jsonify, request
 
 from core import (
+    require_data_owner,
     get_power_hour_multiplier,
     invalidate_user_cache,
     send_push_to_employee,
@@ -720,7 +721,7 @@ def assign_single_lead(lead_id):
 
 
 @bp.route('/api/admin/leads/export', methods=['GET'])
-@check_role(['admin'])
+@require_data_owner
 @audit_log('leads_export', target_type='lead')
 def export_leads_csv():
     """تصدير الليدز إلى CSV مع الفلاتر الحالية."""

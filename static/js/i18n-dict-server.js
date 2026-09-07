@@ -173,6 +173,10 @@
     'device_token مطلوب للهواتف': 'device_token is required for mobile',
     'subscription مطلوب للويب': 'subscription is required for web',
     'خطأ في التحويل:': 'Transfer error:',
+    '🔒 تحميل البيانات لمالك النظام وحده':
+      '🔒 Downloading data is for the system owner only',
+    '🔒 إضافة وتعديل وقفل الحسابات لمالك النظام وحده — كلّم حسين':
+      '🔒 Adding, editing and locking accounts is for the system owner only — talk to Hussein',
 
     /* ─────────── modules/accounting.py ─────────── */
     'المبلغ مطلوب': 'An amount is required',

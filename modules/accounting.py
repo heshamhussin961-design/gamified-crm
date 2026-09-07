@@ -17,6 +17,7 @@ import ai_client
 
 from core import (
     lang_of,
+    require_data_owner,
     db,
     success_response,
     error_response,
@@ -911,7 +912,7 @@ def accounts_overview():
 
 
 @bp.route('/api/accounts/transactions.csv', methods=['GET'])
-@require_auth
+@require_data_owner
 def accounts_export_csv():
     """تصدير العمليات المالية CSV."""
     if not _can_view_accounts():

@@ -938,6 +938,27 @@ def is_accounts_owner(user_id: str) -> bool:
         return False
 
 
+# ⚠️ **تحميل الداتا مقفول على المالك** — طلب حسين (٧ سبتمبر ٢٠٢٦):
+# «أي حد يضيف عادي بس ميحملش أي داتا من السيستم». الإضافة
+# والتعديل زي ما هما؛ التصدير بس هو اللي اتشال.
+#
+# نفس فحص الهوية بتاع الحسابات (`is_accounts_owner`) — الصلاحيتين
+# لنفس الشخص، وفحص واحد أضمن من اتنين بيفرقوا مع الوقت. الرسالة
+# مختلفة عشان الموظف يفهم إنه ممنوع من التحميل مش من الشاشة.
+DATA_OWNER_MSG = '🔒 تحميل البيانات لمالك النظام وحده'
+
+
+def require_data_owner(f):
+    """Decorator: تصدير/تحميل بيانات النظام للمالك وحده."""
+    @wraps(f)
+    @require_auth
+    def wrapped(*args, **kwargs):
+        if not is_accounts_owner(request.user_id):
+            return error_response(DATA_OWNER_MSG, 403)
+        return f(*args, **kwargs)
+    return wrapped
+
+
 def require_accounts_owner(f):
     """Decorator: الحسابات (إضافة/تعديل/حذف/قفل) لصاحب النظام وحده."""
     @wraps(f)

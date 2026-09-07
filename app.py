@@ -985,6 +985,7 @@ from core import (  # noqa: E402
     _my_role, has_permission, require_permission,  # noqa: F401
     # الحسابات لصاحب النظام وحده — طلب حسين بعد واقعة ترقية ريم بالغلط
     require_accounts_owner, is_accounts_owner, ACCOUNTS_OWNER_MSG,  # noqa: F401
+    require_data_owner,  # noqa: F401
     VALID_ROLES, ROLE_GRANTS, SELLING_ROLES,  # noqa: F401
     XP_CONFIG, get_power_hour_multiplier, get_skill_xp_multiplier,
     quiet,
@@ -3862,7 +3863,8 @@ def get_profile():
         # `accounts` بتتحسب في السيرفر عشان الواجهة ماتخمّنش:
         # الشرط إيميل **أو** دور، والواجهة عندها الدور بس.
         'perms': {'marketing': can_see_marketing(request.user_id),
-                  'accounts': is_accounts_owner(request.user_id)},
+                  'accounts': is_accounts_owner(request.user_id),
+                  'downloads': is_accounts_owner(request.user_id)},
     })
 
 
