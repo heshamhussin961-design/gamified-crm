@@ -909,16 +909,26 @@ ACCOUNTS_OWNER_EMAIL = (os.getenv('ACCOUNTS_OWNER_EMAIL')
                         or 'hussein@al-saeb-crm.online').strip().lower()
 
 # الرسالة اللي بيشوفها أي حد تاني. حسين طلبها بالنص.
-ACCOUNTS_OWNER_MSG = '🔒 الحسابات بيتحكم فيها حسين بس — كلّم حسين'
+ACCOUNTS_OWNER_MSG = ('🔒 إضافة وتعديل وقفل الحسابات لمالك النظام وحده — كلّم حسين')
 
 
 def is_accounts_owner(user_id: str) -> bool:
-    """هل المستخدم ده هو صاحب النظام اللي ليه حق التحكم في الحسابات؟"""
+    """هل المستخدم ده ليه حق التحكم في الحسابات؟
+
+    الدور `owner` أو صاحب النظام بإيميله. الاتنين مقصودين:
+    الإيميل بيضمن إن حسين مايتقفلش أبدًا حتى لو دوره اتغيّر
+    بالغلط، والدور بيخلّي الصلاحية تنتقل مع الرتبة من غير ما
+    نعدّل كود لكل مالك جديد.
+    """
     if not user_id:
         return False
     try:
-        row = db.table('employees').select('email').eq('id', user_id).single().execute()
-        email = ((row.data or {}).get('email') or '').strip().lower()
+        row = db.table('employees').select('email, role').eq(
+            'id', user_id).single().execute()
+        data = row.data or {}
+        if (data.get('role') or '').strip().lower() == 'owner':
+            return True
+        email = (data.get('email') or '').strip().lower()
         return bool(email) and email == ACCOUNTS_OWNER_EMAIL
     except Exception:
         # ⚠️ الفشل بيقفل مش بيفتح. لو القراءة وقعت، الرد «مش إنت»

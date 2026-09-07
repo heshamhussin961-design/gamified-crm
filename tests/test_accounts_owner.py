@@ -56,3 +56,15 @@ def test_self_edit_allowed_but_not_role(client, fake_supabase):
                            headers=AUTH)
         assert res.status_code == 403, f'{field} المفروض متتقفلش'
         assert 'حسين' in res.get_json().get('message', '')
+
+def test_owner_role_passes_too(client, fake_supabase):
+    """الصلاحية بقت للرتبة كمان مش لإيميل حسين وحده (٧ سبتمبر ٢٠٢٦)."""
+    _as(fake_supabase, 'another.owner@al-saeb-crm.online', role='owner')
+    res = client.patch('/api/admin/employees/other-id', json={'title': 'x'}, headers=AUTH)
+    assert res.status_code != 403
+
+
+def test_manager_still_blocked(client, fake_supabase):
+    _as(fake_supabase, 'manager@al-saeb-crm.online', role='manager')
+    res = client.post('/api/admin/employees/other-id/lock', json={}, headers=AUTH)
+    assert res.status_code == 403

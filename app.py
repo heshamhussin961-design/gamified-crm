@@ -3859,7 +3859,10 @@ def get_profile():
         # ⚠️ الواجهة **لازم** تعرف ده من السيرفر مش تحسبه بنفسها.
         # الاستثناء بالشخص، والواجهة عندها الدور بس — فلو حسبته
         # محليًا هتقفل التسويق على محمد العدل رغم إنه مسموح له.
-        'perms': {'marketing': can_see_marketing(request.user_id)},
+        # `accounts` بتتحسب في السيرفر عشان الواجهة ماتخمّنش:
+        # الشرط إيميل **أو** دور، والواجهة عندها الدور بس.
+        'perms': {'marketing': can_see_marketing(request.user_id),
+                  'accounts': is_accounts_owner(request.user_id)},
     })
 
 

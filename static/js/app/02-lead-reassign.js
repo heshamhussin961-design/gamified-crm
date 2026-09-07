@@ -1112,6 +1112,12 @@ function bindAnnounceProfile() {
   });
 }
 
+// زرار «+ إضافة موظف» في هيدر الشاشة — بيتخفي زي زراير الصف
+function _syncAddEmployeeBtn(){
+  const b = document.getElementById('btn-add-employee');
+  if (b) b.classList.toggle('hidden', !canManageAccounts());
+}
+
 async function loadTeam() {
   bindAnnounceProfile();
   try {
@@ -1230,10 +1236,10 @@ async function loadTeam() {
           <div><div class="text-yellow-400 font-bold font-heading">${(m.syb_coins||0).toLocaleString()}</div><div class="text-[10px] text-slate-500">عملات</div></div>
         </div>
         <button ${__on('click', () => { toggleEmpMode((m.id), (!m.professional_mode)) })} class="p-2 rounded-lg hover:bg-crm-primary/20 text-slate-500 hover:text-crm-primary transition cursor-pointer" title="${m.professional_mode ? 'وضع احترافي — اضغط للتبديل للعب' : 'وضع لعب — اضغط للتبديل لاحترافي'}">${m.professional_mode ? '💼' : '🎮'}</button>
-        <button ${__on('click', function () { toggleLockEmployee((m.id), !!m.is_locked, (jsArg(m.full_name)), this) })} class="p-2 rounded-lg ${m.is_locked ? 'bg-red-500/20 text-red-400' : 'hover:bg-amber-500/20 text-slate-500 hover:text-amber-400'} transition cursor-pointer" title="${m.is_locked ? 'مقفول — اضغط لفتح الموظف' : 'اقفل دخول الموظف'}">${m.is_locked ? '🔒' : '🔓'}</button>
+        ${canManageAccounts() ? `<button ${__on('click', function () { toggleLockEmployee((m.id), !!m.is_locked, (jsArg(m.full_name)), this) })} class="p-2 rounded-lg ${m.is_locked ? 'bg-red-500/20 text-red-400' : 'hover:bg-amber-500/20 text-slate-500 hover:text-amber-400'} transition cursor-pointer" title="${m.is_locked ? 'مقفول — اضغط لفتح الموظف' : 'اقفل دخول الموظف'}">${m.is_locked ? '🔒' : '🔓'}</button>` : ''}
         ${(currentRole()==='admin' || String(m.id)===String(currentUser?.employee?.id || currentUser?.id)) ? `<button ${__on('click', () => { openPR('employee',(m.id),(jsArg(m.full_name))) })} class="p-2 rounded-lg hover:bg-emerald-500/20 text-slate-500 hover:text-emerald-400 transition cursor-pointer" title="الملف الشخصي والمستندات">🗂️</button>` : ''}
-        <button ${__on('click', () => { openEditEmployee(m) })} class="p-2 rounded-lg hover:bg-blue-500/20 text-slate-500 hover:text-blue-400 transition cursor-pointer" title="تعديل الموظف">✏️</button>
-        <button ${__on('click', () => { deleteEmployee((m.id),(jsArg(m.full_name))) })} class="p-2 rounded-lg hover:bg-red-500/20 text-slate-500 hover:text-red-400 transition cursor-pointer" title="حذف الموظف">🗑️</button>
+        ${canManageAccounts() ? `<button ${__on('click', () => { openEditEmployee(m) })} class="p-2 rounded-lg hover:bg-blue-500/20 text-slate-500 hover:text-blue-400 transition cursor-pointer" title="تعديل الموظف">✏️</button>` : ''}
+        ${canManageAccounts() ? `<button ${__on('click', () => { deleteEmployee((m.id),(jsArg(m.full_name))) })} class="p-2 rounded-lg hover:bg-red-500/20 text-slate-500 hover:text-red-400 transition cursor-pointer" title="حذف الموظف">🗑️</button>` : ''}
       </div>`;
     }).join('') : renderEmptyState({
       icon:'team',
@@ -1241,6 +1247,7 @@ async function loadTeam() {
       desc:'ضيف فريق المبيعات عشان توزّع عليهم الليدز وتتابع أداء كل واحد وتقارن بينهم.',
       cta:{ label:'ضيف أول موظف', emoji:'➕', onclick:'openEmployeeModal()' },
     });
+    _syncAddEmployeeBtn();
     loadExpiringDocs();
   } catch (err) { toast(err.message, 'error'); }
 }
