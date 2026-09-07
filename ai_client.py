@@ -466,6 +466,23 @@ def analyze_chat(name: str, phone: str, messages: list) -> dict:
     }
 
 
+# ⚠️ **اسم بارامتر سقف التوكنز بيتغيّر مع عيلة الموديل.**
+#
+# من gpt-5 وطالع (وكذلك o1/o3/o4) الاسم بقى `max_completion_tokens`،
+# والقديم بيرجّع 400: "Unsupported parameter: 'max_tokens'".
+#
+# كان المنطق ده مكتوب جوّه `generate_text` بس. `call_with_tools`
+# مكانتش شايفاه، فشات الوكيل فضل يرد «الموديل مش متاح» على كل
+# سؤال طالما الموديل من العيلة الجديدة — والخطأ الحقيقي في اللوج
+# مش في الشاشة. المكان الواحد ده بيمنع تكرار الحكاية.
+def _is_new_family(model: str) -> bool:
+    return any(t in (model or '').lower() for t in ('gpt-5', 'o1', 'o3', 'o4'))
+
+
+def _token_kwarg(model: str) -> str:
+    return 'max_completion_tokens' if _is_new_family(model) else 'max_tokens'
+
+
 def generate_text(prompt: str, max_tokens: int = 1200, system: str = '',
                   json_mode: bool = False, temperature: float = 0.7) -> str:
     """
@@ -496,9 +513,9 @@ def generate_text(prompt: str, max_tokens: int = 1200, system: str = '',
             # ومابيلمسش `max_tokens` — يعني أي محاولة نشغّل موديل جديد
             # كانت بتفشل، والنظام يفضل حبيس gpt-4o من غير ما حد يعرف
             # السبب. الاسم بيتحدّد من عيلة الموديل مش بالتجربة والخطأ.
-            _new_family = any(t in model.lower() for t in ('gpt-5', 'o1', 'o3', 'o4'))
+            _new_family = _is_new_family(model)
             kwargs = {'model': model, 'messages': msgs}
-            kwargs['max_completion_tokens' if _new_family else 'max_tokens'] = max_tokens
+            kwargs[_token_kwarg(model)] = max_tokens
             if not _new_family:
                 # موديلات الاستدلال الجديدة بتقبل الافتراضي بس
                 kwargs['temperature'] = temperature
@@ -629,10 +646,11 @@ def call_with_tools(messages: list, tools: list, system: str = '',
         )) else _DEFAULT_OPENAI_MODEL
 
         msgs = ([{'role': 'system', 'content': system}] if system else []) + list(messages)
-        kwargs = {
-            'model': model, 'messages': msgs,
-            'max_tokens': max_tokens, 'temperature': temperature,
-        }
+        kwargs = {'model': model, 'messages': msgs}
+        kwargs[_token_kwarg(model)] = max_tokens
+        # موديلات الاستدلال الجديدة بتقبل الحرارة الافتراضية بس
+        if not _is_new_family(model):
+            kwargs['temperature'] = temperature
         if tools:
             kwargs['tools'] = tools
             kwargs['tool_choice'] = 'auto'
