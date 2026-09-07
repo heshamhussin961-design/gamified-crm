@@ -1563,6 +1563,19 @@ def _create_lead_from_bot(supabase, phone: str, data: dict, assigned_to: str | N
         # بيفتح الليد يلاقي «—» مكان الإيميل واللي كتبه العميل ضايع.
         if data.get('email'):
             updates['email'] = str(data['email']).strip()[:120]
+        if data.get('language'):
+            updates['language'] = str(data['language']).strip()[:20]
+        if data.get('nationality'):
+            updates['nationality'] = str(data['nationality']).strip()[:60]
+        # ⚠️ الملخّص مكانه `ai_summary` مش الملاحظات وحدها: ده الحقل
+        # اللي شاشة الليد بتعرضه تحت «رؤية AI». من غيره المندوب
+        # بيفتح ليد جاي من محادثة كاملة ويلاقي «لم يتم تحليل هذا
+        # الليد بالـ AI بعد» — وهو متحلّل فعلاً.
+        if summary and summary.strip() and summary.strip() != 'لا توجد معلومات':
+            updates['ai_summary'] = summary.strip()[:2000]
+        # مين بالظبط من البوتات التلاتة — `source` بيقول «whatsapp_bot»
+        # وبس، والتفصيلة دي بتفرق وقت المراجعة.
+        updates['source_detail'] = 'بوت يوسف'
         # الشركة والغرض والتوقيت مالهمش أعمدة في `leads` — مكانهم
         # الملاحظات، وأحسن من إنهم يضيعوا.
         _extra = [f'{k}: {data[k]}' for k in ('company', 'purpose', 'timeline')

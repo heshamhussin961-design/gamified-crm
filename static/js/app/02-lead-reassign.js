@@ -472,7 +472,13 @@ async function loadLeadDetail(id) {
     // والأول تاريخ مابيتغيّرش. الليدز القديمة (قبل أغسطس ٢٠٢٦)
     // و‌اللي جاية من استيراد أو ويبهوك أو بوت مالهاش `created_by` —
     // بنسيب السطر من غير الجزء ده بدل ما نكتب اسم غلط.
-    const _addedBy = lead.created_by ? empName(lead.created_by) : null;
+    // ⚠️ ليد البوت مالوش `created_by` — مفيش موظف عمله. كان السطر
+    // بيختفي خالص، فالمندوب مايعرفش إن اللي قدامه جاي من محادثة
+    // بوت مش من زميل. الاسم بيتقال صريح بدل ما يتساب فاضي.
+    const _addedBy = lead.created_by
+      ? empName(lead.created_by)
+      : (String(lead.source || '').indexOf('bot') !== -1
+          ? `🤖 ${lead.source_detail || 'البوت'}` : null);
     $('#ld-subtitle').textContent =
       `Lead ID: ${id.slice(0, 8)}…  ·  ${lead.phone || 'بدون موبايل'}`
       + (_addedBy ? `  ·  ➕ أضافه: ${_addedBy}` : '');
