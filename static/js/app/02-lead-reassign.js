@@ -507,15 +507,34 @@ async function loadLeadDetail(id) {
     // AI suggestion
     $('#ld-ai-suggestion').textContent = lead.ai_summary || lead.ai_suggestion || 'لم يتم تحليل هذا الليد بالـ AI بعد. سيتم تحليله تلقائياً بعد أول تواصل.';
 
+    // ⚠️ الرقم بيبقى **متخفي** لغير مالك النظام (`contact_masked`)،
+    // فالزرار مايقدرش يبنيه من `lead.phone`. بنجيبه وقت الضغط من
+    // `/api/leads/<id>/contact` — ليد واحد، وبيتسجّل مين فتحه.
+    // الشغل زي ما هو من ناحية الموظف: دوسة واحدة وبيفتح.
+    async function _phoneFor(l) {
+      if (!l.contact_masked) return String(l.phone || '');
+      try {
+        const r = await api(`/api/leads/${id}/contact`);
+        return String((r && (r.data || r)).phone || '');
+      } catch (e) {
+        toast(e.message || 'تعذّر جلب الرقم', 'error');
+        return '';
+      }
+    }
+
     // WhatsApp button
     if (lead.phone) {
-      const wa = String(lead.phone).replace(/\D/g, '');
-      $('#ld-wa-btn').onclick = () => window.open(`https://wa.me/${wa}`, '_blank');
+      $('#ld-wa-btn').onclick = async () => {
+        const p = await _phoneFor(lead);
+        if (p) window.open(`https://wa.me/${p.replace(/\D/g, '')}`, '_blank');
+      };
       // الزرار كان بيفتح tel: وخلاص — من غير أي تسجيل. يعني كل
       // مكالمة اتعملت من الويب مالهاش أثر: لا XP، ولا سطر في
       // actions_log، ولا حتى إن حد اتصل بالليد ده أصلاً.
-      $('#ld-call-btn').onclick = () => {
-        window.open(`tel:${lead.phone}`, '_blank');
+      $('#ld-call-btn').onclick = async () => {
+        const p = await _phoneFor(lead);
+        if (!p) return;
+        window.open(`tel:${p}`, '_blank');
         setTimeout(() => askCallOutcome(id, lead.name || 'العميل'), 800);
       };
     } else {

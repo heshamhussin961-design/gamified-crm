@@ -10,6 +10,21 @@
   function rowPhone(tr){ try{ var cell=tr.querySelector('td[style*="font-mono"]')||tr.querySelector('td[style*="--font-mono"]'); var txt=cell?cell.textContent:'';
     if(!txt){ var tds=tr.querySelectorAll('td'); for(var i=0;i<tds.length;i++){ var t=tds[i].textContent||''; if(/\+?\d[\d\s()\-]{6,}/.test(t)){ txt=t; break; } } }
     var d=(txt||'').replace(/[^\d]/g,''); return d.length>=7?d:null; }catch(e){ return null; } }
+  // الرقم في القايمة متخفي لغير المالك — بنجيبه للّيد ده بس وقت
+  // الضغط (`/api/leads/<id>/contact`)، وبيتسجّل مين فتحه.
+  async function realPhone(row){
+    var raw = String((row && (row.phone || row.dataset && row.dataset.phone)) || '');
+    var id = row && (row.id || (row.dataset && row.dataset.leadId));
+    if (raw.indexOf('\u2022') === -1 || !id) return raw;
+    try {
+      var r = await window.api('/api/leads/' + id + '/contact');
+      return String(((r && (r.data || r)) || {}).phone || '');
+    } catch (e) {
+      if (window.toast) window.toast(e.message || 'تعذّر جلب الرقم', 'error');
+      return '';
+    }
+  }
+  window.__realPhone = realPhone;
   function waOpen(d){ try{ window.open('https://wa.me/'+d,'_blank'); }catch(e){} }
   function telOpen(d){ try{ var a=document.createElement('a'); a.href='tel:'+d; a.style.display='none'; document.body.appendChild(a); a.click(); document.body.removeChild(a); }catch(e){} }
   function injectStyle(){ if(document.getElementById('rd-qa-style')) return; var s=document.createElement('style'); s.id='rd-qa-style';

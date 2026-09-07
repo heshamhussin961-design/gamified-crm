@@ -972,6 +972,7 @@ def csp_report():
 
 
 # النواة المشتركة اتنقلت لـ core.py (راجع الملف للتفاصيل)
+import contact_privacy  # noqa: E402
 from core import (  # noqa: E402
     db, supabase, supabase_auth,
     success_response, error_response,
@@ -1314,6 +1315,11 @@ def get_leads():
                     _l['pinned_note'] = _pmap.get(_l.get('id'))
         except Exception:
             logger.debug('عطل مكتوم في app.py:788', exc_info=True)
+        # ⚠️ الإخفاء في السيرفر مش في الواجهة: اللي مابيوصلش
+        # المتصفح مايتسرّبش. الكشف بيبقى ليد بليد من
+        # `/api/leads/<id>/contact` وبيتسجّل.
+        if contact_privacy.masking_enabled() and not is_accounts_owner(request.user_id):
+            contact_privacy.mask_rows(result.data)
         return success_response({
             'leads': result.data,
             'total': getattr(result, 'count', None),
@@ -1505,6 +1511,9 @@ def get_lead(lead_id):
     # نفسه في القايمة كل مرة يفتح.
     views = _lead_views(lead_id)
     _record_lead_view(lead_id)
+
+    if contact_privacy.masking_enabled() and not is_accounts_owner(request.user_id):
+        contact_privacy.mask_row(lead.data)
 
     return jsonify({
         'lead': lead.data,
@@ -2461,6 +2470,40 @@ def create_lead():
         return success_response(new_lead, f'الرقم ده موجود عندنا خلاص{owner} ✅ حدّثنا الناقص', 200)
     except Exception as e:
         return error_response(f"Lead Create Error: {str(e)}", 500)
+
+
+@app.route('/api/leads/<lead_id>/contact', methods=['GET'])
+@require_auth
+@rate_limit('lead_contact_reveal', max_per_min=20)
+def reveal_lead_contact(lead_id):
+    """رقم وإيميل ليد **واحد** — للضغط على زرار مكالمة أو واتساب.
+
+    ⚠️ ده الباب الوحيد اللي بيخرج منه رقم عميل لغير المالك بعد
+    إخفاء القوايم. عشان كده:
+      • ليد واحد في الطلب — مفيش تصدير بالجملة من هنا
+      • بيعدّي على نفس فحص ملكية الليد بتاع باقي المسارات
+      • كل كشف بيتسجّل في `admin_audit_log` باسم اللي فتحه
+      • سقف ٢٠ في الدقيقة — الشغل الطبيعي تحته بكتير
+    """
+    blocked = lead_guard(lead_id)
+    if blocked:
+        return blocked
+    try:
+        row = db.table('leads').select('id, name, phone, email').eq(
+            'id', lead_id).single().execute().data
+    except Exception:
+        row = None
+    if not row:
+        return error_response('الليد غير موجود', 404)
+
+    with quiet('تسجيل كشف رقم عميل'):
+        db.table('admin_audit_log').insert({
+            'admin_id': request.user_id, 'action': 'lead_contact_revealed',
+            'target_type': 'lead', 'target_id': lead_id,
+            'details': {'name': row.get('name')},
+        }).execute()
+
+    return success_response({'phone': row.get('phone'), 'email': row.get('email')})
 
 
 @app.route('/api/leads/<lead_id>', methods=['PATCH'])

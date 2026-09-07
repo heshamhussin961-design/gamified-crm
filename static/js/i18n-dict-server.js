@@ -173,6 +173,7 @@
     'device_token مطلوب للهواتف': 'device_token is required for mobile',
     'subscription مطلوب للويب': 'subscription is required for web',
     'خطأ في التحويل:': 'Transfer error:',
+    'تعذّر جلب الرقم': 'Could not fetch the number',
     '🔒 تحميل البيانات لمالك النظام وحده':
       '🔒 Downloading data is for the system owner only',
     '🔒 إضافة وتعديل وقفل الحسابات لمالك النظام وحده — كلّم حسين':
