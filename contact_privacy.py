@@ -16,8 +16,11 @@
 وبيتسجّل في `admin_audit_log` باسم اللي فتحه. يعني السحب بالجملة
 اتقفل، وكل كشف ليه أثر.
 
-الحارس بيتقفل من `.env` بـ`MASK_CONTACTS=0` لو الفريق اتعطّل —
-تراجع في ثانية من غير نشر.
+⚠️ **الافتراضي مطفي.** اتجرّب على الإنتاج يوم ٧ سبتمبر ٢٠٢٦، وحسين
+قرر إن الأرقام والبيانات تبان للفريق عادي وإن المنع يبقى على
+**التحميل** وحده (`downloads-guard.js` في الواجهة و
+`require_data_owner` في السيرفر). الكود سايب هنا عشان لو الرأي
+اتغيّر يبقى `MASK_CONTACTS=1` في `.env` وخلاص — من غير نشر.
 """
 import os
 import re
@@ -26,7 +29,8 @@ _DIGITS = re.compile(r'\D')
 
 
 def masking_enabled() -> bool:
-    return (os.getenv('MASK_CONTACTS', '1') or '1').strip() not in ('0', 'false', 'no')
+    # الافتراضي مطفي — شوف الشرح فوق.
+    return (os.getenv('MASK_CONTACTS', '0') or '0').strip().lower() in ('1', 'true', 'yes')
 
 
 def mask_phone(phone):
