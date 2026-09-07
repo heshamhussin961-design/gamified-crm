@@ -850,6 +850,10 @@ def _extract_name(text: str) -> str | None:
         m = re.search(pat, t, re.I)
         if m:
             name = m.group(1).strip().strip('.،,!؟?').strip()
+            # «this is Ben Huang from Sunlit Solar» — الاسم هو اللي
+            # قبل `from`. من غير القصّة دي الجملة بتبقى ٥ كلمات
+            # وبتترفض، والعميل يفضل «عميل من البوت».
+            name = re.split(r'\s+(?:from|of|at|من شركة|في شركة)\s+', name, 1, re.I)[0].strip()
             low = name.lower()
             if any(k in low for k in _JOB_KW + _SALES_KW):
                 return None
@@ -1142,7 +1146,16 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
             # على طول عشان يفضل جاهز لأي طلب جديد من العميل (مطلب المالك).
             update_fields['state'] = 'active'
             update_fields['current_bot'] = 'khaled'
-            update_fields['customer_data'] = {}
+            # ⚠️ **البيانات المجمّعة بتفضل.** كانت بتتمسح هنا مع
+            # رجوع التحكم لخالد — والاتنين مالهمش علاقة ببعض.
+            #
+            # اللي كان بيحصل: شبكة الأمان بتحوّل بعد ٤ رسايل، المسح
+            # بيحصل، وبعدها العميل يكمّل كلام. أي تحويل تاني بيلاقي
+            # `customer_data` فاضية، فبيعمل ليد اسمه «عميل من البوت»
+            # وملاحظاته «لا توجد معلومات» — رغم إن الموديل كان جايب
+            # الاسم والإيميل والشركة من أول رسالة. اتقاس على ليد
+            # حقيقي يوم ٧ سبتمبر ٢٠٢٦.
+            update_fields['customer_data'] = customer_data
             update_fields['handed_off_to'] = handoff_to
             update_fields['handed_off_at'] = datetime.utcnow().isoformat()
             update_fields['handoff_summary'] = summary
@@ -1545,12 +1558,30 @@ def _create_lead_from_bot(supabase, phone: str, data: dict, assigned_to: str | N
             updates['preferred_location'] = data.get('location') or data.get('area')
         if data.get('property_type'):
             updates['property_type'] = data['property_type']
+        # ⚠️ الإيميل كان بيتجمع ويترمي. الموديل بيرجّعه في
+        # `collected.email`، والصف مكانش فيه العمود أصلاً — فالمندوب
+        # بيفتح الليد يلاقي «—» مكان الإيميل واللي كتبه العميل ضايع.
+        if data.get('email'):
+            updates['email'] = str(data['email']).strip()[:120]
+        # الشركة والغرض والتوقيت مالهمش أعمدة في `leads` — مكانهم
+        # الملاحظات، وأحسن من إنهم يضيعوا.
+        _extra = [f'{k}: {data[k]}' for k in ('company', 'purpose', 'timeline')
+                  if data.get(k)]
+        if _extra:
+            updates['notes'] = updates['notes'] + '\n' + ' · '.join(_extra)
 
-        existing = supabase.table('leads').select('id').eq(
+        existing = supabase.table('leads').select('id, name').eq(
             'phone_clean', phone_clean
         ).eq('is_active', True).limit(1).execute()
 
         if existing.data:
+            # ⚠️ من غير الشرط ده، ليد قديم اسمه «أحمد» بيتحوّل
+            # لـ«عميل من البوت» أول ما البوت يكلّمه من غير ما يجيب
+            # اسم. الاسم العام مايغلبش اسم حقيقي.
+            _cur_name = (existing.data[0].get('name') or '').strip()
+            if 'name' in updates and _cur_name and _cur_name not in _GENERIC_NAMES \
+                    and not data.get('name'):
+                updates.pop('name', None)
             supabase.table('leads').update(updates).eq('id', existing.data[0]['id']).execute()
         else:
             # ⚠️ `phone_clean` كان محسوب فوق ومااتحطّش في الصف خالص.
