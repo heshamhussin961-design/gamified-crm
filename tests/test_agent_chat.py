@@ -640,7 +640,7 @@ def test_suggestions_are_cached(fake_supabase, monkeypatch):
     agent_brain.invalidate_suggestions_cache()
     calls = {'n': 0}
 
-    def counted(db, role='sales_agent'):
+    def counted(db, role='sales_agent', lang='ar'):
         calls['n'] += 1
         return [{'key': 'none', 'urgency': 'مفيش', 'text': 'x', 'action': None}]
 
@@ -656,10 +656,13 @@ def test_cache_is_per_role(fake_supabase, monkeypatch):
     _empty(fake_supabase)
     agent_brain.invalidate_suggestions_cache()
     monkeypatch.setattr(agent_brain, '_suggestions_uncached',
-                        lambda db, role='sales_agent': [{'key': role}])
-    assert agent_brain.suggestions(fake_supabase, 'admin')[0]['key'] == 'admin'
+                        lambda db, role='sales_agent', lang='ar': [{'key': role + ':' + lang}])
+    assert agent_brain.suggestions(fake_supabase, 'admin')[0]['key'] == 'admin:ar'
     assert agent_brain.suggestions(
-        fake_supabase, 'sales_agent')[0]['key'] == 'sales_agent'
+        fake_supabase, 'sales_agent')[0]['key'] == 'sales_agent:ar'
+    # ⚠️ اللغة جزء من مفتاح الكاش كمان — من غيرها أول موظف بيفتح
+    # الصفحة بيحبس نسخة بلغته لكل اللي بعده.
+    assert agent_brain.suggestions(fake_supabase, 'admin', 'en')[0]['key'] == 'admin:en'
 
 
 # ══════════════════════════════════════════════════════════════

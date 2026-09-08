@@ -1077,9 +1077,15 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     route = None if _locked_bot() else result.get('route')
     while route in ('khaled', 'yusuf', 'sara') and route != current_bot and hops < 2:
         current_bot = route
-        customer_data = {}
+        # ⚠️ التحويل بين البوتات بيمسح البيانات — **ما عدا هوية
+        # العميل**. الاسم والإيميل والشركة مالهمش علاقة ببوت معيّن،
+        # وكانوا بيضيعوا لما خالد يحوّل ليوسف بعد ما العميل يقول
+        # اسمه في أول رسالة. باقي الحقول (ميزانية، خبرة، منطقة)
+        # بتخص مجال البوت اللي فات فبتتشال صح.
+        customer_data = {k: v for k, v in (customer_data or {}).items()
+                         if k in ('name', 'email', 'company', 'phone') and v}
         update_fields['current_bot'] = current_bot
-        update_fields['customer_data'] = {}
+        update_fields['customer_data'] = customer_data
         result = call_bot(current_bot, effective_message, _bot_context(supabase, current_bot, effective_message, customer_data), history, customer_data)
         if not isinstance(result, dict):
             result = {'reply': ''}
@@ -1218,6 +1224,10 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
             # نبلّغ عمر بالمتقدم، بس نرجّع التحكم لخالد على طول عشان يفضل جاهز.
             update_fields['state'] = 'active'
             update_fields['current_bot'] = 'khaled'
+            # ⚠️ هنا المسح **مقصود** — عكس بوت المبيعات. ملف المتقدّم
+            # بيتحفظ في `job_applications` في نفس اللحظة، والرسالة
+            # اللي بعدها من نفس الرقم غالبًا موضوع جديد. السلوك ده
+            # موثّق في `tests/test_bot_routing.py`.
             update_fields['customer_data'] = {}
             update_fields['handed_off_to'] = handoff_to
             update_fields['handed_off_at'] = datetime.utcnow().isoformat()
@@ -1236,7 +1246,7 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
             summary = result.get('summary', '') or 'غير مناسب'
             update_fields['state'] = 'active'
             update_fields['current_bot'] = 'khaled'
-            update_fields['customer_data'] = {}
+            update_fields['customer_data'] = {}   # مقصود — شوف فوق
             _create_job_application(supabase, whatsapp_number, customer_data, False, 30, summary, None)
             reply_text = ('شكراً جزيلاً لاهتمامك ووقتك 🙏 هنحتفظ ببياناتك ولو ظهرت فرصة مناسبة '
                           'هنتواصل معاكي على طول ❤️')

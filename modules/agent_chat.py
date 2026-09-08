@@ -27,6 +27,7 @@ from flask import Blueprint, request
 import agent_brain
 from core import (
     _my_role,
+    lang_of,
     agent_is_observing,
     agent_mode,
     agent_paused_response,
@@ -253,16 +254,24 @@ def agent_briefing():
     ما تسأل.
     """
     role = _my_role()
-    sug = agent_brain.suggestions(db, role)
+    lang = lang_of(request.user_id)
+    en = (lang == 'en')
+    sug = agent_brain.suggestions(db, role, lang)
+    # ⚠️ `urgency` بيفضل عربي — ده مفتاح مقارنة في الكود مش نص شاشة
     urgent = [s for s in sug if s.get('urgency') == 'عالية']
 
     if urgent:
-        opener = (f'أهلاً بيك 👋 عندي حاجة **مستعجلة** الأول:\n\n'
-                  f"{urgent[0]['text']}")
+        opener = (('Hi 👋 something **urgent** first:\n\n' if en else
+                   'أهلاً بيك 👋 عندي حاجة **مستعجلة** الأول:\n\n')
+                  + f"{urgent[0]['text']}")
     elif sug and sug[0]['key'] != 'none':
-        opener = 'أهلاً 👋 مفيش حاجة بتولّع، بس عندي كلمتين تستاهلوا:'
+        opener = ('Hi 👋 nothing is on fire, but two things are worth a look:'
+                  if en else
+                  'أهلاً 👋 مفيش حاجة بتولّع، بس عندي كلمتين تستاهلوا:')
     else:
-        opener = ('أهلاً 👋 كله ماشي. مفيش عميل مستني ولا ليد ساكت. '
+        opener = ('Hi 👋 all good. No client waiting and no idle lead. '
+                  'Ask me “what should we do?” any time.' if en else
+                  'أهلاً 👋 كله ماشي. مفيش عميل مستني ولا ليد ساكت. '
                   'اسألني «نعمل إيه؟» في أي وقت.')
 
     return success_response({

@@ -418,20 +418,23 @@ def invalidate_suggestions_cache():
         _sug_cache.clear()
 
 
-def suggestions(db, role='sales_agent'):
+def suggestions(db, role='sales_agent', lang='ar'):
     """اقتراحات مبنية على حالة النظام الفعلية (بكاش قصير)."""
     now_ts = time.time()
     with _sug_lock:
-        hit = _sug_cache.get(role)
+        # ⚠️ اللغة جزء من المفتاح: من غيرها أول موظف يفتح الصفحة
+        # بيحبس نسخة بلغته لكل اللي بعده.
+        hit = _sug_cache.get((role, lang))
         if hit and hit[1] > now_ts:
             return hit[0]
-    out = _suggestions_uncached(db, role)
+    out = _suggestions_uncached(db, role, lang)
     with _sug_lock:
-        _sug_cache[role] = (out, now_ts + _SUG_TTL)
+        _sug_cache[(role, lang)] = (out, now_ts + _SUG_TTL)
     return out
 
 
-def _suggestions_uncached(db, role='sales_agent'):
+def _suggestions_uncached(db, role='sales_agent', lang='ar'):
+    en = (lang == 'en')
     out = []
     try:
         import lead_watchdog
@@ -442,25 +445,31 @@ def _suggestions_uncached(db, role='sales_agent'):
             out.append({
                 'key': 'notify_unanswered',
                 'urgency': 'عالية',
-                'text': f"فيه **{c['unanswered']} عميل** بعتوا ومحدش ردّ عليهم. "
-                        f"النافذة دي بتتقفل بسرعة — أنبّه المندوبين؟",
-                'action': 'أنبّههم دلوقتي',
+                'text': (f"**{c['unanswered']} clients** messaged and nobody replied. "
+                         f"That window closes fast — alert the agents?" if en else
+                         f"فيه **{c['unanswered']} عميل** بعتوا ومحدش ردّ عليهم. "
+                         f"النافذة دي بتتقفل بسرعة — أنبّه المندوبين؟"),
+                'action': 'Alert them now' if en else 'أنبّههم دلوقتي',
             })
         if c.get('reclaimed'):
             out.append({
                 'key': 'reclaim_leads',
                 'urgency': 'متوسطة',
-                'text': f"**{c['reclaimed']} ليد** قاعدين عند مندوبين "
-                        f"وماتحركوش. أرجّعهم للبول عشان حد تاني ياخدهم؟",
-                'action': 'رجّعهم للبول',
+                'text': (f"**{c['reclaimed']} leads** are sitting with agents "
+                         f"and have not moved. Return them to the pool?" if en else
+                         f"**{c['reclaimed']} ليد** قاعدين عند مندوبين "
+                         f"وماتحركوش. أرجّعهم للبول عشان حد تاني ياخدهم؟"),
+                'action': 'Return them to the pool' if en else 'رجّعهم للبول',
             })
         if c.get('inactive_employees') and role in ('admin', 'manager', 'owner'):
             out.append({
                 'key': 'inactive_report',
                 'urgency': 'متوسطة',
-                'text': f"**{c['inactive_employees']} مندوب** معاهم ليدز "
-                        f"وصفر حركة الأسبوع ده. أجيبلك أسماءهم؟",
-                'action': 'وريني مين',
+                'text': (f"**{c['inactive_employees']} agents** hold leads with "
+                         f"zero activity this week. Want their names?" if en else
+                         f"**{c['inactive_employees']} مندوب** معاهم ليدز "
+                         f"وصفر حركة الأسبوع ده. أجيبلك أسماءهم؟"),
+                'action': 'Show me who' if en else 'وريني مين',
             })
     except Exception as e:
         logger.warning('agent suggestions: %s', e)
@@ -473,9 +482,12 @@ def _suggestions_uncached(db, role='sales_agent'):
                 out.append({
                     'key': 'distribute_batch',
                     'urgency': 'متوسطة',
-                    'text': f"عندك **{un.count} ليد** ملهمش صاحب. "
-                            f"أوزّع دفعة ٥٠ لكل مندوب؟ السقف هيحميك من الإغراق.",
-                    'action': 'وزّع دفعة',
+                    'text': (f"You have **{un.count} unassigned leads**. "
+                             f"Distribute a batch of 50 each? The cap protects "
+                             f"you from flooding them." if en else
+                             f"عندك **{un.count} ليد** ملهمش صاحب. "
+                             f"أوزّع دفعة ٥٠ لكل مندوب؟ السقف هيحميك من الإغراق."),
+                    'action': 'Distribute a batch' if en else 'وزّع دفعة',
                 })
         except Exception:
             logger.debug('عطل مكتوم في agent_brain.py:388', exc_info=True)
@@ -484,8 +496,10 @@ def _suggestions_uncached(db, role='sales_agent'):
         out.append({
             'key': 'none',
             'urgency': 'مفيش',
-            'text': 'كله تحت السيطرة دلوقتي 👌 مفيش عميل مستني ولا ليد ساكت. '
-                    'أول ما حاجة تتحرك هقولك.',
+            'text': ('All under control 👌 no client waiting and no idle lead. '
+                     'I will tell you the moment something moves.' if en else
+                     'كله تحت السيطرة دلوقتي 👌 مفيش عميل مستني ولا ليد ساكت. '
+                     'أول ما حاجة تتحرك هقولك.'),
             'action': None,
         })
     return out

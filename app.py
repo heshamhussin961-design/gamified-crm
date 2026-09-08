@@ -6727,73 +6727,65 @@ def _log_mfa(event, factor_type=None):
         }).execute()
 
 
+# ⚠️ **مسارات الـMFA دي مابتشتغلش من السيرفر — ومستحيل تشتغل.**
+#
+# `supabase.auth.mfa.*` بتشتغل على **جلسة الكلاينت**، والكلاينت هنا
+# متعمّل بمفتاح الخدمة وقت الإقلاع ومحدش عمل عليه sign_in. النتيجة
+# «Auth session missing!» على طول — اتقاس على الإنتاج ٨ سبتمبر ٢٠٢٦
+# وده سبب إن صفر حساب كان مفعّل عليه 2FA.
+#
+# (نفس الغلط بالظبط كان في تغيير كلمة السر — شوف التعليق الطويل في
+# `change_password` تحت.)
+#
+# التسجيل الحقيقي بيتم في المتصفح بجلسة المستخدم نفسه:
+# `static/js/mfa.js` في صفحة «حسابي». المسارات سايبة بترد رسالة
+# واضحة بدل ما تفضل ترمي خطأ غامض للي يجرّبها.
+_MFA_SERVER_SIDE_NOTE = ('التحقق بخطوتين بيتفعّل من صفحة «حسابي» في المتصفح — '
+                         'التسجيل محتاج جلسة المستخدم نفسه')
+
+
 @app.route('/api/auth/mfa/enroll', methods=['POST'])
 @require_auth
 @rate_limit('mfa_enroll', max_per_min=5)
 def mfa_enroll():
-    """Returns TOTP secret + QR code URL. Caller then verifies with /mfa/verify."""
-    try:
-        body = request.json or {}
-        friendly = body.get('friendly_name', 'AlSaeb CRM')
-        resp = supabase.auth.mfa.enroll({'factor_type': 'totp', 'friendly_name': friendly})
-        _log_mfa('enroll', 'totp')
-        # resp.data: { id, type, totp: { qr_code, secret, uri } }
-        return success_response(getattr(resp, 'data', resp))
-    except Exception as e:
-        return error_response(f'MFA enroll failed: {e}', 400)
+    """يبدأ تسجيل عامل TOTP.
+
+    مابيشتغلش من السيرفر — شوف الشرح فوق. التسجيل في المتصفح.
+    """
+    return error_response(_MFA_SERVER_SIDE_NOTE, 400)
 
 
 @app.route('/api/auth/mfa/challenge', methods=['POST'])
 @require_auth
 @rate_limit('mfa_challenge', max_per_min=10)
 def mfa_challenge():
-    body = request.json or {}
-    factor_id = body.get('factor_id')
-    if not factor_id:
-        return error_response('factor_id required', 400)
-    try:
-        resp = supabase.auth.mfa.challenge({'factor_id': factor_id})
-        return success_response(getattr(resp, 'data', resp))
-    except Exception as e:
-        _log_mfa('challenge_failed', 'totp')
-        return error_response(str(e), 400)
+    """يفتح محاولة تحقق لعامل مسجّل.
+
+    مابيشتغلش من السيرفر — شوف الشرح فوق. التسجيل في المتصفح.
+    """
+    return error_response(_MFA_SERVER_SIDE_NOTE, 400)
 
 
 @app.route('/api/auth/mfa/verify', methods=['POST'])
 @require_auth
 @rate_limit('mfa_verify', max_per_min=6)
 def mfa_verify():
-    body = request.json or {}
-    factor_id    = body.get('factor_id')
-    challenge_id = body.get('challenge_id')
-    code         = body.get('code')
-    if not all([factor_id, challenge_id, code]):
-        return error_response('factor_id, challenge_id, code all required', 400)
-    try:
-        resp = supabase.auth.mfa.verify({
-            'factor_id': factor_id, 'challenge_id': challenge_id, 'code': code,
-        })
-        _log_mfa('verify', 'totp')
-        return success_response(getattr(resp, 'data', resp))
-    except Exception as e:
-        _log_mfa('challenge_failed', 'totp')
-        return error_response(str(e), 400)
+    """يتحقق من الكود ويثبّت العامل.
+
+    مابيشتغلش من السيرفر — شوف الشرح فوق. التسجيل في المتصفح.
+    """
+    return error_response(_MFA_SERVER_SIDE_NOTE, 400)
 
 
 @app.route('/api/auth/mfa/unenroll', methods=['POST'])
 @require_auth
 @rate_limit('mfa_unenroll', max_per_min=5)
 def mfa_unenroll():
-    body = request.json or {}
-    factor_id = body.get('factor_id')
-    if not factor_id:
-        return error_response('factor_id required', 400)
-    try:
-        supabase.auth.mfa.unenroll({'factor_id': factor_id})
-        _log_mfa('unenroll', 'totp')
-        return success_response({'unenrolled': True})
-    except Exception as e:
-        return error_response(str(e), 400)
+    """يشيل عامل مسجّل.
+
+    مابيشتغلش من السيرفر — شوف الشرح فوق. التسجيل في المتصفح.
+    """
+    return error_response(_MFA_SERVER_SIDE_NOTE, 400)
 
 
 # ---------- 9.3  data retention: archive + GDPR ---------------------

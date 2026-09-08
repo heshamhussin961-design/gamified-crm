@@ -175,6 +175,33 @@
     'خطأ في التحويل:': 'Transfer error:',
     'تعذّر جلب الرقم': 'Could not fetch the number',
 
+    /* ─── التحقق بخطوتين (2FA) ─── */
+    '🔐 التحقق بخطوتين': '🔐 Two-factor authentication',
+    'فعّل التحقق بخطوتين': 'Enable two-factor',
+    'إلغاء التفعيل': 'Turn it off',
+    'مفعّل ✅': 'Enabled ✅',
+    'مش مفعّل': 'Not enabled',
+    'حسابك محمي بكود من تطبيق المصادقة': 'Your account is protected by a code from your authenticator app',
+    'كود من تطبيق المصادقة مع كلمة السر — بيمنع دخول حد معاه الباسورد لوحده':
+      'A code from your authenticator app on top of your password — it stops anyone who only has the password',
+    '١. افتح تطبيق مصادقة (Google Authenticator أو Microsoft Authenticator) وامسح الكود:':
+      '1. Open an authenticator app (Google Authenticator or Microsoft Authenticator) and scan the code:',
+    '٢. اكتب الكود اللي ظهر في التطبيق:': '2. Enter the code shown in the app:',
+    'مش عارف تمسح؟ اكتب السر يدوي:': "Can't scan? Enter the secret manually:",
+    'الكود ٦ أرقام': 'The code is 6 digits',
+    'الكود غلط أو انتهت صلاحيته — جرّب الكود الجديد':
+      'Wrong or expired code — try the new one',
+    '✅ التحقق بخطوتين اتفعّل': '✅ Two-factor is on',
+    'اتلغى التحقق بخطوتين': 'Two-factor turned off',
+    'التحقق بخطوتين مش متاح دلوقتي': 'Two-factor is not available right now',
+    'متأكد إنك عايز تلغي التحقق بخطوتين؟ حسابك هيبقى محمي بكلمة السر بس.':
+      'Turn off two-factor? Your account will be protected by a password alone.',
+    'تعذّر تفعيل التحقق بخطوتين:': 'Could not enable two-factor:',
+    'تعذّر الإلغاء:': 'Could not turn it off:',
+    '⏳ بيجهّز...': '⏳ Preparing…',
+    'التحقق بخطوتين بيتفعّل من صفحة «حسابي» في المتصفح — التسجيل محتاج جلسة المستخدم نفسه':
+      'Two-factor is enabled from the My account page in the browser — enrolment needs your own session',
+
     /* ─── الدول (من مفتاح رقم العميل) ─── */
     'الإمارات 🇦🇪': 'UAE 🇦🇪',
     'السعودية 🇸🇦': 'Saudi Arabia 🇸🇦',
