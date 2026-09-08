@@ -738,6 +738,62 @@ def agent_paused_response():
         'شغّل «الوضع النشط» من كارت صائب لو عايز الفعل ده يتنفّذ.', 409)
 
 
+# ═══════════════════════════════════════════════════════════════
+#  فرض التحقق بخطوتين
+# ═══════════════════════════════════════════════════════════════
+#
+# ⚠️ **Supabase بتسجّل العامل ومابتمنعش الدخول.** التوكن بعد الدخول
+# بكلمة السر بيرجع `aal: aal1` حتى لو المستخدم مفعّل 2FA — القرار
+# متروك للتطبيق. اتقاس على الإنتاج ٨ سبتمبر ٢٠٢٦: حساب مفعّل عليه
+# 2FA خرج ودخل بكلمة السر لوحدها ودخل عادي.
+#
+# فميزة الأمان كانت متسجّلة ومش شغّالة — وده أسوأ من غيابها، لأنها
+# بتدّي طمأنينة كاذبة.
+MFA_REQUIRED_MSG = 'محتاج كود التحقق بخطوتين'
+
+
+def _jwt_aal(token: str) -> str:
+    """بيقرا `aal` من جسم التوكن. القراءة آمنة: التحقق من التوقيع
+    بيحصل في `_verify_token_cached` قبل ما نوصل هنا."""
+    try:
+        body = token.split('.')[1]
+        body += '=' * ((4 - len(body) % 4) % 4)
+        return json.loads(base64.urlsafe_b64decode(body)).get('aal') or ''
+    except Exception:
+        # ⚠️ الفشل هنا معناه إن الفرض **بيتعطّل في صمت** — التوكن
+        # اللي مش مقروء بيعدّي كأنه مستوى كامل. لازم يبان في اللوج.
+        logger.warning('تعذّرت قراءة aal من التوكن — الفرض اتخطّى', exc_info=True)
+        return ''
+
+
+def _has_verified_factor(user) -> bool:
+    try:
+        factors = getattr(user, 'factors', None)
+        if factors is None and isinstance(user, dict):
+            factors = user.get('factors')
+        for fct in (factors or []):
+            status = getattr(fct, 'status', None)
+            if status is None and isinstance(fct, dict):
+                status = fct.get('status')
+            if status == 'verified':
+                return True
+    except Exception:
+        logger.debug('تعذّر قراءة عوامل التحقق', exc_info=True)
+    return False
+
+
+def mfa_incomplete(token: str, user) -> bool:
+    """المستخدم مفعّل 2FA بس التوكن لسه بمستوى كلمة السر وحدها."""
+    if not MFA_ENFORCE:
+        return False
+    return _jwt_aal(token) == 'aal1' and _has_verified_factor(user)
+
+
+# مفتاح إطفاء للطوارئ. لو حصل عطل في شاشة الكود والفريق اتقفل،
+# `MFA_ENFORCE=0` في `.env` بيرجّع السلوك القديم في ثانية.
+MFA_ENFORCE = (os.getenv('MFA_ENFORCE', '1') or '1').strip().lower() in ('1', 'true', 'yes')
+
+
 def require_auth(f):
     """Verifies the JWT token and attaches user to request context (cached)."""
     @wraps(f)
@@ -765,6 +821,15 @@ def require_auth(f):
         blocked = _is_user_locked(result[0])
         if blocked:
             return error_response(blocked, 403)
+        # ⚠️ بعد فحص القفل وقبل أي شغل: التوكن بمستوى كلمة السر
+        # وحدها مايعديش على حساب مفعّل عليه 2FA. الواجهة بتقرا
+        # `code` وتفتح شاشة الكود.
+        if mfa_incomplete(token, result[1]):
+            resp = jsonify({'status': 'error', 'code': 'mfa_required',
+                            'message': MFA_REQUIRED_MSG,
+                            'timestamp': datetime.utcnow().isoformat()})
+            resp.status_code = 401
+            return resp
         request.user_id = result[0]
         request.user = result[1]
         # الجهاز — بيتقرا من هيدر العميل. لو مش موجود بنستعمل `web`،

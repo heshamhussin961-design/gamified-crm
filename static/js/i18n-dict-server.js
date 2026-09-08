@@ -199,6 +199,10 @@
     'تعذّر تفعيل التحقق بخطوتين:': 'Could not enable two-factor:',
     'تعذّر الإلغاء:': 'Could not turn it off:',
     '⏳ بيجهّز...': '⏳ Preparing…',
+    'اكتب الكود من تطبيق المصادقة': 'Enter the code from your authenticator app',
+    'الكود غلط أو انتهت صلاحيته': 'Wrong or expired code',
+    'كود التحقق': 'Verification code',
+    'محتاج كود التحقق بخطوتين': 'Two-factor code required',
     'التحقق بخطوتين بيتفعّل من صفحة «حسابي» في المتصفح — التسجيل محتاج جلسة المستخدم نفسه':
       'Two-factor is enabled from the My account page in the browser — enrolment needs your own session',
 

@@ -805,6 +805,20 @@ async function api(path, opts = {}) {
 
   let res = await send(accessToken);
 
+  // ⚠️ 401 بكود `mfa_required` **مش جلسة منتهية** — دي جلسة صحيحة
+  // ناقصها خطوة التحقق التانية. من غير الفرع ده `boot()` بيفهمها
+  // إن المستخدم مش داخل ويرجّعه لشاشة الدخول، فيسجّل دخول تاني،
+  // فياخد نفس الرد — لوب مقفول على نفسه.
+  if (res.status === 401) {
+    const peek = await res.clone().json().catch(() => null);
+    if (peek && peek.code === 'mfa_required') {
+      if (typeof window.promptMfaCode === 'function') await window.promptMfaCode();
+      const err = new Error(peek.message || 'محتاج كود التحقق بخطوتين');
+      err.status = 401; err.code = 'mfa_required';
+      throw err;
+    }
+  }
+
   // 401 = التوكن باظ أو انتهى. نجدّده ونجرّب **مرة واحدة** بس.
   // من غير الحد ده بيبقى لوب لا نهائي على السيرفر.
   if (res.status === 401 && !opts._retried) {

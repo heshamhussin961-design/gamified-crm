@@ -172,6 +172,91 @@
     }
   }
 
+
+  /* ══════════════════════════════════════════════════════════════
+   *  شاشة الكود عند الدخول
+   * ══════════════════════════════════════════════════════════════
+   *  التسجيل لوحده مابيحميش: Supabase بتدّي التوكن بمستوى
+   *  `aal1` بعد كلمة السر حتى لو العامل مسجّل، والمنع شغل
+   *  التطبيق. السيرفر بيرد `mfa_required` (شوف `mfa_incomplete`
+   *  في core.py)، والشاشة دي هي اللي بتكمّل الخطوة.
+   *
+   *  ⚠️ مافيهاش زرار «تخطّي» عن قصد — التخطّي معناه إن الفرض
+   *  اختياري، والاختياري مش فرض.
+   * ══════════════════════════════════════════════════════════════ */
+  let _pending = null;
+
+  async function promptMfaCode() {
+    if (_pending) return _pending;               // نداءين متوازيين = شاشة واحدة
+    const c = sb();
+    if (!c) return;
+    _pending = new Promise(function (resolve) {
+      (async function () {
+        const factors = await listFactors();
+        const f = factors.filter(function (x) { return x.status === 'verified'; })[0];
+        if (!f) { _pending = null; resolve(); return; }
+
+        const ov = document.createElement('div');
+        ov.id = 'mfa-gate';
+        ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(3,7,18,.92);'
+          + 'display:flex;align-items:center;justify-content:center;padding:20px';
+        ov.innerHTML =
+          '<div style="max-width:360px;width:100%;background:var(--color-card,#111827);'
+          + 'border:1px solid var(--color-divider,#1f2937);border-radius:16px;padding:24px;text-align:center">'
+          + '<div style="font-size:34px;margin-bottom:6px">🔐</div>'
+          + '<div style="font-size:18px;font-weight:800;color:var(--color-text,#e5e7eb);margin-bottom:6px">'
+          + 'كود التحقق</div>'
+          + '<div style="font-size:13px;color:var(--color-text-muted,#9ca3af);margin-bottom:16px">'
+          + 'اكتب الكود من تطبيق المصادقة</div>'
+          + '<input id="mfa-gate-code" inputmode="numeric" maxlength="6" placeholder="000000" '
+          + 'style="width:160px;padding:10px;border-radius:10px;border:1px solid var(--color-divider,#1f2937);'
+          + 'background:var(--color-bg,#0b1020);color:var(--color-text,#e5e7eb);text-align:center;'
+          + 'letter-spacing:6px;font-size:18px">'
+          + '<div id="mfa-gate-err" style="color:#f87171;font-size:12px;min-height:16px;margin:8px 0"></div>'
+          + '<button id="mfa-gate-ok" class="btn btn-primary" style="width:100%">دخول</button>'
+          + '<button id="mfa-gate-out" style="margin-top:10px;background:none;border:0;'
+          + 'color:var(--color-text-muted,#9ca3af);font-size:12px;cursor:pointer">تسجيل خروج</button>'
+          + '</div>';
+        document.body.appendChild(ov);
+        const input = ov.querySelector('#mfa-gate-code');
+        const errBox = ov.querySelector('#mfa-gate-err');
+        input.focus();
+
+        async function submit() {
+          const code = (input.value || '').replace(/\D/g, '');
+          if (code.length !== 6) { errBox.textContent = 'الكود ٦ أرقام'; return; }
+          errBox.textContent = '';
+          try {
+            const ch = await c.auth.mfa.challenge({ factorId: f.id });
+            if (ch.error) throw ch.error;
+            const v = await c.auth.mfa.verify({
+              factorId: f.id, challengeId: ch.data.id, code: code,
+            });
+            if (v.error) throw v.error;
+            ov.remove();
+            _pending = null;
+            resolve();
+            // التوكن اتبدل لمستوى أعلى — إعادة تحميل أنضف من تصليح
+            // كل نداء كان فشل قبل كده
+            location.reload();
+          } catch (e) {
+            errBox.textContent = 'الكود غلط أو انتهت صلاحيته';
+            input.select();
+          }
+        }
+        ov.querySelector('#mfa-gate-ok').addEventListener('click', submit);
+        input.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); });
+        ov.querySelector('#mfa-gate-out').addEventListener('click', function () {
+          try { c.auth.signOut(); } catch (e) { /* برضه هنعيد التحميل */ }
+          location.reload();
+        });
+      })();
+    });
+    return _pending;
+  }
+
+  window.promptMfaCode = promptMfaCode;
+
   window.renderMfaCard = render;
 
   // الشاشة بتترسم بعد الدخول، فبنستنى ظهور مكان الكارت
