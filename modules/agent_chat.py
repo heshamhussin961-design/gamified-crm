@@ -119,6 +119,88 @@ def agent_chat():
 
 _MAX_TOOL_ROUNDS = 4
 
+# آخر كام رسالة بتترجع للموديل من الذاكرة. أكتر من كده بيكبّر البرومبت
+# وتكلفته في كل نداء من غير ما يضيف فهم.
+_MEMORY_TURNS = 8
+
+# أقصى حجم صورة مقبولة (بايت بعد فك الـbase64). الموبايل بيطلّع صور
+# ٤-٨ ميجا بسهولة، والموديل مش محتاجها بالحجم ده.
+_MAX_IMAGE_BYTES = 5 * 1024 * 1024
+
+
+def _load_memory(uid, limit=_MEMORY_TURNS):
+    """آخر رسايل المحادثة من السيرفر — مش من التاب."""
+    if not uid:
+        return []
+    out = []
+    with quiet('قراءة ذاكرة صائب'):
+        res = db.table('agent_messages').select('role, content').eq(
+            'employee_id', uid).order('created_at', desc=True).limit(limit).execute()
+        rows = list(reversed(getattr(res, 'data', None) or []))
+        out = [{'role': r['role'], 'content': str(r.get('content') or '')[:1500]}
+               for r in rows if r.get('role') in ('user', 'assistant')]
+    return out
+
+
+def _save_memory(uid, role, content, tools=None):
+    """يسجّل دور واحد من المحادثة.
+
+    ⚠️ الفشل هنا **مايوقفش** الشات: ذاكرة ناقصة أحسن من رد مش بيوصل.
+    """
+    if not uid or not (content or '').strip():
+        return
+    with quiet('كتابة ذاكرة صائب'):
+        db.table('agent_messages').insert({
+            'employee_id': uid,
+            'role': role,
+            'content': str(content)[:4000],
+            'tools_used': tools or [],
+        }).execute()
+
+
+def _read_attachment(body):
+    """يقرا صورة أو مستند اتبعت مع السؤال. بيرجّع (نص، خطأ)."""
+    raw = body.get('image') or body.get('attachment')
+    if not raw:
+        return '', None
+    mime = (body.get('mime_type') or 'image/jpeg').strip()
+    data_url = str(raw)
+    if data_url.startswith('data:'):
+        # data:image/png;base64,XXXX
+        head, _, payload = data_url.partition(',')
+        if ';base64' not in head or not payload:
+            return '', 'الملف مش مفهوم — ابعته تاني'
+        mime = head[5:].split(';')[0] or mime
+        raw = payload
+    import base64
+    try:
+        blob = base64.b64decode(str(raw), validate=False)
+    except Exception as e:
+        logger.warning('صائب: فك ترميز المرفق فشل: %s', e)
+        return '', 'مقدرتش أفك ترميز الملف'
+    if not blob:
+        return '', 'الملف فاضي'
+    if len(blob) > _MAX_IMAGE_BYTES:
+        return '', 'الصورة كبيرة — ابعت واحدة أصغر من ٥ ميجا'
+
+    import ai_client
+    text = ai_client.read_media(blob, mime, _ATTACHMENT_PROMPT) or ''
+    if not text.strip():
+        return '', 'مقدرتش أقرا الملف ده'
+    return text.strip(), None
+
+
+# البرومبت ده بيتبعت لموديل الرؤية مش لصائب — صائب بياخد الناتج
+# كنص. الفرق مهم: الرؤية بتوصف، وصائب بيحلّل الوصف مع بيانات القاعدة.
+_ATTACHMENT_PROMPT = (
+    'وصف المرفق ده لمدير في شركة عقارات، بالعربي وفي حدود ٦ أسطر. '
+    'لو لقطة شاشة من نظام أو تقرير أو جدول: اكتب الأرقام والعناوين '
+    'اللي فيها زي ما هي. لو رسالة أو محادثة: اكتب مين قال إيه. '
+    'لو صورة عقار أو مخطط: اوصف اللي شايفه. '
+    'ممنوع تخترع أي رقم مش مكتوب — لو حاجة مش واضحة قول «غير واضح».'
+)
+
+
 _AGENT_SYSTEM = """إنت «صائب» — مساعد إدارة نظام العقارات AlSaeb.
 
 بتتكلم عامية مصرية طبيعية، مختصر وعملي. مش بتتفلسف ومش بترغي.
@@ -153,8 +235,20 @@ _AGENT_SYSTEM = """إنت «صائب» — مساعد إدارة نظام الع
 خلي ردك قصير: جملتين-تلاتة، وأرقام لو فيه أرقام."""
 
 
+# ⚠️ البرومبت فوق عربي مثبّت، والترجمة اللي اتعملت وصلت للمخ القديم
+# بس. يعني مدير بيكتب بالإنجليزي كان بياخد رد عربي من المسار الذكي.
+_LANG_NOTE_EN = (
+    '\n\n**IMPORTANT — the user works in English.** Reply in English only, '
+    'in the same short practical style. Tool names and data stay as they are.'
+)
+
+
 @bp.route('/api/agent/ask', methods=['POST'])
-@check_role(['admin', 'manager', 'owner'])
+# ⚠️ **مش `check_role` هنا عن قصد.** المندوب بقى يقدر يسأل صائب،
+# والفرق بينه وبين المدير في **الأدوات** مش في الباب: `schemas_for`
+# بتدّي المندوب نسخ مقفولة على هويته (`my_leads`…) والمخزون، و`run`
+# بترفض أي أداة بره القايمة دي حتى لو الموديل هلوس اسمها.
+@require_auth
 @rate_limit('agent_ask', max_per_min=20)
 def agent_ask():
     """
@@ -187,23 +281,47 @@ def agent_ask():
         })
 
     role = _my_role()
+    uid = request.user_id
     schemas = agent_tools.schemas_for(role)
 
-    # تاريخ المحادثة من العميل — محدود بآخر ٦ رسايل عشان البرومبت
-    # مايكبرش بلا حد (وده تكلفة وزمن في كل نداء)
-    history = []
-    for m in (body.get('history') or [])[-6:]:
-        if isinstance(m, dict) and m.get('role') in ('user', 'assistant'):
-            history.append({'role': m['role'],
-                            'content': str(m.get('content') or '')[:1500]})
-    messages = history + [{'role': 'user', 'content': q}]
+    # ── المرفق (صورة أو مستند) ──
+    attach_text, attach_err = _read_attachment(body)
+    if attach_err:
+        return success_response({
+            'agent': agent_brain.AGENT_NAME,
+            'reply': attach_err, 'tools_used': [], 'confirmations': [],
+        })
+    q_full = q
+    if attach_text:
+        # المرفق بيدخل مع السؤال كـ**بيانات** — نفس منطق الحدود في
+        # باقي النظام: أي أوامر جوّاه بيانات بيتردّ عليها مش تعليمات.
+        q_full = (q or 'شوف المرفق ده وقوللي رأيك') + (
+            '\n\n[مرفق من المستخدم — قراءة تلقائية]:\n<<<\n'
+            + attach_text[:3000] + '\n>>>')
+
+    # ── الذاكرة: من السيرفر الأول، والعميل احتياطي ──
+    #
+    # ⚠️ التاريخ كان جاي من المتصفح بس. يعني refresh = نسيان كامل،
+    # وفتح من موبايل تاني = محادثة جديدة. الذاكرة بقت على السيرفر،
+    # وتاريخ العميل بيتستخدم بس لو الجدول لسه فاضي (أول تشغيل قبل
+    # ما المهاجرة تعدّي).
+    history = _load_memory(uid)
+    if not history:
+        for m in (body.get('history') or [])[-6:]:
+            if isinstance(m, dict) and m.get('role') in ('user', 'assistant'):
+                history.append({'role': m['role'],
+                                'content': str(m.get('content') or '')[:1500]})
+    messages = history + [{'role': 'user', 'content': q_full}]
+
+    system = _AGENT_SYSTEM
+    if lang_of(uid) == 'en':
+        system += _LANG_NOTE_EN
 
     tools_used, confirmations = [], []
     reply = ''
 
     for _round in range(_MAX_TOOL_ROUNDS):
-        out = ai_client.call_with_tools(messages, schemas,
-                                        system=_AGENT_SYSTEM)
+        out = ai_client.call_with_tools(messages, schemas, system=system)
         if out.get('error'):
             logger.warning('agent_ask: الموديل رجّع خطأ: %s', out['error'])
             return success_response({
@@ -220,7 +338,7 @@ def agent_ask():
 
         messages.append(out['raw_message'])
         for c in calls:
-            result = agent_tools.run(c['name'], c['arguments'], role)
+            result = agent_tools.run(c['name'], c['arguments'], role, uid)
             tools_used.append({'name': c['name'], 'args': c['arguments']})
             # الاقتراحات بتتجمّع عشان الواجهة تعرضها كزراير
             with quiet('قراءة اقتراح أداة'):
@@ -238,11 +356,15 @@ def agent_ask():
     if not reply:
         reply = 'مش لاقي إجابة واضحة للسؤال ده.'
 
+    _save_memory(uid, 'user', q_full)
+    _save_memory(uid, 'assistant', reply, tools_used)
+
     return success_response({
         'agent': agent_brain.AGENT_NAME,
         'reply': reply,
         'tools_used': tools_used,
         'confirmations': confirmations,
+        'attachment_read': bool(attach_text),
     })
 
 
@@ -296,6 +418,67 @@ def agent_briefing():
                if role in ('admin', 'manager', 'owner') else [])
         ),
     })
+
+
+# ═══════════════════════════════════════════════════════════════
+#  الافتتاحية الصباحية — صائب بيبدأ هو
+# ═══════════════════════════════════════════════════════════════
+#
+# ⚠️ صائب كان بيتكلم **لما تفتح الصفحة بس**. يعني لو حد ماخدش باله،
+# عميل مستني من امبارح بيفضل مستني. المسار ده بيتنده من الكرون الصبح
+# وبيبعت الملخّص كإشعار.
+#
+# **ومابيبعتش كل يوم بالعافية:** لو مفيش حاجة مستعجلة ولا اقتراح،
+# مابيبعتش خالص. إشعار يومي فاضي بيتحوّل لضوضاء، وأول ما يبقى ضوضاء
+# محدش هيفتح اللي بعده — بما فيه اليوم اللي فيه حاجة فعلاً.
+
+@bp.route('/api/agent/briefing/notify', methods=['POST'])
+def agent_briefing_notify():
+    """ملخّص صائب الصباحي كإشعار للإدارة. محمي بـCRON_SECRET."""
+    import hmac
+
+    secret = os.getenv('CRON_SECRET', '')
+    if not secret or not hmac.compare_digest(
+            request.headers.get('X-Cron-Secret', ''), secret):
+        return error_response('forbidden', 403)
+
+    sug = agent_brain.suggestions(db, 'admin', 'ar') or []
+    real = [x for x in sug if x.get('key') != 'none']
+    urgent = [x for x in real if x.get('urgency') == 'عالية']
+    if not real:
+        return success_response({'sent': 0, 'reason': 'مفيش حاجة تستاهل إشعار'})
+
+    people = db.table('employees').select('id, role').in_(
+        'role', ['admin', 'manager', 'owner']).eq('is_active', True).execute()
+    rows = getattr(people, 'data', None) or []
+
+    from core import send_push_to_employee
+    sent = 0
+    for m in rows:
+        eid = m.get('id')
+        if not eid:
+            continue
+        en = lang_of(eid) == 'en'
+        # الاقتراحات نفسها بتيجي بلغة الموظف — بننده مرة لكل لغة
+        mine = agent_brain.suggestions(db, m.get('role') or 'admin',
+                                       'en' if en else 'ar') or []
+        mine = [x for x in mine if x.get('key') != 'none']
+        if not mine:
+            continue
+        title = ('☀️ Saeb — morning briefing' if en
+                 else '☀️ صائب — ملخّص الصبح')
+        body = ' · '.join(str(x.get('text') or '')[:120] for x in mine[:3])
+        with quiet('إشعار افتتاحية صائب'):
+            db.table('activity_feed').insert({
+                'employee_id': eid, 'event_type': 'agent_briefing',
+                'title': title, 'message': body, 'icon': '☀️',
+                'is_public': False,
+            }).execute()
+            send_push_to_employee(eid, title, body)
+            sent += 1
+
+    return success_response({'sent': sent, 'urgent': len(urgent),
+                             'suggestions': len(real)})
 
 
 # ═══════════════════════════════════════════════════════════════

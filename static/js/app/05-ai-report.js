@@ -300,6 +300,52 @@ let _agentHistory = [];
 const _AGENT_HISTORY_MAX = 8;
 
 // ═══════════════════════════════════════════════════════════
+//  المرفقات — صائب بقى يشوف
+// ═══════════════════════════════════════════════════════════
+//  الصورة بتتبعت base64 جوه نفس الطلب. السيرفر بيقراها بموديل
+//  رؤية وبيحط الوصف مع السؤال كبيانات.
+let _agentFile = null;              // { name, mime, b64 }
+const _AGENT_FILE_MAX = 5 * 1024 * 1024;
+
+function agentPickFile() {
+  document.getElementById('agent-file')?.click();
+}
+
+function agentFilePicked() {
+  const inp = document.getElementById('agent-file');
+  const label = document.getElementById('agent-attach-name');
+  const f = inp?.files?.[0];
+  if (!f) { _agentClearFile(); return; }
+  if (f.size > _AGENT_FILE_MAX) {
+    toast('الملف كبير — أقصى حجم ٥ ميجا', 'error');
+    _agentClearFile();
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    // النتيجة data URL: "data:image/png;base64,AAAA"
+    _agentFile = { name: f.name, mime: f.type || 'image/jpeg', b64: String(reader.result || '') };
+    if (label) {
+      label.textContent = `📎 ${f.name} — هيتبعت مع سؤالك الجاي`;
+      label.classList.remove('hidden');
+    }
+  };
+  reader.onerror = () => {
+    toast('مقدرتش أقرا الملف', 'error');
+    _agentClearFile();
+  };
+  reader.readAsDataURL(f);
+}
+
+function _agentClearFile() {
+  _agentFile = null;
+  const inp = document.getElementById('agent-file');
+  const label = document.getElementById('agent-attach-name');
+  if (inp) inp.value = '';
+  if (label) { label.textContent = ''; label.classList.add('hidden'); }
+}
+
+// ═══════════════════════════════════════════════════════════
 //  الاقتراحات المحتاجة موافقة
 // ═══════════════════════════════════════════════════════════
 //  ⚠️ صائب **مابينفّذش** أفعال بيغيّر بيها بيانات. بيرجّع اقتراح
@@ -353,20 +399,23 @@ function _agentThinking(on) {
 async function sendToAgent(preset) {
   const input = document.getElementById('agent-input');
   const msg = (preset ?? input?.value ?? '').trim();
-  if (!msg) return;
+  // مرفق من غير سؤال مقبول — «شوف ده وقوللي رأيك»
+  if (!msg && !_agentFile) return;
   if (input && !preset) input.value = '';
 
   const box = document.getElementById('agent-messages');
-  box.insertAdjacentHTML('beforeend', _agentBubble('me', esc(msg)));
+  const sentFile = _agentFile;
+  box.insertAdjacentHTML('beforeend', _agentBubble(
+    'me', esc(msg) + (sentFile ? `<div class="text-xs opacity-70 mt-1">📎 ${esc(sentFile.name)}</div>` : '')));
   box.scrollTop = box.scrollHeight;
   _agentThinking(true);
+  _agentClearFile();
 
   try {
     // المسار الذكي: الموديل بينده أدوات حقيقية ويرد من بيانات فعلية
-    const d = await api('/api/agent/ask', {
-      method: 'POST',
-      body: { message: msg, history: _agentHistory },
-    });
+    const body = { message: msg, history: _agentHistory };
+    if (sentFile) { body.image = sentFile.b64; body.mime_type = sentFile.mime; }
+    const d = await api('/api/agent/ask', { method: 'POST', body });
     const r = d?.data ?? d ?? {};
     _agentThinking(false);
     _agentSay(_agentFmt(r.reply || '…')

@@ -20,6 +20,11 @@
     'سجل النشاط': 'Activity log',
     'رسائل': 'Messages',
     'ابعت': 'Send',
+    // مرفقات صائب
+    'ابعت صورة أو مستند': 'Send an image or document',
+    '— هيتبعت مع سؤالك الجاي': '— will be sent with your next question',
+    'الملف كبير — أقصى حجم ٥ ميجا': 'File too large — 5 MB maximum',
+    'مقدرتش أقرا الملف': "Couldn't read the file",
     'صيانة': 'Maintenance',
     'متنوع': 'Misc',
     'ملفاتي': 'My files',

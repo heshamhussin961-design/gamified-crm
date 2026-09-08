@@ -261,6 +261,7 @@ CSRF_EXEMPT_PATHS = {'/api/_clientlog', '/api/webhooks/whatsapp', '/webhook/face
                      '/api/backup/alert',
                      '/api/leads/hot-noreply/run',
                      '/api/reports/weekly-performance/notify',
+                     '/api/agent/briefing/notify',
                      '/api/chat/purge'}
 
 @app.before_request

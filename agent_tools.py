@@ -127,6 +127,164 @@ def stale_leads(days=7, limit=20, **_):
     return {'days_threshold': int(days), 'count': len(rows), 'leads': rows}
 
 
+# ═══════════════════════════════════════════════════════════════
+#  أدوات المندوب — بياناته هو وبس
+# ═══════════════════════════════════════════════════════════════
+#
+# ⚠️ المسار الذكي كان محجوز للأدمن والمدير، والمندوب بياخد 403
+# فالواجهة بترجّعه للمخ القديم بتاع الكلمات المفتاحية. والسبب
+# الحقيقي إن أدوات القراية **كلها على مستوى الشركة**: أداء الفريق
+# والإيرادات والحضور. مندوب مايشوفش دول.
+#
+# فبدل ما نفتح نفس الأدوات، المندوب بياخد نسخ **مقفولة على هويته**:
+# الـ`employee_id` بيتحقن من التوكن هنا، **مش** من كلام الموديل —
+# عشان «هات ليدز محمد» مايبقاش ثغرة.
+
+def my_leads(_uid=None, status=None, limit=20, **_):
+    """ليدز المندوب نفسه."""
+    if not _uid:
+        return {'error': 'مش عارف إنت مين'}
+    limit = min(int(limit or 20), 40)
+    q = db.table('leads').select(
+        'id, name, phone, status, quality, updated_at, created_at'
+    ).eq('assigned_to', _uid).eq('is_active', True)
+    if status:
+        q = q.eq('status', str(status))
+    res = q.order('updated_at', desc=True).limit(limit).execute()
+    rows = _rows(res, limit)
+    return {'count': len(rows), 'leads': rows}
+
+
+def my_stale_leads(_uid=None, days=7, limit=20, **_):
+    """ليدز المندوب اللي ماتحركتش من كذا يوم."""
+    if not _uid:
+        return {'error': 'مش عارف إنت مين'}
+    limit = min(int(limit or 20), 40)
+    res = db.table('leads').select(
+        'id, name, phone, status, updated_at'
+    ).eq('assigned_to', _uid).eq('is_active', True).not_.in_(
+        'status', ['closed_won', 'closed_lost', 'rejected']
+    ).lt('updated_at', _iso_days_ago(days)).order('updated_at').limit(limit).execute()
+    rows = _rows(res, limit)
+    return {'days_threshold': int(days), 'count': len(rows), 'leads': rows}
+
+
+def my_performance(_uid=None, days=30, **_):
+    """أرقام المندوب نفسه في فترة: تواصل، أفعال، ليدز مفتوحة."""
+    if not _uid:
+        return {'error': 'مش عارف إنت مين'}
+    since = _iso_days_ago(days)
+    acts = db.table('actions_log').select('action, created_at').eq(
+        'employee_id', _uid).gte('created_at', since).limit(3000).execute()
+    rows = getattr(acts, 'data', None) or []
+    contacts = sum(1 for a in rows if (a.get('action') or '') in CONTACT_ACTIONS)
+    work = sum(1 for a in rows if (a.get('action') or '') not in ATTENDANCE_ACTIONS)
+    openq = db.table('leads').select('id', count='exact').eq(
+        'assigned_to', _uid).eq('is_active', True).not_.in_(
+        'status', ['closed_won', 'closed_lost', 'rejected']).limit(1).execute()
+    return {
+        'days': int(days),
+        'customer_contacts': contacts,
+        'actions': work,
+        'open_leads': getattr(openq, 'count', None),
+    }
+
+
+# ═══════════════════════════════════════════════════════════════
+#  المخزون العقاري — اللي الشركة بتبيعه فعلاً
+# ═══════════════════════════════════════════════════════════════
+#
+# ⚠️ صائب كان عنده تسع أدوات مافيهاش **ولا واحدة** بتوصل للعقارات.
+# يعني «عندنا كام وحدة في مارينا تحت ٢ مليون؟» كان بيرد عليه «الرقم
+# ده مش متاح ليا» — وهو سؤال المدير بيسأله كل يوم. والمفارقة إن بوت
+# الواتساب يوسف بيقرا نفس الجداول دي ويرشّح منها للعميل.
+
+def inventory_overview(**_):
+    """المخزون كله في رقم: كام وحدة متاحة، بأنهي أنواع، وفي أنهي مناطق."""
+    res = db.table('listings').select(
+        'status, property_type, listing_type, price, location, district, city'
+    ).limit(5000).execute()
+    rows = getattr(res, 'data', None) or []
+    by_status, by_type, by_deal, by_loc = {}, {}, {}, {}
+    prices = []
+    for r in rows:
+        st = r.get('status') or 'unknown'
+        by_status[st] = by_status.get(st, 0) + 1
+        if st != 'available':
+            continue
+        by_type[r.get('property_type') or 'unknown'] = by_type.get(r.get('property_type') or 'unknown', 0) + 1
+        by_deal[r.get('listing_type') or 'unknown'] = by_deal.get(r.get('listing_type') or 'unknown', 0) + 1
+        loc = (r.get('district') or r.get('location') or r.get('city') or 'unknown')
+        by_loc[_safe(loc)] = by_loc.get(_safe(loc), 0) + 1
+        if r.get('price') is not None:
+            prices.append(float(r['price']))
+
+    off = db.table('offplan_projects').select(
+        'status, total_units, sold_units').limit(2000).execute()
+    orows = getattr(off, 'data', None) or []
+    return {
+        'listings_total': len(rows),
+        'available': by_status.get('available', 0),
+        'by_status': by_status,
+        'available_by_type': by_type,
+        'available_by_deal': by_deal,
+        'available_by_location': dict(sorted(by_loc.items(), key=lambda kv: -kv[1])[:12]),
+        'price_min': min(prices) if prices else None,
+        'price_max': max(prices) if prices else None,
+        'offplan_projects': len(orows),
+        'offplan_units': sum(int(r.get('total_units') or 0) for r in orows),
+        'offplan_sold': sum(int(r.get('sold_units') or 0) for r in orows),
+    }
+
+
+def search_inventory(query=None, location=None, property_type=None,
+                     listing_type=None, max_price=None, min_bedrooms=None,
+                     limit=15, **_):
+    """بحث في الوحدات المتاحة بالمنطقة والنوع والسعر والغرف."""
+    from core import or_ilike
+    limit = min(int(limit or 15), 40)
+    q = db.table('listings').select(
+        'id, title, property_type, listing_type, price, currency, bedrooms, '
+        'area_sqft, location, district, city, building_name, status, reference_number'
+    ).eq('status', 'available')
+    if query:
+        q = q.or_(or_ilike(('title', 'location', 'district', 'building_name',
+                            'reference_number'), str(query)))
+    if location:
+        q = q.or_(or_ilike(('location', 'district', 'city', 'building_name'),
+                           str(location)))
+    if property_type:
+        q = q.eq('property_type', str(property_type))
+    if listing_type:
+        q = q.eq('listing_type', str(listing_type))
+    if max_price:
+        q = q.lte('price', float(max_price))
+    if min_bedrooms:
+        q = q.gte('bedrooms', int(min_bedrooms))
+    res = q.order('price').limit(limit).execute()
+    rows = _rows(res, limit)
+    return {'count': len(rows), 'units': rows}
+
+
+def offplan_projects(location=None, developer=None, max_price=None,
+                     limit=15, **_):
+    """مشاريع الأوف بلان: المطوّر، المنطقة، نطاق السعر، والتسليم."""
+    from core import or_ilike
+    limit = min(int(limit or 15), 30)
+    q = db.table('offplan_projects').select(
+        'id, name, developer, location, city, status, price_from, price_to, '
+        'total_units, sold_units, handover_date')
+    if location:
+        q = q.or_(or_ilike(('location', 'city', 'name'), str(location)))
+    if developer:
+        q = q.ilike('developer', f'%{developer}%')
+    if max_price:
+        q = q.lte('price_from', float(max_price))
+    res = q.order('created_at', desc=True).limit(limit).execute()
+    rows = _rows(res, limit)
+    return {'count': len(rows), 'projects': rows}
+
+
 # ══════════════════════════════════════════════════════════════
 #  إيه اللي يتحسب «شغل» فعلاً؟
 # ══════════════════════════════════════════════════════════════
@@ -487,6 +645,12 @@ READ_TOOLS = {
     'unanswered_customers': unanswered_customers,
     'revenue_summary': revenue_summary,
     'system_health': system_health,
+    'inventory_overview': inventory_overview,
+    'search_inventory': search_inventory,
+    'offplan_projects': offplan_projects,
+    'my_leads': my_leads,
+    'my_stale_leads': my_stale_leads,
+    'my_performance': my_performance,
 }
 
 WRITE_TOOLS = {
@@ -545,6 +709,39 @@ _SCHEMAS = [
         'ملخص العمليات والعمولات: المحصّل والمستحق.',
         {'days': {'type': 'integer', 'description': 'فترة الحساب (افتراضي 30)'}}),
     _fn('system_health', 'حالة النظام العامة بالأرقام.'),
+    _fn('inventory_overview',
+        'المخزون العقاري كله في رقم: كام وحدة متاحة، بأنهي أنواع (شقة/فيلا…)، '
+        'بيع ولا إيجار، في أنهي مناطق، ونطاق الأسعار — ومعاها مشاريع الأوف بلان. '
+        'استخدمها لأي سؤال عن «عندنا إيه» أو «المخزون».'),
+    _fn('search_inventory',
+        'بحث في الوحدات المتاحة للبيع أو الإيجار بالمنطقة والنوع والسعر وعدد '
+        'الغرف. استخدمها لما السؤال يبقى عن وحدات بمواصفات معيّنة.',
+        {'query': {'type': 'string', 'description': 'نص حر (اسم البرج، رقم مرجعي…)'},
+         'location': {'type': 'string', 'description': 'المنطقة أو المدينة'},
+         'property_type': {'type': 'string', 'description': 'apartment / villa / townhouse / office / land'},
+         'listing_type': {'type': 'string', 'description': 'sale أو rent'},
+         'max_price': {'type': 'number', 'description': 'أقصى سعر بالدرهم'},
+         'min_bedrooms': {'type': 'integer', 'description': 'أقل عدد غرف'},
+         'limit': {'type': 'integer'}}),
+    _fn('offplan_projects',
+        'مشاريع الأوف بلان: المطوّر والمنطقة ونطاق السعر وتاريخ التسليم '
+        'والمباع من الوحدات.',
+        {'location': {'type': 'string'},
+         'developer': {'type': 'string'},
+         'max_price': {'type': 'number', 'description': 'أقصى سعر بداية'},
+         'limit': {'type': 'integer'}}),
+    # ── أدوات المندوب (مقفولة على هويته) ──
+    _fn('my_leads',
+        'ليدز المندوب اللي بيسأل نفسه. للسؤال «عندي كام ليد» أو «وريني ليدزي».',
+        {'status': {'type': 'string', 'description': 'حالة الليد (اختياري)'},
+         'limit': {'type': 'integer'}}),
+    _fn('my_stale_leads',
+        'ليدز المندوب اللي ماتحركتش من كذا يوم — «مين المهمل عندي».',
+        {'days': {'type': 'integer', 'description': 'عدد الأيام (افتراضي 7)'},
+         'limit': {'type': 'integer'}}),
+    _fn('my_performance',
+        'أرقام المندوب نفسه في فترة: تواصل مع عملاء، أفعال، ليدز مفتوحة.',
+        {'days': {'type': 'integer', 'description': 'الفترة (افتراضي 30)'}}),
     # ── الكتابة (اقتراح بس) ──
     _fn('propose_distribute_leads',
         'يجهّز اقتراح توزيع الليدز غير الموزّعة على المندوبين. '
@@ -562,15 +759,26 @@ _SCHEMAS = [
 
 _WRITE_NAMES = set(WRITE_TOOLS)
 
+# أدوات مقفولة على هوية اللي بيسأل — الـid بيتحقن من التوكن مش من الموديل
+_SELF_NAMES = {'my_leads', 'my_stale_leads', 'my_performance'}
+
+# المخزون مشترك: كل الأدوار بتشوفه
+_INVENTORY_NAMES = {'inventory_overview', 'search_inventory', 'offplan_projects'}
+
+# اللي المندوب مسموح له بيه: بياناته هو + المخزون
+_AGENT_NAMES = _SELF_NAMES | _INVENTORY_NAMES
+
 
 def schemas_for(role):
     """تعريفات الأدوات المتاحة لدور معيّن."""
     if role in _WRITE_ROLES:
-        return _SCHEMAS
-    return [s for s in _SCHEMAS if s['function']['name'] not in _WRITE_NAMES]
+        # الإدارة عندها نسخ أشمل من أدوات «بتاعتي»، فمابتشوفهاش
+        return [x for x in _SCHEMAS if x['function']['name'] not in _SELF_NAMES]
+    # المندوب: بياناته هو والمخزون وبس
+    return [x for x in _SCHEMAS if x['function']['name'] in _AGENT_NAMES]
 
 
-def run(name, args, role):
+def run(name, args, role, user_id=None):
     """
     ينفّذ أداة ويرجّع نتيجتها كنص JSON للموديل.
 
@@ -580,12 +788,22 @@ def run(name, args, role):
     if name in _WRITE_NAMES and role not in _WRITE_ROLES:
         return json.dumps({'error': 'الأداة دي مش من صلاحيتك'},
                           ensure_ascii=False)
+    if role not in _WRITE_ROLES and name not in _AGENT_NAMES:
+        # المندوب بيشوف سكيمات محدودة، بس الموديل ممكن يهلوس اسم أداة
+        # مش في قايمته — أو المستخدم يحاول يقنعه بيها. الحارس هنا،
+        # مش في السكيمات.
+        return json.dumps({'error': 'الأداة دي مش من صلاحيتك'},
+                          ensure_ascii=False)
     fn = ALL_TOOLS.get(name)
     if not fn:
         return json.dumps({'error': f'أداة مش معروفة: {name}'},
                           ensure_ascii=False)
     try:
-        return json.dumps(fn(**(args or {})), ensure_ascii=False, default=str)
+        kwargs = dict(args or {})
+        if name in _SELF_NAMES:
+            # ⚠️ الهوية من التوكن، وبتغلب أي قيمة الموديل بعتها.
+            kwargs['_uid'] = user_id
+        return json.dumps(fn(**kwargs), ensure_ascii=False, default=str)
     except Exception as e:
         # ⚠️ نص الخطأ الخام **مابيرجعش للموديل**.
         #

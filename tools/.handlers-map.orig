@@ -169,8 +169,16 @@ tbody tr:nth-child(n+13){animation-delay:178ms}
      الاتنين قبل أي ماركب — المستمع على `document` فبيشتغل على أي
      عنصر يتحقن بعدين من غير أي ربط جديد. -->
 <script src="{{ asset('/static/js/handlers.js') }}"></script>
+<script src="{{ asset('/static/js/downloads-guard.js') }}"></script>
+<script src="{{ asset('/static/js/phone-country.js') }}"></script>
+<script src="{{ asset('/static/js/mfa.js') }}"></script>
 <script src="{{ asset('/static/js/handlers-generated.js') }}"></script>
-<script defer src="{{ asset('/static/i18n_extra.js') }}"></script>
+<!-- ⚠️ `i18n_extra.js` (١٢١ ك) مابقاش بيتحمّل هنا — بقى في
+     `static/js/i18n-dicts-loader.js` وبيتحمّل بس لو اللغة إنجليزي.
+     كان `defer` (يعني مش بيوقّف الرسم) بس برضه بيتنقل ويتحلّل في
+     كل فتحة صفحة لكل مستخدم، والفريق كله شغّال عربي.
+     كل استخدامات `I18N_EXTRA` في `static/i18n.js` محميّة بـ
+     `if (window.I18N_EXTRA)`، فغيابه مالوش أي أثر على العربي. -->
 <script defer src="{{ asset('/static/i18n.js') }}"></script>
 <script src="{{ asset('/static/js/inline/admin-01.js') }}"></script>
 <script src="{{ asset('/static/js/inline/admin-02.js') }}"></script>
@@ -853,6 +861,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <button data-sec="team" class="sidebar-link w-full"><i class="ti ti-users"></i><span>الفريق</span></button>
       <button data-sec="reports" class="sidebar-link w-full"><i class="ti ti-chart-bar"></i><span>التقارير</span></button>
       <button data-sec="settings" class="sidebar-link w-full"><i class="ti ti-settings"></i><span>الإعدادات</span></button>
+      <button id="livechat-nav-btn" class="sidebar-link w-full"><i class="ti ti-message-circle"></i><span>شات الفريق</span></button>
     </nav>
 
     <!-- Sidebar footer: زرار الطي + خروج -->
@@ -903,6 +912,20 @@ p,span,div,a,li,td,th{line-height:1.55;}
           🏠 <span class="hidden sm:inline">الرئيسية</span>
         </a>
         <script src="{{ asset('/static/js/inline/admin-03.js') }}"></script>
+
+        <!-- 🔍 بحث سريع (Ctrl+K) -->
+        <!--
+          ⚠️ الزرار ده **مش زينة**. الاختصار لوحده يعني إن الميزة
+          موجودة لواحد بس: اللي كتبها. محدش بيكتشف Ctrl+K من نفسه،
+          والفريق مش هيقرا ملف تغييرات. الربط في
+          `static/js/command-palette.js` بـ`addEventListener` —
+          مفيش `onclick` لأن الصفحة تحت CSP صارمة.
+        -->
+        <button id="cmdk-open" class="btn btn-icon btn-ghost btn-sm"
+                title="بحث سريع (Ctrl+K)" aria-label="بحث سريع، اختصار كنترول كاف"
+                aria-keyshortcuts="Control+K">
+          <i class="ti ti-search" style="font-size: 17px;"></i>
+        </button>
 
         <!-- Notifications -->
         <button id="topbar-notifications" class="btn btn-icon btn-ghost btn-sm" title="الإشعارات" style="position: relative;">
@@ -1698,6 +1721,15 @@ p,span,div,a,li,td,th{line-height:1.55;}
             </div>
           </div>
 
+          <!-- ⏰ مؤقّت المتابعة -->
+          <!--
+            الحاوية دي بتتملّى من `renderFollowupTimer` في
+            `02-lead-reassign.js`. فاضية هنا **عن قصد**: المحتوى فيه
+            أزرار، والصفحة تحت CSP صارمة فمفيش `onclick` مسموح في
+            الماركب الثابت — الأزرار بتتبني وقت التشغيل بـ`__on()`.
+          -->
+          <div id="ld-followup" style="padding: var(--space-5); border-bottom: 1px solid var(--color-divider);"></div>
+
           <!-- 🧠 رؤية AI -->
           <div style="padding: var(--space-5); border-bottom: 1px solid var(--color-divider);">
             <div style="font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--color-text); margin-bottom: var(--space-2);">🧠 رؤية AI</div>
@@ -2265,7 +2297,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
         <div class="flex flex-wrap gap-2">
           <button data-h-click="89" class="bg-red-500/10 text-red-400 border border-red-500/20 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-red-500/20 transition-colors cursor-pointer">PDF تقرير</button>
           <button id="btn-announce-profile" class="bg-yellow-500/10 text-yellow-400 border border-yellow-500/20 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-yellow-500/20 transition-colors cursor-pointer">🗂️ اطلب من الكل يكمّل بياناته</button>
-          <button data-h-click="90" class="bg-crm-primary/10 text-crm-primary border border-crm-primary/20 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-crm-primary/20 transition-colors cursor-pointer">+ إضافة موظف</button>
+          <button id="btn-add-employee" data-h-click="90" class="hidden bg-crm-primary/10 text-crm-primary border border-crm-primary/20 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-crm-primary/20 transition-colors cursor-pointer">+ إضافة موظف</button>
         </div>
       </div>
       <div id="profile-summary" class="hidden" style="margin-bottom:var(--space-4);padding:var(--space-3) var(--space-4);border-radius:12px;background:var(--color-surface);border:1px solid var(--color-divider);font-size:var(--fs-sm);"></div>
@@ -2680,6 +2712,38 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <div id="staff-list" class="space-y-3"></div>
     </section>
 
+    <section data-view="client-versions" class="view hidden">
+      <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+        <div>
+          <h2 class="text-2xl font-bold text-crm-primary font-heading">نسخ الأجهزة</h2>
+          <div class="text-xs text-slate-500">مين شايف آخر تحديث ومين لسه على تبويب قديم — آخر ساعة</div>
+        </div>
+        <div class="flex gap-2">
+          <button data-h-click="317" class="btn btn-secondary btn-sm"><i class="ti ti-refresh"></i><span>تحديث</span></button>
+          <button data-h-click="318" class="btn btn-primary btn-sm"><i class="ti ti-reload"></i><span>حدّث الكل إجباري</span></button>
+        </div>
+      </div>
+      <div id="cv-content"></div>
+    </section>
+
+    <section data-view="reports-center" class="view hidden">
+      <div class="mb-4">
+        <h2 class="text-2xl font-bold text-crm-primary font-heading">مركز التقارير</h2>
+        <div class="text-xs text-slate-500">تقرير مفصّل لكل قسم — كل الصفوف وكل الأعمدة، PDF أو Excel</div>
+      </div>
+      <div class="card-v2 mb-4" style="padding:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+        <label class="text-sm text-slate-400">الفترة:</label>
+        <select id="rc-days" style="padding:8px 12px;border-radius:8px;background:var(--color-bg);border:1px solid var(--color-divider);color:var(--color-text);">
+          <option value="30">آخر 30 يوم</option>
+          <option value="90" selected>آخر 90 يوم</option>
+          <option value="365">آخر سنة</option>
+          <option value="3650">كل الفترات</option>
+        </select>
+        <span class="text-xs text-slate-500">الفترة بتأثر على التقارير اللي ليها تاريخ بس</span>
+      </div>
+      <div id="rc-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+    </section>
+
     <section data-view="master-report" class="view hidden">
       <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
         <div>
@@ -2687,8 +2751,8 @@ p,span,div,a,li,td,th{line-height:1.55;}
           <div class="text-xs text-slate-500">مالي + ليدز + أداء الموظفين آخر ٣٠ يوم — الأونر والأدمن والمدير بس</div>
         </div>
         <div class="flex gap-2">
-          <button onclick="exportMasterReportPDF()" class="btn btn-secondary btn-sm"><i class="ti ti-file-type-pdf"></i><span>PDF</span></button>
-          <button onclick="exportMasterReportXlsx()" class="btn btn-secondary btn-sm"><i class="ti ti-file-spreadsheet"></i><span>Excel</span></button>
+          <button data-h-click="315" class="btn btn-secondary btn-sm"><i class="ti ti-file-type-pdf"></i><span>PDF</span></button>
+          <button data-h-click="316" class="btn btn-secondary btn-sm"><i class="ti ti-file-spreadsheet"></i><span>Excel</span></button>
         </div>
       </div>
       <div id="mr-content"></div>
@@ -2722,7 +2786,15 @@ p,span,div,a,li,td,th{line-height:1.55;}
 
           <div id="agent-quick" class="flex flex-wrap gap-2"></div>
 
+          <!-- المرفق: صائب بقى يقرا الصور والمستندات. المدخل مخفي
+               والزرار بيفتحه — عشان شكل الشات مايتكسرش. -->
+          <div id="agent-attach-name" class="text-xs text-slate-500 hidden"></div>
+          <input id="agent-file" type="file" class="hidden"
+                 accept="image/*,application/pdf,text/plain,text/csv"
+                 onchange="agentFilePicked()">
           <div class="flex gap-2">
+            <button onclick="agentPickFile()" title="ابعت صورة أو مستند"
+                    class="bg-crm-surface border border-slate-700/40 text-slate-300 px-3 py-2 rounded-lg text-sm hover:text-white transition cursor-pointer">📎</button>
             <input id="agent-input" type="text" placeholder="اسأل صائب..."
                    class="flex-1 bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm text-slate-200"
                    data-h-keydown="115">
@@ -3309,20 +3381,20 @@ p,span,div,a,li,td,th{line-height:1.55;}
               <div><label class="block text-sm mb-1">رقم الجواز</label><input id="pr-passport_no" class="input w-full pr-sens" /></div>
               <div><label class="block text-sm mb-1">بلد الإصدار</label><input id="pr-passport_country" class="input w-full" /></div>
               <div><label class="block text-sm mb-1">تاريخ الإصدار</label><input id="pr-passport_issue" type="date" class="input w-full" /></div>
-              <div><label class="block text-sm mb-1">تاريخ الانتهاء</label><input id="pr-passport_expiry" type="date" class="input w-full" /></div>
+              <div><label class="block text-sm mb-1">تاريخ الانتهاء</label><input id="pr-passport_expiry" type="date" min="1925-01-01" max="2200-01-01" class="input w-full" /></div>
             </div>
             <h4 style="font-size:var(--fs-sm);font-weight:var(--fw-bold);margin:var(--space-4) 0 var(--space-2);">🪪 الهوية الإماراتية</h4>
             <div class="grid grid-cols-2 gap-3">
               <div><label class="block text-sm mb-1">رقم الهوية</label><input id="pr-emirates_id_no" class="input w-full pr-sens" placeholder="784-XXXX-XXXXXXX-X" /></div>
-              <div><label class="block text-sm mb-1">تاريخ الانتهاء</label><input id="pr-emirates_id_expiry" type="date" class="input w-full" /></div>
+              <div><label class="block text-sm mb-1">تاريخ الانتهاء</label><input id="pr-emirates_id_expiry" type="date" min="1925-01-01" max="2200-01-01" class="input w-full" /></div>
             </div>
             <h4 style="font-size:var(--fs-sm);font-weight:var(--fw-bold);margin:var(--space-4) 0 var(--space-2);">📄 الإقامة وبطاقة العمل</h4>
             <div class="grid grid-cols-2 gap-3">
               <div><label class="block text-sm mb-1">رقم الإقامة</label><input id="pr-visa_no" class="input w-full pr-sens" /></div>
               <div><label class="block text-sm mb-1">نوع الإقامة</label><input id="pr-visa_type" class="input w-full" placeholder="عمل / استثمار" /></div>
-              <div><label class="block text-sm mb-1">انتهاء الإقامة</label><input id="pr-visa_expiry" type="date" class="input w-full" /></div>
+              <div><label class="block text-sm mb-1">انتهاء الإقامة</label><input id="pr-visa_expiry" type="date" min="1925-01-01" max="2200-01-01" class="input w-full" /></div>
               <div><label class="block text-sm mb-1">رقم بطاقة العمل</label><input id="pr-labour_card_no" class="input w-full pr-sens" /></div>
-              <div><label class="block text-sm mb-1">انتهاء بطاقة العمل</label><input id="pr-labour_card_expiry" type="date" class="input w-full" /></div>
+              <div><label class="block text-sm mb-1">انتهاء بطاقة العمل</label><input id="pr-labour_card_expiry" type="date" min="1925-01-01" max="2200-01-01" class="input w-full" /></div>
             </div>
           </div>
 
@@ -3333,7 +3405,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
               <div class="grid grid-cols-3 gap-3">
                 <div><label class="block text-sm mb-1">تاريخ التعيين</label><input id="pr-hire_date" type="date" class="input w-full" /></div>
                 <div><label class="block text-sm mb-1">نوع العقد</label><input id="pr-contract_type" class="input w-full" placeholder="دائم / مؤقت" /></div>
-                <div><label class="block text-sm mb-1">انتهاء العقد</label><input id="pr-contract_expiry" type="date" class="input w-full" /></div>
+                <div><label class="block text-sm mb-1">انتهاء العقد</label><input id="pr-contract_expiry" type="date" min="1925-01-01" max="2200-01-01" class="input w-full" /></div>
               </div>
               <h4 style="font-size:var(--fs-sm);font-weight:var(--fw-bold);margin:var(--space-4) 0 var(--space-2);">💰 الراتب والحساب البنكي</h4>
               <div class="grid grid-cols-3 gap-3">
@@ -3546,6 +3618,12 @@ p,span,div,a,li,td,th{line-height:1.55;}
               <div id="ma-docs" style="display:grid;gap:6px;font-size:var(--fs-xs);"></div>
             </div>
           </div>
+
+          <!-- التحقق بخطوتين — بيتعبّى من static/js/mfa.js بجلسة المستخدم -->
+          <div style="margin-top:var(--space-4);padding-top:var(--space-4);border-top:1px solid var(--color-divider);">
+            <div style="font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--color-text);margin-bottom:10px;">🔐 التحقق بخطوتين</div>
+            <div id="ma-2fa"></div>
+          </div>
         </div>
 
         <!-- Stats -->
@@ -3558,6 +3636,14 @@ p,span,div,a,li,td,th{line-height:1.55;}
           </div>
           <div data-kpi-grid class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="ma-stats"></div>
         </div>
+      </div>
+
+      <!-- راتبي — للموظف بس، مش حسابات الشركة. شوف modules/accounting.py:
+           /api/me/salary بيرجّع راتب الموظف نفسه بس، مفيش رقم عن زميل
+           ولا إجمالي الشركة. -->
+      <div class="card-v2 mb-4" style="padding: var(--space-5);">
+        <h3 style="font-size: var(--fs-md); font-weight: var(--fw-semibold); margin:0 0 var(--space-3);">💰 راتبي</h3>
+        <div id="ma-salary"></div>
       </div>
 
       <!-- My tasks -->
@@ -5058,6 +5144,17 @@ p,span,div,a,li,td,th{line-height:1.55;}
 <script src="{{ asset('/static/js/app/05-ai-report.js') }}"></script>
 <script src="{{ asset('/static/js/app/06-accounts-integrations.js') }}"></script>
 
+<!-- 🔍 لوحة الأوامر (Ctrl+K) — لازم تيجي **بعد** أجزاء التطبيق:
+     بتستخدم `NAV_TABS` و`roleAllows` و`navigate` و`openLeadDetail`
+     و`api`. كلها بتتنادى وقت الفتح مش وقت التحميل، بس الترتيب ده
+     بيخلّي النية واضحة لأي حد بيقرا. -->
+<script defer src="{{ asset('/static/js/command-palette.js') }}"></script>
+
+<!-- ↩️ شريط التراجع — بديل `confirm()` في الأفعال الفردية الخطرة.
+     لازم يتحمّل قبل الأجزاء اللي بتستخدمه؟ لأ: `undoAction` بتتنادى
+     وقت الضغط مش وقت التحميل. `defer` بيخلّي الترتيب مضمون برضه. -->
+<script defer src="{{ asset('/static/js/undo-toast.js') }}"></script>
+
 <style>
 #obOverlay{position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:99999;display:none;align-items:center;justify-content:center;backdrop-filter:blur(3px)}
 #obOverlay.show{display:flex}
@@ -5154,9 +5251,18 @@ main { position: relative !important; }
 .txm-back button { background: none; border: none; cursor: pointer; font-size: 15px; font-weight: 700; color: var(--color-primary,#2563eb); font-family: inherit; }
 </style>
 <script src="{{ asset('/static/js/inline/admin-09.js') }}"></script>
-<script src="{{ asset('/static/js/i18n-dict.js') }}"></script>
-<script src="{{ asset('/static/js/i18n-dict-extra.js') }}"></script>
+<!-- ⚠️ الستة قواميس (١٩١ كيلوبايت) مابقوش بيتحمّلوا هنا.
+     كانوا بيتنقلوا ويتحلّلوا في **كل** فتحة صفحة لكل مستخدم،
+     والاستخدام الوحيد ليهم هو الترجمة للإنجليزي — والفريق كله
+     شغّال عربي (`getLang()` افتراضيها 'ar').
+
+     `i18n-dicts-loader.js` بيحمّلهم بس لو اللغة إنجليزي. وده آمن
+     لأن `toggleLang` بيعمل `location.reload()` بعد التبديل، فمفيش
+     حالة يكون فيها المستخدم إنجليزي والقواميس ناقصة.
+
+     نفس نمط تأجيل `xlsx.min.js` (٨٦١ ك) الموجود في `_LIB_SRC`. -->
 <script src="{{ asset('/static/js/i18n.js') }}"></script>
+<script src="{{ asset('/static/js/i18n-dicts-loader.js') }}"></script>
 <!-- ⚠️ `xlsx.min.js` (٨٦١ ك) مابقاش بيتحمّل هنا — بقى في `_LIB_SRC`
      وبيتحمّل عند أول تصدير إكسل عن طريق `ensureLib('xlsx')`.
      كان بيتحمّل في كل فتحة للصفحة لميزة معظم الجلسات مابتفتحهاش. -->

@@ -218,12 +218,43 @@ def test_field_sanitiser_keeps_numbers_usable():
 
 # ─── المسار ──────────────────────────────────────────────────────
 
-def test_ask_requires_privileged_role(client, fake_supabase):
-    """المسار للأدمن — المندوب ياخد رفض."""
-    res = client.post('/api/agent/ask', json={'message': 'عامل إيه؟'},
+def test_ask_open_to_sales_agent(client, fake_supabase):
+    """المندوب بقى يقدر يسأل — الفرق في الأدوات مش في الباب."""
+    res = client.post('/api/agent/ask', json={'message': 'عندي كام ليد؟'},
                       headers={'Authorization': 'Bearer t',
                                'X-Requested-With': 'XMLHttpRequest'})
-    assert res.status_code == 403
+    assert res.status_code == 200
+
+
+def test_agent_tools_scoped_for_sales_agent():
+    """المندوب يشوف أدواته والمخزون بس — مفيش أداء فريق ولا إيرادات."""
+    import agent_tools
+    names = {x['function']['name'] for x in agent_tools.schemas_for('sales_agent')}
+    assert 'my_leads' in names and 'search_inventory' in names
+    assert 'team_performance' not in names
+    assert 'revenue_summary' not in names
+    assert not (names & set(agent_tools.WRITE_TOOLS))
+
+
+def test_agent_tool_denied_even_if_model_hallucinates_it():
+    """السكيمات مش الحارس — `run` هي اللي بترفض."""
+    import json as _json
+
+    import agent_tools
+    out = _json.loads(agent_tools.run('revenue_summary', {}, 'sales_agent', 'u1'))
+    assert 'error' in out
+
+
+def test_self_tool_identity_comes_from_token(monkeypatch):
+    """«هات ليدز فلان» ماينفعش — الـid بيتحقن من التوكن."""
+    import json as _json
+
+    import agent_tools
+    seen = {}
+    monkeypatch.setitem(agent_tools.ALL_TOOLS, 'my_leads',
+                        lambda **kw: seen.update(kw) or {'count': 0, 'leads': []})
+    agent_tools.run('my_leads', {'_uid': 'somebody-else'}, 'sales_agent', 'real-user')
+    assert seen['_uid'] == 'real-user'
 
 
 def test_ask_rejects_empty_message(client, admin_supabase):

@@ -2786,7 +2786,15 @@ p,span,div,a,li,td,th{line-height:1.55;}
 
           <div id="agent-quick" class="flex flex-wrap gap-2"></div>
 
+          <!-- المرفق: صائب بقى يقرا الصور والمستندات. المدخل مخفي
+               والزرار بيفتحه — عشان شكل الشات مايتكسرش. -->
+          <div id="agent-attach-name" class="text-xs text-slate-500 hidden"></div>
+          <input id="agent-file" type="file" class="hidden"
+                 accept="image/*,application/pdf,text/plain,text/csv"
+                 data-h-change="1">
           <div class="flex gap-2">
+            <button data-h-click="2" title="ابعت صورة أو مستند"
+                    class="bg-crm-surface border border-slate-700/40 text-slate-300 px-3 py-2 rounded-lg text-sm hover:text-white transition cursor-pointer">📎</button>
             <input id="agent-input" type="text" placeholder="اسأل صائب..."
                    class="flex-1 bg-crm-surface border border-slate-700/40 rounded-lg px-3 py-2 text-sm text-slate-200"
                    data-h-keydown="115">
