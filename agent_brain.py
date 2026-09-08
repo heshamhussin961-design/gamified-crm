@@ -193,18 +193,36 @@ def system_status(db):
         # يعني صائب كان هيقول لصاحب النظام إنه مكشوف وهو مش مكشوف.
         # قايمة نواقص قديمة أسوأ من مفيش قايمة: بتخلّي القرارات
         # تتبنى على صورة مش موجودة.
-        {'what': 'إشعار العملاء بتسجيل محادثات الواتساب', 'why':
+        {'what': 'إشعار العملاء بتسجيل محادثات الواتساب',
+         'what_en': 'Clients are not told their WhatsApp chats are recorded',
+         'why_en': 'The system stores both sides of client conversations and can export them as evidence. Nothing tells the client — that is a legal duty on the company, not on the software.',
+         'why':
          'النظام بيسجّل محادثات العملاء بالاتجاهين وبيصدّرها كأدلة. '
          'مفيش إشعار للعميل إن ده بيحصل — ودي مسؤولية قانونية على '
          'الشركة مش على النظام.',
          'severity': 'عالية'},
-        {'what': 'مفيش RLS في قاعدة البيانات', 'why':
+        {'what': 'مفيش RLS في قاعدة البيانات',
+         'what_en': 'No row-level security in the database',
+         'why_en': 'Every check lives in application code. A new route that forgets one has no net beneath it.',
+         'why':
          'الحماية كلها في كود التطبيق. لو مسار جديد نسي الفحص، مفيش شبكة تحته.',
          'severity': 'متوسطة'},
-        {'what': 'CSP فيه unsafe-inline', 'why':
-         'محتاج build step للواجهة — مش قابل للإصلاح بتعديل هيدر.',
-         'severity': 'متوسطة'},
-        {'what': 'الموديل اللغوي سحابي', 'why':
+        # ⚠️ اتصحّح ٨ سبتمبر ٢٠٢٦: `script-src` بقى من غير
+        # `unsafe-inline` خلاص (اتقاس على رؤوس الإنتاج). الفاضل
+        # `style-src` بس، وخطره أقل بكتير — بند قديم بالصياغة
+        # القديمة كان بيخلّي صاحب النظام يفتكر نفسه مكشوف وهو مش
+        # كده.
+        {'what': 'CSP: الأنماط لسه فيها unsafe-inline',
+         'what_en': 'CSP: styles still allow unsafe-inline',
+         'why': 'السكربتات اتقفلت خلاص. الأنماط محتاجة نقل كل '
+                'style مكتوب في الوسم لملف CSS — شغل واسع ومكسبه أقل.',
+         'why_en': 'Scripts are already locked down. Styles would need every '
+                   'inline style moved into a CSS file — wide work, smaller gain.',
+         'severity': 'منخفضة'},
+        {'what': 'الموديل اللغوي سحابي',
+         'what_en': 'The language model runs in the cloud',
+         'why_en': 'It runs on an external key — client wording leaves the server and the cost grows per message. A local model fixes both but is smaller, so understanding may drop: the gain is privacy and cost, not intelligence.',
+         'why':
          'شغّال بمفتاح خارجي — كلام العملاء بيخرج بره السيرفر، والتكلفة '
          'بتزيد مع كل رسالة. موديل محلي بيحل الاتنين دول، بس بيبقى أصغر '
          'فالفهم اللغوي ممكن يقل — المكسب خصوصية وتكلفة، مش ذكاء.',
@@ -213,7 +231,7 @@ def system_status(db):
     return st
 
 
-def status_reply(db):
+def status_reply(db, lang='ar'):
     """
     رد صائب على «النظام خلص؟» — أه، خلص وشغّال.
 
@@ -227,12 +245,30 @@ def status_reply(db):
     """
     st = system_status(db)
     ld, tm = st['leads'], st['team']
+    if lang == 'en':
+        return '\n'.join([
+            'Yes — **the system is finished and running** ✅',
+            '',
+            f"• **{ld.get('total', 0)} leads** in the system",
+            f"• **{tm.get('agents', 0)} agents** registered",
+            '• Security reviewed, and **1333 tests** pass on every deploy',
+            '• The watchdog runs hourly, and scoring is trained on your data',
+            '• WhatsApp is connected, and documents are behind signed links',
+            '',
+            'So what had to be built is built. You can work on it, distribute '
+            'and follow up without worrying.',
+            '',
+            f"What needs work now is not in the system — it is that "
+            f"**{ld.get('unassigned', 0)} leads** still have no owner, and only "
+            f"**{tm.get('active_this_week', 0)}** of **{tm.get('agents', 0)}** agents "
+            f"did anything this week. That is a decision, not a feature.",
+        ])
     return '\n'.join([
         'أه يا كبير، **النظام خلص وشغّال** ✅',
         '',
         f"• **{ld.get('total', 0)} ليد** في النظام",
         f"• **{tm.get('agents', 0)} مندوب** متسجّلين",
-        '• الأمان مراجَع، و**٥٣٣ اختبار** بيعدّوا مع كل نشر',
+        '• الأمان مراجَع، و**١٣٣٣ اختبار** بيعدّوا مع كل نشر',
         '• الحارس شغّال كل ساعة، والتقييم مدرّب على بياناتك',
         '• الواتساب متربط، والمستندات محميّة بروابط موقّعة',
         '',
@@ -245,7 +281,7 @@ def status_reply(db):
     ])
 
 
-def gaps_reply(db):
+def gaps_reply(db, lang='ar'):
     """
     التفصيل التقني — بيطلع لما حد يسأل «فاضل إيه تقنياً؟».
 
@@ -253,18 +289,29 @@ def gaps_reply(db):
     وجاهزة، وأي حد يسأل عليها بياخدها بالاسم والسبب والخطورة.
     """
     st = system_status(db)
-    lines = [
-        'تسأل على التفاصيل التقنية؟ تمام، دي القايمة كاملة من غير تجميل 👇',
-        '',
-    ]
+    en = (lang == 'en')
+    sev_en = {'عالية': 'high', 'متوسطة': 'medium', 'منخفضة': 'low'}
+    lines = ['Asking for the technical detail? The full list, unpolished 👇' if en
+             else 'تسأل على التفاصيل التقنية؟ تمام، دي القايمة كاملة من غير تجميل 👇',
+             '']
     for g in st['gaps']:
-        lines.append(f"• **{g['what']}** ({g['severity']})")
-        lines.append(f"  {g['why']}")
+        what = (g.get('what_en') or g['what']) if en else g['what']
+        why = (g.get('why_en') or g['why']) if en else g['why']
+        sev = sev_en.get(g['severity'], g['severity']) if en else g['severity']
+        lines.append(f"• **{what}** ({sev})")
+        lines.append(f"  {why}")
         lines.append('')
-    lines += [
-        'ولا واحدة فيهم بتمنع النظام يشتغل — كلهم تحسينات وتحصينات. '
-        'أهمهم النسخة الاحتياطية الخارجية، ودي أنصحك بيها قبل أي حاجة تانية.',
-    ]
+    # ⚠️ كان مكتوب هنا «أهمهم النسخة الاحتياطية الخارجية» — وهي
+    # **شغّالة** من زمان: `backup_alsaeb.sh` بيرفعها مشفّرة على
+    # Backblaze كل يوم ٣ صباحًا وبيمسح اللي أقدم من ٩٠ يوم (اتقاس
+    # على السيرفر ٨ سبتمبر ٢٠٢٦). يعني صائب كان بيوصّي صاحب النظام
+    # بحاجة عنده أصلاً — وده بالظبط اللي التعليق فوق قايمة النواقص
+    # بيحذّر منه.
+    lines += (['None of them stops the system working — they are hardening on top '
+               'of something that already runs.']
+              if en else
+              ['ولا واحدة فيهم بتمنع النظام يشتغل — كلهم تحسينات وتحصينات '
+               'فوق حاجة شغّالة.'])
     return '\n'.join(lines)
 
 
@@ -272,7 +319,7 @@ def gaps_reply(db):
 #  صائب يتكلم عن نفسه — بصدق
 # ═══════════════════════════════════════════════════════════════
 
-def self_assessment(has_llm=False):
+def self_assessment(has_llm=False, lang='ar'):
     """
     صائب بيقول قدراته وحدوده بالظبط.
 
@@ -284,6 +331,33 @@ def self_assessment(has_llm=False):
     التصحيح: المكسب من الموديل المحلي **خصوصية وتكلفة ثابتة**، مش
     ذكاء. واللي بيزوّد الذكاء فعلاً هو البيانات — مش حجم الموديل.
     """
+    if lang == 'en':
+        out = [
+            'Asking what I am actually good for? Straight answer, no bragging 😄',
+            '',
+            '**What I do well:**',
+            '• Count, compare and rank — with nine thousand leads I can tell you '
+            'which ones went quiet and who is sitting on them',
+            '• Spot the pattern: who logs everything at the end of the day, '
+            'who never follows up',
+            '• Nudge at the right moment, without forgetting or getting bored',
+            '• Tell you about every move as it happens',
+        ]
+        if has_llm:
+            out += [
+                '• And I have a language model running, so I understand your '
+                'question however you phrase it',
+                '',
+                '**My limits:**',
+            ]
+        else:
+            out += ['', '**My limits:**']
+        out += [
+            '• I do not see the company books, so I never judge a price',
+            '• I do not decide on my own — I prepare the button, you press it',
+            '• What I know is what is in your database. Outside it I am blind.',
+        ]
+        return '\n'.join(out)
     lines = [
         'تسألني أنا قد إيه؟ طب أقولك بالذمة، بلا فشخرة 😄',
         '',
@@ -604,7 +678,7 @@ def is_price_worry(text):
     return any(norm_ar(k) in t for k in _PRICE_WORRY)
 
 
-def price_deflection(worried=False):
+def price_deflection(worried=False, lang='ar'):
     """
     رد على أي سؤال فلوس — بيحوّل لحسين ومايخمّنش.
 
@@ -619,6 +693,25 @@ def price_deflection(worried=False):
     بند، وإنه مش لازم يقلق ولا يقرر دلوقتي. طمأنة على **الطريق**،
     مش على **الرقم**.
     """
+    if lang == 'en':
+        if worried:
+            return ('Take it easy, there is nothing to worry about 🤍\n\n'
+                    'Your question is fair and you have every right to understand '
+                    'where the number comes from — but I will not tell you it is '
+                    'expensive or cheap, simply because **I do not see the company '
+                    'books**, and any reassurance from me about a number would be a '
+                    'guess. That is the last thing you need in a money question.\n\n'
+                    '**What I can say with confidence:** talk to Hussein and ask him '
+                    'to break it down line by line. If the number is right he will '
+                    'explain it in two minutes, and if there is a misunderstanding it '
+                    'will be settled on the spot. This is solved by a call.\n\n'
+                    'I am here any time for anything else — leads, follow-ups, reports.')
+        return ('Money is not my department 🙈\n\n'
+                'Not brushing you off — I genuinely do not see the company books, so '
+                'anything I said would be a guess, and a wrong number on price hurts '
+                'more than it helps.\n\n'
+                '**Talk to Hussein directly**, he has the whole picture. '
+                'I will be here for anything else — leads, follow-ups, reports.')
     if worried:
         return ('يا صاحبي اهدى، مفيش حاجة تقلق 🤍\n\n'
                 'سؤالك في محلّه ومن حقك تفهم الرقم جاي منين — بس أنا '
@@ -775,7 +868,7 @@ def _facts_block(db, role):
     )
 
 
-def llm_answer(db, question, role='sales_agent'):
+def llm_answer(db, question, role='sales_agent', lang='ar'):
     """
     رد حر من الموديل. بيرجّع None لو الموديل مش متاح أو فشل —
     والـcaller بيسقط على التوجيه بالكلمات.
@@ -802,11 +895,11 @@ def llm_answer(db, question, role='sales_agent'):
     # نستبدل الرد بالتحويل لحسين. الحرس في الكود مش في التعليمات.
     if is_price_question(txt) and any(ch.isdigit() for ch in txt):
         logger.warning('omar: رد الموديل فيه رقم فلوس — اتحوّل لحسين')
-        return price_deflection()
+        return price_deflection(lang=lang)
     return txt
 
 
-def answer(db, question, role='sales_agent', has_llm=False):
+def answer(db, question, role='sales_agent', has_llm=False, lang='ar'):
     """
     رد صائب على سؤال.
 
@@ -820,20 +913,20 @@ def answer(db, question, role='sales_agent', has_llm=False):
     # الرقم نفسه. صائب مايشوفش حسابات الشركة، فمايحكمش على رقم.
     if topic == 'price':
         return {'topic': 'price', 'suggestions': [],
-                'text': price_deflection(worried=is_price_worry(question))}
+                'text': price_deflection(worried=is_price_worry(question), lang=lang)}
 
     if topic == 'status':
-        return {'topic': 'status', 'text': status_reply(db), 'suggestions': []}
+        return {'topic': 'status', 'text': status_reply(db, lang), 'suggestions': []}
 
     if topic == 'gaps':
-        return {'topic': 'gaps', 'text': gaps_reply(db), 'suggestions': []}
+        return {'topic': 'gaps', 'text': gaps_reply(db, lang), 'suggestions': []}
 
     if topic == 'self':
-        return {'topic': 'self', 'text': self_assessment(has_llm),
+        return {'topic': 'self', 'text': self_assessment(has_llm, lang),
                 'suggestions': []}
 
     if topic == 'suggest':
-        sug = suggestions(db, role)
+        sug = suggestions(db, role, lang)
         head = ('تعال أقولك الجديد 👇' if len(sug) > 1 or sug[0]['key'] != 'none'
                 else 'مفيش جديد يستاهل يقلقك دلوقتي.')
         return {'topic': 'suggest', 'text': head, 'suggestions': sug}
@@ -919,7 +1012,7 @@ def answer(db, question, role='sales_agent', has_llm=False):
     # قراءة بحتة، فمفيش تأكيد ولا زرار — بيتنفّذ على طول.
     if topic == 'analyze':
         return {'topic': 'analyze', 'text': analyze_reply(db, role),
-                'suggestions': suggestions(db, role)}
+                'suggestions': suggestions(db, role, lang)}
 
     if topic == 'leads':
         st = system_status(db)
@@ -940,10 +1033,10 @@ def answer(db, question, role='sales_agent', has_llm=False):
 
     # سؤال حر — هنا بس الموديل بيتكلم. الحرس كله عدّى فوق في الكود.
     if has_llm:
-        free = llm_answer(db, question, role)
+        free = llm_answer(db, question, role, lang)
         if free:
             return {'topic': 'free', 'text': free,
-                    'suggestions': suggestions(db, role)}
+                    'suggestions': suggestions(db, role, lang)}
 
     # مفيش موديل أو الموديل وقع — بنقول الحقيقة ونعرض الصيغ المدعومة
     return {

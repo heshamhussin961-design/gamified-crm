@@ -47,6 +47,78 @@ async function login(email, password) {
   await Session.setRefresh(j.refresh_token);
 }
 
+/* ═══════════════════════════════════════════════════════════════
+ *  التحقق بخطوتين
+ * ═══════════════════════════════════════════════════════════════
+ *
+ *  ⚠️ Supabase **بتسجّل العامل ومابتمنعش الدخول** — التوكن بيرجع
+ *  بمستوى `aal1` حتى لو المستخدم مفعّل 2FA، والمنع شغل التطبيق.
+ *  السيرفر بقى بيرفض `aal1` ويرد `mfa_required` (شوف
+ *  `mfa_incomplete` في core.py)، والدوال دي هي اللي بتكمّل الخطوة.
+ *
+ *  من غيرها الموظف اللي مفعّل 2FA بياخد «خطأ في الخادم (401)»
+ *  ويتقفل بره التطبيق من غير ما يعرف ليه.
+ * ═══════════════════════════════════════════════════════════════ */
+
+// العوامل المسجّلة على الحساب — بنستخدم أول واحد **متحقق منه**
+async function mfaFactors() {
+  const url = Session.supabaseUrl, key = Session.supabaseKey;
+  const r = await fetch(`${url}/auth/v1/user`, {
+    headers: { apikey: key, Authorization: `Bearer ${Session.token}` },
+  });
+  if (!r.ok) return [];
+  const j = await r.json().catch(() => ({}));
+  return (j.factors || []).filter((f) => f.status === 'verified');
+}
+
+// هل الجلسة الحالية ناقصة الخطوة التانية؟
+async function mfaNeeded() {
+  try {
+    return (await mfaFactors()).length > 0 && aalOf(Session.token) === 'aal1';
+  } catch {
+    return false;
+  }
+}
+
+// قراءة `aal` من جسم التوكن — التوقيع اتحقق منه السيرفر خلاص
+function aalOf(token) {
+  try {
+    const body = String(token || '').split('.')[1];
+    const pad = '='.repeat((4 - (body.length % 4)) % 4);
+    const json = decodeURIComponent(escape(atob(body.replace(/-/g, '+').replace(/_/g, '/') + pad)));
+    return JSON.parse(json).aal || '';
+  } catch {
+    return '';
+  }
+}
+
+// الكود اللي المستخدم كتبه → توكن بمستوى أعلى
+async function mfaChallengeVerify(code) {
+  const url = Session.supabaseUrl, key = Session.supabaseKey;
+  const factors = await mfaFactors();
+  if (!factors.length) throw new Error('مفيش تحقق بخطوتين على الحساب ده');
+  const fid = factors[0].id;
+  const H = { apikey: key, Authorization: `Bearer ${Session.token}`,
+              'Content-Type': 'application/json' };
+
+  const ch = await fetch(`${url}/auth/v1/factors/${fid}/challenge`, {
+    method: 'POST', headers: H, body: '{}',
+  });
+  const chj = await ch.json().catch(() => ({}));
+  if (!ch.ok || !chj.id) throw new Error(chj.msg || 'تعذّر بدء التحقق');
+
+  const vr = await fetch(`${url}/auth/v1/factors/${fid}/verify`, {
+    method: 'POST', headers: H,
+    body: JSON.stringify({ challenge_id: chj.id, code: String(code || '').trim() }),
+  });
+  const vj = await vr.json().catch(() => ({}));
+  if (!vr.ok || !vj.access_token) throw new Error('الكود غلط أو انتهت صلاحيته');
+
+  // التوكن الجديد بمستوى aal2 — بيحل محل القديم
+  await Session.setToken(vj.access_token);
+  if (vj.refresh_token) await Session.setRefresh(vj.refresh_token);
+}
+
 /* ══════════════════════════════════════════════════════════════════
  *  تجديد التوكن — **اقرا ده قبل أي تعديل هنا**
  * ══════════════════════════════════════════════════════════════════
@@ -167,8 +239,17 @@ async function req(method, path, body) {
   });
   await ensureFreshToken();
   let r = await fetch(`${BASE_URL}${path}`, opts());
-  if (r.status === 401 && (await refresh())) {
-    r = await fetch(`${BASE_URL}${path}`, opts());
+  if (r.status === 401) {
+    // ⚠️ 401 بكود `mfa_required` **مش جلسة منتهية** — دي جلسة صحيحة
+    // ناقصها كود التحقق. تجديد التوكن مش هيصلحها (هيرجع نفس
+    // المستوى)، فبنعلّم الخطأ عشان الشاشة تفتح خانة الكود.
+    const peek = await r.clone().json().catch(() => null);
+    if (peek && peek.code === 'mfa_required') {
+      const e = new Error(peek.message || 'محتاج كود التحقق بخطوتين');
+      e.code = 'mfa_required';
+      throw e;
+    }
+    if (await refresh()) r = await fetch(`${BASE_URL}${path}`, opts());
   }
   if (r.status >= 300) {
     let msg = '';
@@ -205,7 +286,7 @@ async function reqForm(path, formData) {
 }
 
 export const Api = {
-  login, loadConfig,
+  login, loadConfig, mfaNeeded, mfaChallengeVerify,
 
   async me() { return (await get('/api/me')).employee || {}; },
   // ⚠️ `platform` كانت مكتوبة ثابتة `'android'` من أيام ما التطبيق

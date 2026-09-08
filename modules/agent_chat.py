@@ -91,7 +91,8 @@ def agent_chat():
     if len(q) > 500:
         return error_response('السؤال طويل — اختصره شوية', 400)
 
-    res = agent_brain.answer(db, q, role=_my_role(), has_llm=_has_llm())
+    res = agent_brain.answer(db, q, role=_my_role(), has_llm=_has_llm(),
+                             lang=lang_of(request.user_id))
     return success_response({
         'agent': agent_brain.AGENT_NAME,
         'reply': res['text'],
@@ -178,7 +179,8 @@ def agent_ask():
 
     if not _has_llm():
         # مفيش موديل — نرجع للمخ القديم بدل ما نقول «مش شغال»
-        res = agent_brain.answer(db, q, role=_my_role(), has_llm=False)
+        res = agent_brain.answer(db, q, role=_my_role(), has_llm=False,
+                             lang=lang_of(request.user_id))
         return success_response({
             'agent': agent_brain.AGENT_NAME, 'reply': res['text'],
             'tools_used': [], 'confirmations': [], 'degraded': True,

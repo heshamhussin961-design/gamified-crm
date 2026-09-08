@@ -13,6 +13,10 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  // ⚠️ الدخول بقى خطوتين لو الحساب مفعّل عليه 2FA: كلمة السر بتدّي
+  // توكن ناقص (`aal1`)، والسيرفر بيرفضه لحد ما الكود يتأكد.
+  const [needCode, setNeedCode] = useState(false);
+  const [code, setCode] = useState('');
 
   // لو داخل بالفعل، روح للرئيسية
   if (Session.isLoggedIn) {
@@ -24,6 +28,26 @@ export default function Login() {
     setLoading(true); setError(null);
     try {
       await Api.login(email.trim(), password);
+      // الحساب مفعّل عليه تحقق بخطوتين؟ نطلب الكود قبل ما ندخل،
+      // بدل ما الشاشة الجاية تاخد 401 وتبان كإنها عطل.
+      if (await Api.mfaNeeded()) {
+        setNeedCode(true);
+        return;
+      }
+      router.replace('/home');
+    } catch (e) {
+      setError(String(e.message || e));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function onVerify() {
+    const c = String(code || '').replace(/\D/g, '');
+    if (c.length !== 6) { setError('الكود ٦ أرقام'); return; }
+    setLoading(true); setError(null);
+    try {
+      await Api.mfaChallengeVerify(c);
       router.replace('/home');
     } catch (e) {
       setError(String(e.message || e));
@@ -37,6 +61,25 @@ export default function Login() {
       <Text style={s.title}>AlSaeb CRM</Text>
       <Text style={s.sub}>{t('appSubtitle')}</Text>
 
+      {needCode ? (
+        <>
+          <Text style={[s.sub, { marginBottom: 8 }]}>🔐 اكتب الكود من تطبيق المصادقة</Text>
+          <TextInput
+            style={[s.input, { letterSpacing: 6, textAlign: 'center' }]}
+            placeholder="000000"
+            placeholderTextColor="#ffffff55"
+            keyboardType="number-pad"
+            maxLength={6}
+            value={code}
+            onChangeText={(v) => { setCode(v); setError(null); }}
+          />
+          {error && <Text style={s.error}>{error}</Text>}
+          <TouchableOpacity style={s.btn} onPress={onVerify} disabled={loading}>
+            {loading ? <ActivityIndicator color={theme.navy} /> : <Text style={s.btnText}>دخول</Text>}
+          </TouchableOpacity>
+        </>
+      ) : (
+      <>
       <TextInput
         style={s.input}
         placeholder={t('emailPh')}
@@ -60,6 +103,8 @@ export default function Login() {
       <TouchableOpacity style={s.btn} onPress={onLogin} disabled={loading}>
         {loading ? <ActivityIndicator color={theme.navy} /> : <Text style={s.btnText}>{t('login')}</Text>}
       </TouchableOpacity>
+      </>
+      )}
     </ScrollView>
   );
 }
