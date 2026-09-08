@@ -898,6 +898,16 @@ function _buildArToEn() {
   return m;
 }
 
+// ⚠️ `I18N_EXTRA` (١٢١ ك) بقى بيتحمّل **بس لو اللغة إنجليزي**، وبعد
+// ما المحرّك ده يكون اشتغل (شوف `static/js/i18n-dicts-loader.js`).
+//
+// لو الخريطة اتبنت قبل ما القاموس يوصل، بتتكاشش **ناقصة** — والترجمة
+// بتفضل شغّالة على الجزء الصغير بس، من غير أي خطأ يبان. الدالة دي
+// بتبطّل الكاش عشان يتبني تاني بالقاموس الكامل.
+window.__i18nExtraArrived = function () {
+  _arToEnCache = null;
+};
+
 // gameT — for canvas/3D labels (Three.js sprites) that can't be translated
 // by the DOM walker. Call it where a label string is created; it returns the
 // English version when the active language is English, else the original.

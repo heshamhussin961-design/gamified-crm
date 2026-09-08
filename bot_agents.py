@@ -309,6 +309,98 @@ def _is_ai_challenge(text: str) -> bool:
     return any(k in t for k in _AI_CHALLENGE_TERMS)
 
 
+# ═══════════════════════════════════════════════════════════════
+#  حارس الفلوس والوعود — على **مخرَج** الموديل
+# ═══════════════════════════════════════════════════════════════
+#
+#  ⚠️ ده كان أخطر فرق بين الوكيلين. `agent_brain.py` (اللي بيكلّم
+#  الأونر) عنده فحص في الكود بيمسك أي رقم فلوس في الرد ويستبدله.
+#  الملف ده — اللي رده **بيتبعت تلقائيًا للعميل من رقم الشركة** —
+#  كان معتمد على البرومبت وبس.
+#
+#  يعني الحارس البرمجي كان موجود في المكان الأقل خطرًا وغايب من
+#  الأخطر. البرومبت ممكن يتلف عليه بالكلام؛ شرط `if` مايتلفش عليه.
+#
+#  الحارس مش بيمنع الأسعار — يوسف شغله يعرض عقارات بأسعارها.
+#  بيمنع حاجتين بس:
+#    ١. **الوعود** (خصم، ضمان، تقسيط، آخر سعر) — دي التزام على
+#       الشركة من كيان مالوش صلاحية يلتزم.
+#    ٢. **الأرقام المخترعة** — أي سعر في الرد مش موجود في السياق
+#       اللي إحنا بعتناه للموديل. السعر اللي جاي من `_match_listings`
+#       بيعدّي؛ اللي الموديل ألّفه لأ.
+
+_PROMISE_TERMS = (
+    'خصم', 'خصومات', 'تخفيض', 'تخفيضات', 'عرض خاص', 'عرض حصري',
+    'أضمنلك', 'اضمنلك', 'أضمن لك', 'بضمنلك', 'ضمان مني',
+    'أوعدك', 'اوعدك', 'وعد مني', 'أتعهد', 'اتعهد',
+    'آخر سعر', 'اخر سعر', 'سعر نهائي', 'السعر نهائي',
+    'تقسيط', 'أقسطهالك', 'اقسطهالك', 'هنزّلك السعر', 'هنزلك السعر',
+    'discount', 'guarantee', 'i promise', 'i guarantee', 'special offer',
+    'final price', 'installment plan',
+)
+
+# سنة (٢٠٢٤، ١٩٩٨) مش سعر. أي رقم تاني من ٤ خانات فأكتر بيتعامل
+# كسعر ولازم يكون له أصل في السياق.
+_YEAR_MIN, _YEAR_MAX = 1900, 2100
+
+_DIGIT_RUN = re.compile(r'\d{4,}')
+
+
+def _norm_digits(text: str) -> str:
+    """أرقام عربية → لاتينية، وشيل الفواصل عشان المقارنة تبقى عادلة."""
+    t = str(text or '').translate(_AR_DIGITS)
+    return t.replace(',', '').replace('،', '').replace('٫', '.').replace(' ', '')
+
+
+def _invented_prices(reply: str, context: str) -> list:
+    """أرقام في الرد مالهاش أصل في السياق اللي بعتناه للموديل."""
+    ctx = _norm_digits(context)
+    out = []
+    for run in _DIGIT_RUN.findall(_norm_digits(reply)):
+        if _YEAR_MIN <= int(run) <= _YEAR_MAX:
+            continue                      # سنة مش سعر
+        if run not in ctx:
+            out.append(run)
+    return out
+
+
+def _money_deflection(name: str, lang: str = 'ar') -> str:
+    """
+    بيرجّع الحوار لبني آدم من غير ما ينفي ولا يأكّد أي رقم.
+
+    نفس منطق `agent_brain.price_deflection`: الطمأنة على **الطريق**
+    مش على **الرقم** — البوت مابيشوفش حسابات الشركة، فأي التزام منه
+    على سعر أو خصم ممكن يطلع غلط والعميل يكون بنى عليه.
+    """
+    if lang == 'en':
+        return (f"That's a question for a person, not for me — I'd rather not quote "
+                f"you a number I can't stand behind. Let me put you through to a "
+                f"colleague who has the full details. Is that alright?")
+    return (f"دي نقطة محتاجة زميلي يفصّلهالك بنفسه — مش عايز أقولك رقم "
+            f"مش متأكد منه. هوصّلك بيه دلوقتي ويرد على كل حاجة بالتفصيل، "
+            f"تحب؟")
+
+
+def money_guard(reply: str, name: str, context: str = '', lang: str = 'ar') -> str:
+    """
+    آخر فحص قبل ما الرد يخرج للعميل. بيرجّع الرد زي ما هو، أو
+    بديل بيحوّل لبني آدم.
+    """
+    if not reply:
+        return reply
+    low = str(reply).lower()
+    hit = next((t for t in _PROMISE_TERMS if t in low), None)
+    if hit:
+        logger.warning('حارس الفلوس: الرد فيه وعد (%s) — اتحوّل لبني آدم', hit)
+        return _money_deflection(name, lang)
+    invented = _invented_prices(reply, context)
+    if invented:
+        logger.warning('حارس الفلوس: أرقام مش في السياق %s — اتحوّل لبني آدم',
+                       invented)
+        return _money_deflection(name, lang)
+    return reply
+
+
 def _humanize_guard(reply: str, name: str) -> str:
     """
     بيمنع الرد الآلي البايخ («كنموذج لغوي، لا أستطيع…») — بيرجّع
@@ -562,6 +654,16 @@ def call_bot(bot_name: str, user_message: str, extra_context: str = '',
     parsed = _extract_json(raw)
     if isinstance(parsed, dict) and parsed.get('reply'):
         parsed['reply'] = _humanize_guard(parsed['reply'], profile['name'])
+        # ⚠️ الترتيب مقصود: حارس الهوية الأول، وبعده حارس الفلوس.
+        # لو اتعكسوا، رد فيه سعر مخترع **و**كلمة «بوت» كان هيتبدّل
+        # بالتحويل لبني آدم، وبعدين حارس الهوية يشوف رد نضيف
+        # ويسيبه — يعني الاتنين اشتغلوا والنتيجة صح؛ بس العكس مش
+        # مضمون لو اتزاد حارس تالت. الأخطر بيتفحص آخر حاجة.
+        #
+        # السياق اللي بنقيس عليه هو `extra_context` — العقارات
+        # الحقيقية اللي إحنا بعتناها. سعر جوّاه = سعر من القاعدة.
+        parsed['reply'] = money_guard(parsed['reply'], profile['name'],
+                                      context=extra_context, lang=lang)
 
     if not parsed:
         # ─── ذكاء احتياطي: لو الـ AI مش متاح/رجّع نص غلط، وجّه بالكلمات المفتاحية ───
@@ -619,24 +721,13 @@ _PTYPE_MAP = {
 _RENT_HINTS = ('إيجار', 'ايجار', 'أجار', 'اجار', 'rent', 'rental')
 
 
-def _parse_budget(val) -> float | None:
-    """يستخرج رقم الميزانية من نص حر (مثل '2 مليون' أو '1,500,000')."""
-    if val is None:
-        return None
-    s = str(val).lower()
-    digits = re.sub(r'[^\d.]', '', s.replace(',', ''))
-    try:
-        num = float(digits) if digits else None
-    except ValueError:
-        num = None
-    if num is None:
-        return None
-    if 'مليون' in s or 'million' in s or s.strip()[-1:] == 'm':
-        if num < 1000:
-            num *= 1_000_000
-    elif ('الف' in s or 'ألف' in s or 'k' in s) and num < 1000:
-        num *= 1000
-    return num
+# ⚠️ كان فيه نسخة تانية من `_parse_budget` هنا بالظبط.
+# بايثون بتاخد **آخر** تعريف، فالنسخة دي كانت كود ميت: `_match_listings`
+# تحت بينادي الاسم ده، والنداء كان بيروح للنسخة اللي في آخر الملف
+# (سطر ~١٤٧٠). النسختين كانوا بيختلفوا فعلاً — التحتانية بتفهم
+# «مليون ونص»، دي كانت بترجّع None — يعني أي حد كان بيصلّح النسخة
+# دي مكان ما بيتغيّرش أي حاجة في التشغيل. اتشالت، والنسخة الوحيدة
+# اللي فضلت هي اللي كانت شغّالة أصلاً.
 
 
 def _match_listings(supabase, customer_data: dict, message: str) -> list:
@@ -853,7 +944,8 @@ def _extract_name(text: str) -> str | None:
             # «this is Ben Huang from Sunlit Solar» — الاسم هو اللي
             # قبل `from`. من غير القصّة دي الجملة بتبقى ٥ كلمات
             # وبتترفض، والعميل يفضل «عميل من البوت».
-            name = re.split(r'\s+(?:from|of|at|من شركة|في شركة)\s+', name, 1, re.I)[0].strip()
+            name = re.split(r'\s+(?:from|of|at|من شركة|في شركة)\s+', name,
+                            maxsplit=1, flags=re.I)[0].strip()
             low = name.lower()
             if any(k in low for k in _JOB_KW + _SALES_KW):
                 return None

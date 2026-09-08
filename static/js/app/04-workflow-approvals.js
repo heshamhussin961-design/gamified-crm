@@ -70,10 +70,17 @@ async function toggleRotation(id, active) {
   try { await api(`/api/rotation-rules/${id}`, { method: 'PATCH', body: { active } }); }
   catch (err) { toast(err.message, 'error'); }
 }
+// تراجع بدل تأكيد — شوف التعليق على `deleteLead`.
 async function deleteRotation(id) {
-  if (!confirm('حذف قاعدة التدوير؟')) return;
-  try { await api(`/api/rotation-rules/${id}`, { method: 'DELETE' }); toast('✅ تم الحذف'); loadRotation(); }
-  catch (err) { toast(err.message, 'error'); }
+  undoAction({
+    text: '🗑️ قاعدة التدوير اتمسحت',
+    run: async function () {
+      try { await api(`/api/rotation-rules/${id}`, { method: 'DELETE' }); }
+      catch (err) { toast(err.message, 'error'); }
+      loadRotation();
+    },
+    onUndo: function () { loadRotation(); },
+  });
 }
 
 // ============================================================
@@ -279,21 +286,49 @@ async function loadScoreDistribution() {
 // ============================================================
 
 // ============ DELETE FUNCTIONS ============
+// تراجع بدل تأكيد — شوف التعليق على `deleteLead`.
 async function deleteListing(id) {
-  if (!confirm('هل أنت متأكد من حذف هذا العقار؟')) return;
-  try { await api('/api/listings/'+id, { method: 'DELETE' }); toast('تم حذف العقار', 'success'); loadListings(); } catch(e) { toast(e.message,'error'); }
+  undoAction({
+    text: 'تم حذف العقار',
+    run: async function () {
+      try { await api('/api/listings/'+id, { method: 'DELETE' }); } catch (e) { toast(e.message, 'error'); }
+      loadListings();
+    },
+    onUndo: function () { loadListings(); },
+  });
 }
+// تراجع بدل تأكيد — شوف التعليق على `deleteLead`.
 async function deleteOwner(id) {
-  if (!confirm('هل أنت متأكد من حذف هذا المالك؟')) return;
-  try { await api('/api/owners/'+id, { method: 'DELETE' }); toast('تم حذف المالك', 'success'); loadOwners(); } catch(e) { toast(e.message,'error'); }
+  undoAction({
+    text: 'تم حذف المالك',
+    run: async function () {
+      try { await api('/api/owners/'+id, { method: 'DELETE' }); } catch (e) { toast(e.message, 'error'); }
+      loadOwners();
+    },
+    onUndo: function () { loadOwners(); },
+  });
 }
+// تراجع بدل تأكيد — شوف التعليق على `deleteLead`.
 async function deleteTransaction(id) {
-  if (!confirm('هل أنت متأكد من حذف هذه العملية؟')) return;
-  try { await api('/api/transactions/'+id, { method: 'DELETE' }); toast('تم حذف العملية', 'success'); loadTransactions(); } catch(e) { toast(e.message,'error'); }
+  undoAction({
+    text: 'تم حذف العملية',
+    run: async function () {
+      try { await api('/api/transactions/'+id, { method: 'DELETE' }); } catch (e) { toast(e.message, 'error'); }
+      loadTransactions();
+    },
+    onUndo: function () { loadTransactions(); },
+  });
 }
+// تراجع بدل تأكيد — شوف التعليق على `deleteLead`.
 async function deleteOffplan(id) {
-  if (!confirm('هل أنت متأكد من حذف هذا المشروع؟')) return;
-  try { await api('/api/offplan/'+id, { method: 'DELETE' }); toast('تم حذف المشروع', 'success'); loadOffplan(); } catch(e) { toast(e.message,'error'); }
+  undoAction({
+    text: 'تم حذف المشروع',
+    run: async function () {
+      try { await api('/api/offplan/'+id, { method: 'DELETE' }); } catch (e) { toast(e.message, 'error'); }
+      loadOffplan();
+    },
+    onUndo: function () { loadOffplan(); },
+  });
 }
 async function mapOpenListing(id){
   try { if (leafletMap) leafletMap.closePopup(); } catch(e){}
@@ -652,10 +687,18 @@ $('#customfield-form').addEventListener('submit', async (e) => {
   } catch (err) { toast(err.message, 'error'); }
 });
 
+// تراجع بدل تأكيد — شوف التعليق على `deleteLead`.
 async function deleteCustomField(id) {
-  if (!confirm('حذف الحقل المخصص؟')) return;
-  try { await api(`/api/custom-fields/${id}`, { method: 'DELETE' }); toast('✅ تم الحذف'); loadCustomFields(currentCFEntity); }
-  catch (err) { toast(err.message, 'error'); }
+  const _ent = currentCFEntity;
+  undoAction({
+    text: '🗑️ الحقل المخصص اتمسح',
+    run: async function () {
+      try { await api(`/api/custom-fields/${id}`, { method: 'DELETE' }); }
+      catch (err) { toast(err.message, 'error'); }
+      loadCustomFields(_ent);
+    },
+    onUndo: function () { loadCustomFields(_ent); },
+  });
 }
 
 // ============================================================

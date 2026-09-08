@@ -999,7 +999,35 @@ const ROLE_ALLOW = {
 // التخمين: بيرث `sales_agent` في `ROLE_ALIASES` (core.py)، فصلاحياته
 // الفعلية هي هي.
 ROLE_ALLOW.telesales = ROLE_ALLOW.sales_agent;
-function currentRoleRaw(){ const e = (currentUser && (currentUser.employee || currentUser)) || {}; return e.role || 'admin'; }
+
+// الأدوار اللي بتشتغل على الليدز فعلاً — بتاخد داشبورد المندوب
+// (قايمة شغل النهاردة) مش داشبورد الأدمن. نفس `SELLING_ROLES`
+// في `core.py`، والاتنين لازم يفضلوا متطابقين.
+const SELLING_ROLES = new Set(['sales_agent', 'telesales']);
+// ⚠️ الافتراضي كان **`'admin'`**:
+//
+//     return e.role || 'admin';
+//
+// يعني أي لحظة `currentUser` مش متحمّل فيها — وهي كل اللحظات من
+// أول رسم الصفحة لحد ما `/api/me` يرد — النظام بيفتكر إن اللي
+// قدامه أدمن. النتيجة إن المندوب بيشوف قايمة الأدمن كاملة ترمش
+// قدامه وبعدين تختفي.
+//
+// مش ثغرة أمنية (السيرفر بيرفض كل طلب مش من حقه)، بس شكلها إن
+// البرنامج بايظ — والموظف بيسأل «أنا كنت شايف حاجات دلوقتي راحت
+// فين؟». وده بالظبط شكل الباج اللي بياخد وقت في التشخيص.
+//
+// دلوقتي فيه تفرقة بين حالتين مختلفتين كانوا مدموجين:
+//   • `currentUser` فاضي  → **لسه ماعرفناش** → '' (وبنخفي لحد ما نعرف)
+//   • محمّل من غير `role` → أقل صلاحية، مش أعلاها
+function currentRoleRaw(){
+  if (!currentUser) return '';
+  const e = (currentUser.employee || currentUser) || {};
+  // ⚠️ الاحتياطي بقى `sales_agent` مش `admin`. لو سجل الموظف وصل
+  // من غير دور، السيرفر كمان مش هيديله صلاحيات إدارية — فإظهارها
+  // في الواجهة كذب على المستخدم مش تسهيل.
+  return e.role || 'sales_agent';
+}
 // owner = أدمن + صلاحيات حسّاسة زيادة. الواجهة مالهاش شاشات خاصة
 // بالـowner لسه، فبنعامله كأدمن — نفس ROLE_ALIASES في core.py.
 // من غير التطبيع ده كل `role === 'admin'` في الصفحة بتفشل معاه.
@@ -1068,6 +1096,9 @@ function canSeeMarketing(){
 }
 
 function roleAllows(view){
+  // ⚠️ لسه ماعرفناش الدور — بنخفي بدل ما نخمّن. التخمين في الاتجاه
+  // ده كان بيوري المندوب قايمة الأدمن لجزء من الثانية.
+  if (!currentRoleRaw()) return false;
   if (OWNER_ONLY.has(view)) return currentRoleRaw() === 'owner';
   if (MARKETING_VIEWS.has(view)) return canSeeMarketing();
   const s = ROLE_ALLOW[currentRole()]; return !s || s.has(view);
@@ -1676,6 +1707,104 @@ function startOnlineUsersPolling() {
   _onlineUsersInterval = viewInterval(loadOnlineUsers, 30000);
 }
 
+// ============================================================
+// 📌 قايمة شغل النهاردة
+// ============================================================
+//
+//  الداشبورد كان بيرد على سؤال «إيه اللي حصل؟» (عدّادات) وسايب
+//  سؤال «أعمل إيه دلوقتي؟» للمندوب يجاوبه بنفسه كل صباح. القايمة
+//  دي بترد على التاني، مرتّبة بالإلحاح مش بالتاريخ.
+//
+//  البيانات من `/api/me/today` — تلات دلاء متبنيّة من أعمدة موجودة
+//  أصلاً، من غير أي جدول جديد.
+
+const TODAY_BUCKETS = [
+  { key: 'urgent',    icon: '🔥', title: 'قرب يتسحب منك',
+    hint: 'مؤقّت المتابعة خلص أو باقي أقل من ٢٤ ساعة',
+    color: '#ff2d78' },
+  { key: 'untouched', icon: '📞', title: 'لسه ماتكلمتش معاهم',
+    hint: 'اتعيّنوا ليك ومفيش أي تواصل',
+    color: '#ffb703' },
+  { key: 'stale',     icon: '💤', title: 'راكدة من ٣ أيام',
+    hint: 'شغّالة بس مفيش أي تحديث',
+    color: '#8b95a5' },
+];
+
+function todayRow(lead) {
+  const name = esc(lead.name || 'بدون اسم');
+  const phone = esc(lead.phone || '');
+  return `
+    <button ${__on('click', () => openLeadDetail(lead.id))}
+            class="w-full text-start"
+            style="display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);
+                   min-height:44px;padding:10px 12px;border:1px solid var(--color-divider);
+                   border-radius:8px;background:var(--color-surface);cursor:pointer;
+                   transition:border-color 180ms ease-out;">
+      <span style="min-width:0;">
+        <span style="display:block;font-weight:var(--fw-semibold);font-size:var(--fs-sm);
+                     color:var(--color-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${name}</span>
+        <span style="display:block;font-family:var(--font-mono);font-size:11px;
+                     color:var(--color-text-dim);">${phone}</span>
+      </span>
+      <span style="flex-shrink:0;font-size:11px;color:var(--color-text-muted);">
+        ${esc(STATUS_LABELS[lead.status] || lead.status || '')}
+      </span>
+    </button>`;
+}
+
+function renderTodayPanel(data) {
+  const host = document.getElementById('today-panel');
+  if (!host) return;
+
+  // ⚠️ الفشل بيتقال، مابيتخفيش. لو القايمة مش متاحة والمكان فضل
+  // فاضي، المندوب بيفتكر إن مفيش شغل عليه — وده أسوأ من رسالة خطأ.
+  if (!data) {
+    host.innerHTML = `
+      <div class="card-v2" style="padding:16px;">
+        <div style="font-size:var(--fs-sm);color:var(--color-text-muted);">
+          ⚠️ مقدرناش نحمّل قايمة النهاردة. جرّب تعمل تحديث للصفحة.
+        </div>
+      </div>`;
+    return;
+  }
+
+  const groups = TODAY_BUCKETS
+    .map(b => ({ b: b, rows: (data[b.key] || []) }))
+    .filter(g => g.rows.length);
+
+  if (!groups.length) {
+    host.innerHTML = `
+      <div class="card-v2" style="padding:20px;text-align:center;">
+        <div style="font-size:28px;line-height:1;margin-bottom:8px;">✅</div>
+        <div style="font-weight:var(--fw-bold);color:var(--color-text);">مفيش حاجة متأخرة عليك</div>
+        <div style="font-size:var(--fs-sm);color:var(--color-text-muted);margin-top:4px;">
+          كل ليدزك متابَعة. تقدر تبدأ من الليدز الجديدة.
+        </div>
+      </div>`;
+    return;
+  }
+
+  host.innerHTML = `
+    <div class="card-v2" style="padding:16px;">
+      <div class="flex items-center justify-between flex-wrap" style="gap:var(--space-2);margin-bottom:var(--space-3);">
+        <div style="font-weight:var(--fw-bold);color:var(--color-text);">📌 شغل النهاردة</div>
+        <span class="badge badge-muted">${data.total || 0}</span>
+      </div>
+      <div class="space-y-4">
+        ${groups.map(g => `
+          <div>
+            <div class="flex items-center" style="gap:6px;margin-bottom:6px;">
+              <span>${g.b.icon}</span>
+              <span style="font-weight:var(--fw-semibold);font-size:var(--fs-sm);color:${g.b.color};">${g.b.title}</span>
+              <span class="badge badge-muted">${g.rows.length}</span>
+            </div>
+            <div style="font-size:11px;color:var(--color-text-dim);margin-bottom:8px;">${g.b.hint}</div>
+            <div class="space-y-2">${g.rows.map(todayRow).join('')}</div>
+          </div>`).join('')}
+      </div>
+    </div>`;
+}
+
 async function loadMyDashboard() {
   const host = document.querySelector('.view[data-view="dashboard"]');
   if (!host) return;
@@ -1686,8 +1815,19 @@ async function loadMyDashboard() {
   // `min-height` بتمسك الطول لحد ما المحتوى الحقيقي ييجي. الرقم
   // تقريبي عن قصد — مش لازم يبقى مظبوط، لازم بس يمنع الانهيار.
   host.style.minHeight = '70vh';
-  host.innerHTML = '<div class="text-slate-400 text-sm p-4">جاري التحميل...</div>';
+  // هيكل بدل جملة — شوف `skeletonRows`. الداشبورد بيتمسح بالكامل
+  // ويترسم تاني، فالانهيار لسطر واحد بيقفّز الصفحة في كل فتحة.
+  host.innerHTML =
+    '<div role="status" style="height:0;overflow:hidden;">جاري التحميل</div>'
+    + '<div class="skeleton" style="height:28px;width:220px;margin-bottom:16px;"></div>'
+    + '<div class="skeleton" style="height:120px;margin-bottom:12px;"></div>'
+    + '<div class="skeleton" style="height:90px;"></div>';
   try {
+    // ⚠️ النداءين **متوازيين** عن قصد. لو اتعملوا بالتتابع
+    // المندوب بيستنى مجموعهم، والاتنين بيتحطوا في نفس الرسمة.
+    // `.catch` مش زيادة: من غيره فشل قايمة النهاردة بيمنع
+    // الداشبورد كله من الظهور — وهي الجزء الأقل أهمية.
+    const todayPromise = api('/api/me/today').catch(() => null);
     const d = await api('/api/me/summary');
     const me = d.me || {}, pl = d.pipeline || {};
     const labels = { new:'جديد', contacted:'تواصل', interested:'مهتم', meeting_set:'ميتنج', negotiation:'تفاوض', closed_won:'فاز', closed_lost:'خسارة', no_answer:'مردّش', rejected:'مرفوض' };
@@ -1696,7 +1836,18 @@ async function loadMyDashboard() {
     const attTxt = !att ? '\u26aa لسه ماسجلتش حضور' : att.check_out ? '\u2705 سجّلت انصراف' : (att.status === 'late' ? '\u23f0 حاضر (متأخر)' : '\ud83d\udfe2 حاضر');
     host.innerHTML = `
       <div class="mb-4"><h2 class="text-xl font-bold font-heading">أهلاً ${esc(me.full_name || '')} \ud83d\udc4b</h2>
-        <p class="text-sm text-slate-400">ملخّص شغلك النهاردة</p></div>
+        <p class="text-sm text-slate-400">دي قايمة شغلك النهاردة</p></div>
+
+      <!-- ⚠️ قايمة الشغل **فوق** العدّادات عن قصد.
+           العدّادات بتقول «إيه اللي حصل»، والقايمة بتقول «اعمل إيه» —
+           والتانية هي سبب فتح البرنامج الصبح. -->
+      <div id="today-panel" class="mb-5" aria-live="polite">
+        <div class="card-v2" style="padding:16px;">
+          <div class="skeleton" style="height:18px;width:160px;margin-bottom:12px;"></div>
+          <div class="skeleton" style="height:44px;width:100%;margin-bottom:8px;"></div>
+          <div class="skeleton" style="height:44px;width:100%;"></div>
+        </div>
+      </div>
 
       <!-- ⚠️ نفس الشريط اللي في داشبورد الأدمن، بنفس المعرّفات
            (#online-count, #online-users-list) — كان مقصور على
@@ -1726,11 +1877,21 @@ async function loadMyDashboard() {
         </div>
       </div>`;
     startOnlineUsersPolling();
+    // بيتملّى لما يوصل — الهيكل فوق ماسك المكان، فمفيش قفزة.
+    todayPromise.then(renderTodayPanel);
   } catch (err) { host.innerHTML = `<div class="text-red-400 text-sm p-4">${esc(err.message || '')}</div>`; }
 }
 
 async function loadDashboard() {
-  if (currentRole() === 'sales_agent') { loadMyDashboard(); return; }
+  // ⚠️ `telesales` كان بيقع في الفرع الغلط.
+  //
+  // الدور بيرث `sales_agent` في `ROLE_ALIASES` (core.py) و
+  // `ROLE_ALLOW.telesales = ROLE_ALLOW.sales_agent` هنا — بس الفحص
+  // ده كان بالمساواة، فالتيلي سيلز كان بياخد داشبورد الأدمن،
+  // وبينده `/api/admin/dashboard/stats` اللي بيرجّعله 403. النتيجة
+  // شاشة أولى فاضية بالنسبة له، وقايمة شغل النهاردة مابتوصلهوش
+  // خالص رغم إنه بيشتغل على ليدز زي المندوب بالظبط.
+  if (SELLING_ROLES.has(currentRole())) { loadMyDashboard(); return; }
   startOnlineUsersPolling();
   try {
     // ⚠️ النداءين كانوا بالتتابع: stats (~٥٠٠ms) → ١٢٠ سطر رسم →
@@ -2429,6 +2590,37 @@ function emptyStateRow(colspan, cfg) {
   return `<tr><td colspan="${colspan}" style="padding:0;border:none;">${renderEmptyState(cfg)}</td></tr>`;
 }
 
+/* ══════════════════════════════════════════════════════════════════
+   هيكل التحميل للجداول
+   ══════════════════════════════════════════════════════════════════
+
+   ⚠️ الجداول كانت بتعرض سطر واحد مكتوب فيه «جاري التحميل…» في
+   ٣٧ مكان. المشكلة مش الجمالية:
+
+   السطر الواحد بيخلّي الجدول ينكمش لارتفاع صف واحد، وبعدين يفرد
+   لعشرين صف لما الداتا توصل. يعني الصفحة بتقفز في كل تحميل — واللي
+   بيدوس على حاجة في اللحظة دي بيلاقي إيده وقعت على حاجة تانية.
+
+   الهيكل بياخد نفس مساحة الداتا الحقيقية تقريبًا، فالقفزة بتختفي،
+   والمستخدم بيشوف شكل اللي جاي بدل جملة.
+
+   `class="skeleton"` معرّف في `static/css/components.css` وبيحترم
+   `prefers-reduced-motion` من هناك. */
+function skeletonRows(colspan, rows) {
+  const n = rows || 6;
+  let out = '';
+  for (let i = 0; i < n; i++) {
+    out += `<tr aria-hidden="true"><td colspan="${colspan}" style="padding:10px 12px;">`
+        + `<div class="skeleton" style="height:16px;width:${72 + (i % 3) * 9}%;"></div>`
+        + '</td></tr>';
+  }
+  // ⚠️ قارئ الشاشة لازم يعرف إن فيه تحميل شغّال. الصفوف نفسها
+  // `aria-hidden` (زخرفة)، والرسالة دي هي اللي بتتقري.
+  return '<tr class="sr-only-row"><td colspan="' + colspan + '" '
+       + 'style="padding:0;border:none;height:0;overflow:hidden;">'
+       + '<span role="status">جاري التحميل</span></td></tr>' + out;
+}
+
 /* ⚠️ فرق مهم: «لسه مفيش داتا» غير «الفلتر مطلعش نتيجة».
    عميل عنده ٦٠٨ ليد وفلتر لحد الصفر، لو قلتله «استورد ليدزك» تبقى
    نصيحة غلط — هو محتاج يمسح الفلتر. الدالة دي بتفرّق بينهم. */
@@ -2516,7 +2708,7 @@ function renderLeadsCards(leads) {
       <div style="flex:1;min-width:0;">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span style="font-weight:var(--fw-bold);color:var(--color-text);font-size:var(--fs-md);">${esc(l.name || '—')}</span>
-          <span class="chip status-${l.status}">${STATUS_LABELS[l.status] || l.status}</span>
+          <span class="chip status-${l.status}">${STATUS_LABELS[l.status] || l.status}</span>${followupChip(l)}
         </div>
         <div class="lc-meta" style="margin-top:5px;">
           <span style="font-family:var(--font-mono);color:var(--color-text-muted);">${esc(l.phone || '—')}</span>
@@ -2676,16 +2868,28 @@ function toggleSelectAllLeads() {
   updateLeadSelectionUI();
 }
 
+// ⚠️ كان `confirm()` — نافذة نظام بتقفل الصفحة وبتطلب ضغطة زيادة
+// على **كل** عملية صح عشان تحمي من الغلط النادر. الموظف بيدوس
+// «تمام» من غير ما يقرا، فأول ما يغلط بجد بيدوس بنفس السرعة.
+//
+// دلوقتي: الحذف بيحصل في الواجهة على طول، والنداء الحقيقي بيتأجّل
+// ٦ ثواني. «تراجع» بيلغي النداء **قبل** ما يحصل — مش بيرجّع حاجة
+// اتمسحت، فمش محتاجين أي مسار استرجاع في السيرفر.
 async function deleteLead(leadId) {
-  if (!confirm('هل أنت متأكد من رغبتك في حذف هذا الليد وكل السجلات المرتبطة به؟')) return;
-  try {
-    await api(`/api/leads/${leadId}`, { method: 'DELETE' });
-    toast('✅ تم الحذف بنجاح');
-    selectedLeadIds.delete(leadId);
-    loadLeads();
-  } catch (e) {
-    toast(e.message, 'error');
-  }
+  undoAction({
+    text: '🗑️ الليد اتمسح',
+    run: async function () {
+      try {
+        await api(`/api/leads/${leadId}`, { method: 'DELETE' });
+        selectedLeadIds.delete(leadId);
+        loadLeads();
+      } catch (e) {
+        toast(e.message, 'error');
+        loadLeads();   // رجّع الصف — الحذف مانجحش
+      }
+    },
+    onUndo: function () { loadLeads(); },
+  });
 }
 
 async function deleteSelectedLeads() {
@@ -2774,7 +2978,7 @@ function renderLeadsTable(leads) {
       <td style="color: var(--color-text-muted); font-size: var(--fs-sm);">${esc(l.utm_campaign || l.source_detail || l.projects?.name || '—')}</td>
       <td style="color: var(--color-text-muted); font-size: var(--fs-xs);">${esc(sourceLabel(l.source) || '—')}</td>
       <td style="color: var(--color-text-muted); font-size: var(--fs-xs);">${l.developer || '—'}</td>
-      <td><span class="chip status-${l.status}">${STATUS_LABELS[l.status] || l.status}</span></td>
+      <td><span class="chip status-${l.status}">${STATUS_LABELS[l.status] || l.status}</span>${followupChip(l)}</td>
       <td style="text-align: center;"><span style="display:inline-block;min-width:36px;padding:3px 9px;border-radius:999px;font-weight:var(--fw-bold);font-family:var(--font-heading);color:${color};border:1px solid ${color};background:var(--color-surface);">${scoreLabel}</span></td>
       <td style="color: var(--color-text-muted); font-size: var(--fs-sm);">${empName(l.assigned_to)}</td>
       <td>${l.pinned_note ? `<span title="${esc(l.pinned_note)}" style="display:inline-block;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;color:var(--color-text);font-size:var(--fs-xs);background:var(--color-surface);border:1px solid var(--color-divider);border-radius:6px;padding:2px 8px;">📌 ${esc(l.pinned_note)}</span>` : '<span style=\'color:var(--color-text-dim);\'>—</span>'}</td>

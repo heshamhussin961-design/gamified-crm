@@ -38,9 +38,21 @@ Two false alarms have already come from scanning one file in isolation.
 **5. Deploy flow is manual and ordered.** The sandbox cannot push (no GitHub
 credentials) and migrations only reach the server after deploy. Always give
 the steps in this order: `git push` from Windows → `bash /root/deploy.sh` on
-the server → run the SQL migration → `docker restart alsaeb-postgrest`. Note
+the server → `python scripts/migrate.py` → `docker restart alsaeb-postgrest`. Note
 when a step is not needed. Git index locks on the Windows mount can't be
 deleted from the sandbox — rename them (`mv`) instead.
+
+⚠️ **The migration step is no longer "run the SQL by hand".** `scripts/migrate.py`
+tracks what was applied in a `schema_migrations` table, applies pending files in
+order (dated `2026_09_08_*.sql` first, then legacy undated ones), runs each in
+its own transaction, and refuses to continue if a file changed after it was
+applied. `--status` shows pending, `--dry-run` shows what would run.
+
+**One-time on the existing server: `python scripts/migrate.py --baseline`** —
+the 37 current files are already applied in production, and baseline records
+them without re-running them. Skip that and the tool tries to replay all of
+them. Name new migrations with a date prefix so alphabetical order stays
+chronological.
 
 ## Project
 
@@ -72,6 +84,7 @@ npm run test:pages  # /map /skills /world /privacy — the non-SPA pages
 npm run test:flows  # leads + transactions + attendance, against the real DB
 npm run typecheck   # "is every name that gets called actually defined?"
 npm run lint:frontend
+npm run lint:backend  # ruff + the silent-except ratchet
 npm run split:check # proves static/js/app/* still concatenates to the original
 
 # docker
@@ -99,9 +112,9 @@ Key files: `db_client.py` (dual-DB layer — `_LocalDB` wraps PostgREST, `_Supab
 
 In `app.py`: `db.table(...)` and `db.rpc(...)` go to local PostgreSQL; `supabase.auth.*` goes to Supabase. Never use `supabase.table()` for data — always use `db`.
 
-### Backend = single Flask file, 221 routes
+### Backend = single Flask file, 265 routes
 
-`app.py` is one ~8,900-line file organized by `# ==================== SECTION ====================` banners. Each section groups related endpoints (LEADS, ACTIONS, QUESTS, LEADERBOARD, STORE, COMPETITIONS, LISTINGS, TRANSACTIONS, BREAK ROOM, CEO VISITS, SQUADS, STORY MODE, BILLING, etc.). When adding endpoints, find the matching banner rather than creating new modules — the project intentionally stays in one file.
+`app.py` is one ~12,700-line file organized by `# ==================== SECTION ====================` banners. Each section groups related endpoints (LEADS, ACTIONS, QUESTS, LEADERBOARD, STORE, COMPETITIONS, LISTINGS, TRANSACTIONS, BREAK ROOM, CEO VISITS, SQUADS, STORY MODE, BILLING, etc.). When adding endpoints, find the matching banner rather than creating new modules — the project intentionally stays in one file.
 
 ### Heavy use of PostgreSQL RPCs (NOT app-side logic)
 
@@ -186,6 +199,7 @@ with `git config core.hooksPath .githooks`).
 | `tests_e2e/smoke.js` | 27 admin screens: render? handlers alive? no inline attrs? no main-thread stall? | ~2min |
 | `tests_e2e/pages.js` | the 4 non-SPA pages: render? enforced-CSP violations? dead handlers? | ~1min |
 | `tests_e2e/flows.js` | leads (add→dup→edit→status→delete), transactions (add→delete), attendance | ~3min |
+| `tools/lint_silent_except.py` | did a new `except` get added that swallows the error with no log, no `raise`, no `error_response`? Ratchet: the count may fall, never rise (`--update` lowers the line, `--list` shows where) | <2s |
 
 - Both browser suites **prove they can fail**: `E2E_SELFTEST=1` plants the three
   defect types and asserts the suite catches all of them. A test that cannot fail

@@ -197,9 +197,6 @@ CREATE INDEX IF NOT EXISTS idx_jobs_status ON job_applications(status);
 CREATE INDEX IF NOT EXISTS idx_jobs_phone ON job_applications(whatsapp_number);
 DO $$ BEGIN ALTER TABLE employees ADD COLUMN status TEXT DEFAULT 'offline'; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 DO $$ BEGIN ALTER TABLE employees ADD COLUMN professional_mode BOOLEAN DEFAULT false; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
--- لغة الواجهة اللي الموظف مختارها. السيرفر محتاجها للإشعارات بس
--- (الواجهة بتترجم في المتصفح) — شوف migrations/employee_language.sql
-DO $$ BEGIN ALTER TABLE employees ADD COLUMN language TEXT NOT NULL DEFAULT 'ar'; EXCEPTION WHEN duplicate_column THEN NULL; END $$;
 
 -- 2. Projects
 CREATE TABLE IF NOT EXISTS projects (

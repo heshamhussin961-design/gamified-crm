@@ -475,9 +475,23 @@ def add_security_headers(response):
             #  فيها بيانات ١٠ آلاف عميل، والباقي عرض.
             #
             #  لما صفحة تتنضّف: ضيفها لـ`_CSP_STRICT_PATHS` وبس.
+            #  ⚠️ `unpkg.com` **اتشال من الصفحات الصارمة**.
+            #
+            #  ذِكره الوحيد في المشروع كله هو الـimportmap بتاع
+            #  Three.js في `world.html` — وهي صفحة **مش** صارمة.
+            #  يعني على `/admin` كان مصدر مسموح من غير أي ملف
+            #  بيتحمّل منه، وunpkg بيقدّم **أي** حزمة npm: فحقن
+            #  `<script src="https://unpkg.com/...">` كان بيعدّي
+            #  من الـCSP ويشتغل. ده بيلغي نص فايدة شيل
+            #  `'unsafe-inline'`.
+            #
+            #  jsdelivr **لازم يفضل**: `admin.html` بيحمّل منه
+            #  `supabase-js@2` (تسجيل الدخول نفسه) وخط أيقونات
+            #  Tabler. شيله بيقفل الدخول على الكل.
             "script-src 'self' "
             + ("" if _csp_strict(request.path) else "'unsafe-inline' ")
-            + "https://cdn.jsdelivr.net https://unpkg.com",
+            + "https://cdn.jsdelivr.net"
+            + ("" if _csp_strict(request.path) else " https://unpkg.com"),
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com "
             "https://cdn.jsdelivr.net https://unpkg.com",
             # jsdelivr لازم يبقى هنا كمان مش في style-src بس: ملف
@@ -1155,6 +1169,12 @@ def get_leads():
             # ⚠️ `created_by` لازم يبقى هنا: الواجهة بتعرض «أضافه: فلان»
             # في صفحة الليد، ومن غيره بيوصلها `undefined` من غير أي خطأ.
             'ai_summary, lead_score, contact_count, is_active, created_by, '
+            # ⚠️ `followup_deadline` لازم يبقى هنا: الجدول والكروت
+            # بيعرضوا «فاضل كام» على كل ليد عشان الموظف يشوف اللي
+            # قرب يتسحب منه من غير ما يفتحه. من غير العمود ده الشارة
+            # بتختفي في صمت (بيوصلها `undefined` من غير أي خطأ) —
+            # وده بالظبط اللي كان حاصل قبل ما الميزة تتوصّل بالواجهة.
+            'followup_deadline, '
             'created_at, updated_at, utm_source, utm_medium, utm_campaign, '
             'projects(name, slug)', count='exact'
         ).eq('is_active', True)
@@ -1832,7 +1852,7 @@ def _money(v):
         n = float(v or 0)
     except (TypeError, ValueError):
         return v or '—'
-    return '{:,.0f}'.format(n) if n == int(n) else '{:,.2f}'.format(n)
+    return f'{n:,.0f}' if n == int(n) else f'{n:,.2f}'
 
 
 def _breakdown(rows, key_fn, val_fn=None, top=12):
@@ -1942,11 +1962,11 @@ def report_section(name):
             won = sum(1 for r in data if r.get('status') == 'closed_won')
             untouched = sum(1 for r in data if not (r.get('contact_count') or 0))
             unassigned = sum(1 for r in data if not r.get('assigned_to'))
-            summary = ['الإجمالي: {}'.format(len(data)),
-                       'فاز: {}'.format(won),
-                       'معدل التحويل: {}%'.format(round(won / len(data) * 100, 1) if data else 0),
-                       'لم يتواصل معهم أحد: {}'.format(untouched),
-                       'غير مسندة: {}'.format(unassigned)]
+            summary = [f'الإجمالي: {len(data)}',
+                       f'فاز: {won}',
+                       f'معدل التحويل: {round(won / len(data) * 100, 1) if data else 0}%',
+                       f'لم يتواصل معهم أحد: {untouched}',
+                       f'غير مسندة: {unassigned}']
             groups = [
                 {'title': 'حسب الحالة', 'headers': ['الحالة', 'عدد'],
                  'rows': _breakdown(data, lambda r: _ar(r.get('status'), _RPT_STATUS))},
@@ -1981,12 +2001,12 @@ def report_section(name):
                              _money(r.get('collected_amount')),
                              emp.get(r.get('agent_id')) or '—'])
             avg = tot / len(data) if data else 0
-            summary = ['عدد الصفقات: {}'.format(len(data)),
-                       'إجمالي المبيعات: {} د.إ'.format(_money(tot)),
-                       'إجمالي العمولات: {} د.إ'.format(_money(comm)),
-                       'المحصّل: {} د.إ'.format(_money(coll)),
-                       'المتبقي: {} د.إ'.format(_money(comm - coll)),
-                       'متوسط الصفقة: {} د.إ'.format(_money(avg))]
+            summary = [f'عدد الصفقات: {len(data)}',
+                       f'إجمالي المبيعات: {_money(tot)} د.إ',
+                       f'إجمالي العمولات: {_money(comm)} د.إ',
+                       f'المحصّل: {_money(coll)} د.إ',
+                       f'المتبقي: {_money(comm - coll)} د.إ',
+                       f'متوسط الصفقة: {_money(avg)} د.إ']
             groups = [
                 {'title': 'العمولات حسب الموظف', 'headers': ['الموظف', 'العمولة'],
                  'rows': _breakdown(data, lambda r: emp.get(r.get('agent_id')) or '—',
@@ -2013,9 +2033,9 @@ def report_section(name):
                              _ar(r.get('category'), _RPT_MISC), _money(r.get('amount')),
                              r.get('currency') or 'AED', _ar(r.get('payment_method'), _RPT_MISC),
                              _ar(r.get('status'), _RPT_STATUS), r.get('note') or ''])
-            summary = ['عدد السجلات: {}'.format(len(data)),
-                       'الإجمالي: {} د.إ'.format(_money(tot)),
-                       'المتوسط: {} د.إ'.format(_money(tot / len(data) if data else 0))]
+            summary = [f'عدد السجلات: {len(data)}',
+                       f'الإجمالي: {_money(tot)} د.إ',
+                       f'المتوسط: {_money(tot / len(data) if data else 0)} د.إ']
             groups = [
                 {'title': 'حسب الفئة', 'headers': ['الفئة', 'المبلغ'],
                  'rows': _breakdown(data, lambda r: _ar(r.get('category'), _RPT_MISC),
@@ -2038,7 +2058,7 @@ def report_section(name):
                              r.get('bedrooms') or '—', r.get('bathrooms') or '—',
                              r.get('area_sqft') or r.get('size') or '—',
                              fmt_d(r.get('created_at'))])
-            summary = ['عدد العقارات: {}'.format(len(data))]
+            summary = [f'عدد العقارات: {len(data)}']
 
         elif name == 'offplan':
             data = db.table('offplan_projects').select('*').order(
@@ -2051,7 +2071,7 @@ def report_section(name):
                              r.get('status') or '—', r.get('total_units') or '—',
                              r.get('sold_units') or 0, num(r.get('price_from')),
                              num(r.get('price_to')), fmt_d(r.get('handover_date'))])
-            summary = ['عدد المشاريع: {}'.format(len(data))]
+            summary = [f'عدد المشاريع: {len(data)}']
 
         elif name == 'developers':
             data = fetch_all(lambda: db.table('developers').select('*').order('name'))
@@ -2061,7 +2081,7 @@ def report_section(name):
                 rows.append([i, r.get('name') or '—', r.get('phone') or '—',
                              r.get('email') or '—', r.get('website') or '—',
                              rate if rate is not None else '—'])
-            summary = ['عدد المطورين: {}'.format(len(data))]
+            summary = [f'عدد المطورين: {len(data)}']
 
         elif name == 'owners':
             data = db.table('owners').select('*').order(
@@ -2071,7 +2091,7 @@ def report_section(name):
                 rows.append([i, r.get('name') or '—', r.get('phone') or '—',
                              r.get('email') or '—', _ar(r.get('type'), _RPT_MISC),
                              r.get('nationality') or '—', fmt_d(r.get('created_at'))])
-            summary = ['عدد الملّاك: {}'.format(len(data))]
+            summary = [f'عدد الملّاك: {len(data)}']
 
         elif name == 'employees':
             emps = db.table('employees').select(
@@ -2097,9 +2117,9 @@ def report_section(name):
                              e.get('level') or 1, e.get('total_xp') or 0,
                              act_n.get(e['id'], 0), deal_n.get(e['id'], 0),
                              _money(comm_n.get(e['id'], 0))])
-            summary = ['عدد الموظفين: {}'.format(len(emps)),
-                       'إجمالي الصفقات: {}'.format(sum(deal_n.values())),
-                       'إجمالي العمولات: {} د.إ'.format(_money(sum(comm_n.values())))]
+            summary = [f'عدد الموظفين: {len(emps)}',
+                       f'إجمالي الصفقات: {sum(deal_n.values())}',
+                       f'إجمالي العمولات: {_money(sum(comm_n.values()))} د.إ']
 
         elif name == 'attendance':
             data = fetch_all(lambda: db.table('attendance').select('*').gte(
@@ -2114,7 +2134,7 @@ def report_section(name):
                              co[11:16] if len(co) > 15 else '—',
                              r.get('hours_worked') or '—', _ar(r.get('status'), _RPT_STATUS)])
             late = sum(1 for r in data if r.get('status') == 'late')
-            summary = ['عدد السجلات: {}'.format(len(data)), 'متأخر: {}'.format(late)]
+            summary = [f'عدد السجلات: {len(data)}', f'متأخر: {late}']
             groups = [{'title': 'حسب الحالة', 'headers': ['الحالة', 'عدد'],
                        'rows': _breakdown(data, lambda r: _ar(r.get('status'), _RPT_STATUS))}]
 
@@ -2129,7 +2149,7 @@ def report_section(name):
                              r.get('bot_name') or '—', (r.get('content') or '')[:300],
                              'نعم' if r.get('is_fallback') else 'لا',
                              'نعم' if r.get('handoff') else 'لا'])
-            summary = ['عدد الرسائل: {}'.format(len(data))]
+            summary = [f'عدد الرسائل: {len(data)}']
 
         return success_response({
             'section': name, 'label': _REPORT_SECTIONS[name],
@@ -5836,6 +5856,100 @@ def my_summary():
             'attendance': att_rec,
         })
     except Exception as e:
+        return error_response(str(e), 500)
+
+
+# ══════════════════════════════════════════════════════════════════
+#  شغل النهاردة — «إيه اللي عليا؟»
+# ══════════════════════════════════════════════════════════════════
+#
+#  ⚠️ اللي كان ناقص مش بيانات — **ترتيب أولويات**.
+#
+#  `/api/me/summary` بيرجّع عدّادات: كام ليد جديد، كام تواصل، كام
+#  ميتنج. ده **تقرير** عن اللي فات، مش **قايمة شغل** للنهاردة.
+#  المندوب بيفتح البرنامج الصبح ويلاقي أرقام، وهو اللي لازم يقرر
+#  يبدأ منين — وده أصعب قرار في اليوم وأكترهم اللي بيتأجّل.
+#
+#  المسار ده بيرجّع تلات دلاء مرتّبة بالإلحاح، وكلها من أعمدة
+#  موجودة أصلاً (مفيش هجرة ولا جدول جديد):
+#
+#    ١. `urgent`  — مؤقّت المتابعة خلص أو باقي له أقل من ٢٤ ساعة.
+#                   دول اللي `followup-sweep` هيسحبهم فعليًا.
+#    ٢. `untouched` — ليدز اتعيّنت وماتكلمناش معاها ولا مرة.
+#                   (`contact_count = 0`) — أسرع مكسب في اليوم.
+#    ٣. `stale`   — شغّالة بس عدّى عليها ٣ أيام من غير أي تحديث.
+#
+#  السقف ٢٠ لكل دلو **عن قصد**: قايمة أطول من كده بترجع تبقى
+#  نفس المشكلة اللي بنحلها. العدد الكلي بيترجع جنبها عشان الموظف
+#  يعرف إن فيه أكتر.
+_TODAY_BUCKET_LIMIT = 20
+
+# الحالات اللي لسه «شغّالة» — المقفولة مالهاش لازمة في قايمة شغل.
+_TODAY_OPEN_STATUSES = ['new', 'contacted', 'interested',
+                        'meeting_set', 'negotiation', 'no_answer']
+
+# الأعمدة اللي الواجهة بتعرضها في الكارت. مقصودة ومحدودة: الرد ده
+# بيتطلب أول ما الشاشة تفتح، فمابنجيبش ٥٧ عمود عشان نعرض ٤.
+_TODAY_COLS = ('id, name, phone, status, contact_count, '
+               'followup_deadline, updated_at, assigned_at')
+
+
+@app.route('/api/me/today', methods=['GET'])
+@require_auth
+def my_today():
+    """قايمة شغل النهاردة للموظف — مرتّبة بالإلحاح مش بالتاريخ."""
+    uid = request.user_id
+    now = datetime.utcnow()
+    try:
+        # ── ١. عاجل: المؤقّت خلص أو قرب يخلص ──
+        soon_iso = (now + timedelta(hours=24)).isoformat()
+        urgent = db.table('leads').select(_TODAY_COLS).eq(
+            'assigned_to', uid).eq('is_active', True).not_.is_(
+            'followup_deadline', 'null').lt(
+            'followup_deadline', soon_iso).order(
+            'followup_deadline').limit(_TODAY_BUCKET_LIMIT).execute()
+
+        # ── ٢. ماتكلمناش معاهم ──
+        untouched = db.table('leads').select(_TODAY_COLS).eq(
+            'assigned_to', uid).eq('is_active', True).eq(
+            'status', 'new').eq('contact_count', 0).order(
+            'assigned_at', desc=True).limit(_TODAY_BUCKET_LIMIT).execute()
+
+        # ── ٣. راكد: ٣ أيام من غير تحديث ──
+        stale_before = (now - timedelta(days=3)).isoformat()
+        stale = db.table('leads').select(_TODAY_COLS).eq(
+            'assigned_to', uid).eq('is_active', True).in_(
+            'status', _TODAY_OPEN_STATUSES).lt(
+            'updated_at', stale_before).order(
+            'updated_at').limit(_TODAY_BUCKET_LIMIT).execute()
+
+        # ⚠️ الليد الواحد ممكن يقع في أكتر من دلو (جديد + راكد مثلاً).
+        # التكرار بيخلي القايمة تكدب في العدد وتضيّع وقت الموظف على
+        # نفس الاسم مرتين. الأولوية للدلو الأعلى إلحاحًا.
+        seen = set()
+        buckets = {}
+        for key, res in (('urgent', urgent), ('untouched', untouched),
+                         ('stale', stale)):
+            rows = []
+            for row in (res.data or []):
+                rid = row.get('id')
+                if rid in seen:
+                    continue
+                seen.add(rid)
+                rows.append(row)
+            buckets[key] = rows
+
+        total = sum(len(v) for v in buckets.values())
+        return success_response({
+            'urgent':    buckets['urgent'],
+            'untouched': buckets['untouched'],
+            'stale':     buckets['stale'],
+            'total':     total,
+            'limit':     _TODAY_BUCKET_LIMIT,
+            'generated_at': now.isoformat(),
+        })
+    except Exception as e:
+        logger.warning('فشل بناء قايمة النهاردة: %s', e, exc_info=True)
         return error_response(str(e), 500)
 
 
@@ -11998,12 +12112,32 @@ def serve_uploaded_file(relpath):
         # مفيش جدول لعمليات التنزيل قبل كده خالص. `uid` جاي من داخل
         # التوقيع نفسه (مش هيدر ممكن يتلغى)، فهو نفس اللي طلب الرابط
         # فعلًا من `/api/documents` أو `/api/personal-records/*`.
+        #
+        # ⚠️ الفعل اتسمّى `document_downloaded` و`admin_id` بيتحط
+        # فيه `uid` — يعني السجل بيقول «فلان حمّل الملف ده». وده
+        # **مش** اللي احنا عارفينه.
+        #
+        # الرابط الموقّع بيشتغل مع أي حد يوصله: لينك اتبعت في واتساب،
+        # سكرين شوت، سجل متصفح على جهاز مشترك. التوقيع بيثبت إن
+        # الرابط اتولّد لـ`uid` — مش إن `uid` هو اللي فتحه.
+        #
+        # الفرق ده مهم لأن ده سجل تدقيق: لو اتسأل عنه في تحقيق،
+        # «حمّل» بتتقري كدليل، و«الرابط بتاعه» بتتقري كقرينة. الأولى
+        # ممكن تودّي موظف بريء في داهية.
+        #
+        # الاسم بقى بيقول اللي حصل بالظبط، و`details` بتوضّح الفرق
+        # لأي حد يقرا السجل بعدين.
         if uid:
             with quiet('تسجيل تنزيل مستند', level='debug'):
                 db.table('admin_audit_log').insert({
-                    'admin_id': uid, 'action': 'document_downloaded',
+                    'admin_id': uid, 'action': 'document_link_opened',
                     'target_type': 'document_file', 'target_id': None,
-                    'details': {'path': relpath},
+                    'details': {
+                        'path': relpath,
+                        'note': ('الرابط الموقّع اتولّد لصاحب الحساب ده. '
+                                 'الرابط بيشتغل مع أي حد يوصله، فده مش '
+                                 'إثبات إنه هو اللي فتحه.'),
+                    },
                 }).execute()
 
     resp = send_from_directory(_storage_path, relpath)
@@ -12640,17 +12774,19 @@ def _admin_action_notify(response):
 # القاعدة: لو هتضيف مسار جديد، ضيفه **فوق** الفاصل ده.
 
 if __name__ == '__main__':
-    # In dev, serve uploaded files via Flask (production: served by Nginx).
+    # ⚠️ كان هنا مسار تاني بنفس القاعدة بتاعة `serve_uploaded_file`
+    # (سطر ~12088) بيقدّم أي ملف من مخزن الرفع **من غير أي تحقق من
+    # التوقيع**. اتشال.
+    #
+    # ماكانش بيشتغل — فلاسك بيرجّح المسار المسجّل الأول، واللي هو
+    # النسخة المحمية — فمكانش فيه ثغرة مفتوحة. بس ده اعتماد على
+    # ترتيب التسجيل، مش على تحقق. أي إعادة ترتيب كانت هتحوّله
+    # لتسريب صامت لكل المستندات المحمية، ومحدش هياخد باله لأن
+    # الاتنين شكلهم بيشتغل.
+    #
+    # التطوير كان كده بيشغّل كود **مختلف** عن السيرفر — بالظبط
+    # الحاجة اللي الفاصل اللي فوق ده بيحذّر منها.
     import os as _os
-
-    from flask import send_from_directory as _sfd
-    _storage_path = _os.path.abspath(_os.getenv('FILE_STORAGE_PATH', 'uploads'))
-    _files_url = _os.getenv('FILE_STORAGE_URL', '/files').rstrip('/')
-
-    @app.route(_files_url + '/<path:relpath>')
-    def _serve_uploaded_file(relpath):
-        return _sfd(_storage_path, relpath)
-
     _port = int(_os.getenv('PORT', '5000'))
     _debug = _os.getenv('FLASK_DEBUG', '0') in ('1', 'true', 'True')
     app.run(host='0.0.0.0', port=_port, debug=_debug)

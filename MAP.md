@@ -154,6 +154,7 @@ npm run verify     # الكامل: check + ٢٧ شاشة بالمتصفح + مس
 
 - `docs/SYSTEM_DOCUMENTATION.md` — شرح النظام
 - `docs/USER_GUIDE.md` — دليل المستخدم
+- `docs/HARDENING_2026_09_07.md` — تقسية العزل بين الشركات: اللي اتعمل، اللي فاضل، وخطوات النشر
 - `CLAUDE.md` — تفاصيل تقنية معمّقة
 
 ---
