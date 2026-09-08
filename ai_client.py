@@ -332,78 +332,142 @@ def analyze_lead(lead: dict, messages: list) -> dict:
     return _fallback(lead, messages)
 
 
-def read_cv_image(image_bytes: bytes, mime_type: str = 'image/jpeg') -> str:
-    """استخراج بيانات الـ CV من صورة أو PDF باستخدام OpenAI Vision.
+# ═══════════════════════════════════════════════════════════════
+#  قراءة المرفقات (صور ومستندات) — نفس المسار لكل الأغراض
+# ═══════════════════════════════════════════════════════════════
+#
+# ⚠️ كان فيه دالة واحدة بس (`read_cv_image`) وبرومبت واحد: «استخرج
+# بيانات الـCV». يعني عميل بيبعت صورة شقة أو مخطط أو لقطة من إعلان
+# كان بيترد عليه بـ«غير_صالح» — والبوت يعتبر إن مفيش مرفق أصلاً.
+# البرومبت بقى بارامتر، والمسار (تنزيل → PDF ولا صورة → موديل) واحد.
 
-    Returns plain Arabic text summary (empty string on failure / no key).
-    Supported mime types: image/jpeg, image/png, application/pdf.
-    """
-    if not image_bytes:
-        return ''
-    prompt = (
+_MEDIA_PROMPTS = {
+    'cv': (
         'استخرج من صورة/ملف الـ CV ده: الاسم الكامل، سنوات الخبرة، '
         'المجال أو الوظيفة، أهم المهارات، ووسيلة التواصل. '
         'لخّصهم في نص عربي مختصر وواضح. لو مش CV، رد بكلمة: غير_صالح.'
-    )
+    ),
+    # الغرض العقاري: العميل بيبعت صور ومستندات كتير مختلفة، والمندوب
+    # محتاج يعرف **نوع** المرفق قبل محتواه.
+    'property': '''\
+إنت بتساعد مندوب مبيعات عقاري في الإمارات يفهم مرفق بعته عميل على
+الواتساب. اقرا المرفق ووصفه في نص عربي مختصر (٥ أسطر كحد أقصى)
+بالشكل ده بالظبط:
 
-    # If it is a PDF, extract text directly using pypdf
-    if 'pdf' in mime_type.lower():
+نوع المرفق: (صورة عقار / مخطط أو فلوربلان / لقطة إعلان أو قائمة عقارية /
+مستند رسمي أو عقد / إيصال أو تحويل مالي / بطاقة هوية أو جواز /
+سيرة ذاتية / لقطة محادثة / غير واضح)
+التفاصيل: كل اللي ينفع تقراه ويهم المندوب — اسم المشروع أو المطوّر،
+المنطقة، السعر، المساحة، عدد الغرف، رقم الوحدة، التاريخ، أي أرقام
+تواصل مكتوبة.
+ملاحظة للمندوب: سطر واحد يقول المرفق ده معناه إيه في سياق البيع.
+
+⚠️ اكتب اللي إنت شايفه بس. لو حاجة مش واضحة قول «غير واضح» —
+وممنوع تخترع سعر أو اسم مشروع.''',
+}
+
+
+def _vision_model() -> str:
+    """الموديل اللي هيتبعتله الصورة.
+
+    بيستخدم `AI_MODEL` لو كان من عيلة تشوف صور، وإلا `gpt-4o-mini`.
+    """
+    m = (_ai_model() or '').lower()
+    if any(t in m for t in ('gpt-5', 'gpt-4o', 'gpt-4.1', 'o3', 'o4')):
+        return _ai_model()
+    return 'gpt-4o-mini'
+
+
+def read_media(data: bytes, mime_type: str = 'image/jpeg', kind: str = 'property') -> str:
+    """اقرا مرفق (صورة / PDF / نص) ورجّع وصف عربي مختصر.
+
+    `kind`: مفتاح من `_MEDIA_PROMPTS` أو برومبت كامل بنفسه.
+    بترجّع '' لو فشلت أو مفيش مفتاح — الكود اللي بيندهها بيكمّل عادي.
+    """
+    if not data:
+        return ''
+    prompt = _MEDIA_PROMPTS.get(kind, kind)
+    mime = (mime_type or '').lower()
+
+    # ── نص عادي: مفيش داعي لموديل رؤية ──
+    if mime.startswith('text/') or 'csv' in mime or 'json' in mime:
+        try:
+            body = data.decode('utf-8', errors='ignore').strip()
+            if len(body) > 30:
+                return generate_text(prompt + chr(10) * 2 + 'محتوى الملف:' + chr(10) + body[:4000],
+                                     max_tokens=600)
+        except Exception as e:
+            logger.error('text attachment read failed: %s', e, exc_info=True)
+        return ''
+
+    # ── PDF: نستخرج النص بـpypdf الأول (أرخص وأدق من الرؤية) ──
+    if 'pdf' in mime:
         try:
             import io
 
             import pypdf
-            pdf_file = io.BytesIO(image_bytes)
-            reader = pypdf.PdfReader(pdf_file)
-            extracted_text = ""
+            reader = pypdf.PdfReader(io.BytesIO(data))
+            extracted_text = ''
             for page in reader.pages:
                 text = page.extract_text()
                 if text:
-                    extracted_text += text + "\n"
-
+                    extracted_text += text + chr(10)
             extracted_text = extracted_text.strip()
             if len(extracted_text) > 50:
-                analysis_prompt = (
-                    f"{prompt}\n\n"
-                    f"محتوى ملف الـ PDF:\n"
-                    f"{extracted_text[:4000]}"
-                )
-                return generate_text(analysis_prompt, max_tokens=600)
+                return generate_text(
+                    prompt + chr(10) * 2 + 'محتوى ملف الـPDF:' + chr(10) + extracted_text[:4000],
+                    max_tokens=600)
         except Exception as e:
-            logger.error("PDF text extraction or analysis failed: %s", e, exc_info=True)
+            logger.error('PDF text extraction or analysis failed: %s', e, exc_info=True)
+        # PDF ممسوح ضوئياً (صور جوّه) مالوش نص نستخرجه، وبايتاته مش
+        # صورة صالحة لموديل الرؤية — فبنوقف هنا بدل نداء بيفشل أكيد.
+        return ''
 
-    if _openai_key():
+    if not _openai_key():
+        return ''
+
+    # ── صورة (أو PDF ممسوح ضوئياً) → موديل رؤية ──
+    try:
+        import base64
+
+        import openai
+        client = openai.OpenAI(api_key=_openai_key())
+        b64 = base64.b64encode(data).decode()
+        img_mime = mime_type or 'image/jpeg'
+        model = _vision_model()
+        kwargs = {
+            'model': model,
+            'messages': [{
+                'role': 'user',
+                'content': [
+                    {'type': 'text', 'text': prompt},
+                    {'type': 'image_url',
+                     'image_url': {'url': f"data:{img_mime};base64,{b64}"}},
+                ],
+            }],
+        }
+        # نفس سبب `generate_text`: الاسم بيتغيّر مع عيلة الموديل،
+        # و`temperature` مرفوضة في العيلة الجديدة.
+        kwargs[_token_kwarg(model)] = 600
+        if not _is_new_family(model):
+            kwargs['temperature'] = 0.2
         try:
-            if 'pdf' not in mime_type.lower():
-                import base64
-
-                import openai
-                client = openai.OpenAI(api_key=_openai_key())
-                b64 = base64.b64encode(image_bytes).decode()
-
-                resp = client.chat.completions.create(
-                    model='gpt-4o-mini',
-                    messages=[
-                        {
-                            'role': 'user',
-                            'content': [
-                                {'type': 'text', 'text': prompt},
-                                {
-                                    'type': 'image_url',
-                                    'image_url': {
-                                        'url': f"data:{mime_type};base64,{b64}"
-                                    }
-                                }
-                            ]
-                        }
-                    ],
-                    max_tokens=600,
-                    temperature=0.2
-                )
-                return (resp.choices[0].message.content or '').strip()
-        except Exception as e:
-            logger.error("OpenAI CV vision analysis failed: %s", e, exc_info=True)
+            resp = client.chat.completions.create(**kwargs)
+        except Exception as first:
+            # آخر خط دفاع: شيل أي حاجة اختيارية ممكن الموديل يرفضها.
+            logger.warning('نداء الرؤية اترفض (%s) — بنعيد من غير الاختياري', first)
+            kwargs.pop('temperature', None)
+            resp = client.chat.completions.create(**kwargs)
+        return (resp.choices[0].message.content or '').strip()
+    except Exception as e:
+        logger.error('OpenAI vision analysis failed: %s', e, exc_info=True)
 
     return ''
+
+
+def read_cv_image(image_bytes: bytes, mime_type: str = 'image/jpeg') -> str:
+    """استخراج بيانات الـCV من صورة أو PDF. غلاف رفيع حوالين `read_media`."""
+    return read_media(image_bytes, mime_type, 'cv')
 
 
 def transcribe_audio(audio_bytes: bytes, mime_type: str = 'audio/ogg') -> str:

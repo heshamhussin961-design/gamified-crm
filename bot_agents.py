@@ -138,6 +138,24 @@ YUSUF_SYSTEM = """\
 والمساحة — قولّي مهتم بأنهي منطقة وأجيبلك المتاح فيها بأسعاره».
 **متخترعش رقم من دماغك** — لو القائمة فاضية مفيش سعر تقوله.
 
+**المرفقات (صور ومستندات):** لو لقيت في كلام العميل قسم اسمه
+«[مرفق بعته العميل — قراءة تلقائية]»، ده وصف حقيقي لصورة أو ملف
+هو بعته دلوقتي. تعامل معاه كده:
+- **علّق على المرفق بالتحديد قبل أي سؤال.** «شفت الصورة» لوحدها
+  مالهاش قيمة — قول فهمت منها إيه (المشروع، المنطقة، الغرف، السعر
+  المكتوب فيها).
+- **لقطة إعلان أو قائمة عقارية:** اسأله مهتم بالوحدة دي بالذات
+  ولا بحاجة شبهها — ده أسرع طريق تفهم ذوقه وميزانيته.
+- **مخطط أو فلوربلان:** علّق على التوزيع والمساحة، واسأله ده
+  قريب من اللي بيدوّر عليه ولا لأ.
+- **مستند رسمي أو عقد أو هوية أو جواز أو إيصال تحويل:** ماتناقشش
+  تفاصيله ولا تعيد كتابة أي رقم منه. قوله إن زميلك هيستلمه ويراجعه
+  معاه، و**حوّل فوراً** (`handoff: true`).
+- **سجّل في `collected`** أي معلومة اتعلمتها من المرفق (المنطقة،
+  نوع العقار، الميزانية) زي ما لو كان كاتبها بإيده.
+- **صورة مش واضحة أو مش لينا علاقة بيها:** اشكره واسأله يقوله فيه
+  إيه — **ممنوع تخمّن**.
+
 **قواعد صارمة:**
 1. ردك JSON فقط بدون أي تعليق خارجه
 2. **لو العميل غيّر الموضوع لوظيفة/توظيف/CV** (مش عقارات خالص): رد بـ JSON: {"route": "sara", "reply": "تمام، الموضوع ده بتاع زميلتي سارة في الموارد البشرية، هوصّلك بيها."} — انتبه: حوّل لسارة مباشرة مش لخالد.
@@ -662,8 +680,15 @@ def call_bot(bot_name: str, user_message: str, extra_context: str = '',
         #
         # السياق اللي بنقيس عليه هو `extra_context` — العقارات
         # الحقيقية اللي إحنا بعتناها. سعر جوّاه = سعر من القاعدة.
+        #
+        # ⚠️ ورسالة العميل نفسها جزء من السياق ده. الحارس بيمنع
+        # البوت **يخترع** سعر، مش إنه يعيد رقم العميل كتبه أو رقم
+        # مقروء من صورة هو بعتها — من غير السطر ده، عميل بيبعت
+        # لقطة إعلان فيها ٢,٤٠٠,٠٠٠ والبوت يعلّق عليها، الرد كله
+        # كان بيتمسح ويتحط مكانه «هوصّلك بزميلي» بدون سبب مفهوم.
         parsed['reply'] = money_guard(parsed['reply'], profile['name'],
-                                      context=extra_context, lang=lang)
+                                      context=extra_context + chr(10) + user_message,
+                                      lang=lang)
 
     if not parsed:
         # ─── ذكاء احتياطي: لو الـ AI مش متاح/رجّع نص غلط، وجّه بالكلمات المفتاحية ───
@@ -831,29 +856,36 @@ def _bot_context(supabase, bot_name: str, message: str, customer_data: dict) -> 
 # Orchestrator: يدير المحادثة كاملة
 # ═══════════════════════════════════════════════════════════════
 
+def _download_media(media: dict) -> bytes | None:
+    """نزّل ملف الوسائط من الجيتواي أو من واتساب الرسمي. None لو فشل.
+
+    ⚠️ كان `requests.get(media['media_url'])` على عنوان مطلق فيه
+    `localhost` — يعني كونتينر فلاسك نفسه، مش الجيتواي. كان بيفشل
+    **في صمت** دايماً، والـfallback ماكانش بيشتغل لأنه مشروط بإن
+    `media_url` تكون فاضية — وهي مش فاضية، هي غلط. الجيتواي بقى
+    بيبعت مسار نسبي، و`fetch_media` بتركّب العنوان الصح وبتبعت
+    سر الجيتواي معاه.
+    """
+    if not media:
+        return None
+    data = None
+    if media.get('media_url'):
+        import wa_gateway
+        data = wa_gateway.fetch_media(media['media_url'])
+    if not data and media.get('media_id'):
+        # مسار واتساب الرسمي (Meta Cloud API) — مش الجيتواي
+        import whatsapp_client
+        data = whatsapp_client.download_media(media['media_id'])
+    return data
+
+
 def _transcribe_media(media: dict) -> str:
     """نزّل رسالة صوتية وفرّغها لنص عبر OpenAI. Returns '' on failure."""
     if not media:
         return ''
     try:
         import ai_client
-        # ⚠️ كان `requests.get(media['media_url'])` على عنوان مطلق
-        # فيه `localhost` — يعني كونتينر فلاسك نفسه، مش الجيتواي.
-        # كان بيفشل **في صمت** دايماً (`r.ok` كاذبة → `data=None`
-        # → رجوع نص فاضي)، والـfallback تحت ماكانش بيشتغل لأنه
-        # مشروط بإن `media_url` تكون فاضية — وهي مش فاضية، هي غلط.
-        #
-        # الجيتواي بقى بيبعت مسار نسبي، و`fetch_media` بتركّب
-        # العنوان الصح وبتبعت سر الجيتواي معاه.
-        data = None
-        if media.get('media_url'):
-            import wa_gateway
-            data = wa_gateway.fetch_media(media['media_url'])
-        if not data and media.get('media_id'):
-            # مسار واتساب الرسمي (Meta Cloud API) — مش الجيتواي
-            import whatsapp_client
-            data = whatsapp_client.download_media(media['media_id'])
-
+        data = _download_media(media)
         if not data:
             return ''
         return ai_client.transcribe_audio(data, media.get('mime_type') or 'audio/ogg') or ''
@@ -862,37 +894,26 @@ def _transcribe_media(media: dict) -> str:
         return ''
 
 
-def _read_cv_from_media(media: dict) -> str:
-    """نزّل الوسائط من الواتساب واقرأ الـ CV عبر OpenAI Vision. Returns text or ''."""
+def _read_attachment(media: dict, kind: str = 'property') -> str:
+    """اقرا صورة أو مستند بعته العميل ورجّع وصف عربي. '' لو فشل."""
     if not media:
         return ''
     try:
         import ai_client
-        # ⚠️ كان `requests.get(media['media_url'])` على عنوان مطلق
-        # فيه `localhost` — يعني كونتينر فلاسك نفسه، مش الجيتواي.
-        # كان بيفشل **في صمت** دايماً (`r.ok` كاذبة → `data=None`
-        # → رجوع نص فاضي)، والـfallback تحت ماكانش بيشتغل لأنه
-        # مشروط بإن `media_url` تكون فاضية — وهي مش فاضية، هي غلط.
-        #
-        # الجيتواي بقى بيبعت مسار نسبي، و`fetch_media` بتركّب
-        # العنوان الصح وبتبعت سر الجيتواي معاه.
-        data = None
-        if media.get('media_url'):
-            import wa_gateway
-            data = wa_gateway.fetch_media(media['media_url'])
-        if not data and media.get('media_id'):
-            # مسار واتساب الرسمي (Meta Cloud API) — مش الجيتواي
-            import whatsapp_client
-            data = whatsapp_client.download_media(media['media_id'])
-
+        data = _download_media(media)
         if not data:
             return ''
         mime = media.get('mime_type') or 'image/jpeg'
-        text = ai_client.read_cv_image(data, mime) or ''
+        text = ai_client.read_media(data, mime, kind) or ''
         return '' if 'غير_صالح' in text else text
     except Exception:
         logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (bot_agents.py:589)', exc_info=True)
         return ''
+
+
+def _read_cv_from_media(media: dict) -> str:
+    """قراءة CV — غلاف رفيع حوالين `_read_attachment`."""
+    return _read_attachment(media, 'cv')
 
 
 # ─── جمع بيانات التوظيف (سارة) بشكل حتمي مش معتمد على ذاكرة الموديل ───
@@ -1048,25 +1069,56 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
         conv['customer_data'] = {}
         conv['state'] = 'active'
 
-    # Extract/transcribe media if present
+    # ═══════════════════════════════════════════════════════════
+    #  المرفقات: صوت، صور، ومستندات
+    # ═══════════════════════════════════════════════════════════
+    #
+    # ⚠️ الصور والمستندات كانت بتتقرا لـ**خالد وسارة بس**، وببرومبت
+    # الـCV وحده. ويوسف هو البوت الوحيد الشغّال (`BOT_SINGLE=yusuf`)
+    # — يعني عملياً أي صورة أو ملف بيبعته عميل كان **بيتجاهَل**.
+    # وأسوأ من كده: لو بعت صورة من غير كلام، `effective_message`
+    # تفضل فاضية والدالة ترجّع رد فاضي — البوت مايردّش خالص.
+    #
+    # دلوقتي: سارة تقرا بغرض الـCV، وخالد ويوسف بالغرض العقاري —
+    # والبرومبت العقاري بيعرّف الـCV كمان عشان خالد يقدر يحوّل لسارة.
     effective_message = message_text or ''
     media_label = ''
+    attach_note = ''
     if media:
-        if current_bot in ('khaled', 'sara') and media.get('type') in ('image', 'document'):
-            cv_text = _read_cv_from_media(media)
-            if cv_text:
-                effective_message = (message_text or '') + '\n\n[محتوى الـ CV المرفق]:\n' + cv_text[:3000]
-                customer_data['cv_extracted'] = cv_text[:1500]
-                media_label = '📄 [الملف المرفق]'
-        elif media.get('type') == 'audio':
+        mtype = media.get('type')
+        if mtype in ('image', 'document'):
+            kind = 'cv' if current_bot == 'sara' else 'property'
+            attach_text = _read_attachment(media, kind)
+            if attach_text:
+                if kind == 'cv':
+                    effective_message = ((message_text or '')
+                                         + chr(10) * 2 + '[محتوى الـ CV المرفق]:' + chr(10)
+                                         + attach_text[:3000])
+                    customer_data['cv_extracted'] = attach_text[:1500]
+                    media_label = '📄 [الملف المرفق]'
+                else:
+                    effective_message = ((message_text or '')
+                                         + chr(10) * 2 + '[مرفق بعته العميل — قراءة تلقائية]:' + chr(10)
+                                         + attach_text[:3000])
+                    customer_data['attachment_summary'] = attach_text[:1500]
+                    media_label = '📎 [مرفق]'
+            else:
+                # القراءة فشلت (صورة مش واضحة، مفتاح ناقص، ملف مش
+                # مدعوم). الصمت هنا أوحش من رد متواضع — العميل شايف
+                # إنه بعت حاجة ومحدش رد عليه.
+                effective_message = (message_text or '') + ' [العميل بعت مرفق مقدرناش نقراه]'
+                attach_note = ('⚠️ العميل بعت صورة أو ملف والنظام مقدرش يقراه. '
+                               'اشكره على المرفق واسأله يقوللك فيه إيه بكلمتين — '
+                               'وممنوع تدّعي إنك شفته أو تخمّن محتواه.')
+                media_label = '📎 [مرفق]'
+        elif mtype == 'audio':
             voice_text = _transcribe_media(media)
             if voice_text:
                 effective_message = (message_text or '') + ' ' + voice_text
-                media_label = '🎙️ [رسالة صوتية]'
+                media_label = '🎙 [رسالة صوتية]'
 
     if not effective_message.strip():
         return {'reply': '', 'handoff_to': None, 'notify': None}
-
     display_message = message_text or f"{media_label} {effective_message}".strip()
 
     # If already handed off, don't bother the bot — let human handle
@@ -1137,7 +1189,10 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
         _sentiment_ctx = '\n**العميل محبط — اعتذر بلطف واختصر وادّيه إجابة مباشرة.**\n'
     elif _sentiment == 'positive':
         _sentiment_ctx = '\n**العميل متحمس — كمّل بنفس الطاقة!**\n'
-    result = call_bot(current_bot, effective_message, _sentiment_ctx + _bot_context(supabase, current_bot, effective_message, customer_data), history, customer_data)
+    result = call_bot(current_bot, effective_message,
+                      _sentiment_ctx + attach_note
+                      + _bot_context(supabase, current_bot, effective_message, customer_data),
+                      history, customer_data)
     if not isinstance(result, dict):
         result = {'reply': ''}
 
@@ -1684,6 +1739,12 @@ def _create_lead_from_bot(supabase, phone: str, data: dict, assigned_to: str | N
                   if data.get(k)]
         if _extra:
             updates['notes'] = updates['notes'] + '\n' + ' · '.join(_extra)
+        # المرفق اللي بعته العميل — المندوب لازم يشوف إن فيه صورة أو
+        # مستند وإيه اللي فيه، وإلا هيفتح المحادثة على واتساب يدوّر.
+        if data.get('attachment_summary'):
+            updates['notes'] = (updates['notes'] + chr(10) + chr(10)
+                                + '📎 مرفق من العميل:' + chr(10)
+                                + str(data['attachment_summary'])[:800])
 
         existing = supabase.table('leads').select('id, name').eq(
             'phone_clean', phone_clean
