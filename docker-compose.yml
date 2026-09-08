@@ -170,18 +170,65 @@ services:
   # `AUTOHEAL_CONTAINER_LABEL=all` معناها: أي كونتينر **عنده
   # healthcheck**. اللي مالوش (زي postgrest — الصورة من غير شل
   # فمينفعش نحط لها فحص) مابيتلمسش.
+  # ⚠️ **الوسيط ده هو اللي بيمسك مقبس دوكر — مش autoheal.**
+  #
+  # المقبس مش ملف، هو باب التحكم الكامل في دوكر: اللي يوصله يقدر
+  # يشغّل حاوية تركّب قرص السيرفر وياخد root. عشان كده مابقاش
+  # متركّب في `autoheal` خالص.
+  #
+  # الوسيط بيسمح بالأوامر اللي `autoheal` محتاجها فعلاً وبس، والباقي
+  # بيرجع 403. `VOLUMES: 0` و`EXEC: 0` هما اللي بيقفلوا طريق الـroot.
+  #
+  # مش منشور على أي منفذ للسيرفر — بيتشاف من جوّه الشبكة بس.
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:0.3.0
+    container_name: alsaeb-socket-proxy
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1        # يقرا قايمة الحاويات وحالتها الصحية
+      POST: 1              # مسموح يبعت أوامر (لازمة للـrestart)
+      RESTARTS: 1          # إعادة تشغيل — ده كل شغله
+      EVENTS: 1
+      PING: 1
+      VERSION: 1
+      # ── الممنوع: دول طرق الخروج لـroot ──
+      VOLUMES: 0
+      EXEC: 0
+      IMAGES: 0
+      NETWORKS: 0
+      BUILD: 0
+      COMMIT: 0
+      CONFIGS: 0
+      SECRETS: 0
+      SERVICES: 0
+      SWARM: 0
+      SYSTEM: 0
+      NODES: 0
+      TASKS: 0
+      PLUGINS: 0
+      INFO: 0
+      AUTH: 0
+      DISTRIBUTION: 0
+      SESSION: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
+
   autoheal:
     image: willfarrell/autoheal:latest
     container_name: alsaeb-autoheal
     restart: always
+    depends_on:
+      - docker-socket-proxy
     environment:
       AUTOHEAL_CONTAINER_LABEL: all
       AUTOHEAL_INTERVAL: "20"        # يفحص كل ٢٠ ثانية
       AUTOHEAL_START_PERIOD: "60"    # يستنى دقيقة بعد الإقلاع قبل ما يحكم
       AUTOHEAL_DEFAULT_STOP_TIMEOUT: "20"
-    volumes:
-      # للقراءة بس — بيحتاج يشوف الأحداث ويبعت أمر restart.
-      - /var/run/docker.sock:/var/run/docker.sock
+      # بيكلّم الوسيط بدل المقبس — مفيش مقبس متركّب هنا خالص
+      DOCKER_SOCK: tcp://docker-socket-proxy:2375
     logging:
       driver: json-file
       options: { max-size: "5m", max-file: "2" }
