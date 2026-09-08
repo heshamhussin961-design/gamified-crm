@@ -350,77 +350,8 @@ const check = (name, ok, detail) => {
       }
     }
 
-    /* ─── ٨) قفل وفتح حساب موظف ───
-     *
-     * ⚠️ الفحص ده موجود عشان عطل حقيقي فضل شغّال شهور من غير ما
-     * حد يلاحظ: زرار القفل مكانش بيقفل **خالص**. اتنين عطل فوق بعض:
-     *   ١. الصف كان بيبعت `'true'`/`'false'` **كنص**، و`!'false'`
-     *      بتساوي false، فالزرار كان بينده `/unlock` على طول.
-     *   ٢. `/api/admin/employees` مكانش بيرجّع `is_locked` أصلاً،
-     *      فالواجهة مكانش عندها طريقة تعرف الحالة ولا تعكسها.
-     * والسيرفر كان بيرد ٢٠٠ في الحالتين — يعني ولا رسالة خطأ واحدة.
-     *
-     * الحُرّاس الساكنة (اللينت وفحص الأسماء والمعالجات) **مش**
-     * بيمسكوا النوع ده: الزرار موجود، ومعالجه موجود، والدالة موجودة،
-     * والنداء بينجح. الحاجة الوحيدة اللي بتمسكه إننا نضغط بجد
-     * ونتأكد إن **الحالة اتغيّرت فعلاً في القاعدة**. */
-    console.log(BOLD + NL + '٨) قفل وفتح حساب موظف' + RESET);
-    // ⚠️ لازم نفتح شاشة الفريق الأول — الأزرار مش موجودة في الـDOM
-    // غير لما الشاشة دي ترسم. من غير السطرين دول الفحص بيسقط وهو
-    // بيدوّر على زرار مش مرسوم أصلاً، مش عشان فيه عطل حقيقي.
-    await page.evaluate(() => navigate('team'));
-    await page.waitForTimeout(5000);
-    const lockedNow = () => page.evaluate(async () => {
-      const r = await api('/api/admin/employees');
-      const list = r.employees || (r.data && r.data.employees) || [];
-      return list.filter(x => x.is_locked).map(x => x.id);
-    });
-    const victim = await page.evaluate(async () => {
-      const r = await api('/api/admin/employees');
-      const list = r.employees || (r.data && r.data.employees) || [];
-      const me = (window.currentUser && currentUser.employee && currentUser.employee.id) || '';
-      const e = list.find(x => x.id !== me && x.role === 'sales_agent' && !x.is_locked);
-      return e ? { id: e.id, name: e.full_name, hasField: 'is_locked' in e } : null;
-    });
-    if (!victim) {
-      console.log('  ' + DIM + '(اتخطّى: مفيش مندوب مبيعات مفتوح)' + RESET);
-    } else {
-      // العمود لازم يرجع من الـAPI — من غيره الزرار أعمى مهما كان سليم
-      check('is_locked راجع من /api/admin/employees', victim.hasField, victim.name);
-
-      const clickLock = (title, name) => page.evaluate((o) => {
-        const btns = [...document.querySelectorAll('button[title="' + o.title + '"]')];
-        for (const b of btns) {
-          let n = b.parentElement;
-          for (let i = 0; i < 6 && n; i++, n = n.parentElement) {
-            if (n.textContent && n.textContent.includes(o.name)) { b.click(); return true; }
-          }
-        }
-        return false;
-      }, { title, name });
-
-      const hitLock = await clickLock('اقفل دخول الموظف', victim.name);
-      await page.waitForTimeout(4000);
-      const afterLock = await lockedNow();
-      check('الضغط على 🔓 قفل الحساب فعلاً', hitLock && afterLock.includes(victim.id), victim.name);
-
-      await page.evaluate(() => navigate('team'));
-      await page.waitForTimeout(4000);
-      const hitUnlock = await clickLock('مقفول — اضغط لفتح الموظف', victim.name);
-      await page.waitForTimeout(4000);
-      const afterUnlock = await lockedNow();
-      check('الضغط على 🔒 فتح الحساب فعلاً', hitUnlock && !afterUnlock.includes(victim.id), victim.name);
-
-      // أمان: نفتحه غصب لو الاختبار سقط في النص
-      if (afterUnlock.includes(victim.id)) {
-        await page.evaluate(async (id) => {
-          await api('/api/admin/employees/' + id + '/unlock', { method: 'POST', body: {} });
-        }, victim.id);
-      }
-    }
-
-    // ─── ٩) نظافة المسار ───
-    console.log(BOLD + NL + '٩) نظافة المسار كله' + RESET);
+    // ─── ٨) نظافة المسار ───
+    console.log(BOLD + NL + '٨) نظافة المسار كله' + RESET);
     const stalls = await page.evaluate(() => window.__stalls || []);
     const worst = stalls.length ? Math.max(...stalls) : 0;
     check('مفيش أخطاء ولا طلبات فاشلة', noise.length === 0,

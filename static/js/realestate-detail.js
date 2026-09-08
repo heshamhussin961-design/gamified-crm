@@ -1,6 +1,26 @@
 (function () {
   'use strict';
-  function esc(s){ return (s==null?'':String(s)); }
+  // ⚠️ الدالة دي كانت **بترجّع النص زي ما هو**:
+  //
+  //     function esc(s){ return (s==null?'':String(s)); }
+  //
+  //  اسمها `esc` وبتتنادى في كل مكان بيتحط في `innerHTML` (العنوان،
+  //  الوصف، الموقع، اسم المبنى، رقم التصريح، السمات) — يعني كانت
+  //  بتقول إنها بتهرّب وهي مابتعملش حاجة. أي حد بيقرا السطر اللي
+  //  بيستخدمها بيفتكر الحقن مقفول.
+  //
+  //  بيانات الوحدات دي مش موثوقة: بتتكتب من الوكلاء وبتتستورد من
+  //  `dubizzle_parser.py` و`import_offplan.py`. فالعنوان اللي فيه
+  //  وسم HTML كان بيتحط في الصفحة كوسم.
+  //
+  //  التهريب دلوقتي حقيقي — نفس الطريقة المستخدمة في
+  //  `static/js/live-chat.js`: المتصفح هو اللي بيهرّب عن طريق
+  //  `textContent`، فمفيش حرف بيفوت.
+  function esc(s){
+    var d = document.createElement('div');
+    d.textContent = (s == null ? '' : String(s));
+    return d.innerHTML;
+  }
   function imgsOf(l){ try{ return (window.bhImgs?window.bhImgs(l):(l.images||[]))||[]; }catch(e){ return []; } }
   function arrOf(v){ try{ return window.bhArr?window.bhArr(v):(Array.isArray(v)?v:[]); }catch(e){ return []; } }
   function money(n,cur){ return (Number(n)||0).toLocaleString('en-US')+' '+(cur||'AED'); }

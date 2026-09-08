@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""
+مشغّل المايجريشن — يعرف إيه اللي اتطبّق وإيه اللي لأ.
+
+⚠️ **المشكلة اللي بيحلّها.** المايجريشن كان ٤٠ ملف SQL في مجلد
+واحد، من غير ترتيب ولا سجل. النشر يدوي (`git push` → `deploy.sh`
+→ تشغّل الـSQL بإيدك)، فالطريقة الوحيدة اللي تعرف بيها إيه اللي
+اتنفّذ على السيرفر كانت **إنك تفتكر**. ودي مش طريقة.
+
+النتيجة العملية كانت واحدة من اتنين: يا إما تعيد تشغيل ملف
+اتشغّل قبل كده (معظمهم `IF NOT EXISTS` فبيعدّي بالسلامة — بس مش
+كلهم)، يا إما تنسى ملف خالص وتكتشف بعد أسبوع إن عمود ناقص على
+السيرفر بس موجود عندك.
+
+الأداة دي بتعمل تلات حاجات:
+
+  1. جدول `schema_migrations` بيسجّل اسم كل ملف اتطبّق ووقته.
+  2. **بصمة (checksum)** لكل ملف — لو ملف اتعدّل بعد ما اتطبّق،
+     الأداة بتقف وتقولك، مابتعدّيش في صمت.
+  3. كل ملف بيتنفّذ في معاملة (transaction) لوحده — يا يتم كامل
+     يا مايتمش، ومايسيبش القاعدة في النص.
+
+## الاستخدام
+
+    python scripts/migrate.py --status      # إيه المطبّق وإيه المستنّي
+    python scripts/migrate.py --dry-run     # يقولك هيشغّل إيه من غير ما يشغّل
+    python scripts/migrate.py               # طبّق المستنّي
+    python scripts/migrate.py --baseline    # سجّل كل الملفات كـ«مطبّقة» من غير تشغيل
+
+⚠️ **`--baseline` بتتشغّل مرة واحدة بس، على السيرفر الشغّال دلوقتي.**
+الـ٤٠ ملف الموجودين اتطبّقوا بالفعل على الإنتاج على مدار شهور.
+لو شغّلت الأداة من غير baseline على قاعدة شغّالة، هتحاول تعيد
+تشغيلهم كلهم من الأول. فعلى السيرفر الحالي: `--baseline` الأول،
+وبعد كده أي ملف جديد بيتطبّق عادي.
+
+على قاعدة **فاضية** (تطوير أو سيرفر جديد) شغّل `schema_local.sql`
+الأول، وبعدين `--baseline`، وبعدين المايجريشن الجديد بس.
+
+## تسمية الملفات الجديدة
+
+ابدأ باسم الملف بالتاريخ: `2026_09_08_وصف_قصير.sql`. الترتيب
+أبجدي، فالتاريخ في الأول بيخلّي الترتيب الزمني والأبجدي نفس
+الحاجة. الملفات القديمة من غير تاريخ بتتنفّذ بعد المؤرَّخة.
+"""
+
+import argparse
+import hashlib
+import logging
+import os
+import re
+import sys
+
+logger = logging.getLogger('migrate')
+
+MIGRATIONS_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'migrations')
+
+# الملفات دي مش مايجريشن — أدوات فحص وإصلاح بتتشغّل بإيدك وقت
+# اللزوم. ضمّها للتطبيق التلقائي يعني إنك بتشغّل إصلاح طارئ على
+# كل نشر.
+SKIP = {
+    'verify_schema.sql',      # بيقرا بس — بيتأكد إن الأعمدة موجودة
+    'schema_repair.sql',      # إصلاح يدوي وقت الطوارئ
+    'wa_investigation.sql',   # استعلامات تحقيق مؤقتة
+}
+
+_DATED = re.compile(r'^\d{4}_\d{2}_\d{2}_')
+
+
+def _dsn():
+    dsn = os.getenv('LOCAL_PG_DSN')
+    if not dsn:
+        sys.exit('LOCAL_PG_DSN مش متظبّط — حطّه في .env أو في البيئة')
+    return dsn
+
+
+def _connect():
+    try:
+        import psycopg2
+    except ImportError:
+        logger.error('psycopg2 مش متسطّب', exc_info=True)
+        sys.exit('psycopg2 مش متسطّب — pip install -r requirements.txt')
+    return psycopg2.connect(_dsn())
+
+
+def _checksum(path):
+    with open(path, 'rb') as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def discover():
+    """كل ملفات المايجريشن بالترتيب: المؤرَّخة الأول، وبعدين الباقي أبجديًا."""
+    if not os.path.isdir(MIGRATIONS_DIR):
+        sys.exit(f'مجلد المايجريشن مش موجود: {MIGRATIONS_DIR}')
+    names = [n for n in os.listdir(MIGRATIONS_DIR)
+             if n.endswith('.sql') and n not in SKIP]
+    # (0, name) للمؤرَّخة و(1, name) للباقي — فالمؤرَّخة بتيجي الأول
+    return sorted(names, key=lambda n: (0 if _DATED.match(n) else 1, n))
+
+
+def ensure_table(cur):
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS schema_migrations (
+            filename    text PRIMARY KEY,
+            checksum    text NOT NULL,
+            applied_at  timestamptz NOT NULL DEFAULT now(),
+            applied_by  text
+        )
+    """)
+
+
+def applied_map(cur):
+    cur.execute('SELECT filename, checksum FROM schema_migrations')
+    return dict(cur.fetchall())
+
+
+def cmd_status(conn):
+    cur = conn.cursor()
+    ensure_table(cur)
+    conn.commit()
+    done = applied_map(cur)
+    files = discover()
+    pending, changed = [], []
+    for name in files:
+        path = os.path.join(MIGRATIONS_DIR, name)
+        if name not in done:
+            pending.append(name)
+        elif done[name] != _checksum(path):
+            changed.append(name)
+
+    print(f'\nالمجلد: {len(files)} ملف · المطبّق: {len(done)} · المستنّي: {len(pending)}')
+    if changed:
+        print('\n⚠️  ملفات اتعدّلت بعد ما اتطبّقت — الفرق ده مش هيتنفّذ لوحده:')
+        for n in changed:
+            print(f'    {n}')
+    if pending:
+        print('\nمستنّي التطبيق:')
+        for n in pending:
+            print(f'    {n}')
+    else:
+        print('\n✅ مفيش حاجة مستنّية.')
+    return 1 if changed else 0
+
+
+def cmd_baseline(conn):
+    cur = conn.cursor()
+    ensure_table(cur)
+    done = applied_map(cur)
+    files = [n for n in discover() if n not in done]
+    if not files:
+        print('كل الملفات متسجّلة بالفعل — مفيش حاجة تتعمل.')
+        return 0
+    for name in files:
+        cur.execute(
+            'INSERT INTO schema_migrations (filename, checksum, applied_by) '
+            'VALUES (%s, %s, %s) ON CONFLICT (filename) DO NOTHING',
+            (name, _checksum(os.path.join(MIGRATIONS_DIR, name)), 'baseline'))
+    conn.commit()
+    print(f'✅ اتسجّل {len(files)} ملف كـ«مطبّق» من غير تشغيل.')
+    print('   أي ملف جديد من دلوقتي هيتطبّق عادي.')
+    return 0
+
+
+def cmd_apply(conn, dry_run=False):
+    cur = conn.cursor()
+    ensure_table(cur)
+    conn.commit()
+    done = applied_map(cur)
+
+    # بصمة اتغيّرت = ملف اتعدّل بعد ما اتطبّق. بنقف.
+    for name, old in done.items():
+        path = os.path.join(MIGRATIONS_DIR, name)
+        if os.path.exists(path) and _checksum(path) != old:
+            print(f'❌ «{name}» اتعدّل بعد ما اتطبّق.')
+            print('   المايجريشن المطبّق مايتعدّلش — اعمل ملف جديد بالفرق.')
+            print('   (لو التعديل مقصود وآمن: امسح السطر من schema_migrations)')
+            return 1
+
+    pending = [n for n in discover() if n not in done]
+    if not pending:
+        print('✅ مفيش حاجة مستنّية.')
+        return 0
+
+    if dry_run:
+        print(f'هيتطبّق {len(pending)} ملف بالترتيب ده:')
+        for n in pending:
+            print(f'    {n}')
+        print('\n(dry-run — مااتنفّذش أي حاجة)')
+        return 0
+
+    who = os.getenv('USER') or os.getenv('USERNAME') or 'unknown'
+    for name in pending:
+        path = os.path.join(MIGRATIONS_DIR, name)
+        with open(path, encoding='utf-8') as f:
+            sql = f.read()
+        print(f'  ▶ {name} ... ', end='', flush=True)
+        try:
+            cur.execute(sql)
+            cur.execute(
+                'INSERT INTO schema_migrations (filename, checksum, applied_by) '
+                'VALUES (%s, %s, %s)', (name, _checksum(path), who))
+            conn.commit()
+            print('تمام')
+        except Exception as e:
+            conn.rollback()
+            logger.error('فشل تطبيق المايجريشن %s', name, exc_info=True)
+            print('فشل')
+            print(f'\n❌ وقف عند «{name}» — القاعدة اترجّعت لحالتها قبل الملف ده.')
+            print(f'   {e}')
+            print('   الملفات اللي قبله اتطبّقت واتسجّلت، فبعد ما تصلّح')
+            print('   شغّل الأداة تاني وهتكمّل من هنا.')
+            return 1
+    print(f'\n✅ اتطبّق {len(pending)} ملف.')
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description='مشغّل مايجريشن AlSaeb CRM')
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument('--status', action='store_true', help='اعرض المطبّق والمستنّي')
+    g.add_argument('--dry-run', action='store_true', help='اعرض اللي هيتشغّل من غير تشغيل')
+    g.add_argument('--baseline', action='store_true',
+                   help='سجّل الملفات الحالية كمطبّقة من غير تشغيل (مرة واحدة)')
+    args = ap.parse_args()
+
+    conn = _connect()
+    try:
+        if args.status:
+            return cmd_status(conn)
+        if args.baseline:
+            return cmd_baseline(conn)
+        return cmd_apply(conn, dry_run=args.dry_run)
+    finally:
+        conn.close()
+
+
+if __name__ == '__main__':
+    sys.exit(main())

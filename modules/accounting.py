@@ -10,6 +10,7 @@ modules/accounting.py — اتفصلت من app.py.
 """
 
 from datetime import datetime
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from flask import Blueprint, request
 
@@ -519,6 +520,55 @@ def get_transactions():
         })
 
 
+def _money(v):
+    """يحوّل لـ Decimal من غير ما يعدّي على float (اللي بيدخّل غلط ثنائي)."""
+    try:
+        return Decimal(str(v if v is not None else 0))
+    except (InvalidOperation, ValueError):
+        # قيمة فلوس مش مفهومة = صفر، بس **بصوت**. لو صف في القاعدة
+        # فيه مبلغ بايظ، الحساب هيكمّل من غير ما يقع — لكن لازم
+        # يفضل فيه أثر يقول إن رقم اتبلع، وإلا الفرق في الدفتر
+        # هيظهر بعد شهور من غير أي دليل على مصدره.
+        logger.warning('مبلغ مش صالح اتحوّل لصفر: %r', v, exc_info=True)
+        return Decimal('0')
+
+
+_CENT = Decimal('0.01')
+
+
+def _q2(d):
+    """تقريب لقرشين بنصف-لأعلى — مش بنك المصرفي بتاع بايثون."""
+    return d.quantize(_CENT, rounding=ROUND_HALF_UP)
+
+
+def _split_two_ways(total, a_pct, b_pct):
+    """
+    بيقسّم `total` على نصيبين ويرجّعهم (a, b) **مضمون** إن مجموعهم
+    يساوي الإجمالي بالظبط لما النسبتين بيكمّلوا ١٠٠٪.
+
+    ⚠️ الطريقة القديمة كانت بتحسب كل نصيب لوحده بـ `float`:
+
+        agent   = round(commission * a_pct / 100, 2)
+        partner = round(commission * pt_pct / 100, 2)
+
+    وده بيخلي المجموع مايساويش العمولة. القياس على ٢٨ ألف حالة:
+    **١٦٨٤٤ حالة** المجموع فيها غلط بقرش. على عمولة ٠.٠١ بقسمة
+    ٥٠/٥٠ الاتنين بياخدوا ٠.٠١ — يعني الدفتر بيوزّع ضعف اللي عنده.
+
+    القرش الواحد مش مشكلة لوحده، لكن دفتر الحسابات لازم **يقفل**.
+    فبنحسب نصيب واحد بالتقريب، والتاني بياخد **الباقي** — كده
+    المجموع صح بالتعريف، مش بالصدفة.
+
+    لو النسبتين مش بيكمّلوا ١٠٠ (الشركة واخدة نصيب مثلًا)، مفيش
+    باقي نوزّعه، فبنقرّب كل واحد لوحده — بس بـ Decimal برضه.
+    """
+    total, a_pct, b_pct = _money(total), _money(a_pct), _money(b_pct)
+    a = _q2(total * a_pct / Decimal('100'))
+    if a_pct + b_pct == Decimal('100'):
+        return a, _q2(total) - a
+    return a, _q2(total * b_pct / Decimal('100'))
+
+
 def _compute_partner_split(user_id, lead_id, commission):
     """يقسّم العمولة لو الصفقة على ليد متشارك مع شريك (بالنسبة المتفق عليها)."""
     try:
@@ -537,12 +587,13 @@ def _compute_partner_split(user_id, lead_id, commission):
             if not sh.data:
                 return None
         if user_id == p['requester_id']:
-            a_pct, pt_pct, pid = float(p['requester_share']), float(p['partner_share']), p['partner_id']
+            a_pct, pt_pct, pid = p['requester_share'], p['partner_share'], p['partner_id']
         else:
-            a_pct, pt_pct, pid = float(p['partner_share']), float(p['requester_share']), p['requester_id']
+            a_pct, pt_pct, pid = p['partner_share'], p['requester_share'], p['requester_id']
+        agent_c, partner_c = _split_two_ways(commission, a_pct, pt_pct)
         return {'partnership_id': p['id'], 'partner_id': pid,
-                'agent_commission': round(commission * a_pct / 100, 2),
-                'partner_commission': round(commission * pt_pct / 100, 2)}
+                'agent_commission': float(agent_c),
+                'partner_commission': float(partner_c)}
     except Exception:
         logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (modules/accounting.py:443)', exc_info=True)
         return None

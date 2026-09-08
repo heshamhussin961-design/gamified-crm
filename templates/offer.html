@@ -246,8 +246,23 @@ async function respond(itemId, response, btn){
   const box = btn.parentElement;
   box.innerHTML = '<span class="muted">جاري التسجيل…</span>';
   try{
+    // ⚠️ `X-Requested-With` مش زينة. `csrf_check` في app.py بيرفض
+    // أي POST من غير `Authorization` أو الهيدر ده، و`/api/public/offer/`
+    // مش في `CSRF_EXEMPT_PATHS`. من غيره كل رد عميل كان بيرجع 403.
+    //
+    // والأسوأ إن الـcatch تحت بيبلع الرقم ويقول «تعذّر التسجيل، جرّب
+    // تاني» — فالعميل بيدوس «مهتم»، بيشوف رسالة عامة، وبيجرّب تاني
+    // وتفشل تاني. مفيش خطأ في أي لوج، والموظف شايف العرض «مفتوح
+    // ومحدش رد».
+    //
+    // الهيدر ده مايتبعتش في طلب cross-origin من غير preflight،
+    // فهو حماية CSRF حقيقية مش شكلية — عشان كده بنبعته بدل ما
+    // نضيف المسار لقايمة الإعفاء.
     const r = await fetch(`/api/public/offer/${TOKEN}/respond`,{
-      method:'POST', headers:{'Content-Type':'application/json'},
+      method:'POST', headers:{
+        'Content-Type':'application/json',
+        'X-Requested-With':'XMLHttpRequest'
+      },
       body: JSON.stringify({item_id:itemId, response})
     });
     if(!r.ok) throw new Error('فشل التسجيل');

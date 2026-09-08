@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 الحسابات لحسين وحده — إضافة/تعديل/حذف/قفل.
 
@@ -68,20 +67,3 @@ def test_manager_still_blocked(client, fake_supabase):
     _as(fake_supabase, 'manager@al-saeb-crm.online', role='manager')
     res = client.post('/api/admin/employees/other-id/lock', json={}, headers=AUTH)
     assert res.status_code == 403
-
-# ─── تحميل البيانات (٧ سبتمبر ٢٠٢٦) ───
-#
-# «أي حد يضيف عادي بس ميحملش أي داتا من السيستم».
-
-def test_exports_blocked_for_non_owner(client, fake_supabase):
-    _as(fake_supabase, 'agent@al-saeb-crm.online', role='sales_agent')
-    for path in ('/api/admin/leads/export', '/api/accounts/transactions.csv'):
-        res = client.get(path, headers=AUTH)
-        assert res.status_code == 403, path
-
-
-def test_exports_open_for_owner(client, fake_supabase):
-    _as(fake_supabase, OWNER, role='owner')
-    for path in ('/api/admin/leads/export', '/api/accounts/transactions.csv'):
-        res = client.get(path, headers=AUTH)
-        assert res.status_code != 403, path

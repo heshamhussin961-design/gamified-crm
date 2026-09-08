@@ -16,6 +16,13 @@ import re
 import sys
 from collections import defaultdict
 
+# ⚠️ كونسول ويندوز الافتراضي cp1252 — الرسايل العربية بترمي
+# UnicodeEncodeError وتوقّع الحارس نفسه بدل ما يفحص. يعني أداة
+# الفحص كانت بتفشل لسبب مالوش علاقة باللي بتفحصه.
+with __import__('contextlib').suppress(Exception):
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+    sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # مصادر بتقدّم خطوط أيقونات — لازم تبقى في font-src كمان

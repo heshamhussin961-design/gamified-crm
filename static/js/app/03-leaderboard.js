@@ -1848,7 +1848,18 @@ function editES(id){ var x=esData.find(function(e){return String(e.id)===String(
   set('es-name',x.name); set('es-phone',x.phone); set('es-email',x.email); set('es-nat',x.nationality); set('es-id',x.id_number); set('es-company',x.company_name); set('es-company-details',x.company_details); set('es-alsaeb',x.alsaeb_pct); set('es-sales',x.sales_pct); set('es-notes',x.notes);
   document.getElementById('es-modal-title').textContent='تعديل السيلز الخارجي'; document.getElementById('es-modal').classList.remove('hidden');
 }
-async function deleteES(id){ if(!confirm('حذف السيلز الخارجي ده؟')) return; try{ await api('/api/external-sales/'+id,{method:'DELETE'}); toast('تم الحذف'); loadExternalSales(); }catch(e){ toast(e.message,'error'); } }
+// تراجع بدل تأكيد — شوف التعليق على `deleteLead`.
+async function deleteES(id){
+  undoAction({
+    text: '🗑️ السيلز الخارجي اتمسح',
+    run: async function(){
+      try{ await api('/api/external-sales/'+id,{method:'DELETE'}); }
+      catch(e){ toast(e.message,'error'); }
+      loadExternalSales();
+    },
+    onUndo: function(){ loadExternalSales(); },
+  });
+}
 document.addEventListener('submit', function(ev){
   if(!ev.target || ev.target.id!=='es-form') return;
   ev.preventDefault();

@@ -588,3 +588,146 @@ html[dir="rtl"] .select {
   border-radius: var(--radius-sm);
 }
 @keyframes skeleton-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+/* ══════════════════════════════════════════════════════════════════
+   لوحة الأوامر (Ctrl+K) — static/js/command-palette.js
+   ══════════════════════════════════════════════════════════════════ */
+.cmdk-backdrop {
+  position: fixed; inset: 0; z-index: 1000;
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 12vh 16px 16px;
+  /* سكرِم قوي كفاية يعزل المحتوى ورا اللوحة — أضعف من كده الصفحة
+     بتفضل تنافس بصريًا واللوحة تبان كإنها طايفة. */
+  background: rgba(3, 6, 16, 0.62);
+  backdrop-filter: blur(3px);
+}
+.cmdk-anim .cmdk-box { animation: cmdk-in 180ms ease-out; }
+@keyframes cmdk-in {
+  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+  to   { opacity: 1; transform: none; }
+}
+/* احترام إعداد النظام — الكلاس مابيتحطش أصلاً، ودي شبكة أمان تانية */
+@media (prefers-reduced-motion: reduce) {
+  .cmdk-anim .cmdk-box { animation: none; }
+}
+.cmdk-box {
+  width: 100%; max-width: 560px;
+  background: var(--color-surface, #10141f);
+  border: 1px solid var(--color-divider, #232a3a);
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+.cmdk-input {
+  width: 100%; box-sizing: border-box;
+  /* ١٦ بكسل على الأقل — أقل من كده الآيفون بيعمل زوم تلقائي
+     على الحقل وبيبوّظ التخطيط. */
+  font-size: 16px; min-height: 52px;
+  padding: 14px 16px;
+  background: transparent; color: var(--color-text, #e7ecf5);
+  border: 0; border-bottom: 1px solid var(--color-divider, #232a3a);
+  outline: none; font-family: inherit;
+}
+.cmdk-input::placeholder { color: var(--color-text-dim, #6b7688); }
+.cmdk-list { max-height: 46vh; overflow-y: auto; padding: 6px; }
+.cmdk-row {
+  display: flex; align-items: center; gap: 10px;
+  /* ٤٤ بكسل — الحد الأدنى للمس */
+  min-height: 44px; padding: 8px 10px;
+  border-radius: 9px; cursor: pointer;
+  border: 1px solid transparent;
+}
+.cmdk-row.is-active {
+  background: var(--color-primary-soft, rgba(37, 99, 235, 0.14));
+  border-color: var(--color-primary-ring, rgba(37, 99, 235, 0.45));
+}
+.cmdk-ico { flex-shrink: 0; font-size: 15px; }
+.cmdk-main { min-width: 0; flex: 1; }
+.cmdk-label {
+  display: block; font-size: 13px; font-weight: 600;
+  color: var(--color-text, #e7ecf5);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cmdk-sub {
+  display: block; font-size: 11px;
+  color: var(--color-text-dim, #6b7688);
+  font-family: var(--font-mono, monospace);
+}
+.cmdk-kind {
+  flex-shrink: 0; font-size: 10px;
+  color: var(--color-text-dim, #6b7688);
+  border: 1px solid var(--color-divider, #232a3a);
+  border-radius: 999px; padding: 2px 8px;
+}
+.cmdk-empty {
+  padding: 22px; text-align: center; font-size: 13px;
+  color: var(--color-text-dim, #6b7688);
+}
+.cmdk-hint {
+  padding: 8px 14px; font-size: 11px;
+  color: var(--color-text-dim, #6b7688);
+  border-top: 1px solid var(--color-divider, #232a3a);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   شريط التراجع — static/js/undo-toast.js
+   ══════════════════════════════════════════════════════════════════ */
+.undo-host {
+  position: fixed; inset-inline-start: 16px; bottom: 16px;
+  z-index: 1100; display: flex; flex-direction: column; gap: 8px;
+  /* الحاوية مابتاخدش أحداث — الشريط نفسه بس، عشان ماتحجبش
+     الأزرار اللي تحتها في باقي الصفحة. */
+  pointer-events: none;
+}
+.undo-bar {
+  pointer-events: auto;
+  display: flex; align-items: center; gap: 12px;
+  position: relative; overflow: hidden;
+  min-height: 44px; padding: 10px 14px;
+  background: var(--color-surface, #10141f);
+  border: 1px solid var(--color-divider, #232a3a);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42);
+  max-width: min(92vw, 420px);
+}
+.undo-anim { animation: undo-in 180ms ease-out; }
+@keyframes undo-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .undo-anim { animation: none; }
+  .undo-meter { animation: none !important; display: none; }
+}
+.undo-msg {
+  font-size: 13px; color: var(--color-text, #e7ecf5); flex: 1; min-width: 0;
+}
+.undo-btn {
+  flex-shrink: 0; cursor: pointer;
+  /* ٤٤ بكسل — ده زرار بيتضغط تحت ضغط وقت، ولازم يتصاد من أول مرة */
+  min-height: 44px; padding: 0 14px;
+  font-size: 13px; font-weight: 700; font-family: inherit;
+  color: var(--color-primary, #2563EB);
+  background: transparent;
+  border: 1px solid var(--color-primary-ring, rgba(37, 99, 235, 0.45));
+  border-radius: 8px;
+}
+.undo-btn:hover { background: var(--color-primary-soft, rgba(37, 99, 235, 0.14)); }
+.undo-btn:focus-visible {
+  outline: 2px solid var(--color-primary, #2563EB); outline-offset: 2px;
+}
+/* شريط بيوضّح الوقت الفاضل — المستخدم لازم يعرف إن فيه مهلة */
+.undo-meter {
+  position: absolute; inset-inline-start: 0; bottom: 0; height: 2px;
+  background: var(--color-primary, #2563EB);
+  animation: undo-drain linear forwards;
+}
+@keyframes undo-drain { from { width: 100%; } to { width: 0%; } }
+
+/* ⚠️ الهيكل بيلمع بحركة مستمرة. المستخدم اللي طالب تقليل الحركة من
+   إعدادات نظامه (دوار حركة، حساسية بصرية) الحركة دي بتضايقه فعليًا —
+   والهيكل شغله إنه يمسك المساحة، وده بيتم من غير لمعان. */
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
+}

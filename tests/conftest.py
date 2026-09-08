@@ -6,11 +6,58 @@ Each test gets a fresh FakeSupabase instance that records calls and
 returns scripted data.
 """
 
+import base64
 import contextlib
+import json
+import os
 import sys
 import types
 
 import pytest
+
+# ══════════════════════════════════════════════════════════════════
+#  إعدادات وهمية عشان `import app` ينجح من غير `.env`
+# ══════════════════════════════════════════════════════════════════
+#
+#  ⚠️ الباج: `app.py` بينشئ عميل Supabase **وقت الاستيراد**
+#  (`init_fallback_mode()` في مستوى الموديول). وملفات الاختبار
+#  بتستورد `app` في مستواها هي كمان، فالإنشاء ده بيحصل في مرحلة
+#  **تجميع** pytest — قبل أي fixture ما تشتغل.
+#
+#  يعني على نسخة نضيفة من الريبو، `pytest` كان بيقع بـ
+#  `SupabaseException: supabase_url is required` في ٥ ملفات وبيوقف
+#  التجميع كله. ١١٠٨ اختبار مايشتغلش منهم ولا واحد — من ضمنهم
+#  اختبارات أمنية (`test_file_access`, `test_personal_records_access`,
+#  `test_feed_xml_injection`).
+#
+#  والنتيجة إن السويت اللي المفروض يحمي المشروع كان مقفول في وش
+#  أي حد جديد وفي وش الـCI، ومحدش واخد باله لأن اللي بيشتغل على
+#  الجهاز عنده `.env` أصلاً.
+#
+#  الاختبارات **مابتلمسش الشبكة** (شوف `FakeSupabase` تحت)، فالقيم
+#  دي مجرد حشو عشان مُنشئ العميل يعدّي. المكتبة بتتحقق من إن
+#  المفتاح شكله JWT، فبنولّد واحد شكله صح وتوقيعه مالوش أي معنى.
+#
+#  `setdefault` مقصودة: لو المطوّر مصدّر متغيّراته الحقيقية، بتفضل
+#  هي. إحنا بنملا الناقص بس.
+def _fake_jwt(role):
+    def seg(d):
+        return base64.urlsafe_b64encode(
+            json.dumps(d).encode()).rstrip(b'=').decode()
+    return '%s.%s.%s' % (
+        seg({'alg': 'HS256', 'typ': 'JWT'}),
+        seg({'role': role, 'iss': 'supabase', 'exp': 9999999999}),
+        'test-signature-not-verified',
+    )
+
+
+with contextlib.suppress(Exception):
+    from dotenv import load_dotenv
+    load_dotenv()
+
+os.environ.setdefault('SUPABASE_URL', 'https://test.supabase.co')
+os.environ.setdefault('SUPABASE_SERVICE_KEY', _fake_jwt('service_role'))
+os.environ.setdefault('SUPABASE_ANON_KEY', _fake_jwt('anon'))
 
 
 class _Chain:

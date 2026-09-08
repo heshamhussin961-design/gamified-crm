@@ -414,6 +414,133 @@ function renderLeadHandlers(handlers) {
 // ============================================================
 let ldCurrentId = null;
 
+// ============================================================
+// ⏰ مؤقّت المتابعة
+// ============================================================
+//
+//  ⚠️ الميزة دي كانت شغّالة في السيرفر و**مخفية تمامًا** عن الموظف.
+//
+//  `PATCH /api/leads/<id>/followup` موجود من زمان، و`followup-sweep`
+//  بيلف كل ساعة: أي ليد مؤقّته خلص من غير أكشن **بيتسحب** من
+//  الموظف ويتعيّن لواحد تاني. والتعليق في `app.py` بيقول بالنص إن
+//  السبب بيتسجّل في سجل التدقيق بس ومش بيظهر للموظف.
+//
+//  يعني كان فيه نظام بيسحب الشغل من تحت إيد الناس، ومفيش في
+//  الواجهة أي طريقة يحددوا بيها المدة، ولا يشوفوا الوقت الفاضل،
+//  ولا حتى يعرفوا إن الحكاية دي موجودة. كلمة `followup` مكانتش
+//  موجودة ولا مرة في `static/js/` كلها.
+//
+//  ده مش نقص ميزة — ده نظام بيعاقب على حاجة مش معلن عنها.
+
+const FOLLOWUP_PRESETS = [1, 3, 7, 14];
+
+// اللون بيتغيّر مع قرب الموعد، **ومعاه نص** — الرسالة ماتتنقلش
+// باللون لوحده (ناس بتعمي ألوان، والشاشة بتتبص عليها بسرعة).
+function followupTone(hoursLeft) {
+  if (hoursLeft == null) return { key: 'none', color: 'var(--color-text-dim)' };
+  if (hoursLeft <= 0)    return { key: 'over', color: '#ff2d78' };
+  if (hoursLeft <= 24)   return { key: 'soon', color: '#ffb703' };
+  return { key: 'ok', color: '#39ff14' };
+}
+
+// ⚠️ النص هنا متبني بالجمع (`+`) مش بقوالب نصية، والأرقام مفصولة
+// عن الكلمات. السبب مش تفضيل شكلي: `tools/i18n_extract.js` بيقسّم
+// على `${...}`، فقالب زي `فاضل ${d} يوم` بيطلّع شظية «يوم${h ?»
+// كأنها نص للمستخدم — ثغرة ترجمة وهمية بتفضل في التقرير للأبد.
+//
+// والترجمة نفسها بتتم بقواعد في `static/js/i18n.js` مش بمدخل
+// قاموس، لأن «فاضل ٣ يوم» و«فاضل ٤ يوم» مدخلين مختلفين — نفس
+// المنطق المكتوب هناك لـ«٥ رسائل».
+function followupLabel(deadlineIso) {
+  if (!deadlineIso) return { text: 'مفيش مؤقّت', hours: null };
+  const ms = new Date(deadlineIso).getTime() - Date.now();
+  const hours = ms / 3600000;
+  if (hours <= 0) return { text: 'المدة خلصت', hours };
+  const d = Math.floor(hours / 24);
+  const h = Math.floor(hours % 24);
+  if (d >= 1) return { text: 'فاضل ' + d + ' يوم', hours };
+  const m = Math.max(1, Math.floor(hours * 60));
+  return { text: hours >= 1 ? 'فاضل ' + (h || 1) + ' ساعة'
+                            : 'فاضل ' + m + ' دقيقة', hours };
+}
+
+// شارة مختصرة للجدول والكروت — عشان الموظف يشوف اللي قرب يتسحب
+// من غير ما يفتح كل ليد لوحده. بترجّع نص فاضي لو مفيش مؤقّت، فمش
+// بتزحم الصفوف العادية.
+//
+// ⚠️ بتتنادى من `01-config-supabase.js` (ملف بيتحمّل **قبل** ده).
+// ده آمن لأن النداء وقت الرسم مش وقت التحميل — الرفع بين الملفات
+// مابيشتغلش، بس الدالة بتبقى معرّفة خلاص لما المستخدم يفتح الشاشة.
+function followupChip(lead) {
+  const dl = lead && lead.followup_deadline;
+  if (!dl) return '';
+  const info = followupLabel(dl);
+  const tone = followupTone(info.hours);
+  if (tone.key === 'ok') return '';   // بعيد — مالوش لازمة يزحم
+  const short = info.hours <= 0 ? 'المدة خلصت' : info.text;
+  return `<span title="مؤقّت المتابعة: ${esc(info.text)}"
+    style="display:inline-block;margin-inline-start:6px;padding:2px 7px;border-radius:999px;
+           font-size:11px;font-weight:var(--fw-bold);white-space:nowrap;
+           color:${tone.color};border:1px solid ${tone.color};background:var(--color-surface);">
+    ⏰ ${esc(short)}</span>`;
+}
+
+function renderFollowupTimer(lead) {
+  const box = document.getElementById('ld-followup');
+  if (!box) return;
+
+  const info = followupLabel(lead && lead.followup_deadline);
+  const tone = followupTone(info.hours);
+  const id = lead && lead.id ? lead.id : ldCurrentId;
+
+  // ⚠️ `function () {}` مش سهم. السهم `=>` فيه `>`، و
+  // `tools/i18n_extract.js` بيقصّ الوسوم بـ`<[^>]*>` — فالوسم
+  // بيتقفل عند السهم، وأي `title="عربي"` بعده بيتحسب نص
+  // للمستخدم ويطلع كثغرة ترجمة وهمية.
+  const btns = FOLLOWUP_PRESETS.map(d => `
+      <button ${__on('click', function () { setLeadFollowup(id, d); })}
+              class="btn btn-secondary btn-sm"
+              style="min-height:44px; min-width:56px;"
+              title="اضبط مؤقّت المتابعة">${d} يوم</button>`).join('');
+
+  const cancelBtn = lead && lead.followup_deadline ? `
+      <button ${__on('click', function () { setLeadFollowup(id, null); })}
+              class="btn btn-danger-ghost btn-sm"
+              style="min-height:44px;"
+              title="إلغاء مؤقّت المتابعة">إلغاء المؤقّت</button>` : '';
+
+  box.innerHTML = `
+    <div class="flex items-center justify-between flex-wrap" style="gap: var(--space-3); margin-bottom: var(--space-2);">
+      <div style="font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--color-text);">⏰ مؤقّت المتابعة</div>
+      <div id="ld-followup-state" aria-live="polite"
+           style="font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: ${tone.color};">
+        ${esc(info.text)}
+      </div>
+    </div>
+    <div style="font-size: var(--fs-xs); color: var(--color-text-muted); margin-bottom: var(--space-3); line-height: var(--lh-relaxed);">
+      لو المدة خلصت من غير أي أكشن على الليد، النظام بيسحبه منك ويعيّنه لموظف تاني.
+      أي مكالمة أو رسالة أو تغيير حالة بيلغي المؤقّت.
+    </div>
+    <div class="flex items-center flex-wrap" style="gap: var(--space-2);">
+      ${btns}
+      ${cancelBtn}
+    </div>`;
+}
+
+async function setLeadFollowup(id, days) {
+  if (!id) return;
+  try {
+    const r = await api('/api/leads/' + id + '/followup', {
+      method: 'PATCH', body: { days: days },
+    });
+    // بنحدّث من رد السيرفر مباشرة — من غير إعادة تحميل الصفحة كلها.
+    renderFollowupTimer({ id: id, followup_deadline: (r && r.followup_deadline) || null });
+    toast(days ? '⏰ المؤقّت اتظبط' : '⏰ المؤقّت اتلغى');
+  } catch (e) {
+    toast((e && e.message) || 'فشل ضبط المؤقّت', 'error');
+  }
+}
+
 function openLeadDetail(id) {
   if (!id) return;
   ldCurrentId = id;
@@ -434,7 +561,13 @@ async function loadLeadDetail(id) {
   // Reset to loading state
   $('#ld-title').textContent = '...';
   $('#ld-subtitle').textContent = 'جاري التحميل...';
-  $('#ld-timeline').innerHTML = '<div style="text-align:center; padding: var(--space-6); color: var(--color-text-dim); font-size: var(--fs-sm);">جاري التحميل...</div>';
+  // هيكل بدل جملة — الجدول الزمني بياخد مساحة كبيرة، والانهيار
+  // لسطر واحد وبعدين الفرد بيقفّز الصفحة كلها.
+  $('#ld-timeline').innerHTML =
+    '<div role="status" style="height:0;overflow:hidden;">جاري التحميل</div>'
+    + '<div class="skeleton" style="height:52px;margin-bottom:8px;"></div>'
+    + '<div class="skeleton" style="height:52px;margin-bottom:8px;"></div>'
+    + '<div class="skeleton" style="height:52px;"></div>';
   $('#ld-note-input').value = '';
 
   try {
@@ -489,6 +622,8 @@ async function loadLeadDetail(id) {
     statusChip.className = 'chip status-' + (lead.status || 'new');
     statusChip.textContent = STATUS_LABELS[lead.status] || lead.status || '—';
     $('#ld-status-select').value = lead.status || 'new';
+    // ⏰ مؤقّت المتابعة — بيتبني وقت التشغيل (أزرار تحت CSP صارمة)
+    renderFollowupTimer(lead);
 
     // Contact details
     // ⚠️ مفتاح الدولة لوحده مايقولش حاجة لحد بيبص بسرعة —
@@ -690,13 +825,19 @@ async function editLeadNote(noteId, btn) {
   };
 }
 
+// تراجع بدل تأكيد — شوف التعليق على `deleteLead`.
 async function deleteLeadNote(noteId) {
-  if (!confirm('متأكد إنك عايز تمسح الملاحظة دي؟')) return;
-  try {
-    await api(`/api/notes/${noteId}`, { method: 'DELETE' });
-    toast('🗑️ تم مسح الملاحظة');
-    loadLeadDetail(ldCurrentId);
-  } catch (err) { toast(err.message, 'error'); }
+  const _id = ldCurrentId;
+  undoAction({
+    text: '🗑️ الملاحظة اتمسحت',
+    run: async function () {
+      try {
+        await api(`/api/notes/${noteId}`, { method: 'DELETE' });
+      } catch (err) { toast(err.message, 'error'); }
+      loadLeadDetail(_id);
+    },
+    onUndo: function () { loadLeadDetail(_id); },
+  });
 }
 
 async function changeLeadStatus() {
@@ -778,7 +919,7 @@ async function exportLeadsCsv() {
 // ============================================================
 async function loadAudit() {
   const body = $('#audit-body');
-  body.innerHTML = '<tr><td colspan="5" class="p-6 text-center text-slate-500/40">جاري التحميل…</td></tr>';
+  body.innerHTML = skeletonRows(5, 5);
   try {
     const data = await api('/api/admin/audit-log?limit=100');
     const entries = data.entries || [];
@@ -1064,7 +1205,7 @@ async function toggleEmpLeads(empId, rowEl) {
 
 async function loadEmployeesReport() {
   const body = document.getElementById('emp-report-body');
-  if (!body.children.length) body.innerHTML = '<tr><td colspan="11" class="p-6 text-center text-slate-500">جاري التحميل…</td></tr>';
+  if (!body.children.length) body.innerHTML = skeletonRows(11, 6);
   try {
     const data = await api('/api/admin/employees/report');
     const rep = data.report || [];
@@ -1781,13 +1922,17 @@ function showUploadModal() {
   document.getElementById('upload-doc-modal').classList.remove('hidden');
 }
 
+// تراجع بدل تأكيد — شوف التعليق على `deleteLead`.
 async function deleteDocument(id) {
-  if (!confirm('هل تريد حذف هذا المستند؟')) return;
-  try {
-    await api('/api/documents/' + id, { method: 'DELETE' });
-    toast('✅ تم الحذف');
-    loadArchive();
-  } catch (e) { toast(e.message, 'error'); }
+  undoAction({
+    text: '🗑️ المستند اتمسح',
+    run: async function () {
+      try { await api('/api/documents/' + id, { method: 'DELETE' }); }
+      catch (e) { toast(e.message, 'error'); }
+      loadArchive();
+    },
+    onUndo: function () { loadArchive(); },
+  });
 }
 
 document.getElementById('upload-doc-form')?.addEventListener('submit', async (e) => {
