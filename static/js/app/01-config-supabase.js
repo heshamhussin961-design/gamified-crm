@@ -1783,6 +1783,39 @@ function todayRow(lead) {
     </button>`;
 }
 
+// ══════════════════════════════════════════════════════════════
+//  صائب بيقول — اقتراح واحد في أول شاشة الصبح
+// ══════════════════════════════════════════════════════════════
+//
+//  اقتراح **واحد** مش قايمة: الغرض إن الموظف يعرف إن صائب موجود
+//  وبيفهم في شغله، مش إننا نزحم أول شاشة بيشوفها.
+function renderAgentNudge(data) {
+  const host = document.getElementById('agent-nudge');
+  if (!host) return;
+  const b = (data && (data.data || data)) || {};
+  const list = b.suggestions || [];
+  const first = list[0];
+  if (!first) { host.innerHTML = ''; return; }
+  const text = (typeof first === 'string') ? first
+             : (first.text || first.title || first.label || '');
+  if (!text) { host.innerHTML = ''; return; }
+
+  host.innerHTML = `
+    <div class="card-v2" style="padding:12px 14px;display:flex;align-items:center;
+                                gap:var(--space-3);flex-wrap:wrap;">
+      <span style="width:30px;height:30px;border-radius:50%;flex-shrink:0;
+                   display:flex;align-items:center;justify-content:center;
+                   background:linear-gradient(135deg,#7c3aed,#2563EB);">🧠</span>
+      <span style="flex:1;min-width:0;font-size:var(--fs-sm);color:var(--color-text);">
+        ${esc(text)}
+      </span>
+      <button ${__on('click', function () { navigate('agent-chat'); })}
+              class="btn btn-secondary btn-sm" style="min-height:44px;flex-shrink:0;">
+        اسأل صائب
+      </button>
+    </div>`;
+}
+
 function renderTodayPanel(data) {
   const host = document.getElementById('today-panel');
   if (!host) return;
@@ -1859,6 +1892,15 @@ async function loadMyDashboard() {
     // `.catch` مش زيادة: من غيره فشل قايمة النهاردة بيمنع
     // الداشبورد كله من الظهور — وهي الجزء الأقل أهمية.
     const todayPromise = api('/api/me/today').catch(() => null);
+    // ⚠️ صائب بييجي للموظف بدل ما يستناه.
+    //
+    // فحص ٩ سبتمبر: الوكيل اتندهش **صفر مرة في ٤٨ ساعة**.
+    // مش لأنه ضعيف — الشاشة موجودة في القايمة ومحدش بيدخلها.
+    // ميزة محدش عارفها = ميزة مش موجودة.
+    //
+    // الاقتراح بيتحسب من حالة النظام الفعلية (`suggestions`
+    // في `agent_brain.py`)، فهو مرتبط بشغل النهاردة مش كلام عام.
+    const briefPromise = api('/api/agent/briefing').catch(() => null);
     const d = await api('/api/me/summary');
     const me = d.me || {}, pl = d.pipeline || {};
     const labels = { new:'جديد', contacted:'تواصل', interested:'مهتم', meeting_set:'ميتنج', negotiation:'تفاوض', closed_won:'فاز', closed_lost:'خسارة', no_answer:'مردّش', rejected:'مرفوض' };
@@ -1872,6 +1914,7 @@ async function loadMyDashboard() {
       <!-- ⚠️ قايمة الشغل **فوق** العدّادات عن قصد.
            العدّادات بتقول «إيه اللي حصل»، والقايمة بتقول «اعمل إيه» —
            والتانية هي سبب فتح البرنامج الصبح. -->
+      <div id="agent-nudge" class="mb-4"></div>
       <div id="today-panel" class="mb-5" aria-live="polite">
         <div class="card-v2" style="padding:16px;">
           <div class="skeleton" style="height:18px;width:160px;margin-bottom:12px;"></div>
@@ -1910,6 +1953,7 @@ async function loadMyDashboard() {
     startOnlineUsersPolling();
     // بيتملّى لما يوصل — الهيكل فوق ماسك المكان، فمفيش قفزة.
     todayPromise.then(renderTodayPanel);
+    briefPromise.then(renderAgentNudge);
   } catch (err) { host.innerHTML = `<div class="text-red-400 text-sm p-4">${esc(err.message || '')}</div>`; }
 }
 
