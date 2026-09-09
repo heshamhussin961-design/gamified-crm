@@ -199,7 +199,7 @@ html[dir="rtl"] .select {
 .card-body { padding: var(--space-5); }
 .card-footer { padding: var(--space-3) var(--space-5); border-top: 1px solid var(--color-divider); }
 
-/* KPI card (Pixxi dashboard cards) */
+/* KPI card (كروت الداشبورد) */
 .kpi-card {
   background: var(--color-card);
   border: 1px solid var(--color-border);
@@ -520,7 +520,7 @@ html[dir="rtl"] .select {
 }
 
 /* ═══════════════════════════════════════════════════════════════
-   LEAD DETAIL — 3-column layout (Pixxi profile)
+   LEAD DETAIL — 3-column layout (ملف الليد)
    ═══════════════════════════════════════════════════════════════ */
 @media (min-width: 1024px) {
   #ld-grid {

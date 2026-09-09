@@ -1,6 +1,6 @@
 /* ═══════════════════════════════════════════════════════════════
-   AL SAEB CRM — Design Tokens (Pixxi-inspired structure, Gold/Black brand)
-   Phase 1 of Pixxi migration. Loaded on every template before Tailwind.
+   AL SAEB CRM — Design Tokens (الذهبي/الأسود)
+   المرحلة الأولى من توحيد التصميم. Loaded on every template before Tailwind.
    ═══════════════════════════════════════════════════════════════ */
 
 :root {
@@ -52,7 +52,7 @@
   --st-noanswer:   #A78BFA;  --st-noanswer-bg:   rgba(167, 139, 250, 0.14);
   --st-rejected:   #94A3B8;  --st-rejected-bg:   rgba(148, 163, 184, 0.13);
 
-  /* ─── Spacing scale (4px base — Pixxi) ─── */
+  /* ─── Spacing scale (الأساس ٤ بكسل) ─── */
   --space-1:  4px;
   --space-2:  8px;
   --space-3:  12px;
@@ -64,7 +64,7 @@
   --space-12: 48px;
   --space-16: 64px;
 
-  /* ─── Border radius (Pixxi) ─── */
+  /* ─── Border radius ─── */
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
@@ -110,7 +110,7 @@
   --lh-normal: 1.55;
   --lh-relaxed:1.7;
 
-  /* ─── Layout (Pixxi structure) ─── */
+  /* ─── Layout ─── */
   /* القايمة اتقلّت من 250 لـ216 عشان مساحة الشغل تكبر. */
   --sidebar-width:        216px;
   --sidebar-width-collapsed: 64px;

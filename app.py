@@ -1188,7 +1188,7 @@ def get_leads():
 
         if status:
             query = query.eq('status', status)
-        # ── تبويبات Pixxi: نشط / صفقة / مخزن ──
+        # ── التبويبات: نشط / صفقة / مخزن ──
         group = request.args.get('group')
         if group == 'active':
             query = query.not_.in_('status', ['closed_won', 'closed_lost', 'rejected'])
@@ -1225,7 +1225,7 @@ def get_leads():
             query = query.eq('ad_campaign_id', ad_campaign_id)
         if source:
             query = query.eq('source', source)
-        # ── فلاتر Pixxi الإضافية ──
+        # ── الفلاتر الإضافية ──
         nationality = request.args.get('nationality')
         if nationality:
             query = query.eq('nationality', nationality)

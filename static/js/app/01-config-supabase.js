@@ -2448,7 +2448,7 @@ function clearAdvancedFilters() {
 ['leads-filter-employee','leads-filter-project','leads-filter-campaign','leads-filter-source','leads-filter-quality','leads-filter-developer','leads-filter-offplan','leads-filter-date-from','leads-filter-date-to','leads-filter-property-type','leads-filter-rooms'].forEach(id => {
   const el = $('#' + id); if (el) el.addEventListener('change', () => { leadsPage = 1; loadLeads(); });
 });
-// Text/number Pixxi filters: debounce so we don't hammer the server on every keystroke
+// فلاتر النص والأرقام: debounce so we don't hammer the server on every keystroke
 (function(){
   let _leadFilterT;
   ['leads-filter-nationality','leads-filter-community','leads-filter-meta-form','leads-filter-budget-min','leads-filter-budget-max'].forEach(id => {
@@ -2457,7 +2457,7 @@ function clearAdvancedFilters() {
   });
 })();
 
-// Pixxi tabs: '', 'active', 'deal', 'pool'
+// التبويبات: '', 'active', 'deal', 'pool'
 let leadGroup = '';
 function setLeadGroup(g, btn) {
   leadGroup = g;
@@ -2510,7 +2510,7 @@ function setLeadsView(mode) {
   redrawLeadsIfNeeded();
 }
 
-// Pixxi-style rich horizontal cards
+// كروت أفقية غنية
 /* ══════════════ الحالة الفاضية الموحّدة ══════════════
    أيقونات SVG جوّه الملف — مفيش طلب شبكة، وبتاخد لون الثيم من
    currentColor فبتشتغل في الفاتح والغامق من غير نسختين. */
@@ -3122,5 +3122,5 @@ function empAvatarHtml(person, size, extraStyle) {
 }
 
 // ============================================================
-// Pixxi agents side panel (صفحة الليدز)
+// لوحة المندوبين الجانبية (صفحة الليدز)
 // ============================================================

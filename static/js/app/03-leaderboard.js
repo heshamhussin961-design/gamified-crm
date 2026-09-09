@@ -457,7 +457,7 @@ document.getElementById('lst-search')?.addEventListener('input', () => {
   listingsDebounce = setTimeout(loadListings, 300);
 });
 
-// View mode: 'grid' or 'table' (grid is default — Pixxi-style)
+// View mode: 'grid' or 'table' (grid هو الافتراضي)
 let listingsView = 'grid';
 function setListingsView(mode) {
   listingsView = mode;

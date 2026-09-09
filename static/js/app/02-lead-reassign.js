@@ -272,7 +272,7 @@ async function loadLeads() {
   if (advDeveloper) qs.set('developer', advDeveloper);
   const advOffplan = $('#leads-filter-offplan')?.value;
   if (advOffplan) qs.set('offplan_project_id', advOffplan);
-  // Pixxi-style property filters
+  // فلاتر العقار
   const advPropType = $('#leads-filter-property-type')?.value;
   if (advPropType) qs.set('property_type', advPropType);
   const advRooms = $('#leads-filter-rooms')?.value;

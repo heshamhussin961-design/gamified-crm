@@ -33,8 +33,6 @@ SOURCES: list[tuple[str, str]] = [
     ('System Documentation', 'docs/SYSTEM_DOCUMENTATION.md'),
     ('User Guide', 'docs/USER_GUIDE.md'),
     ('Mobile App Guide', 'docs/MOBILE_APP_GUIDE.md'),
-    ('AlSaeb Pixxi Clone Guide', 'docs/ALSAEB_PIXXI_CLONE_GUIDE.md'),
-    ('Pixxi Structure Guide', 'docs/PIXXI_STRUCTURE_GUIDE.md'),
     ('Changelog V3', 'docs/CHANGELOG_V3.md'),
     ('WhatsApp QR Plan', 'docs/WHATSAPP_QR_PLAN.md'),
     ("What's New", 'docs/WHATS_NEW.md'),
