@@ -9,7 +9,7 @@
     "csp:check-handlers": "node tools/check_handlers_resolve.js",
     "csp:analyze-runtime": "node tools/analyze_runtime_handlers.js",
     "test:e2e": "node tests_e2e/smoke.js",
-    "verify": "npm run check && npm run test:e2e && npm run test:pages && npm run test:flows && npm run test:roles && npm run test:devices && npm run test:live && npm run i18n:audit",
+    "verify": "npm run check && npm run test:e2e && npm run test:buttons && npm run test:pages && npm run test:flows && npm run test:roles && npm run test:devices && npm run test:live && npm run i18n:audit",
     "lint:frontend": "node tools/lint_frontend.js",
     "check": "npm run lint:frontend && npm run typecheck && npm run split:check && npm run csp:verify-all && npm run csp:check-handlers && npm run i18n:extract && npm run lint:backend",
     "prepush": "npm run check",
@@ -26,7 +26,10 @@
     "i18n:audit": "node tools/i18n_audit.js",
     "i18n:check": "node tools/i18n_translate.js",
     "i18n:extract": "node tools/i18n_extract.js",
-    "lint:backend": "python -m ruff check . && python tools/lint_silent_except.py"
+    "lint:backend": "python -m ruff check . && python tools/lint_silent_except.py",
+    "test:buttons": "node tests_e2e/buttons.js",
+    "profile": "node tests_e2e/profile-screen.js",
+    "stall:spread": "node tests_e2e/stall-spread.js"
   },
   "devDependencies": {
     "acorn": "^8.15.0",
