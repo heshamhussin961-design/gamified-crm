@@ -215,11 +215,28 @@ function _agentSay(html, tone) {
 async function renderAgentModeCard() {
   const host = document.getElementById('agent-mode-card');
   if (!host) return;
+
+  // ⚠️ **بنفحص الدور قبل ما نبعت، مش بعد ما يترفض.**
+  //
+  // المسار محمي بـ`check_role(['admin','manager','owner'])`، فالمندوب
+  // كان بياخد ٤٠٣ في كل مرة يفتح شاشة الوكيل. الـ`catch` كان بيخفي
+  // الكارت فالمستخدم مايشوفش حاجة غلط — **بس المتصفح بيسجّل خطأ
+  // ٤٠٣ في الكونسول في كل فتحة**.
+  //
+  // ده اتكشف أول ما شاشة الوكيل دخلت `smoke.js` (٩ سبتمبر) — كانت
+  // بره كل فحوصات المتصفح، فالضجيج ده عاش من غير ما حد يشوفه.
+  //
+  // وضجيج الكونسول مش تفصيلة: هو اللي بيخلّي الخطأ الحقيقي يضيع
+  // وسط أخطاء متوقعة، وبيفشّل أي حارس بيراقب الكونسول.
+  const _r = currentRole();
+  if (_r !== 'admin' && _r !== 'manager' && _r !== 'owner') {
+    host.innerHTML = '';
+    return;
+  }
   let d;
   try {
     d = await api('/api/agent/mode');
   } catch (e) {
-    // المندوب مالوش صلاحية على المسار ده — الكارت ببساطة مايظهرش.
     host.innerHTML = '';
     return;
   }
