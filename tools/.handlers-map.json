@@ -1,14 +1,1910 @@
 [
  {
   "id": 1,
-  "ev": "change",
-  "code": "agentFilePicked()",
-  "orig": "onchange=\"agentFilePicked()\""
+  "ev": "click",
+  "code": "document.getElementById('sidebar').classList.add('hidden');this.classList.add('hidden')",
+  "orig": "onclick=\"document.getElementById('sidebar').classList.add('hidden');this.classList.add('hidden')\""
  },
  {
   "id": 2,
   "ev": "click",
-  "code": "agentPickFile()",
-  "orig": "onclick=\"agentPickFile()\""
+  "code": "toggleSidebarCollapse()",
+  "orig": "onclick=\"toggleSidebarCollapse()\""
+ },
+ {
+  "id": 3,
+  "ev": "click",
+  "code": "document.getElementById('sidebar').classList.toggle('hidden');document.getElementById('sidebar-overlay').classList.toggle('hidden')",
+  "orig": "onclick=\"document.getElementById('sidebar').classList.toggle('hidden');document.getElementById('sidebar-overlay').classList.toggle('hidden')\""
+ },
+ {
+  "id": 4,
+  "ev": "click",
+  "code": "goHome(event)",
+  "orig": "onclick=\"goHome(event)\""
+ },
+ {
+  "id": 5,
+  "ev": "click",
+  "code": "toggleLang()",
+  "orig": "onclick=\"toggleLang()\""
+ },
+ {
+  "id": 6,
+  "ev": "click",
+  "code": "toggleTheme()",
+  "orig": "onclick=\"toggleTheme()\""
+ },
+ {
+  "id": 7,
+  "ev": "click",
+  "code": "navigate('leaderboard')",
+  "orig": "onclick=\"navigate('leaderboard')\""
+ },
+ {
+  "id": 8,
+  "ev": "click",
+  "code": "navigate('my-account')",
+  "orig": "onclick=\"navigate('my-account')\""
+ },
+ {
+  "id": 9,
+  "ev": "click",
+  "code": "loadDashboard()",
+  "orig": "onclick=\"loadDashboard()\""
+ },
+ {
+  "id": 10,
+  "ev": "click",
+  "code": "runAction('/api/admin/quests/generate-daily','POST')",
+  "orig": "onclick=\"runAction('/api/admin/quests/generate-daily','POST')\""
+ },
+ {
+  "id": 11,
+  "ev": "click",
+  "code": "runAction('/api/admin/leaderboard/refresh','POST',{period:'weekly'})",
+  "orig": "onclick=\"runAction('/api/admin/leaderboard/refresh','POST',{period:'weekly'})\""
+ },
+ {
+  "id": 12,
+  "ev": "click",
+  "code": "runAction('/api/admin/leaderboard/refresh','POST',{period:'monthly'})",
+  "orig": "onclick=\"runAction('/api/admin/leaderboard/refresh','POST',{period:'monthly'})\""
+ },
+ {
+  "id": 13,
+  "ev": "click",
+  "code": "navigate('distribute')",
+  "orig": "onclick=\"navigate('distribute')\""
+ },
+ {
+  "id": 14,
+  "ev": "click",
+  "code": "navigate('team')",
+  "orig": "onclick=\"navigate('team')\""
+ },
+ {
+  "id": 15,
+  "ev": "click",
+  "code": "showAddLeadModal()",
+  "orig": "onclick=\"showAddLeadModal()\""
+ },
+ {
+  "id": 16,
+  "ev": "click",
+  "code": "showLeadImportModal()",
+  "orig": "onclick=\"showLeadImportModal()\""
+ },
+ {
+  "id": 17,
+  "ev": "click",
+  "code": "exportLeadsCsv()",
+  "orig": "onclick=\"exportLeadsCsv()\""
+ },
+ {
+  "id": 18,
+  "ev": "click",
+  "code": "exportLeadsPDF()",
+  "orig": "onclick=\"exportLeadsPDF()\""
+ },
+ {
+  "id": 19,
+  "ev": "click",
+  "code": "showAddLeadModal()",
+  "orig": "onclick=\"showAddLeadModal()\""
+ },
+ {
+  "id": 20,
+  "ev": "input",
+  "code": "renderAgentsPanel()",
+  "orig": "oninput=\"renderAgentsPanel()\""
+ },
+ {
+  "id": 21,
+  "ev": "click",
+  "code": "setLeadGroup('', this)",
+  "orig": "onclick=\"setLeadGroup('', this)\""
+ },
+ {
+  "id": 22,
+  "ev": "click",
+  "code": "setLeadGroup('active', this)",
+  "orig": "onclick=\"setLeadGroup('active', this)\""
+ },
+ {
+  "id": 23,
+  "ev": "click",
+  "code": "setLeadGroup('deal', this)",
+  "orig": "onclick=\"setLeadGroup('deal', this)\""
+ },
+ {
+  "id": 24,
+  "ev": "click",
+  "code": "setLeadGroup('pool', this)",
+  "orig": "onclick=\"setLeadGroup('pool', this)\""
+ },
+ {
+  "id": 25,
+  "ev": "click",
+  "code": "toggleLeadsSheet()",
+  "orig": "onclick=\"toggleLeadsSheet()\""
+ },
+ {
+  "id": 26,
+  "ev": "click",
+  "code": "toggleLeadsSheet(false)",
+  "orig": "onclick=\"toggleLeadsSheet(false)\""
+ },
+ {
+  "id": 27,
+  "ev": "click",
+  "code": "toggleLeadsSheet(false)",
+  "orig": "onclick=\"toggleLeadsSheet(false)\""
+ },
+ {
+  "id": 28,
+  "ev": "click",
+  "code": "leadsQuickFilter('all', this)",
+  "orig": "onclick=\"leadsQuickFilter('all', this)\""
+ },
+ {
+  "id": 29,
+  "ev": "click",
+  "code": "leadsQuickFilter('hot', this)",
+  "orig": "onclick=\"leadsQuickFilter('hot', this)\""
+ },
+ {
+  "id": 30,
+  "ev": "click",
+  "code": "leadsQuickFilter('new', this)",
+  "orig": "onclick=\"leadsQuickFilter('new', this)\""
+ },
+ {
+  "id": 31,
+  "ev": "click",
+  "code": "leadsQuickFilter('no_answer', this)",
+  "orig": "onclick=\"leadsQuickFilter('no_answer', this)\""
+ },
+ {
+  "id": 32,
+  "ev": "click",
+  "code": "leadsQuickFilter('meeting_set', this)",
+  "orig": "onclick=\"leadsQuickFilter('meeting_set', this)\""
+ },
+ {
+  "id": 33,
+  "ev": "click",
+  "code": "leadsQuickFilter('closed_won', this)",
+  "orig": "onclick=\"leadsQuickFilter('closed_won', this)\""
+ },
+ {
+  "id": 34,
+  "ev": "click",
+  "code": "setLeadsView('table')",
+  "orig": "onclick=\"setLeadsView('table')\""
+ },
+ {
+  "id": 35,
+  "ev": "click",
+  "code": "setLeadsView('kanban')",
+  "orig": "onclick=\"setLeadsView('kanban')\""
+ },
+ {
+  "id": 36,
+  "ev": "click",
+  "code": "setLeadsView('cards')",
+  "orig": "onclick=\"setLeadsView('cards')\""
+ },
+ {
+  "id": 37,
+  "ev": "click",
+  "code": "bulkAssignLeads()",
+  "orig": "onclick=\"bulkAssignLeads()\""
+ },
+ {
+  "id": 38,
+  "ev": "click",
+  "code": "bulkStatusLeads()",
+  "orig": "onclick=\"bulkStatusLeads()\""
+ },
+ {
+  "id": 39,
+  "ev": "click",
+  "code": "deleteSelectedLeads()",
+  "orig": "onclick=\"deleteSelectedLeads()\""
+ },
+ {
+  "id": 40,
+  "ev": "click",
+  "code": "toggleAdvancedFilters()",
+  "orig": "onclick=\"toggleAdvancedFilters()\""
+ },
+ {
+  "id": 41,
+  "ev": "click",
+  "code": "clearAdvancedFilters()",
+  "orig": "onclick=\"clearAdvancedFilters()\""
+ },
+ {
+  "id": 42,
+  "ev": "click",
+  "code": "scrollLeadsTable(-400)",
+  "orig": "onclick=\"scrollLeadsTable(-400)\""
+ },
+ {
+  "id": 43,
+  "ev": "click",
+  "code": "scrollLeadsTable(400)",
+  "orig": "onclick=\"scrollLeadsTable(400)\""
+ },
+ {
+  "id": 44,
+  "ev": "click",
+  "code": "toggleSelectAllLeads()",
+  "orig": "onclick=\"toggleSelectAllLeads()\""
+ },
+ {
+  "id": 45,
+  "ev": "change",
+  "code": "setLeadsPerPage(this.value)",
+  "orig": "onchange=\"setLeadsPerPage(this.value)\""
+ },
+ {
+  "id": 46,
+  "ev": "click",
+  "code": "if(leadsPage>1){leadsPage--;loadLeads();}",
+  "orig": "onclick=\"if(leadsPage>1){leadsPage--;loadLeads();}\""
+ },
+ {
+  "id": 47,
+  "ev": "click",
+  "code": "leadsPage++; loadLeads()",
+  "orig": "onclick=\"leadsPage++; loadLeads()\""
+ },
+ {
+  "id": 48,
+  "ev": "click",
+  "code": "navigate('leads')",
+  "orig": "onclick=\"navigate('leads')\""
+ },
+ {
+  "id": 49,
+  "ev": "mouseover",
+  "code": "this.style.color='var(--color-danger)';this.style.borderColor='var(--color-danger)';",
+  "orig": "onmouseover=\"this.style.color='var(--color-danger)';this.style.borderColor='var(--color-danger)';\""
+ },
+ {
+  "id": 50,
+  "ev": "mouseout",
+  "code": "this.style.color='var(--color-text-muted)';this.style.borderColor='var(--color-divider)';",
+  "orig": "onmouseout=\"this.style.color='var(--color-text-muted)';this.style.borderColor='var(--color-divider)';\""
+ },
+ {
+  "id": 51,
+  "ev": "click",
+  "code": "openEditLead(ldCurrentId)",
+  "orig": "onclick=\"openEditLead(ldCurrentId)\""
+ },
+ {
+  "id": 52,
+  "ev": "click",
+  "code": "changeLeadStatus()",
+  "orig": "onclick=\"changeLeadStatus()\""
+ },
+ {
+  "id": 53,
+  "ev": "click",
+  "code": "submitLeadNote()",
+  "orig": "onclick=\"submitLeadNote()\""
+ },
+ {
+  "id": 54,
+  "ev": "click",
+  "code": "openReassign(ldCurrentId)",
+  "orig": "onclick=\"openReassign(ldCurrentId)\""
+ },
+ {
+  "id": 55,
+  "ev": "click",
+  "code": "archiveLeadDetail()",
+  "orig": "onclick=\"archiveLeadDetail()\""
+ },
+ {
+  "id": 56,
+  "ev": "click",
+  "code": "deleteSelectedBotChats()",
+  "orig": "onclick=\"deleteSelectedBotChats()\""
+ },
+ {
+  "id": 57,
+  "ev": "click",
+  "code": "toggleSelectAllBotChats()",
+  "orig": "onclick=\"toggleSelectAllBotChats()\""
+ },
+ {
+  "id": 58,
+  "ev": "change",
+  "code": "loadBotChats()",
+  "orig": "onchange=\"loadBotChats()\""
+ },
+ {
+  "id": 59,
+  "ev": "click",
+  "code": "deleteSelectedJobApps()",
+  "orig": "onclick=\"deleteSelectedJobApps()\""
+ },
+ {
+  "id": 60,
+  "ev": "click",
+  "code": "toggleSelectAllJobApps()",
+  "orig": "onclick=\"toggleSelectAllJobApps()\""
+ },
+ {
+  "id": 61,
+  "ev": "change",
+  "code": "loadJobApps()",
+  "orig": "onchange=\"loadJobApps()\""
+ },
+ {
+  "id": 62,
+  "ev": "click",
+  "code": "document.getElementById('bot-chat-modal').classList.add('hidden')",
+  "orig": "onclick=\"document.getElementById('bot-chat-modal').classList.add('hidden')\""
+ },
+ {
+  "id": 63,
+  "ev": "click",
+  "code": "showUploadModal()",
+  "orig": "onclick=\"showUploadModal()\""
+ },
+ {
+  "id": 64,
+  "ev": "input",
+  "code": "renderArchive()",
+  "orig": "oninput=\"renderArchive()\""
+ },
+ {
+  "id": 65,
+  "ev": "change",
+  "code": "loadArchive()",
+  "orig": "onchange=\"loadArchive()\""
+ },
+ {
+  "id": 66,
+  "ev": "change",
+  "code": "loadArchive()",
+  "orig": "onchange=\"loadArchive()\""
+ },
+ {
+  "id": 67,
+  "ev": "click",
+  "code": "deleteSelectedProjects()",
+  "orig": "onclick=\"deleteSelectedProjects()\""
+ },
+ {
+  "id": 68,
+  "ev": "click",
+  "code": "toggleSelectAllProjects()",
+  "orig": "onclick=\"toggleSelectAllProjects()\""
+ },
+ {
+  "id": 69,
+  "ev": "click",
+  "code": "showProjectModal()",
+  "orig": "onclick=\"showProjectModal()\""
+ },
+ {
+  "id": 70,
+  "ev": "click",
+  "code": "toggleProjectsAdvFilters()",
+  "orig": "onclick=\"toggleProjectsAdvFilters()\""
+ },
+ {
+  "id": 71,
+  "ev": "click",
+  "code": "clearProjectsAdvFilters()",
+  "orig": "onclick=\"clearProjectsAdvFilters()\""
+ },
+ {
+  "id": 72,
+  "ev": "click",
+  "code": "showAdsDashboard()",
+  "orig": "onclick=\"showAdsDashboard()\""
+ },
+ {
+  "id": 73,
+  "ev": "click",
+  "code": "showAdForm()",
+  "orig": "onclick=\"showAdForm()\""
+ },
+ {
+  "id": 74,
+  "ev": "click",
+  "code": "saveAdCampaign()",
+  "orig": "onclick=\"saveAdCampaign()\""
+ },
+ {
+  "id": 75,
+  "ev": "click",
+  "code": "$('#ad-form').classList.add('hidden')",
+  "orig": "onclick=\"$('#ad-form').classList.add('hidden')\""
+ },
+ {
+  "id": 76,
+  "ev": "click",
+  "code": "$('#webhook-modal').classList.add('hidden')",
+  "orig": "onclick=\"$('#webhook-modal').classList.add('hidden')\""
+ },
+ {
+  "id": 77,
+  "ev": "click",
+  "code": "copyWebhookUrl()",
+  "orig": "onclick=\"copyWebhookUrl()\""
+ },
+ {
+  "id": 78,
+  "ev": "click",
+  "code": "generateWebhookKey()",
+  "orig": "onclick=\"generateWebhookKey()\""
+ },
+ {
+  "id": 79,
+  "ev": "click",
+  "code": "toggleAutoAssign()",
+  "orig": "onclick=\"toggleAutoAssign()\""
+ },
+ {
+  "id": 80,
+  "ev": "click",
+  "code": "saveWebhookSettings()",
+  "orig": "onclick=\"saveWebhookSettings()\""
+ },
+ {
+  "id": 81,
+  "ev": "click",
+  "code": "$('#webhook-modal').classList.add('hidden')",
+  "orig": "onclick=\"$('#webhook-modal').classList.add('hidden')\""
+ },
+ {
+  "id": 82,
+  "ev": "click",
+  "code": "deleteSelectedAds()",
+  "orig": "onclick=\"deleteSelectedAds()\""
+ },
+ {
+  "id": 83,
+  "ev": "change",
+  "code": "adsPage=1;loadAdCampaigns()",
+  "orig": "onchange=\"adsPage=1;loadAdCampaigns()\""
+ },
+ {
+  "id": 84,
+  "ev": "change",
+  "code": "adsPage=1;loadAdCampaigns()",
+  "orig": "onchange=\"adsPage=1;loadAdCampaigns()\""
+ },
+ {
+  "id": 85,
+  "ev": "click",
+  "code": "toggleSelectAllAds()",
+  "orig": "onclick=\"toggleSelectAllAds()\""
+ },
+ {
+  "id": 86,
+  "ev": "click",
+  "code": "adsPage > 1 && (adsPage--, loadAdCampaigns())",
+  "orig": "onclick=\"adsPage > 1 && (adsPage--, loadAdCampaigns())\""
+ },
+ {
+  "id": 87,
+  "ev": "click",
+  "code": "adsPage++;loadAdCampaigns()",
+  "orig": "onclick=\"adsPage++;loadAdCampaigns()\""
+ },
+ {
+  "id": 88,
+  "ev": "input",
+  "code": "filterEmpReport()",
+  "orig": "oninput=\"filterEmpReport()\""
+ },
+ {
+  "id": 89,
+  "ev": "click",
+  "code": "exportTeamPDF()",
+  "orig": "onclick=\"exportTeamPDF()\""
+ },
+ {
+  "id": 90,
+  "ev": "click",
+  "code": "$('#employee-modal').classList.remove('hidden')",
+  "orig": "onclick=\"$('#employee-modal').classList.remove('hidden')\""
+ },
+ {
+  "id": 91,
+  "ev": "click",
+  "code": "doCheckin()",
+  "orig": "onclick=\"doCheckin()\""
+ },
+ {
+  "id": 92,
+  "ev": "click",
+  "code": "doCheckout()",
+  "orig": "onclick=\"doCheckout()\""
+ },
+ {
+  "id": 93,
+  "ev": "click",
+  "code": "navigate('att-monthly')",
+  "orig": "onclick=\"navigate('att-monthly')\""
+ },
+ {
+  "id": 94,
+  "ev": "click",
+  "code": "loadAdminAttendance()",
+  "orig": "onclick=\"loadAdminAttendance()\""
+ },
+ {
+  "id": 95,
+  "ev": "click",
+  "code": "exportAttendancePDF()",
+  "orig": "onclick=\"exportAttendancePDF()\""
+ },
+ {
+  "id": 96,
+  "ev": "click",
+  "code": "createWaAccount()",
+  "orig": "onclick=\"createWaAccount()\""
+ },
+ {
+  "id": 97,
+  "ev": "click",
+  "code": "loadAllWaConversations()",
+  "orig": "onclick=\"loadAllWaConversations()\""
+ },
+ {
+  "id": 98,
+  "ev": "click",
+  "code": "spawnHotLead()",
+  "orig": "onclick=\"spawnHotLead()\""
+ },
+ {
+  "id": 99,
+  "ev": "click",
+  "code": "activatePowerHour()",
+  "orig": "onclick=\"activatePowerHour()\""
+ },
+ {
+  "id": 100,
+  "ev": "click",
+  "code": "startCeoVisit()",
+  "orig": "onclick=\"startCeoVisit()\""
+ },
+ {
+  "id": 101,
+  "ev": "click",
+  "code": "generateHighlights()",
+  "orig": "onclick=\"generateHighlights()\""
+ },
+ {
+  "id": 102,
+  "ev": "click",
+  "code": "createSeason()",
+  "orig": "onclick=\"createSeason()\""
+ },
+ {
+  "id": 103,
+  "ev": "click",
+  "code": "openPartnerInvite()",
+  "orig": "onclick=\"openPartnerInvite()\""
+ },
+ {
+  "id": 104,
+  "ev": "click",
+  "code": "navigate('attendance')",
+  "orig": "onclick=\"navigate('attendance')\""
+ },
+ {
+  "id": 105,
+  "ev": "click",
+  "code": "loadMonthlyAttendance()",
+  "orig": "onclick=\"loadMonthlyAttendance()\""
+ },
+ {
+  "id": 106,
+  "ev": "click",
+  "code": "exportMonthlyPDF()",
+  "orig": "onclick=\"exportMonthlyPDF()\""
+ },
+ {
+  "id": 107,
+  "ev": "click",
+  "code": "saveGPSSettings()",
+  "orig": "onclick=\"saveGPSSettings()\""
+ },
+ {
+  "id": 108,
+  "ev": "click",
+  "code": "showWebhookForm()",
+  "orig": "onclick=\"showWebhookForm()\""
+ },
+ {
+  "id": 109,
+  "ev": "click",
+  "code": "navigator.clipboard.writeText($('#wa-webhook-url').value);toast('تم النسخ ✅')",
+  "orig": "onclick=\"navigator.clipboard.writeText($('#wa-webhook-url').value);toast('تم النسخ ✅')\""
+ },
+ {
+  "id": 110,
+  "ev": "click",
+  "code": "createWebhook()",
+  "orig": "onclick=\"createWebhook()\""
+ },
+ {
+  "id": 111,
+  "ev": "click",
+  "code": "document.getElementById('webhook-form').classList.add('hidden')",
+  "orig": "onclick=\"document.getElementById('webhook-form').classList.add('hidden')\""
+ },
+ {
+  "id": 112,
+  "ev": "click",
+  "code": "generateAIReport()",
+  "orig": "onclick=\"generateAIReport()\""
+ },
+ {
+  "id": 113,
+  "ev": "click",
+  "code": "trainMLModelUI()",
+  "orig": "onclick=\"trainMLModelUI()\""
+ },
+ {
+  "id": 114,
+  "ev": "click",
+  "code": "loadStaffReport()",
+  "orig": "onclick=\"loadStaffReport()\""
+ },
+ {
+  "id": 115,
+  "ev": "keydown",
+  "code": "if(event.key==='Enter')sendToAgent()",
+  "orig": "onkeydown=\"if(event.key==='Enter')sendToAgent()\""
+ },
+ {
+  "id": 116,
+  "ev": "click",
+  "code": "sendToAgent()",
+  "orig": "onclick=\"sendToAgent()\""
+ },
+ {
+  "id": 117,
+  "ev": "click",
+  "code": "loadAgentFeed()",
+  "orig": "onclick=\"loadAgentFeed()\""
+ },
+ {
+  "id": 118,
+  "ev": "click",
+  "code": "importListingFromUrl()",
+  "orig": "onclick=\"importListingFromUrl()\""
+ },
+ {
+  "id": 119,
+  "ev": "click",
+  "code": "showListingModal()",
+  "orig": "onclick=\"showListingModal()\""
+ },
+ {
+  "id": 120,
+  "ev": "click",
+  "code": "setListingsView('grid')",
+  "orig": "onclick=\"setListingsView('grid')\""
+ },
+ {
+  "id": 121,
+  "ev": "click",
+  "code": "setListingsView('table')",
+  "orig": "onclick=\"setListingsView('table')\""
+ },
+ {
+  "id": 122,
+  "ev": "click",
+  "code": "showOwnerModal()",
+  "orig": "onclick=\"showOwnerModal()\""
+ },
+ {
+  "id": 123,
+  "ev": "click",
+  "code": "showOwnerImportModal()",
+  "orig": "onclick=\"showOwnerImportModal()\""
+ },
+ {
+  "id": 124,
+  "ev": "click",
+  "code": "exportOwnersCSV()",
+  "orig": "onclick=\"exportOwnersCSV()\""
+ },
+ {
+  "id": 125,
+  "ev": "click",
+  "code": "exportOwnersPDF()",
+  "orig": "onclick=\"exportOwnersPDF()\""
+ },
+ {
+  "id": 126,
+  "ev": "click",
+  "code": "ownersSetType('')",
+  "orig": "onclick=\"ownersSetType('')\""
+ },
+ {
+  "id": 127,
+  "ev": "click",
+  "code": "ownersSetType('individual')",
+  "orig": "onclick=\"ownersSetType('individual')\""
+ },
+ {
+  "id": 128,
+  "ev": "click",
+  "code": "ownersSetType('company')",
+  "orig": "onclick=\"ownersSetType('company')\""
+ },
+ {
+  "id": 129,
+  "ev": "click",
+  "code": "setOwnersView('table')",
+  "orig": "onclick=\"setOwnersView('table')\""
+ },
+ {
+  "id": 130,
+  "ev": "click",
+  "code": "setOwnersView('kanban')",
+  "orig": "onclick=\"setOwnersView('kanban')\""
+ },
+ {
+  "id": 131,
+  "ev": "click",
+  "code": "ownersBulkAssign()",
+  "orig": "onclick=\"ownersBulkAssign()\""
+ },
+ {
+  "id": 132,
+  "ev": "click",
+  "code": "ownersBulkType()",
+  "orig": "onclick=\"ownersBulkType()\""
+ },
+ {
+  "id": 133,
+  "ev": "click",
+  "code": "exportOwnersCSV()",
+  "orig": "onclick=\"exportOwnersCSV()\""
+ },
+ {
+  "id": 134,
+  "ev": "click",
+  "code": "bulkDeleteOwners()",
+  "orig": "onclick=\"bulkDeleteOwners()\""
+ },
+ {
+  "id": 135,
+  "ev": "input",
+  "code": "ownersOnSearch(this.value)",
+  "orig": "oninput=\"ownersOnSearch(this.value)\""
+ },
+ {
+  "id": 136,
+  "ev": "click",
+  "code": "toggleOwnersAdvanced()",
+  "orig": "onclick=\"toggleOwnersAdvanced()\""
+ },
+ {
+  "id": 137,
+  "ev": "change",
+  "code": "ownersSetAgent(this.value)",
+  "orig": "onchange=\"ownersSetAgent(this.value)\""
+ },
+ {
+  "id": 138,
+  "ev": "change",
+  "code": "ownersSetType(this.value)",
+  "orig": "onchange=\"ownersSetType(this.value)\""
+ },
+ {
+  "id": 139,
+  "ev": "change",
+  "code": "ownersApplyClient()",
+  "orig": "onchange=\"ownersApplyClient()\""
+ },
+ {
+  "id": 140,
+  "ev": "change",
+  "code": "ownersApplyClient()",
+  "orig": "onchange=\"ownersApplyClient()\""
+ },
+ {
+  "id": 141,
+  "ev": "change",
+  "code": "ownersApplyClient()",
+  "orig": "onchange=\"ownersApplyClient()\""
+ },
+ {
+  "id": 142,
+  "ev": "click",
+  "code": "clearOwnersAdvanced()",
+  "orig": "onclick=\"clearOwnersAdvanced()\""
+ },
+ {
+  "id": 143,
+  "ev": "click",
+  "code": "toggleAllOwners(this)",
+  "orig": "onclick=\"toggleAllOwners(this)\""
+ },
+ {
+  "id": 144,
+  "ev": "input",
+  "code": "renderDevelopers()",
+  "orig": "oninput=\"renderDevelopers()\""
+ },
+ {
+  "id": 145,
+  "ev": "click",
+  "code": "showOffplanModal()",
+  "orig": "onclick=\"showOffplanModal()\""
+ },
+ {
+  "id": 146,
+  "ev": "input",
+  "code": "bhFilter()",
+  "orig": "oninput=\"bhFilter()\""
+ },
+ {
+  "id": 147,
+  "ev": "change",
+  "code": "bhFilter()",
+  "orig": "onchange=\"bhFilter()\""
+ },
+ {
+  "id": 148,
+  "ev": "change",
+  "code": "bhFilter()",
+  "orig": "onchange=\"bhFilter()\""
+ },
+ {
+  "id": 149,
+  "ev": "change",
+  "code": "bhFilter()",
+  "orig": "onchange=\"bhFilter()\""
+ },
+ {
+  "id": 150,
+  "ev": "change",
+  "code": "bhFilter()",
+  "orig": "onchange=\"bhFilter()\""
+ },
+ {
+  "id": 151,
+  "ev": "click",
+  "code": "navigate('map')",
+  "orig": "onclick=\"navigate('map')\""
+ },
+ {
+  "id": 152,
+  "ev": "input",
+  "code": "esOnSearch(this.value)",
+  "orig": "oninput=\"esOnSearch(this.value)\""
+ },
+ {
+  "id": 153,
+  "ev": "click",
+  "code": "showESModal()",
+  "orig": "onclick=\"showESModal()\""
+ },
+ {
+  "id": 154,
+  "ev": "click",
+  "code": "setLPTab('pool',this)",
+  "orig": "onclick=\"setLPTab('pool',this)\""
+ },
+ {
+  "id": 155,
+  "ev": "click",
+  "code": "setLPTab('mine',this)",
+  "orig": "onclick=\"setLPTab('mine',this)\""
+ },
+ {
+  "id": 156,
+  "ev": "click",
+  "code": "setLPView('cards')",
+  "orig": "onclick=\"setLPView('cards')\""
+ },
+ {
+  "id": 157,
+  "ev": "click",
+  "code": "setLPView('table')",
+  "orig": "onclick=\"setLPView('table')\""
+ },
+ {
+  "id": 158,
+  "ev": "click",
+  "code": "lpSelectPage()",
+  "orig": "onclick=\"lpSelectPage()\""
+ },
+ {
+  "id": 159,
+  "ev": "click",
+  "code": "lpSelectAll()",
+  "orig": "onclick=\"lpSelectAll()\""
+ },
+ {
+  "id": 160,
+  "ev": "click",
+  "code": "lpClear()",
+  "orig": "onclick=\"lpClear()\""
+ },
+ {
+  "id": 161,
+  "ev": "click",
+  "code": "lpClaim()",
+  "orig": "onclick=\"lpClaim()\""
+ },
+ {
+  "id": 162,
+  "ev": "click",
+  "code": "lpRelease()",
+  "orig": "onclick=\"lpRelease()\""
+ },
+ {
+  "id": 163,
+  "ev": "click",
+  "code": "if(event.target===this)hidePR()",
+  "orig": "onclick=\"if(event.target===this)hidePR()\""
+ },
+ {
+  "id": 164,
+  "ev": "click",
+  "code": "event.stopPropagation()",
+  "orig": "onclick=\"event.stopPropagation()\""
+ },
+ {
+  "id": 165,
+  "ev": "click",
+  "code": "hidePR()",
+  "orig": "onclick=\"hidePR()\""
+ },
+ {
+  "id": 166,
+  "ev": "click",
+  "code": "setPRTab('info',this)",
+  "orig": "onclick=\"setPRTab('info',this)\""
+ },
+ {
+  "id": 167,
+  "ev": "click",
+  "code": "setPRTab('docs',this)",
+  "orig": "onclick=\"setPRTab('docs',this)\""
+ },
+ {
+  "id": 168,
+  "ev": "click",
+  "code": "setPRTab('fin',this)",
+  "orig": "onclick=\"setPRTab('fin',this)\""
+ },
+ {
+  "id": 169,
+  "ev": "click",
+  "code": "setPRTab('files',this)",
+  "orig": "onclick=\"setPRTab('files',this)\""
+ },
+ {
+  "id": 170,
+  "ev": "submit",
+  "code": "savePR(event)",
+  "orig": "onsubmit=\"savePR(event)\""
+ },
+ {
+  "id": 171,
+  "ev": "click",
+  "code": "uploadPRDoc()",
+  "orig": "onclick=\"uploadPRDoc()\""
+ },
+ {
+  "id": 172,
+  "ev": "click",
+  "code": "hidePR()",
+  "orig": "onclick=\"hidePR()\""
+ },
+ {
+  "id": 173,
+  "ev": "click",
+  "code": "showOfferModal()",
+  "orig": "onclick=\"showOfferModal()\""
+ },
+ {
+  "id": 174,
+  "ev": "click",
+  "code": "setOfferFilter('', this)",
+  "orig": "onclick=\"setOfferFilter('', this)\""
+ },
+ {
+  "id": 175,
+  "ev": "click",
+  "code": "setOfferFilter('sent', this)",
+  "orig": "onclick=\"setOfferFilter('sent', this)\""
+ },
+ {
+  "id": 176,
+  "ev": "click",
+  "code": "setOfferFilter('viewed', this)",
+  "orig": "onclick=\"setOfferFilter('viewed', this)\""
+ },
+ {
+  "id": 177,
+  "ev": "click",
+  "code": "setOfferFilter('responded', this)",
+  "orig": "onclick=\"setOfferFilter('responded', this)\""
+ },
+ {
+  "id": 178,
+  "ev": "click",
+  "code": "setOfferFilter('draft', this)",
+  "orig": "onclick=\"setOfferFilter('draft', this)\""
+ },
+ {
+  "id": 179,
+  "ev": "click",
+  "code": "if(event.target===this)hideOfferModal()",
+  "orig": "onclick=\"if(event.target===this)hideOfferModal()\""
+ },
+ {
+  "id": 180,
+  "ev": "click",
+  "code": "event.stopPropagation()",
+  "orig": "onclick=\"event.stopPropagation()\""
+ },
+ {
+  "id": 181,
+  "ev": "submit",
+  "code": "submitOffer(event)",
+  "orig": "onsubmit=\"submitOffer(event)\""
+ },
+ {
+  "id": 182,
+  "ev": "change",
+  "code": "offerLeadPicked()",
+  "orig": "onchange=\"offerLeadPicked()\""
+ },
+ {
+  "id": 183,
+  "ev": "input",
+  "code": "renderOfferPicker()",
+  "orig": "oninput=\"renderOfferPicker()\""
+ },
+ {
+  "id": 184,
+  "ev": "click",
+  "code": "addPlanRow()",
+  "orig": "onclick=\"addPlanRow()\""
+ },
+ {
+  "id": 185,
+  "ev": "click",
+  "code": "hideOfferModal()",
+  "orig": "onclick=\"hideOfferModal()\""
+ },
+ {
+  "id": 186,
+  "ev": "click",
+  "code": "if(event.target===this)hideOfferSend()",
+  "orig": "onclick=\"if(event.target===this)hideOfferSend()\""
+ },
+ {
+  "id": 187,
+  "ev": "click",
+  "code": "event.stopPropagation()",
+  "orig": "onclick=\"event.stopPropagation()\""
+ },
+ {
+  "id": 188,
+  "ev": "click",
+  "code": "copyOfferLink()",
+  "orig": "onclick=\"copyOfferLink()\""
+ },
+ {
+  "id": 189,
+  "ev": "click",
+  "code": "window.open($('#of-link').value,'_blank')",
+  "orig": "onclick=\"window.open($('#of-link').value,'_blank')\""
+ },
+ {
+  "id": 190,
+  "ev": "click",
+  "code": "doSendOffer()",
+  "orig": "onclick=\"doSendOffer()\""
+ },
+ {
+  "id": 191,
+  "ev": "click",
+  "code": "hideOfferSend()",
+  "orig": "onclick=\"hideOfferSend()\""
+ },
+ {
+  "id": 192,
+  "ev": "click",
+  "code": "showMyProfileModal()",
+  "orig": "onclick=\"showMyProfileModal()\""
+ },
+ {
+  "id": 193,
+  "ev": "click",
+  "code": "showMyPasswordModal()",
+  "orig": "onclick=\"showMyPasswordModal()\""
+ },
+ {
+  "id": 194,
+  "ev": "click",
+  "code": "openPR('employee', _myEmp.id, _myEmp.full_name||'')",
+  "orig": "onclick=\"openPR('employee', _myEmp.id, _myEmp.full_name||'')\""
+ },
+ {
+  "id": 195,
+  "ev": "change",
+  "code": "loadMyAccount()",
+  "orig": "onchange=\"loadMyAccount()\""
+ },
+ {
+  "id": 196,
+  "ev": "click",
+  "code": "setMyTaskTab('pending', this)",
+  "orig": "onclick=\"setMyTaskTab('pending', this)\""
+ },
+ {
+  "id": 197,
+  "ev": "click",
+  "code": "setMyTaskTab('completed', this)",
+  "orig": "onclick=\"setMyTaskTab('completed', this)\""
+ },
+ {
+  "id": 198,
+  "ev": "submit",
+  "code": "addMyTask(event)",
+  "orig": "onsubmit=\"addMyTask(event)\""
+ },
+ {
+  "id": 199,
+  "ev": "click",
+  "code": "if(event.target===this)hideMyProfileModal()",
+  "orig": "onclick=\"if(event.target===this)hideMyProfileModal()\""
+ },
+ {
+  "id": 200,
+  "ev": "click",
+  "code": "event.stopPropagation()",
+  "orig": "onclick=\"event.stopPropagation()\""
+ },
+ {
+  "id": 201,
+  "ev": "submit",
+  "code": "submitMyProfile(event)",
+  "orig": "onsubmit=\"submitMyProfile(event)\""
+ },
+ {
+  "id": 202,
+  "ev": "click",
+  "code": "hideMyProfileModal()",
+  "orig": "onclick=\"hideMyProfileModal()\""
+ },
+ {
+  "id": 203,
+  "ev": "click",
+  "code": "if(event.target===this)hideMyPasswordModal()",
+  "orig": "onclick=\"if(event.target===this)hideMyPasswordModal()\""
+ },
+ {
+  "id": 204,
+  "ev": "click",
+  "code": "event.stopPropagation()",
+  "orig": "onclick=\"event.stopPropagation()\""
+ },
+ {
+  "id": 205,
+  "ev": "submit",
+  "code": "submitMyPassword(event)",
+  "orig": "onsubmit=\"submitMyPassword(event)\""
+ },
+ {
+  "id": 206,
+  "ev": "click",
+  "code": "hideMyPasswordModal()",
+  "orig": "onclick=\"hideMyPasswordModal()\""
+ },
+ {
+  "id": 207,
+  "ev": "click",
+  "code": "setAccTab('overview')",
+  "orig": "onclick=\"setAccTab('overview')\""
+ },
+ {
+  "id": 208,
+  "ev": "click",
+  "code": "setAccTab('expenses')",
+  "orig": "onclick=\"setAccTab('expenses')\""
+ },
+ {
+  "id": 209,
+  "ev": "click",
+  "code": "setAccTab('revenue')",
+  "orig": "onclick=\"setAccTab('revenue')\""
+ },
+ {
+  "id": 210,
+  "ev": "change",
+  "code": "loadAccOverview()",
+  "orig": "onchange=\"loadAccOverview()\""
+ },
+ {
+  "id": 211,
+  "ev": "click",
+  "code": "exportLedgerPdf('overview')",
+  "orig": "onclick=\"exportLedgerPdf('overview')\""
+ },
+ {
+  "id": 212,
+  "ev": "click",
+  "code": "exportLedgerCsv('overview')",
+  "orig": "onclick=\"exportLedgerCsv('overview')\""
+ },
+ {
+  "id": 213,
+  "ev": "click",
+  "code": "setLedgerStatus('expense','',this)",
+  "orig": "onclick=\"setLedgerStatus('expense','',this)\""
+ },
+ {
+  "id": 214,
+  "ev": "click",
+  "code": "setLedgerStatus('expense','paid',this)",
+  "orig": "onclick=\"setLedgerStatus('expense','paid',this)\""
+ },
+ {
+  "id": 215,
+  "ev": "click",
+  "code": "setLedgerStatus('expense','pending',this)",
+  "orig": "onclick=\"setLedgerStatus('expense','pending',this)\""
+ },
+ {
+  "id": 216,
+  "ev": "click",
+  "code": "setLedgerStatus('expense','cancelled',this)",
+  "orig": "onclick=\"setLedgerStatus('expense','cancelled',this)\""
+ },
+ {
+  "id": 217,
+  "ev": "input",
+  "code": "_acc.expPage=1;renderExpensesTable()",
+  "orig": "oninput=\"_acc.expPage=1;renderExpensesTable()\""
+ },
+ {
+  "id": 218,
+  "ev": "change",
+  "code": "_acc.expPage=1;renderExpensesTable()",
+  "orig": "onchange=\"_acc.expPage=1;renderExpensesTable()\""
+ },
+ {
+  "id": 219,
+  "ev": "change",
+  "code": "loadAccExpenses()",
+  "orig": "onchange=\"loadAccExpenses()\""
+ },
+ {
+  "id": 220,
+  "ev": "click",
+  "code": "showExpenseModal()",
+  "orig": "onclick=\"showExpenseModal()\""
+ },
+ {
+  "id": 221,
+  "ev": "click",
+  "code": "exportLedgerPdf('expense')",
+  "orig": "onclick=\"exportLedgerPdf('expense')\""
+ },
+ {
+  "id": 222,
+  "ev": "click",
+  "code": "exportLedgerCsv('expense')",
+  "orig": "onclick=\"exportLedgerCsv('expense')\""
+ },
+ {
+  "id": 223,
+  "ev": "click",
+  "code": "setLedgerStatus('revenue','',this)",
+  "orig": "onclick=\"setLedgerStatus('revenue','',this)\""
+ },
+ {
+  "id": 224,
+  "ev": "click",
+  "code": "setLedgerStatus('revenue','paid',this)",
+  "orig": "onclick=\"setLedgerStatus('revenue','paid',this)\""
+ },
+ {
+  "id": 225,
+  "ev": "click",
+  "code": "setLedgerStatus('revenue','pending',this)",
+  "orig": "onclick=\"setLedgerStatus('revenue','pending',this)\""
+ },
+ {
+  "id": 226,
+  "ev": "click",
+  "code": "setLedgerStatus('revenue','cancelled',this)",
+  "orig": "onclick=\"setLedgerStatus('revenue','cancelled',this)\""
+ },
+ {
+  "id": 227,
+  "ev": "input",
+  "code": "_acc.revPage=1;renderRevenueTable()",
+  "orig": "oninput=\"_acc.revPage=1;renderRevenueTable()\""
+ },
+ {
+  "id": 228,
+  "ev": "change",
+  "code": "_acc.revPage=1;renderRevenueTable()",
+  "orig": "onchange=\"_acc.revPage=1;renderRevenueTable()\""
+ },
+ {
+  "id": 229,
+  "ev": "change",
+  "code": "loadAccRevenue()",
+  "orig": "onchange=\"loadAccRevenue()\""
+ },
+ {
+  "id": 230,
+  "ev": "click",
+  "code": "showRevenueModal()",
+  "orig": "onclick=\"showRevenueModal()\""
+ },
+ {
+  "id": 231,
+  "ev": "click",
+  "code": "exportLedgerPdf('revenue')",
+  "orig": "onclick=\"exportLedgerPdf('revenue')\""
+ },
+ {
+  "id": 232,
+  "ev": "click",
+  "code": "exportLedgerCsv('revenue')",
+  "orig": "onclick=\"exportLedgerCsv('revenue')\""
+ },
+ {
+  "id": 233,
+  "ev": "click",
+  "code": "if(event.target===this)hideExpenseModal()",
+  "orig": "onclick=\"if(event.target===this)hideExpenseModal()\""
+ },
+ {
+  "id": 234,
+  "ev": "click",
+  "code": "event.stopPropagation()",
+  "orig": "onclick=\"event.stopPropagation()\""
+ },
+ {
+  "id": 235,
+  "ev": "submit",
+  "code": "submitExpense(event)",
+  "orig": "onsubmit=\"submitExpense(event)\""
+ },
+ {
+  "id": 236,
+  "ev": "click",
+  "code": "hideExpenseModal()",
+  "orig": "onclick=\"hideExpenseModal()\""
+ },
+ {
+  "id": 237,
+  "ev": "click",
+  "code": "if(event.target===this)hideRevenueModal()",
+  "orig": "onclick=\"if(event.target===this)hideRevenueModal()\""
+ },
+ {
+  "id": 238,
+  "ev": "click",
+  "code": "event.stopPropagation()",
+  "orig": "onclick=\"event.stopPropagation()\""
+ },
+ {
+  "id": 239,
+  "ev": "submit",
+  "code": "submitRevenue(event)",
+  "orig": "onsubmit=\"submitRevenue(event)\""
+ },
+ {
+  "id": 240,
+  "ev": "click",
+  "code": "hideRevenueModal()",
+  "orig": "onclick=\"hideRevenueModal()\""
+ },
+ {
+  "id": 241,
+  "ev": "click",
+  "code": "showTransactionModal()",
+  "orig": "onclick=\"showTransactionModal()\""
+ },
+ {
+  "id": 242,
+  "ev": "click",
+  "code": "showRotationModal()",
+  "orig": "onclick=\"showRotationModal()\""
+ },
+ {
+  "id": 243,
+  "ev": "click",
+  "code": "runLeadScoring()",
+  "orig": "onclick=\"runLeadScoring()\""
+ },
+ {
+  "id": 244,
+  "ev": "click",
+  "code": "toggleMapStyle()",
+  "orig": "onclick=\"toggleMapStyle()\""
+ },
+ {
+  "id": 245,
+  "ev": "click",
+  "code": "showCustomFieldModal()",
+  "orig": "onclick=\"showCustomFieldModal()\""
+ },
+ {
+  "id": 246,
+  "ev": "click",
+  "code": "loadCustomFields('lead')",
+  "orig": "onclick=\"loadCustomFields('lead')\""
+ },
+ {
+  "id": 247,
+  "ev": "click",
+  "code": "loadCustomFields('listing')",
+  "orig": "onclick=\"loadCustomFields('listing')\""
+ },
+ {
+  "id": 248,
+  "ev": "click",
+  "code": "loadCustomFields('owner')",
+  "orig": "onclick=\"loadCustomFields('owner')\""
+ },
+ {
+  "id": 249,
+  "ev": "click",
+  "code": "loadCustomFields('transaction')",
+  "orig": "onclick=\"loadCustomFields('transaction')\""
+ },
+ {
+  "id": 250,
+  "ev": "click",
+  "code": "dbAction('backup')",
+  "orig": "onclick=\"dbAction('backup')\""
+ },
+ {
+  "id": 251,
+  "ev": "click",
+  "code": "dbAction('cleanup')",
+  "orig": "onclick=\"dbAction('cleanup')\""
+ },
+ {
+  "id": 252,
+  "ev": "click",
+  "code": "dbAction('stats')",
+  "orig": "onclick=\"dbAction('stats')\""
+ },
+ {
+  "id": 253,
+  "ev": "click",
+  "code": "selectSolTab('management')",
+  "orig": "onclick=\"selectSolTab('management')\""
+ },
+ {
+  "id": 254,
+  "ev": "click",
+  "code": "selectSolTab('sales')",
+  "orig": "onclick=\"selectSolTab('sales')\""
+ },
+ {
+  "id": 255,
+  "ev": "click",
+  "code": "selectSolTab('marketing')",
+  "orig": "onclick=\"selectSolTab('marketing')\""
+ },
+ {
+  "id": 256,
+  "ev": "click",
+  "code": "selectSolTab('admin')",
+  "orig": "onclick=\"selectSolTab('admin')\""
+ },
+ {
+  "id": 257,
+  "ev": "click",
+  "code": "selectSolTab('accounts')",
+  "orig": "onclick=\"selectSolTab('accounts')\""
+ },
+ {
+  "id": 258,
+  "ev": "click",
+  "code": "selectSolTab('it')",
+  "orig": "onclick=\"selectSolTab('it')\""
+ },
+ {
+  "id": 259,
+  "ev": "click",
+  "code": "navigate('leads')",
+  "orig": "onclick=\"navigate('leads')\""
+ },
+ {
+  "id": 260,
+  "ev": "click",
+  "code": "navigate('projects')",
+  "orig": "onclick=\"navigate('projects')\""
+ },
+ {
+  "id": 261,
+  "ev": "click",
+  "code": "navigate('ads')",
+  "orig": "onclick=\"navigate('ads')\""
+ },
+ {
+  "id": 262,
+  "ev": "click",
+  "code": "navigate('team')",
+  "orig": "onclick=\"navigate('team')\""
+ },
+ {
+  "id": 263,
+  "ev": "click",
+  "code": "navigate('audit')",
+  "orig": "onclick=\"navigate('audit')\""
+ },
+ {
+  "id": 264,
+  "ev": "click",
+  "code": "navigate('webhooks')",
+  "orig": "onclick=\"navigate('webhooks')\""
+ },
+ {
+  "id": 265,
+  "ev": "click",
+  "code": "navigate('archive')",
+  "orig": "onclick=\"navigate('archive')\""
+ },
+ {
+  "id": 266,
+  "ev": "click",
+  "code": "navigate('customfields')",
+  "orig": "onclick=\"navigate('customfields')\""
+ },
+ {
+  "id": 267,
+  "ev": "click",
+  "code": "navigate('transactions')",
+  "orig": "onclick=\"navigate('transactions')\""
+ },
+ {
+  "id": 268,
+  "ev": "click",
+  "code": "showExpenseModal()",
+  "orig": "onclick=\"showExpenseModal()\""
+ },
+ {
+  "id": 269,
+  "ev": "click",
+  "code": "exportAccountsCsv()",
+  "orig": "onclick=\"exportAccountsCsv()\""
+ },
+ {
+  "id": 270,
+  "ev": "click",
+  "code": "loadSolIT()",
+  "orig": "onclick=\"loadSolIT()\""
+ },
+ {
+  "id": 271,
+  "ev": "click",
+  "code": "navigate('webhooks')",
+  "orig": "onclick=\"navigate('webhooks')\""
+ },
+ {
+  "id": 272,
+  "ev": "click",
+  "code": "navigate('database')",
+  "orig": "onclick=\"navigate('database')\""
+ },
+ {
+  "id": 273,
+  "ev": "click",
+  "code": "navigate('audit')",
+  "orig": "onclick=\"navigate('audit')\""
+ },
+ {
+  "id": 274,
+  "ev": "click",
+  "code": "navigate('feed')",
+  "orig": "onclick=\"navigate('feed')\""
+ },
+ {
+  "id": 275,
+  "ev": "click",
+  "code": "selectIntTab('propertyfinder')",
+  "orig": "onclick=\"selectIntTab('propertyfinder')\""
+ },
+ {
+  "id": 276,
+  "ev": "click",
+  "code": "selectIntTab('bayut')",
+  "orig": "onclick=\"selectIntTab('bayut')\""
+ },
+ {
+  "id": 277,
+  "ev": "click",
+  "code": "selectIntTab('dubizzle')",
+  "orig": "onclick=\"selectIntTab('dubizzle')\""
+ },
+ {
+  "id": 278,
+  "ev": "click",
+  "code": "selectIntTab('meta')",
+  "orig": "onclick=\"selectIntTab('meta')\""
+ },
+ {
+  "id": 279,
+  "ev": "click",
+  "code": "selectIntTab('google')",
+  "orig": "onclick=\"selectIntTab('google')\""
+ },
+ {
+  "id": 280,
+  "ev": "click",
+  "code": "selectIntTab('calendar')",
+  "orig": "onclick=\"selectIntTab('calendar')\""
+ },
+ {
+  "id": 281,
+  "ev": "click",
+  "code": "selectIntTab('zapier')",
+  "orig": "onclick=\"selectIntTab('zapier')\""
+ },
+ {
+  "id": 282,
+  "ev": "click",
+  "code": "selectIntTab('whatsapp')",
+  "orig": "onclick=\"selectIntTab('whatsapp')\""
+ },
+ {
+  "id": 283,
+  "ev": "click",
+  "code": "hideProjectModal()",
+  "orig": "onclick=\"hideProjectModal()\""
+ },
+ {
+  "id": 284,
+  "ev": "click",
+  "code": "hideReassign()",
+  "orig": "onclick=\"hideReassign()\""
+ },
+ {
+  "id": 285,
+  "ev": "click",
+  "code": "confirmReassign()",
+  "orig": "onclick=\"confirmReassign()\""
+ },
+ {
+  "id": 286,
+  "ev": "click",
+  "code": "hideListingModal()",
+  "orig": "onclick=\"hideListingModal()\""
+ },
+ {
+  "id": 287,
+  "ev": "click",
+  "code": "closeOwnerDetail()",
+  "orig": "onclick=\"closeOwnerDetail()\""
+ },
+ {
+  "id": 288,
+  "ev": "click",
+  "code": "hideESModal()",
+  "orig": "onclick=\"hideESModal()\""
+ },
+ {
+  "id": 289,
+  "ev": "click",
+  "code": "hideOwnerModal()",
+  "orig": "onclick=\"hideOwnerModal()\""
+ },
+ {
+  "id": 290,
+  "ev": "click",
+  "code": "hideOwnerImportModal()",
+  "orig": "onclick=\"hideOwnerImportModal()\""
+ },
+ {
+  "id": 291,
+  "ev": "click",
+  "code": "uploadOwnerExcel()",
+  "orig": "onclick=\"uploadOwnerExcel()\""
+ },
+ {
+  "id": 292,
+  "ev": "click",
+  "code": "hideLeadImportModal()",
+  "orig": "onclick=\"hideLeadImportModal()\""
+ },
+ {
+  "id": 293,
+  "ev": "click",
+  "code": "uploadLeadExcel()",
+  "orig": "onclick=\"uploadLeadExcel()\""
+ },
+ {
+  "id": 294,
+  "ev": "click",
+  "code": "hideOffplanModal()",
+  "orig": "onclick=\"hideOffplanModal()\""
+ },
+ {
+  "id": 295,
+  "ev": "click",
+  "code": "hideTransactionModal()",
+  "orig": "onclick=\"hideTransactionModal()\""
+ },
+ {
+  "id": 296,
+  "ev": "click",
+  "code": "showTxnTab('basic')",
+  "orig": "onclick=\"showTxnTab('basic')\""
+ },
+ {
+  "id": 297,
+  "ev": "click",
+  "code": "showTxnTab('property')",
+  "orig": "onclick=\"showTxnTab('property')\""
+ },
+ {
+  "id": 298,
+  "ev": "click",
+  "code": "showTxnTab('party')",
+  "orig": "onclick=\"showTxnTab('party')\""
+ },
+ {
+  "id": 299,
+  "ev": "click",
+  "code": "showTxnTab('party2')",
+  "orig": "onclick=\"showTxnTab('party2')\""
+ },
+ {
+  "id": 300,
+  "ev": "click",
+  "code": "showTxnTab('broker')",
+  "orig": "onclick=\"showTxnTab('broker')\""
+ },
+ {
+  "id": 301,
+  "ev": "click",
+  "code": "showTxnTab('docs')",
+  "orig": "onclick=\"showTxnTab('docs')\""
+ },
+ {
+  "id": 302,
+  "ev": "change",
+  "code": "fillBrokerFromExternal(this.value)",
+  "orig": "onchange=\"fillBrokerFromExternal(this.value)\""
+ },
+ {
+  "id": 303,
+  "ev": "change",
+  "code": "txdOnFile()",
+  "orig": "onchange=\"txdOnFile()\""
+ },
+ {
+  "id": 304,
+  "ev": "click",
+  "code": "txdPick()",
+  "orig": "onclick=\"txdPick()\""
+ },
+ {
+  "id": 305,
+  "ev": "click",
+  "code": "hideTransactionModal()",
+  "orig": "onclick=\"hideTransactionModal()\""
+ },
+ {
+  "id": 306,
+  "ev": "click",
+  "code": "hideRotationModal()",
+  "orig": "onclick=\"hideRotationModal()\""
+ },
+ {
+  "id": 307,
+  "ev": "click",
+  "code": "hideCustomFieldModal()",
+  "orig": "onclick=\"hideCustomFieldModal()\""
+ },
+ {
+  "id": 308,
+  "ev": "click",
+  "code": "document.getElementById('upload-doc-modal').classList.add('hidden')",
+  "orig": "onclick=\"document.getElementById('upload-doc-modal').classList.add('hidden')\""
+ },
+ {
+  "id": 309,
+  "ev": "click",
+  "code": "document.getElementById('upload-doc-modal').classList.add('hidden')",
+  "orig": "onclick=\"document.getElementById('upload-doc-modal').classList.add('hidden')\""
+ },
+ {
+  "id": 310,
+  "ev": "click",
+  "code": "document.getElementById('add-lead-modal').classList.add('hidden')",
+  "orig": "onclick=\"document.getElementById('add-lead-modal').classList.add('hidden')\""
+ },
+ {
+  "id": 311,
+  "ev": "click",
+  "code": "document.getElementById('add-lead-modal').classList.add('hidden')",
+  "orig": "onclick=\"document.getElementById('add-lead-modal').classList.add('hidden')\""
+ },
+ {
+  "id": 312,
+  "ev": "click",
+  "code": "$('#employee-modal').classList.add('hidden')",
+  "orig": "onclick=\"$('#employee-modal').classList.add('hidden')\""
+ },
+ {
+  "id": 313,
+  "ev": "click",
+  "code": "$('#edit-employee-modal').classList.add('hidden')",
+  "orig": "onclick=\"$('#edit-employee-modal').classList.add('hidden')\""
+ },
+ {
+  "id": 314,
+  "ev": "focusin",
+  "code": "if(this.options.length<=1){const src=document.getElementById('own-agent-filter'); if(src){this.innerHTML=src.innerHTML; if(this.options[0])this.options[0].text='— اختر موظف —';}}",
+  "orig": "onfocus=\"if(this.options.length<=1){const src=document.getElementById('own-agent-filter'); if(src){this.innerHTML=src.innerHTML; if(this.options[0])this.options[0].text='— اختر موظف —';}}\""
+ },
+ {
+  "id": 315,
+  "ev": "click",
+  "code": "exportMasterReportPDF()",
+  "orig": "onclick=\"exportMasterReportPDF()\""
+ },
+ {
+  "id": 316,
+  "ev": "click",
+  "code": "exportMasterReportXlsx()",
+  "orig": "onclick=\"exportMasterReportXlsx()\""
+ },
+ {
+  "id": 317,
+  "ev": "click",
+  "code": "loadClientVersions()",
+  "orig": "onclick=\"loadClientVersions()\""
+ },
+ {
+  "id": 318,
+  "ev": "click",
+  "code": "forceRefreshAll()",
+  "orig": "onclick=\"forceRefreshAll()\""
  }
 ]
