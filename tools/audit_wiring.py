@@ -182,7 +182,6 @@ def normalize(path):
 
 def flask_routes():
     """المسارات الحقيقية من `app.url_map` — مصدر واحد للحقيقة."""
-    os.environ.setdefault('SUPABASE_URL', 'https://audit.supabase.co')
     import base64
     import json as _json
 
@@ -193,8 +192,19 @@ def flask_routes():
         return '%s.%s.sig' % (seg({'alg': 'HS256', 'typ': 'JWT'}),
                               seg({'role': role, 'iss': 'supabase',
                                    'exp': 9999999999}))
-    os.environ.setdefault('SUPABASE_SERVICE_KEY', jwt('service_role'))
-    os.environ.setdefault('SUPABASE_ANON_KEY', jwt('anon'))
+    # ⚠️ **بنفرض القيم فرضًا، مش `setdefault`.**
+    #
+    # الأداة دي مابتلمسش الشبكة — بتستورد `app.py` عشان تقرا
+    # `url_map` وبس. لكن مُنشئ عميل Supabase بيتحقق إن المفتاح شكله
+    # JWT، فأي قيمة حشو من البيئة (زي `fake` في CI) بتوقّع الاستيراد
+    # قبل ما الأداة تشتغل أصلاً.
+    #
+    # `setdefault` كانت بتخلّي الأداة تفشل حسب بيئة اللي بيشغّلها —
+    # تنجح على جهاز وتقع في CI. أداة فحص لازم تدي نفس النتيجة في أي
+    # مكان.
+    os.environ['SUPABASE_URL'] = 'https://audit.supabase.co'
+    os.environ['SUPABASE_SERVICE_KEY'] = jwt('service_role')
+    os.environ['SUPABASE_ANON_KEY'] = jwt('anon')
 
     sys.path.insert(0, ROOT)
     import app as app_mod

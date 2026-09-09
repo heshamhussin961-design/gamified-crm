@@ -48,6 +48,22 @@ jobs:
           RATE_LIMIT_BACKEND: memory
         run: pytest -q --tb=short
 
+      # ⚠️ الحارس ده كان هيمسك عطل ٨ سبتمبر — ٣١٧ زرار ميت وقّفوا
+      # النظام يوم كامل، ومحدش شاف خطأ في أي لوج.
+      #
+      # بيفحص تلات حاجات بتفشل في صمت:
+      #   • معرّف `data-h-*` في القالب ومالوش دالة (الاتجاه اللي
+      #     `csp:check-handlers` مابيفحصهوش)
+      #   • نداء `api()` لمسار مش موجود في السيرفر
+      #   • مسار مكرّر بيحجب التاني
+      #
+      # ثابت وسريع — مفيش متصفح ولا بيانات دخول، فبيتحط في CI
+      # على عكس سويتات المتصفح تحت.
+      # الأداة بتظبط بيئتها بنفسها (مابتلمسش الشبكة) — مفيش env هنا
+      # عن قصد، عشان تدي نفس النتيجة على أي جهاز وفي CI.
+      - name: فحص الوصلات (نداء بلا مسار · معرّف بلا دالة)
+        run: python tools/audit_wiring.py
+
   frontend:
     # الواجهة مكانش عندها أي فحص آلي — وكل باگ وصل من الفريق في
     # أغسطس ٢٠٢٦ كان زرار ساكت مابيرميش خطأ. الفحوصات دي ساكنة
@@ -75,6 +91,85 @@ jobs:
 
       - name: كل دالة معالج لسه معرّفة
         run: npm run csp:check-handlers
+
+  browser:
+    # ══════════════════════════════════════════════════════════════
+    #  سويتات المتصفح — بتشتغل **بس** لو بيانات الدخول متظبطة
+    # ══════════════════════════════════════════════════════════════
+    #
+    #  دول أقوى الحرّاس (٢٧ شاشة · ٦٩٧ زرار · فحص الفريز) وكانوا
+    #  بيتشغّلوا محليًا بس، يعني بيتنسوا.
+    #
+    #  ⚠️ محتاجين حاجتين مش موجودين في الريبو:
+    #    • متصفح على الرَنَر (بيتثبّت تحت)
+    #    • حساب اختبار في الـsecrets: E2E_EMAIL · E2E_PASSWORD
+    #
+    #  عشان كده الوظيفة **بتتخطى نفسها** لو الـsecrets مش متظبطة،
+    #  بدل ما تفشل عند كل حد. أول ما تتظبط بتشتغل لوحدها.
+    #
+    #  الإعداد مرة واحدة:
+    #    Settings → Secrets and variables → Actions → New secret
+    #      E2E_EMAIL     = إيميل حساب اختبار
+    #      E2E_PASSWORD  = كلمة سره
+    #
+    #  ⚠️ استخدم حساب اختبار، مش حساب حقيقي. `test:buttons` بيقفل
+    #  كل الطلبات المغيّرة، بس `test:flows` بيكتب في قاعدة الإنتاج.
+    #  عشان كده `flows` **مش** هنا — بيتشغّل بإيدك لما تحتاجه.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: هل بيانات الاختبار متظبطة؟
+        id: creds
+        env:
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+        run: |
+          if [ -n "$E2E_EMAIL" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "⏭️  اتخطّينا سويتات المتصفح — E2E_EMAIL مش متظبط في الـsecrets."
+          fi
+
+      - name: Install dev deps
+        if: steps.creds.outputs.ready == 'true'
+        run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+
+      - name: Install browser
+        if: steps.creds.outputs.ready == 'true'
+        run: npx playwright-core install --with-deps chromium
+
+      - name: ٢٧ شاشة — رسم · معالجات حيّة · مفيش فريز
+        if: steps.creds.outputs.ready == 'true'
+        env:
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          E2E_URL: ${{ secrets.E2E_URL || 'https://al-saeb-crm.online' }}
+          E2E_CHANNEL: chromium
+          E2E_CPU: "6"
+        run: npm run test:e2e
+
+      - name: كل زرار يتضغط (الطلبات المغيّرة محجوبة)
+        if: steps.creds.outputs.ready == 'true'
+        env:
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          E2E_URL: ${{ secrets.E2E_URL || 'https://al-saeb-crm.online' }}
+          E2E_CHANNEL: chromium
+        run: npm run test:buttons
+
+      - name: الصفحات اللي بره /admin
+        if: steps.creds.outputs.ready == 'true'
+        env:
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          E2E_URL: ${{ secrets.E2E_URL || 'https://al-saeb-crm.online' }}
+          E2E_CHANNEL: chromium
+        run: npm run test:pages
 
   security:
     # منفصلة عن lint-and-test عن قصد: فشل فحص أمني ماينفعش
