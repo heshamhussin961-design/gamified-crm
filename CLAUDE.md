@@ -78,7 +78,7 @@ chronological.
 
 ## Project
 
-AlSaeb CRM (a.k.a. "Lead Hunter") — Flask backend with **dual-database architecture** (Supabase for auth + local PostgreSQL via PostgREST for all CRM data) that turns sales-team CRM actions (WhatsApp, calls, meetings, deals) into an RPG with XP, levels, coins, quests, store, leaderboard, and competitions. Four browser UIs are served from `templates/` (unified SPA, **3D open-world city game**, cyberpunk city map, skills tree); there is **no frontend build step** (an optional bundler for the small files exists: `npm run build:assets`) — everything is vanilla JS + Tailwind CDN + Supabase JS SDK + **Three.js (ES-module open-world engine under `static/game/`)**. Documentation lives in `docs/`; `MAP.md` is the quick "where do I go" index.
+AlSaeb CRM (a.k.a. "Lead Hunter") — Flask backend with **dual-database architecture** (Supabase for auth + local PostgreSQL via PostgREST for all CRM data) that turns sales-team CRM actions (WhatsApp, calls, meetings, deals) into an RPG with XP, levels, coins, quests, store, leaderboard, and competitions. Four browser UIs are served from `templates/` (unified SPA, **3D open-world city game**, cyberpunk city map, skills tree); there is **no frontend build step** (an optional bundler for the small files exists: `npm run build:assets`) — everything is vanilla JS + Tailwind CDN + Supabase JS SDK + **Three.js (ES-module open-world engine under `static/game/`)**. Documentation lives in `docs/`; **`docs/REFERENCE.md` is the system reference** — read it first.
 
 ## Commands
 

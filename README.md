@@ -216,7 +216,6 @@ gamified-crm/
   scripts/                # Import, migration, backup tooling
   tests/                  # 40+ test suites (FakeSupabase fixture)
   docs/                   # Full documentation
-  MAP.md                  # "What do you want to change?" quick index
 ```
 
 ---
@@ -283,15 +282,11 @@ This software is proprietary. See [LICENSE](LICENSE) for details.
 
 | File | Contents |
 |------|----------|
-| `MAP.md` | **Start here.** One-page index: "what do you want to change → go here" (Arabic) |
 | `CLAUDE.md` | Architecture deep-dive + working conventions for AI assistants |
-| `docs/SYSTEM_DOCUMENTATION.md` | Full system reference (Arabic) |
+| `docs/REFERENCE.md` | **Start here.** The system reference — architecture, routes, database, frontend, guards, deploy. Every number in it was measured, not copied. |
+| `docs/WORK_REMAINING.md` | Open work, each item with its verified state and risk |
+| `docs/CHANGELOG_2026_09.md` | September changelog, with the measurements behind each decision |
 | `docs/USER_GUIDE.md` | End-user guide (Arabic) |
-| `docs/HANDOVER.md` | Step-by-step production deployment + go-live checklist |
-| `docs/CHANGELOG_V3.md` | V3 features (import, OpenAPI, backup, skills/seasons/trading) |
-| `docs/BOT_CHANGES.md` | WhatsApp bots, escalation, bulk outreach |
-| `docs/WHATSAPP_QR_PLAN.md` | Architecture of the QR multi-account WhatsApp integration |
-| `docs/MOBILE_APP_GUIDE.md` | Mobile app plan and API surface |
 | `docs/PIXXI_*.md` | UI design-system spec (implemented — see `static/css/tokens.css`) |
 | `gateway/README.md` | Running the Node (Baileys) WhatsApp gateway |
 
