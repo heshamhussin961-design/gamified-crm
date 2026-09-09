@@ -1001,6 +1001,7 @@ from core import (  # noqa: E402
     _my_role, has_permission, require_permission,  # noqa: F401
     # الحسابات لصاحب النظام وحده — طلب حسين بعد واقعة ترقية ريم بالغلط
     require_accounts_owner, is_accounts_owner, ACCOUNTS_OWNER_MSG,  # noqa: F401
+    can_manage_accounts, ACCOUNTS_DENIED_MSG,  # noqa: F401
     require_data_owner,  # noqa: F401
     VALID_ROLES, ROLE_GRANTS, SELLING_ROLES,  # noqa: F401
     XP_CONFIG, get_power_hour_multiplier, get_skill_xp_multiplier,
@@ -3927,7 +3928,9 @@ def get_profile():
         # `accounts` بتتحسب في السيرفر عشان الواجهة ماتخمّنش:
         # الشرط إيميل **أو** دور، والواجهة عندها الدور بس.
         'perms': {'marketing': can_see_marketing(request.user_id),
-                  'accounts': is_accounts_owner(request.user_id),
+                  # اتوسّعت للأدمن والمدير؛ `downloads` تحتها
+                  # فضلت للأونر وحده عن قصد.
+                  'accounts': can_manage_accounts(request.user_id),
                   'downloads': is_accounts_owner(request.user_id)},
     })
 
@@ -5195,11 +5198,24 @@ def update_employee(user_id):
         # حساب، ومكانها عند حسين.
         _SELF_EDITABLE = {'full_name', 'title', 'job_title', 'phone',
                           'professional_mode'}
-        if not is_accounts_owner(request.user_id):
+        # ⚠️ اتوسّعت للأدمن والمدير (٩ سبتمبر ٢٠٢٦ — طلب حسين).
+        # الحدود الحقيقية عند `_can_manage_employee` تحت: المدير
+        # مايقدرش يتصرف في أدمن ولا أونر، والأدمن مايقدرش في أونر.
+        # و`ROLE_GRANTS` بيمنع أي حد يمنح دور أعلى من بتاعه.
+        if not can_manage_accounts(request.user_id):
             if str(user_id) != str(request.user_id):
-                return error_response(ACCOUNTS_OWNER_MSG, 403)
+                return error_response(ACCOUNTS_DENIED_MSG, 403)
             if set(body) - _SELF_EDITABLE:
-                return error_response(ACCOUNTS_OWNER_MSG, 403)
+                return error_response(ACCOUNTS_DENIED_MSG, 403)
+        else:
+            # ⚠️ مش بس «مسموح له بالشاشة» — لازم كمان يكون مسموح
+            # له بالحساب **ده بالذات**. من غير السطرين دول، أي
+            # مدير يقدر يعدّل بيانات الأونر (إيميل مثلاً) ويستولي
+            # على الحساب — والقفل والمسح محميين والتعديل لأ.
+            if str(user_id) != str(request.user_id):
+                _denied = _can_manage_employee(user_id, allow_self=True)
+                if _denied:
+                    return _denied
         allowed = ['role', 'professional_mode', 'title', 'full_name', 'team',
                    'team_id', 'email', 'hire_date', 'phone', 'job_title']
         updates = {k: body[k] for k in allowed if k in body}
@@ -5279,16 +5295,62 @@ def _can_manage_employee(target_id, allow_self=False):
         return None if allow_self else error_response(
             'مش ممكن تعمل كده على حسابك انت', 400)
     my_role = _my_role() or ''
+    # ⚠️ باب حسين. `is_accounts_owner` بيتحقق بالإيميل **أو** الدور،
+    # والغرض المكتوب منه إن صاحب النظام مايتقفلش أبدًا حتى لو دوره
+    # اتغيّر بالغلط — وده حصل فعلاً مع ريم.
+    #
+    # من غير السطر ده الضمانة دي نصّ ضمانة: هو بيعدّي البوابة
+    # (`can_manage_accounts`) وبعدين يتقفل هنا لأن `ROLE_GRANTS`
+    # بتتقرا من الدور المكسور. يعني بالظبط السيناريو اللي الباب
+    # اتعمل عشانه.
+    if is_accounts_owner(request.user_id):
+        my_role = 'owner'
     can_grant = ROLE_GRANTS.get(my_role, set())
-    with quiet('جلب دور الموظف الهدف', level='debug'):
+
+    # ⚠️ **الحارس ده كان بيفشل مفتوح** — وده أخطر شكل ممكن لباج
+    # في دالة صلاحيات.
+    #
+    # الشكل القديم كان:
+    #
+    #     with quiet('جلب دور الموظف الهدف', level='debug'):
+    #         row = db.table('employees')...
+    #         if target_role not in can_grant:
+    #             return error_response(...)
+    #     return None
+    #
+    # و`quiet` **بيبلع الاستثناء** (شوف core.py) — فأي عطل في
+    # القراءة (الداتابيز واقعة، شكل رد مختلف، صف ناقص) بيخلّي
+    # الـ`return` جوّه الكتلة ما يتنفّذش أبدًا، والتنفيذ بيكمل
+    # لـ`return None` — يعني **مسموح**.
+    #
+    # النتيجة العملية: لحظة عطل واحدة في القاعدة = المدير يقدر
+    # يقفل الأونر. الحارس اللي شغله الوحيد يمنع ده بالظبط.
+    #
+    # الفحص ده بيتفرض دلوقتي على أدمن ومدير كمان (فتح ٩ سبتمبر)،
+    # فالفشل المفتوح بقى أوسع بكتير من الأول.
+    #
+    # القاعدة: **الفشل هنا بيقفل مش بيفتح.** لو مش عارفين دور
+    # الحساب الهدف، الرد «لأ». أسوأ حاجة في ده إن الأدمن يستنى
+    # دقيقة وقت عطل — والعكس إن حساب يتقفل بره النظام.
+    try:
         row = db.table('employees').select('role, full_name').eq(
             'id', target_id).limit(1).execute().data
-        if not row:
-            return error_response('الموظف مش موجود', 404)
-        target_role = row[0].get('role') or ''
-        if target_role not in can_grant:
-            return error_response(
-                f'صلاحيتك ماتسمحش تتصرف في حساب دوره «{target_role}»', 403)
+    except Exception:
+        logger.warning('فشل جلب دور الموظف الهدف — الفعل اتمنع',
+                       exc_info=True)
+        return error_response(
+            'مقدرناش نتأكد من صلاحيتك على الحساب ده — جرّب تاني', 503)
+
+    # ⚠️ الرد ممكن يبقى قايمة أو كائن حسب العميل. الشكل القديم كان
+    # `row[0]` على طول — وده بيرمي على الكائن، والرمية كانت بتتبلع.
+    if isinstance(row, dict):
+        row = [row]
+    if not row:
+        return error_response('الموظف مش موجود', 404)
+    target_role = (row[0] or {}).get('role') or ''
+    if target_role not in can_grant:
+        return error_response(
+            f'صلاحيتك ماتسمحش تتصرف في حساب دوره «{target_role}»', 403)
     return None
 
 
