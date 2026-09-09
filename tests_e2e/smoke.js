@@ -174,6 +174,35 @@ const RESET = '\x1b[0m', RED = '\x1b[31m', GREEN = '\x1b[32m', DIM = '\x1b[2m', 
 
   for (const screen of SCREENS) {
     bucket = [];
+
+    // ⚠️ **تسخين قبل القياس** — من غيره الفحص ده متذبذب لدرجة
+    // إنه ماينفعش كبوابة.
+    //
+    // القياس بيتم بعدّاد كل ١٠٠ملي، فأي حاجة لمرة واحدة بتدخل فيه:
+    // أول تحميل للشاشة بيجيب بياناتها من الشبكة، ويبني كاشات
+    // (أسماء الموظفين، قوايم الفلاتر)، ويرسم من الصفر.
+    //
+    // قياس فعلي على شاشة الليدز (`tests_e2e/stall-spread.js`، ٦
+    // قراءات):
+    //     أول قراءة (باردة): 1761ms  ← دايمًا الأعلى
+    //     الوسيط:            1057ms
+    //     المدى:         926 → 1761ms  (فرق 835ms!)
+    //
+    // يعني نفس البناء بالظبط كان بيعدّي أو يسقط حسب الحظ. وده
+    // حصل فعلاً: قراءتين متتاليتين لنفس الكود طلّعوا 1577 و2046،
+    // وبينهم تحسين حقيقي مقاس بالبروفايل ٥٥٪.
+    //
+    // الفتحة الأولى بتسخّن، والقياس بيتم على التانية. اللي بنحرسه
+    // هو **رسم الشاشة**، مش أول جلب من الشبكة — والمستخدم بيفتح
+    // نفس الشاشة عشرات المرات في اليوم.
+    const warmOk = await page.evaluate(s => {
+      try { navigate(s); return true; } catch (e) { return String(e.message || e); }
+    }, screen);
+    if (warmOk !== true) { failures.push([screen, 'ما اتفتحتش: ' + warmOk]); continue; }
+    await page.waitForTimeout(2500);
+    await page.evaluate(() => { if (typeof navigate === 'function') navigate('dashboard'); });
+    await page.waitForTimeout(800);
+
     await page.evaluate(() => { window.__stalls = []; });
 
     const navOk = await page.evaluate(s => {

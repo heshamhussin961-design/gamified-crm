@@ -1679,10 +1679,23 @@ async function loadOnlineUsers() {
     const total = r.count || 0;
     const active = r.active_count || 0;
     const isEn = getLang() === 'en';
-    document.getElementById('online-count').textContent = isEn
+    // ⚠️ العنصرين دول ممكن يكونوا **مش موجودين** لما الرد يوصل.
+    //
+    // `loadMyDashboard` بيستبدل `innerHTML` بتاع الشاشة كلها، فأي
+    // نداء شبكة كان طاير وقت الاستبدال بيرجع يلاقي العناصر اتشالت.
+    // ده بيحصل لأي حد بيسيب الداشبورد خلال ثانية من فتحه — وهي
+    // حاجة عادية جدًا.
+    //
+    // كان بيرمي `Cannot set properties of null` من غير أي حماية،
+    // و`catch` تحت كان بيرمي نفس الرمية تاني (بيكتب في نفس العنصر
+    // الناقص) — فالخطأ كان بيهرب كاستثناء غير ممسوك ويوقّف باقي
+    // الكود اللي بعده في نفس الدورة.
+    const countEl = document.getElementById('online-count');
+    const list = document.getElementById('online-users-list');
+    if (!countEl || !list) return;   // الشاشة اتقفلت — مفيش حاجة نعملها
+    countEl.textContent = isEn
       ? `${active} Active / ${total} Present`
       : `${active} نشط / ${total} موجود`;
-    const list = document.getElementById('online-users-list');
     if (!users.length) {
       list.innerHTML = `<div style="font-size: var(--fs-xs); color: var(--color-text-dim); padding: var(--space-1) 0;">${isEn ? 'No employees online' : 'لا يوجد موظفين متصلين'}</div>`;
       return;
@@ -1708,7 +1721,11 @@ async function loadOnlineUsers() {
       </div>`;
     }).join('');
   } catch (e) {
-    document.getElementById('online-users-list').innerHTML = '<div class="text-xs text-slate-500">تعذر التحميل</div>';
+    // ⚠️ الـcatch نفسه كان بيرمي: بيكتب في نفس العنصر اللي ممكن
+    // يكون اتشال، فالاستثناء بيهرب بدل ما يتمسك. أي معالج خطأ
+    // بيلمس الـDOM لازم يفحص إن العنصر لسه موجود.
+    const el = document.getElementById('online-users-list');
+    if (el) el.innerHTML = '<div class="text-xs text-slate-500">تعذر التحميل</div>';
   }
 }
 
