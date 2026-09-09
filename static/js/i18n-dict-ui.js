@@ -19,6 +19,12 @@
   window.I18N_AR_EN = window.I18N_AR_EN || {};
   Object.assign(window.I18N_AR_EN, {
 
+    /* ── قفل الصفقة (اتوصّل بمسار المكافأة — سبتمبر ٩) ── */
+    '🎉 تم قفل الصفقة': '🎉 Deal closed',
+    '🎉 صفقة مقفولة · +': '🎉 Deal closed · +',
+    'قيمة الصفقة (اكتب 0 لو مش عارفها دلوقتي):':
+      'Deal value (enter 0 if you do not know it yet):',
+
     /* ── قايمة شغل النهاردة · مؤقّت المتابعة · لوحة الأوامر · التراجع ──
        (اتضافوا مع الشغل ده — شوف tests/test_me_today.py وأخواتها) */
     'أي مكالمة أو رسالة أو تغيير حالة بيلغي المؤقّت.': 'Any call, message, or status change cancels the timer.',

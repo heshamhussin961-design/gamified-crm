@@ -3680,6 +3680,24 @@ def close_deal():
 
     # حدّث حالة الليد (لو في lead_id)
     if lead_id:
+        # ⚠️ **فحص الملكية كان ناقص.** المسار ده بيقفل صفقة على ليد
+        # برقمه، وماكانش بيتأكد إن الليد ده بتاع اللي بيطلب أصلاً —
+        # يعني أي مندوب يقدر يقفل صفقة على ليد زميله وياخد الـXP.
+        # `lead_guard` هو نفس الفحص المستخدم في كل مسارات الليد.
+        blocked = lead_guard(lead_id)
+        if blocked:
+            return blocked
+
+        # ⚠️ **منع تكرار المكافأة.** المسار مفيهوش أي حارس، فنداءين
+        # على نفس الليد = XP وعملات وعدّاد صفقات مرتين. ده مهم
+        # دلوقتي أكتر من الأول لأن الواجهة بقت بتنده المسار ده فعلاً
+        # (كان مالوش أي مستهلك)، والضغط المزدوج على زرار حاجة عادية.
+        with quiet('قراءة حالة الليد قبل قفل الصفقة'):
+            _cur = db.table('leads').select('status').eq(
+                'id', lead_id).single().execute()
+            if (_cur.data or {}).get('status') == 'closed_won':
+                return error_response('الصفقة دي مقفولة خلاص', 409)
+
         db.table('leads').update({
             'status': 'closed_won',
             'updated_at': datetime.utcnow().isoformat()

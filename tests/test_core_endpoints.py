@@ -201,8 +201,16 @@ def test_log_call_increments_counter(client, fake_supabase):
 
 
 def test_close_deal_awards_big_xp_for_high_value_deal(client, fake_supabase):
-    """deals over 1M get 3x bonus, so 500 XP * 3 = 1500."""
-    fake_supabase.set_table_default('leads', {'id': 'L1', 'status': 'interested'})
+    """deals over 1M get 3x bonus, so 500 XP * 3 = 1500.
+
+    ⚠️ `assigned_to` لازم يبقى المستخدم الحالي. المسار بقى بيعدّي على
+    `lead_guard` — قبل كده كان أي مندوب يقدر يقفل صفقة على ليد زميله
+    وياخد الـXP. الاختبار كان بينجح من غير الحقل ده لأن الفحص مكانش
+    موجود أصلاً.
+    """
+    fake_supabase.set_table_default(
+        'leads', {'id': 'L1', 'status': 'interested',
+                  'assigned_to': 'test-user-id'})
     fake_supabase.set_rpc_response('award_xp_and_coins', {'success': True, 'xp_added': 1500})
     res = client.post(
         '/api/actions/close-deal',

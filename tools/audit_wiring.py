@@ -27,6 +27,7 @@
     python tools/audit_wiring.py --verbose  # مع تفاصيل كل بند
     python tools/audit_wiring.py --orphans  # يعرض المسارات بلا مستهلك (تنبيه مش فشل)
 """
+import json
 import os
 import re
 import sys
@@ -340,15 +341,50 @@ def main():
     else:
         print(GREEN + '✓ كل نداء (%d) بيوصل لمسار حقيقي' % n_calls + RESET)
 
-    if orphans:
-        tag = YEL + '⚠' + RESET
-        print('%s %d مسار مالوش مستهلك في الواجهة %s'
-              % (tag, len(orphans), DIM + '(تنبيه مش فشل)' + RESET))
-        if SHOW_ORPHANS or VERBOSE:
-            for r in orphans:
-                print(DIM + '   ' + r + RESET)
-        else:
-            print(DIM + '   شغّل --orphans عشان تشوفهم' + RESET)
+    # ── المسارات بلا واجهة: سقّاطة، مش تنبيه دايم ──
+    #
+    # ⚠️ التنبيه المفتوح كان **إنذار كاذب متكرر**: ٨١ سطر بيطلعوا في
+    # كل تشغيلة، كلهم مقصودين (لعبة، بوابة واتساب، كرون، موبايل،
+    # فوترة لسه مالهاش شاشة). حاجة بتتكرر كل مرة بيبطّل حد يقراها —
+    # وأول مسار مكسور حقيقي بيضيع وسطهم.
+    #
+    # الحل نفس فكرة `lint_silent_except`: الـ٨١ اتصنّفوا مرة واحدة
+    # بسبب مكتوب لكل واحد في `tools/routes_without_ui.json`، والأداة
+    # بتفشل على **الجديد** بس. أي مسار جديد بلا واجهة بيوقف الفحص
+    # لحد ما حد يقرر: يوصّله، أو يمسحه، أو يضيفه بسبب.
+    known = {}
+    kp = os.path.join(ROOT, 'tools', 'routes_without_ui.json')
+    if os.path.exists(kp):
+        try:
+            known = json.load(open(kp, encoding='utf-8')).get('routes', {})
+        except (OSError, ValueError) as e:
+            print(YEL + '⚠ مقدرناش نقرا routes_without_ui.json: %s' % e + RESET)
+
+    new_orphans = [r for r in orphans if r not in known]
+    gone = [r for r in known if r not in orphans]
+
+    if new_orphans:
+        failed = True
+        print(RED + '✗ %d مسار جديد مالوش أي واجهة:' % len(new_orphans) + RESET)
+        for r in new_orphans:
+            print(RED + '   ' + r + RESET)
+        print(DIM + '   وصّله بواجهة، أو امسحه، أو ضيفه في '
+                    'tools/routes_without_ui.json بسبب.' + RESET)
+    else:
+        print(GREEN + '✓ مفيش مسار جديد بلا واجهة %s'
+              % (DIM + '(%d مسجّلين بسبب)' % len(known) + RESET) + RESET)
+
+    if gone:
+        print(YEL + '⚠ %d مسار في القايمة وبقى ليه واجهة (أو اتمسح) — '
+                    'شيله من routes_without_ui.json:' % len(gone) + RESET)
+        for r in gone[:10]:
+            print(DIM + '   ' + r + RESET)
+
+    if (SHOW_ORPHANS or VERBOSE) and orphans:
+        print(DIM + '── كل المسارات بلا واجهة (%d) ──' % len(orphans) + RESET)
+        for r in orphans:
+            why = known.get(r, 'جديد — محتاج قرار')
+            print(DIM + '   %-42s %s' % (r, why[:60]) + RESET)
 
     print(DIM + '─' * 74 + RESET)
     print('%d نداء · %d مسار' % (n_calls, n_rules))

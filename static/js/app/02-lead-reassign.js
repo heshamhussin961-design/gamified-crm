@@ -845,6 +845,43 @@ async function changeLeadStatus() {
   const status = $('#ld-status-select').value;
   const reason = $('#ld-status-reason').value.trim() || null;
   try {
+    // ══════════════════════════════════════════════════════════════
+    //  ⚠️ قفل الصفقة كان **مابيدّيش ولا XP واحد**
+    // ══════════════════════════════════════════════════════════════
+    //
+    //  في نظام كل فكرته إن الشغل بيتحوّل لنقاط، أهم فعل في اليوم —
+    //  قفل الصفقة — كان بيعدّي من غير أي مكافأة:
+    //
+    //    • `/api/leads/<id>/status` بيكتب في `actions_log` بـ
+    //      `xp_earned: 0` و`coins_earned: 0`، ومابينديش
+    //      `award_xp_and_coins`، ومابيزوّدش `total_deals`.
+    //    • ودالة `change_lead_status` في القاعدة كمان مابتدّيش حاجة.
+    //
+    //  المسار اللي بيدّي المكافأة (`/api/actions/close-deal`) موجود
+    //  ومتظبط — بمضاعف قيمة الصفقة و«ساعة الطاقة» ومهارات الموظف —
+    //  بس **مكانش ليه أي مستهلك في أي واجهة**. اتكشف بـ
+    //  `tools/audit_wiring.py`.
+    //
+    //  النتيجة العملية: المندوب يقفل صفقة بمليون جنيه، عدّاد صفقاته
+    //  مايتحركش، ولوحة الشرف مابتشوفهوش.
+    //
+    //  ⚠️ `close-deal` بيغيّر حالة الليد لـ`closed_won` بنفسه، فمفيش
+    //  داعي نندهه مع مسار الحالة — نداء واحد بيعمل الاتنين.
+    if (status === 'closed_won') {
+      const raw = prompt('قيمة الصفقة (اكتب 0 لو مش عارفها دلوقتي):', '0');
+      if (raw === null) return;                 // اتراجع — مانغيّرش حاجة
+      const dealValue = Math.max(0, Number(String(raw).replace(/[^\d.]/g, '')) || 0);
+      const r = await api('/api/actions/close-deal', {
+        method: 'POST',
+        body: { lead_id: ldCurrentId, deal_value: dealValue, notes: reason },
+      });
+      const xp = (r && (r.xp_earned || (r.data && r.data.xp_earned))) || 0;
+      toast(xp ? `🎉 صفقة مقفولة · +${xp} XP` : '🎉 تم قفل الصفقة');
+      $('#ld-status-reason').value = '';
+      loadLeadDetail(ldCurrentId);
+      return;
+    }
+
     await api(`/api/leads/${ldCurrentId}/status`, { method: 'PATCH', body: { status, reason } });
     toast('✅ تم تحديث الحالة');
     $('#ld-status-reason').value = '';
