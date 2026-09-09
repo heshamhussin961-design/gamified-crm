@@ -731,3 +731,72 @@ html[dir="rtl"] .select {
 @media (prefers-reduced-motion: reduce) {
   .skeleton { animation: none; }
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   جدول الليدز — كلاسات بدل ستايل مضمّن في كل خلية
+   ══════════════════════════════════════════════════════════════════
+
+   ⚠️ ليه: قياس فعلي (`node tests_e2e/profile-screen.js leads --cpu 6`)
+   طلّع إن الشاشة بتقفل الخيط الرئيسي ١٥٧٧ملي — فوق حد الـ١٥٠٠ —
+   وإن `getPropertyValue` لوحدها ٥٧٣ملي.
+
+   السبب إن كل صف كان فيه ١٢ خاصية `style="..."` مكتوبة بالنص، وكل
+   واحدة فيها `var(--...)` لازم تتحل لكل عنصر لوحده. ٢٥ صف × ١٢ =
+   ٣٠٠ خاصية ستايل بتتفكّ وتتحسب من الأول في كل رسمة.
+
+   الكلاس بيتحسب **مرة واحدة** للقاعدة كلها بدل مرة لكل عنصر.
+   المظهر مطابق بالحرف — نفس المتغيّرات ونفس القيم. اللي اتغيّر
+   مكان كتابتها بس.
+
+   اللي فضل مضمّن: لون حبة التقييم (بيتغيّر حسب الرقم) — قيمة
+   ديناميكية فعلاً ومالهاش مكان في CSS ثابتة. */
+.lt-row { cursor: pointer; }
+.lt-rank {
+  font-family: var(--font-heading);
+  color: var(--color-text-dim);
+  font-size: var(--fs-xs);
+}
+.lt-phone {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--color-text-muted);
+}
+.lt-muted-sm { color: var(--color-text-muted); font-size: var(--fs-sm); }
+.lt-muted-xs { color: var(--color-text-muted); font-size: var(--fs-xs); }
+.lt-score { text-align: center; }
+.lt-score-pill {
+  display: inline-block;
+  min-width: 36px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-weight: var(--fw-bold);
+  font-family: var(--font-heading);
+  border: 1px solid currentColor;
+  background: var(--color-surface);
+}
+.lt-note {
+  display: inline-block;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+  color: var(--color-text);
+  font-size: var(--fs-xs);
+  background: var(--color-surface);
+  border: 1px solid var(--color-divider);
+  border-radius: 6px;
+  padding: 2px 8px;
+}
+.lt-dash { color: var(--color-text-dim); }
+.lt-date {
+  color: var(--color-text-dim);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+/* عمود «اتعيّن في» — لونه بيفرّق بين المعيّن وغير المعيّن */
+.lt-date.is-set { color: var(--color-primary, #2563EB); }
+/* عمود التاريخ العادي كان `--color-text-muted` مش `dim` */
+td.lt-date:not(.is-set) { color: var(--color-text-muted); }
+.lt-actions { white-space: nowrap; }
+.lt-del { padding: var(--space-1) var(--space-2); }

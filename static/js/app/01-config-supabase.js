@@ -2979,29 +2979,29 @@ function renderLeadsTable(leads) {
       ? new Date(l.assigned_at).toLocaleString(LOC(), { weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
       : '—';
     return `
-    <tr ${__on('click', () => { openLeadDetail((l.id)) })} style="cursor: pointer;">
+    <tr ${__on('click', () => { openLeadDetail((l.id)) })} class="lt-row">
       <td ${__on('click', (event) => { event.stopPropagation() })}><input type="checkbox" data-id="${l.id}" class="lead-checkbox accent-amber-500 cursor-pointer" ${isChecked} ${__on('change', () => { updateLeadSelectionState() })} /></td>
-      <td style="font-family: var(--font-heading); color: var(--color-text-dim); font-size: var(--fs-xs);">${rank}</td>
+      <td class="lt-rank">${rank}</td>
       <td>${nameCell}</td>
-      <td style="font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--color-text-muted);">${esc(l.phone || '—')}</td>
+      <td class="lt-phone">${esc(l.phone || '—')}</td>
       <!-- ⚠️ العمودين دول كانوا **متبادلين** بالنسبة لترويستهم:
            «الحملة» كانت بتعرض المشروع (فاضي في أغلب الليدز)،
            و«المصدر» بتعرض اسم الحملة. يعني الفريق بيشوف «فيردانا»
            و«Verdana ad» تحت خانة المصدر — وهي حملات مش مصادر،
            والمصدر الحقيقي (يدوي/واتساب/إعلان) مكانش بيظهر خالص. -->
-      <td style="color: var(--color-text-muted); font-size: var(--fs-sm);">${esc(l.utm_campaign || l.source_detail || l.projects?.name || '—')}</td>
-      <td style="color: var(--color-text-muted); font-size: var(--fs-xs);">${esc(sourceLabel(l.source) || '—')}</td>
-      <td style="color: var(--color-text-muted); font-size: var(--fs-xs);">${l.developer || '—'}</td>
+      <td class="lt-muted-sm">${esc(l.utm_campaign || l.source_detail || l.projects?.name || '—')}</td>
+      <td class="lt-muted-xs">${esc(sourceLabel(l.source) || '—')}</td>
+      <td class="lt-muted-xs">${l.developer || '—'}</td>
       <td><span class="chip status-${l.status}">${STATUS_LABELS[l.status] || l.status}</span>${followupChip(l)}</td>
-      <td style="text-align: center;"><span style="display:inline-block;min-width:36px;padding:3px 9px;border-radius:999px;font-weight:var(--fw-bold);font-family:var(--font-heading);color:${color};border:1px solid ${color};background:var(--color-surface);">${scoreLabel}</span></td>
-      <td style="color: var(--color-text-muted); font-size: var(--fs-sm);">${empName(l.assigned_to)}</td>
-      <td>${l.pinned_note ? `<span title="${esc(l.pinned_note)}" style="display:inline-block;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;color:var(--color-text);font-size:var(--fs-xs);background:var(--color-surface);border:1px solid var(--color-divider);border-radius:6px;padding:2px 8px;">📌 ${esc(l.pinned_note)}</span>` : '<span style=\'color:var(--color-text-dim);\'>—</span>'}</td>
-      <td style="color: var(--color-text-muted); font-size: var(--fs-xs); white-space: nowrap;">${dateCell}</td>
-      <td style="color: ${l.assigned_at ? 'var(--color-primary, #2563EB)' : 'var(--color-text-dim)'}; font-size: var(--fs-xs); white-space: nowrap;">${assignedAtCell}</td>
-      <td ${__on('click', (event) => { event.stopPropagation() })} style="white-space: nowrap;">
+      <td class="lt-score"><span class="lt-score-pill" style="color:${color};border-color:${color};">${scoreLabel}</span></td>
+      <td class="lt-muted-sm">${empName(l.assigned_to)}</td>
+      <td>${l.pinned_note ? `<span class="lt-note" title="${esc(l.pinned_note)}">📌 ${esc(l.pinned_note)}</span>` : '<span class="lt-dash">—</span>'}</td>
+      <td class="lt-date">${dateCell}</td>
+      <td class="lt-date${l.assigned_at ? ' is-set' : ''}">${assignedAtCell}</td>
+      <td ${__on('click', (event) => { event.stopPropagation() })} class="lt-actions">
         <button ${__on('click', () => { openEditLead((l.id)) })} class="btn btn-ghost btn-sm" title="تعديل">✏️</button>
         <button ${__on('click', () => { openReassign((l.id)) })} class="btn btn-ghost btn-sm" title="تحويل لموظف">↪️</button>
-        <button ${__on('click', () => { deleteLead((l.id)) })} class="btn btn-danger-ghost btn-sm" style="padding: var(--space-1) var(--space-2);" title="حذف">🗑️</button>
+        <button ${__on('click', () => { deleteLead((l.id)) })} class="btn btn-danger-ghost btn-sm lt-del" title="حذف">🗑️</button>
       </td>
     </tr>`;
   }).join('');
