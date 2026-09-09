@@ -13,6 +13,11 @@
 
 from __future__ import annotations
 
+# كونسول ويندوز الافتراضي cp1252 — الرسايل العربية بترمي
+# UnicodeEncodeError، فالسكربت كان بيبان كإنه فشل وهو خلّص شغله.
+with __import__('contextlib').suppress(Exception):
+    __import__('sys').stdout.reconfigure(encoding='utf-8', errors='replace')
+
 import sys
 from datetime import date
 from pathlib import Path
@@ -34,6 +39,19 @@ SOURCES: list[tuple[str, str]] = [
     ('WhatsApp QR Plan', 'docs/WHATSAPP_QR_PLAN.md'),
     ("What's New", 'docs/WHATS_NEW.md'),
     ('Bot Changes', 'docs/BOT_CHANGES.md'),
+    # ⚠️ القايمة دي كانت واقفة عند يوليو ٢٠٢٦ — كل توثيق أغسطس
+    # وسبتمبر مكانش داخل «المرجع الواحد» أصلاً. يعني الملف اللي
+    # الغرض منه إنه يجمع كل حاجة كان ناقص أهم حاجة فيه.
+    #
+    # أي ملف توثيق جديد لازم يتضاف هنا، وإلا بيفضل بره المرجع
+    # من غير ما حد ياخد باله.
+    ('الشغل اللي لسه فاضل', 'docs/WORK_REMAINING.md'),
+    ('سجل التغييرات — سبتمبر ٢٠٢٦', 'docs/CHANGELOG_2026_09.md'),
+    ('تشديد الأمان — ٧ سبتمبر', 'docs/HARDENING_2026_09_07.md'),
+    ('مراجعة الوكيل — ١١ أغسطس', 'docs/AGENT_AUDIT_2026_08_11.md'),
+    ('مراجعة الأداء — ١٠ أغسطس', 'docs/PERF_AUDIT_2026_08_10.md'),
+    ('سياسة الأمان', 'SECURITY.md'),
+    ('الشغل من أي مكان', 'REMOTE_SETUP.md'),
     ('Gateway README', 'gateway/README.md'),
     ('Mobile README', 'apps/mobile/README_البناء.md'),
     ('Desktop README', 'apps/desktop/README.md'),
