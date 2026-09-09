@@ -11821,6 +11821,13 @@ def chat_messages_get(other_id):
                 'sender_id', other_id).eq('receiver_id', me).gte(
                 'updated_at', typing_cutoff).limit(1).execute().data
             peer_typing = bool(t)
+        # ⚠️ لازم التوقيع هنا **وفي كل مكان بيرجّع رابط شات**، وإلا
+        # الملف بيرجع 403 والمستخدم يشوف رسالة صوتية مابتشتغلش.
+        # الأماكن: القراءة دي، ورد رفع الصوت، ورد رفع الملف.
+        for _m in (rows or []):
+            for _k in ('voice_url', 'file_url'):
+                if _m.get(_k):
+                    _m[_k] = sign_file_url(_m[_k], uid=request.user_id)
         return success_response({'messages': rows, 'peer_typing': peer_typing})
     except Exception as e:
         return error_response(f'خطأ: {str(e)}', 500)
@@ -11953,7 +11960,10 @@ def chat_voice():
             insert_row['reply_to_id'] = reply_to
         row = db.table('chat_messages').insert(insert_row).execute()
         _notify_chat_message(receiver_id, '🎙️ رسالة صوتية')
-        return success_response({'message': row.data[0] if row.data else {}}, 'اتبعتت', 201)
+        _msg = row.data[0] if row.data else {}
+        if _msg.get('voice_url'):
+            _msg['voice_url'] = sign_file_url(_msg['voice_url'], uid=request.user_id)
+        return success_response({'message': _msg}, 'اتبعتت', 201)
     except storage_local.UnsafeFileType as e:
         return error_response(str(e), 400)
     except Exception as e:
@@ -11987,7 +11997,10 @@ def chat_file():
             insert_row['reply_to_id'] = reply_to
         row = db.table('chat_messages').insert(insert_row).execute()
         _notify_chat_message(receiver_id, '📎 ' + orig_name[:100])
-        return success_response({'message': row.data[0] if row.data else {}}, 'اتبعتت', 201)
+        _msg = row.data[0] if row.data else {}
+        if _msg.get('file_url'):
+            _msg['file_url'] = sign_file_url(_msg['file_url'], uid=request.user_id)
+        return success_response({'message': _msg}, 'اتبعتت', 201)
     except storage_local.UnsafeFileType as e:
         return error_response(str(e), 400)
     except Exception as e:
@@ -12093,7 +12106,18 @@ def _sniff_type(relpath):
 #  الصور والبروشورات (avatars/listings/brochures) مفتوحة زي ما
 #  هي — مش بيانات حساسة وبتتعرض في <img> في كل مكان.
 
-_SIGNED_PREFIXES = ('documents/',)
+# ⚠️ `chat_voice/` و`chat_files/` اتضافوا (٩ سبتمبر).
+#
+# قبل كده كانوا محميين بصعوبة تخمين الاسم بس — ١٢ حرف hex عشوائي
+# في أول اسم الملف. ٤٨ بت كفاية عمليًا ضد التخمين، بس مش حماية:
+# أي رابط يتسرب (سجل بروكسي، سكرين شوت، تاريخ متصفح على جهاز
+# مشترك) بيفضل شغّال للأبد ولأي حد.
+#
+# ورسايل الشات الصوتية والملفات بين الموظفين محتواها شخصي زي
+# المستندات بالظبط.
+#
+# التوقيع بيخلي الرابط ينتهي بعد ساعتين ويتربط بالمسار نفسه.
+_SIGNED_PREFIXES = ('documents/', 'chat_voice/', 'chat_files/')
 
 # كانت ٨ ساعات. المشكلة إن الرابط الموقّع بيشتغل مع أي حد يحصل
 # عليه — سجل المتصفح، سكرين شوت في جروب، لوج بروكسي — فمدة
