@@ -66,6 +66,16 @@ them without re-running them. Skip that and the tool tries to replay all of
 them. Name new migrations with a date prefix so alphabetical order stays
 chronological.
 
+## الشغل اللي لسه فاضل
+
+📋 **`docs/WORK_REMAINING.md`** — كل بند مفتوح، بحالته المتحقّق منها
+على الإنتاج، وخطواته وخطره وطريقة التأكد منه. اقراه قبل ما تبدأ
+شغل جديد: فيه بنود اتفحصت واتقرر تأجيلها بسبب (زي `style-src`)،
+وبنود لو اتعملت غلط بتوقّع النظام كله (زي RLS).
+
+⚠️ آخر قسم فيه اسمه «اللي اتقفل خلاص — متعملوش تاني». الأعطال اللي
+اتصلحت في ٩ سبتمبر ليها حرّاس دلوقتي؛ إعادة فتحها بتكسر الحرّاس.
+
 ## Project
 
 AlSaeb CRM (a.k.a. "Lead Hunter") — Flask backend with **dual-database architecture** (Supabase for auth + local PostgreSQL via PostgREST for all CRM data) that turns sales-team CRM actions (WhatsApp, calls, meetings, deals) into an RPG with XP, levels, coins, quests, store, leaderboard, and competitions. Four browser UIs are served from `templates/` (unified SPA, **3D open-world city game**, cyberpunk city map, skills tree); there is **no frontend build step** (an optional bundler for the small files exists: `npm run build:assets`) — everything is vanilla JS + Tailwind CDN + Supabase JS SDK + **Three.js (ES-module open-world engine under `static/game/`)**. Documentation lives in `docs/`; `MAP.md` is the quick "where do I go" index.
