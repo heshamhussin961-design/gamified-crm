@@ -50,6 +50,10 @@ const SCREENS = [
   'team', 'attendance', 'leaderboard', 'partnerships',
   'kpi', 'staff-report', 'activity', 'audit',
   'my-account',
+  // ⚠️ شاشة الوكيل كانت **بره كل فحوصات المتصفح** — وهي
+  // الشاشة الوحيدة اللي وراها موديل، يعني أكترهم عرضة
+  // للأعطال وأقلهم تغطية.
+  'agent-chat',
 ];
 
 // أزرار مالهاش لازمة تتضغط: بتخرج من النظام أو بتفتح تاب برّه.

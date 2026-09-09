@@ -259,6 +259,46 @@ async function setAgentMode(mode, btn) {
   renderAgentModeCard();
 }
 
+// ══════════════════════════════════════════════════════════════
+//  قياس الوكيل — الأرقام قدام عين اللي مسؤول عنه
+// ══════════════════════════════════════════════════════════════
+//
+//  فحص ٩ سبتمبر طلّع إن الوكيل اتندهش **صفر مرة في ٤٨ ساعة**
+//  ومحدش كان يعرف — مفيش مقياس يقول «الاستخدام نزل» لأن مفيش
+//  مقياس أصلاً.
+//
+//  الشريط ده بيخلّي الرقم يبان لأول واحد بيفتح الشاشة. جدول
+//  بيتملّى ومحدش بيبصله مابيغيّرش أي قرار.
+//
+//  للأدمن والمدير بس — المندوب مالوش لازمة بالأرقام دي.
+async function renderAgentTelemetry() {
+  const host = document.getElementById('agent-telemetry');
+  if (!host) return;
+  const r = currentRole();
+  if (r !== 'admin' && r !== 'manager') { host.innerHTML = ''; return; }
+  try {
+    const d = await api('/api/agent/telemetry?days=7');
+    const t = (d && d.data) || d || {};
+    if (!t.runs) {
+      // ⚠️ صفر استخدام **مش** حالة فاضية — دي أهم رسالة ممكن
+      // الشاشة تقولها. الميزة مبنية ومحدش بيستخدمها.
+      host.innerHTML = '<span style="color:var(--color-warning);">'
+        + '⚠️ صفر استخدام آخر ٧ أيام</span>';
+      return;
+    }
+    const lat = (t.latency_ms && t.latency_ms.p50) || 0;
+    host.innerHTML =
+      '<span style="color:var(--color-text-muted);">'
+      + esc(String(t.runs)) + ' سؤال · '
+      + esc(String(t.users)) + ' مستخدم · '
+      + esc(String(t.success_rate == null ? '—' : t.success_rate)) + '% نجاح · '
+      + esc(String(Math.round(lat / 100) / 10)) + 'ث وسيط'
+      + '</span>';
+  } catch (e) {
+    host.innerHTML = '';   // القياس مايكسرش الشاشة
+  }
+}
+
 async function loadAgentChat() {
   const box = document.getElementById('agent-messages');
   if (!box) return;
@@ -266,6 +306,7 @@ async function loadAgentChat() {
   // السياق بيتصفّر مع كل فتح للشاشة — محادثة إمبارح مالهاش لازمة
   // النهاردة، وسحبها في البرومبت تكلفة بلا فايدة.
   _agentHistory = [];
+  renderAgentTelemetry();
   try {
     const d = await api('/api/agent/briefing');
     const b = d?.data ?? d ?? {};

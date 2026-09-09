@@ -2778,6 +2778,10 @@ p,span,div,a,li,td,th{line-height:1.55;}
               <h2 class="text-2xl font-bold text-crm-primary font-heading">صائب</h2>
               <div id="agent-sub" class="text-xs text-slate-500">وكيل AL SAEB</div>
             </div>
+            <!-- ⚠️ شريط القياس — بيتملّى من `/api/agent/telemetry`
+                 للأدمن والمدير بس (`renderAgentTelemetry`).
+                 موجود عشان الأرقام تتشاف، مش تتدفن في جدول. -->
+            <div id="agent-telemetry" class="text-xs" style="margin-inline-start:auto;"></div>
           </div>
 
           <div id="agent-messages"

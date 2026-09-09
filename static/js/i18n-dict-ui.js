@@ -19,6 +19,13 @@
   window.I18N_AR_EN = window.I18N_AR_EN || {};
   Object.assign(window.I18N_AR_EN, {
 
+    /* ── شريط قياس الوكيل (سبتمبر ٩) ── */
+    '⚠️ صفر استخدام آخر ٧ أيام': '⚠️ Zero use in the last 7 days',
+    'سؤال ·': 'questions ·',
+    'مستخدم ·': 'users ·',
+    '% نجاح ·': '% success ·',
+    'ث وسيط': 's median',
+
     /* ── قفل الصفقة (اتوصّل بمسار المكافأة — سبتمبر ٩) ── */
     '🎉 تم قفل الصفقة': '🎉 Deal closed',
     '🎉 صفقة مقفولة · +': '🎉 Deal closed · +',

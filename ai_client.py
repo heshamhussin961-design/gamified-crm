@@ -699,6 +699,7 @@ def call_with_tools(messages: list, tools: list, system: str = '',
     """
     if not _openai_key():
         return {'text': '', 'tool_calls': [], 'raw_message': None,
+                'model': None, 'usage': {},
                 'error': 'مفيش مفتاح موديل متظبط'}
 
     try:
@@ -721,8 +722,14 @@ def call_with_tools(messages: list, tools: list, system: str = '',
 
         try:
             resp = client.chat.completions.create(**kwargs)
-        except Exception:
-            # بعض الموديلات مابتقبلش temperature — نجرّب من غيرها
+        except Exception as e:
+            # بعض الموديلات مابتقبلش temperature — نجرّب من غيرها.
+            #
+            # ⚠️ السبب بيتسجّل. الشكل القديم كان بيبلع الاستثناء
+            # تمامًا، فلو الفشل كان حاجة تانية خالص (مفتاح باطل،
+            # موديل مش موجود، حد معدّل) كنا بنعيد المحاولة ونفشل
+            # تاني، والسبب الحقيقي مايظهرش في أي لوج.
+            logger.debug('نداء الموديل فشل، بنعيد من غير temperature: %s', e)
             kwargs.pop('temperature', None)
             resp = client.chat.completions.create(**kwargs)
 
@@ -740,9 +747,22 @@ def call_with_tools(messages: list, tools: list, system: str = '',
             calls.append({'id': tc.id, 'name': tc.function.name,
                           'arguments': args})
 
+        # ⚠️ بيانات الاستهلاك **لازم ترجع للي بينده**.
+        #
+        # من غيرها مفيش أي طريقة تعرف بيها الوكيل بيكلّف كام ولا
+        # بياخد وقت قد إيه ولا بيستهلك سياق أد إيه. وكيل من غير
+        # قياس بتحسّنه بالتخمين — وأي تغيير في البرومبت أو الموديل
+        # مافيش حاجة تقولك بقى أحسن ولا أوحش.
+        _u = getattr(resp, 'usage', None)
         return {
             'text': (msg.content or '').strip(),
             'tool_calls': calls,
+            'model': model,
+            'usage': {
+                'prompt_tokens':     getattr(_u, 'prompt_tokens', None),
+                'completion_tokens': getattr(_u, 'completion_tokens', None),
+                'total_tokens':      getattr(_u, 'total_tokens', None),
+            } if _u else {},
             'raw_message': {
                 'role': 'assistant',
                 'content': msg.content,

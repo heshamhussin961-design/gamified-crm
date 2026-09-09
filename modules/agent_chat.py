@@ -18,9 +18,10 @@ modules/agent_chat.py — مسارات شات الوكيل (صائب).
 مش باسم صائب — عشان يبان مين قرّر.
 """
 
+import time
 import json
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from flask import Blueprint, request
 
@@ -156,6 +157,17 @@ def _save_memory(uid, role, content, tools=None):
             'content': str(content)[:4000],
             'tools_used': tools or [],
         }).execute()
+
+
+def _log_run(**row):
+    """يسجّل نداء واحد للوكيل — للقياس مش للأرشيف.
+
+    ⚠️ الفشل هنا **مايوقفش** الرد. القياس مهم، بس مش أهم من إن
+    المستخدم ياخد إجابته. و`quiet` بيسيب أثر في اللوج فمش هيضيع
+    في صمت لو الجدول اتغيّر.
+    """
+    with quiet('تسجيل قياس الوكيل'):
+        db.table('agent_runs').insert(row).execute()
 
 
 def _read_attachment(body):
@@ -319,11 +331,41 @@ def agent_ask():
 
     tools_used, confirmations = [], []
     reply = ''
+    _t0 = time.monotonic()
+    _usage, _model, _rounds, _err = {}, None, 0, None
 
     for _round in range(_MAX_TOOL_ROUNDS):
         out = ai_client.call_with_tools(messages, schemas, system=system)
+        # ⚠️ محاولة تانية واحدة قبل ما نستسلم.
+        #
+        # أول فشل كان بيرجّع «الموديل مش متاح دلوقتي» على طول.
+        # تعثّر شبكة أو حد معدّل لحظي بيبوّظ التجربة، والمستخدم
+        # اللي جرّب مرة ومارضيش نادرًا بيرجع تاني — وده بالظبط
+        # شكل ميزة بتموت من غير ما حد يبلّغ عن عطل.
+        #
+        # **واحدة بس**: أكتر من كده بيضاعف زمن الانتظار على المستخدم
+        # ويضاعف التكلفة، والفشل المتكرر معناه عطل حقيقي مش تعثّر.
+        if out.get('error'):
+            time.sleep(0.6)
+            out = ai_client.call_with_tools(messages, schemas, system=system)
+        _rounds = _round + 1
+        _model = out.get('model') or _model
+        # التوكنز بتتجمّع عبر اللفّات — اللفّة الواحدة مش المقياس،
+        # السؤال كله هو المقياس.
+        for _k, _v in (out.get('usage') or {}).items():
+            if isinstance(_v, int):
+                _usage[_k] = _usage.get(_k, 0) + _v
         if out.get('error'):
             logger.warning('agent_ask: الموديل رجّع خطأ: %s', out['error'])
+            _log_run(employee_id=uid, role=role, question=(q or '')[:500],
+                     reply='', lang=lang_of(uid), model=_model,
+                     rounds=_rounds, tools_used=tools_used,
+                     tool_count=len(tools_used),
+                     latency_ms=int((time.monotonic() - _t0) * 1000),
+                     prompt_tokens=_usage.get('prompt_tokens'),
+                     completion_tokens=_usage.get('completion_tokens'),
+                     total_tokens=_usage.get('total_tokens'),
+                     ok=False, error=str(out['error'])[:300], degraded=True)
             return success_response({
                 'agent': agent_brain.AGENT_NAME,
                 'reply': 'الموديل مش متاح دلوقتي — جرّب كمان شوية.',
@@ -358,6 +400,15 @@ def agent_ask():
 
     _save_memory(uid, 'user', q_full)
     _save_memory(uid, 'assistant', reply, tools_used)
+    _log_run(employee_id=uid, role=role, question=(q or '')[:500],
+             reply=(reply or '')[:500], lang=lang_of(uid), model=_model,
+             rounds=_rounds, tools_used=tools_used,
+             tool_count=len(tools_used),
+             latency_ms=int((time.monotonic() - _t0) * 1000),
+             prompt_tokens=_usage.get('prompt_tokens'),
+             completion_tokens=_usage.get('completion_tokens'),
+             total_tokens=_usage.get('total_tokens'),
+             ok=True, error=_err, degraded=False)
 
     return success_response({
         'agent': agent_brain.AGENT_NAME,
@@ -651,6 +702,67 @@ def put_agent_mode():
         '⏸️ صائب بقى في وضع المراقبة — بيتفرّج ويتعلّم بس، مفيش توزيع ولا سحب'
         if mode == 'observe' else
         '▶️ صائب بقى نشط — التوزيع والسحب التلقائي شغّالين تاني')
+
+
+@bp.route('/api/agent/telemetry', methods=['GET'])
+@check_role(['admin', 'manager'])
+def agent_telemetry():
+    """قياس أداء الوكيل — الأرقام اللي مكانتش موجودة خالص.
+
+    ⚠️ الشاشة دي هي نص فايدة القياس. جدول بيتملّى ومحدش بيبصله
+    مابيغيّرش أي قرار — وده بالظبط اللي خلّى الوكيل يقعد ٤٨ ساعة
+    من غير أي استخدام ومحدش ياخد باله.
+
+    `?days=7` افتراضي.
+    """
+    try:
+        days = max(1, min(90, int(request.args.get('days', 7))))
+    except (TypeError, ValueError):
+        days = 7
+    since = (datetime.utcnow() - timedelta(days=days)).isoformat()
+
+    rows = []
+    with quiet('قراءة قياس الوكيل'):
+        rows = db.table('agent_runs').select(
+            'employee_id, role, model, rounds, tool_count, tools_used, '
+            'latency_ms, total_tokens, ok, degraded, created_at'
+        ).gte('created_at', since).order(
+            'created_at', desc=True).limit(2000).execute().data or []
+
+    total = len(rows)
+    ok = sum(1 for r in rows if r.get('ok'))
+    lat = sorted(r['latency_ms'] for r in rows if isinstance(r.get('latency_ms'), int))
+    toks = [r['total_tokens'] for r in rows if isinstance(r.get('total_tokens'), int)]
+
+    # ⚠️ الوسيط مش المتوسط. نداء واحد بطيء بيلوّي المتوسط ويخلّي
+    # الصورة كذب — والوسيط بيقول تجربة المستخدم العادي فعلاً.
+    def pct(xs, p):
+        if not xs:
+            return None
+        return xs[min(len(xs) - 1, int(len(xs) * p))]
+
+    tool_freq = {}
+    for r in rows:
+        for t in (r.get('tools_used') or []):
+            n = (t or {}).get('name')
+            if n:
+                tool_freq[n] = tool_freq.get(n, 0) + 1
+
+    users = len({r.get('employee_id') for r in rows if r.get('employee_id')})
+
+    return success_response({
+        'days': days,
+        'runs': total,
+        'users': users,
+        'success_rate': round(ok / total * 100) if total else None,
+        'degraded': sum(1 for r in rows if r.get('degraded')),
+        'latency_ms': {'p50': pct(lat, 0.5), 'p95': pct(lat, 0.95),
+                       'max': lat[-1] if lat else None},
+        'tokens': {'total': sum(toks) or None,
+                   'per_run_p50': pct(sorted(toks), 0.5)},
+        'top_tools': sorted(tool_freq.items(), key=lambda x: -x[1])[:10],
+        'models': sorted({r.get('model') for r in rows if r.get('model')}),
+    })
 
 
 @bp.route('/api/agent/status', methods=['GET'])
