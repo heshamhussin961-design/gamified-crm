@@ -26,10 +26,11 @@
     "i18n:audit": "node tools/i18n_audit.js",
     "i18n:check": "node tools/i18n_translate.js",
     "i18n:extract": "node tools/i18n_extract.js",
-    "lint:backend": "python -m ruff check . && python tools/lint_silent_except.py",
+    "lint:backend": "python -m ruff check . && python tools/lint_silent_except.py && python tools/audit_wiring.py",
     "test:buttons": "node tests_e2e/buttons.js",
     "profile": "node tests_e2e/profile-screen.js",
-    "stall:spread": "node tests_e2e/stall-spread.js"
+    "stall:spread": "node tests_e2e/stall-spread.js",
+    "audit:wiring": "python tools/audit_wiring.py"
   },
   "devDependencies": {
     "acorn": "^8.15.0",

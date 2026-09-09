@@ -45,8 +45,27 @@ LOG_METHODS = {'debug', 'info', 'warning', 'error', 'exception', 'critical'}
 ACKNOWLEDGED = {'error_response', 'quiet'}
 
 
-def _is_silent(handler):
+# ⚠️ `print` أثر مقبول في **أدوات سطر الأوامر بس**.
+#
+# الفرق حقيقي مش تساهل: أداة في `tools/` بيشغّلها بني آدم وشايف
+# الخرج قدامه على طول، فـ`print` وصل. نفس السطر في `app.py`
+# (سيرفر تحت gunicorn) بيروح لمكان محدش بيبصله، فمش أثر.
+#
+# من غير التفرقة دي كان قدامي اختيارين وحشين: أضعّف الحارس على
+# الكود كله، أو أخلّي أدوات الفحص نفسها تخالفه.
+CLI_DIRS = ('tools', 'scripts')
+
+
+def _is_cli(path):
+    parts = os.path.normpath(path).split(os.sep)
+    return any(p in CLI_DIRS for p in parts)
+
+
+def _is_silent(handler, path=''):
     """True لو المعالج مابيسيبش أي أثر إن حاجة وقعت."""
+    allowed = set(ACKNOWLEDGED)
+    if _is_cli(path):
+        allowed.add('print')
     for node in ast.walk(handler):
         if isinstance(node, ast.Raise):
             return False
@@ -54,9 +73,9 @@ def _is_silent(handler):
             fn = node.func
             if isinstance(fn, ast.Attribute) and fn.attr in LOG_METHODS:
                 return False
-            if isinstance(fn, ast.Attribute) and fn.attr in ACKNOWLEDGED:
+            if isinstance(fn, ast.Attribute) and fn.attr in allowed:
                 return False
-            if isinstance(fn, ast.Name) and fn.id in ACKNOWLEDGED:
+            if isinstance(fn, ast.Name) and fn.id in allowed:
                 return False
     return True
 
@@ -75,7 +94,7 @@ def scan(root='.'):
                 continue
             rel = os.path.relpath(path, root).replace(os.sep, '/')
             for node in ast.walk(tree):
-                if isinstance(node, ast.ExceptHandler) and _is_silent(node):
+                if isinstance(node, ast.ExceptHandler) and _is_silent(node, path):
                     found.append((rel, node.lineno))
     return found
 
