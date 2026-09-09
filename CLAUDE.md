@@ -35,12 +35,24 @@ before concluding something is broken — `require_permission` wraps
 `require_auth`, and `toggleLang` lives in `static/i18n.js`, not `admin.html`.
 Two false alarms have already come from scanning one file in isolation.
 
-**5. Deploy flow is manual and ordered.** The sandbox cannot push (no GitHub
-credentials) and migrations only reach the server after deploy. Always give
-the steps in this order: `git push` from Windows → `bash /root/deploy.sh` on
-the server → `python scripts/migrate.py` → `docker restart alsaeb-postgrest`. Note
-when a step is not needed. Git index locks on the Windows mount can't be
-deleted from the sandbox — rename them (`mv`) instead.
+**5. Deploy flow is manual and ordered.** Steps, in this order: `git push`
+from Windows → `bash /root/deploy.sh` on the server → `python scripts/migrate.py`
+→ `docker restart alsaeb-postgrest`. Note when a step is not needed. Git index
+locks on the Windows mount can't be deleted from the sandbox — rename them
+(`mv`) instead.
+
+⚠️ **Work in `C:\gamified-crm`. Nowhere else.** That is the clone with the
+GitHub remote. `Desktop\gamified-crm-main` is a downloaded ZIP with **no
+`.git`** — it has `.gitignore` and `.github/`, which makes it look like a
+repo, but nothing written there can ever reach the server. A full day of work
+went into that folder on 9 Sept before anyone noticed. Check `git rev-parse
+--show-toplevel` before starting, not after.
+
+⚠️ **The server is `169.58.27.253`** (`ssh root@169.58.27.253`). On 9 Sept
+`~/.ssh/config` still pointed `Host alsaeb` at `148.135.138.47` — a decommissioned
+box — so every connection failed with `Permission denied (publickey)` and looked
+like a key problem. The key was fine. Confirm the target with
+`nslookup al-saeb-crm.online` rather than trusting the SSH config.
 
 ⚠️ **The migration step is no longer "run the SQL by hand".** `scripts/migrate.py`
 tracks what was applied in a `schema_migrations` table, applies pending files in
@@ -82,6 +94,9 @@ npm run verify      # check + 27-screen browser sweep + the full lead flow
 npm run test:e2e    # 27 admin screens        (E2E_MOBILE=1 · E2E_CPU=6)
 npm run test:pages  # /map /skills /world /privacy — the non-SPA pages
 npm run test:flows  # leads + transactions + attendance, against the real DB
+npm run test:buttons        # clicks EVERY button on all 27 screens (mutating requests blocked)
+npm run profile leads       # CPU sample for one screen — which function is slow
+npm run stall:spread leads 6  # is that stall number real? median + range
 npm run typecheck   # "is every name that gets called actually defined?"
 npm run lint:frontend
 npm run lint:backend  # ruff + the silent-except ratchet
@@ -153,6 +168,31 @@ def handler(...): ...
 
 Auth is Supabase JWT via `Authorization: Bearer <token>`. The decorator attaches `request.user_id` and `request.user`. `@audit_log` reads `kwargs` (looks for `project_id`, `team_id`, `comp_id`, `lead_id`, `user_id`) to determine the audit target — so name path params consistently.
 
+**Account management vs data export — two different gates, keep them apart.**
+
+| Gate | Who passes | Guards |
+|---|---|---|
+| `can_manage_accounts()` | owner, admin, manager | add / edit / lock / delete employees |
+| `is_accounts_owner()` | owner only (role **or** `ACCOUNTS_OWNER_EMAIL`) | data export (`require_data_owner`), unmasking customer phone numbers |
+
+Account management was owner-only from 4 Sept (after a role was changed by
+accident and an agent saw the whole team's leads); it was opened to admin and
+manager on 9 Sept at the owner's request. That is only safe because two other
+guards exist: `ROLE_GRANTS` (an admin cannot grant `owner`, a manager cannot
+grant `admin`) and `_can_manage_employee` (a manager cannot act on an admin or
+owner). Escalation is blocked at the point of granting and acting, not by
+hiding the screen. **Do not "simplify" the two gates into one** — that would
+hand every admin the customer phone numbers and the data export. A test guards
+the separation.
+
+⚠️ **Permission checks fail CLOSED.** `_can_manage_employee` used to read the
+target's role inside `with quiet(...)`, which swallows exceptions — so a single
+database hiccup skipped the `return error_response(...)` and fell through to
+`return None`, meaning *allowed*. One bad moment and a manager could lock the
+owner out of the system. If a permission check cannot determine the answer, it
+must deny (503), never allow. Never put a `return`-based check inside `quiet()`
+or `contextlib.suppress()`.
+
 ### Frontends (no build step)
 
 - `templates/admin.html` — **the unified SPA** for every role: admin, manager, and sales agent (Tailwind + Supabase JS SDK from CDN; PWA manifest in `static/manifest.json`, service worker in `static/sw.js`). Professional dark theme. What a user sees is gated by role, not by a separate page.
@@ -166,6 +206,20 @@ Auth is Supabase JWT via `Authorization: Bearer <token>`. The decorator attaches
     - Strict-CSP routes are listed in `_CSP_STRICT_PATHS` in `app.py`: `/admin`, `/privacy`, `/map`, `/skills`, and the landing routes. All five other templates were cleaned of inline handlers in Aug 2026 (49 of them), so `tools/lint_frontend.js` and `tests_e2e/pages.js` now guard them too.
       Two are still permissive, each for a reason written in `app.py`: `world.html` needs an inline `<script type="importmap">` (the spec requires it inline), and `offer.html` has a script block containing Jinja. Both have **zero** `on…=` attributes — only the inline block keeps them out.
     - To clean another page: `node tools/convert_inline_handlers.js <page>` (delegates the attributes, writes `handlers-generated-<page>.js`) then `node tools/extract_inline_scripts.js <page>` (moves `<script>` blocks to `static/js/pages/`). Both refuse to touch markup built at runtime inside a `<script>` — that path is `__on()`.
+    - ⚠️⚠️ **Never run `convert_inline_handlers.js` without the page argument.**
+      This took the whole system down on 8 Sept. Run bare, it writes to the
+      unsuffixed `tools/.handlers-map.json` + `static/js/handlers-generated.js`
+      using whatever inline handlers it happens to find. `admin.html` had
+      already been converted, so it found only the **2 leftovers from the
+      deleted `agent.html`** (`agentFilePicked`, `agentPickFile`) and
+      overwrote the admin table of 319 with those 2. Result: 317 dead buttons
+      — accounts, lead creation, everything — with **no console error and
+      nothing in any log**, because strict CSP fails silently. Nobody could
+      work for a day. Always: `node tools/convert_inline_handlers.js admin`.
+    - After ANY change to the handler table, verify both directions:
+      `node tools/convert_inline_handlers.js admin --verify` (map ↔ template ↔
+      generated) and count `data-h-*` ids in the template against `: function`
+      entries in the generated file. They must match exactly.
     - Violations are collected in the `csp_reports` table (aggregated by signature, pruned after 30 days), and browser JS errors go to `/api/_clientlog` via `static/js/error-reporter.js`.
 
 ### Frontend guards — read before touching `static/js/`
@@ -194,12 +248,15 @@ with `git config core.hooksPath .githooks`).
 |---|---|---|
 | `tools/lint_frontend.js` | `on…=` in JS markup? `setAttribute('onclick')`? duplicate object key? unguarded whole-page `MutationObserver`? | <1s |
 | `tools/typecheck.js` | is every called name actually defined? (filters tsc down to TS2304/2552 only — the other ~470 diagnostics are noise on untyped JS) | ~30s |
-| `tools/check_handlers_resolve.js` | does every generated handler still resolve? | <1s |
+| `tools/check_handlers_resolve.js` | does every generated handler still resolve? ⚠️ **one direction only** — it checks that functions the table references exist, NOT that every `data-h-*` id in the template has a function. That gap let 317 dead buttons ship on 8 Sept. Until it checks both directions, verify by hand (see the handler section above). | <1s |
 | `tools/check_csp.py` | is every external source the pages use actually allowed by the CSP? | <1s |
 | `tests_e2e/smoke.js` | 27 admin screens: render? handlers alive? no inline attrs? no main-thread stall? | ~2min |
 | `tests_e2e/pages.js` | the 4 non-SPA pages: render? enforced-CSP violations? dead handlers? | ~1min |
 | `tests_e2e/flows.js` | leads (add→dup→edit→status→delete), transactions (add→delete), attendance | ~3min |
 | `tools/lint_silent_except.py` | did a new `except` get added that swallows the error with no log, no `raise`, no `error_response`? Ratchet: the count may fall, never rise (`--update` lowers the line, `--list` shows where) | <2s |
+| `tests_e2e/buttons.js` | every visible button on all 27 screens is actually **clicked** — does it throw? `smoke.js` only proves the handler exists; this proves it runs. ⚠️ every mutating request (POST/PUT/PATCH/DELETE) is blocked in the browser and answered with a stub, so delete buttons cannot touch real data. **Do not remove that block.** | ~8min |
+| `tests_e2e/profile-screen.js` | which function is actually burning the time on a slow screen? Real CPU sample, ranked. Use this before optimising — guessing at performance is usually wrong. | ~1min |
+| `tests_e2e/stall-spread.js` | is that stall number real or luck? Repeats the measurement and reports median + range. The first (cold) read on a screen is always the outlier — leads measured 926→1761ms across 6 runs. | ~2min |
 
 - Both browser suites **prove they can fail**: `E2E_SELFTEST=1` plants the three
   defect types and asserts the suite catches all of them. A test that cannot fail
@@ -212,8 +269,15 @@ with `git config core.hooksPath .githooks`).
   The browser suites need a browser on the runner plus `E2E_EMAIL`/`E2E_PASSWORD`
   in GitHub Secrets — not wired up yet; the pre-push hook covers it locally.
 - `E2E_CPU=6` emulates a weak machine. Budget is 1500ms of main-thread block per
-  screen; the worst screen currently sits at ~913ms. If a change pushes a screen
+  screen; the worst screen currently sits at ~1179ms. If a change pushes a screen
   over, that's a real regression — profile it, don't raise the limit.
+- ⚠️ **Confirm a stall before acting on it.** `smoke.js` now warms each screen
+  once and measures the second render, because the cold first read is always the
+  outlier — leads measured 926→1761ms across 6 identical runs (`stall:spread`).
+  A single reading once said 1577ms and then 2046ms on a build that was
+  measurably 55% *faster*. Use `npm run profile <screen>` to find the real cost
+  before changing anything; the last win came from moving 12 inline `style="…"`
+  attributes per table row into CSS classes, which halved style recalculation.
 - `templates/skills.html` — standalone skills-tree page (`/skills`).
 - `templates/privacy.html` — privacy policy (`/privacy`), required for Google Play submission.
 - `templates/world.html` — **3D open-world city game** (Three.js r0.160 via importmap; served at `/world`, `/game`, `/game3d`). The actual engine is a set of ES modules under `static/game/`, loaded by `static/game/main.js`:
