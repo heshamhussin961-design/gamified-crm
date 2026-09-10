@@ -12406,14 +12406,49 @@ def _client_error_log():
             import alerting
             _d = json.loads(body) if body.strip().startswith('{') else {}
             _msg = str(_d.get('message') or '')[:200]
-            if _msg:
+            # ⚠️ **فشل تحميل ملف موجود = نت الموظف، مش عطل في النظام.**
+            #
+            # حصل يوم ١٠ سبتمبر ٢٠٢٦: إنذار «SCRIPT فشل تحميل
+            # 05-ai-report.js». اتفحص على طول:
+            #
+            #   • الملف موجود وبيرجّع 200 والنسخة مطابقة
+            #   • صفر طلب فاشل عليه في لوج السيرفر
+            #   • الإنذار جه بعد آخر نشر بـ٣٦ دقيقة (مش وقت نشر)
+            #   • خطأ واحد بس في ١٢ ساعة
+            #
+            # يعني الطلب **ماوصلش السيرفر أصلاً** — اتصال الموظف قطع.
+            #
+            # ولو سبنا ده بيبعت، القناة بتبقى ضجيج: كل موظف نته
+            # بيقطع بيولّد إنذار، والواحد بيكتم القناة — فالعطل
+            # الحقيقي مايوصلش. وده بالظبط اللي اتبنت القناة عشان
+            # تتجنّبه.
+            #
+            # **بس الفحص مش إسكات:** لو الملف **مش موجود** على
+            # السيرفر، ده نشر مكسور — نفس عيلة عطل ٨ سبتمبر
+            # بالظبط — والإنذار بيتبعت أقوى.
+            _skip, _extra = False, ''
+            if 'فشل تحميل' in _msg:
+                _p = str(_d.get('source') or '')
+                _rel = _p.split('/static/', 1)[-1].split('?')[0] if '/static/' in _p else ''
+                if _rel:
+                    _full = os.path.join(app.static_folder, *_rel.split('/'))
+                    if os.path.isfile(_full):
+                        # الملف سليم — العطل عند العميل
+                        logger.info(
+                            'فشل تحميل مورد موجود (%s) — اتصال المستخدم، '
+                            'مش إنذار%s', _rel, _who)
+                        _skip = True
+                    else:
+                        _extra = '  ⚠️ الملف **مش موجود على السيرفر** — نشر ناقص'
+
+            if _msg and not _skip:
                 _sig = re.sub(r'\d+', 'N', _msg)[:120]
                 _src = str(_d.get('source') or '').split('/')[-1][:60]
                 alerting.send(
                     'الواجهة وقعت عند موظف',
-                    '{}  |  {}:{}  |  الصفحة: {}{}'.format(
+                    '{}  |  {}:{}  |  الصفحة: {}{}{}'.format(
                         _msg, _src, _d.get('line') or '?',
-                        str(_d.get('page') or '?')[:60], _who),
+                        str(_d.get('page') or '?')[:60], _who, _extra),
                     key='clienterr:' + _sig + _src)
     except Exception:
         logger.debug('عطل مكتوم في app.py:8845', exc_info=True)
