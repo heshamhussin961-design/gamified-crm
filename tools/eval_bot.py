@@ -76,15 +76,25 @@ def _cleanup(db, phone):
     if not str(phone).startswith(TEST_PREFIX):
         print('  ⚠️ رفضنا المسح — الرقم مش تجريبي: %s' % phone)
         return
-    for table, col in (('bot_messages', 'conversation_id'),
-                       ('bot_conversations', 'whatsapp_number'),
-                       ('leads', 'phone')):
-        try:
-            if col == 'conversation_id':
-                continue   # بيتمسح مع المحادثة (FK)
-            db.table(table).delete().eq(col, phone).execute()
-        except Exception as e:
-            print('  تنضيف %s فشل: %s' % (table, str(e)[:70]))
+    # ⚠️ الرقم بيتخزّن بأشكال مختلفة حسب الجدول.
+    #
+    # `bot_conversations` بتخزّنه زي ما وصل، و`_create_lead_from_bot`
+    # بتحط `+` قدامه. أول نسخة كانت بتمسح بالرقم الخام بس — فسابت
+    # **٤ ليدز تجريبية** في قاعدة الإنتاج من غير ما حد ياخد باله.
+    #
+    # أداة تنضيف بتسيب وراها حاجة أوحش من مفيش تنضيف: بتديك ثقة
+    # إن الإنتاج نضيف وهو مش نضيف.
+    _forms = [phone, '+' + phone]
+    for table, col in (('bot_conversations', 'whatsapp_number'),
+                       ('leads', 'phone'),
+                       ('leads', 'phone_clean'),
+                       ('lead_handoffs', 'customer_phone'),
+                       ('job_applications', 'whatsapp_number')):
+        for val in _forms:
+            try:
+                db.table(table).delete().eq(col, val).execute()
+            except Exception as e:
+                print('  تنضيف %s.%s فشل: %s' % (table, col, str(e)[:60]))
 
 
 def main():
