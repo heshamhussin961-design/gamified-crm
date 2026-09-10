@@ -148,3 +148,76 @@ def test_backup_failure_route_sends_an_external_alert():
     assert m, 'مالقيناش مسار إنذار النسخة'
     assert 'alerting.send' in m.group(1), \
         'فشل النسخة الاحتياطية مش بيطلع برّه النظام'
+
+
+# ═══════════ بيبعت على العطل الحقيقي — مش على ضجيج ═══════════
+#
+# ⚠️ الاختبارات دي بتحرس **التوازن**: قناة بتبعت على كل حاجة
+# بتتكتم، وقناة مابتبعتش خالص مالهاش لازمة. الاتنين نفس النتيجة:
+# العطل الحقيقي مايوصلش.
+
+def _app_src():
+    with open('app.py', encoding='utf-8') as fh:
+        return fh.read()
+
+
+def _handler_body():
+    import re
+    m = re.search(r'def handle_global_exception\(e\):(.*?)# Extract details',
+                  _app_src(), re.S)
+    assert m, 'مالقيناش المعالج العام للأخطاء'
+    return m.group(1)
+
+
+def test_server_error_sends_an_alert():
+    """
+    الوصول للمعالج العام معناه إن طلب **فشل بالكامل** والمستخدم شاف
+    خطأ. ده النوع اللي المفروض يوصل على طول.
+    """
+    assert 'alerting.send' in _handler_body(), 'أخطاء ٥٠٠ مش بتوصل برّه'
+
+
+def test_client_errors_never_alert():
+    """
+    ⚠️ 404 و405 أغلبها بوتات وطلبات غلط. لو بعتنا عليها، القناة
+    بتبقى ضجيج والواحد بيكتمها — فالعطل الحقيقي مايوصلش.
+
+    الرد المبكر لـ4xx لازم يكون **قبل** أي نداء إنذار.
+    """
+    body = _handler_body()
+    assert body.index('status_code < 500') < body.index('alerting.send'), \
+        '4xx بتوصل للإنذار — ده هيبقى ضجيج'
+
+
+def test_server_alert_key_is_stable():
+    """
+    المفتاح = نوع الاستثناء + المسار. نفس العطل على نفس المسار =
+    رسالة واحدة، مهما اتكرر.
+    """
+    assert "type(e).__name__, request.path" in _handler_body()
+
+
+def test_frontend_crash_sends_an_alert():
+    """
+    ⚠️ أهم إشارة في النظام: الواجهة بتقع من غير **أي** أثر في
+    السيرفر. ده بالظبط عطل ٨ سبتمبر — ٣١٧ زرار ميت وصفر لوج.
+    """
+    import re
+    # ⚠️ الحد لازم يكون آخر الدالة مش أول `return` — الدالة فيها
+    # `return ('', 429)` بدري لحد المعدّل، والقص عنده كان بيخلي
+    # الاختبار يقع على كود سليم.
+    m = re.search(r'def _client_error_log\(\):(.*?)\n@app\.route',
+                  _app_src(), re.S)
+    assert m, 'مالقيناش مسار أخطاء الواجهة'
+    assert 'alerting.send' in m.group(1), 'أعطال الواجهة مش بتوصل برّه'
+
+
+def test_frontend_alert_key_strips_numbers():
+    """
+    نفس العطل على ليد ١٢٣ و٤٥٦ هو **نفس العطل**. من غير شيل
+    الأرقام من البصمة، عطل واحد بيبعت مية رسالة.
+    """
+    assert "'N', _msg)" in _app_src(), \
+        'بصمة خطأ الواجهة مش بتشيل الأرقام — ده هيكرر الرسايل'
+
+
