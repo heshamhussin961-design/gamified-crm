@@ -41,9 +41,22 @@ jobs:
       - name: Pytest
         env:
           # Stub values — tests use FakeSupabase so nothing hits the real DB.
+          #
+          # ⚠️ المفاتيح لازم يكون **شكلها** JWT (`a.b.c`) — مش أي نص.
+          #
+          # `supabase-py` بيتحقق من الشكل في الكونستركتور نفسه:
+          #     if not re.match(r"^[A-Za-z0-9-_=]+\.[A-Za-z0-9-_=]+…")
+          #         raise SupabaseException("Invalid API key")
+          #
+          # و`app.py` بينده `init_fallback_mode()` وقت الاستيراد، يعني
+          # ٨ ملفات اختبار بتستورد `app` كانت بتموت في **التجميع** —
+          # قبل ما يشتغل ولا اختبار واحد. `fake` مافيهاش نقط فبتترفض.
+          #
+          # محليًا الاختبارات بتعدّي لأن `.env` فيه مفاتيح حقيقية،
+          # فالعطل ده مابيبانش غير في CI (أو في نسخة نضيفة من الريبو).
           SUPABASE_URL: http://fake
-          SUPABASE_SERVICE_KEY: fake
-          SUPABASE_ANON_KEY: fake-anon
+          SUPABASE_SERVICE_KEY: fake.fake.fake
+          SUPABASE_ANON_KEY: fake.anon.fake
           LOG_LEVEL: WARNING
           RATE_LIMIT_BACKEND: memory
         run: pytest -q --tb=short
@@ -219,6 +232,18 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # ⚠️ الرفع مطفي عن قصد.
+          #
+          # الأكشن بيرفع تقرير كـartifact بعد الفحص، ولما مساحة
+          # التخزين خلصت (١٠ سبتمبر) الرفع فشل و**وقّع الوظيفة كلها**
+          # — والفحص نفسه كان ناجح ومكتوب في اللوج «no leaks found».
+          #
+          # يعني الوظيفة الأمنية بقت حمرا لسبب مالوش علاقة بالأمان.
+          # وده أسوأ من إنها تكون خضرا غلط: حارس بيصرخ من غير سبب
+          # بيتجاهل، وساعتها الصرخة الحقيقية مابتتسمعش.
+          #
+          # النتيجة في اللوج زي ما هي، والفشل بقى على التسريب بس.
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: false
 
       - name: Project security audit
         run: python tools/audit_security.py
