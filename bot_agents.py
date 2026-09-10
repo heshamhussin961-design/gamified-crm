@@ -1234,6 +1234,7 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
             ).eq('id', conv['id']).execute()
         # ⚠️ الشكوى لازم يبقى لها **صاحب**. الرد فوق بيقول للعميل
         # «كلّمت الإدارة» — فلازم حد فعلاً يتبلّغ، وإلا الجملة دي كدب.
+        # (شوف `_pick_escalation_target`.)
         _escalate_to = _pick_escalation_target(supabase)
         return {
             'reply': reply,
@@ -1245,6 +1246,51 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
                 'body': effective_message[:300],
                 'whatsapp_number': whatsapp_number,
                 'complaint': effective_message,
+            },
+        }
+
+    # ══════════════════════════════════════════════════════════════
+    #  طلب وظيفة والنظام مقفول على بوت واحد
+    # ══════════════════════════════════════════════════════════════
+    #
+    #  ⚠️ `BOT_SINGLE` بيقفل التوجيه بين الشخصيات **عن قصد** — كل
+    #  تحويل بين بوت وبوت نقطة ممكن يقع فيها الكلام، والقفل بيلغيها.
+    #  القرار ده متحرس بـ`tests/test_single_bot.py` ومش بيتلمس هنا.
+    #
+    #  بس نتيجته الجانبية كانت عطل حقيقي: سارة (الموارد البشرية) مش
+    #  موصولة، فطلب الوظيفة كان بيكمل في **مسار المبيعات**. يعني
+    #  المتقدّم بيتعملّه ليد في `leads` وبيتحوّل لمندوب مبيعات،
+    #  والمندوب بياخد إشعار «ليد جديد» بحد مش عميل أصلاً.
+    #
+    #  المقاس (١٠ سبتمبر ٢٠٢٦): **صفر صف** في `job_applications` من
+    #  يوم ما اتعمل الجدول. واتجرّب حيًّا: «عايز اقدم على وظيفة»
+    #  خلّص بتحويل لمندوب مبيعات.
+    #
+    #  الحل هنا **مابيفتحش القفل**: يوسف يفضل هو الصوت، بس الطلب
+    #  بيتسجّل في مكانه الصح وبيروح للإدارة مش للمبيعات.
+    if _locked_bot() and any(k in (effective_message or '').lower() for k in _JOB_KW):
+        _hr = _find_omar(supabase) or _pick_escalation_target(supabase)
+        _name = customer_data.get('name') or ''
+        _summary = ('طلب توظيف من الواتساب: ' + effective_message[:200])
+        _create_job_application(supabase, whatsapp_number,
+                                {'name': _name or 'متقدم'},
+                                False, 0, _summary, _hr)
+        reply = ('تمام، طلب التوظيف وصلنا ✅ هوصّله للموارد البشرية '
+                 'وهيتواصلوا معاك. لو حابب تبعت الـCV هنا اتفضل.')
+        _append_message(supabase, conv['id'], 'bot', current_bot, reply)
+        with contextlib.suppress(Exception):
+            supabase.table('bot_conversations').update(
+                {'last_message_at': datetime.utcnow().isoformat()}
+            ).eq('id', conv['id']).execute()
+        return {
+            'reply': reply,
+            'handoff_to': _hr,
+            'notify': {
+                'type': 'hr_handoff',
+                'employee_id': _hr,
+                'title': '🤖 متقدم وظيفة من الواتساب',
+                'body': _summary,
+                'whatsapp_number': whatsapp_number,
             },
         }
 

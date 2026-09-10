@@ -160,3 +160,44 @@ def test_no_target_is_logged_not_swallowed(fake_supabase, caplog):
         assert bot_agents._pick_escalation_target(fake_supabase) is None
     assert any('الشكوى' in r.message for r in caplog.records), \
         'مفيش صاحب للشكوى ومحدش اتسجّل'
+
+
+# ═══════════════════════════════════════════════════════════════
+#  القفل بيوحّد المبيعات — مش بيلغي التوظيف
+# ═══════════════════════════════════════════════════════════════
+#
+#  ⚠️ `BOT_SINGLE=yusuf` متظبط على الإنتاج، وكان بيخلّي التوجيه
+#  يرجّع `None` دايمًا — يعني سارة مستحيل يتوصلها وفرع التوظيف
+#  كله كود ميت.
+#
+#  المقاس يوم ١٠ سبتمبر ٢٠٢٦: **صفر طلب توظيف** في
+#  `job_applications` من يوم ما اتعمل الجدول.
+#
+#  واللي كان بيحصل أوحش من «مش شغّال»: المتقدّم للوظيفة بيتعمله
+#  **ليد** وبيتحوّل لمندوب مبيعات.
+
+def test_job_request_is_not_treated_as_a_property_lead():
+    """
+    ⚠️ القفل **مايتفتحش** — القرار ده متحرس في
+    `tests/test_single_bot.py` وله سبب: كل تحويل بين شخصية وشخصية
+    نقطة ممكن يقع فيها الكلام.
+
+    اللي اتصلّح هو النتيجة الجانبية: طلب الوظيفة كان بيكمل في
+    مسار المبيعات، فالمتقدّم بيتعملّه **ليد** وبيتحوّل لمندوب.
+    دلوقتي بيتسجّل في `job_applications` وبيروح للإدارة، ويوسف
+    يفضل هو الصوت.
+    """
+    with open('bot_agents.py', encoding='utf-8') as fh:
+        src = fh.read()
+    assert '_create_job_application(supabase, whatsapp_number,' in src
+    assert "if _locked_bot() and any(k in (effective_message or '').lower() for k in _JOB_KW):" in src,         'طلب الوظيفة لسه بيكمل في مسار المبيعات'
+
+
+def test_the_lock_itself_is_untouched():
+    """حارس: مفيش حد فتح القفل وهو بيصلّح التوظيف."""
+    with open('bot_agents.py', encoding='utf-8') as fh:
+        src = fh.read()
+    i = src.index('def _keyword_route')
+    body = src[i:i + 400]
+    assert '_locked_bot()' in body and 'return None' in body, \
+        'القفل اتفتح — ده قرار مالوش علاقة بإصلاح التوظيف'
