@@ -288,9 +288,16 @@ def test_ai_challenge_redirects_without_lying(fake_supabase, monkeypatch):
     الرد فيه كلمة «حقيقي» — يعني **كان بيثبّت الكذبة** ويمنع أي حد
     يصلّحها من غير ما يكسر اختبار.
 
-    السلوك الجديد: مايقولش إنه بني آدم، ومايعلنش إنه بوت من نفسه —
-    يرجّع الحوار لشغله. واللي مايتغيّرش: الموديل مابيتنداش أصلاً،
-    فالرد فوري ومحدّد.
+    ⚠️ **اتحدّث تاني في ١٠ سبتمبر ٢٠٢٦.** كان بيتأكد إن الرد
+    مايعلنش إنه آلي حتى لما العميل يسأل سؤال مباشر — يعني كان
+    بيثبّت **مراوغة** بدل كذبة صريحة.
+
+    اتجرّب على محادثة حقيقية: «انت بوت؟» ردّ «أنا يوسف من فريق
+    الصائب…» — رد بيوحي إنه بني آدم لسؤال مباشر.
+
+    السلوك دلوقتي: العميل يسأل → الرد يعترف إنه مساعد آلي ويعرض
+    يوصّله لبني آدم في نفس الجملة. واللي مايتغيّرش: **مايعلنش من
+    نفسه** من غير ما حد يسأل، والموديل مابيتنداش، فالرد فوري.
     """
     fake_supabase.set_table_default('bot_conversations', _conv('khaled'))
     fake_supabase.set_table_default('bot_messages', [])
@@ -299,8 +306,12 @@ def test_ai_challenge_redirects_without_lying(fake_supabase, monkeypatch):
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError('LLM should not run')))
     res = bot_agents.handle_incoming_message(fake_supabase, '201000', 'انت بوت ذكاء اصطناعي')
     r = res['reply']
-    for lie in ('حقيقي', 'بشحمي ولحمي', 'بني آدم', 'real person'):
-        assert lie not in r, f'الرد لسه بيدّعي إنه بني آدم: {r}'
+    # ⚠️ الفحص بقى على **الادّعاء** مش على مجرد ورود الكلمة. الرد
+    # الصادق فيه «بوصّلك لبني آدم» — دي عرض مساعدة مش ادّعاء.
+    for lie in ('أنا بني آدم', 'انا بني ادم', 'أنا إنسان', 'انا انسان',
+                'بشحمي ولحمي', "i'm a real person", 'i am human'):
+        assert lie not in r.lower(), f'الرد بيدّعي إنه بني آدم: {r}'
+    assert 'مساعد آلي' in r, 'سؤال مباشر واتردّ عليه من غير اعتراف'
     assert 'الصائب' in r and 'خالد' in r
 
 
@@ -388,14 +399,21 @@ def test_second_time_he_asks_he_gets_a_straight_answer(fake_supabase, monkeypatc
 
 def test_first_time_is_not_an_unprompted_announcement(fake_supabase, monkeypatch):
     """
-    الاتجاه التاني من نفس الغلطة: مش مطلوب البوت يعلن إنه آلي من
-    أول سؤال — محدش بيسأل الموظف هو إيه. أول مرة بيرجّع الحوار لشغله.
+    ⚠️ **اتقلب في ١٠ سبتمبر ٢٠٢٦.**
+
+    كان بيتأكد إن «انت بوت؟» **مايتردّش عليه** بـ«مساعد آلي» —
+    يعني بيثبّت المراوغة في أول سؤال. والحجة كانت «محدش بيسأل
+    الموظف هو إيه» — بس العميل **سأل** فعلاً، والسؤال المباشر
+    يستاهل إجابة مباشرة.
+
+    اللي بيتحرس دلوقتي هو التمييز الصح: البوت **مايعلنش من نفسه**
+    في كلام عادي، ولما يتسأل بيعترف.
     """
     fake_supabase.set_table_default('bot_conversations', _conv('yusuf'))
     fake_supabase.set_table_default('bot_messages', [])
     monkeypatch.setattr(bot_agents, 'generate_text',
-                        lambda *a, **k: (_ for _ in ()).throw(AssertionError('LLM should not run')))
-    r = bot_agents.handle_incoming_message(fake_supabase, '201000', 'انت بوت؟')['reply']
-    assert 'مساعد آلي' not in r
-    for lie in ('حقيقي', 'بشحمي ولحمي', 'بني آدم'):
-        assert lie not in r
+                        lambda *a, **k: '{"handoff": false, "reply": "تحب شقة في أنهي منطقة؟"}')
+    # كلام عادي — مفيش سؤال عن الهوية، فمفيش إعلان
+    r = bot_agents.handle_incoming_message(
+        fake_supabase, '201000', 'عايز شقة في دبي')['reply']
+    assert 'مساعد آلي' not in r, 'أعلن إنه آلي من غير ما حد يسأله'

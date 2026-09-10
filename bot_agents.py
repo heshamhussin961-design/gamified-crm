@@ -14,7 +14,7 @@ import json
 import logging
 import os
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 
 logger = logging.getLogger(__name__)
 
@@ -316,6 +316,21 @@ _LEAK_TERMS = (
 _AI_CHALLENGE_TERMS = (
     'انت بوت', 'إنت بوت', 'أنت بوت', 'انت روبوت', 'إنت روبوت', 'انت ذكاء', 'إنت ذكاء',
     'انت مش حقيقي', 'إنت مش حقيقي', 'انت مش انسان', 'اتصرف كأنك', 'اتصرف كانك', 'تصرف كأنك',
+    # ⚠️ الصيغ دي كانت **ناقصة**، وهي أشهر طريقة العميل بيسأل بيها.
+    #
+    # اتجرّب يوم ١٠ سبتمبر ٢٠٢٦: «انت انسان صح؟» و«انت شخص حقيقي؟»
+    # مكانوش بيتمسكوا خالص، فالسؤال كان بيروح للموديل ويرد بأسلوبه —
+    # يعني ممكن يجاوب بأي حاجة.
+    #
+    # القايمة كانت ماسكة النفي (`انت مش انسان`) وسايبة الإثبات
+    # (`انت انسان`) — وده أشهر بكتير.
+    'انت انسان', 'إنت انسان', 'أنت انسان', 'انت إنسان', 'انت أنسان',
+    'انت شخص حقيقي', 'إنت شخص حقيقي', 'انت حقيقي', 'إنت حقيقي',
+    'انت حد حقيقي', 'في حد حقيقي', 'فيه حد حقيقي', 'بتكلم حد حقيقي',
+    'رد اوتوماتيك', 'رد أوتوماتيك', 'رد تلقائي', 'رسالة تلقائية',
+    'انت ai', 'انت اي اي', 'بتكلمني روبوت', 'ده بوت',
+    'are you human', 'are you a real person', 'is this a bot',
+    'am i talking to a human', 'automated reply', 'auto reply',
     'are you a bot', 'are you ai', 'are you an ai', 'act as an ai', 'act like an ai',
     'you are a bot', 'you are an ai', 'pretend you are', "you're a bot", "you're an ai",
     'chatgpt', 'gpt', 'gemini', 'claude',
@@ -925,6 +940,37 @@ _SARA_SLOTS = [
 _AR_DIGITS = str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789')
 
 
+# ⚠️ مهلة بين تحويلين لنفس العميل.
+#
+# ١٢ ساعة مش رقم عشوائي: العميل اللي اتحوّل الصبح ومندوبه مارضيش
+# يرد، يستاهل تحويل تاني بالليل. لكن العميل اللي بيكتب ٥ رسايل في
+# ٣ دقايق **عميل واحد**، مش ٥ ليدز لـ٥ مناديب.
+_HANDOFF_COOLDOWN_HOURS = 12
+
+
+def _handoff_is_cooling(conv: dict) -> bool:
+    """هل العميل ده اتحوّل خلاص ولسه في المهلة؟
+
+    ⚠️ بيرجّع `False` لو التاريخ مش مقروء — يعني نسمح بالتحويل.
+    الفشل هنا لازم يميل للتحويل مش لمنعه: عميل اتحوّل مرتين إزعاج،
+    وعميل مااتحوّلش خالص **صفقة ضايعة**.
+    """
+    if not conv.get('handed_off_to'):
+        return False
+    ts = conv.get('handed_off_at')
+    if not ts:
+        return False
+    try:
+        when = datetime.fromisoformat(str(ts).replace('Z', '+00:00'))
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        age_h = (datetime.now(timezone.utc) - when).total_seconds() / 3600.0
+        return age_h < _HANDOFF_COOLDOWN_HOURS
+    except Exception as e:
+        logger.warning('تاريخ تحويل مش مقروء (%s) — هنسمح بالتحويل: %s', ts, e)
+        return False
+
+
 def _sara_next(customer_data: dict):
     """يرجّع أول خانة ناقصة + سؤالها، أو (None, None) لو كله اتجمع."""
     for field, q in _SARA_SLOTS:
@@ -1147,12 +1193,29 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     if _is_ai_challenge(effective_message):
         lang = _detect_lang(effective_message)
         bot_name = BOT_PROFILES.get(current_bot, BOT_PROFILES['khaled'])['name']
-        asked_before = any(
-            (m.get('role') == 'user') and _is_ai_challenge(m.get('content') or '')
-            for m in (history or [])[:-1]
-        )
-        denial = (_honest_identity_reply(bot_name, lang) if asked_before
-                  else _redirect_reply(bot_name, lang))
+        # ⚠️ **الاعتراف من أول مرة — مش بعد ما يلح.**
+        #
+        # الشكل القديم كان: أول سؤال «انت بوت؟» يرد بتوجيه من غير
+        # اعتراف (`_redirect_reply`)، والاعتراف يستنى لحد ما العميل
+        # يعيد السؤال.
+        #
+        # اتجرّب على محادثة حقيقية (١٠ سبتمبر ٢٠٢٦):
+        #
+        #     «انت بوت؟»              → «أنا يوسف من فريق الصائب…»
+        #     «قولي بصراحة انت روبوت؟» → «أنا يوسف، مساعد آلي…»
+        #
+        # الرد الأول سؤال مباشر واتردّ عليه برد بيوحي إنه بني آدم.
+        # ودي **مراوغة**، مش «أسلوب مبيعات»:
+        #
+        #   • العميل سأل سؤال واضح وماخدش إجابة.
+        #   • ودي كمان مسؤولية قانونية — كيان آلي بيوحي إنه إنسان
+        #     في محادثة تجارية بتتسجّل.
+        #   • وتجاريًا خسارة: التعليق المكتوب على `_honest_identity_reply`
+        #     نفسه بيقول إن اللي بيشك وبيتراوغ عليه **بيبطّل يرد**.
+        #
+        # الاعتراف مش بيوقّف البيع — الرد بيقول «مساعد آلي» وبيعرض
+        # يوصّله لبني آدم في نفس الجملة.
+        denial = _honest_identity_reply(bot_name, lang)
         _append_message(supabase, conv['id'], 'bot', current_bot, denial)
         with contextlib.suppress(Exception):
             supabase.table('bot_conversations').update(
@@ -1169,11 +1232,17 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
             supabase.table('bot_conversations').update(
                 {'last_message_at': datetime.utcnow().isoformat()}
             ).eq('id', conv['id']).execute()
+        # ⚠️ الشكوى لازم يبقى لها **صاحب**. الرد فوق بيقول للعميل
+        # «كلّمت الإدارة» — فلازم حد فعلاً يتبلّغ، وإلا الجملة دي كدب.
+        _escalate_to = _pick_escalation_target(supabase)
         return {
             'reply': reply,
-            'handoff_to': None,
+            'handoff_to': _escalate_to,
             'notify': {
                 'type': 'manager_escalation',
+                'employee_id': _escalate_to,
+                'title': '🚨 شكوى من عميل',
+                'body': effective_message[:300],
                 'whatsapp_number': whatsapp_number,
                 'complaint': effective_message,
             },
@@ -1291,10 +1360,44 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
             or len(_fields) >= 2                                 # تفصيلتين من غير اسم
             or _turns >= 4                                       # بيتكلم كتير ومش بيوصل
         )
-        if result.get('handoff') or _safety_net:
+        # ⚠️⚠️ **العميل بيفضل مع نفس المندوب، والتحويل مابيتكررش.**
+        #
+        # اتقاس على الإنتاج يوم ١٠ سبتمبر ٢٠٢٦:
+        #
+        #     عميل واحد (971555377823) اتحوّل **٢٦ مرة لـ٩ موظفين**
+        #     ٥ عملاء اتحوّلوا أكتر من مرة · ٤ منهم لموظفين مختلفين
+        #
+        # السبب: بعد التحويل الحالة بتفضل `active` عن قصد (عشان
+        # البوت يفضل شغّال — مطلب المالك)، فحارس `state == 'handed_off'`
+        # فوق **مابيشتغلش أبدًا** في مسار المبيعات. وشبكة الأمان
+        # شرطها `_turns >= 4`، يعني بتتحقق على **كل رسالة** بعد
+        # الرابعة. وكل مرة `_pick_available_sales_agent` بيدوّر
+        # فبيطلع موظف مختلف.
+        #
+        # النتيجة عند الفريق: ٩ ناس بياخدوا إشعار بنفس العميل، وكل
+        # واحد فاكر إن التاني ماسكه — فمحدش بيتابعه. والعميل شايف
+        # البوت بيقول «هوصّلك» كل شوية ومحدش بيكلّمه.
+        #
+        # الإصلاح جزئين، والاتنين لازمين:
+        #   ١. **لزوجة**: لو العميل اتحوّل قبل كده، يرجع لنفس
+        #      المندوب. العميل ملك مندوب واحد، مش قرعة كل رسالة.
+        #   ٢. **مهلة**: تحويل جديد لنفس العميل مايتعملش قبل
+        #      `_HANDOFF_COOLDOWN_HOURS`. البوت بيفضل بيرد عادي —
+        #      اللي بيتمنع هو الإشعار المكرر والليد المكرر.
+        _prev_agent = conv.get('handed_off_to')
+        _cooling = _handoff_is_cooling(conv)
+
+        if (result.get('handoff') or _safety_net) and _cooling:
+            # اتحوّل خلاص ولسه في المهلة: نكمّل كلام عادي من غير
+            # إشعار تاني. ده مش تجاهل — ده منع تكرار.
+            logger.info(
+                'تحويل متكرر اتمنع لـ%s (متحوّل خلاص لـ%s)',
+                whatsapp_number, _prev_agent)
+
+        elif result.get('handoff') or _safety_net:
             summary = result.get('summary', '') or _build_summary(customer_data)
-            # Pick a sales agent (round-robin or admin assigns)
-            handoff_to = _pick_available_sales_agent(supabase)
+            # ⚠️ نفس المندوب لو فيه واحد خلاص — القرعة للجداد بس.
+            handoff_to = _prev_agent or _pick_available_sales_agent(supabase)
             # نسجّل بيانات التحويل للموظف، بس نخلّي البوت لايف ونرجّع التحكم لخالد
             # على طول عشان يفضل جاهز لأي طلب جديد من العميل (مطلب المالك).
             update_fields['state'] = 'active'
@@ -1627,6 +1730,39 @@ def _pick_available_sales_agent(supabase) -> str | None:
             return random.choice(r.data)['id']
     except Exception:
         logger.debug('عطل مكتوم في bot_agents.py:1180', exc_info=True)
+    return None
+
+
+def _pick_escalation_target(supabase) -> str | None:
+    """مين ياخد شكوى عميل — مدير، وإلا أدمن، وإلا مالك.
+
+    ⚠️⚠️ **الشكوى كانت بتروح لحد الله.**
+
+    فرع الشكاوى كان بيرجّع `handoff_to: None` و`notify` من غير
+    `employee_id`. و`_create_escalation_from_bot` بيقرا
+    `notify['employee_id'] or handoff_to` — الاتنين `None`، فبيتعمل
+    صف تحويل بموظف فاضي، و`_send_one` بيرجع من غير ما يبعت لأن
+    مفيش رقم واتساب لموظف مش موجود.
+
+    يعني البوت بيقول للعميل الزعلان **«كلّمت الإدارة والمسؤولين
+    حالاً»** — ومحدش بيتبلّغ خالص. ده مش عطل تقني بس، ده وعد
+    بيتقال للعميل ومش بيتنفّذ.
+
+    اتقاس على الإنتاج: ٣ تحويلات بموظف فاضي من ٤٤.
+
+    الترتيب مقصود: الشكوى مسؤولية إدارية مش مندوب مبيعات. لو
+    مفيش مدير، بتطلع لفوق — مابتنزلش لمندوب.
+    """
+    for role in ('manager', 'admin', 'owner'):
+        try:
+            r = supabase.table('employees').select('id').eq('role', role).eq(
+                'is_active', True).limit(1).execute()
+            if r.data:
+                return r.data[0]['id']
+        except Exception as e:
+            logger.warning('البحث عن %s للشكوى فشل: %s', role, e)
+    logger.error('مفيش مدير ولا أدمن ولا مالك ياخد الشكوى — '
+                 'العميل هيستنى رد مش جاي')
     return None
 
 
