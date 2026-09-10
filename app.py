@@ -9936,6 +9936,19 @@ def backup_alert():
         return error_response('message required', 400)
     logger.error('BACKUP FAILED: %s', msg)
 
+    # ⚠️ **الإنذار ده لازم يطلع برّه النظام.**
+    #
+    # الإشعار جوّه التطبيق (تحت) بيوصل بس لو حد فتح البرنامج — ولو
+    # التطبيق نفسه هو اللي واقع، مابيوصلش خالص. ونسخة احتياطية
+    # بتفشل في صمت أخطر من مفيش نسخة: مفيش نسخة = إنت عارف إنك
+    # مكشوف، ونسخة بتفشل من ورا ضهرك = إنت فاكر نفسك متأمّن لحد
+    # اليوم اللي تحتاجها فيه.
+    #
+    # `ALERT_WEBHOOK` مش متظبط؟ الدالة بتسكت ومابتكسرش حاجة.
+    with quiet('إنذار فشل النسخة الاحتياطية'):
+        import alerting
+        alerting.send('فشلت النسخة الاحتياطية', msg, key='backup_failed')
+
     try:
         owners = db.table('employees').select('id').in_(
             'role', ['admin', 'owner']).eq(
