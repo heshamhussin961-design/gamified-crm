@@ -5691,11 +5691,13 @@ def get_ai_hint():
         if not lead.data:
             return error_response('Lead not found', 404)
 
-        msgs = db.table('whatsapp_messages').select('*').eq(
-            'lead_id', lead_id
-        ).order('created_at', desc=True).limit(15).execute()
+        # ⚠️ كان بيقرا `whatsapp_messages` **بس** — ١٧٪ من الكلام
+        # المتاح عن العميل. محادثة البوت (٢٤١ صف) وملاحظات المناديب
+        # (٣٠٤ صف) وبوابة الواتساب (١٩٤ صف) مكانوش بيوصلوا للموديل
+        # خالص، فالتحليل كان بيطلع من ربع الصورة.
+        msgs = ai_client.gather_lead_context(db, lead.data)
 
-        hint = ai_client.analyze_lead(lead.data, msgs.data or [])
+        hint = ai_client.analyze_lead(lead.data, msgs)
 
         # حدث score على الليد لو الـ AI اقترح واحد
         if isinstance(hint.get('lead_score'), int | float):

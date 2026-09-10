@@ -2604,14 +2604,21 @@ def _create_escalation_from_bot(account_id, customer_phone, chat_jid, bot_result
         summary = notify.get('body') or ''
         customer_name, lead_id, score, ai_action = None, None, 50, 'follow_up'
         with quiet():
-            lead = db.table('leads').select('id, name, status').eq(
+            # ⚠️ كان بيختار ٣ حقول ويبعت `[]` رسايل — يعني التحليل
+            # عند **لحظة التحويل** بيحصل وهو أعمى تمامًا: من غير
+            # المحادثة اللي العميل لسه عاملها مع البوت، ومن غير
+            # المصدر والمطوّر والملاحظات.
+            #
+            # ودي أهم لحظة في رحلة العميل: السكور والتوصية اللي
+            # بيتحسبوا هنا هما اللي بيوصلوا للمندوب في الإشعار.
+            lead = db.table('leads').select('*').eq(
                 'phone_clean', customer_phone).eq('is_active', True).limit(1).execute()
             if lead.data:
                 lead_id = lead.data[0]['id']
                 customer_name = lead.data[0].get('name')
                 res = ai_client.analyze_lead(
-                    {'phone': customer_phone, 'name': customer_name,
-                     'status': lead.data[0].get('status', 'interested')}, [])
+                    lead.data[0],
+                    ai_client.gather_lead_context(db, lead.data[0]))
                 score = res.get('lead_score', 50)
                 ai_action = res.get('recommended_action')
         rec = escalation.recommend_action(score, ai_action)

@@ -451,6 +451,114 @@ def _call_generic(lead: dict, messages: list) -> dict:
     }
 
 
+def gather_lead_context(db, lead: dict, limit: int = 25) -> list:
+    """يجمّع **كل** الكلام المتاح عن الليد من مصادره الأربعة.
+
+    ⚠️⚠️ **الوكيل كان بيحلّل وهو شبه أعمى.**
+
+    اتقاس يوم ١٠ سبتمبر ٢٠٢٦ على قاعدة الإنتاج. الكلام المتاح عن
+    العملاء متفرّق على أربع جداول:
+
+        bot_messages       241 صف   ← محادثات البوت
+        lead_notes         304 صف   ← ملاحظات المناديب
+        wa_messages        194 صف   ← بوابة الواتساب
+        whatsapp_messages  152 صف   ← واتساب الرسمي
+        ──────────────────────────
+        الإجمالي           891 صف
+
+    وكان بيحصل إيه:
+
+      • `app.py` (شاشة التحليل) بيقرا `whatsapp_messages` **بس** —
+        يعني ١٧٪ من الكلام المتاح.
+      • `modules/messaging.py` عند **لحظة التحويل** — أهم لحظة في
+        رحلة العميل — بيبعت `[]`، صفر رسايل، وبيانات ليد ٣ حقول
+        بس (تليفون واسم وحالة).
+
+    يعني الوكيل بيدّي المندوب سكور وتوصية وهو ماشافش المحادثة اللي
+    العميل عملها مع البوت أصلاً.
+
+    ⚠️ وده يفسّر ليه تحسين البرومبت لوحده وصل لسقف: المشكلة
+    مكانتش في السؤال، كانت في إن الإجابة اتاخدت من غير بيانات.
+
+    الدالة دي بتوحّد الأربعة في قايمة واحدة مرتّبة زمنيًا بالشكل
+    اللي `analyze_lead` بيفهمه، فالتحليل يشوف الصورة كاملة من غير
+    ما يستنى حد يكتب ملاحظة.
+
+    ⚠️ **بتفشل جزئيًا مش كليًا**: أي مصدر يقع، الباقي بيعدّي —
+    تحليل بـ٣ مصادر أحسن بكتير من تحليل بصفر.
+    """
+    out = []
+    lead_id = lead.get('id')
+    phone = (lead.get('phone_clean') or lead.get('phone') or '').lstrip('+')
+
+    def _add(direction, text, ts):
+        t = (text or '').strip()
+        if t:
+            out.append({'direction': direction, 'message_text': t,
+                        'created_at': ts})
+
+    # ── ١. واتساب الرسمي (مربوط بالليد مباشرة) ──
+    if lead_id:
+        try:
+            r = db.table('whatsapp_messages').select(
+                'direction, message_text, created_at').eq(
+                'lead_id', lead_id).order('created_at', desc=True).limit(limit).execute()
+            for m in (r.data or []):
+                _add(m.get('direction') or 'outbound',
+                     m.get('message_text'), m.get('created_at'))
+        except Exception as e:
+            logger.warning('جمع whatsapp_messages فشل: %s', e)
+
+    # ── ٢. ملاحظات المناديب — أغنى إشارة لما تكون موجودة ──
+    if lead_id:
+        try:
+            r = db.table('lead_notes').select(
+                'note_text, created_at').eq(
+                'lead_id', lead_id).order('created_at', desc=True).limit(limit).execute()
+            for m in (r.data or []):
+                _add('note', m.get('note_text'), m.get('created_at'))
+        except Exception as e:
+            logger.warning('جمع lead_notes فشل: %s', e)
+
+    # ── ٣. محادثة البوت (بتترابط بالتليفون مش بالـid) ──
+    if phone:
+        try:
+            conv = db.table('bot_conversations').select('id').eq(
+                'whatsapp_number', phone).limit(1).execute()
+            if not (conv.data or []):
+                conv = db.table('bot_conversations').select('id').eq(
+                    'whatsapp_number', '+' + phone).limit(1).execute()
+            if conv.data:
+                r = db.table('bot_messages').select(
+                    'role, content, created_at').eq(
+                    'conversation_id', conv.data[0]['id']).order(
+                    'created_at', desc=True).limit(limit).execute()
+                for m in (r.data or []):
+                    _add('inbound' if m.get('role') == 'user' else 'outbound',
+                         m.get('content'), m.get('created_at'))
+        except Exception as e:
+            logger.warning('جمع bot_messages فشل: %s', e)
+
+    # ── ٤. بوابة الواتساب ──
+    if lead_id:
+        try:
+            ch = db.table('wa_chats').select('id').eq(
+                'lead_id', lead_id).limit(1).execute()
+            if ch.data:
+                r = db.table('wa_messages').select(
+                    'direction, body, ts').eq(
+                    'chat_id', ch.data[0]['id']).order('ts', desc=True).limit(limit).execute()
+                for m in (r.data or []):
+                    _add(m.get('direction') or 'outbound', m.get('body'), m.get('ts'))
+        except Exception as e:
+            logger.warning('جمع wa_messages فشل: %s', e)
+
+    # الترتيب الزمني مهم: الموديل بيقرا التطوّر، و«مش مهتم» في
+    # الآخر معناها غير «مش مهتم» في الأول.
+    out.sort(key=lambda m: str(m.get('created_at') or ''))
+    return out[-limit:]
+
+
 def analyze_lead(lead: dict, messages: list) -> dict:
     """
     Entry point. الأولوية: OpenAI → Anthropic → heuristic fallback.
