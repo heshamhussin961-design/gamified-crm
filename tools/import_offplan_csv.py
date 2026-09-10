@@ -53,14 +53,32 @@ ALIASES = {
     'description':   ('description', 'notes', 'الوصف', 'ملاحظات'),
     'amenities':     ('amenities', 'features', 'المرافق', 'المميزات'),
     'brochure_url':  ('brochure_url', 'brochure', 'pdf', 'البروشور'),
+    'image_url':     ('image_url', 'images', 'image', 'photo', 'photos', 'picture',
+                      'الصور', 'الصورة', 'صور'),
 }
+
+# ⚠️ الصور **بتتنزّل على السيرفر**، مابتتربطش ببرّه.
+#
+# رابط لصورة على موقع المطوّر بيموت: الموقع بيتغيّر، الصورة بتتشال،
+# ولو المصدر قفل الوصول تفضل مكانها مربّع فاضي في كل شاشة.
+#
+# ده النمط الموجود أصلاً في النظام: ٣٩٠ لوجو مطوّر من ٣٩١ متنزّلين
+# محليًا تحت `/files/...` وصفر مربوط ببرّه. صور المشاريع بتاخد نفس
+# المعاملة عشان تفضل موجودة حتى لو المصدر اختفى.
+IMG_DEST = '/app/uploads/listings/offplan'
+IMG_URLB = '/files/listings/offplan'
+_UA = {'User-Agent': 'Mozilla/5.0 (compatible; AlSaebCRM/1.0)'}
+_IMG_EXT = ('.jpg', '.jpeg', '.png', '.webp', '.gif')
 
 TEMPLATE_ROWS = [
     ['اسم المشروع', 'المطوّر', 'المنطقة', 'المدينة', 'تاريخ التسليم',
-     'السعر من', 'السعر إلى', 'عدد الوحدات', 'الحالة', 'المرافق', 'الوصف'],
+     'السعر من', 'السعر إلى', 'عدد الوحدات', 'الحالة', 'المرافق', 'الوصف',
+     'الصور', 'البروشور'],
     ['Binghatti Skyrise', 'Binghatti', 'Business Bay', 'Dubai', '2027-06-30',
      '1250000', '3800000', '420', 'upcoming',
-     'حمام سباحة|جيم|أمن 24 ساعة', 'برج سكني في قلب الخليج التجاري'],
+     'حمام سباحة|جيم|أمن 24 ساعة', 'برج سكني في قلب الخليج التجاري',
+     'https://example.com/1.jpg|https://example.com/2.jpg',
+     'https://example.com/brochure.pdf'],
 ]
 
 _NUM_OK = '0123456789.'
@@ -72,6 +90,98 @@ def _num(v):
     try:
         return float(s) if s else None
     except ValueError:
+        return None
+
+
+def _ext_of(url):
+    low = (url or '').lower().split('?')[0]
+    for e in _IMG_EXT:
+        if low.endswith(e):
+            return e
+    return '.jpg'
+
+
+def _download_images(name, raw):
+    """ينزّل صور المشروع على السيرفر ويرجّع مسارات محلية.
+
+    ⚠️ **بيفشل جزئيًا مش كليًا**: صورة واقعة مابتوقفش باقي الصور
+    ولا المشروع نفسه. مشروع بصورة واحدة أحسن من مشروع مش موجود.
+    """
+    import hashlib
+    import urllib.request
+
+    urls = [u.strip() for u in str(raw or '').replace('،', ',').replace('|', ',').split(',')
+            if u.strip().startswith('http')]
+    if not urls:
+        return [], 0, 0
+
+    try:
+        os.makedirs(IMG_DEST, exist_ok=True)
+    except Exception as e:
+        print('  \033[33m⚠ مقدرناش نجهّز مجلد الصور (%s) — هنكمّل من غير صور\033[0m'
+              % str(e)[:60])
+        return [], 0, len(urls)
+
+    out, ok, fail = [], 0, 0
+    for u in urls[:8]:
+        # الاسم من بصمة الرابط: نفس الصورة مابتتنزّلش مرتين حتى لو
+        # الملف اتشغّل تاني.
+        stamp = hashlib.sha1(u.encode('utf-8')).hexdigest()[:12]
+        fn = '%s%s' % (stamp, _ext_of(u))
+        path = os.path.join(IMG_DEST, fn)
+        try:
+            if not (os.path.exists(path) and os.path.getsize(path) > 0):
+                req = urllib.request.Request(u, headers=_UA)
+                with urllib.request.urlopen(req, timeout=40) as r:
+                    data = r.read()
+                if not data:
+                    raise ValueError('ملف فاضي')
+                with open(path, 'wb') as f:
+                    f.write(data)
+            out.append('%s/%s' % (IMG_URLB, fn))
+            ok += 1
+        except Exception as e:
+            fail += 1
+            if fail <= 3:
+                print('  \033[33m⚠ صورة فشلت (%s): %s\033[0m' % (name, str(e)[:60]))
+    return out, ok, fail
+
+
+def _link_developer(db, name, cache):
+    """يربط المشروع بالمطوّر في جدول `developers`، وبيعمله لو مش موجود.
+
+    ⚠️ ليه ده مهم: في النظام **٣٩١ مطوّر** و**٣٩٠ لوجو متنزّل
+    محليًا**. لو المشروع دخل باسم مطوّر مش مطابق للجدول، بيفضل
+    يتيم — من غير لوجو ولا صفحة مطوّر ولا ربط بباقي مشاريعه.
+
+    المطابقة بالاسم من غير حساسية لحالة الحروف والمسافات، لأن
+    ملفات المطوّرين بتيجي بأشكال مختلفة (`Binghatti` · `BINGHATTI`
+    · `Binghatti Developers`).
+    """
+    key = (name or '').strip().lower()
+    if not key:
+        return None
+    if key in cache:
+        return cache[key]
+
+    try:
+        r = db.table('developers').select('id, name').ilike('name', name.strip()).limit(1).execute()
+        if r.data:
+            cache[key] = r.data[0]['id']
+            return cache[key]
+    except Exception as e:
+        print('  \033[33m⚠ بحث المطوّر «%s» فشل: %s\033[0m' % (name, str(e)[:60]))
+        return None
+
+    # مش موجود — نعمله. مطوّر جديد أحسن من مشروع يتيم.
+    try:
+        r = db.table('developers').insert({'name': name.strip()}).execute()
+        new_id = (r.data or [{}])[0].get('id')
+        cache[key] = new_id
+        print('  \033[2m+ مطوّر جديد: %s\033[0m' % name.strip())
+        return new_id
+    except Exception as e:
+        print('  \033[33m⚠ إضافة المطوّر «%s» فشلت: %s\033[0m' % (name, str(e)[:60]))
         return None
 
 
@@ -120,7 +230,12 @@ def _row_to_project(row, cmap):
         'amenities': amenities,
         'brochure_url': g('brochure_url') or None,
     }
-    return {k: v for k, v in out.items() if v not in (None, '')}
+    out = {k: v for k, v in out.items() if v not in (None, '')}
+    # ⚠️ الروابط الخام بتتمرّر بمفتاح مؤقت وبتتشال قبل الإدراج.
+    # الجدول بياخد **المسارات المحلية** بعد التنزيل مش روابط برّه.
+    if g('image_url'):
+        out['_image_url'] = g('image_url')
+    return out
 
 
 def main():
@@ -179,15 +294,42 @@ def main():
     print()
 
     added = skipped = failed = 0
+    imgs_ok = imgs_fail = devs_linked = 0
+    dev_cache = {}
+
     for p in projects:
+        raw_images = p.pop('_image_url', '')
         if p['name'].strip().lower() in existing:
             skipped += 1
             continue
         if args.dry_run:
-            print('  \033[2m+ %s · %s · %s\033[0m'
-                  % (p['name'], p.get('developer') or '؟', p.get('location') or '؟'))
+            n_imgs = len([u for u in str(raw_images).replace('|', ',').split(',')
+                          if u.strip().startswith('http')])
+            print('  \033[2m+ %s · %s · %s%s\033[0m'
+                  % (p['name'], p.get('developer') or '؟', p.get('location') or '؟',
+                     ('  · %d صورة' % n_imgs) if n_imgs else ''))
             added += 1
             continue
+
+        # ── الصور تنزل على السيرفر قبل الإدراج ──
+        if raw_images:
+            paths, ok, fail = _download_images(p['name'], raw_images)
+            imgs_ok += ok
+            imgs_fail += fail
+            if paths:
+                p['images'] = paths
+
+        # ── البروشور كمان ينزل محليًا، مش رابط بيموت ──
+        if str(p.get('brochure_url') or '').startswith('http'):
+            paths, ok, fail = _download_images(p['name'] + ' brochure', p['brochure_url'])
+            if paths:
+                p['brochure_url'] = paths[0]
+
+        # ── الربط بالمطوّر ──
+        if p.get('developer'):
+            if _link_developer(db, p['developer'], dev_cache):
+                devs_linked += 1
+
         try:
             db.table('offplan_projects').insert(p).execute()
             existing.add(p['name'].strip().lower())
@@ -202,6 +344,10 @@ def main():
     verb = 'هيتضاف' if args.dry_run else 'اتضاف'
     print('  \033[1m%s: %d  ·  اتخطّى (موجود): %d  ·  فشل: %d\033[0m'
           % (verb, added, skipped, failed))
+    if not args.dry_run:
+        print('  صور اتنزّلت على السيرفر: \033[1m%d\033[0m%s'
+              % (imgs_ok, ('  ·  فشلت: %d' % imgs_fail) if imgs_fail else ''))
+        print('  مشاريع اتربطت بمطوّرها: \033[1m%d\033[0m' % devs_linked)
     if args.dry_run:
         print('  \033[2mده عرض بس — شيل --dry-run عشان يتكتب فعلاً.\033[0m')
     return 0 if failed == 0 else 1
