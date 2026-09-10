@@ -129,6 +129,14 @@ _MEMORY_TURNS = 8
 _MAX_IMAGE_BYTES = 5 * 1024 * 1024
 
 
+def _trim_for_memory(content):
+    """يجهّز رد سابق عشان يدخل السياق كـ**تذكير**، مش كإجابة تانية.
+
+    ⚠️ ده المقبض اللي اتقاس عليه عطل «الوكيل بيبوظ كل ما تستخدمه».
+    """
+    return str(content or '')[:1500]
+
+
 def _load_memory(uid, limit=_MEMORY_TURNS):
     """آخر رسايل المحادثة من السيرفر — مش من التاب."""
     if not uid:
@@ -138,7 +146,7 @@ def _load_memory(uid, limit=_MEMORY_TURNS):
         res = db.table('agent_messages').select('role, content').eq(
             'employee_id', uid).order('created_at', desc=True).limit(limit).execute()
         rows = list(reversed(getattr(res, 'data', None) or []))
-        out = [{'role': r['role'], 'content': str(r.get('content') or '')[:1500]}
+        out = [{'role': r['role'], 'content': _trim_for_memory(r.get('content'))}
                for r in rows if r.get('role') in ('user', 'assistant')]
     return out
 

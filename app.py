@@ -638,15 +638,55 @@ def api_build():
 #
 #  المسار ده بيعمل أرخص استعلام حقيقي ممكن (صف واحد) وبيرجّع 503 لو
 #  وقع — فالحارس اللي بره يقدر يفرّق بين «فلاسك واقف» و«النظام شغّال».
+# ⚠️ الجداول اللي لو واحد فيهم مش راد، النظام مكسور عند المستخدم.
+#
+# القايمة دي **مش** كل الجداول — دي اللي بتغطي المسارات الأساسية:
+# الدخول والصلاحيات · الليدز · تسجيل الأفعال · تحويل العملاء
+# للموظفين · قياس الوكيل.
+_HEALTH_TABLES = ('employees', 'leads', 'actions_log', 'lead_handoffs', 'agent_runs')
+
+
 @app.route('/api/health/deep')
 def api_health_deep():
-    """200 = طبقة البيانات ردّت فعلاً. 503 = فيه حاجة مكسورة."""
-    try:
-        db.table('employees').select('id').limit(1).execute()
-        return jsonify({'status': 'ok', 'db': 'up'})
-    except Exception as e:
-        logger.error('فحص عميق: طبقة البيانات مش رادّة — %s', e)
-        return jsonify({'status': 'error', 'db': 'down', 'detail': str(e)[:200]}), 503
+    """200 = طبقة البيانات ردّت فعلاً. 503 = فيه حاجة مكسورة.
+
+    ⚠️ **بيفحص أكتر من جدول عن قصد.**
+
+    كان بيفحص `employees` بس. والمشكلة إن PostgREST بيحتفظ بنسخة
+    من السكيما في الذاكرة، فجدول جديد بيرجّع **404** لحد ما حد
+    يقوله يحدّث — والجداول القديمة بتفضل شغّالة عادي.
+
+    يعني الفحص كان بيقول «سليم» والنظام نصّه مكسور.
+
+    حصل فعلاً (١٠ سبتمبر ٢٠٢٦): `agent_runs` كان بيرجّع 404 ليوم
+    كامل. جدول قياس الوكيل فضل فاضي، والقراءة اتفسّرت «محدش
+    بيستخدم الوكيل» — والحقيقة إن التسجيل هو اللي كان مكسور.
+
+    الفحص ده بيمسك الانحراف ده في أول ٥ دقايق بدل يوم، لأن المراقب
+    الخارجي بيدق عليه.
+    """
+    broken = []
+    for t in _HEALTH_TABLES:
+        try:
+            db.table(t).select('*', count='exact').limit(1).execute()
+        except Exception as e:
+            # بيتسجّل لكل جدول لوحده: اسم الجدول اللي وقع هو
+            # المعلومة اللي بتوفّر ساعة تشخيص الساعة ٣ الفجر.
+            logger.warning('فحص عميق: الجدول %s مش راد — %s', t, str(e)[:120])
+            broken.append({'table': t, 'error': str(e)[:120]})
+
+    if not broken:
+        return jsonify({'status': 'ok', 'db': 'up',
+                        'tables_checked': len(_HEALTH_TABLES)})
+
+    logger.error('فحص عميق: %d جدول مش راد — %s',
+                 len(broken), ', '.join(b['table'] for b in broken))
+    return jsonify({
+        'status': 'error', 'db': 'down',
+        'broken_tables': broken,
+        'hint': 'لو الجدول موجود في Postgres، السكيما بتاعة PostgREST قديمة: '
+                "NOTIFY pgrst, 'reload schema'  أو  docker restart alsaeb-postgrest",
+    }), 503
 
 
 # ==================== API DOCS (OpenAPI / Swagger) ====================
