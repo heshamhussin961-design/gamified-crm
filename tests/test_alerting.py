@@ -249,6 +249,11 @@ def test_existing_asset_failure_does_not_alert():
     body = _client_error_src()
     assert 'os.path.isfile' in body, \
         'مفيش فحص لوجود الملف — أي قطع نت هيبعت إنذار'
+    # ⚠️ الشرط لازم يشوف `kind` مش النص العربي بس. أول تجربة على
+    # الإنتاج وصلت «??? ????? SCRIPT» — الترميز اتكسر في الطريق
+    # فالشرط النصي مامطبقش والإنذار اتبعت.
+    assert "_d.get('kind') == 'resource'" in body, \
+        'الفحص معتمد على نص عربي بس — أي كسر ترميز بيلغيه'
     assert '_skip = True' in body
     assert 'not _skip' in body, 'الفحص متعملش بس مش موصّل بالإرسال'
 
