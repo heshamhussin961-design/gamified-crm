@@ -128,3 +128,61 @@ def test_notify_management_sends_to_managers(fake_supabase):
     assert out['notified'] == 2
     assert {t[0] for t in sent} == {'201111', '202222'}
     assert all('تصعيد' in t[1] for t in sent)
+
+
+# ═══════════════════════════════════════════════════════════════
+#  التحويل لازم يحصل فعلاً — مش يتقال بس
+# ═══════════════════════════════════════════════════════════════
+#
+#  ⚠️ الاختبارات دي بتحرس عطل حقيقي اتكشف بقياس على الإنتاج يوم
+#  ١٠ سبتمبر ٢٠٢٦: `create_handoff` كان بيعمل صف تحويل ويبعت
+#  إشعار، و**مايلمسش** `leads.assigned_to`.
+#
+#  البوت يقول للعميل «هوصّلك بمازن»، ومازن ياخد إشعار، ويفتح
+#  النظام ومايلاقيش الليد — لأنه لسه متسند لبشير.
+#
+#  الأرقام وقتها: ٢١ من ٣٤ تحويل (٦٢٪) كان الليد فيهم متسند لحد
+#  تاني. يعني أغلب التحويلات كانت كلام.
+
+def test_handoff_actually_assigns_the_lead(fake_supabase):
+    """⚠️ ده جوهر الحكاية: التحويل يغيّر صاحب الليد فعلاً."""
+    # الفيك بيرجّع الحمولة نفسها للإدراج، وPostgREST بيرجّع قايمة —
+    # فبنظبّط رد الجدول عشان الشكل يبقى زي الحقيقي.
+    fake_supabase.set_table_default('lead_handoffs', [{'id': 'H1'}])
+    fake_supabase.set_table_default('leads', [{'assigned_to': 'E1'}])
+    escalation.create_handoff(
+        fake_supabase, lead_id='L1', employee_id='E1', customer_phone='201000',
+        customer_name='أحمد', summary='شقة', recommended_action='call',
+        ai_score=80, account_id='ACC1', chat_jid='201000@s.whatsapp.net')
+
+    updates = [c for c in fake_supabase.calls() if c.get('op') == 'update']
+    assert any((c.get('data') or {}).get('assigned_to') == 'E1' for c in updates), \
+        'التحويل مابيسندش الليد — الموظف هياخد إشعار بليد مش هيلاقيه'
+
+
+def test_handoff_takes_the_lead_from_its_current_owner(fake_supabase):
+    """
+    ⚠️ الإسناد لازم يحصل **حتى لو** الليد متسند لحد تاني — ده معنى
+    التحويل. ده كان الوضع الغالب في الإنتاج: ٢١ حالة الليد فيها
+    عند موظف والتحويل رايح لموظف تاني.
+    """
+    fake_supabase.set_table_default('leads', [{'assigned_to': 'E_NEW'}])
+    ok = escalation.assign_lead_to(fake_supabase, 'L1', 'E_NEW')
+    assert ok
+    updates = [c for c in fake_supabase.calls() if c.get('op') == 'update']
+    assert any((c.get('data') or {}).get('assigned_to') == 'E_NEW' for c in updates)
+
+
+def test_assignment_reports_failure_instead_of_assuming_success(fake_supabase):
+    """
+    ⚠️ الكتابة ممكن تعدّي من غير ما تغيّر أي صف. لو صدّقنا إن
+    التحديث نجح، بنرجع لنفس العطل بالظبط — بس بكود شكله متصلّح.
+    """
+    fake_supabase.set_table_default('leads', [{'assigned_to': 'SOMEONE_ELSE'}])
+    assert escalation.assign_lead_to(fake_supabase, 'L1', 'E1') is False
+
+
+def test_no_employee_means_no_assignment(fake_supabase):
+    """تحويل من غير موظف مايسندش الليد لحد — وقع ٣ مرات في الإنتاج."""
+    assert escalation.assign_lead_to(fake_supabase, 'L1', None) is False
+    assert escalation.assign_lead_to(fake_supabase, None, 'E1') is False

@@ -264,9 +264,17 @@ def _call_openai(lead: dict, messages: list) -> dict:
 
     try:
         resp = client.chat.completions.create(**kwargs)
-    except Exception:
+    except Exception as e:
         # آخر خط دفاع: شيل أي حاجة اختيارية ممكن الموديل يرفضها.
         # نفس نمط `generate_text` بالظبط.
+        #
+        # ⚠️ **بيتسجّل، مايتبلعش.** العطل اللي صلّحناه النهاردة كان
+        # بالظبط من النوع ده: موديل بيرفض بارامتر، والرفض بيتبلع،
+        # والنظام يفضل شغّال بالبديل شهور من غير ما حد يعرف.
+        # الإعادة هنا إنقاذ، مش وضع طبيعي.
+        logger.warning(
+            'الموديل %s رفض بارامتر — بنعيد من غير response_format/temperature: %s',
+            model, str(e)[:200])
         kwargs.pop('response_format', None)
         kwargs.pop('temperature', None)
         resp = client.chat.completions.create(**kwargs)

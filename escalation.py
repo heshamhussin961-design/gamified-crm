@@ -81,7 +81,33 @@ def build_employee_message(h: dict) -> str:
 
 def create_handoff(supabase, *, lead_id, employee_id, customer_phone, customer_name,
                    summary, recommended_action, ai_score, account_id, chat_jid) -> dict | None:
-    """يسجّل تحويل جديد في lead_handoffs. بيرجّع الصف."""
+    """يسجّل تحويل جديد في lead_handoffs **ويسند الليد للموظف فعلاً**.
+
+    ⚠️⚠️ **التحويل كان بيتقال ومابيحصلش.**
+
+    اتكشف بقياس على الإنتاج يوم ١٠ سبتمبر ٢٠٢٦. الدالة كانت بتعمل
+    صف في `lead_handoffs` وتبعت إشعار للموظف — و**مابتلمسش**
+    `leads.assigned_to` خالص.
+
+    يعني البوت يقول للعميل «هوصّلك بمازن»، ومازن يجيله واتساب
+    «ليد جديد»، ويفتح النظام… ومايلاقيش الليد. لأن الليد لسه
+    متسند لبشير.
+
+    الأرقام وقت الاكتشاف (٤٤ تحويل من ٢٩ أغسطس لـ٩ سبتمبر):
+
+        الليد متسند للموظف الصح : 13
+        الليد متسند لحد تاني    : 21   ← التحويل مااتنفّذش
+        من غير موظف محدد        :  3
+        الحالة `pending`        : 44   ← ولا واحد اتقفل
+
+    ٢١ من ٣٤ يعني **٦٢٪ من التحويلات كانت كلام**. والإشعار بيوصل،
+    فالموظف بيفتكر إن فيه عطل في شاشته — مش إن التحويل نفسه
+    مااتعملش.
+
+    ⚠️ الإسناد بيحصل **حتى لو الليد متسند لحد تاني** — ده معنى
+    التحويل نفسه. المالك القديم بيتسجّل في اللوج عشان يفضل
+    متتبَّع، لأن ليد بيغيّر صاحبه في صمت مشكلة تانية.
+    """
     try:
         row = {
             'lead_id': lead_id, 'employee_id': employee_id,
@@ -91,10 +117,72 @@ def create_handoff(supabase, *, lead_id, employee_id, customer_phone, customer_n
             'status': 'pending', 'reminders_sent': 0,
         }
         res = supabase.table('lead_handoffs').insert(row).execute()
-        return (res.data or [row])[0]
+        handoff = (res.data or [row])[0]
     except Exception as e:
         logger.error('create_handoff error: %s', e)
         return None
+
+    # ── الإسناد الفعلي — ده اللي كان ناقص ──
+    if lead_id and employee_id:
+        assign_lead_to(supabase, lead_id, employee_id)
+    elif lead_id or employee_id:
+        # ⚠️ تحويل ناقص طرف. بيفضل يتعمل عشان الإشعار يوصل، بس
+        # لازم يتقال — مش وضع طبيعي.
+        logger.warning(
+            'تحويل ناقص: lead_id=%s employee_id=%s — الإسناد مش هيحصل',
+            lead_id, employee_id)
+
+    return handoff
+
+
+def assign_lead_to(supabase, lead_id, employee_id) -> bool:
+    """يسند الليد لموظف فعلاً. بيرجّع True لو الإسناد اتأكد.
+
+    ⚠️ **بيتأكد من النتيجة، مابيفترضهاش.** الكتابة ممكن تعدّي من
+    غير ما تغيّر صف واحد (معرّف غلط، صف اتمسح، صلاحية) — والفرق
+    بين «بعتنا الأمر» و«الليد بقى فعلاً عنده» هو كل الحكاية هنا.
+    """
+    if not lead_id or not employee_id:
+        return False
+    try:
+        # المالك القديم للّوج بس. لو القراءة فشلت، ده مايوقفش
+        # التحويل — بس **بيتقال**، عشان أثر «الليد راح من مين»
+        # مايضيعش في صمت.
+        prev = None
+        try:
+            r = supabase.table('leads').select('assigned_to').eq(
+                'id', lead_id).limit(1).execute()
+            if r.data:
+                prev = r.data[0].get('assigned_to')
+        except Exception as e:
+            logger.warning('مقدرناش نقرا مالك الليد %s قبل التحويل: %s', lead_id, e)
+
+        # ⚠️ مفيش اختصار «هو عنده خلاص، بلاش نكتب».
+        #
+        # الاختصار ده بيوفّر كتابة رخيصة وبيكلّف مسار **مش متفحوص**:
+        # الحالة الأشهر (الليد عند نفس الموظف) بتعدّي من غير ما حد
+        # يتأكد إن الإسناد فعلاً صح. والكتابة idempotent أصلاً.
+        supabase.table('leads').update({
+            'assigned_to': employee_id,
+            'assigned_at': _now().isoformat(),
+        }).eq('id', lead_id).execute()
+
+        # التأكيد: نقرا تاني بدل ما نصدّق إن التحديث نجح
+        check = supabase.table('leads').select('assigned_to').eq(
+            'id', lead_id).limit(1).execute()
+        ok = bool(check.data) and check.data[0].get('assigned_to') == employee_id
+
+        if ok:
+            logger.info('التحويل اتنفّذ: الليد %s بقى عند %s (كان عند %s)',
+                        lead_id, employee_id, prev or 'محدش')
+        else:
+            logger.error(
+                'التحويل فشل: الليد %s لسه مش عند %s — الموظف هياخد إشعار '
+                'بليد مش هيلاقيه', lead_id, employee_id)
+        return ok
+    except Exception as e:
+        logger.error('فشل إسناد الليد %s للموظف %s: %s', lead_id, employee_id, e)
+        return False
 
 
 def _employee_whatsapp(supabase, employee_id: str) -> str | None:
