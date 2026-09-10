@@ -1268,7 +1268,22 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     #
     #  الحل هنا **مابيفتحش القفل**: يوسف يفضل هو الصوت، بس الطلب
     #  بيتسجّل في مكانه الصح وبيروح للإدارة مش للمبيعات.
-    if _locked_bot() and any(k in (effective_message or '').lower() for k in _JOB_KW):
+    #  ⚠️ **الوسم بيفضل على المحادثة** — مش على الرسالة.
+    #
+    #  أول إصلاح وسم الرسالة اللي فيها كلمة «وظيفة» بس. اتجرّب:
+    #  الرسالة التانية اتسجّلت صح، وبعدين «عندي ٣ سنين خبرة» و
+    #  «اسمي محمد» مافيهمش أي كلمة توظيف — فرجعوا لمسار المبيعات،
+    #  وشبكة الأمان (`_turns >= 4`) حوّلت المتقدّم لمندوب مبيعات.
+    #
+    #  يعني نفس العطل رجع من الرسالة التالتة. المحادثة كلها لازم
+    #  تفضل عارفة إنها توظيف.
+    _is_hr_convo = bool(customer_data.get('_hr'))
+    _job_msg = any(k in (effective_message or '').lower() for k in _JOB_KW)
+    if _locked_bot() and (_job_msg or _is_hr_convo) and not _is_hr_convo:
+        customer_data['_hr'] = True
+        with contextlib.suppress(Exception):
+            supabase.table('bot_conversations').update(
+                {'customer_data': customer_data}).eq('id', conv['id']).execute()
         _hr = _find_omar(supabase) or _pick_escalation_target(supabase)
         _name = customer_data.get('name') or ''
         _summary = ('طلب توظيف من الواتساب: ' + effective_message[:200])
@@ -1433,7 +1448,18 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
         _prev_agent = conv.get('handed_off_to')
         _cooling = _handoff_is_cooling(conv)
 
-        if (result.get('handoff') or _safety_net) and _cooling:
+        # ⚠️ محادثة توظيف **مابتتحوّلش لمبيعات** مهما طالت.
+        #
+        # الوسم اتحط فوق أول ما اتقال «وظيفة»، وبيفضل على المحادثة.
+        # من غير الشرط ده، الرسايل اللي بعدها («عندي ٣ سنين خبرة»،
+        # «اسمي محمد») مافيهاش كلمة توظيف، فشبكة الأمان بتشتغل
+        # وبتحوّل المتقدّم لمندوب مبيعات — نفس العطل بالظبط بس
+        # متأخّر رسالتين.
+        if customer_data.get('_hr'):
+            logger.info('محادثة توظيف — تحويل المبيعات اتمنع لـ%s',
+                        whatsapp_number)
+
+        elif (result.get('handoff') or _safety_net) and _cooling:
             # اتحوّل خلاص ولسه في المهلة: نكمّل كلام عادي من غير
             # إشعار تاني. ده مش تجاهل — ده منع تكرار.
             logger.info(
