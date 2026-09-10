@@ -190,7 +190,16 @@ def test_job_request_is_not_treated_as_a_property_lead():
     with open('bot_agents.py', encoding='utf-8') as fh:
         src = fh.read()
     assert '_create_job_application(supabase, whatsapp_number,' in src
-    assert "if _locked_bot() and any(k in (effective_message or '').lower() for k in _JOB_KW):" in src,         'طلب الوظيفة لسه بيكمل في مسار المبيعات'
+    assert '_locked_bot() and (_job_msg or _is_hr_convo)' in src, \
+        'طلب الوظيفة لسه بيكمل في مسار المبيعات'
+    # ⚠️ الوسم لازم يبقى على **المحادثة** مش على الرسالة. أول إصلاح
+    # وسم الرسالة بس، فالرسالة التالتة («عندي ٣ سنين خبرة») مافيهاش
+    # كلمة توظيف — رجعت لمسار المبيعات وشبكة الأمان حوّلت المتقدّم
+    # لمندوب. القياس هو اللي مسك ده، مش القراءة.
+    assert "customer_data['_hr'] = True" in src, \
+        'الوسم على الرسالة مش على المحادثة — هيرجع لمسار المبيعات'
+    assert "if customer_data.get('_hr'):" in src, \
+        'تحويل المبيعات مش ممنوع في محادثة توظيف'
 
 
 def test_the_lock_itself_is_untouched():
