@@ -67,11 +67,25 @@ def _shape(url, title, body):
     return {'text': text}, 'json'
 
 
+# ⚠️ **الـUser-Agent مش تفصيلة — من غيره ديسكورد بيرفض.**
+#
+# `urllib` بيبعت `Python-urllib/3.x` افتراضيًا، وديسكورد بيرد عليه
+# **403 Forbidden** على طول. اتجرّب على الإنتاج (١٠ سبتمبر):
+#
+#     من غير User-Agent  →  403
+#     مع  User-Agent     →  204
+#
+# سلاك وتليجرام مابيهتموش، بس ده بيخلي القناة تشتغل على التلاتة
+# من غير أي إعداد إضافي — وده الغرض من الوحدة كلها.
+_UA = 'AlSaebCRM-Alerts/1.0 (+https://al-saeb-crm.online)'
+
+
 def _post(url, payload):
     data = json.dumps(payload, ensure_ascii=False).encode('utf-8')
     req = urllib.request.Request(
         url, data=data, method='POST',
-        headers={'Content-Type': 'application/json; charset=utf-8'})
+        headers={'Content-Type': 'application/json; charset=utf-8',
+                 'User-Agent': _UA})
     with urllib.request.urlopen(req, timeout=_TIMEOUT) as resp:
         return resp.status
 
