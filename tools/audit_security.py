@@ -13,12 +13,34 @@ import os
 import re
 import sys
 
+# كونسول ويندوز بيقع على العربي من غير ده.
+with_reconfig = getattr(sys.stdout, 'reconfigure', None)
+if with_reconfig:
+    with_reconfig(encoding='utf-8', errors='replace')
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = ['app.py'] + [f'modules/{f}' for f in sorted(os.listdir(os.path.join(ROOT, 'modules')))
                     if f.endswith('.py') and f != '__init__.py']
 
 # ديكوريتورات بتفرض توثيق (مباشر أو عن طريق لفّ require_auth)
-AUTH_DECOS = ('require_auth', 'check_role', 'require_permission', 'rate_limit')
+#
+# ⚠️ **القايمة دي لازم تفضل كاملة، وإلا الأداة بتكدب.**
+#
+# في ١٠ سبتمبر طلّعت «٢٩ مسار من غير حماية» وفيهم مسح الموظفين
+# وقفل الحسابات. الحقيقة إن كلهم متحميين — بس بـ`require_accounts_owner`
+# و`require_marketing`، ودول مكانوش في القايمة.
+#
+# ولما الأداة بتقول إن `/api/admin/employees/<id>` DELETE مفتوح
+# للعالم وهو مش مفتوح، الواحد بيبطّل يصدّقها — وساعتها المسار
+# المفتوح **الحقيقي** بيعدّي من غير ما حد يبص.
+#
+# أي ديكوريتور جديد بيفرض توثيق لازم يتضاف هنا في نفس اللحظة.
+AUTH_DECOS = (
+    'require_auth', 'check_role', 'require_permission', 'rate_limit',
+    'require_accounts_owner',   # core.py:1171 — الأونر بس
+    'require_data_owner',       # core.py:1110
+    'require_marketing',        # core.py:813
+)
 
 # دوال تحقق بديلة بتتنادى جوه الهاندلر (ويبهوكس، كرون، بوابات)
 INLINE_GUARDS = (
@@ -33,7 +55,13 @@ INLINE_GUARDS = (
 PUBLIC_OK = re.compile(
     r'^/($|healthz|health|api/config|login|admin|agent|world|game|game3d|map|'
     r'static|favicon|manifest|sw\.js|offline|api/docs|api/openapi|apple-touch|'
-    r'privacy|skills|api/app/version|offer/|api/health|api/public/)'
+    r'privacy|skills|api/app/version|offer/|api/health|api/public/|'
+    # ⚠️ التلاتة دول عامّين **بقصد**، ومكتوب السبب في `app.py` جنب كل
+    # واحد. من غيرهم هنا الأداة بتفضل تصرخ عليهم كل تشغيلة.
+    r'api/build|'        # رقم النسخة بس — مش بيانات (app.py:607)
+    r'landing|pricing|'  # صفحات تسويقية، مطفية أصلاً (app.py:815)
+    r'api/csp-report'    # المتصفح بيبعت من غير هيدرز مننا (app.py:933)
+    r')'
 )
 
 
@@ -52,8 +80,19 @@ def routes():
                 continue
             url, rest = m.group(1), m.group(2)
             methods = re.findall(r"'(GET|POST|PUT|PATCH|DELETE)'", rest + ''.join(lines[i:i+2]))
+            # ⚠️ **التعليق مايصحّش يوقّف الفحص.**
+            #
+            # الشرط كان `startswith('@') or not strip()` — يعني أول
+            # سطر `#` بين `@app.route` والديكوريتور بيقطع اللفّة.
+            #
+            # `/api/leads` POST عليه `@check_role` بعد تعليق من ٤
+            # سطور، فالأداة قالت إنه مفتوح للعالم. أخطر شكل للإنذار
+            # الكاذب: بيتولد من **كود متعلّق عليه كويس**.
             decos, j = [], i + 1
-            while j < len(lines) and (lines[j].strip().startswith('@') or not lines[j].strip()):
+            while j < len(lines):
+                t = lines[j].strip()
+                if not (t.startswith('@') or t.startswith('#') or not t):
+                    break
                 d = re.match(r'\s*@(\w+)', lines[j])
                 if d:
                     decos.append(d.group(1))
