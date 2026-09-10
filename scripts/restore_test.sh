@@ -105,10 +105,21 @@ for t in leads employees actions_log chat_messages; do
   P=$(q "$PROD_DB" "SELECT count(*) FROM $t;" || echo "?")
   T=$(q "$TEST_DB"  "SELECT count(*) FROM $t;" || echo "?")
   MARK="${GREEN}✓${OFF}"
+  # ⚠️ **صفر في المسترجَع مش فشل لو الإنتاج نفسه صفر.**
+  #
+  # أول تشغيلة (١٠ سبتمبر) طلّعت «فشل» على `chat_messages` —
+  # والجدول فاضي في الإنتاج أصلاً، لأن رسايل الشات بتتمسح كل
+  # ٢٤ ساعة بالكرون. الاسترجاع كان مضبوط ١٠٠٪.
+  #
+  # فحص بيصرخ من غير سبب بيتجاهل بعد تالت مرة، وساعتها بيبقى
+  # أوحش من مفيش فحص. المقارنة بقت بالإنتاج مش بصفر مطلق.
   # فرق بسيط طبيعي: النسخة اتاخدت من ساعات والإنتاج بيتحرّك.
-  # الفرق الكبير أو الصفر هو اللي يقلق.
-  if [ "$T" = "?" ] || [ "${T:-0}" -eq 0 ] 2>/dev/null; then
+  if [ "$T" = "?" ]; then
     MARK="${RED}✗${OFF}"; FAILED=1
+  elif [ "${P:-0}" -gt 0 ] 2>/dev/null && [ "${T:-0}" -eq 0 ] 2>/dev/null; then
+    MARK="${RED}✗${OFF}"; FAILED=1
+  elif [ "${P:-0}" -eq 0 ] 2>/dev/null && [ "${T:-0}" -eq 0 ] 2>/dev/null; then
+    MARK="${DIM}—${OFF}"   # فاضي في الاتنين — مطابق
   fi
   printf "  %s %-14s الإنتاج %-8s المسترجَع %s\n" "$MARK" "$t" "$P" "$T"
 done
