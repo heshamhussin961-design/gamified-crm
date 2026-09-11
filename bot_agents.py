@@ -803,9 +803,23 @@ def _match_listings(supabase, customer_data: dict, message: str) -> list:
         logger.error('match_listings error: %s', e)
     # ─── offplan ───
     try:
+        # ⚠️⚠️ **الفلتر ده كان ميت — البوت عمره ما عرض مشروع أوف بلان.**
+        #
+        # كان `.eq('status', 'active')`. ومفيش أي حتة في النظام
+        # بتكتب الحالة دي: المسار `/api/offplan` والمستوردات كلهم
+        # بيحطوا `upcoming` (أو `sold_out`). يعني الاستعلام كان
+        # بيرجّع **صفر دايمًا**، والعميل يسأل «عندكم مشاريع إيه؟»
+        # والبوت يرد كلام عام عن الإمارات.
+        #
+        # اتكشف يوم ١١ سبتمبر ٢٠٢٦: بعد ما دخّلنا ٦ مشاريع حقيقية،
+        # الوكيل الداخلي شافهم والبوت فضل بيرد كلام عام.
+        #
+        # الصح إننا **نستبعد اللي مش بيتباع** بدل ما نطلب حالة
+        # بعينها — العمود نص حر وقيمه بتختلف حسب مصدر الاستيراد،
+        # وأي قايمة بيضا هتموت تاني مع أول مصدر جديد.
         oq = supabase.table('offplan_projects').select(
             'name, developer, location, price_from, price_to, total_units, status, handover_date'
-        ).eq('status', 'active')
+        ).not_.in_('status', '("sold_out","cancelled","completed")')
         if budget:
             oq = oq.lte('price_from', budget * 1.3)
         orows = (oq.order('created_at', desc=True).limit(6).execute().data) or []
@@ -850,6 +864,15 @@ def _format_ad_note(cd: dict) -> str:
             f"من غير ما تقول إنك بوت أو إنك بتقرا بيانات.**")
 
 
+# كلمات معناها «وريني اللي عندك» — أول سؤال بيسأله أي عميل جديد.
+_INVENTORY_Q = (
+    'عندكم', 'عندك ايه', 'عندك إيه', 'فيه ايه', 'فيه إيه', 'مشاريع', 'مشروع',
+    'متاح', 'معروض', 'المخزون', 'وريني', 'ورّيني', 'ايه المتاح', 'إيه المتاح',
+    'اقتراحات', 'ترشيح', 'رشحلي', 'رشّحلي', 'خياراتكم', 'الوحدات',
+    'what do you have', 'available', 'projects', 'show me', 'options',
+)
+
+
 def _bot_context(supabase, bot_name: str, message: str, customer_data: dict) -> str:
     """سياق إضافي يتحقن في برومبت البوت: ملاحظة الإعلان + عقارات حقيقية ليوسف."""
     cd = customer_data or {}
@@ -857,7 +880,22 @@ def _bot_context(supabase, bot_name: str, message: str, customer_data: dict) -> 
     ad_note = _format_ad_note(cd)
     if ad_note and bot_name in ('khaled', 'yusuf'):
         parts.append(ad_note)
-    if bot_name == 'yusuf' and (cd.get('location') or cd.get('budget') or cd.get('property_type')):
+    # ⚠️⚠️ **«عندكم إيه؟» كان بيتردّ عليه من غير ما البوت يبص على المخزون.**
+    #
+    # الشرط كان: احقن العقارات **بس لو** العميل قال منطقة أو
+    # ميزانية أو نوع عقار. واللي بيسأل «عندكم مشاريع إيه؟» لسه
+    # ماقالش أي حاجة من دول — فالبوت بيرد من غير ما يشوف ولا
+    # مشروع، ويطلّع كلام عام عن الإمارات.
+    #
+    # يعني أول سؤال بيسأله أي عميل جديد هو بالظبط السؤال اللي
+    # البوت بيرد عليه وهو أعمى.
+    #
+    # اتشاف يوم ١١ سبتمبر ٢٠٢٦ بعد ما دخّلنا ٦ مشاريع حقيقية:
+    # الوكيل الداخلي شافهم، والاستعلام رجّعهم، والبوت فضل يقول
+    # «إحنا شغالين في دبي وأبوظبي…».
+    _asking_inventory = any(k in (message or '').lower() for k in _INVENTORY_Q)
+    if bot_name == 'yusuf' and (_asking_inventory or cd.get('location')
+                                or cd.get('budget') or cd.get('property_type')):
         listings = _format_listings(_match_listings(supabase, cd, message or ''))
         if listings:
             parts.append(listings)
