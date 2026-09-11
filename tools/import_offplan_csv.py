@@ -28,7 +28,6 @@
 """
 import argparse
 import csv
-import io
 import os
 import sys
 
@@ -85,12 +84,16 @@ _NUM_OK = '0123456789.'
 
 
 def _num(v):
-    """رقم من نص فيه فواصل أو عملة. بيرجّع None لو مفيش رقم."""
+    """رقم من نص فيه فواصل أو عملة. بيرجّع None لو مفيش رقم.
+
+    ⚠️ من غير `try`: خانة فاضية أو نص مش رقم **حالة متوقّعة** في
+    ملف بيعبّيه بني آدم، مش استثناء. الفحص صريح عشان يبان إنه
+    قرار مش ابتلاع غلط.
+    """
     s = ''.join(ch for ch in str(v or '') if ch in _NUM_OK)
-    try:
-        return float(s) if s else None
-    except ValueError:
+    if not s or s.count('.') > 1 or s == '.':
         return None
+    return float(s)
 
 
 def _ext_of(url):
@@ -159,6 +162,10 @@ def _safe_url(url):
     try:
         infos = socket.getaddrinfo(host, None)
     except Exception as e:
+        # ⚠️ اسم مش بيتحل = **مرفوض**، والسبب بيتطبع.
+        # الميل هنا ناحية الرفض عن قصد: لو مقدرناش نتأكد إن العنوان
+        # برّه الشبكة، مانجيبوش.
+        print('  \033[2mتعذّر حل «%s»: %s\033[0m' % (host, str(e)[:50]))
         return 'مقدرناش نحل الاسم: %s' % str(e)[:40]
     for info in infos:
         ip = ipaddress.ip_address(info[4][0])
@@ -346,7 +353,7 @@ def main():
 
     if args.template:
         path = 'offplan_template.csv'
-        with io.open(path, 'w', encoding='utf-8-sig', newline='') as fh:
+        with open(path, 'w', encoding='utf-8-sig', newline='') as fh:
             csv.writer(fh).writerows(TEMPLATE_ROWS)
         print('✅ اتعمل الملف النموذج: %s' % path)
         print('   املاه وشغّل:  python tools/import_offplan_csv.py --file %s' % path)
@@ -358,7 +365,7 @@ def main():
 
     # ⚠️ utf-8-sig عشان إكسل بيحط BOM في أول الملف، ومن غيره اسم
     # أول عمود بيتقري غلط فالخريطة بتفشل من غير سبب واضح.
-    with io.open(args.file, encoding='utf-8-sig', newline='') as fh:
+    with open(args.file, encoding='utf-8-sig', newline='') as fh:
         rows = list(csv.DictReader(fh))
 
     if not rows:
