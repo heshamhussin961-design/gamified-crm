@@ -84,6 +84,11 @@ def _fetch(url):
             return None, 'الملف أكبر من %dMB' % (_MAX_FEED_BYTES // 1048576)
         return raw.decode('utf-8-sig', errors='replace'), None
     except Exception as e:
+        # ⚠️ بيتطبع **وبيترجّع**. اللي بينده بيحوّله لإنذار على
+        # ديسكورد، بس المهمة المجدولة بتكتب في لوج كمان — ومن غير
+        # السطر ده، فشل المصدر بيبان في الإنذار وبس، واللي بيفتح
+        # اللوج مايعرفش السبب.
+        print('  \033[31mالمصدر مش راد: %s\033[0m' % str(e)[:120])
         return None, str(e)[:150]
 
 
