@@ -101,6 +101,87 @@ def _ext_of(url):
     return '.jpg'
 
 
+# ⚠️ سقف حجم الملف. من غيره رابط واحد لملف ٥٠ جيجا بيملّي قرص
+# السيرفر ويوقّف النظام كله — والملف بيتقرا في الذاكرة الأول.
+_MAX_BYTES = 10 * 1024 * 1024
+
+# بصمات أول بايتات الملف. الامتداد في الرابط **مش دليل** — أي حد
+# يقدر يسمّي ملف HTML باسم `.jpg`.
+_MAGIC = {
+    b'\xff\xd8\xff': '.jpg',
+    b'\x89PNG\r\n\x1a\n': '.png',
+    b'GIF87a': '.gif',
+    b'GIF89a': '.gif',
+    b'%PDF-': '.pdf',
+}
+
+
+def _sniff(data):
+    """نوع الملف الحقيقي من أول بايتاته، أو None لو مش معروف."""
+    for magic, ext in _MAGIC.items():
+        if data.startswith(magic):
+            return ext
+    # WEBP: "RIFF....WEBP"
+    if data[:4] == b'RIFF' and data[8:12] == b'WEBP':
+        return '.webp'
+    return None
+
+
+def _safe_url(url):
+    """يتأكد إن الرابط بيروح لمكان **برّه** الشبكة الداخلية.
+
+    ⚠️ ليه الفحص ده لازم:
+
+    الأداة بتنزّل روابط جاية من ملف CSV وبتحفظ الناتج تحت مسار
+    **بيتقدّم على الويب**. من غير الفحص ده، رابط زي:
+
+        http://postgrest:3000/employees
+        http://169.254.169.254/latest/meta-data/
+
+    بيتجاب من **جوّه** الحاوية — يعني من ورا الجدار — والرد بيتحفظ
+    ويتنشر على `/files/...` لأي حد. ده تسريب بيانات داخلية، والملف
+    اللي بيعمله مش لازم يكون من حد خبيث: حد بيعبّي إكسل وبينسخ
+    رابط غلط يكفي.
+
+    والفحص على **الـIP بعد ما الاسم يتحل**، مش على النص — `http://
+    internal.example.com` ممكن يحل لـ`127.0.0.1`.
+    """
+    import ipaddress
+    import socket
+    import urllib.parse
+
+    p = urllib.parse.urlparse(url)
+    if p.scheme not in ('http', 'https'):
+        return 'بروتوكول مرفوض: %s' % (p.scheme or '؟')
+    host = p.hostname
+    if not host:
+        return 'رابط من غير اسم مضيف'
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except Exception as e:
+        return 'مقدرناش نحل الاسم: %s' % str(e)[:40]
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if (ip.is_private or ip.is_loopback or ip.is_link_local
+                or ip.is_reserved or ip.is_multicast or ip.is_unspecified):
+            return 'الرابط بيوصل لعنوان داخلي (%s) — مرفوض' % ip
+    return None
+
+
+class _NoRedirectToPrivate(__import__('urllib.request', fromlist=['x']).HTTPRedirectHandler):
+    """⚠️ التحويلات بتتفحص كمان.
+
+    رابط عام ممكن يحوّلك لعنوان داخلي — والفحص الأول لوحده
+    بيبقى بلا قيمة. كل خطوة تحويل بتتفحص من أول وجديد.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        bad = _safe_url(newurl)
+        if bad:
+            raise ValueError('تحويل مرفوض: %s' % bad)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _download_images(name, raw):
     """ينزّل صور المشروع على السيرفر ويرجّع مسارات محلية.
 
@@ -127,18 +208,36 @@ def _download_images(name, raw):
         # الاسم من بصمة الرابط: نفس الصورة مابتتنزّلش مرتين حتى لو
         # الملف اتشغّل تاني.
         stamp = hashlib.sha1(u.encode('utf-8')).hexdigest()[:12]
-        fn = '%s%s' % (stamp, _ext_of(u))
-        path = os.path.join(IMG_DEST, fn)
         try:
+            bad = _safe_url(u)
+            if bad:
+                raise ValueError(bad)
+
+            # الامتداد المبدئي من الرابط، وبيتصحّح من بصمة الملف بعد
+            # التنزيل — الرابط مش دليل على نوع الملف.
+            path = os.path.join(IMG_DEST, '%s%s' % (stamp, _ext_of(u)))
             if not (os.path.exists(path) and os.path.getsize(path) > 0):
+                opener = urllib.request.build_opener(_NoRedirectToPrivate())
                 req = urllib.request.Request(u, headers=_UA)
-                with urllib.request.urlopen(req, timeout=40) as r:
-                    data = r.read()
+                with opener.open(req, timeout=30) as r:
+                    # ⚠️ قراءة بسقف: بايت واحد زيادة كفاية نعرف إنه
+                    # أكبر من اللازم من غير ما نحمّل الملف كله.
+                    data = r.read(_MAX_BYTES + 1)
+                if len(data) > _MAX_BYTES:
+                    raise ValueError('الملف أكبر من %dMB' % (_MAX_BYTES // 1048576))
                 if not data:
                     raise ValueError('ملف فاضي')
+
+                # ⚠️ نوع الملف من **محتواه** مش من اسمه. من غير ده،
+                # ملف HTML أو سكربت ممكن يتحفظ باسم `.jpg` ويتقدّم
+                # من نطاقنا على الويب.
+                real = _sniff(data)
+                if not real:
+                    raise ValueError('مش صورة ولا PDF — اتجاهل')
+                path = os.path.join(IMG_DEST, '%s%s' % (stamp, real))
                 with open(path, 'wb') as f:
                     f.write(data)
-            out.append('%s/%s' % (IMG_URLB, fn))
+            out.append('%s/%s' % (IMG_URLB, os.path.basename(path)))
             ok += 1
         except Exception as e:
             fail += 1
