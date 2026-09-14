@@ -316,3 +316,25 @@ def test_gateway_inbound_does_not_trigger_takeover(client, fake_supabase, monkey
         'account_id': 'acc-1', 'chat_jid': '971500000001@s.whatsapp.net',
         'from': '971500000001', 'direction': 'inbound', 'body': 'السلام عليكم'})
     assert seen == []
+
+
+def test_manual_send_from_crm_silences_bot(admin_supabase, client, monkeypatch):
+    import bot_agents
+    import modules.messaging as m
+    seen = []
+    monkeypatch.setattr(bot_agents, 'mark_human_takeover', lambda _db, p: seen.append(p))
+    monkeypatch.setattr(m.wa_gateway, 'send_message', lambda *a, **k: {'ok': True})
+    client.post('/api/wa/send', headers={'Authorization': 'Bearer t'}, json={
+        'account_id': 'acc-1', 'to': '971500000001@s.whatsapp.net', 'text': 'معاك عمرو'})
+    assert seen == ['971500000001']
+
+
+def test_failed_manual_send_does_not_silence_bot(admin_supabase, client, monkeypatch):
+    import bot_agents
+    import modules.messaging as m
+    seen = []
+    monkeypatch.setattr(bot_agents, 'mark_human_takeover', lambda _db, p: seen.append(p))
+    monkeypatch.setattr(m.wa_gateway, 'send_message', lambda *a, **k: {'ok': False})
+    client.post('/api/wa/send', headers={'Authorization': 'Bearer t'}, json={
+        'account_id': 'acc-1', 'to': '971500000001', 'text': 'معاك عمرو'})
+    assert seen == []

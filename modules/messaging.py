@@ -1858,6 +1858,15 @@ def wa_send_message():
         return error_response('account_id و to و text مطلوبين', 400)
     # إرسال يدوي — موظف ضاغط زرار، مش رسالة آلية
     res = wa_gateway.send_message(account_id, to, text, reason='manual')
+    # ✋ موظف رد بنفسه من شاشة الـCRM → البوت يسكت في الشات ده، زي
+    # الرد من الموبايل (الرسالة دي مابترجعش من البوابة فلازم هنا).
+    _to_phone = str(to).split('@')[0].lstrip('+')
+    if (res or {}).get('ok') is not False and _to_phone.isdigit() and '@g.us' not in str(to):
+        try:
+            from bot_agents import mark_human_takeover
+            mark_human_takeover(db, _to_phone)
+        except Exception:
+            logger.warning('تعذّر إسكات البوت بعد رد الموظف لـ%s', _to_phone, exc_info=True)
     with quiet():
         chat_id = _wa_upsert_chat(account_id, to, phone=to)
         db.table('wa_messages').insert({
