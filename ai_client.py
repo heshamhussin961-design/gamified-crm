@@ -732,41 +732,79 @@ def read_cv_image(image_bytes: bytes, mime_type: str = 'image/jpeg') -> str:
     return read_media(image_bytes, mime_type, 'cv')
 
 
+# كلمات السوق اللي التفريغ بيغلط فيها — بتتبعت كتلميح. اتشاف على الإنتاج:
+# «ديار» اتكتبت «دبلف جيرا» و«Mr. Eight» اتكتبت «مستر ايد».
+# ⚠️ الإنجليزي **الأول**: بتلميح عربي بس، رسالة إنجليزي اتجرّبت
+# («two bedroom apartment in Dubai Marina») طلعت «مطعم عشوائي في دبي مارينا».
+_TRANSCRIBE_HINT = ('Real estate WhatsApp chat, UAE. Apartment, villa, off-plan, payment plan, '
+                    'Emaar, Damac, Mr. Eight. عقارات، شقة، فيلا، تقسيط، ديار، دبي هيلز، الريم.')
+_TRANSCRIBE_MODEL = os.getenv('TRANSCRIBE_MODEL', 'gpt-4o-mini-transcribe')
+
+# هلوسات معروفة على الصمت والضوضاء (اتشافت في التجربة).
+_HALLUCINATIONS = ('شكرا للمشاهدة', 'شكراً للمشاهدة', 'اشتركوا في القناة',
+                   'thanks for watching', 'thank you for watching')
+_UNCLEAR_LOGPROB = -0.6
+
+
+def _words(t: str) -> list:
+    return re.findall(r'\w+', (t or '').lower())
+
+
+def transcribe_audio_detailed(audio_bytes: bytes, mime_type: str = 'audio/ogg') -> dict:
+    """
+    تفريغ رسالة صوتية + هل التفريغ ينفع يتبني عليه رد.
+
+    Returns: {'text': str, 'unclear': bool}
+      • text فاضي + unclear=False → التفريغ فشل (مفتاح/شبكة)
+      • unclear=True              → فيه صوت بس الكلام مش مفهوم
+
+    ⚠️ كان Whisper بعربي مفروض ويرجّع أي نص. على الإنتاج رسايل مشوّشة
+    طلعت كلام ملخبط («بيحرق ساعة عشر بيركب سمان») والبوت رد عليها كأنها
+    طلب. واتجرّب (١٤ سبتمبر): Whisper بيترجم الإنجليزي لعربي غلط، وعلى
+    الضوضاء بيرجّع «شكرا للمشاهدة». `gpt-4o-mini-transcribe` فرّغ العربي
+    الخليجي والإنجليزي صح، وعلى الضوضاء والصمت بيرجّع **التلميح نفسه** —
+    وده اللي بنمسكه.
+    """
+    out = {'text': '', 'unclear': False}
+    if not audio_bytes or not _openai_key():
+        return out
+    try:
+        import io
+
+        import openai
+        client = openai.OpenAI(api_key=_openai_key())
+        mt = (mime_type or '').lower()
+        ext = next((e for e in ('mp3', 'wav', 'm4a', 'webm') if e in mt), 'ogg')
+        audio_file = io.BytesIO(audio_bytes)
+        audio_file.name = f'audio.{ext}'
+        resp = client.audio.transcriptions.create(
+            model=_TRANSCRIBE_MODEL, file=audio_file, prompt=_TRANSCRIBE_HINT,
+            response_format='json', include=['logprobs'],
+        )
+        text = (getattr(resp, 'text', '') or '').strip()
+        out['text'] = text
+        words = _words(text)
+        hint = set(_words(_TRANSCRIBE_HINT))
+        lps = [float(getattr(x, 'logprob', 0) or 0) for x in (getattr(resp, 'logprobs', None) or [])]
+        out['unclear'] = bool(
+            not words
+            or sum(1 for w in words if w in hint) >= max(2, len(words) * 0.6)   # رجّع التلميح
+            or any(h in text.lower() for h in _HALLUCINATIONS)
+            or (lps and sum(lps) / len(lps) < _UNCLEAR_LOGPROB)
+            or not any(len(w) >= 3 and len(set(w)) > 1 for w in words)          # «ممم»
+        )
+        if not text:
+            out['unclear'] = False
+        return out
+    except Exception as e:
+        logger.error('OpenAI transcription failed: %s', e, exc_info=True)
+        return out
+
+
 def transcribe_audio(audio_bytes: bytes, mime_type: str = 'audio/ogg') -> str:
-    """تفريغ رسالة صوتية لنص عربي عبر OpenAI Whisper. Returns '' on failure/no key."""
-    if not audio_bytes:
-        return ''
-    if _openai_key():
-        try:
-            import io
-
-            import openai
-            client = openai.OpenAI(api_key=_openai_key())
-
-            # Map mime type to file extension for OpenAI Whisper
-            ext = 'ogg'
-            if 'mp3' in mime_type.lower():
-                ext = 'mp3'
-            elif 'wav' in mime_type.lower():
-                ext = 'wav'
-            elif 'm4a' in mime_type.lower():
-                ext = 'm4a'
-            elif 'webm' in mime_type.lower():
-                ext = 'webm'
-
-            audio_file = io.BytesIO(audio_bytes)
-            audio_file.name = f"audio.{ext}"
-
-            resp = client.audio.transcriptions.create(
-                model="whisper-1",
-                file=audio_file,
-                language="ar"
-            )
-            return (resp.text or '').strip()
-        except Exception as e:
-            logger.error("OpenAI transcription failed: %s", e, exc_info=True)
-
-    return ''
+    """تفريغ رسالة صوتية لنص. '' لو فشل أو مش مفهوم."""
+    r = transcribe_audio_detailed(audio_bytes, mime_type)
+    return '' if r['unclear'] else r['text']
 
 
 def analyze_chat(name: str, phone: str, messages: list) -> dict:

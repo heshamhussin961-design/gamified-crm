@@ -98,5 +98,5 @@ def test_transcribe_audio_empty():
 
 
 def test_transcribe_media_no_media():
-    assert bot_agents._transcribe_media({}) == ''
-    assert bot_agents._transcribe_media({'media_id': None}) == ''
+    assert bot_agents._transcribe_media({})['text'] == ''
+    assert bot_agents._transcribe_media({'media_id': None})['text'] == ''

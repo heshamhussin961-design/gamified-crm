@@ -1139,19 +1139,26 @@ def _download_media(media: dict) -> bytes | None:
     return data
 
 
-def _transcribe_media(media: dict) -> str:
-    """نزّل رسالة صوتية وفرّغها لنص عبر OpenAI. Returns '' on failure."""
+def _transcribe_media(media: dict) -> dict:
+    """نزّل رسالة صوتية وفرّغها. {'text', 'unclear'} — text فاضي لو فشل."""
+    empty = {'text': '', 'unclear': False}
     if not media:
-        return ''
+        return empty
     try:
         import ai_client
         data = _download_media(media)
         if not data:
-            return ''
-        return ai_client.transcribe_audio(data, media.get('mime_type') or 'audio/ogg') or ''
+            logger.warning('رسالة صوتية ماتنزّلتش — %s', media.get('media_url'))
+            return empty
+        r = ai_client.transcribe_audio_detailed(data, media.get('mime_type') or 'audio/ogg')
+        return {'text': (r.get('text') or '').strip(), 'unclear': bool(r.get('unclear'))}
     except Exception:
-        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (bot_agents.py:566)', exc_info=True)
-        return ''
+        logger.warning('تفريغ الرسالة الصوتية فشل', exc_info=True)
+        return empty
+
+
+# رد ثابت لما الصوت مايتفهمش — قصير ومابيدّعيش إنه سمع حاجة.
+_VOICE_UNCLEAR_REPLY = 'معلش الصوت مش واضح عندي 🙏 ممكن تكتبلي طلبك في رسالة؟'
 
 
 def _read_attachment(media: dict, kind: str = 'property') -> str:
@@ -1441,10 +1448,31 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
                                'وممنوع تدّعي إنك شفته أو تخمّن محتواه.')
                 media_label = '📎 [مرفق]'
         elif mtype == 'audio':
-            voice_text = _transcribe_media(media)
-            if voice_text:
-                effective_message = (message_text or '') + ' ' + voice_text
-                media_label = '🎙 [رسالة صوتية]'
+            voice = _transcribe_media(media)
+            media_label = '🎙 [رسالة صوتية]'
+            if voice['text'] and not voice['unclear']:
+                effective_message = (message_text or '') + ' ' + voice['text']
+            elif not (message_text or '').strip():
+                # ⚠️ الصوت مش مفهوم أو التفريغ فشل. قبل كده: الملخبط كان
+                # بيروح للموديل كأنه طلب (ردود طويلة على كلام مالوش معنى)،
+                # والفشل كان بيرجّع رد فاضي — العميل بعت صوت ومحدش رد.
+                # دلوقتي: نطلب منه يكتب، **مرة واحدة** — مانكررهاش لو
+                # آخر رد مننا كان نفس الطلب.
+                _append_message(supabase, conv['id'], 'user', None,
+                                f"{media_label} (مش واضح) {voice['text']}".strip())
+                _last = []
+                with contextlib.suppress(Exception):
+                    _last = supabase.table('bot_messages').select('content').eq(
+                        'conversation_id', conv['id']).eq('role', 'bot').order(
+                        'created_at', desc=True).limit(1).execute().data or []
+                if _last and (_last[0].get('content') or '') == _VOICE_UNCLEAR_REPLY:
+                    return _silent
+                _append_message(supabase, conv['id'], 'bot', current_bot, _VOICE_UNCLEAR_REPLY)
+                with contextlib.suppress(Exception):
+                    supabase.table('bot_conversations').update(
+                        {'last_message_at': datetime.utcnow().isoformat()}
+                    ).eq('id', conv['id']).execute()
+                return {'reply': _VOICE_UNCLEAR_REPLY, 'handoff_to': None, 'notify': None}
 
     if not effective_message.strip():
         return {'reply': '', 'handoff_to': None, 'notify': None}

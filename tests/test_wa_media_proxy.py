@@ -140,13 +140,13 @@ def test_bot_transcription_uses_the_gateway_not_raw_requests(monkeypatch):
                         lambda p: used.setdefault('path', p) or b'AUDIO')
 
     import ai_client
-    monkeypatch.setattr(ai_client, 'transcribe_audio',
-                        lambda data, mime: 'النص', raising=False)
+    monkeypatch.setattr(ai_client, 'transcribe_audio_detailed',
+                        lambda data, mime: {'text': 'النص', 'unclear': False}, raising=False)
 
     out = bot_agents._transcribe_media(
         {'media_url': '/media/a.ogg', 'media_id': 'm1',
          'mime_type': 'audio/ogg'})
-    assert out == 'النص'
+    assert out['text'] == 'النص'
     assert used.get('path') == '/media/a.ogg'
 
 
@@ -164,10 +164,11 @@ def test_bot_falls_back_to_meta_when_gateway_has_nothing(monkeypatch):
                         lambda mid: b'FROM_META')
 
     import ai_client
-    monkeypatch.setattr(ai_client, 'transcribe_audio',
-                        lambda data, mime: 'meta' if data == b'FROM_META' else '',
+    monkeypatch.setattr(ai_client, 'transcribe_audio_detailed',
+                        lambda data, mime: {'text': 'meta' if data == b'FROM_META' else '',
+                                            'unclear': False},
                         raising=False)
 
     out = bot_agents._transcribe_media(
         {'media_url': '/media/a.ogg', 'media_id': 'm1'})
-    assert out == 'meta', 'الـfallback لسه ميت'
+    assert out['text'] == 'meta', 'الـfallback لسه ميت'

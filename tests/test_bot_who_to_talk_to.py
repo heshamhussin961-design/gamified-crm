@@ -409,3 +409,70 @@ def test_gateway_passes_ad_referral_to_bot(client, fake_supabase, monkeypatch):
         'from': '971500000001', 'direction': 'inbound', 'body': 'مهتم',
         'ad_referral': {'headline': 'شقق ياس'}})
     assert got.get('ad') == {'headline': 'شقق ياس'}
+
+
+# ═══ الرسايل الصوتية ═══
+
+_VOICE = {'type': 'audio', 'media_url': '/media/v.ogg'}
+
+
+def test_unclear_voice_asks_to_write_without_calling_model(bot, fake_supabase, monkeypatch):
+    fake_supabase.set_table_default('bot_conversations', _conv({'_gate': 'ok'}))
+    fake_supabase.set_table_default('bot_messages', [])
+    monkeypatch.setattr(bot, '_transcribe_media',
+                        lambda m: {'text': 'بيحرق ساعة عشر بيركب سمان', 'unclear': True})
+    llm = _spy_llm(monkeypatch, bot, '{"sender": "customer", "reply": "عرض طويل"}')
+    res = bot.handle_incoming_message(fake_supabase, '971500000001', '', _VOICE,
+                                      has_prior_chat=True)
+    assert res['reply'] == bot._VOICE_UNCLEAR_REPLY and not llm
+
+
+def test_failed_transcription_is_not_silence(bot, fake_supabase, monkeypatch):
+    fake_supabase.set_table_default('bot_conversations', _conv({'_gate': 'ok'}))
+    fake_supabase.set_table_default('bot_messages', [])
+    monkeypatch.setattr(bot, '_transcribe_media', lambda m: {'text': '', 'unclear': False})
+    res = bot.handle_incoming_message(fake_supabase, '971500000001', '', _VOICE,
+                                      has_prior_chat=True)
+    assert res['reply'] == bot._VOICE_UNCLEAR_REPLY
+
+
+def test_unclear_voice_ask_is_not_repeated(bot, fake_supabase, monkeypatch):
+    fake_supabase.set_table_default('bot_conversations', _conv({'_gate': 'ok'}))
+    fake_supabase.set_table_default('bot_messages', [{'content': bot._VOICE_UNCLEAR_REPLY}])
+    monkeypatch.setattr(bot, '_transcribe_media', lambda m: {'text': 'x', 'unclear': True})
+    res = bot.handle_incoming_message(fake_supabase, '971500000001', '', _VOICE,
+                                      has_prior_chat=True)
+    assert res['reply'] == ''
+
+
+def test_clear_voice_goes_to_model(bot, fake_supabase, monkeypatch):
+    fake_supabase.set_table_default('bot_conversations', _conv({'_gate': 'ok'}))
+    monkeypatch.setattr(bot, '_transcribe_media',
+                        lambda m: {'text': 'بكام الشقة غرفتين في الريم؟', 'unclear': False})
+    llm = _spy_llm(monkeypatch, bot, '{"sender": "customer", "reply": "الميزانية كام؟"}')
+    bot.handle_incoming_message(fake_supabase, '971500000001', '', _VOICE, has_prior_chat=True)
+    assert llm and 'الريم' in llm[0]
+
+
+def test_transcription_marks_echo_and_hallucination_unclear(monkeypatch):
+    """على الضوضاء والصمت الموديل بيرجّع التلميح نفسه أو «شكرا للمشاهدة»."""
+    import types
+
+    import ai_client
+    import openai
+    monkeypatch.setattr(ai_client, '_openai_key', lambda: 'k')
+
+    def use(text, lp=-0.05):
+        resp = types.SimpleNamespace(
+            text=text, logprobs=[types.SimpleNamespace(logprob=lp)] * 5)
+        tr = types.SimpleNamespace(create=lambda **k: resp)
+        monkeypatch.setattr(openai, 'OpenAI', lambda **k: types.SimpleNamespace(
+            audio=types.SimpleNamespace(transcriptions=tr)))
+        return ai_client.transcribe_audio_detailed(b'a')
+
+    assert use('السلام عليكم بغيت أستفسر عن مشروع ديار الشقق استوديو')['unclear'] is False
+    assert use('I need a villa in Dubai Hills for my family.')['unclear'] is False
+    assert use('عقارات، شقة، فيلا، تقسيط، دبي هيلز، الريم.')['unclear'] is True
+    assert use('اشتركوا في القناة')['unclear'] is True
+    assert use('ممم')['unclear'] is True
+    assert use('بيحرق ساعة عشر بيركب سمان', lp=-1.3)['unclear'] is True
