@@ -338,3 +338,74 @@ def test_failed_manual_send_does_not_silence_bot(admin_supabase, client, monkeyp
     client.post('/api/wa/send', headers={'Authorization': 'Bearer t'}, json={
         'account_id': 'acc-1', 'to': '971500000001', 'text': 'معاك عمرو'})
     assert seen == []
+
+
+# ═══ فحص ١٤ سبتمبر — أعطال اتلقت في المراجعة ═══
+
+def test_issue_is_not_a_complaint(bot):
+    assert not bot._is_complaint('any issue with the payment plan?')
+    assert bot._is_complaint('this is a scam, I want a refund')
+
+
+def test_customer_who_mentions_his_job_is_not_a_job_applicant(bot, fake_supabase, monkeypatch):
+    fake_supabase.set_table_default('bot_conversations', _conv({'_gate': 'ok'}))
+    _spy_llm(monkeypatch, bot, '{"sender": "customer", "reply": "أهلاً، ميزانيتك كام؟"}')
+    res = bot.handle_incoming_message(fake_supabase, '971500000001',
+                                      'انا بشتغل في دبي وعايز شقة غرفتين', has_prior_chat=True)
+    assert (res.get('notify') or {}).get('type') != 'hr_handoff'
+    assert not [u for u in _updates(fake_supabase) if (u.get('customer_data') or {}).get('_hr')]
+
+
+def test_explicit_job_request_still_goes_to_hr(bot, fake_supabase, monkeypatch):
+    fake_supabase.set_table_default('bot_conversations', _conv({'_gate': 'ok'}))
+    _spy_llm(monkeypatch, bot, '{"sender": "customer", "reply": "x"}')
+    res = bot.handle_incoming_message(fake_supabase, '971500000001',
+                                      'عايز اقدم على وظيفة عندكم', has_prior_chat=True)
+    assert (res.get('notify') or {}).get('type') == 'hr_handoff'
+
+
+def test_reply_dropped_if_human_took_over_while_model_was_thinking(
+        bot, fake_supabase, monkeypatch):
+    fake_supabase.set_table_default('bot_conversations', _conv({'_gate': 'ok'}))
+
+    def gen(*_a, **_k):
+        # عمرو كتب من الموبايل والموديل لسه بيفكّر
+        fake_supabase.set_table_default(
+            'bot_conversations', _conv({'_gate': 'ok', '_human': True}, state='closed'))
+        return '{"sender": "customer", "reply": "أهلاً بيك"}'
+    monkeypatch.setattr(bot, 'generate_text', gen)
+    res = bot.handle_incoming_message(fake_supabase, '971500000001', 'السلام عليكم',
+                                      has_prior_chat=True)
+    assert res['reply'] == ''
+
+
+def test_unresolved_lid_uses_known_phone(client, fake_supabase, monkeypatch):
+    monkeypatch.setenv('WA_GATEWAY_SECRET', 'sec')
+    import bot_agents
+    seen = []
+    monkeypatch.setattr(bot_agents, 'mark_human_takeover', lambda _db, p: seen.append(p))
+    fake_supabase.set_table_default('wa_chats', [{'phone': '971500000001'}])
+    client.post('/api/wa/gateway/inbound', headers={'X-Gateway-Secret': 'sec'}, json={
+        'account_id': 'acc-1', 'chat_jid': '152909845147812@lid',
+        'from': '152909845147812', 'direction': 'outbound', 'body': 'معاك عمرو'})
+    assert seen == ['971500000001']
+
+
+def test_gateway_passes_ad_referral_to_bot(client, fake_supabase, monkeypatch):
+    monkeypatch.setenv('WA_GATEWAY_SECRET', 'sec')
+    monkeypatch.setenv('WA_QUAL_ENABLED', '0')
+    import bot_agents
+    import modules.messaging as m
+    got = {}
+
+    def fake_handle(_db, phone, body, media=None, ad_referral=None, has_prior_chat=None):
+        got['ad'] = ad_referral
+        return {'reply': ''}
+    monkeypatch.setattr(bot_agents, 'handle_incoming_message', fake_handle)
+    monkeypatch.setattr(m, '_wa_is_customer', lambda *_a, **_k: False)
+    monkeypatch.setattr(m, '_wa_bot_enabled', lambda *_a, **_k: True)
+    client.post('/api/wa/gateway/inbound', headers={'X-Gateway-Secret': 'sec'}, json={
+        'account_id': 'acc-1', 'chat_jid': '971500000001@s.whatsapp.net',
+        'from': '971500000001', 'direction': 'inbound', 'body': 'مهتم',
+        'ad_referral': {'headline': 'شقق ياس'}})
+    assert got.get('ad') == {'headline': 'شقق ياس'}

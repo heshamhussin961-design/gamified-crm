@@ -223,6 +223,24 @@ function contactName(contacts, jid) {
 }
 
 // ── per-account socket lifecycle ─────────────────────────────────────
+// تسليم مكرر لنفس الرسالة (LID + رقم) — نفس الـid، أو نفس المرسل والنص خلال دقيقة.
+// النص لازم ١٥ حرف على الأقل: «تمام» مرتين ورا بعض رسالتين حقيقيتين.
+const DEDUPE_MS = 60 * 1000;
+const recentKeys = new Map();
+function seenRecently(msgId, textKey, text) {
+  const now = Date.now();
+  for (const [k, t] of recentKeys) {
+    if (now - t > DEDUPE_MS) recentKeys.delete(k);
+    else break; // الـMap مرتّبة بالإضافة — الباقي أحدث
+  }
+  const keys = [];
+  if (msgId) keys.push("id:" + msgId);
+  if ((text || "").trim().length >= 15) keys.push("tx:" + textKey);
+  const dup = keys.some((k) => recentKeys.has(k));
+  keys.forEach((k) => { recentKeys.delete(k); recentKeys.set(k, now); });
+  return dup;
+}
+
 async function startSession(accountId) {
   // الحارس التاني. `app.param` بيغطي المسارات، بس الدالة دي بتتنده
   // كمان من الاستئناف التلقائي عند الإقلاع (بيقرا أسماء المجلدات
@@ -319,6 +337,8 @@ async function startSession(accountId) {
     }
   });
 
+  const lidToPn = new Map();
+
   // Live messages — both directions
   //
   // كان بيتخطى `fromMe`، يعني رد الموظف مكانش بيتسجّل خالص وكان
@@ -362,7 +382,21 @@ async function startSession(accountId) {
       // — ده اللي بيتطابق بجدول الليدز وبيتحفظ على الليد.
       const realJid =
         (m.key && (m.key.senderPn || m.key.participantPn || m.key.remoteJidAlt)) || '';
-      const fromNum = (jid.endsWith('@lid') && realJid ? realJid : jid).split('@')[0];
+      // خريطة LID → رقم بنتعلّمها من أي رسالة جت فيها الاتنين، عشان
+      // الرسالة اللي تيجي بالـLID لوحده ماتتحسبش رقم تاني.
+      if (jid.endsWith('@lid') && realJid) lidToPn.set(jid, realJid);
+      const resolvedJid = jid.endsWith('@lid') ? (realJid || lidToPn.get(jid) || jid) : jid;
+      const fromNum = resolvedJid.split('@')[0];
+
+      // ⚠️ واتساب ساعات بيسلّم **نفس الرسالة مرتين**: مرة على الـLID ومرة
+      // على الرقم (اتشاف ١١ سبتمبر: نفس الرسالة من 78907357315277 و
+      // 8617729920083 بفرق نص ثانية، والبوت رد مرتين بلغتين). فلاسك
+      // مابيقدرش يكشفها — رسايل غير العملاء مابتتخزّنش. الجيتواي
+      // عملية واحدة، فهو المكان الصح.
+      if (!isGroup) {
+        const _txt = extractText(m);
+        if (seenRecently(m.key && m.key.id, direction + "|" + (m.pushName || "") + "|" + _txt, _txt)) continue;
+      }
       
       let mediaUrl = null;
       const mtype = messageType(m);

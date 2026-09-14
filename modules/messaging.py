@@ -2408,6 +2408,15 @@ def wa_gateway_inbound():
     direction = 'outbound' if data.get('direction') == 'outbound' else 'inbound'
     if not acc_id or not chat_jid:
         return error_response('account_id and chat_jid required', 400)
+    # LID من غير رقم (الجيتواي ماعرفش يحلّه) → نشوف لو الشات ده اتربط برقم
+    # حقيقي قبل كده. من غيره نفس الشخص بيبقى «رقمين»: البوت يرد مرتين،
+    # ورد عمرو من الموبايل مايسكّتش البوت في محادثة الرقم الحقيقي.
+    if str(chat_jid).endswith('@lid') and from_phone == str(chat_jid).split('@')[0]:
+        with quiet():
+            _r = db.table('wa_chats').select('phone').eq('chat_jid', chat_jid).neq(
+                'phone', from_phone).limit(1).execute()
+            if _r.data and (_r.data[0].get('phone') or '').isdigit():
+                from_phone = _r.data[0]['phone']
 
     # ✋ موظف (عمرو) كتب بإيده من موبايل الشركة → البوت يسكت في الشات ده.
     # رسايل البوت نفسها مابتوصلش هنا (البوابة بتبعت `notify` بس، وBaileys
@@ -2569,6 +2578,7 @@ def wa_gateway_inbound():
                     'media_url': data.get('media_url')
                 }
             bot_result = handle_incoming_message(db, from_phone, body, media,
+                                                 ad_referral=data.get('ad_referral'),
                                                  has_prior_chat=_prior)
             reply = bot_result.get('reply')
             if reply:

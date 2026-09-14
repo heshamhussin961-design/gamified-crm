@@ -336,6 +336,10 @@ _SALES_KW = ('عقار', 'شقة', 'شقه', 'فيلا', 'فيلة', 'تاون',
              'بنتهاوس', 'penthouse', 'دوبلكس', 'duplex', 'أرض', 'ارض', 'مشروع',
              'offplan', 'تقسيط', 'أقساط', 'اقساط', 'داون تاون', 'مارينا', 'جميرا',
              'عائد', 'roi', 'تأجير', 'تمليك')
+# كلمات توظيف صريحة — لوحدها كفاية. الباقي في `_JOB_KW` ضعيف («بشتغل في
+# دبي وعايز شقة» عميل مش متقدّم) فبيتحسب بس لو مفيش كلام عقار.
+_JOB_STRONG_KW = ('وظيفة', 'وظيفه', 'وظائف', 'توظيف', 'سي في', 'سيرة ذاتية', 'سيره ذاتيه',
+                  'فرصة عمل', 'فرصه عمل', 'اقدم على', 'أقدم على', 'hiring', 'vacancy')
 _JOB_KW = ('وظيفة', 'وظيفه', 'وظائف', 'شغل', 'اشتغل', 'هشتغل', 'نشتغل', 'بشتغل', 'اشتغّل',
            'توظيف', 'تعيين', 'سي في', 'cv', 'سيرة', 'سيره', 'تقديم', 'اقدم', 'أقدم',
            'انضم', 'أنضم', 'اعمل عند', 'أعمل عند', 'اشتغل عند', 'شغالة', 'شغال عند',
@@ -551,9 +555,20 @@ _COMPLAINT_KW = (
 
 
 def _is_complaint(text: str) -> bool:
-    """يكتشف لو العميل بيشتكي/زعلان/عنده مشكلة خطيرة تستاهل تصعيد للإدارة."""
+    """يكتشف لو العميل بيشتكي/زعلان/عنده مشكلة خطيرة تستاهل تصعيد للإدارة.
+
+    ⚠️ الكلمات الإنجليزي بتتطابق **ككلمة كاملة**. كانت substring، فـ'sue'
+    بتمسك «any issue with the payment plan?» — سؤال عادي من عميل كان
+    بياخد رد اعتذار جاهز وتصعيد للإدارة.
+    """
     t = (text or '').lower()
-    return any(k in t for k in _COMPLAINT_KW)
+    for k in _COMPLAINT_KW:
+        if k.isascii():
+            if re.search(r'\b' + re.escape(k) + r'\b', t):
+                return True
+        elif k in t:
+            return True
+    return False
 
 
 def _keyword_route(text: str) -> str | None:
@@ -1563,7 +1578,13 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     #  يعني نفس العطل رجع من الرسالة التالتة. المحادثة كلها لازم
     #  تفضل عارفة إنها توظيف.
     _is_hr_convo = bool(customer_data.get('_hr'))
-    _job_msg = any(k in (effective_message or '').lower() for k in _JOB_KW)
+    # ⚠️ كانت أي كلمة من `_JOB_KW` كفاية — و'شغل'/'بشتغل' بتمسك «بشتغل في
+    # دبي وعايز شقة»: العميل بيتسجّل متقدّم وظيفة، الإدارة تاخد إشعار،
+    # والليد مايوصلش المبيعات أبدًا (الوسم بيفضل على المحادثة).
+    _msg_lc = (effective_message or '').lower()
+    _job_msg = (any(k in _msg_lc for k in _JOB_STRONG_KW)
+                or (any(k in _msg_lc for k in _JOB_KW)
+                    and not any(k in _msg_lc for k in _SALES_KW)))
     if _locked_bot() and (_job_msg or _is_hr_convo) and not _is_hr_convo:
         customer_data['_hr'] = True
         with contextlib.suppress(Exception):
@@ -1896,6 +1917,14 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
             if len(_newer) > 1:
                 logger.info('رد اتلغى — العميل %s بعت رسالة أحدث', whatsapp_number)
                 reply_text = ''
+
+    # ═══ عمرو رد بنفسه وإحنا لسه بنفكّر؟ ═══
+    # الموديل بياخد ثواني. لو موظف كتب في الشات في الوقت ده
+    # (`mark_human_takeover`)، رد البوت مايتبعتش ولا يكتب فوق القفل.
+    _now_conv = _find_conversation(supabase, whatsapp_number)
+    if _now_conv and (_now_conv.get('customer_data') or {}).get('_human'):
+        logger.info('رد اتلغى — موظف استلم الشات مع %s', whatsapp_number)
+        return _silent
 
     # 6. Save bot reply + update conversation
     if reply_text:
