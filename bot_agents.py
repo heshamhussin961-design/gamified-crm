@@ -724,6 +724,38 @@ def _silence_conversation(supabase, conv: dict, customer_data: dict,
     logger.info('البوت سكت مع %s — %s', conv.get('whatsapp_number'), reason)
 
 
+def mark_human_takeover(supabase, phone: str) -> None:
+    """
+    موظف كتب بإيده من موبايل الشركة في الشات ده → البوت يسكت فيه نهائي.
+
+    البوابة مابتبعتلناش رسايل البوت نفسه (Baileys بيرجّعها `append` مش
+    `notify`)، فأي رسالة صادرة واصلة منها = حد كتبها على الموبايل.
+    لو مفيش محادثة للرقم، بنعمل واحدة مقفولة عشان أول رسالة من العميل
+    بعد كده ماتفتحش البوت.
+    """
+    phone = (phone or '').lstrip('+')
+    if not phone:
+        return
+    conv = _find_conversation(supabase, phone)
+    if conv:
+        if (conv.get('customer_data') or {}).get('_human'):
+            return
+        cd = dict(conv.get('customer_data') or {})
+        cd['_human'] = True
+        _silence_conversation(supabase, conv, cd, 'closed', 'human')
+        return
+    try:
+        supabase.table('bot_conversations').insert({
+            'whatsapp_number': phone,
+            'current_bot': 'yusuf',
+            'state': 'closed',
+            'customer_data': {'_human': True, '_sender': 'human'},
+        }).execute()
+        logger.info('البوت سكت مع %s — human', phone)
+    except Exception:
+        logger.warning('تعذّر تسجيل رد الموظف لـ%s', phone, exc_info=True)
+
+
 def call_bot(bot_name: str, user_message: str, extra_context: str = '',
              conversation_history: list = None, customer_data: dict = None) -> dict:
     """

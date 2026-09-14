@@ -262,3 +262,57 @@ def test_followup_texts_promise_nothing_that_is_not_true(bot):
         for m in msgs:
             for fake in ('حصرية', 'وحدات جديدة', 'قبل ما تتحجز'):
                 assert fake not in m, f'متابعة بتوعد بحاجة مش حقيقية: {m}'
+
+
+# ═══ موظف رد بإيده من موبايل الشركة ═══
+
+def test_human_reply_closes_existing_conversation(bot, fake_supabase):
+    fake_supabase.set_table_default('bot_conversations', _conv({'_gate': 'ok'}))
+    bot.mark_human_takeover(fake_supabase, '+971500000001')
+    ups = _updates(fake_supabase)
+    assert ups and ups[-1]['state'] == 'closed'
+    assert ups[-1]['customer_data']['_human'] is True
+
+
+def test_human_reply_on_new_number_creates_closed_conversation(bot, fake_supabase):
+    fake_supabase.set_table_default('bot_conversations', [])
+    bot.mark_human_takeover(fake_supabase, '971500000001')
+    ins = [c['data'] for c in fake_supabase.calls() if c.get('op') == 'insert']
+    assert ins and ins[0]['state'] == 'closed' and ins[0]['customer_data']['_human']
+
+
+def test_bot_silent_after_human_took_over(bot, fake_supabase, monkeypatch):
+    fake_supabase.set_table_default(
+        'bot_conversations', _conv({'_gate': 'ok', '_human': True}, state='closed'))
+    llm = _spy_llm(monkeypatch, bot, '{"sender": "customer", "reply": "أهلاً"}')
+    res = bot.handle_incoming_message(fake_supabase, '971500000001', 'تمام شكراً',
+                                      has_prior_chat=True)
+    assert res['reply'] == '' and not llm
+
+
+def test_gateway_outbound_from_phone_silences_bot(client, fake_supabase, monkeypatch):
+    """حتى لو الرقم مش عميل (الخروج بدري) — لازم البوت يتقفل."""
+    monkeypatch.setenv('WA_GATEWAY_SECRET', 'sec')
+    import bot_agents
+    import modules.messaging as m
+    seen = []
+    monkeypatch.setattr(bot_agents, 'mark_human_takeover', lambda _db, p: seen.append(p))
+    monkeypatch.setattr(m, '_wa_is_customer', lambda *_a, **_k: False)
+    client.post('/api/wa/gateway/inbound', headers={'X-Gateway-Secret': 'sec'}, json={
+        'account_id': 'acc-1', 'chat_jid': '971500000001@s.whatsapp.net',
+        'from': '971500000001', 'direction': 'outbound', 'body': 'أهلاً معاك عمرو'})
+    assert seen == ['971500000001']
+
+
+def test_gateway_inbound_does_not_trigger_takeover(client, fake_supabase, monkeypatch):
+    monkeypatch.setenv('WA_GATEWAY_SECRET', 'sec')
+    import bot_agents
+    import modules.messaging as m
+    seen = []
+    monkeypatch.setattr(bot_agents, 'mark_human_takeover', lambda _db, p: seen.append(p))
+    monkeypatch.setattr(m, '_wa_is_customer', lambda *_a, **_k: False)
+    monkeypatch.setattr(m, '_wa_bot_enabled', lambda *_a, **_k: False)
+    client.post('/api/wa/gateway/inbound', headers={'X-Gateway-Secret': 'sec'}, json={
+        'account_id': 'acc-1', 'chat_jid': '971500000001@s.whatsapp.net',
+        'from': '971500000001', 'direction': 'inbound', 'body': 'السلام عليكم'})
+    assert seen == []

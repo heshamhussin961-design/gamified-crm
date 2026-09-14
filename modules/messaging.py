@@ -2400,6 +2400,18 @@ def wa_gateway_inbound():
     if not acc_id or not chat_jid:
         return error_response('account_id and chat_jid required', 400)
 
+    # ✋ موظف (عمرو) كتب بإيده من موبايل الشركة → البوت يسكت في الشات ده.
+    # رسايل البوت نفسها مابتوصلش هنا (البوابة بتبعت `notify` بس، وBaileys
+    # بيرجّع اللي بيتبعت من السيرفر `append`)، فأي صادرة هنا = إيد بني آدم.
+    # ده **قبل** خروج «مش عميل» — البياع أو العميل الجديد برده لازم يسكت.
+    if (direction == 'outbound' and not data.get('is_group') and from_phone
+            and _is_personal_chat(chat_jid)):
+        try:
+            from bot_agents import mark_human_takeover
+            mark_human_takeover(db, from_phone)
+        except Exception:
+            logger.warning('تعذّر إسكات البوت بعد رد الموظف لـ%s', from_phone, exc_info=True)
+
     is_customer = _wa_is_customer(from_phone)
 
     # رسالة صادرة لرقم مش عميل = كلام شخصي. نخرج من غير ما نلمسها.
