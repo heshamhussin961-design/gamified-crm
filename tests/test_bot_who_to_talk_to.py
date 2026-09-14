@@ -1,0 +1,264 @@
+"""
+البوت بيكلّم مين، وإمتى يسكت، وإمتى يتابع.
+
+⚠️ اتقاس على الإنتاج (آخر ٧ أيام، ١٤ سبتمبر ٢٠٢٦): البوت كان بيرد
+على **كل** رسالة بتوصل رقم الشركة. من ١٩ محادثة، ٩ كانوا مش عملاء
+(بيّاعين ليدز وداتا وتأمين وطاقة شمسية، مندوبة مطوّر، دعوات إطلاق)،
+وكل واحد أخد ردود طويلة ومتابعتين. وعميل قال «أوعي تبعتلي تاني» أخد
+٦ متابعات بعدها.
+
+الاختبارات دي بتحرس القرارات اللي في الكود — مش في البرومبت —
+لأن البرومبت اقتراح والموديل ممكن يطلع برّاه.
+"""
+
+import importlib
+from datetime import datetime
+
+import pytest
+
+
+@pytest.fixture
+def bot(monkeypatch):
+    monkeypatch.setenv('BOT_SINGLE', 'yusuf')
+    import bot_agents
+    importlib.reload(bot_agents)
+    yield bot_agents
+    monkeypatch.delenv('BOT_SINGLE', raising=False)
+    importlib.reload(bot_agents)
+
+
+def _conv(cd=None, state='active'):
+    return [{'id': 'c1', 'whatsapp_number': '971500000001', 'current_bot': 'yusuf',
+             'state': state, 'customer_data': cd or {}, 'handed_off_to': None}]
+
+
+def _spy_llm(monkeypatch, bot, reply_json):
+    calls = []
+
+    def fake_gen(prompt, *a, **k):
+        calls.append(prompt)
+        return reply_json
+
+    monkeypatch.setattr(bot, 'generate_text', fake_gen)
+    return calls
+
+
+def _updates(fake_supabase):
+    return [c.get('data') or {} for c in fake_supabase.calls() if c.get('op') == 'update']
+
+
+# ═══ رقم ليه كلام قديم مع الشركة ═══
+
+def test_new_number_with_prior_chat_is_ignored(bot, fake_supabase, monkeypatch):
+    """علاقة قايمة مع موظف — البوت مايدخلش في نصها، ولا يفتح محادثة."""
+    fake_supabase.set_table_default('bot_conversations', [])
+    llm = _spy_llm(monkeypatch, bot, '{"sender": "customer", "reply": "أهلاً"}')
+    res = bot.handle_incoming_message(fake_supabase, '971500000001', 'ازيك',
+                                      has_prior_chat=True)
+    assert res['reply'] == ''
+    assert not llm, 'الموديل اتنده على رقم كان المفروض يتساب'
+    assert not [c for c in fake_supabase.calls() if c.get('op') == 'insert']
+
+
+def test_old_conversation_without_gate_is_ignored(bot, fake_supabase, monkeypatch):
+    """المحادثات اللي اتعملت قبل الحارس مالهاش `_gate` — بتسكت."""
+    fake_supabase.set_table_default('bot_conversations', _conv({}))
+    llm = _spy_llm(monkeypatch, bot, '{"sender": "customer", "reply": "أهلاً"}')
+    res = bot.handle_incoming_message(fake_supabase, '971500000001', 'السلام عليكم',
+                                      has_prior_chat=True)
+    assert res['reply'] == '' and not llm
+
+
+def test_gated_conversation_keeps_talking(bot, fake_supabase, monkeypatch):
+    """
+    ⚠️ المحادثة اللي البوت بدأها **بتفضل مكمّلة** — من غير العلامة،
+    الرسالة التانية بتلاقي الأولى في التاريخ فتسكت في وش العميل.
+    """
+    fake_supabase.set_table_default('bot_conversations', _conv({'_gate': 'ok'}))
+    fake_supabase.set_table_default('bot_messages', [])
+    llm = _spy_llm(monkeypatch, bot,
+                   '{"sender": "customer", "collected": {}, "reply": "تحت أمرك، بتدوّر على إيه؟"}')
+    res = bot.handle_incoming_message(fake_supabase, '971500000001', 'السلام عليكم',
+                                      has_prior_chat=True)
+    assert llm and res['reply']
+
+
+def test_unknown_source_keeps_old_behaviour(bot, fake_supabase, monkeypatch):
+    """مسار Meta القديم مابيعرفش التاريخ (`None`) — مابنكسرهوش."""
+    fake_supabase.set_table_default('bot_conversations', _conv({}))
+    fake_supabase.set_table_default('bot_messages', [])
+    llm = _spy_llm(monkeypatch, bot,
+                   '{"sender": "customer", "collected": {}, "reply": "أهلاً بيك"}')
+    res = bot.handle_incoming_message(fake_supabase, '971500000001', 'مرحبا')
+    assert llm and res['reply']
+
+
+# ═══ «متبعتليش» ═══
+
+@pytest.mark.parametrize('msg', [
+    'أوعي تبعتلي تاني او تعمل معايا فلو اب',
+    'مش انا قلتلك متبعتليش تاني',
+    'غير مهتم',
+    'stop',
+])
+def test_opt_out_silences_and_closes(bot, fake_supabase, monkeypatch, msg):
+    fake_supabase.set_table_default('bot_conversations', _conv({'_gate': 'ok'}))
+    fake_supabase.set_table_default('bot_messages', [])
+    llm = _spy_llm(monkeypatch, bot, '{"sender": "customer", "reply": "بس اسمعني"}')
+    res = bot.handle_incoming_message(fake_supabase, '971500000001', msg,
+                                      has_prior_chat=True)
+    assert res['reply'] == '', 'البوت حاول يقنع حد قال متبعتليش'
+    assert not llm
+    ups = _updates(fake_supabase)
+    assert any(u.get('state') == 'closed' and (u.get('customer_data') or {}).get('_optout')
+               for u in ups)
+
+
+def test_not_interested_about_one_option_is_not_opt_out(bot):
+    """«مش مهتم بالفيلا دي، عندك شقة؟» جوّاها نفس الكلمة وهو عميل."""
+    assert bot._is_opt_out('مش مهتم بالفيلا دي، عندك شقة في دبي مارينا؟') is False
+
+
+def test_closed_conversation_stays_silent(bot, fake_supabase, monkeypatch):
+    fake_supabase.set_table_default('bot_conversations',
+                                    _conv({'_gate': 'ok', '_optout': True}, state='closed'))
+    llm = _spy_llm(monkeypatch, bot, '{"sender": "customer", "reply": "أهلاً"}')
+    res = bot.handle_incoming_message(fake_supabase, '971500000001', 'اهلا')
+    assert res['reply'] == '' and not llm
+
+
+# ═══ بيّاعين ومندوبي مطوّرين ورسايل جماعية ═══
+
+@pytest.mark.parametrize('msg', [
+    '🔥🚨 HOT BOOKING-READY LEADS AVAILABLE! 💰 AED 50 / LEAD',
+    'PREMIUM & EXCLUSIVE DATA. Fresh Dubai *Data* with emails',
+    '🚨 SAVE THE DATE 🚨 THE WADI – YAS ISLAND',
+    'We provide: ✅ Medical Insurance 215 AED ✅ Car Insurance 640 AED',
+])
+def test_obvious_vendor_is_silenced_without_the_model(bot, fake_supabase, monkeypatch, msg):
+    fake_supabase.set_table_default('bot_conversations', _conv({'_gate': 'ok'}))
+    fake_supabase.set_table_default('bot_messages', [])
+    llm = _spy_llm(monkeypatch, bot, '{"sender": "customer", "reply": "Thanks for sharing"}')
+    res = bot.handle_incoming_message(fake_supabase, '971500000001', msg,
+                                      has_prior_chat=True)
+    assert res['reply'] == '' and not llm
+    assert any(u.get('state') == 'rejected' for u in _updates(fake_supabase))
+
+
+@pytest.mark.parametrize('sender', ['vendor', 'developer_sales', 'broadcast', 'personal'])
+def test_model_classified_non_customer_gets_no_reply_and_no_lead(
+        bot, fake_supabase, monkeypatch, sender):
+    """
+    ⚠️ القرار **قبل** التحويل وإنشاء الليد: بيّاع كان بيتحوّل لمندوب
+    مبيعات كليد جديد.
+    """
+    fake_supabase.set_table_default('bot_conversations', _conv({'_gate': 'ok'}))
+    fake_supabase.set_table_default('bot_messages', [])
+    _spy_llm(monkeypatch, bot,
+             '{"sender": "%s", "handoff": true, "customer_name": "غزل", '
+             '"collected": {"name": "غزل", "area": "دبي لاند"}, "reply": "هرفع الموضوع للإدارة"}'
+             % sender)
+    res = bot.handle_incoming_message(
+        fake_supabase, '971500000001',
+        'معك غزل من المطور ALFULAITI اذا مهتمين بهيك مشاريع', has_prior_chat=True)
+    assert res['reply'] == '' and res['handoff_to'] is None and res['notify'] is None
+    assert not [c for c in fake_supabase.calls()
+                if c.get('op') == 'insert' and 'phone' in (c.get('data') or {})], \
+        'اتعمل ليد لحد مش عميل'
+
+
+def test_customer_who_forwards_a_project_ad_is_not_rejected_by_keywords(bot):
+    """عميل ثبت إنه عميل ممكن يبعت إعلان مشروع ويسأل عليه — ده مش بيّاع."""
+    assert bot._looks_like_vendor('بكام الشقة دي في داماك هيلز؟') is False
+
+
+# ═══ الرد مختصر ═══
+
+def test_long_reply_is_cut_to_two_sentences(bot):
+    long = ('وعليكم السلام ورحمة الله وبركاته، منوّر 🙂 أنا يوسف من شركة الصائب العقارية. '
+            'إحنا شغالين على مشاريع في دبي وأبوظبي والشارقة وعجمان ورأس الخيمة. '
+            'وفي اختيارات تناسب السكن والاستثمار بحسب الميزانية. '
+            'ممكن أعرف اسم حضرتك؟')
+    out = bot._trim_reply(long)
+    assert len(out) <= 320
+    # القص ميكانيكي: أول جملتين. **مابيعرفش أنهي جملة حشو** — ده
+    # شغل البرومبت (قاعدة «رد على قد السؤال»). السقف هنا ضمان للطول.
+    assert 'الميزانية' not in out and 'اسم حضرتك' not in out, 'عدّى جملتين'
+
+
+def test_leaked_json_is_removed(bot):
+    out = bot._trim_reply('To guide you better, buy or rent?\n\n{"collected": {}}')
+    assert '{' not in out and 'buy or rent' in out
+
+
+def test_short_reply_is_untouched(bot):
+    assert bot._trim_reply('العفو 🙏') == 'العفو 🙏'
+
+
+def test_prompt_puts_brevity_and_sender_first(bot):
+    p = bot.YUSUF_SYSTEM
+    assert 'رد على قد السؤال' in p
+    assert '"sender"' in p and 'developer_sales' in p and 'opt_out' in p
+    assert 'عمرك' not in p, 'السن رجع للشخصية — البوت كان بيقول «أوائل العشرينات»'
+    assert 'ادي قيمة قبل ما تطلب' not in p, 'القاعدة اللي بتخليه يشرح السوق رجعت'
+
+
+# ═══ رسايل ورا بعض ═══
+
+def test_reply_dropped_when_customer_sent_a_newer_message(bot, fake_supabase, monkeypatch):
+    """«ي سي كن» وبعدها «سكن» — الطلب اللي بعدنا هو اللي يرد."""
+    fake_supabase.set_table_default('bot_conversations', _conv({'_gate': 'ok'}))
+    fake_supabase.set_table_default('bot_messages', [
+        {'id': 'm1', 'role': 'user', 'content': 'ي سي كن'},
+        {'id': 'm2', 'role': 'user', 'content': 'سكن'},
+    ])
+    _spy_llm(monkeypatch, bot, '{"sender": "customer", "collected": {}, "reply": "تمام"}')
+    res = bot.handle_incoming_message(fake_supabase, '971500000001', 'ي سي كن',
+                                      has_prior_chat=True)
+    assert res['reply'] == ''
+
+
+# ═══ المتابعة: للي دخل وسأل بس ═══
+
+_NOON_DUBAI = datetime(2026, 9, 14, 8, 0)     # ٨ UTC = ١٢ الضهر في دبي
+_MIDNIGHT_DUBAI = datetime(2026, 9, 14, 20, 0)
+
+
+def _fu_conv(cd):
+    return [{'id': 'c1', 'whatsapp_number': '971500000001', 'current_bot': 'khaled',
+             'customer_data': cd, 'last_message_at': '2020-01-01T00:00:00',
+             'state': 'active'}]
+
+
+@pytest.mark.parametrize('cd,why', [
+    ({}, 'محادثة قديمة من غير حارس'),
+    ({'_gate': 'ok'}, 'عمره ما اتصنّف عميل'),
+    ({'_gate': 'ok', '_sender': 'vendor'}, 'بيّاع'),
+    ({'_gate': 'ok', '_sender': 'customer'}, 'قال سلام بس ومسألش'),
+    ({'_gate': 'ok', '_sender': 'customer', '_asked': True, '_optout': True}, 'قال متبعتليش'),
+])
+def test_followup_skips_anyone_who_did_not_ask(bot, fake_supabase, cd, why):
+    fake_supabase.set_table_default('bot_conversations', _fu_conv(cd))
+    assert bot.run_followups(fake_supabase, now=_NOON_DUBAI) == [], why
+
+
+def test_followup_goes_to_a_customer_who_asked(bot, fake_supabase):
+    fake_supabase.set_table_default('bot_conversations', _fu_conv(
+        {'_gate': 'ok', '_sender': 'customer', '_asked': True}))
+    out = bot.run_followups(fake_supabase, now=_NOON_DUBAI)
+    assert len(out) == 1
+    # بعد التحويل المحادثة بترجع لخالد، بس نص المتابعة لازم يبقى يوسف
+    assert 'أهلاً بيك تاني' not in out[0]['message']
+
+
+def test_followup_never_sent_at_night_in_dubai(bot, fake_supabase):
+    fake_supabase.set_table_default('bot_conversations', _fu_conv(
+        {'_gate': 'ok', '_sender': 'customer', '_asked': True}))
+    assert bot.run_followups(fake_supabase, now=_MIDNIGHT_DUBAI) == []
+
+
+def test_followup_texts_promise_nothing_that_is_not_true(bot):
+    for msgs in bot._FOLLOWUP_MESSAGES.values():
+        for m in msgs:
+            for fake in ('حصرية', 'وحدات جديدة', 'قبل ما تتحجز'):
+                assert fake not in m, f'متابعة بتوعد بحاجة مش حقيقية: {m}'

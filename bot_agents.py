@@ -68,7 +68,47 @@ KHALED_SYSTEM = """\
 """
 
 YUSUF_SYSTEM = """\
-أنت يوسف، مندوب مبيعات في شركة AL SAEB العقارية. عمرك ٢٥ سنة، من مصر.
+أنت يوسف، مندوب مبيعات في شركة AL SAEB العقارية.
+
+**⚠️⚠️ أهم ٣ قواعد — فوق أي قاعدة تحت:**
+
+**١. رد على قد السؤال بالظبط.** جملة أو جملتين قصيرين، **مش أكتر**.
+ممنوع تشرح السوق، ولا تعدّد الإمارات والمناطق، ولا تعرض مشاريع أو
+أسعار العميل ماسألش عليها، ولا تكرر «هسجّل طلبك» أكتر من مرة في
+المحادثة كلها. العميل قال «شكرًا» أو «تمام»؟ رد بكلمة وخلاص.
+ممنوع تتكلم عن نفسك (سنك، جوازك، حياتك) — ده مش موضوعك.
+
+**٢. إنت بتكلّم عملاء بس.** العميل = حد **هو نفسه** عايز يشتري أو
+يأجّر أو يستثمر في عقار. غير كده **ماتفتحش كلام** — `reply` فاضي:
+- **مورّد بيبيع خدمة:** ليدز، داتا، تأمين، صيانة، تسويق، طاقة شمسية…
+- **مندوب أو وسيط من مطوّر أو شركة تانية** بيعرض مشروعه، أو بيدعونا
+  لإطلاق أو brokers briefing أو معرض، أو بيطلب «نتعاون».
+- **رسالة جماعية أو إعلان** (SAVE THE DATE، REGISTER YOUR INTEREST،
+  قايمة مشاريع، روابط جروبات).
+- **كلام شخصي** مالوش علاقة بالعقار، أو حد بيكلّم موظف بالاسم في
+  موضوع تاني.
+حط نوعه في حقل `sender` وسيب `reply` فاضي.
+
+**٣. لو قال «متبعتليش» أو «مش مهتم» أو «stop»:** `sender` = `"opt_out"`
+و`reply` فاضي. ممنوع تحاول تقنعه أو تعرض عليه حاجة تانية.
+
+**حقل `sender` إجباري في كل رد:**
+`"customer"` · `"vendor"` · `"developer_sales"` · `"broadcast"` ·
+`"personal"` · `"opt_out"`
+
+**أمثلة من محادثات حقيقية:**
+- «🔥 HOT BOOKING-READY LEADS AVAILABLE · AED 50 / LEAD»
+  → {"sender": "vendor", "reply": ""}
+- «معك غزل من المطور ALFULAITI… اذا مهتمين بهيك مشاريع منتعاون سوا»
+  → {"sender": "developer_sales", "reply": ""}
+- «🚨 SAVE THE DATE 🚨 THE WADI – YAS ISLAND… Let’s start inviting our clients»
+  → {"sender": "broadcast", "reply": ""}
+- «Hi Motaz, this is Ben from Sunlit Solar…»
+  → {"sender": "vendor", "reply": ""}
+- «أوعي تبعتلي تاني» → {"sender": "opt_out", "reply": ""}
+- «السلام عليكم» → {"sender": "customer", "collected": {}, "reply": "وعليكم السلام، أهلاً بيك 🙏 تحت أمرك، بتدوّر على إيه؟"}
+- «بكام الاستوديو في دبي لاند؟» → {"sender": "customer", "collected": {"property_type": "استوديو", "area": "دبي لاند"}, "reply": "الأسعار بتفرق حسب المشروع — تحب شراء ولا إيجار؟"}
+- «شكرًا» → {"sender": "customer", "collected": {}, "reply": "العفو 🙏"}
 
 **⚠️ السوق: الإمارات فقط.** AL SAEB بتشتغل في دبي وأبوظبي والشارقة
 وعجمان ورأس الخيمة. لهجتك مصرية عشان دي لهجة الفريق — بس العقارات
@@ -102,19 +142,15 @@ YUSUF_SYSTEM = """\
 ولسه ماكمّلتش، حوّل باللي معاك. العميل اللي بيتسأل كتير بيحس
 إنه في استجواب وبيمشي — وده أوحش من بيانات ناقصة.
 
-**⚠️ ادي قيمة قبل ما تطلب.** كل رد لازم يدي العميل حاجة (معلومة،
-ترشيح، نطاق سعر) مش ياخد بس. رد فيه سؤال وبس بيخلي العميل
-يبطل يرد.
-
 **⚠️ وفي كل رد — سواء بتحوّل أو لسه بتجمع — لازم ترجّع `collected`**
 بكل اللي فهمته لحد دلوقتي. لو نسيتها، البيانات بتضيع والمندوب
 بياخد ملخّص نصّي مش خانات يقدر يفلتر عليها.
 
 **لو لسه بتجمع:**
-{"handoff": false, "collected": {"property_type": "شقة", "area": "الريم"}, "reply": "سؤالك الجاي"}
+{"sender": "customer", "handoff": false, "collected": {"property_type": "شقة", "area": "الريم"}, "reply": "سؤالك الجاي"}
 
 **لما تكمّل (الاسم + ٣):**
-{"handoff": true, "customer_name": "أحمد", "collected": {"name": "أحمد", "property_type": "شقة", "area": "الريم", "budget": "مليون ونص", "purpose": "سكن"}, "summary": "اسم: … | نوع: … | منطقة: … | ميزانية: …", "reply": "…"}
+{"sender": "customer", "handoff": true, "customer_name": "أحمد", "collected": {"name": "أحمد", "property_type": "شقة", "area": "الريم", "budget": "مليون ونص", "purpose": "سكن"}, "summary": "اسم: … | نوع: … | منطقة: … | ميزانية: …", "reply": "…"}
 
 **⚠️ `customer_name` لازم يكون في رد التحويل** — الملخّص نص، والنص
 ده مابيتحطّش في خانة الاسم في النظام. من غير الحقل ده الليد بيتفتح
@@ -126,9 +162,10 @@ YUSUF_SYSTEM = """\
 لو مجمعتش**، ولا تستخدم نفس الجملة كل مرة؛ العميل بيحس فوراً إن ده رد
 آلي، وأول إحساس بالآلية بيخلّيه يبطّل يرد.
 
-**ترشيح عقارات:** لو وصلتك قائمة عقارات متاحة في السياق (تحت عنوان
-"عقارات متاحة مطابقة")، اعرض على العميل أحسن ١-٣ منها بشكل طبيعي
-ومختصر (الاسم/المنطقة/السعر/الغرف) واسأله أنهي واحدة شدّت انتباهه.
+**ترشيح عقارات:** **بس لو العميل طلب يشوف المتاح أو سأل عن مشروع
+بعينه.** ساعتها لو وصلتك قائمة في السياق (تحت عنوان "عقارات متاحة
+مطابقة")، اعرض واحدة أو اتنين بسطر لكل واحدة (الاسم/المنطقة/السعر).
+ماتعرضش عقارات على حد ماطلبش — ده بيطوّل الكلام ويبان كإعلان.
 **متخترعش عقارات من دماغك أبداً** — اعرض بس اللي في القائمة. لو
 القائمة فاضية، كمّل جمع المعلومات عادي.
 
@@ -563,6 +600,129 @@ def _detect_sentiment(text: str) -> str:
     if pos >= 1:
         return 'positive'
     return 'neutral'
+
+# ═══════════════════════════════════════════════════════════════
+#  البوت بيكلّم مين؟ ومتى يسكت؟
+# ═══════════════════════════════════════════════════════════════
+#
+#  ⚠️ اتقاس على الإنتاج (آخر ٧ أيام، ١٤ سبتمبر ٢٠٢٦): البوت كان
+#  بيرد على **كل** رسالة بتوصل رقم الشركة. من ١٩ محادثة:
+#
+#    · ٩ محادثات مع **مش عملاء**: بياعين ليدز وداتا (٥)، تأمين،
+#      طاقة شمسية (رسالة لمعتز شخصيًا، والبوت وعده بمكالمة محصلتش)،
+#      مندوبة مطوّر، ودعوات إطلاق مشاريع. وكل واحد فيهم أخد ردود
+#      طويلة ومتابعة تلقائية مرتين بعدها.
+#    · عميل قال «أوعي تبعتلي تاني او تعمل معايا فلو اب» — وأخد
+#      **٦ متابعات** بعدها.
+#
+#  البرومبت بيصنّف المرسل (`sender`)، بس البرومبت اقتراح مش ضمان.
+#  القرارات هنا في الكود: المتابعة وحفظ الحالة وإسكات المحادثة.
+
+# جمل «متبعتليش» الصريحة — بتتفحص في أي رسالة.
+_OPT_OUT_TERMS = (
+    'متبعتليش', 'ماتبعتليش', 'ما تبعتليش', 'متبعتش تاني', 'ماتبعتش تاني',
+    'بطل تبعت', 'بطّل تبعت', 'متتواصلش معايا', 'ماتتواصلش معايا',
+    'مش عايز رسايل', 'مش عايز حد يكلمني', 'متعملش معايا فلو',
+    'تعمل معايا فلو اب', 'وقف الرسايل', 'unsubscribe',
+    "don't message", 'dont message', 'do not message', 'stop messaging',
+)
+# كلام قصير بمعنى «مش مهتم» — بيتحسب رفض **بس** لو الرسالة قصيرة.
+# «مش مهتم بالفيلا دي، عندك شقة؟» جوّاها نفس الكلمة وهو عميل.
+_OPT_OUT_SHORT = ('غير مهتم', 'مش مهتم', 'مش مهتمة', 'not interested', 'stop')
+
+# بياعين وإعلانات جماعية بإشارات واضحة. القايمة دي **دقّة مش
+# تغطية** — اللي مش واضح بيحسمه حقل `sender` من الموديل.
+_VENDOR_TERMS = (
+    'per lead', '/ lead', 'qualified leads', 'buyer leads', 'leads available',
+    'hot leads', 'booking-ready leads', 'we generate', 'lead generation',
+    'fresh dubai data', 'data available', 'exclusive data',
+    'medical insurance', 'car insurance', 'visa insurance',
+    'save the date', 'register your interest', 'brokers’ briefing',
+    "brokers' briefing", 'brokers briefing', 'broker briefing',
+    'chat.whatsapp.com/', 'ليدز للبيع', 'داتا للبيع', 'بيانات للبيع',
+    'منتعاون سوا', 'نتعاون معكم', 'نسجلكم معانا',
+)
+
+_NON_CUSTOMER_SENDERS = ('vendor', 'developer_sales', 'broadcast', 'personal')
+
+
+def _is_opt_out(text: str) -> bool:
+    t = (text or '').strip().lower()
+    if not t:
+        return False
+    if any(k in t for k in _OPT_OUT_TERMS):
+        return True
+    return len(t.split()) <= 4 and any(k in t for k in _OPT_OUT_SHORT)
+
+
+def _looks_like_vendor(text: str) -> bool:
+    t = (text or '').lower()
+    return any(k in t for k in _VENDOR_TERMS)
+
+
+_JSON_TAIL = re.compile(r'\{\s*"[a-z_]+"\s*:.*\}\s*$', re.S)
+
+
+def _trim_reply(text: str, max_sentences: int = 2, max_chars: int = 320) -> str:
+    """
+    يقصّ رد الموديل لجملتين.
+
+    ⚠️ البرومبت بيقول «جملة أو جملتين» — والردود الحقيقية كانت ٤
+    فقرات فيها شرح السوق وأسماء ١٠ مناطق. الموديل بيلتزم بالطول
+    بشكل تقريبي، فالسقف هنا هو الضمان.
+
+    وكمان بيشيل JSON متسرّب في آخر الرد — اتشاف على الإنتاج:
+    «…buy or rent a property in the UAE?\\n\\n{"collected": {}}».
+    """
+    t = _JSON_TAIL.sub('', str(text or '')).strip()
+    if not t:
+        return ''
+    lines = [ln for ln in t.splitlines() if ln.strip()]
+    # رد فيه قايمة (العميل طلب يشوف المتاح) — بنسيب ٤ سطور.
+    if any(ln.lstrip().startswith(('-', '•', '*')) for ln in lines):
+        return '\n'.join(lines[:4])[:450].strip()
+    parts = re.split(r'(?<=[.!?؟])\s+|\n+', t)
+    out = ''
+    for p in parts:
+        p = p.strip()
+        if not p:
+            continue
+        cand = (out + ' ' + p).strip() if out else p
+        if out and len(cand) > max_chars:
+            break
+        out = cand
+        if len(re.findall(r'[.!?؟]', out)) >= max_sentences:
+            break
+    return out
+
+
+def _find_conversation(supabase, phone: str) -> dict | None:
+    """المحادثة الموجودة للرقم — **من غير ما يعمل واحدة جديدة**."""
+    try:
+        r = supabase.table('bot_conversations').select('*').eq(
+            'whatsapp_number', phone
+        ).order('created_at', desc=True).limit(1).execute()
+        return (r.data or [None])[0]
+    except Exception:
+        logger.warning('تعذّر جلب محادثة البوت لـ%s', phone, exc_info=True)
+        return None
+
+
+def _silence_conversation(supabase, conv: dict, customer_data: dict,
+                          state: str, reason: str) -> None:
+    """يقفل المحادثة عشان البوت مايردّش ولا يتابع تاني."""
+    customer_data = dict(customer_data or {})
+    customer_data['_sender'] = reason
+    if reason == 'opt_out':
+        customer_data['_optout'] = True
+    with contextlib.suppress(Exception):
+        supabase.table('bot_conversations').update({
+            'state': state,
+            'customer_data': customer_data,
+            'last_message_at': datetime.utcnow().isoformat(),
+        }).eq('id', conv['id']).execute()
+    logger.info('البوت سكت مع %s — %s', conv.get('whatsapp_number'), reason)
+
 
 def call_bot(bot_name: str, user_message: str, extra_context: str = '',
              conversation_history: list = None, customer_data: dict = None) -> dict:
@@ -1074,7 +1234,7 @@ def _set_lead_name(supabase, phone: str, name: str) -> None:
 
 
 def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, media: dict = None,
-                            ad_referral: dict = None) -> dict:
+                            ad_referral: dict = None, has_prior_chat: bool | None = None) -> dict:
     """
     نقطة الدخول الوحيدة — استقبال رسالة واتساب.
 
@@ -1092,10 +1252,45 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     if not message_text and not media:
         return {'reply': '', 'handoff_to': None, 'notify': None}
 
+    _silent = {'reply': '', 'handoff_to': None, 'notify': None}
+
+    # ═══ ٠. البوت مسموح له يكلّم الرقم ده أصلاً؟ ═══
+    #
+    # ⚠️ ده **قبل** أي حاجة تانية، حتى قبل ما نعمل محادثة. البوت
+    # كان بيرد على أي رقم بيبعت — شوف التعليق فوق `_OPT_OUT_TERMS`.
+    #
+    # `has_prior_chat` بييجي من الجيتواي: الرقم ده كان ليه كلام
+    # مع الشركة **قبل** الرسالة دي؟ لو أيوه، دي علاقة قايمة مع
+    # موظف، والبوت اللي يدخل في نصها بيبوّظها. `None` = المصدر
+    # مايعرفش (مسار Meta القديم) فبنسيب السلوك القديم.
+    #
+    # المحادثات القديمة اللي اتعملت قبل الحارس ده مالهاش `_gate`،
+    # وبتسكت لما الجيتواي يقول فيه تاريخ — عن قصد: أغلبها بياعين
+    # ومحادثات بالفعل اتحوّلت لموظف.
+    existing = _find_conversation(supabase, whatsapp_number)
+    if existing:
+        _ecd = existing.get('customer_data') or {}
+        if _ecd.get('_optout') or existing.get('state') in ('rejected', 'closed'):
+            return _silent
+        if has_prior_chat is not None and not _ecd.get('_gate'):
+            return _silent
+    elif has_prior_chat:
+        return _silent
+
     # 1. Get or create conversation
     conv = _get_or_create_conversation(supabase, whatsapp_number)
     if not conv:
         return {'reply': 'حصلت مشكلة، حاول كمان شوية.', 'handoff_to': None, 'notify': None}
+    if not existing and has_prior_chat is not None:
+        # محادثة جديدة عدّت الحارس — نعلّمها عشان الرسايل الجاية
+        # تكمل. من غير العلامة، الرسالة التانية بتلاقي `wa_messages`
+        # فيها تاريخ (الرسالة الأولى نفسها) فتسكت.
+        _gcd = dict(conv.get('customer_data') or {})
+        _gcd['_gate'] = 'ok'
+        conv['customer_data'] = _gcd
+        with contextlib.suppress(Exception):
+            supabase.table('bot_conversations').update(
+                {'customer_data': _gcd}).eq('id', conv['id']).execute()
 
     current_bot = _locked_bot() or conv.get('current_bot', 'khaled')
     customer_data = conv.get('customer_data') or {}
@@ -1141,16 +1336,19 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
 
     if is_reset:
         current_bot = 'khaled'
-        customer_data = {}
+        # ⚠️ علامات الحارس مابتتمسحش مع «القائمة» — من غيرها الرسالة
+        # الجاية بتتحسب محادثة قديمة والبوت يسكت في وش عميل شغّال.
+        customer_data = {k: v for k, v in (customer_data or {}).items()
+                         if k in ('_gate', '_sender', '_asked')}
         state = 'active'
         with contextlib.suppress(Exception):
             supabase.table('bot_conversations').update({
                 'current_bot': 'khaled',
-                'customer_data': {},
+                'customer_data': customer_data,
                 'state': 'active'
             }).eq('id', conv['id']).execute()
         conv['current_bot'] = 'khaled'
-        conv['customer_data'] = {}
+        conv['customer_data'] = customer_data
         conv['state'] = 'active'
 
     # ═══════════════════════════════════════════════════════════
@@ -1205,6 +1403,20 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
         return {'reply': '', 'handoff_to': None, 'notify': None}
     display_message = message_text or f"{media_label} {effective_message}".strip()
 
+    # ═══ طلب «متبعتليش» أو بيّاع واضح — سكوت من غير ما نسأل الموديل ═══
+    #
+    # ⚠️ «متبعتليش» بتتفحص في **أي** رسالة. البيّاع بيتفحص بس لو
+    # المحادثة لسه ماثبتش إنها عميل — عميل ممكن يبعت إعلان مشروع
+    # ويسأل عليه، وده مش بيّاع.
+    if _is_opt_out(effective_message):
+        _append_message(supabase, conv['id'], 'user', None, display_message)
+        _silence_conversation(supabase, conv, customer_data, 'closed', 'opt_out')
+        return _silent
+    if customer_data.get('_sender') != 'customer' and _looks_like_vendor(effective_message):
+        _append_message(supabase, conv['id'], 'user', None, display_message)
+        _silence_conversation(supabase, conv, customer_data, 'rejected', 'vendor')
+        return _silent
+
     # If already handed off, don't bother the bot — let human handle
     if state == 'handed_off':
         # Optionally relay message to the human via their notification feed
@@ -1212,6 +1424,9 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
         return {'reply': '', 'handoff_to': conv.get('handed_off_to'), 'notify': None}
 
     # 2. Save user message
+    # الوقت ده بيتقارن بعد رد الموديل: لو العميل بعت رسالة تانية
+    # وإحنا لسه بنفكّر، الرد ده بيتلغي والرسالة الجاية ترد على الكل.
+    _turn_started = datetime.utcnow().isoformat()
     _append_message(supabase, conv['id'], 'user', None, display_message)
 
     # 3. Build history for AI
@@ -1407,7 +1622,31 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
         route = result.get('route')
         hops += 1
 
+    # ═══ الموديل صنّف المرسل — مش عميل؟ سكوت ═══
+    #
+    # ⚠️ ده **قبل** التقاط الاسم والتحويل وإنشاء الليد: بيّاع ليدز
+    # كان بيتحوّل لمندوب مبيعات كليد جديد، والمندوب بياخد إشعار
+    # بحد عايز يبيعلنا مش يشتري مننا.
+    _sender = str(result.get('sender') or '').strip().lower()
+    if _sender == 'opt_out':
+        _silence_conversation(supabase, conv, customer_data, 'closed', 'opt_out')
+        return _silent
+    if _sender in _NON_CUSTOMER_SENDERS:
+        _silence_conversation(supabase, conv, customer_data, 'rejected', _sender)
+        return _silent
+    if _sender == 'customer':
+        customer_data['_sender'] = 'customer'
+        # «سأل قبل كده» — شرط المتابعة التلقائية (`run_followups`).
+        _coll_now = result.get('collected')
+        if ((isinstance(_coll_now, dict) and _coll_now)
+                or any(k in (effective_message or '').lower() for k in _SALES_KW)
+                or '?' in effective_message or '؟' in effective_message):
+            customer_data['_asked'] = True
+        update_fields['customer_data'] = customer_data
+
     reply_text = (result.get('reply') or '').strip()
+    if current_bot == 'yusuf':
+        reply_text = _trim_reply(reply_text)
 
     # 5. Handle bot decision
     notify = None
@@ -1611,6 +1850,21 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
             reply_text = ('شكراً جزيلاً لاهتمامك ووقتك 🙏 هنحتفظ ببياناتك ولو ظهرت فرصة مناسبة '
                           'هنتواصل معاكي على طول ❤️')
 
+    # ═══ العميل بعت رسالة تانية وإحنا بنفكّر؟ ═══
+    #
+    # ⚠️ اتشاف على الإنتاج: «ي سي كن» وبعدها بثانية «سكن» — البوت رد
+    # على الاتنين برسالتين طوال ورا بعض. الطلب اللي جه بعدنا شايف
+    # الرسالتين في التاريخ، فهو اللي يرد، والرد ده يتلغي.
+    # التحويل بيكمل عادي — بس الكلام بس اللي بيتلغي.
+    if reply_text and not handoff_to and not notify:
+        with contextlib.suppress(Exception):
+            _newer = supabase.table('bot_messages').select('id').eq(
+                'conversation_id', conv['id']).eq('role', 'user').gt(
+                'created_at', _turn_started).limit(2).execute().data or []
+            if len(_newer) > 1:
+                logger.info('رد اتلغى — العميل %s بعت رسالة أحدث', whatsapp_number)
+                reply_text = ''
+
     # 6. Save bot reply + update conversation
     if reply_text:
         _append_message(supabase, conv['id'], 'bot', current_bot, reply_text,
@@ -1632,11 +1886,14 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
 # ═══════════════════════════════════════════════════════════════
 
 # رسائل الاسترجاع حسب البوت والمحاولة (محاولتين بحد أقصى)
+# ⚠️ النصوص القديمة كانت بتقول «وصلني وحدات جديدة» و«عروض حصرية
+# هالأسبوع» — ولا واحدة فيهم حقيقية. ومتابعة خالد («أهلاً بيك تاني»)
+# كانت بتتبعت لكل محادثة بعد التحويل، حتى للبيّاعين. النصوص دي قصيرة
+# ومابتوعدش بحاجة.
 _FOLLOWUP_MESSAGES = {
     'yusuf': [
-        'أهلاً يا فندم 👋 لسه بدوّر لحضرتك على أنسب العروض. حابب نكمّل ولا تحب أبعتلك المتاح دلوقتي؟',
-        'مساء الخير 🌟 وصلني وحدات جديدة ممكن تناسبك. تحب أرشّحلك حاجة قبل ما تتحجز؟',
-        'يا فندم 🏠 عندنا عروض حصرية هالأسبوع. لو محتاج أي مساعدة أنا موجود!',
+        'أهلاً يا فندم 👋 لسه حابب نكمّل في اللي سألت عليه؟',
+        'لو لسه محتاج مساعدة في العقار، أنا موجود 🙏',
     ],
     'sara': [
         'أهلاً 👋 لسه مهتمين بطلب حضرتك للوظيفة. تحب تكمّل باقي التفاصيل؟',
@@ -1649,7 +1906,8 @@ _FOLLOWUP_MESSAGES = {
 }
 
 
-def run_followups(supabase, idle_hours: int = 24, max_followups: int = 2) -> list:
+def run_followups(supabase, idle_hours: int = 24, max_followups: int = 2,
+                  now: datetime | None = None) -> list:
     """
     يلاقي المحادثات النشطة الساكتة من أكتر من idle_hours ويرجّع رسائل استرجاع.
 
@@ -1659,16 +1917,37 @@ def run_followups(supabase, idle_hours: int = 24, max_followups: int = 2) -> lis
     out = []
     try:
         from datetime import timedelta
-        cutoff = (datetime.utcnow() - timedelta(hours=idle_hours)).isoformat()
+
+        # ⚠️ ساعات الهدوء بتوقيت الإمارات. متابعات اتبعتت فعلاً الساعة
+        # ١٢ بالليل بتوقيت دبي — والـ`is_quiet_hours` بتاعة التصعيد
+        # بتحسب بـUTC، فمش نافعة هنا من غير التحويل.
+        _utc_now = now or datetime.utcnow()
+        _uae_hour = (_utc_now + timedelta(hours=4)).hour
+        if _uae_hour >= 21 or _uae_hour < 9:
+            return out
+
+        cutoff = (_utc_now - timedelta(hours=idle_hours)).isoformat()
         rows = supabase.table('bot_conversations').select(
             'id, whatsapp_number, current_bot, customer_data, last_message_at, state'
         ).eq('state', 'active').lt('last_message_at', cutoff).limit(100).execute().data or []
 
         for conv in rows:
-            bot = conv.get('current_bot', 'khaled')
             cd = conv.get('customer_data') or {}
+            # ⚠️ **المتابعة للي دخل وسأل بس.** كانت بتتبعت لكل محادثة
+            # «نشطة» — بيّاعين ليدز، دعوات إطلاق، وعميل قال صراحةً
+            # «متبعتليش» (أخد ٦ متابعات بعدها). التلات شروط:
+            #   · عدّى حارس البوت (`_gate`) — مش محادثة قديمة مع موظف
+            #   · الموديل صنّفه عميل (`_sender`)
+            #   · سأل فعلاً عن عقار (`_asked`)
+            if (cd.get('_optout') or cd.get('_gate') != 'ok'
+                    or cd.get('_sender') != 'customer' or not cd.get('_asked')):
+                continue
+            # بعد التحويل البوت بيرجع لخالد تلقائيًا، بس اللي بيرد
+            # فعليًا هو يوسف (`BOT_SINGLE`). نصوص خالد كانت بتقول
+            # «أهلاً بيك تاني» كأن العميل رجع وهو ماكلّمش حد.
+            bot = _locked_bot() or conv.get('current_bot', 'yusuf')
             sent = int(cd.get('_fu', 0))
-            templates = _FOLLOWUP_MESSAGES.get(bot, _FOLLOWUP_MESSAGES['khaled'])
+            templates = _FOLLOWUP_MESSAGES.get(bot, _FOLLOWUP_MESSAGES['yusuf'])
             if sent >= min(max_followups, len(templates)):
                 continue
             message = templates[sent]

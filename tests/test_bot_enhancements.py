@@ -214,12 +214,18 @@ def test_create_lead_inserts_when_absent(fake_supabase):
 
 # ── follow-ups + reactivation ───────────────────────────────────
 def test_run_followups_returns_message_and_increments(fake_supabase):
+    # ⚠️ المتابعة بقت للي دخل وسأل بس (١٤ سبتمبر ٢٠٢٦) — المحادثة
+    # لازم تكون عدّت الحارس ومصنّفة عميل وسألت. الحالات اللي بتتمنع
+    # في `tests/test_bot_who_to_talk_to.py`.
+    from datetime import datetime
     fake_supabase.set_table_default('bot_conversations', [
         {'id': 'c1', 'whatsapp_number': '201000', 'current_bot': 'yusuf',
-         'customer_data': {}, 'last_message_at': '2020-01-01T00:00:00', 'state': 'active'},
+         'customer_data': {'_gate': 'ok', '_sender': 'customer', '_asked': True},
+         'last_message_at': '2020-01-01T00:00:00', 'state': 'active'},
     ])
     fake_supabase.set_table_default('bot_messages', [])
-    out = bot_agents.run_followups(fake_supabase)
+    # ٨ الصبح UTC = ١٢ الضهر في دبي — برّه ساعات الهدوء
+    out = bot_agents.run_followups(fake_supabase, now=datetime(2026, 9, 14, 8, 0))
     assert out and out[0]['phone'] == '201000' and out[0]['message']
     # _fu counter written back
     updates = [c for c in fake_supabase.calls() if c.get('op') == 'update']

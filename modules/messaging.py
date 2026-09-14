@@ -2528,10 +2528,17 @@ def wa_gateway_inbound():
                 return success_response({'chat_id': chat_id, 'employee_ack': True})
 
     # route to the bots (skip groups)
+    #
+    # ⚠️ نفس حارسين بوت التأهيل فوق — كانوا عنده **بس**، والبوت الذكي
+    # بيرد على أي حد. `_is_personal_chat` بيشيل الحالات والقنوات، و
+    # `_wa_has_prior_chat` بيقول لو الرقم ده ليه كلام قديم مع الشركة.
+    # القرار نفسه (يرد ولا يسكت) جوّه `handle_incoming_message`، لأن
+    # المحادثة اللي البوت بدأها بتفضل مكمّلة حتى لو بقى ليها تاريخ.
     replied = False
-    if not data.get('is_group') and from_phone:
+    if not data.get('is_group') and from_phone and _is_personal_chat(chat_jid):
         try:
             from bot_agents import handle_incoming_message
+            _prior = _wa_has_prior_chat(acc_id, chat_jid, chat_id)
             media = None
             if data.get('media_id') and data.get('type') in ('image', 'document', 'audio'):
                 media = {
@@ -2540,7 +2547,8 @@ def wa_gateway_inbound():
                     'mime_type': data.get('mime_type'),
                     'media_url': data.get('media_url')
                 }
-            bot_result = handle_incoming_message(db, from_phone, body, media)
+            bot_result = handle_incoming_message(db, from_phone, body, media,
+                                                 has_prior_chat=_prior)
             reply = bot_result.get('reply')
             if reply:
                 # ⚠️ **لازم نفحص نتيجة الإرسال قبل ما نسجّلها.**
