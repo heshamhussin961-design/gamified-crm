@@ -199,3 +199,10 @@ def test_vendor_caption_is_silenced_before_reading_the_image(bot, fake_supabase,
         fake_supabase, '971500000001', 'HOT LEADS AVAILABLE — AED 50 per lead',
         {'type': 'image', 'media_url': '/media/a.jpg'}, has_prior_chat=True)
     assert res['reply'] == '' and not read
+
+
+def test_handoff_never_goes_to_an_e2e_test_account(bot, fake_supabase):
+    fake_supabase.set_table_default('employees', [
+        {'id': 'e2e', 'email': 'e2e-agent@al-saeb-crm.online'},
+        {'id': 'real', 'email': 'mohamed@al-saeb-crm.online'}])
+    assert {bot._pick_available_sales_agent(fake_supabase) for _ in range(30)} == {'real'}

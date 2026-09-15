@@ -2375,12 +2375,17 @@ def _build_summary(data: dict) -> str:
 def _pick_available_sales_agent(supabase) -> str | None:
     try:
         # Pick sales agent with fewest active leads (simple round-robin alternative)
-        r = supabase.table('employees').select('id').eq(
+        r = supabase.table('employees').select('id, email').eq(
             'role', 'sales_agent'
-        ).eq('is_active', True).eq('is_locked', False).limit(10).execute()
-        if r.data:
+        ).eq('is_active', True).eq('is_locked', False).limit(50).execute()
+        # ⚠️ حسابات الاختبار الآلي (e2e-*) مندوبين «نشطين» في الجدول. اختبار
+        # حجز حقيقي يوم ١٦ سبتمبر حوّل عميل لـ«اختبار آلي - مندوب» — عميل
+        # حقيقي كان هيتحوّل لحساب محدش بيفتحه.
+        real = [x for x in (r.data or [])
+                if not str(x.get('email') or '').lower().startswith(('e2e-', 'e2e_', 'test-'))]
+        if real:
             import random
-            return random.choice(r.data)['id']
+            return random.choice(real)['id']
     except Exception:
         logger.debug('عطل مكتوم في bot_agents.py:1180', exc_info=True)
     return None
