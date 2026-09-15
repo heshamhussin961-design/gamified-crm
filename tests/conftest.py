@@ -55,6 +55,12 @@ with contextlib.suppress(Exception):
     from dotenv import load_dotenv
     load_dotenv()
 
+# ⚠️ الاختبارات **مابتبعتش إنذارات حقيقية**. `load_dotenv()` فوق بيحمّل
+# `ALERT_WEBHOOK` من `.env` الجهاز، واختبار النسخة الاحتياطية بعت على
+# ديسكورد «نسخة قاعدة البيانات طلعت فاضية» يوم ١٢ سبتمبر والنسخ سليمة.
+# شوف tests/test_alerts_isolation.py.
+os.environ['ALERT_WEBHOOK'] = ''
+
 os.environ.setdefault('SUPABASE_URL', 'https://test.supabase.co')
 os.environ.setdefault('SUPABASE_SERVICE_KEY', _fake_jwt('service_role'))
 os.environ.setdefault('SUPABASE_ANON_KEY', _fake_jwt('anon'))

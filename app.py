@@ -12454,6 +12454,14 @@ def _client_error_log():
                     else:
                         _extra = '  ⚠️ الملف **مش موجود على السيرفر** — نشر ناقص'
 
+            # زواحف البحث (bingbot/Googlebot) بتفتح الصفحات ومابتشغّلش كل
+            # السكربتات — فبتطلّع «$ is not defined». اتبعت إنذار «الواجهة
+            # وقعت عند موظف» من bingbot يوم ١٢ سبتمبر. بيتسجّل بس.
+            _ua = (str(_d.get('ua') or '') + ' ' + request.headers.get('User-Agent', '')).lower()
+            if any(b in _ua for b in ('bot/', 'bot.htm', 'crawler', 'spider', 'googlebot',
+                                      'bingbot', 'headlesschrome', 'lighthouse')):
+                _skip = True
+
             if _msg and not _skip:
                 _sig = re.sub(r'\d+', 'N', _msg)[:120]
                 _src = str(_d.get('source') or '').split('/')[-1][:60]
