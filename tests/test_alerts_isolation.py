@@ -67,3 +67,33 @@ def test_employee_errors_still_alert(client, monkeypatch, tmp_path):
               '(KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36')
     assert _clientlog(client, chrome).status_code == 204
     assert len(sent) == 1
+
+
+def _post(client, payload):
+    import json
+    return client.post('/api/_clientlog', data=json.dumps(payload),
+                       headers={'Content-Type': 'application/json'})
+
+
+def test_cascade_errors_do_not_alert(client, monkeypatch, tmp_path):
+    """١٥ سبتمبر: ملف واحد فشل → ٤ إنذارات «$ is not defined». النتيجة مابتنذرش."""
+    monkeypatch.setenv('FILE_STORAGE_PATH', str(tmp_path))
+    import alerting
+    sent = []
+    monkeypatch.setattr(alerting, 'send', lambda *a, **k: sent.append(a) or True)
+    _post(client, {'kind': 'error', 'message': 'Uncaught ReferenceError: $ is not defined',
+                   'source': 'https://x/static/js/app/02-lead-reassign.js', 'line': 1181,
+                   'page': '/admin', 'cascade': True})
+    assert sent == []
+
+
+def test_page_dead_sends_one_root_cause_alert(client, monkeypatch, tmp_path):
+    """الملف موجود على السيرفر، بس الصفحة فضلت ميتة بعد إعادة التحميل — ده يستاهل إنذار."""
+    monkeypatch.setenv('FILE_STORAGE_PATH', str(tmp_path))
+    import alerting
+    sent = []
+    monkeypatch.setattr(alerting, 'send', lambda *a, **k: sent.append(a) or True)
+    _post(client, {'kind': 'page-dead', 'message': 'ملف أساسي ماتحملش والصفحة وقفت',
+                   'source': 'https://x/static/js/app/01-config-supabase.js?v=1', 'page': '/admin'})
+    assert len(sent) == 1
+    assert 'الصفحة وقفت' in sent[0][0] and '01-config-supabase.js' in sent[0][1]

@@ -45,6 +45,11 @@ BACKUP_REMOTE="$(env_get BACKUP_REMOTE)"
 CRON_SECRET="$(env_get CRON_SECRET)"
 FILE_STORAGE_PATH_HOST="$(env_get FILE_STORAGE_PATH_HOST /home/ubuntu/uploads)"
 BACKUP_UPLOADS_DAY="$(env_get BACKUP_UPLOADS_DAY 1)"   # الاتنين
+# رابط «مفتاح الرجل الميت» (healthchecks.io): لو السكربت ماشتغلش خالص
+# — كرون اتمسح، سيرفر واقع — مفيش حد يبعت إنذار فشل. الخدمة دي بتنذر
+# لما **مايجيهاش** ping. كان في `/root/backup_alsaeb.sh` (سكربت تاني
+# بيعمل نسخة في نفس الدقيقة) واتنقل هنا عشان يفضل سكربت واحد.
+BACKUP_PING_URL="$(env_get BACKUP_PING_URL)"
 
 mkdir -p "$BACKUP_DIR"
 FAILED=0
@@ -133,4 +138,20 @@ find "$BACKUP_DIR" -name "uploads_*.tar.gz" -mtime "+${BACKUP_UPLOADS_KEEP_DAYS:
 
 COUNT=$(find "$BACKUP_DIR" -name "db_*.sql.gz" | wc -l)
 log "خلص. عدد النسخ المحفوظة: $COUNT (بنحتفظ بـ$KEEP_DAYS يوم)"
+
+# ═══ ٥. الحالة — لشاشة «صحة النظام» + مفتاح الرجل الميت ═══
+# مجلد الملفات مربوط جوّه الكونتينر (/app/uploads)، فالتطبيق بيقرا الملف
+# ده من غير ما يوصل لقرص السيرفر.
+if [ -d "$FILE_STORAGE_PATH_HOST" ]; then
+  mkdir -p "$FILE_STORAGE_PATH_HOST/_system"
+  printf '{"at": "%s", "ok": %s, "db_bytes": %s, "remote": %s, "copies": %s}
+'     "$(date -u +%FT%TZ)" "$([ "$FAILED" = 0 ] && echo true || echo false)"     "${SIZE:-0}" "$([ -n "$BACKUP_REMOTE" ] && echo true || echo false)" "$COUNT"     > "$FILE_STORAGE_PATH_HOST/_system/backup_status.json"
+fi
+if [ -n "$BACKUP_PING_URL" ]; then
+  if [ "$FAILED" = 0 ]; then
+    curl -fsS -m 10 --retry 3 "$BACKUP_PING_URL" >/dev/null 2>&1 || log "⚠️ ping فشل"
+  else
+    curl -fsS -m 10 --retry 3 "$BACKUP_PING_URL/fail" >/dev/null 2>&1 || true
+  fi
+fi
 exit $FAILED

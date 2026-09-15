@@ -30,7 +30,8 @@
     "test:buttons": "node tests_e2e/buttons.js",
     "profile": "node tests_e2e/profile-screen.js",
     "stall:spread": "node tests_e2e/stall-spread.js",
-    "audit:wiring": "python tools/audit_wiring.py"
+    "audit:wiring": "python tools/audit_wiring.py",
+    "test:reporter": "node tests_e2e/reporter-recovery.js"
   },
   "devDependencies": {
     "acorn": "^8.15.0",

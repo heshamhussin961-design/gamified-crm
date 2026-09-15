@@ -1068,9 +1068,10 @@ from modules.messaging import bp as messaging_bp  # noqa: E402
 from modules.gamification import bp as gamification_bp  # noqa: E402
 from modules.offers import bp as offers_bp  # noqa: E402
 from modules.agent_chat import bp as agent_chat_bp  # noqa: E402
+from modules.system_health import bp as system_health_bp  # noqa: E402
 
 for _bp in (accounting_bp, offers_bp, messaging_bp, gamification_bp,
-            agent_chat_bp):
+            agent_chat_bp, system_health_bp):
     app.register_blueprint(_bp)
 
 
@@ -12462,11 +12463,17 @@ def _client_error_log():
                                       'bingbot', 'headlesschrome', 'lighthouse')):
                 _skip = True
 
+            # نتيجة مش سبب: ملف أساسي فشل قبلها والمتصفح عارف (error-reporter.js
+            # بيعلّمها). السبب بيوصل لوحده كبلاغ `page-dead` واحد.
+            if _d.get('cascade'):
+                _skip = True
+
             if _msg and not _skip:
                 _sig = re.sub(r'\d+', 'N', _msg)[:120]
                 _src = str(_d.get('source') or '').split('/')[-1][:60]
                 alerting.send(
-                    'الواجهة وقعت عند موظف',
+                    'الصفحة وقفت عند موظف — حدّثها مرتين ومانفعتش'
+                    if _d.get('kind') == 'page-dead' else 'الواجهة وقعت عند موظف',
                     '{}  |  {}:{}  |  الصفحة: {}{}{}'.format(
                         _msg, _src, _d.get('line') or '?',
                         str(_d.get('page') or '?')[:60], _who, _extra),

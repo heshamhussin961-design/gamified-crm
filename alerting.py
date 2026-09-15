@@ -90,6 +90,41 @@ def _post(url, payload):
         return resp.status
 
 
+def _system_dir():
+    base = os.getenv('FILE_STORAGE_PATH', '/app/uploads')
+    return os.path.join(base, '_system') if os.path.isdir(base) else ''
+
+
+def _record(title, body):
+    """سجل محلي بالإنذارات اللي خرجت — شاشة «صحة النظام» بتقرا منه.
+
+    ديسكورد بيعرض الرسايل وبس: مابيقولش كام إنذار في الأسبوع ولا بيتدمج
+    مع حالة النسخ والواتساب. ومجلد الملفات مربوط على القرص فالسجل بيعيش
+    بعد النشر. آخر ٥٠٠ سطر بس.
+    """
+    d = _system_dir()
+    if not d:
+        return
+    try:
+        import time
+        os.makedirs(d, exist_ok=True)
+        path = os.path.join(d, 'alerts.jsonl')
+        line = json.dumps({'at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+                           'title': str(title)[:200], 'body': str(body)[:500]},
+                          ensure_ascii=False)
+        with _lock:
+            lines = []
+            if os.path.exists(path) and os.path.getsize(path) > 200_000:
+                with open(path, encoding='utf-8') as f:
+                    lines = f.readlines()[-400:]
+                with open(path, 'w', encoding='utf-8') as f:
+                    f.writelines(lines)
+            with open(path, 'a', encoding='utf-8') as f:
+                f.write(line + '\n')
+    except OSError as e:
+        logger.warning('تعذّر تسجيل الإنذار محليًا: %s', e)
+
+
 def send(title, body='', key=None, blocking=False):
     """يبعت إنذار برّه النظام.
 
@@ -124,6 +159,7 @@ def send(title, body='', key=None, blocking=False):
                 if now - vv > _MUTE_SECONDS:
                     _last_sent.pop(kk, None)
 
+    _record(title, body)
     payload, _kind = _shape(url, title, body)
 
     def _run():

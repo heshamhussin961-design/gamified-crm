@@ -290,9 +290,10 @@ UptimeRobot بيدق كل ٥ دقايق. الفحص من جوّه السيرفر
 `scripts/restore_test.sh` بيعمل التجربة على قاعدة مؤقتة من غير ما
 يلمس الإنتاج. شغّله مرة كل شهر.
 
-**ملحوظة:** فيه **سكربتين** نسخ بيشتغلوا في نفس الدقيقة —
-`/root/backup_alsaeb.sh` و`scripts/backup.sh`. مش عطل، بس ازدواج
-محتاج قرار: مين الأساسي.
+**اتقرر (١٥ سبتمبر):** `scripts/backup.sh` هو الأساسي. `/root/backup_alsaeb.sh`
+اتشال من الكرون، والـping بتاعه (healthchecks.io) اتنقل لـ`BACKUP_PING_URL`.
+الكرون وnginx بقوا في `deploy/server/` — `bash scripts/server_config.sh check`
+بيقول لو السيرفر اختلف عن المشروع.
 
 ---
 

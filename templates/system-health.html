@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>صحة النظام — AlSaeb CRM</title>
+<link rel="stylesheet" href="{{ asset('/static/css/system-health.css') }}">
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <h1>صحة النظام</h1>
+      <p class="muted" id="sh-updated">جاري التحميل…</p>
+    </div>
+    <div class="actions">
+      <button type="button" id="sh-refresh" class="btn">تحديث</button>
+      <a class="btn ghost" href="/admin">رجوع للوحة</a>
+    </div>
+  </header>
+
+  <p id="sh-error" class="banner bad" hidden></p>
+  <p id="sh-login" class="banner" hidden>
+    لازم تكون مسجّل دخول كأدمن — <a href="/admin">سجّل دخول من اللوحة</a> وارجع هنا.
+  </p>
+
+  <section class="tiles" id="sh-tiles" hidden>
+    <article class="tile" id="t-backup"><h2>النسخة الاحتياطية</h2><p class="big"></p><p class="sub"></p></article>
+    <article class="tile" id="t-wa"><h2>الواتساب والبوت</h2><p class="big"></p><p class="sub"></p></article>
+    <article class="tile" id="t-client"><h2>أعطال عند الموظفين (٢٤ ساعة)</h2><p class="big"></p><p class="sub"></p></article>
+    <article class="tile" id="t-server"><h2>أخطاء السيرفر (٢٤ ساعة)</h2><p class="big"></p><p class="sub"></p></article>
+    <article class="tile" id="t-alerts"><h2>إنذارات ديسكورد</h2><p class="big"></p><p class="sub"></p></article>
+  </section>
+
+  <section class="panel" id="sh-lists" hidden>
+    <h2>آخر الإنذارات</h2>
+    <ul id="l-alerts" class="list"></ul>
+    <h2>آخر أعطال المتصفح</h2>
+    <ul id="l-client" class="list"></ul>
+    <h2>آخر أخطاء السيرفر</h2>
+    <ul id="l-server" class="list"></ul>
+  </section>
+</main>
+<script src="{{ asset('/static/js/error-reporter.js') }}"></script>
+<script src="{{ asset('/static/js/supabase.js') }}"></script>
+<script src="{{ asset('/static/js/pages/system-health.js') }}"></script>
+</body>
+</html>

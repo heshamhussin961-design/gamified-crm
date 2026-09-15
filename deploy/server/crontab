@@ -1,0 +1,27 @@
+# ═══ crontab بتاع root على السيرفر — المصدر الوحيد ═══
+# بيتركّب بـ: bash scripts/server_config.sh apply
+# ⚠️ أي تعديل بإيدك على السيرفر (crontab -e) هيبان في `check` كاختلاف.
+#
+# ١٥ سبتمبر ٢٠٢٦: اتشال `/root/backup_alsaeb.sh` — كان بيعمل نسخة تانية في
+# نفس الدقيقة مع scripts/backup.sh. الـping بتاعه (healthchecks.io) اتنقل
+# لـscripts/backup.sh عن طريق BACKUP_PING_URL في .env.
+0 4 * * * cd /root && PAGES=130 APPLY=1 /usr/bin/python3 /root/pf_full.py >> /root/pf_daily.log 2>&1
+0 4 * * * PAGES=130 APPLY=1 /usr/bin/python3 /root/pf3.py >> /root/pf_daily.log 2>&1
+*/15 * * * * /root/alsaeb-cron.sh escalations
+0 * * * * /root/alsaeb-cron.sh followups
+0 9 * * * /root/alsaeb-cron.sh outreach
+0 4 1 * * /root/alsaeb-cron.sh cleanup
+0 6 */3 * * /root/alsaeb-cron.sh keepalive
+30 18 * * * /root/alsaeb-cron.sh autocheckout
+0 3 * * * bash /root/gamified-crm/scripts/backup.sh >> /var/log/alsaeb-backup.log 2>&1
+0 7 * * * bash /root/gamified-crm/scripts/healthcheck.sh >> /var/log/alsaeb-health.log 2>&1
+30 6 * * * docker exec alsaeb-crm python -c "import app,meta_ads;from core import db;r=meta_ads.sync_to_db(db,30);print(r)" >> /var/log/alsaeb-meta.log 2>&1
+30 3 * * * docker exec alsaeb-postgres psql -U alsaeb -d alsaeb -c "SELECT prune_system_error_logs(30);" >> /var/log/alsaeb-prune.log 2>&1
+45 3 * * * docker exec alsaeb-postgres psql -U alsaeb -d alsaeb -c "SELECT prune_activity_log(90);" >> /var/log/alsaeb-prune.log 2>&1
+*/5 * * * * /root/alsaeb-cron.sh sessions
+*/5 * * * * docker exec alsaeb-crm python /app/fb_lead_sync.py 7 >> /var/log/fb_lead_sync.log 2>&1
+*/30 * * * * /root/alsaeb-cron.sh hotleads
+0 8 * * 0 /root/alsaeb-cron.sh weeklyreport
+0 * * * * /root/alsaeb-cron.sh chatpurge
+0 8 * * * /root/alsaeb-cron.sh briefing
+0 5 * * * docker exec -w /app alsaeb-crm python tools/sync_offplan_feed.py >> /var/log/alsaeb-offplan.log 2>&1
