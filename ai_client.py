@@ -795,6 +795,10 @@ def transcribe_audio_detailed(audio_bytes: bytes, mime_type: str = 'audio/ogg') 
         )
         if not text:
             out['unclear'] = False
+        # ⚠️ عتبة الثقة (-0.6) اتحطت من تسجيلات مصنوعة بس. السطر ده بيسجّل
+        # الرقم الحقيقي لكل رسالة صوتية عشان العتبة تتظبط من بيانات فعلية.
+        logger.info('تفريغ صوت: logprob=%s كلمات=%d مش_واضح=%s',
+                    round(sum(lps) / len(lps), 3) if lps else None, len(words), out['unclear'])
         return out
     except Exception as e:
         logger.error('OpenAI transcription failed: %s', e, exc_info=True)

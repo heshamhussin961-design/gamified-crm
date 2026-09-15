@@ -588,6 +588,34 @@ def bot_run_followups():
                         }).eq('id', item.get('conv_id')).execute()
                 else:
                     logger.warning('متابعة البوت ماوصلتش لـ%s', item['phone'])
+        # ── تذكير مواعيد البوت (bot_booking.py) ──
+        # نفس الكرون (كل ساعة) عشان مانضيفش كرون: التذكير بيروح قبل الميعاد
+        # بـ٣ ساعات أو أقل. بيتعلّم `reminded_at` **بعد** نجاح الإرسال بس.
+        reminded = 0
+        with quiet('تذكير مواعيد البوت'):
+            import bot_booking
+            _acc_r = db.table('wa_accounts').select('id').eq('status', 'connected').limit(1).execute().data
+            for appt in bot_booking.due_reminders(db):
+                if not _acc_r:
+                    break
+                _name = ''
+                with quiet():
+                    if appt.get('employee_id'):
+                        _e = db.table('employees').select('full_name').eq(
+                            'id', appt['employee_id']).limit(1).execute().data
+                        _name = ((_e or [{}])[0].get('full_name') or '').split(' ')[0]
+                _txt = bot_booking.reminder_text(appt, _name)
+                _r = wa_gateway.send_message(_acc_r[0]['id'], appt['customer_phone'], _txt,
+                                             reason='appointment_reminder')
+                if not _r.get('ok'):
+                    logger.warning('تذكير الميعاد ماوصلش لـ%s', appt['customer_phone'])
+                    continue
+                reminded += 1
+                db.table('appointments').update({'reminded_at': datetime.utcnow().isoformat()}).eq(
+                    'id', appt['id']).execute()
+                if appt.get('employee_id'):
+                    send_push_to_employee(appt['employee_id'], '📅 ميعاد قرّب',
+                                          _txt.replace('تذكير 🙏 ', ''), '/admin')
         reactivated = 0
         for item in reactivate_stale_handoffs(supabase):
             reactivated += 1
@@ -647,7 +675,7 @@ def bot_run_followups():
         except Exception as e:
             logger.error('watchdog failed: %s', e)
 
-        return success_response({'followups_sent': sent, 'reactivated': reactivated,
+        return success_response({'followups_sent': sent, 'reminders_sent': reminded, 'reactivated': reactivated,
                                  'watchdog': watchdog})
     except Exception as e:
         return error_response(f'followups error: {str(e)}', 500)

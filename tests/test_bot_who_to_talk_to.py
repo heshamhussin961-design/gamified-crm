@@ -12,6 +12,7 @@
 """
 
 import importlib
+import json
 from datetime import datetime
 
 import pytest
@@ -57,7 +58,12 @@ def test_new_number_with_prior_chat_is_ignored(bot, fake_supabase, monkeypatch):
                                       has_prior_chat=True)
     assert res['reply'] == ''
     assert not llm, 'الموديل اتنده على رقم كان المفروض يتساب'
-    assert not [c for c in fake_supabase.calls() if c.get('op') == 'insert']
+    # ١٥ سبتمبر: بيتسجّل صف «سكت» عشان يظهر في /admin/bot — من غير نص الرسالة.
+    ins = [c for c in fake_supabase.calls() if c.get('op') == 'insert']
+    assert len(ins) == 1
+    assert ins[0]['data']['state'] == 'closed'
+    assert ins[0]['data']['customer_data'] == {'_sender': 'prior_chat'}
+    assert 'ازيك' not in json.dumps(ins[0]['data'], ensure_ascii=False)
 
 
 def test_old_conversation_without_gate_is_ignored(bot, fake_supabase, monkeypatch):

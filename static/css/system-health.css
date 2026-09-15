@@ -27,3 +27,14 @@ h2{font-size:15px;margin:0 0 8px;color:var(--muted);font-weight:600}
 .list li:first-child{border-top:0}
 .list .when{color:var(--muted);margin-inline-end:8px;direction:ltr;unicode-bidi:isolate}
 .empty{color:var(--muted)}
+/* ── /admin/bot ── */
+.panel+.panel{margin-top:16px}
+.field{width:100%;background:#0b1220;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;font:14px/1.7 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
+.field.small{width:80px;display:inline-block;padding:6px;margin-inline-start:6px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.grid-form{display:flex;flex-wrap:wrap;gap:12px 20px;margin:8px 0}
+.days{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.days label{background:#0b1220;border:1px solid var(--line);border-radius:8px;padding:4px 10px}
+.item{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.item .meta{flex:1;min-width:200px}
+.tag{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:0 8px;margin-inline-start:6px;color:var(--warn)}

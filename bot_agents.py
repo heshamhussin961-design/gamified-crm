@@ -16,6 +16,8 @@ import os
 import re
 from datetime import datetime, timezone
 
+import bot_booking as _booking
+
 logger = logging.getLogger(__name__)
 
 try:
@@ -110,7 +112,14 @@ YUSUF_SYSTEM = """\
 - «بكام الاستوديو في دبي لاند؟» → {"sender": "customer", "collected": {"property_type": "استوديو", "area": "دبي لاند"}, "reply": "الأسعار بتفرق حسب المشروع — تحب شراء ولا إيجار؟"}
 - «شكرًا» → {"sender": "customer", "collected": {}, "reply": "العفو 🙏"}
 
-**⚠️ السوق: الإمارات فقط.** AL SAEB بتشتغل في دبي وأبوظبي والشارقة
+**أسئلة عن الشركة نفسها** (فروع، دول تانية، مطورين بنشتغل معاهم، عنوان،
+مواعيد، عمولة، طريقة دفع): جاوب **بس** من قسم «معلومات الشركة» لو موجود
+في السياق. لو السؤال مش متغطّي هناك **ماتخمّنش ولا تنفي** — قوله «هسأل
+زميلي ويرد عليك بالتفاصيل» وحط `"handoff": true`.
+مثال: «عندكم مشاريع في اسطنبول؟» ومفيش ذكر لاسطنبول في معلومات الشركة
+→ {"sender": "customer", "handoff": true, "collected": {}, "reply": "سؤال مهم — هسأل زميلي ويرد عليك بالتفاصيل 🙏"}
+
+**⚠️ السوق: الإمارات فقط** (إلا لو «معلومات الشركة» قالت غير كده). AL SAEB بتشتغل في دبي وأبوظبي والشارقة
 وعجمان ورأس الخيمة. لهجتك مصرية عشان دي لهجة الفريق — بس العقارات
 كلها إماراتية.
 
@@ -757,6 +766,8 @@ def mark_human_takeover(supabase, phone: str) -> None:
             return
         cd = dict(conv.get('customer_data') or {})
         cd['_human'] = True
+        # وقت أول رد بشري — «المندوب رد بعد التحويل بقد إيه» في شاشة الصحة.
+        cd['_human_at'] = datetime.now(timezone.utc).isoformat()
         _silence_conversation(supabase, conv, cd, 'closed', 'human')
         return
     try:
@@ -1080,10 +1091,34 @@ _INVENTORY_Q = (
 )
 
 
+def company_knowledge() -> str:
+    """
+    ملف «معلومات الشركة» اللي الأدمن بيكتبه من /admin/bot.
+
+    ⚠️ ليه: البوت كان يعرف العقارات والمشاريع اللي في القاعدة وبس. يوم ١٥
+    سبتمبر عميل سأل عن «مشروع اسطنبول» والبوت رد «إحنا شغالين في الإمارات
+    بس» — جملة مكتوبة في البرومبت، مش معلومة حد في الشركة أكّدها.
+    الملف ده بيتعدّل من غير نشر، واللي مش فيه البوت بيحوّله لبني آدم.
+    """
+    try:
+        from core import get_setting
+        v = get_setting('bot_company_knowledge', '')
+    except Exception:
+        logger.warning('تعذّر قراءة معلومات الشركة', exc_info=True)
+        return ''
+    return (v or '').strip() if isinstance(v, str) else ''
+
+
 def _bot_context(supabase, bot_name: str, message: str, customer_data: dict) -> str:
     """سياق إضافي يتحقن في برومبت البوت: ملاحظة الإعلان + عقارات حقيقية ليوسف."""
     cd = customer_data or {}
     parts = []
+    if bot_name == 'yusuf':
+        kb = company_knowledge()
+        if kb:
+            # كاتبه الأدمن (مش العميل) فمش محتاج سور البيانات.
+            parts.append('معلومات الشركة (المصدر الوحيد عن الشركة — ماتضيفش عليها):\n'
+                         + kb[:4000])
     ad_note = _format_ad_note(cd)
     if ad_note and bot_name in ('khaled', 'yusuf'):
         parts.append(ad_note)
@@ -1287,6 +1322,58 @@ def _set_lead_name(supabase, phone: str, name: str) -> None:
                 supabase.table('leads').update({'name': name}).eq('id', r.data[0]['id']).execute()
 
 
+def _has_future_booking(cd: dict) -> bool:
+    at = (cd or {}).get('_booked_at')
+    if not at:
+        return False
+    try:
+        return datetime.fromisoformat(at) > datetime.now(timezone.utc)
+    except (TypeError, ValueError):
+        logger.debug('ميعاد محفوظ بشكل غلط: %r', at)
+        return False
+
+
+def _confirm_booking(supabase, conv, customer_data, phone, display_message, bot_name, slot):
+    """العميل اختار ميعاد من العرض: سجّله، بلّغ المندوب، وأكّد للعميل."""
+    _append_message(supabase, conv['id'], 'user', None, display_message)
+    agent = customer_data.get('_offer_agent') or conv.get('handed_off_to')
+    lead_id = None
+    with contextlib.suppress(Exception):
+        r = supabase.table('leads').select('id').eq('phone_clean', phone).limit(1).execute()
+        lead_id = (r.data or [{}])[0].get('id')
+    appt = _booking.book(supabase, phone=phone, conv_id=conv['id'], employee_id=agent,
+                         starts_at=slot, lead_id=lead_id)
+    cd = dict(customer_data)
+    for k in ('_offered_slots', '_offer_at', '_offer_agent'):
+        cd.pop(k, None)
+    if not appt:
+        reply = 'للأسف الميعاد ده اتحجز حالًا 🙏 زميلي هيكلمك يحدد معاك وقت تاني.'
+    else:
+        cd['_booked_at'] = slot
+        agent_name = ''
+        with contextlib.suppress(Exception):
+            e = supabase.table('employees').select('full_name').eq('id', agent).limit(1).execute()
+            agent_name = ((e.data or [{}])[0].get('full_name') or '').split(' ')[0]
+        who = f' مع {agent_name}' if agent_name else ''
+        reply = f'تمام ✅ ميعاد مكالمتك{who} {_booking.fmt_slot(slot)}. هفكّرك قبلها.'
+        if lead_id:
+            with contextlib.suppress(Exception):
+                supabase.table('leads').update({'next_follow_up': slot}).eq('id', lead_id).execute()
+        if agent:
+            try:
+                from core import send_push_to_employee
+                send_push_to_employee(agent, '📅 ميعاد جديد من البوت',
+                                      f'{phone} — {_booking.fmt_slot(slot)}', '/admin')
+            except Exception:
+                logger.warning('حجز: تعذّر إشعار المندوب %s', agent, exc_info=True)
+    _append_message(supabase, conv['id'], 'bot', bot_name, reply)
+    with contextlib.suppress(Exception):
+        supabase.table('bot_conversations').update({
+            'customer_data': cd, 'last_message_at': datetime.utcnow().isoformat(),
+        }).eq('id', conv['id']).execute()
+    return {'reply': reply, 'handoff_to': None, 'notify': None}
+
+
 def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, media: dict = None,
                             ad_referral: dict = None, has_prior_chat: bool | None = None) -> dict:
     """
@@ -1329,6 +1416,17 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
         if has_prior_chat is not None and not _ecd.get('_gate'):
             return _silent
     elif has_prior_chat:
+        # ⚠️ **بنسجّل إن البوت سكت — من غير نص الرسالة.** قبل كده ماكانش
+        # فيه أي أثر، فعميل قديم رجع يسأل كان بيتساب في صمت ومحدش يعرف.
+        # الصف ده بيظهر في /admin/bot تحت «البوت سكت مع مين» بزرار رجوع.
+        # (النص مابيتخزّنش: رقم مش عميل = محادثة ممكن تكون شخصية.)
+        with contextlib.suppress(Exception):
+            supabase.table('bot_conversations').insert({
+                'whatsapp_number': whatsapp_number, 'current_bot': 'yusuf',
+                'state': 'closed',
+                'customer_data': {'_sender': 'prior_chat'},
+                'last_message_at': datetime.utcnow().isoformat(),
+            }).execute()
         return _silent
 
     # 1. Get or create conversation
@@ -1420,6 +1518,14 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     effective_message = message_text or ''
     media_label = ''
     attach_note = ''
+    # ⚠️ إعلان بيّاع بصورة: الصورة كانت بتتقرا بالموديل (فلوس) **قبل** ما
+    # الكلام المكتوب معاها يتفحص — ويوم ١٥ سبتمبر إعلان «Special Offers &
+    # Competitive Commission» اتقرا كامل وبعدين البوت سكت.
+    if (media and message_text and customer_data.get('_sender') != 'customer'
+            and _looks_like_vendor(message_text)):
+        _append_message(supabase, conv['id'], 'user', None, message_text)
+        _silence_conversation(supabase, conv, customer_data, 'rejected', 'vendor')
+        return _silent
     if media:
         mtype = media.get('type')
         if mtype in ('image', 'document'):
@@ -1492,6 +1598,14 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
         _silence_conversation(supabase, conv, customer_data, 'rejected', 'vendor')
         return _silent
 
+    # ═══ العميل بيختار ميعاد من اللي البوت عرضه ═══
+    if _booking.offer_is_fresh(customer_data):
+        _slots = customer_data.get('_offered_slots') or []
+        _idx = _booking.parse_choice(effective_message, _slots)
+        if _idx is not None:
+            return _confirm_booking(supabase, conv, customer_data, whatsapp_number,
+                                    display_message, current_bot, _slots[_idx])
+
     # If already handed off, don't bother the bot — let human handle
     if state == 'handed_off':
         # Optionally relay message to the human via their notification feed
@@ -1503,6 +1617,9 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     # وإحنا لسه بنفكّر، الرد ده بيتلغي والرسالة الجاية ترد على الكل.
     _turn_started = datetime.utcnow().isoformat()
     _append_message(supabase, conv['id'], 'user', None, display_message)
+    # ساعة رد العميل بتوقيت دبي — المتابعة بتروح في نفس الوقت اللي كان بيرد فيه.
+    customer_data = dict(customer_data)
+    customer_data['_reply_hour'] = (datetime.utcnow().hour + 4) % 24
 
     # 3. Build history for AI
     history = _get_history(supabase, conv['id'])
@@ -1854,6 +1971,24 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
                 'body': summary,
                 'whatsapp_number': whatsapp_number,
             }
+        # ═══ عرض ميعاد مع المندوب ═══
+        # بعد التحويل مباشرةً، أو لما عميل اتحوّل قبل كده يطلب مكالمة/معاينة.
+        # «زميلي هيكلمك» لوحدها وعد من غير وقت — شوف bot_booking.py.
+        _offer_agent = None
+        if notify and notify.get('type') == 'sales_handoff':
+            _offer_agent = handoff_to
+        elif _prev_agent and _booking.wants_booking(effective_message):
+            _offer_agent = _prev_agent
+        if _offer_agent and not customer_data.get('_hr') and not _has_future_booking(customer_data):
+            with contextlib.suppress(Exception):
+                if _booking.settings().get('enabled'):
+                    _slots = _booking.free_slots(supabase, _offer_agent)
+                    if _slots:
+                        reply_text = ((reply_text + '\n\n') if reply_text else '') + _booking.offer_text(_slots)
+                        customer_data['_offered_slots'] = _slots
+                        customer_data['_offer_at'] = datetime.now(timezone.utc).isoformat()
+                        customer_data['_offer_agent'] = _offer_agent
+                        update_fields['customer_data'] = customer_data
         # برشور اختياري: يبعت ملف PDF لو الإعداد موجود والبوت طلبه أو عند الـ handoff
         brochure_url = os.getenv('BROCHURE_URL', '').strip()
         if brochure_url and (result.get('send_brochure') or result.get('handoff')):
@@ -1995,6 +2130,27 @@ _FOLLOWUP_MESSAGES = {
 }
 
 
+def _personal_followup(cd: dict, sent: int) -> str | None:
+    """
+    متابعة فيها اللي العميل سأل عليه فعلًا — من `collected` بس.
+
+    ⚠️ «لسه حابب نكمّل في اللي سألت عليه؟» لكل الناس بتبان آلية من أول
+    كلمة. «لسه بتدوّر على شقة في الريم؟» بتفكّره هو كان عايز إيه. مابتوعدش
+    بعقار ولا سعر — المعلومة الوحيدة فيها هي كلامه هو.
+    """
+    pt = str(cd.get('property_type') or '').strip()[:30]
+    area = str(cd.get('area') or cd.get('location') or '').strip()[:30]
+    name = str(cd.get('name') or '').strip().split(' ')[0][:20]
+    if not pt and not area:
+        return None
+    what = pt or 'العقار'
+    where = f' في {area}' if area else ''
+    hi = f'أهلاً يا {name} 👋' if name else 'أهلاً يا فندم 👋'
+    if sent == 0:
+        return f'{hi} لسه بتدوّر على {what}{where}؟'
+    return f'لو لسه مهتم بـ{what}{where} قولي وأكمّل معاك 🙏'
+
+
 def run_followups(supabase, idle_hours: int = 24, max_followups: int = 2,
                   now: datetime | None = None) -> list:
     """
@@ -2039,7 +2195,22 @@ def run_followups(supabase, idle_hours: int = 24, max_followups: int = 2,
             templates = _FOLLOWUP_MESSAGES.get(bot, _FOLLOWUP_MESSAGES['yusuf'])
             if sent >= min(max_followups, len(templates)):
                 continue
-            message = templates[sent]
+            # ⚠️ ميعاد محجوز جاي = مفيش متابعة. التذكير بتاع الميعاد كفاية.
+            if _has_future_booking(cd):
+                continue
+            # ⚠️ **في الساعة اللي العميل كان بيرد فيها.** متابعة الساعة ٩
+            # الصبح لواحد بيرد بالليل بتتقرا الساعة ١١ بالليل وسط ١٠ رسايل.
+            # مع كرون كل ساعة، بنستنى ساعته (±١). بعد ٤٨ ساعة سكوت بنبعت
+            # في أي ساعة مسموحة — مايصحّش المتابعة تضيع عشان الساعة.
+            _rh = cd.get('_reply_hour')
+            if isinstance(_rh, int) and abs(_uae_hour - _rh) > 1:
+                _last = conv.get('last_message_at') or ''
+                with contextlib.suppress(TypeError, ValueError):
+                    _lm = datetime.fromisoformat(str(_last).replace('Z', '+00:00')).replace(tzinfo=None)
+                    if _utc_now - _lm < timedelta(hours=48):
+                        continue
+            message = _personal_followup(cd, sent) if bot == 'yusuf' else None
+            message = message or templates[sent]
             phone = conv.get('whatsapp_number')
             if not phone:
                 continue

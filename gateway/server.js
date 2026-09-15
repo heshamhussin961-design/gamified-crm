@@ -241,6 +241,31 @@ function seenRecently(msgId, textKey, text) {
   return dup;
 }
 
+// ─── خريطة LID → رقم، محفوظة على الديسك ───
+// ⚠️ كانت في الذاكرة بس، فأي إعادة تشغيل للبوابة (نشر، autoheal) كانت
+// بتمسحها — والرسالة اللي تيجي بعدها بالـLID لوحده بتتحسب رقم تاني:
+// البوت يعمل محادثة جديدة، ورد عمرو مايسكّتش المحادثة الصح.
+// الملف جوّه مجلد الجلسات (volume) فبيعيش مع النشر.
+const LID_FILE = path.join(SESS_DIR, 'lid-map.json');
+const lidToPn = new Map();
+try {
+  Object.entries(JSON.parse(fs.readFileSync(LID_FILE, 'utf8'))).forEach(([k, v]) => lidToPn.set(k, v));
+} catch (e) { /* أول تشغيل — مفيش ملف لسه */ }
+let lidSaveTimer = null;
+function rememberLid(lid, pn) {
+  if (lidToPn.get(lid) === pn) return;
+  lidToPn.set(lid, pn);
+  if (lidSaveTimer) return;
+  lidSaveTimer = setTimeout(() => {
+    lidSaveTimer = null;
+    try {
+      fs.mkdirSync(SESS_DIR, { recursive: true });
+      fs.writeFileSync(LID_FILE + '.tmp', JSON.stringify(Object.fromEntries(lidToPn)));
+      fs.renameSync(LID_FILE + '.tmp', LID_FILE);
+    } catch (e) { logger.warn('حفظ خريطة LID فشل: ' + e.message); }
+  }, 2000);
+}
+
 async function startSession(accountId) {
   // الحارس التاني. `app.param` بيغطي المسارات، بس الدالة دي بتتنده
   // كمان من الاستئناف التلقائي عند الإقلاع (بيقرا أسماء المجلدات
@@ -337,7 +362,6 @@ async function startSession(accountId) {
     }
   });
 
-  const lidToPn = new Map();
 
   // Live messages — both directions
   //
@@ -384,7 +408,7 @@ async function startSession(accountId) {
         (m.key && (m.key.senderPn || m.key.participantPn || m.key.remoteJidAlt)) || '';
       // خريطة LID → رقم بنتعلّمها من أي رسالة جت فيها الاتنين، عشان
       // الرسالة اللي تيجي بالـLID لوحده ماتتحسبش رقم تاني.
-      if (jid.endsWith('@lid') && realJid) lidToPn.set(jid, realJid);
+      if (jid.endsWith('@lid') && realJid) rememberLid(jid, realJid);
       const resolvedJid = jid.endsWith('@lid') ? (realJid || lidToPn.get(jid) || jid) : jid;
       const fromNum = resolvedJid.split('@')[0];
 

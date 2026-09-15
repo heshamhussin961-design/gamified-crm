@@ -81,6 +81,13 @@
     var a = d.alerts || {};
     tile('t-alerts', a.last_24h ? 'warn' : 'ok', String(a.last_24h || 0), 'آخر ٧ أيام: ' + (a.last_7d || 0));
 
+    var f = d.funnel || {};
+    if (!f.known) tile('t-funnel', 'warn', 'مش معروف', 'تعذّر الحساب');
+    else tile('t-funnel', 'ok',
+      (f.conversations || 0) + ' ← ' + (f.leads || 0) + ' ← ' + (f.appointments == null ? '—' : f.appointments) + ' ← ' + (f.won || 0),
+      'محادثات ← ليدز ← مواعيد ← صفقات · أول رد للمندوب بعد التحويل: '
+      + (f.agent_reply_median_min == null ? 'لسه مفيش بيانات' : f.agent_reply_median_min + ' دقيقة (' + f.agent_reply_samples + ')'));
+
     list('l-alerts', a.recent, function (r) { return r.title + (r.body ? ' — ' + r.body : ''); });
     list('l-client', c.recent, function (r) {
       return (r.who ? r.who + ' · ' : '') + r.kind + ' · ' + r.message + ' · ' + r.source + ' · ' + (r.page || '');

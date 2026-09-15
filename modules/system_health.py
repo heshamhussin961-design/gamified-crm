@@ -164,6 +164,48 @@ def _whatsapp(now):
     return out
 
 
+def _funnel(now):
+    """
+    المسار كامل آخر ٣٠ يوم: محادثات عملاء ← ليدز ← مواعيد ← صفقات،
+    ووقت أول رد بشري بعد التحويل.
+
+    ⚠️ من غير الأرقام دي أي تعديل في البوت كان مبني على مراجعة بالعين —
+    مانعرفش لو التعديل خلّى محادثات أكتر تبقى ليدز ولا أقل.
+    """
+    since = (now - timedelta(days=30)).isoformat()
+    out = {'known': True}
+    try:
+        convs = db.table('bot_conversations').select(
+            'customer_data, handed_off_at').gte('created_at', since).limit(2000).execute().data or []
+        customers = [c for c in convs if (c.get('customer_data') or {}).get('_sender') == 'customer'
+                     or (c.get('customer_data') or {}).get('_human')]
+        out['conversations'] = len(customers)
+        out['handoffs'] = sum(1 for c in convs if c.get('handed_off_at'))
+        waits = []
+        for c in convs:
+            cd = c.get('customer_data') or {}
+            a, b = _parse_iso(c.get('handed_off_at')), _parse_iso(cd.get('_human_at'))
+            if a and b and b >= a.replace(tzinfo=a.tzinfo or timezone.utc):
+                waits.append((b - a.replace(tzinfo=a.tzinfo or timezone.utc)).total_seconds() / 60)
+        waits.sort()
+        out['agent_reply_median_min'] = round(waits[len(waits) // 2]) if waits else None
+        out['agent_reply_samples'] = len(waits)
+        leads = db.table('leads').select('status').eq('source_detail', 'بوت يوسف').gte(
+            'created_at', since).limit(2000).execute().data or []
+        out['leads'] = len(leads)
+        out['won'] = sum(1 for x in leads if x.get('status') == 'closed_won')
+        try:
+            appts = db.table('appointments').select('id').gte('created_at', since).limit(2000).execute().data or []
+            out['appointments'] = len(appts)
+        except Exception:
+            logger.info('صحة النظام: جدول المواعيد مش متاح لسه')
+            out['appointments'] = None
+    except Exception:
+        logger.warning('صحة النظام: تعذّر حساب المسار', exc_info=True)
+        return {'known': False}
+    return out
+
+
 @bp.route('/admin/health')
 def system_health_page():
     # الصفحة نفسها مابتعرضش بيانات — البيانات من الـAPI تحت بتوكن الأدمن.
@@ -181,4 +223,5 @@ def system_health_api():
         'server_errors': _server_errors(now),
         'backup': _backup(now),
         'whatsapp': _whatsapp(now),
+        'funnel': _funnel(now),
     })
