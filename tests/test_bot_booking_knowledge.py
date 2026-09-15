@@ -152,7 +152,7 @@ def test_no_knowledge_means_no_block(bot, fake_supabase, monkeypatch):
 
 def test_prompt_says_unknown_company_questions_go_to_a_human(bot):
     p = bot.YUSUF_SYSTEM
-    assert 'معلومات الشركة' in p and 'ماتخمّنش' in p and 'اسطنبول' in p
+    assert 'معلومات الشركة' in p and 'ماتخمّنش' in p and 'من غير تحويل' in p
 
 
 # ═══ ٣. المتابعة ═══
