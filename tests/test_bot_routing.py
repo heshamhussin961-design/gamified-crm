@@ -306,3 +306,32 @@ def test_money_guard_reply_also_asks_for_a_handoff():
     i = src.index('money_guard(')
     assert "parsed['handoff'] = True" in src[i:i + 900], \
         'رد الحارس بيوعد بتحويل من غير ما يطلبه'
+
+
+def test_one_question_per_reply_is_spelled_out():
+    """
+    ⚠️ «سؤال واحد كل مرة» لوحدها ماكانتش كفاية — الموديل كان بيكتب
+    «حابب تستفسر عن إيه؟ شراء ولا إيجار؟» ويعتبرهم سؤال واحد.
+    العميل بيرد على واحد بس، فالمعلومة التانية بتضيع.
+    """
+    p = _yusuf_prompt()
+    assert 'علامة استفهام واحدة' in p
+    assert 'متسردش الإمارات' in p, 'مفيش منع لسرد الإمارات'
+
+
+def test_second_question_is_cut_in_code():
+    """البرومبت قال «سؤال واحد» ومالتزمش — القص في الكود هو الضمان."""
+    assert bot_agents._one_question('تحب تبدأ بإيه؟ شراء ولا إيجار؟') == 'تحب تبدأ بإيه؟'
+    # سؤال واحد بيعدّي زي ما هو
+    assert bot_agents._one_question('بتفكر في شقة في دبي؟') == 'بتفكر في شقة في دبي؟'
+
+
+def test_emirate_list_is_stripped():
+    """«في أنهي إمارة — دبي، أبوظبي، الشارقة…» حشو؛ «في أنهي إمارة؟» بتجيب نفس الإجابة."""
+    out = bot_agents._no_emirate_dump('في أنهي إمارة — دبي، أبوظبي، الشارقة، عجمان ولا رأس الخيمة؟')
+    assert out == 'في أنهي إمارة؟'
+    en = bot_agents._no_emirate_dump('Which city (Dubai, Abu Dhabi, Sharjah, Ajman or Ras Al Khaimah)?')
+    assert 'Sharjah' not in en and en.endswith('?')
+    # إمارة واحدة في سياق طبيعي مابتتشالش
+    keep = 'تمام، شقة في دبي مناسبة'
+    assert bot_agents._no_emirate_dump(keep) == keep
