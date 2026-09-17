@@ -118,5 +118,7 @@
       'Leads open to everyone — pick what you like and claim it; if it does not fit, return it to the archive',
     'ليدز متاحة للكل — اختار اللي يعجبك واستلمه، ولو مش مناسب رجّعه للأرشيف':
       'Leads open to everyone — pick what you like and claim it; if it does not fit, return it to the archive',
+    'لسه مفيش مطوّرين مضافين. المطوّرين بيتضافوا تلقائيًا مع مشاريع الأوف بلان، أو من زرار الإضافة.':
+      'No developers added yet. Developers are added automatically with off-plan projects, or from the add button.',
   });
 })();
