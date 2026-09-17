@@ -195,6 +195,42 @@ def judge(ai_client, case, out):
         return {'pass': None, 'reason': 'رد المراجع مش JSON'}
 
 
+def _alert(results, passed, total, score, reasons, regress, args):
+    """
+    الأعطال تطلع **برّه** النظام (ديسكورد) زي باقي إنذارات النظام.
+
+    ⚠️ تقرير بيتكتب في ملف على السيرفر = محدش بيقراه. البوت بيتكلّم
+    مع عملاء طول اليوم، فأي تراجع لازم يوصل على الموبايل زي إنذار
+    النسخة الاحتياطية بالظبط — نفس القناة ونفس الوحدة.
+
+    رسالة العميل **مابتتبعتش** — بس رقم الحالة وسبب الفشل ورد البوت
+    نفسه. الويبهوك قناة برّه النظام، ومايصحّش يشوف كلام عملاء.
+    """
+    fails = [r for r in results if not r['passed']]
+    if not fails and not regress and not args.alert_always:
+        return
+    import alerting
+    head = f'{passed}/{total} ({score:.0%})'
+    lines = [f'📊 مقياس البوت: {head}']
+    if regress:
+        lines.append(f"⚠️ تراجع {len(regress)} حالة كانت ناجحة: "
+                     + '، '.join(r['id'] for r in regress[:6]))
+    for k, n in sorted(reasons.items(), key=lambda x: -x[1]):
+        lines.append(f'• {n} × {k}')
+    for r in fails[:6]:
+        lines.append(f"— {r['id']} ({r['note'][:40]}): {'; '.join(r['why'])[:70]}\n"
+                     f"   رد البوت: {(r['reply'] or '(سكت)')[:120]}")
+    if len(fails) > 6:
+        lines.append(f'… و{len(fails) - 6} حالة تانية في التقرير.')
+    body = '\n'.join(lines)[:1800]
+    title = ('تراجع في البوت' if regress else
+             f'مقياس البوت: {head}' if fails else f'البوت عدّى كله: {head}')
+    if alerting.send(title, body, key='bot_eval', blocking=True):
+        print('\n📨 الإنذار اتبعت على الديسكورد.')
+    else:
+        print('\n⚠️ الإنذار ماتبعتش — ALERT_WEBHOOK مش متظبط أو الرسالة مكتومة (٣٠ دقيقة).')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--cases', default=CASES)
@@ -203,11 +239,20 @@ def main():
     ap.add_argument('--baseline', default='')
     ap.add_argument('--judge', action='store_true')
     ap.add_argument('--min', type=float, default=0.0)
+    ap.add_argument('--alert', action='store_true',
+                    help='ابعت النتيجة على الديسكورد (ALERT_WEBHOOK) لو فيه أعطال')
+    ap.add_argument('--alert-always', action='store_true',
+                    help='ابعت حتى لو كله عدّى')
     args = ap.parse_args()
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
 
     import bot_agents
+    # ⚠️ `tests/conftest.py` بيصفّر ALERT_WEBHOOK عشان الاختبارات
+    # عمرها ماتبعت إنذار حقيقي (test_alerts_isolation). إحنا مش
+    # اختبار — إحنا **عايزين** الإنذار يخرج، فبنحتفظ بالرابط قبل
+    # ما نستورده ونرجّعه وقت البعت بس.
+    _webhook = os.environ.get('ALERT_WEBHOOK', '')
     from tests.conftest import FakeSupabase, _Chain
     _no_newer_messages(_Chain)
     cases = json.load(open(args.cases, encoding='utf-8'))
@@ -257,13 +302,18 @@ def main():
         if j:
             print(f"\nحكم المراجع: {sum(x['pass'] for x in j)}/{len(j)} ردود مناسبة")
 
+    regress = []
     if args.baseline:
         old = {r['id']: r for r in json.load(open(args.baseline, encoding='utf-8'))['results']}
-        regress = [r['id'] for r in results if r['id'] in old and old[r['id']]['passed'] and not r['passed']]
+        regress = [r for r in results if r['id'] in old and old[r['id']]['passed'] and not r['passed']]
         fixed = [r['id'] for r in results if r['id'] in old and not old[r['id']]['passed'] and r['passed']]
         print(f'\nمقارنة بالتقرير القديم: اتصلح {len(fixed)} · تراجع {len(regress)}')
-        for rid in regress:
-            print(f'  ✗ تراجع: {rid}')
+        for r in regress:
+            print(f"  ✗ تراجع: {r['id']}")
+
+    if args.alert:
+        os.environ['ALERT_WEBHOOK'] = _webhook
+        _alert(results, passed, total, score, reasons, regress, args)
 
     if args.out:
         json.dump({'at': datetime.now(timezone.utc).isoformat(), 'score': score,
