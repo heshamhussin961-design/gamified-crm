@@ -191,7 +191,8 @@ def judge(ai_client, case, out):
                                   temperature=0) or ''
     try:
         return json.loads(raw)
-    except Exception:
+    except Exception as e:
+        print(f'  ⚠️ رد المراجع مش JSON: {e!r}', flush=True)
         return {'pass': None, 'reason': 'رد المراجع مش JSON'}
 
 
@@ -265,6 +266,7 @@ def main():
             out = run_case(bot_agents, FakeSupabase, case)
             why = check(bot_agents, case, out)
         except Exception as e:                       # الحالة نفسها وقعت = فشل مسجّل، مش وقوف الأداة
+            print(f"  ⚠️ {case['id']} وقعت: {e!r}", flush=True)
             out, why = {'reply': '', 'error': repr(e)}, [f'استثناء: {e!r}']
         row = {'id': case['id'], 'kind': case['kind'], 'note': case['note'],
                'message': case['message'][:200], 'passed': not why, 'why': why, **out}
