@@ -122,5 +122,7 @@
       'No developers added yet. Developers are added automatically with off-plan projects, or from the add button.',
     'العقار ده موجود بالفعل في النظام (متزامن من Property Finder) ✅':
       'This property is already in the system (synced from Property Finder) ✅',
+    'حصل عطل وإحنا بنعرض العقارات — حدّث الصفحة (Ctrl+Shift+R)، ولو فضل ابعت اللقطة للدعم.':
+      'Something went wrong while rendering the properties — refresh the page (Ctrl+Shift+R); if it persists, send the screenshot to support.',
   });
 })();

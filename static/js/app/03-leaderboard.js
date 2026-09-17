@@ -658,8 +658,21 @@ function applyListingFilters() {
     return true;
   });
   window._listingsCache = list;
-  if (typeof renderListingsTable === 'function') renderListingsTable(list);
-  if (typeof renderListingsGrid === 'function') renderListingsGrid(list);
+  // ⚠️ أي استثناء جوه الرسم كان بيسيب الشاشة **فاضية من غير أي رسالة** —
+  // المستخدم بيشوف صفحة فاضية ومش عارف إن فيه عطل أصلاً. الشاشة الفاضية
+  // الصامتة هي أوحش حالة في الواجهة دي (شوف CLAUDE.md).
+  try {
+    if (typeof renderListingsTable === 'function') renderListingsTable(list);
+    if (typeof renderListingsGrid === 'function') renderListingsGrid(list);
+  } catch (err) {
+    const g = document.getElementById('listings-grid');
+    if (g) {
+      g.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:var(--space-6);color:var(--color-danger)">'
+        + 'حصل عطل وإحنا بنعرض العقارات — حدّث الصفحة (Ctrl+Shift+R)، ولو فضل ابعت اللقطة للدعم.<br><small>'
+        + esc(String((err && err.message) || err)) + '</small></div>';
+    }
+    throw err;   // يفضل يوصل لمُبلّغ الأخطاء (static/js/error-reporter.js)
+  }
 }
 
 (function(){
@@ -674,15 +687,18 @@ async function loadListings() {
   const type = $('#lst-type')?.value; if (type) qs.set('listing_type', type);
   const status = $('#lst-status')?.value; if (status) qs.set('status', status);
   const search = $('#lst-search')?.value?.trim(); if (search) qs.set('search', search);
+  // ⚠️ `body` ممكن تكون null لو الشاشة لسه مااتبنتش — النداء عليها كان
+  // بيرمي قبل ما الطلب يتبعت أصلاً، والنتيجة شاشة فاضية صامتة.
   const body = $('#listings-body');
-  if (!body.children.length) body.innerHTML = '<tr><td colspan="8" style="padding: var(--space-6); text-align: center; color: var(--color-text-dim);">جاري التحميل…</td></tr>';
+  if (body && !body.children.length) body.innerHTML = '<tr><td colspan="8" style="padding: var(--space-6); text-align: center; color: var(--color-text-dim);">جاري التحميل…</td></tr>';
   try {
     const data = await api('/api/listings?' + qs.toString());
     window._listingsAll = data.listings || [];
     applyListingFilters();
   } catch (err) {
-    body.innerHTML = `<tr><td colspan="9" style="padding: var(--space-6); text-align: center; color: var(--color-danger);">${esc(err.message)}</td></tr>`;
-    $('#listings-grid').innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: var(--space-6); color: var(--color-danger);">${esc(err.message)}</div>`;
+    if (body) body.innerHTML = `<tr><td colspan="9" style="padding: var(--space-6); text-align: center; color: var(--color-danger);">${esc(err.message)}</td></tr>`;
+    const _g = document.getElementById('listings-grid');
+    if (_g) _g.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: var(--space-6); color: var(--color-danger);">${esc(err.message)}</div>`;
   }
 }
 
