@@ -87,6 +87,7 @@ import calendar_client  # noqa: E402
 import email_client  # noqa: E402
 import ml_scoring  # noqa: E402
 import whatsapp_client  # noqa: E402
+import trial_gate  # noqa: E402
 
 app = Flask(__name__)
 
@@ -281,6 +282,32 @@ def reset_tenant_context():
     with contextlib.suppress(Exception):
         import db_client
         db_client.db.set_org(None)
+
+
+@app.before_request
+def trial_gate_check():
+    """
+    فترة التجربة خلصت؟ كل نداء API بيرجّع 402 ومعاه أرقام التواصل.
+
+    ⚠️ **القفل هنا مش في الواجهة.** شاشة في المتصفح بتتقفل بـF12 في
+    ثانيتين؛ ده بيمنع البيانات نفسها إنها تخرج.
+
+    ⚠️ حساب الدعم مستثنى — هو اللي هيدخل يمدّد الميعاد. من غير كده
+    القفل بيقفل علينا الباب اللي هنصلّح منه.
+    """
+    path = request.path
+    if not path.startswith('/api/') or any(path.startswith(x) for x in trial_gate.OPEN_PREFIXES):
+        return
+    state = trial_gate.status()
+    if not state.get('expired'):
+        return
+    token = request.headers.get('Authorization', '').replace('Bearer ', '')
+    if token:
+        with quiet('فحص استثناء التجربة'):
+            res = _verify_token_cached(token)
+            if res and trial_gate.is_bypassed(getattr(res[1], 'email', None)):
+                return
+    return trial_gate.blocked_response(state)
 
 
 @app.before_request
@@ -991,6 +1018,12 @@ def privacy_policy():
         return render_template('privacy.html')
     except Exception:
         return "Privacy policy not found", 404
+
+
+@app.route('/api/trial')
+def trial_status():
+    """حالة فترة التجربة — الواجهة بتقرا منها العدّاد وشاشة الانتهاء."""
+    return jsonify(trial_gate.status())
 
 
 @app.route('/api/config')

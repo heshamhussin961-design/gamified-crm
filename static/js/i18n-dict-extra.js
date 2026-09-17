@@ -124,5 +124,9 @@
       'This property is already in the system (synced from Property Finder) ✅',
     'حصل عطل وإحنا بنعرض العقارات — حدّث الصفحة (Ctrl+Shift+R)، ولو فضل ابعت اللقطة للدعم.':
       'Something went wrong while rendering the properties — refresh the page (Ctrl+Shift+R); if it persists, send the screenshot to support.',
+    '⏳ التجربة تنتهي خلال': '⏳ Trial ends in',
+    'انتهت فترة التجربة': 'The trial period has ended',
+    'بياناتكم محفوظة زي ما هي. كلّمونا وهنرجّع النظام يشتغل في دقايق.':
+      'Your data is safe. Contact us and we will switch the system back on in minutes.',
   });
 })();
