@@ -12445,6 +12445,18 @@ def _client_error_log():
             if _d.get('kind') == 'resource' or 'فشل تحميل' in _msg:
                 _p = str(_d.get('source') or '')
                 _rel = _p.split('/static/', 1)[-1].split('?')[0] if '/static/' in _p else ''
+                # ⚠️ **ملف من سيرفر تاني (خطوط جوجل، CDN) = مش عطل عندنا.**
+                # ١٦ سبتمبر: إنذار «فشل تحميل LINK css2?family=Inter…Cairo» من
+                # آيفون. ده ملف خطوط جوجل؛ الصفحة بتكمل بالخط البديل. نت
+                # العميل أو مانع إعلانات — مفيش حاجة نصلّحها عندنا، فبيتسجّل بس.
+                # (مورد مفقود من عندنا لسه بينذر تحت — ده نشر ناقص.)
+                from urllib.parse import urlparse
+                _host = (urlparse(_p).hostname or '').lower()
+                if _host and _host not in (request.host.split(':')[0].lower(),
+                                           'al-saeb-crm.online', 'www.al-saeb-crm.online'):
+                    logger.info('فشل تحميل مورد خارجي (%s) — مش إنذار%s', _host, _who)
+                    _skip = True
+                    _rel = ''
                 if _rel:
                     _full = os.path.join(app.static_folder, *_rel.split('/'))
                     if os.path.isfile(_full):

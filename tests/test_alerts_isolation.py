@@ -97,3 +97,25 @@ def test_page_dead_sends_one_root_cause_alert(client, monkeypatch, tmp_path):
                    'source': 'https://x/static/js/app/01-config-supabase.js?v=1', 'page': '/admin'})
     assert len(sent) == 1
     assert 'الصفحة وقفت' in sent[0][0] and '01-config-supabase.js' in sent[0][1]
+
+
+def test_external_font_failure_is_logged_not_alerted(client, monkeypatch, tmp_path):
+    """١٦ سبتمبر: خطوط جوجل ماتحملتش على آيفون → إنذار «الواجهة وقعت». الصفحة شغّالة بالخط البديل."""
+    monkeypatch.setenv('FILE_STORAGE_PATH', str(tmp_path))
+    import alerting
+    sent = []
+    monkeypatch.setattr(alerting, 'send', lambda *a, **k: sent.append(a) or True)
+    _post(client, {'kind': 'resource', 'message': 'فشل تحميل LINK', 'page': '/admin',
+                   'source': 'https://fonts.googleapis.com/css2?family=Inter:wght@400&family=Cairo'})
+    assert sent == []
+    assert 'fonts.googleapis.com' in (tmp_path / 'clienterr.log').read_text(encoding='utf-8')
+
+
+def test_missing_own_static_file_still_alerts(client, monkeypatch, tmp_path):
+    monkeypatch.setenv('FILE_STORAGE_PATH', str(tmp_path))
+    import alerting
+    sent = []
+    monkeypatch.setattr(alerting, 'send', lambda *a, **k: sent.append(a) or True)
+    _post(client, {'kind': 'resource', 'message': 'فشل تحميل SCRIPT', 'page': '/admin',
+                   'source': 'https://al-saeb-crm.online/static/js/app/99-missing.js?v=1'})
+    assert len(sent) == 1 and 'مش موجود على السيرفر' in sent[0][1]
