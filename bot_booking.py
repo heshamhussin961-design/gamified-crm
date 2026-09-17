@@ -32,6 +32,10 @@ DEFAULT_SETTINGS = {
     'days_ahead': 4,
 }
 
+# ⚠️ عرض الميعاد كان عربي دايماً — حتى لما العميل بيكتب إنجليزي.
+# العميل بيشوف رد إنجليزي ورا سطر فاضي كلام عربي مايفهمهوش،
+# فمابيختارش ميعاد أصلاً. اتقاس في bot_eval (synth-05).
+_EN_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 _AR_DAYS = ['الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت', 'الحد']
 _BOOKING_KW = ('ميعاد', 'موعد', 'معاينة', 'معاينه', 'اشوف الشقة', 'أشوف الشقة', 'اشوف الوحدة',
                'مكالمة', 'مكالمه', 'كلمني', 'اتصل', 'اتصال', 'زيارة', 'viewing', 'call me',
@@ -52,9 +56,11 @@ def wants_booking(text: str) -> bool:
     return any(k in t for k in _BOOKING_KW)
 
 
-def fmt_slot(iso: str) -> str:
+def fmt_slot(iso: str, lang: str = 'ar') -> str:
     """«السبت 20/9 الساعة 11:00» بتوقيت دبي."""
     d = datetime.fromisoformat(iso).astimezone(DXB)
+    if lang == 'en':
+        return f'{_EN_DAYS[d.weekday()]} {d.day}/{d.month} at {d:%H:%M}'
     return f'{_AR_DAYS[d.weekday()]} {d.day}/{d.month} الساعة {d:%H:%M}'
 
 
@@ -101,7 +107,12 @@ def free_slots(supabase, employee_id, now=None, count=2):
     return picked
 
 
-def offer_text(slots):
+def offer_text(slots, lang: str = 'ar'):
+    if lang == 'en':
+        return '\n'.join(
+            ['Would you like to set a call with your consultant? '
+             'Reply with the number that suits you:']
+            + [f'{i}) {fmt_slot(s, lang)}' for i, s in enumerate(slots, 1)])
     lines = ['تحب نحدد ميعاد مكالمة مع زميلك؟ ابعت رقم الميعاد اللي يناسبك:']
     lines += [f'{i}) {fmt_slot(s)}' for i, s in enumerate(slots, 1)]
     return '\n'.join(lines)

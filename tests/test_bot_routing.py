@@ -268,3 +268,41 @@ def test_price_question_gets_acknowledged():
     p = _yusuf_prompt()
     assert 'علّق على سؤاله الأول' in p
     assert 'متخترعش رقم' in p, 'مفيش منع لاختراع سعر'
+
+
+# ── اللي المقياس (scripts/bot_eval.py) طلعه على المحادثات الحقيقية ──
+
+def test_call_offer_follows_the_customer_language():
+    """
+    ⚠️ العميل بيكتب إنجليزي، الرد إنجليزي، وبعده سطر فاضي وعرض
+    ميعاد بالعربي. العميل مش بيفهمه فمابيختارش ميعاد — والحجز هو
+    آخر محطة في المحادثة.
+    """
+    import bot_booking
+    slots = ['2026-09-19T06:00:00+00:00']
+    en = bot_booking.offer_text(slots, 'en')
+    assert 'Reply with the number' in en
+    assert 'الساعة' not in en and 'تحب' not in en
+    assert 'تحب نحدد ميعاد' in bot_booking.offer_text(slots, 'ar')
+
+
+def test_job_applicant_is_answered_in_his_language():
+    """رد التوظيف كان عربي مثبّت في الكود — متقدّم إنجليزي مايفهمهوش."""
+    import inspect
+    src = inspect.getsource(bot_agents.handle_incoming_message)
+    i = src.index('طلب التوظيف وصلنا')
+    assert 'your application has reached us' in src[max(0, i - 600):i], \
+        'مفيش نسخة إنجليزي من رد التوظيف'
+
+
+def test_money_guard_reply_also_asks_for_a_handoff():
+    """
+    ⚠️ الحارس بيقول للعميل «هوصّلك بزميلي دلوقتي». لو الموديل كان
+    قال handoff=false، الوعد ده مابيتنفّذش ومحدش بيكلّم عميل سأل
+    عن سعر — يعني ساخن.
+    """
+    import inspect
+    src = inspect.getsource(bot_agents.call_bot)
+    i = src.index('money_guard(')
+    assert "parsed['handoff'] = True" in src[i:i + 900], \
+        'رد الحارس بيوعد بتحويل من غير ما يطلبه'

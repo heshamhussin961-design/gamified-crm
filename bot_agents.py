@@ -923,9 +923,16 @@ def call_bot(bot_name: str, user_message: str, extra_context: str = '',
         # مقروء من صورة هو بعتها — من غير السطر ده، عميل بيبعت
         # لقطة إعلان فيها ٢,٤٠٠,٠٠٠ والبوت يعلّق عليها، الرد كله
         # كان بيتمسح ويتحط مكانه «هوصّلك بزميلي» بدون سبب مفهوم.
+        _before_guard = parsed['reply']
         parsed['reply'] = money_guard(parsed['reply'], profile['name'],
                                       context=extra_context + chr(10) + user_message,
                                       lang=lang)
+        # ⚠️ نص الحارس بيقول للعميل «هوصّلك بزميلي دلوقتي» — ولو الموديل
+        # كان قال handoff: false، الوعد ده مابيحصلش ومحدش بيكلّم العميل،
+        # وهو أصلاً سأل عن سعر يعني ساخن. الحارس هو اللي يطلب التحويل.
+        # اتقاس في bot_eval (real-27-00).
+        if parsed['reply'] != _before_guard:
+            parsed['handoff'] = True
 
     if not parsed:
         # ─── ذكاء احتياطي: لو الـ AI مش متاح/رجّع نص غلط، وجّه بالكلمات المفتاحية ───
@@ -1745,8 +1752,15 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
         _create_job_application(supabase, whatsapp_number,
                                 {'name': _name or 'متقدم'},
                                 False, 0, _summary, _hr)
-        reply = ('تمام، طلب التوظيف وصلنا ✅ هوصّله للموارد البشرية '
-                 'وهيتواصلوا معاك. لو حابب تبعت الـCV هنا اتفضل.')
+        # ⚠️ الرد كان عربي مثبّت — متقدّم بيكتب إنجليزي كان بيوصله رد
+        # مايفهمهوش على أول رسالة. اتقاس في bot_eval (synth-01).
+        if _detect_lang(effective_message) == 'en':
+            reply = ('Got it — your application has reached us ✅ '
+                     'I am passing it to HR and they will get back to you. '
+                     'Feel free to send your CV here.')
+        else:
+            reply = ('تمام، طلب التوظيف وصلنا ✅ هوصّله للموارد البشرية '
+                     'وهيتواصلوا معاك. لو حابب تبعت الـCV هنا اتفضل.')
         _append_message(supabase, conv['id'], 'bot', current_bot, reply)
         with contextlib.suppress(Exception):
             supabase.table('bot_conversations').update(
@@ -1988,7 +2002,8 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
                 if _booking.settings().get('enabled'):
                     _slots = _booking.free_slots(supabase, _offer_agent)
                     if _slots:
-                        reply_text = ((reply_text + '\n\n') if reply_text else '') + _booking.offer_text(_slots)
+                        reply_text = ((reply_text + '\n\n') if reply_text else '') + _booking.offer_text(
+                            _slots, _detect_lang(effective_message))
                         customer_data['_offered_slots'] = _slots
                         customer_data['_offer_at'] = datetime.now(timezone.utc).isoformat()
                         customer_data['_offer_agent'] = _offer_agent
