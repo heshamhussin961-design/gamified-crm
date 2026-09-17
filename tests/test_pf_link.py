@@ -136,3 +136,48 @@ def test_agent_context_carries_the_market_comparison(fake_supabase, monkeypatch)
     fake_supabase.set_table_default('market_index', [MARKET])
     ctx = bot_agents._bot_context(fake_supabase, 'yusuf', 'propertyfinder.ae/to/120194813', {})
     assert 'مقارنة بالسوق' in ctx and 'لقطة' in ctx
+
+
+# ── لينك بره إعلاناتنا: بيتفتح لايف عبر بروكسي، وبيتقال إنه مش عندنا ──
+
+def test_without_proxy_no_live_fetch_and_no_invented_price(fake_supabase, monkeypatch):
+    """⚠️ مفيش بروكسي = مفيش فتح = **مفيش سعر**. البوت مايخمّنش."""
+    import pf_fetch
+    monkeypatch.delenv('PF_PROXY_URL', raising=False)
+    fake_supabase.set_table_default('listings', [])
+    assert pf_fetch.is_enabled() is False
+    hit = pf_link.find('https://www.propertyfinder.ae/en/plp/rent/villa-for-rent-dubai-99999999.html')
+    row, ours = pf_link.resolve(fake_supabase, hit)
+    assert row is None and ours is False
+    assert 'متقولش سعر' in pf_link.describe(row, hit, fake_supabase, ours)
+
+
+def test_our_own_listing_never_burns_proxy_traffic(fake_supabase, monkeypatch):
+    """إعلاننا بيتقرا من القاعدة — مايروحش للبروكسي أصلاً."""
+    import pf_fetch
+    monkeypatch.setenv('PF_PROXY_URL', 'http://user:pass@proxy.example:1234')
+    called = []
+    monkeypatch.setattr(pf_fetch, 'fetch_listing', lambda u: called.append(u))
+    fake_supabase.set_table_default('listings', [LISTING])
+    row, ours = pf_link.resolve(fake_supabase, pf_link.find(PF_TEMPLATE))
+    assert ours is True and row['title'] == LISTING['title']
+    assert called == []
+
+
+def test_other_broker_listing_is_labelled_not_ours(fake_supabase, monkeypatch):
+    """
+    ⚠️ إعلان وسيط تاني: البوت لازم يقول إنه مش عندنا. لو اتكلم عنه كإنه
+    إعلاننا، العميل بيطلب معاينة لوحدة مش في إيدنا.
+    """
+    import pf_fetch
+    monkeypatch.setenv('PF_PROXY_URL', 'http://user:pass@proxy.example:1234')
+    other = {**LISTING, 'title': 'Other broker unit',
+             'features': {'pf_id': '9999999', 'broker': 'Another Real Estate', 'pf_area_id': 279}}
+    monkeypatch.setattr(pf_fetch, 'fetch_listing', lambda u: other)
+    fake_supabase.set_table_default('listings', [])
+    hit = pf_link.find('https://www.propertyfinder.ae/to/9999999')
+    row, ours = pf_link.resolve(fake_supabase, hit)
+    assert ours is False and row is other
+    text = pf_link.describe(row, hit, fake_supabase, ours)
+    assert 'مش من إعلاناتنا' in text and 'Another Real Estate' in text
+    assert 'متقولش إنه عندنا' in text

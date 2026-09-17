@@ -100,6 +100,34 @@ def lookup(supabase, hit: dict) -> dict | None:
     return None
 
 
+def resolve(supabase, hit: dict) -> tuple[dict | None, bool]:
+    """
+    (الإعلان، هل هو من إعلاناتنا؟)
+
+    القاعدة الأول — إعلاناتنا متزامنة وبتتقرا فورًا ومابتستهلكش باقة
+    البروكسي. اللينك اللي بره إعلاناتنا بيتفتح لايف عبر البروكسي
+    (`pf_fetch`) لو متظبط، وإلا بنرجّع (None, False).
+    """
+    ours = lookup(supabase, hit)
+    if ours:
+        return ours, True
+    url = hit.get('url') or ''
+    if url and not url.startswith('http'):
+        url = 'https://' + url
+    if not url and hit.get('pf_id'):
+        url = f"https://www.propertyfinder.ae/to/{hit['pf_id']}/en"
+    if not url:
+        return None, False
+    try:
+        import pf_fetch
+        if not pf_fetch.is_enabled():
+            return None, False
+        return pf_fetch.fetch_listing(url), False
+    except Exception:
+        logger.warning('فتح لينك Property Finder لايف فشل', exc_info=True)
+        return None, False
+
+
 def _money(v):
     t = str(v if v is not None else '').strip()
     if not re.fullmatch(r'\d+(?:\.\d+)?', t):
@@ -107,7 +135,7 @@ def _money(v):
     return f'{int(float(t)):,}'
 
 
-def describe(listing: dict | None, hit: dict, supabase=None) -> str:
+def describe(listing: dict | None, hit: dict, supabase=None, ours: bool = True) -> str:
     """سطور سياق للبوت. من غير الإعلان: اللي في اللينك بس، ومن غير سعر."""
     if listing:
         f = listing.get('features') or {}
@@ -145,8 +173,13 @@ def describe(listing: dict | None, hit: dict, supabase=None) -> str:
                     bits.append(deal_line)
             except Exception:
                 logger.warning('حساب مقارنة السوق فشل', exc_info=True)
-        return ('**العميل بعت إعلان من إعلاناتنا على Property Finder — دي بياناته الحقيقية '
-                '(اتكلم عنها بالتحديد، ومتخترعش أي تفصيلة مش مكتوبة هنا):**\n- '
+        head = ('**العميل بعت إعلان من إعلاناتنا على Property Finder — دي بياناته الحقيقية '
+                '(اتكلم عنها بالتحديد، ومتخترعش أي تفصيلة مش مكتوبة هنا):**') if ours else (
+            '**العميل بعت إعلان على Property Finder **مش من إعلاناتنا** (معروض من: '
+            + str((listing.get('features') or {}).get('broker') or 'وسيط تاني')
+            + '). اقرا بياناته واتكلم عنها بصدق، بس **متقولش إنه عندنا** ولا توعد بمعاينة — '
+            'لو العميل عايزه، حوّل لزميلك يشوف إمكانية الترتيب:**')
+        return (head + '\n- '
                 + '\n- '.join(bits)
                 + f"\n- رقم الإعلان: {(f.get('pf_id') or hit.get('pf_id') or '')}")
     # مش لاقيينه عندنا
