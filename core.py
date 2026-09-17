@@ -582,6 +582,11 @@ def invalidate_role_cache(user_id=None):
             _role_cache.clear()
 
 
+# ⚠️ لازم يبقى 1 في أي نسخة بتشارك مشروع Supabase (الدخول) مع نسخة
+# تانية — حساب مالوش سجل موظف في **القاعدة دي** بيترفض. مقفول افتراضياً
+# عشان نسخة الصائب ماتتغيّرش.
+REQUIRE_EMPLOYEE_ROW = os.getenv('REQUIRE_EMPLOYEE_ROW', '0') == '1'
+
 # Lock-check cache so we don't query the DB on every request
 _locked_cache = {}  # user_id -> (is_locked, expires_at)
 _locked_cache_lock = threading.Lock()
@@ -614,10 +619,20 @@ def _is_user_locked(user_id):
         if entry and entry[1] > now_ts:
             return entry[0]
     try:
-        r = db.table('employees').select('is_locked, is_active').eq(
-            'id', user_id).single().execute()
-        row = r.data or {}
-        if row.get('is_locked'):
+        # ⚠️ `limit(1)` مش `single()`: `single()` على صف مش موجود بيرمي
+        # استثناء، والاستثناء تحت بيفتح — يعني حساب **مالوش سجل موظف
+        # خالص** كان بيعدّي كإنه مسموح.
+        rows = db.table('employees').select('is_locked, is_active').eq(
+            'id', user_id).limit(1).execute().data or []
+        row = rows[0] if isinstance(rows, list) and rows else (
+            rows if isinstance(rows, dict) else {})
+        if not row and REQUIRE_EMPLOYEE_ROW:
+            # نسخة بتشارك مشروع الدخول مع نسخة تانية (عميل تجريبي على
+            # نفس Supabase بتاع ديمو برق): حساب اتعمل هناك بيعدّي
+            # التوكن هنا عادي. من غير الفحص ده، أي حد عنده حساب في
+            # الديمو يقدر يفتح بيانات العميل.
+            reason = 'الحساب ده مش موجود في النظام'
+        elif row.get('is_locked'):
             reason = 'حسابك مقفول — تواصل مع الأدمن لفتحه'
         # ⚠️ `is False` بالتحديد مش `not`: لو العمود مش موجود في الرد
         # (سكيما قديمة، أو `select` اتغيّر) القيمة بتبقى None — ووقتها

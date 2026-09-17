@@ -1162,6 +1162,18 @@ def _bot_context(supabase, bot_name: str, message: str, customer_data: dict) -> 
     ad_note = _format_ad_note(cd)
     if ad_note and bot_name in ('khaled', 'yusuf'):
         parts.append(ad_note)
+    # ═══ لينك أو رسالة جاهزة من Property Finder ═══
+    # ⚠️ العميل اللي بيبعت إعلان بعينه هو أسخن عميل في اليوم — وكان
+    # البوت بيرد عليه «بتدوّر على إيه؟» كإنه ماقالش حاجة. شوف pf_link.py
+    # ليه مابنفتحش اللينك لايف.
+    if bot_name in ('khaled', 'yusuf'):
+        try:
+            import pf_link
+            _pf = pf_link.find(message)
+            if _pf:
+                parts.append(pf_link.describe(pf_link.lookup(supabase, _pf), _pf))
+        except Exception:
+            logger.warning('قراءة لينك Property Finder فشلت', exc_info=True)
     # ⚠️⚠️ **«عندكم إيه؟» كان بيتردّ عليه من غير ما البوت يبص على المخزون.**
     #
     # الشرط كان: احقن العقارات **بس لو** العميل قال منطقة أو
@@ -1637,6 +1649,29 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
         _append_message(supabase, conv['id'], 'user', None, display_message)
         _silence_conversation(supabase, conv, customer_data, 'rejected', 'vendor')
         return _silent
+
+    # ═══ إعلان Property Finder — يتحفظ على المحادثة ═══
+    # العميل بيبعت اللينك مرة واحدة في الأول، والتحويل للمندوب بيحصل
+    # بعدها برسايل. من غير الحفظ ده الليد بيوصل من غير الوحدة اللي
+    # سأل عليها، والإعلان مابيعتبرهوش عميل فالبيّاع ممكن يسكّته.
+    try:
+        import pf_link
+        _pf_hit = pf_link.find(effective_message)
+    except Exception:
+        logger.warning('فحص لينك Property Finder فشل', exc_info=True)
+        _pf_hit = None
+    if _pf_hit:
+        _pf_row = None
+        with contextlib.suppress(Exception):
+            _pf_row = pf_link.lookup(supabase, _pf_hit)
+        _label = ' · '.join(x for x in (
+            (_pf_row or {}).get('title'), (_pf_row or {}).get('location'),
+            _pf_hit.get('pf_id') and f"#{_pf_hit['pf_id']}", _pf_hit.get('reference')) if x)
+        customer_data['_pf_listing'] = _label or 'إعلان Property Finder'
+        customer_data['_sender'] = 'customer'
+        with contextlib.suppress(Exception):
+            supabase.table('bot_conversations').update(
+                {'customer_data': customer_data}).eq('id', conv['id']).execute()
 
     # ═══ العميل بيختار ميعاد من اللي البوت عرضه ═══
     if _booking.offer_is_fresh(customer_data):
@@ -2580,6 +2615,13 @@ def _create_lead_from_bot(supabase, phone: str, data: dict, assigned_to: str | N
                   if data.get(k)]
         if _extra:
             updates['notes'] = updates['notes'] + '\n' + ' · '.join(_extra)
+        # الإعلان اللي العميل سأل عليه من Property Finder — أول سؤال
+        # المندوب هيسأله «سأل على أنهي وحدة؟».
+        if data.get('_pf_listing'):
+            updates['notes'] = (updates['notes'] + chr(10) + chr(10)
+                                + '🏠 سأل على إعلان Property Finder: '
+                                + str(data['_pf_listing'])[:300])
+            updates['source_detail'] = 'Property Finder → بوت يوسف'
         # المرفق اللي بعته العميل — المندوب لازم يشوف إن فيه صورة أو
         # مستند وإيه اللي فيه، وإلا هيفتح المحادثة على واتساب يدوّر.
         if data.get('attachment_summary'):

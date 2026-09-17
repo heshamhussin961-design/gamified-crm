@@ -82,3 +82,24 @@ def test_read_failure_opens_not_closes(client, fake_supabase, monkeypatch):
 
     monkeypatch.setattr(core.db, 'table', boom)
     assert core._is_user_locked('test-user-id') is None
+
+
+def test_account_without_employee_row_is_refused_when_required(client, fake_supabase, monkeypatch):
+    """
+    ⚠️ نسخة عميل بتشارك مشروع الدخول مع ديمو برق: حساب الديمو بيعدّي
+    التوكن عادي، ومالوش سجل موظف في قاعدة العميل. لو عدّى، يشوف
+    بيانات العميل. `single()` على صف مش موجود كان بيرمي استثناء،
+    والاستثناء بيفتح — فالحالة دي كانت بتعدّي.
+    """
+    core._locked_cache.clear()
+    monkeypatch.setattr(core, 'REQUIRE_EMPLOYEE_ROW', True)
+    fake_supabase.set_table_default('employees', [])
+    assert core._is_user_locked('test-user-id')
+
+
+def test_missing_employee_row_still_allowed_by_default(client, fake_supabase, monkeypatch):
+    """نسخة الصائب ماتتغيّرش: الفحص مقفول إلا لو اتفتح صراحةً."""
+    core._locked_cache.clear()
+    monkeypatch.setattr(core, 'REQUIRE_EMPLOYEE_ROW', False)
+    fake_supabase.set_table_default('employees', [])
+    assert core._is_user_locked('test-user-id') is None
