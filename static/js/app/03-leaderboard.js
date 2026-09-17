@@ -1267,7 +1267,10 @@ function renderDevelopers() {
       ${_devCommissionHtml(d)}
       <button ${__on('click', (event) => { event.stopPropagation();viewDeveloperProjects((nm)) })} class="btn btn-secondary btn-sm mt-3">🏗️ مشاريعه</button>
     </div>`;
-  }, '<div class="col-span-full text-center text-slate-500/40 py-8">لا يوجد مطوّرين بهذا الاسم</div>');
+  }, term
+    ? '<div class="col-span-full text-center text-slate-500/40 py-8">لا يوجد مطوّرين بهذا الاسم</div>'
+    // نسخة جديدة مافيهاش مطورين لسه — «بهذا الاسم» من غير بحث كانت بتلخبط
+    : '<div class="col-span-full text-center text-slate-500 py-10">لسه مفيش مطوّرين مضافين. المطوّرين بيتضافوا تلقائيًا مع مشاريع الأوف بلان، أو من زرار الإضافة.</div>');
 }
 
 // نسبة العمولة المتفق عليها مع المطوّر — الأدمن/المدير بس يقدروا

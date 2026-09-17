@@ -879,6 +879,64 @@ def marketing_landing():
     return render_template('landing.html')
 
 
+_LANDING_TEAM_SIZES = ('1-4', '5-10', '11-25', '25+')
+_UAE_MOBILE_RE = re.compile(r'^(?:\+?971|0)?5\d{8}$')
+
+
+@app.route('/api/public/landing-lead', methods=['POST'])
+def landing_lead():
+    """
+    نموذج «احجز ديمو» في صفحة الهبوط.
+
+    ⚠️ الصفحة مابتعرفش مفتاح الويب هوك — أي حد بيقرا الجافاسكربت.
+    المسار ده بيجيب الحملة من `LANDING_CAMPAIGN_ID` في السيرفر،
+    وبيسجّل الليد بنفس منطق `generic_webhook_lead`.
+    """
+    if not LANDING_ENABLED:
+        return error_response('غير موجود', 404)
+    if not _ip_rate_ok('landing_lead', max_per_min=5):
+        return error_response('طلبات كتير — جرّب بعد دقيقة', 429)
+
+    body = request.get_json(silent=True) or {}
+    # honeypot: بوت ملا الخانة المخفية. نرجّع نجاح عشان مايعرفش.
+    if (body.get('website') or '').strip():
+        return success_response({}, 'ok')
+
+    name = (body.get('name') or '').strip()[:120]
+    company = (body.get('company') or '').strip()[:160]
+    team = (body.get('team_size') or '').strip()
+    phone = re.sub(r'[\s\-()]', '', body.get('phone') or '')
+    if not (name and company and phone and team):
+        return error_response('كل الخانات مطلوبة', 400)
+    if team not in _LANDING_TEAM_SIZES:
+        return error_response('عدد المندوبين غير صحيح', 400)
+    if not _UAE_MOBILE_RE.match(phone):
+        return error_response('رقم الواتساب غير صحيح', 400)
+
+    campaign_id = os.getenv('LANDING_CAMPAIGN_ID', '').strip()
+    if not campaign_id:
+        logger.error('LANDING_CAMPAIGN_ID مش متظبط — ليد من صفحة الهبوط اترفض: %s', phone)
+        return error_response('الخدمة غير متاحة مؤقتاً', 503)
+    try:
+        camp = db.table('ad_campaigns').select('*').eq('id', campaign_id).limit(1).execute()
+        if not camp.data:
+            logger.error('LANDING_CAMPAIGN_ID=%s مش موجود في ad_campaigns', campaign_id)
+            return error_response('الخدمة غير متاحة مؤقتاً', 503)
+        _ingest_campaign_leads(camp.data[0], [{
+            'phone': phone,
+            'name': name,
+            'source': 'landing',
+            'notes': f'المكتب: {company} · عدد المندوبين: {team}',
+            'utm_source': (body.get('utm_source') or '')[:100] or None,
+            'utm_medium': (body.get('utm_medium') or '')[:100] or None,
+            'utm_campaign': (body.get('utm_campaign') or '')[:100] or None,
+        }])
+    except Exception:
+        logger.exception('تسجيل ليد صفحة الهبوط فشل: %s', phone)
+        return error_response('حصل خطأ، جرّب تاني أو كلّمنا على واتساب', 500)
+    return success_response({}, 'ok')
+
+
 @app.route('/admin')
 def admin_panel():
     """Serve the single-page admin panel."""
@@ -10591,6 +10649,10 @@ def ads_set_status(campaign_id):
 def ads_live_summary():
     """إجماليات حساب فيسبوك (آخر ٣٠ يوم) — للشريط المجمّع فوق صفحة الإعلانات."""
     import meta_ads
+    # ⚠️ نسخة مالهاش حساب إعلانات مربوط (عميل جديد، ديمو) كانت بترجع
+    # 502 كل مرة الشاشة تتفتح — خطأ أحمر في الكونسول على حاجة مش عطل.
+    if not meta_ads.is_configured():
+        return success_response({'configured': False, 'summary': {}})
     r = meta_ads.account_summary(days=30)
     if not r.get('ok'):
         return error_response(r.get('error') or 'تعذّر جلب الإجماليات', 502)
@@ -11313,6 +11375,59 @@ def _fetch_facebook_lead(leadgen_id):
         return {}
 
 
+def _ingest_campaign_leads(campaign, leads_list):
+    """
+    تسجيل ليدز حملة — المنطق المشترك بين الويب هوك وصفحة الهبوط.
+    بيرجّع الليدز اللي اتعملت جديد بس (المكرر بيتدمج في الموجود).
+    """
+    created = []
+    for item in leads_list:
+        phone = (item.get('phone') or '').strip()
+        if not phone:
+            continue
+
+        phone_clean = re.sub(r'\D', '', phone)
+
+        row = {
+            'phone': phone,
+            'phone_clean': phone_clean,
+            'name': item.get('name') or None,
+            'email': item.get('email') or None,
+            'source': item.get('source') or 'webhook',
+            'quality': item.get('quality') or 'unknown',
+            'status': 'new',
+            'ad_campaign_id': campaign['id'],
+            'utm_source': campaign.get('utm_source') or item.get('utm_source'),
+            'utm_medium': campaign.get('utm_medium') or item.get('utm_medium'),
+            'utm_campaign': campaign.get('utm_campaign') or item.get('utm_campaign'),
+            'imported_from': f"webhook_{campaign['name']}",
+        }
+        # الملاحظات كانت مكتوبة في توثيق الويب هوك ومابتتحفظش.
+        if item.get('notes'):
+            row['notes'] = item['notes']
+        if item.get('project_id'):
+            row['project_id'] = item['project_id']
+        elif campaign.get('project_id'):
+            row['project_id'] = campaign['project_id']
+
+        new_lead, was_created = upsert_lead(db, row)
+        if new_lead and was_created:
+            created.append(new_lead)
+
+            if campaign.get('auto_assign'):
+                _auto_assign_lead(new_lead['id'])
+
+            fire_webhooks('lead.created', new_lead)
+
+    # تحديث عداد الويب هوك
+    if created:
+        db.table('ad_campaigns').update({
+            'webhook_leads_count': (campaign.get('webhook_leads_count') or 0) + len(created),
+            'updated_at': datetime.utcnow().isoformat(),
+        }).eq('id', campaign['id']).execute()
+    return created
+
+
 @app.route('/webhook/lead/<campaign_id>', methods=['POST'])
 def generic_webhook_lead(campaign_id):
     """
@@ -11353,49 +11468,7 @@ def generic_webhook_lead(campaign_id):
 
         # قبول ليد واحد أو مصفوفة ليدز
         leads_list = body if isinstance(body, list) else [body]
-        created = []
-
-        for item in leads_list:
-            phone = (item.get('phone') or '').strip()
-            if not phone:
-                continue
-
-            phone_clean = re.sub(r'\D', '', phone)
-
-            row = {
-                'phone': phone,
-                'phone_clean': phone_clean,
-                'name': item.get('name') or None,
-                'email': item.get('email') or None,
-                'source': item.get('source') or 'webhook',
-                'quality': item.get('quality') or 'unknown',
-                'status': 'new',
-                'ad_campaign_id': campaign['id'],
-                'utm_source': campaign.get('utm_source') or item.get('utm_source'),
-                'utm_medium': campaign.get('utm_medium') or item.get('utm_medium'),
-                'utm_campaign': campaign.get('utm_campaign') or item.get('utm_campaign'),
-                'imported_from': f"webhook_{campaign['name']}",
-            }
-            if item.get('project_id'):
-                row['project_id'] = item['project_id']
-            elif campaign.get('project_id'):
-                row['project_id'] = campaign['project_id']
-
-            new_lead, was_created = upsert_lead(db, row)
-            if new_lead and was_created:
-                created.append(new_lead)
-
-                if campaign.get('auto_assign'):
-                    _auto_assign_lead(new_lead['id'])
-
-                fire_webhooks('lead.created', new_lead)
-
-        # تحديث عداد الويب هوك
-        if created:
-            db.table('ad_campaigns').update({
-                'webhook_leads_count': (campaign.get('webhook_leads_count') or 0) + len(created),
-                'updated_at': datetime.utcnow().isoformat(),
-            }).eq('id', campaign['id']).execute()
+        created = _ingest_campaign_leads(campaign, leads_list)
 
         return jsonify({
             'status': 'ok',
