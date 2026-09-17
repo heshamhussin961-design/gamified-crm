@@ -120,5 +120,7 @@
       'Leads open to everyone — pick what you like and claim it; if it does not fit, return it to the archive',
     'لسه مفيش مطوّرين مضافين. المطوّرين بيتضافوا تلقائيًا مع مشاريع الأوف بلان، أو من زرار الإضافة.':
       'No developers added yet. Developers are added automatically with off-plan projects, or from the add button.',
+    'العقار ده موجود بالفعل في النظام (متزامن من Property Finder) ✅':
+      'This property is already in the system (synced from Property Finder) ✅',
   });
 })();

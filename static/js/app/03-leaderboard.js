@@ -762,7 +762,10 @@ async function importListingFromUrl() {
       body: { url }
     });
     
-    toast('تم استيراد العقار بنجاح وبدون إعلانات!', 'ok');
+    // إعلان متزامن من Property Finder أصلاً — مابيتكرّرش، والرسالة لازم تقول كده
+    toast(data && data.already
+      ? 'العقار ده موجود بالفعل في النظام (متزامن من Property Finder) ✅'
+      : 'تم استيراد العقار بنجاح وبدون إعلانات!', 'ok');
     input.value = '';
     loadListings(); // reload listings table/grid
   } catch (err) {

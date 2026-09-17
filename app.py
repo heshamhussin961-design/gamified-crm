@@ -7698,7 +7698,27 @@ def import_listing_from_url():
             return error_response('الرابط مطلوب للبدء بالاستيراد')
 
         url = body['url'].strip()
-        scraped = scrape_listing_from_url(url)
+        # ⚠️ إعلان Property Finder متزامن عندنا أصلاً؟ رجّعه بدل ما نكرّره.
+        # ولو مش موجود، Property Finder بيرد 403 على عناوين الداتا سنتر
+        # (شوف pf_link.py) — فالرسالة لازم تقول كده بدل «كود 403» الخام.
+        import pf_link
+        _pf = pf_link.find(url)
+        if _pf:
+            existing = pf_link.lookup(db, _pf)
+            if existing:
+                return success_response(
+                    {'listing': existing, 'already': True},
+                    'العقار ده موجود بالفعل في النظام (متزامن من Property Finder) ✅')
+        try:
+            scraped = scrape_listing_from_url(url)
+        except Exception as e:
+            if _pf and '403' in str(e):
+                logger.warning('استيراد إعلان Property Finder اتمنع (403): %s', url)
+                return error_response(
+                    'Property Finder مابيسمحش بسحب الإعلان من السيرفر مباشرة. '
+                    'إعلانات الشركة بتتزامن مع النظام من حسابها على Property Finder — '
+                    'لو ده إعلان جديد ولسه ماظهرش، ضيفه من «عقار جديد» أو كلّم الدعم يعمل مزامنة.', 422)
+            raise
 
         row = {
             'title': scraped['title'],

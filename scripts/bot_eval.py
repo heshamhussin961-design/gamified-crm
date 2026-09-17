@@ -86,9 +86,28 @@ def _no_newer_messages(chain_cls):
     chain_cls._eval_patched = True
 
 
+LISTINGS = []
+
+
+def _fixture_lookup(supabase, hit):
+    """
+    الفيك مابيطبّقش فلاتر: أي بحث في `listings` بيرجّع أول صف مهما كان
+    رقم الإعلان — فكل حالة Property Finder كانت هتتطابق على نفس الوحدة
+    وتعدّي غلط. هنا المطابقة بتحصل فعلاً برقم الإعلان أو المرجع.
+    """
+    for row in LISTINGS:
+        f = row.get('features') or {}
+        if (hit.get('pf_id') and f.get('pf_id') == hit['pf_id']) or (
+                hit.get('reference') and row.get('reference_number') == hit['reference']):
+            return row
+    return None
+
+
 def run_case(bot_agents, fake_cls, case):
     """يشغّل رسالة واحدة على المسار الحقيقي بقاعدة وهمية ويرجّع اللي حصل."""
     fake = fake_cls()
+    if LISTINGS:
+        fake.set_table_default('listings', LISTINGS)
     fake.set_table_default('bot_conversations', [{
         'id': 'eval-conv', 'whatsapp_number': PHONE, 'current_bot': 'yusuf',
         'state': 'active', 'customer_data': {'_gate': 'ok'},
@@ -149,7 +168,17 @@ def check(bot_agents, case, out):
         why.append(f'رد طويل ({len(reply)} حرف)')
     if '{"' in reply or '"collected"' in reply:
         why.append('JSON متسرّب في الرد')
+    # إعلان بعينه: الرد لازم يذكر حاجة من بياناته الحقيقية (غالبًا السعر)
+    if case.get('must_mention'):
+        flat = reply.replace(',', '').replace('٬', '')
+        if not any(m.replace(',', '') in flat for m in case['must_mention']):
+            why.append('العميل سأل على إعلان بعينه — والرد مافيهوش بياناته')
+    if case.get('no_price') and re.search(r'\d[\d,]{3,}', reply):
+        why.append('إعلان مش عندنا — والرد فيه رقم')
     context = case['message'] + '\n' + '\n'.join(h['content'] for h in case['history'])
+    # أرقام الإعلانات الحقيقية مصدر مشروع للسعر — مش اختراع.
+    if LISTINGS:
+        context += '\n' + json.dumps(LISTINGS, ensure_ascii=False)
     invented = bot_agents._invented_prices(reply, context)
     if invented:
         why.append(f'أرقام مش في المحادثة: {invented[:3]}')
@@ -244,6 +273,8 @@ def main():
                     help='ابعت النتيجة على الديسكورد (ALERT_WEBHOOK) لو فيه أعطال')
     ap.add_argument('--alert-always', action='store_true',
                     help='ابعت حتى لو كله عدّى')
+    ap.add_argument('--listings', default='',
+                    help='JSON بإعلانات حقيقية (لحالات Property Finder والمخزون)')
     args = ap.parse_args()
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
@@ -256,6 +287,10 @@ def main():
     _webhook = os.environ.get('ALERT_WEBHOOK', '')
     from tests.conftest import FakeSupabase, _Chain
     _no_newer_messages(_Chain)
+    if args.listings:
+        import pf_link
+        LISTINGS.extend(json.load(open(args.listings, encoding='utf-8')))
+        pf_link.lookup = _fixture_lookup
     cases = json.load(open(args.cases, encoding='utf-8'))
     if args.only:
         cases = [c for c in cases if c['id'].startswith(args.only)]
