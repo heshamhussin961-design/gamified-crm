@@ -47,11 +47,15 @@ def row(p):
         ptype = 'studio' if ptype == 'apartment' else ptype
     else:
         bedrooms = int(beds) if beds.isdigit() else None
-    path = (loc.get('path_name') or '').split(',')
+    path_name = (loc.get('path_name') or '').split(',')
     images = [i.get('medium') or i.get('small') for i in (p.get('images') or []) if i]
     amen = p.get('amenities') or []
+    path = (loc.get('path') or '').split('.')
     features = {
         'pf_id': str(p.get('id')),
+        # رقم المنطقة عند Property Finder — بيربط الإعلان بمؤشر السوق
+        'pf_area_id': int(path[1]) if len(path) > 1 and path[1].isdigit() else None,
+        'pf_city_id': int(path[0]) if path and path[0].isdigit() else None,
         'pf_url': p.get('share_url'),
         'price_period': price.get('period'),
         'amenities': amen,
@@ -72,8 +76,8 @@ def row(p):
         'bedrooms': bedrooms,
         'bathrooms': p.get('bathrooms_value') or p.get('bathrooms'),
         'location': loc.get('full_name'),
-        'city': (path[0].strip() if path and path[0] else 'Abu Dhabi'),
-        'district': (path[1].strip() if len(path) > 1 else loc.get('name')),
+        'city': (path_name[0].strip() if path_name and path_name[0] else 'Abu Dhabi'),
+        'district': (path_name[1].strip() if len(path_name) > 1 else loc.get('name')),
         'building_name': loc.get('name'),
         'lat': coords.get('lat'), 'lng': coords.get('lon'),
         'images': images[:12],

@@ -107,7 +107,7 @@ def _money(v):
     return f'{int(float(t)):,}'
 
 
-def describe(listing: dict | None, hit: dict) -> str:
+def describe(listing: dict | None, hit: dict, supabase=None) -> str:
     """سطور سياق للبوت. من غير الإعلان: اللي في اللينك بس، ومن غير سعر."""
     if listing:
         f = listing.get('features') or {}
@@ -136,6 +136,15 @@ def describe(listing: dict | None, hit: dict) -> str:
         avail = ('متاح' if status == 'available'
                  else 'مش متاح دلوقتي (' + status + ') — قوله بصراحة واعرض عليه بدائل')
         bits.append(f'الحالة: {avail}')
+        # مقارنة بالسوق — «لقطة» بتبقى رقم مش رأي (شوف deal_score.py)
+        if supabase is not None:
+            try:
+                import deal_score
+                deal_line = deal_score.line(deal_score.score(supabase, listing))
+                if deal_line:
+                    bits.append(deal_line)
+            except Exception:
+                logger.warning('حساب مقارنة السوق فشل', exc_info=True)
         return ('**العميل بعت إعلان من إعلاناتنا على Property Finder — دي بياناته الحقيقية '
                 '(اتكلم عنها بالتحديد، ومتخترعش أي تفصيلة مش مكتوبة هنا):**\n- '
                 + '\n- '.join(bits)

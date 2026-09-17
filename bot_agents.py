@@ -1171,7 +1171,7 @@ def _bot_context(supabase, bot_name: str, message: str, customer_data: dict) -> 
             import pf_link
             _pf = pf_link.find(message)
             if _pf:
-                parts.append(pf_link.describe(pf_link.lookup(supabase, _pf), _pf))
+                parts.append(pf_link.describe(pf_link.lookup(supabase, _pf), _pf, supabase))
         except Exception:
             logger.warning('قراءة لينك Property Finder فشلت', exc_info=True)
     # ⚠️⚠️ **«عندكم إيه؟» كان بيتردّ عليه من غير ما البوت يبص على المخزون.**

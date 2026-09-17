@@ -81,3 +81,58 @@ def test_lead_note_carries_the_listing():
     import inspect
     src = inspect.getsource(bot_agents._create_lead_from_bot)
     assert "_pf_listing" in src and 'Property Finder' in src
+
+
+# ── مقارنة السوق: «لقطة» لازم تبقى رقم مش رأي (deal_score.py) ──
+
+MARKET = {
+    'area_id': 279, 'area_name': 'Al Reem Island', 'city': 'Abu Dhabi',
+    'listing_type': 'rent', 'bedrooms': 2, 'property_type': 'apartment',
+    'sample_size': 28, 'median_ppsf': 95.0, 'p25_ppsf': 80.0, 'p75_ppsf': 110.0,
+    'median_price': 150000, 'sampled_at': '2026-09-17T00:00:00Z',
+}
+REEM_RENT = {
+    'title': 'Sea view', 'property_type': 'Apartment', 'listing_type': 'rent',
+    'price': 98000, 'currency': 'AED', 'area_sqft': 1400, 'bedrooms': 2, 'bathrooms': 2,
+    'location': 'Sea Side Tower, Al Reem Island', 'district': 'Al Reem Island',
+    'status': 'available', 'features': {'pf_id': '120194813', 'pf_area_id': 279},
+}
+
+
+def test_below_market_listing_is_called_a_deal(fake_supabase):
+    import deal_score
+    fake_supabase.set_table_default('market_index', [MARKET])
+    r = deal_score.score(fake_supabase, REEM_RENT)          # 70/قدم مقابل وسيط 95
+    assert r['pct'] < -25 and r['label'] == 'لقطة'
+    assert 'أسعار معروضة مش أسعار تعاقد' in deal_score.line(r)
+
+
+def test_normal_price_is_not_called_a_deal(fake_supabase):
+    import deal_score
+    fake_supabase.set_table_default('market_index', [MARKET])
+    normal = {**REEM_RENT, 'price': 133000}                  # 95/قدم = الوسيط
+    assert deal_score.score(fake_supabase, normal)['label'] == 'في حدود السوق'
+
+
+def test_too_good_to_be_true_is_flagged_not_sold(fake_supabase):
+    """⚠️ −٥٠٪ مش لقطة — دي وحدة محتاجة حد يتأكد منها قبل ما يوعد عميل."""
+    import deal_score
+    fake_supabase.set_table_default('market_index', [MARKET])
+    weird = {**REEM_RENT, 'price': 60000}
+    assert deal_score.score(fake_supabase, weird)['label'] == 'أرخص بكتير من السوق — يتأكد منه'
+
+
+def test_no_market_reference_means_no_claim(fake_supabase):
+    """مفيش عينة كفاية → مفيش كلام عن السوق أصلاً."""
+    import deal_score
+    fake_supabase.set_table_default('market_index', [{**MARKET, 'sample_size': 3}])
+    assert deal_score.score(fake_supabase, REEM_RENT) is None
+    assert deal_score.line(None) == ''
+
+
+def test_agent_context_carries_the_market_comparison(fake_supabase, monkeypatch):
+    monkeypatch.setattr(bot_agents, 'company_knowledge', lambda: '')
+    fake_supabase.set_table_default('listings', [REEM_RENT])
+    fake_supabase.set_table_default('market_index', [MARKET])
+    ctx = bot_agents._bot_context(fake_supabase, 'yusuf', 'propertyfinder.ae/to/120194813', {})
+    assert 'مقارنة بالسوق' in ctx and 'لقطة' in ctx
