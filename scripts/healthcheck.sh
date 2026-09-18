@@ -36,8 +36,12 @@ env_has() {  # موجود ومش فاضي؟ — من غير ما نطبع الق
 
 # للقيم **غير السرية** بس (روابط ونطاقات). ممنوع تستخدمها لمفتاح.
 env_get_val() {
-  grep -E "^$1=" "$APP_DIR/.env" 2>/dev/null | tail -1 | cut -d= -f2- \
-    | sed -e 's/^["'"'"']//' -e 's/["'"'"']$//'
+  # زي env_has: لو مش في `.env` يبقى غالبًا متعرّف في docker-compose.
+  local v
+  v=$(grep -E "^$1=" "$APP_DIR/.env" 2>/dev/null | tail -1 | cut -d= -f2- \
+    | sed -e 's/^["'"'"']//' -e 's/["'"'"']$//')
+  [ -z "$v" ] && v=$(docker exec "$APP_CONTAINER" printenv "$1" 2>/dev/null)
+  printf '%s' "$v"
 }
 
 # ═══ ١. الكونتينرات ═══
