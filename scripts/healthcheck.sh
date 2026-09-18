@@ -23,6 +23,7 @@ head_() { echo; echo "═══ $* ═══"; }
 
 # كونتينر التطبيق — بيتغيّر في نسخ العملاء (skykeys-crm مثلاً)
 APP_CONTAINER="${APP_CONTAINER:-alsaeb-crm}"
+DB_CONTAINER="${DB_CONTAINER:-alsaeb-postgres}"
 
 env_has() {  # موجود ومش فاضي؟ — من غير ما نطبع القيمة
   grep -qE "^$1=.+" "$APP_DIR/.env" 2>/dev/null && return 0
@@ -119,10 +120,13 @@ fi
 
 # ═══ ٣. قاعدة البيانات ═══
 head_ "قاعدة البيانات"
-DSN=$(grep -E '^LOCAL_PG_DSN=' "$APP_DIR/.env" 2>/dev/null | cut -d= -f2- \
-      | tr -d "\"'" | sed 's|@postgres:|@127.0.0.1:|')
+# ⚠️ الـDSN ممكن يكون متعرّف في docker-compose مش في `.env` (نسخة سكاي
+# كده) — ساعتها نقراه من جوّه الحاوية نفسها بدل ما نقول «ناقص» بالغلط.
+DSN=$(grep -E '^LOCAL_PG_DSN=' "$APP_DIR/.env" 2>/dev/null | cut -d= -f2- | tr -d "\"'")
+[ -z "$DSN" ] && DSN=$(docker exec "$APP_CONTAINER" printenv LOCAL_PG_DSN 2>/dev/null)
+DSN=$(printf '%s' "$DSN" | sed 's|@postgres:|@127.0.0.1:|')
 if [ -n "$DSN" ]; then
-  q() { docker exec alsaeb-postgres psql "$DSN" -tAc "$1" 2>/dev/null; }
+  q() { docker exec "$DB_CONTAINER" psql "$DSN" -tAc "$1" 2>/dev/null; }
   if [ "$(q 'SELECT 1')" = "1" ]; then
     ok "الاتصال شغّال"
     echo "     الليدز:      $(q 'SELECT count(*) FROM leads WHERE is_active')"
