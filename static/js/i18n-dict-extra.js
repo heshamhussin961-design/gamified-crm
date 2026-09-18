@@ -128,5 +128,7 @@
     'انتهت فترة التجربة': 'The trial period has ended',
     'بياناتكم محفوظة زي ما هي. كلّمونا وهنرجّع النظام يشتغل في دقايق.':
       'Your data is safe. Contact us and we will switch the system back on in minutes.',
+    'إظهار كلمة السر': 'Show password',
+    'إخفاء كلمة السر': 'Hide password',
   });
 })();
