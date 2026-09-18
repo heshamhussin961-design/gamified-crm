@@ -137,9 +137,37 @@ Key files: `db_client.py` (dual-DB layer — `_LocalDB` wraps PostgREST, `_Supab
 
 In `app.py`: `db.table(...)` and `db.rpc(...)` go to local PostgreSQL; `supabase.auth.*` goes to Supabase. Never use `supabase.table()` for data — always use `db`.
 
-### Backend = single Flask file, 265 routes
+### Backend = `app.py` + `core.py` + `modules/` (Blueprints)
 
-`app.py` is one ~12,700-line file organized by `# ==================== SECTION ====================` banners. Each section groups related endpoints (LEADS, ACTIONS, QUESTS, LEADERBOARD, STORE, COMPETITIONS, LISTINGS, TRANSACTIONS, BREAK ROOM, CEO VISITS, SQUADS, STORY MODE, BILLING, etc.). When adding endpoints, find the matching banner rather than creating new modules — the project intentionally stays in one file.
+⚠️ **This changed on 18 Sept 2026.** The project no longer "intentionally stays
+in one file" — Hussein's rule now is: **any file over 10,000 lines gets split.**
+`app.py` is 13,166 lines / 271 routes, and the split is underway.
+
+The layout that already exists and works — follow it, don't invent another:
+
+- **`core.py`** (1,931 lines) — the shared layer: `db`, `supabase`, every decorator
+  (`check_role`, `require_auth`, `audit_log`, `rate_limit`, `require_permission`,
+  `require_data_owner`), the response helpers, `quiet`, `ROLE_GRANTS`. Route modules
+  import from here **only** — that's what keeps imports from going circular.
+- **`modules/*.py`** — 7 Blueprints, 6,924 lines already moved: `messaging`,
+  `gamification`, `accounting`, `agent_chat`, `offers`, `system_health`, `bot_admin`.
+- **`app.py`** — the rest, still organized by `# ===== SECTION =====` banners, plus
+  the composition root (`app.register_blueprint` loop ~line 1131).
+
+Blueprints are registered with **no `url_prefix`** — paths stay byte-identical.
+
+⚠️ **Never move a route without the route-table proof.** A route that loses its
+`@check_role` while being moved leaves the system working, every functional test
+passing, and the endpoint open to everyone. `tests/route_table.golden.json` holds
+all 413 rules with their guards; `python tools/route_snapshot.py` compares and runs
+inside `npm run lint:backend`. A deliberately new route means
+`npm run routes:snapshot` **plus a reason in the commit message** — updating the
+snapshot with no stated reason is the same as deleting the guard.
+
+Full method, order of work, and rules: **`docs/SPLITTING_APP.md`**.
+
+When adding endpoints: if a `modules/` file covers the domain, put it there;
+otherwise find the matching banner in `app.py`.
 
 ### Heavy use of PostgreSQL RPCs (NOT app-side logic)
 

@@ -1,0 +1,4114 @@
+[
+ {
+  "rule": "/",
+  "endpoint": "marketing_landing",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/admin",
+  "endpoint": "admin_panel",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/admin/bot",
+  "endpoint": "bot_admin_page",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/admin/health",
+  "endpoint": "system_health_page",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/agent",
+  "endpoint": "agent_app",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/_clientlog",
+  "endpoint": "_client_error_log",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/accounting/summary",
+  "endpoint": "accounting_summary",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/accounts/ledger-overview",
+  "endpoint": "accounts_ledger_overview",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/accounts/overview",
+  "endpoint": "accounts_overview",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/accounts/transactions.csv",
+  "endpoint": "accounts_export_csv",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_data_owner"
+  ]
+ },
+ {
+  "rule": "/api/actions/call",
+  "endpoint": "log_call",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('call_log', max_per_min=60)"
+  ]
+ },
+ {
+  "rule": "/api/actions/call/outcomes",
+  "endpoint": "call_outcomes",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/actions/close-deal",
+  "endpoint": "close_deal",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('close_deal', max_per_min=20)"
+  ]
+ },
+ {
+  "rule": "/api/actions/meeting",
+  "endpoint": "book_meeting",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/actions/whatsapp",
+  "endpoint": "send_whatsapp",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('whatsapp_send', max_per_min=30)"
+  ]
+ },
+ {
+  "rule": "/api/activity/sessions/sweep",
+  "endpoint": "sweep_finished_sessions",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/admin/activity",
+  "endpoint": "get_activity_log",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['owner'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/activity/overview",
+  "endpoint": "get_activity_overview",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['owner'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/activity/sessions/<employee_id>",
+  "endpoint": "get_activity_sessions",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['owner'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/ads",
+  "endpoint": "create_ad_campaign",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('ad_campaign_create')"
+  ]
+ },
+ {
+  "rule": "/api/admin/ads",
+  "endpoint": "list_ad_campaigns",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/admin/ads/<ad_id>",
+  "endpoint": "delete_ad_campaign",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@audit_log('ad_campaign_delete')"
+  ]
+ },
+ {
+  "rule": "/api/admin/ads/<ad_id>",
+  "endpoint": "get_ad_campaign",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/admin/ads/<ad_id>",
+  "endpoint": "update_ad_campaign",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@audit_log('ad_campaign_update')"
+  ]
+ },
+ {
+  "rule": "/api/admin/ads/<ad_id>/update-stats",
+  "endpoint": "update_ad_stats",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/admin/ads/<ad_id>/webhook",
+  "endpoint": "generate_webhook_key",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('webhook_key_generate')"
+  ]
+ },
+ {
+  "rule": "/api/admin/ads/<ad_id>/webhook",
+  "endpoint": "get_webhook_info",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/admin/ads/<ad_id>/webhook",
+  "endpoint": "update_webhook_settings",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@audit_log('webhook_settings_update')"
+  ]
+ },
+ {
+  "rule": "/api/admin/ads/<campaign_id>/status",
+  "endpoint": "ads_set_status",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('ad_campaign_status', target_type='campaign')"
+  ]
+ },
+ {
+  "rule": "/api/admin/ads/dashboard",
+  "endpoint": "ads_dashboard",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/admin/ads/delete-multiple",
+  "endpoint": "delete_multiple_ad_campaigns",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('ad_campaigns_bulk_delete')"
+  ]
+ },
+ {
+  "rule": "/api/admin/ads/live",
+  "endpoint": "ads_live_campaigns",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/admin/ads/live-summary",
+  "endpoint": "ads_live_summary",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/admin/ads/live/<campaign_id>",
+  "endpoint": "ads_delete_live",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@audit_log('ad_campaign_delete_live', target_type='campaign')"
+  ]
+ },
+ {
+  "rule": "/api/admin/ads/live/<campaign_id>",
+  "endpoint": "ads_get_live_details",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/admin/ads/live/<campaign_id>/duplicate",
+  "endpoint": "ads_duplicate_live",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('ad_campaign_duplicate_live', target_type='campaign')"
+  ]
+ },
+ {
+  "rule": "/api/admin/ads/pull-leads",
+  "endpoint": "ads_pull_leads",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('ad_pull_leads', target_type='campaign')"
+  ]
+ },
+ {
+  "rule": "/api/admin/announce-profile",
+  "endpoint": "announce_profile_completion",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('announce_profile')",
+   "@check_role(['admin', 'manager'])",
+   "@rate_limit('announce_profile', max_per_min=2)"
+  ]
+ },
+ {
+  "rule": "/api/admin/attendance",
+  "endpoint": "admin_attendance",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/attendance/employee/<emp_id>",
+  "endpoint": "admin_employee_attendance",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/attendance/monthly",
+  "endpoint": "attendance_monthly",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/attendance/office",
+  "endpoint": "attendance_office",
+  "methods": [
+   "GET",
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/audit-log",
+  "endpoint": "get_audit_log",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/bot/booking",
+  "endpoint": "booking_get",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['owner', 'admin'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/bot/booking",
+  "endpoint": "booking_put",
+  "methods": [
+   "PUT"
+  ],
+  "guards": [
+   "@audit_log('bot_booking_settings', 'app_settings')",
+   "@check_role(['owner', 'admin'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/bot/conversations",
+  "endpoint": "admin_bot_conversations",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/bot/conversations/<conv_id>",
+  "endpoint": "admin_delete_bot_conversation",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@audit_log('bot_conversation_delete')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/bot/conversations/<conv_id>/messages",
+  "endpoint": "admin_bot_messages",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/bot/conversations/<conv_id>/reset",
+  "endpoint": "admin_reset_bot_conversation",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('bot_conversation_reset')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/bot/conversations/delete-multiple",
+  "endpoint": "admin_delete_multiple_bot_conversations",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('bot_conversations_bulk_delete')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/bot/knowledge",
+  "endpoint": "get_knowledge",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['owner', 'admin'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/bot/knowledge",
+  "endpoint": "put_knowledge",
+  "methods": [
+   "PUT"
+  ],
+  "guards": [
+   "@audit_log('bot_knowledge_update', 'app_settings')",
+   "@check_role(['owner', 'admin'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/bot/silenced",
+  "endpoint": "silenced_list",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['owner', 'admin'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/bot/silenced/<conv_id>/restore",
+  "endpoint": "silenced_restore",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('bot_conversation_restore', 'bot_conversations')",
+   "@check_role(['owner', 'admin'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/cleanup",
+  "endpoint": "admin_cleanup",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/admin/client-versions",
+  "endpoint": "admin_client_versions",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/dashboard/stats",
+  "endpoint": "admin_stats_advanced",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/database/backup",
+  "endpoint": "database_backup",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('database_backup', 'system')",
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/database/cleanup",
+  "endpoint": "database_cleanup",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('database_cleanup', 'system')",
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/database/stats",
+  "endpoint": "database_stats",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/employees",
+  "endpoint": "create_employee",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('employee_create', target_type='employee')"
+  ]
+ },
+ {
+  "rule": "/api/admin/employees",
+  "endpoint": "list_employees",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/employees/<employee_id>/return-leads",
+  "endpoint": "return_employee_leads",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('return_employee_leads', target_type='employee')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/employees/<user_id>",
+  "endpoint": "delete_employee",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@audit_log('employee_delete', target_type='employee')"
+  ]
+ },
+ {
+  "rule": "/api/admin/employees/<user_id>",
+  "endpoint": "update_employee",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@audit_log('employee_update', target_type='employee')",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/admin/employees/<user_id>/lock",
+  "endpoint": "lock_employee",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('employee_locked', 'employee')"
+  ]
+ },
+ {
+  "rule": "/api/admin/employees/<user_id>/profile",
+  "endpoint": "admin_employee_profile",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/admin/employees/<user_id>/unlock",
+  "endpoint": "unlock_employee",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('employee_unlocked', 'employee')"
+  ]
+ },
+ {
+  "rule": "/api/admin/employees/report",
+  "endpoint": "employees_lead_report",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/force-refresh",
+  "endpoint": "admin_force_refresh",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('force_client_refresh', 'system')",
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/import",
+  "endpoint": "import_leads",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('import_leads', 'leads')",
+   "@check_role(['admin'])",
+   "@rate_limit('admin_import', max_per_min=5)"
+  ]
+ },
+ {
+  "rule": "/api/admin/import/numbers",
+  "endpoint": "import_numbers_excel",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('import_numbers', 'leads')",
+   "@check_role(['admin'])",
+   "@rate_limit('import_numbers', max_per_min=5)"
+  ]
+ },
+ {
+  "rule": "/api/admin/job-applications",
+  "endpoint": "admin_job_applications",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/job-applications/<app_id>",
+  "endpoint": "admin_delete_job_application",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@audit_log('job_app_delete', 'job_application')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/job-applications/<app_id>/status",
+  "endpoint": "admin_change_job_status",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@audit_log('job_app_status_change', 'job_application')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/job-applications/delete-multiple",
+  "endpoint": "admin_delete_multiple_job_applications",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('job_apps_bulk_delete', 'job_application')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/leaderboard/refresh",
+  "endpoint": "refresh_leaderboard_period",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('leaderboard_refresh')",
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/leads/<lead_id>/archive",
+  "endpoint": "archive_lead",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('lead_archive', 'lead')",
+   "@require_permission('leads.archive')"
+  ]
+ },
+ {
+  "rule": "/api/admin/leads/export",
+  "endpoint": "export_leads_csv",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@audit_log('leads_export', target_type='lead')",
+   "@require_data_owner"
+  ]
+ },
+ {
+  "rule": "/api/admin/leads/score-batch",
+  "endpoint": "batch_lead_scoring",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('batch_lead_scoring')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/ml/status",
+  "endpoint": "get_ml_model_status",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/ml/train",
+  "endpoint": "train_ml_model",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('ml_model_train')",
+   "@check_role(['admin'])",
+   "@rate_limit('ml_train', max_per_min=2)"
+  ]
+ },
+ {
+  "rule": "/api/admin/online-users",
+  "endpoint": "admin_online_users",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/admin/quests/generate-daily",
+  "endpoint": "trigger_daily_quests",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('quests_generate_daily')",
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/reports/weekly",
+  "endpoint": "weekly_ai_report",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/retention/run",
+  "endpoint": "run_retention",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('retention_run')",
+   "@require_permission('leads.archive')"
+  ]
+ },
+ {
+  "rule": "/api/admin/seasons",
+  "endpoint": "create_season",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('season_create', 'season')",
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/system-health",
+  "endpoint": "system_health_api",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['owner', 'admin'])"
+  ]
+ },
+ {
+  "rule": "/api/admin/users/<user_id>/gdpr-delete",
+  "endpoint": "gdpr_delete_user",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('gdpr_delete', 'user')"
+  ]
+ },
+ {
+  "rule": "/api/agent/act",
+  "endpoint": "agent_act",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('agent_action')",
+   "@check_role(['admin', 'manager', 'owner'])",
+   "@rate_limit('agent_act', max_per_min=10)"
+  ]
+ },
+ {
+  "rule": "/api/agent/ask",
+  "endpoint": "agent_ask",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('agent_ask', max_per_min=20)",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/agent/briefing",
+  "endpoint": "agent_briefing",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/agent/briefing/notify",
+  "endpoint": "agent_briefing_notify",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/agent/chat",
+  "endpoint": "agent_chat",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('agent_chat', max_per_min=30)"
+  ]
+ },
+ {
+  "rule": "/api/agent/feed",
+  "endpoint": "agent_feed",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/agent/mode",
+  "endpoint": "get_agent_mode",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'owner'])"
+  ]
+ },
+ {
+  "rule": "/api/agent/mode",
+  "endpoint": "put_agent_mode",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('agent_mode_change')",
+   "@check_role(['admin', 'owner'])"
+  ]
+ },
+ {
+  "rule": "/api/agent/status",
+  "endpoint": "agent_status",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'owner'])"
+  ]
+ },
+ {
+  "rule": "/api/agent/telemetry",
+  "endpoint": "agent_telemetry",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/ai/coach",
+  "endpoint": "ai_coach_tip",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@rate_limit('ai_coach', max_per_min=20)",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/ai/hint",
+  "endpoint": "get_ai_hint",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('ai_hint', max_per_min=20)"
+  ]
+ },
+ {
+  "rule": "/api/ai/npc-chat",
+  "endpoint": "ai_npc_chat",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('ai_npc', max_per_min=30)",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/ai/status",
+  "endpoint": "ai_status",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/analytics/lead-scores",
+  "endpoint": "get_lead_score_distribution",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/app/version",
+  "endpoint": "app_version",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/attendance/auto-checkout",
+  "endpoint": "attendance_auto_checkout",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/attendance/checkin",
+  "endpoint": "attendance_checkin",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('attendance', max_per_min=5)"
+  ]
+ },
+ {
+  "rule": "/api/attendance/checkout",
+  "endpoint": "attendance_checkout",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('attendance', max_per_min=5)"
+  ]
+ },
+ {
+  "rule": "/api/attendance/history",
+  "endpoint": "attendance_history",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@rate_limit('attendance_history', max_per_min=15)"
+  ]
+ },
+ {
+  "rule": "/api/attendance/status",
+  "endpoint": "attendance_status",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@rate_limit('attendance_status', max_per_min=30)"
+  ]
+ },
+ {
+  "rule": "/api/auth/mfa/challenge",
+  "endpoint": "mfa_challenge",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('mfa_challenge', max_per_min=10)",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/auth/mfa/enroll",
+  "endpoint": "mfa_enroll",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('mfa_enroll', max_per_min=5)",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/auth/mfa/unenroll",
+  "endpoint": "mfa_unenroll",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('mfa_unenroll', max_per_min=5)",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/auth/mfa/verify",
+  "endpoint": "mfa_verify",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('mfa_verify', max_per_min=6)",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/auth/password/reset-request",
+  "endpoint": "password_reset_request",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/auth/password/update",
+  "endpoint": "password_update",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('pw_update', max_per_min=5)",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/backup/alert",
+  "endpoint": "backup_alert",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/badges",
+  "endpoint": "get_badges",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/badges/check",
+  "endpoint": "check_badges",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/billing/checkout",
+  "endpoint": "billing_checkout",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/billing/portal",
+  "endpoint": "billing_portal",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/billing/subscription",
+  "endpoint": "get_subscription",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_permission('billing.view')"
+  ]
+ },
+ {
+  "rule": "/api/billing/webhooks/stripe",
+  "endpoint": "stripe_webhook",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/bot/analytics",
+  "endpoint": "bot_get_analytics",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/bot/followups/run",
+  "endpoint": "bot_run_followups",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/bot/outreach/harvest",
+  "endpoint": "bot_outreach_harvest",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/bot/outreach/run",
+  "endpoint": "bot_outreach_run",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/bot/quality",
+  "endpoint": "bot_quality",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/breakroom/coffee",
+  "endpoint": "breakroom_coffee",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/breakroom/minigame",
+  "endpoint": "breakroom_minigame",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/build",
+  "endpoint": "api_build",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/calendar/events",
+  "endpoint": "create_calendar_event",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/ceo-visit/active",
+  "endpoint": "get_active_ceo_visit",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/ceo-visit/start",
+  "endpoint": "start_ceo_visit",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/chat/conversations",
+  "endpoint": "chat_conversations",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/chat/file",
+  "endpoint": "chat_file",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('chat_file', max_per_min=20)",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/chat/messages",
+  "endpoint": "chat_send",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('chat_send', max_per_min=60)",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/chat/messages/<msg_id>",
+  "endpoint": "chat_delete",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/chat/messages/<other_id>",
+  "endpoint": "chat_messages_get",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/chat/purge",
+  "endpoint": "chat_purge",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/chat/typing",
+  "endpoint": "chat_typing",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('chat_typing', max_per_min=60)",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/chat/voice",
+  "endpoint": "chat_voice",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('chat_voice', max_per_min=20)",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/competitions",
+  "endpoint": "create_competition",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('competition_create', target_type='competition')",
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/competitions",
+  "endpoint": "list_competitions",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/competitions/<comp_id>/finalize",
+  "endpoint": "finalize_comp",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('competition_finalize', target_type='competition')",
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/competitions/<comp_id>/join",
+  "endpoint": "join_competition",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/competitions/<comp_id>/leaderboard",
+  "endpoint": "competition_leaderboard",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/config",
+  "endpoint": "public_config",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/csp-report",
+  "endpoint": "csp_report",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/custom-fields",
+  "endpoint": "create_custom_field",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/custom-fields",
+  "endpoint": "get_custom_fields",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/custom-fields/<field_id>",
+  "endpoint": "delete_custom_field",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/custom-fields/values/<entity_id>",
+  "endpoint": "get_custom_field_values",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/custom-fields/values/<entity_id>",
+  "endpoint": "set_custom_field_values",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('custom_field_values_set')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/daily-highlights/generate",
+  "endpoint": "generate_daily_highlights",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/daily-highlights/latest",
+  "endpoint": "get_latest_highlights",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/debug-sentry",
+  "endpoint": "trigger_error",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/developers",
+  "endpoint": "get_developers",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/developers/<dev_id>/commission-rate",
+  "endpoint": "set_developer_commission_rate",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@audit_log('set_developer_commission_rate', 'developer')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/docs",
+  "endpoint": "api_docs",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/documents",
+  "endpoint": "list_documents",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/documents",
+  "endpoint": "upload_document_meta",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('doc_upload', max_per_min=20)",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/documents/<doc_id>",
+  "endpoint": "delete_document",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@audit_log('document_deleted', 'document')",
+   "@check_role(['admin', 'manager'])",
+   "@rate_limit('doc_delete', max_per_min=20)"
+  ]
+ },
+ {
+  "rule": "/api/documents/<doc_id>/request-download",
+  "endpoint": "request_document_download",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin'])",
+   "@rate_limit('doc_download_request', max_per_min=20)"
+  ]
+ },
+ {
+  "rule": "/api/employees/names",
+  "endpoint": "list_employee_names",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/escalations/run",
+  "endpoint": "escalations_run",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/expenses",
+  "endpoint": "create_expense",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/expenses",
+  "endpoint": "get_expenses",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/expenses/<eid>",
+  "endpoint": "delete_expense",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/expenses/<eid>",
+  "endpoint": "update_expense",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/external-sales",
+  "endpoint": "create_external_sales",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/external-sales",
+  "endpoint": "get_external_sales",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/external-sales/<es_id>",
+  "endpoint": "delete_external_sales",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/external-sales/<es_id>",
+  "endpoint": "get_external_sales_one",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/external-sales/<es_id>",
+  "endpoint": "update_external_sales",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/feed",
+  "endpoint": "get_activity_feed",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/feeds/bayut",
+  "endpoint": "feed_bayut",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/feeds/propertyfinder",
+  "endpoint": "feed_propertyfinder",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/game/minigame",
+  "endpoint": "world_minigame_reward",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('world_minigame', max_per_min=20)"
+  ]
+ },
+ {
+  "rule": "/api/game/npc-chat",
+  "endpoint": "world_npc_chat",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('npc_chat', max_per_min=20)"
+  ]
+ },
+ {
+  "rule": "/api/garage",
+  "endpoint": "get_garage",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/garage/select",
+  "endpoint": "select_vehicle",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/handoffs",
+  "endpoint": "list_handoffs",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/handoffs/stats",
+  "endpoint": "handoffs_stats",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/health",
+  "endpoint": "api_health",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/health/deep",
+  "endpoint": "api_health_deep",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/high-five/send",
+  "endpoint": "send_high_five",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('high_five', max_per_min=20)",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/high-fives/today",
+  "endpoint": "get_high_fives_today",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/hot-leads/active",
+  "endpoint": "get_active_hot_leads",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/hot-leads/claim",
+  "endpoint": "claim_hot_lead",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('hotlead_claim', max_per_min=30)",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/hot-leads/spawn",
+  "endpoint": "spawn_hot_lead",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/internal/checkout-reminder",
+  "endpoint": "internal_checkout_reminder",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/invoices",
+  "endpoint": "create_invoice",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('invoice_create', 'invoice')",
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/invoices",
+  "endpoint": "list_invoices",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/invoices/<invoice_id>",
+  "endpoint": "get_invoice",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/invoices/<invoice_id>/html",
+  "endpoint": "invoice_html",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/invoices/<invoice_id>/status",
+  "endpoint": "update_invoice_status",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@audit_log('invoice_status', 'invoice')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/keepalive",
+  "endpoint": "keepalive",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/kpi",
+  "endpoint": "get_kpi",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/lead-pool",
+  "endpoint": "lead_pool_list",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/lead-pool/capacity",
+  "endpoint": "lead_pool_capacity",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/lead-pool/claim",
+  "endpoint": "lead_pool_claim",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('claim_leads_from_pool', 'lead')",
+   "@check_role(['admin', 'manager', 'owner'])",
+   "@rate_limit('pool_claim', max_per_min=30)"
+  ]
+ },
+ {
+  "rule": "/api/lead-pool/mine",
+  "endpoint": "lead_pool_mine",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/lead-pool/release",
+  "endpoint": "lead_pool_release",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('release_leads_to_pool', 'lead')",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/leaderboard",
+  "endpoint": "get_leaderboard",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/leads",
+  "endpoint": "create_lead",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('lead_create', target_type='lead')",
+   "@check_role(['admin', 'manager', 'sales_agent', 'owner'])"
+  ]
+ },
+ {
+  "rule": "/api/leads",
+  "endpoint": "get_leads",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@rate_limit('leads_list', max_per_min=90)",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/leads/<lead_id>",
+  "endpoint": "admin_delete_lead",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@audit_log('lead_delete', target_type='lead')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/leads/<lead_id>",
+  "endpoint": "admin_update_lead",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@audit_log('lead_update', target_type='lead')",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/leads/<lead_id>",
+  "endpoint": "get_lead",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/leads/<lead_id>/assign",
+  "endpoint": "assign_single_lead",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('lead_reassign', target_type='lead')",
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/leads/<lead_id>/contact",
+  "endpoint": "reveal_lead_contact",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@rate_limit('lead_contact_reveal', max_per_min=20)",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/leads/<lead_id>/emails",
+  "endpoint": "lead_emails",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/leads/<lead_id>/followup",
+  "endpoint": "set_lead_followup",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/leads/<lead_id>/history",
+  "endpoint": "get_lead_history",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/leads/<lead_id>/link-ad",
+  "endpoint": "link_lead_to_ad",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@audit_log('lead_link_ad', target_type='lead')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/leads/<lead_id>/lock",
+  "endpoint": "lock_lead",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('lead_lock', max_per_min=60)"
+  ]
+ },
+ {
+  "rule": "/api/leads/<lead_id>/lock",
+  "endpoint": "unlock_lead",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/leads/<lead_id>/notes",
+  "endpoint": "add_lead_note",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('note_add', max_per_min=30)"
+  ]
+ },
+ {
+  "rule": "/api/leads/<lead_id>/notes",
+  "endpoint": "list_lead_notes",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/leads/<lead_id>/score-ml",
+  "endpoint": "score_lead_ml_endpoint",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/leads/<lead_id>/status",
+  "endpoint": "update_lead_status",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/leads/<lead_id>/transfer",
+  "endpoint": "transfer_lead_secure",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/leads/assign-range",
+  "endpoint": "assign_leads_range",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('leads_assign_range', target_type='lead')",
+   "@check_role(['admin', 'manager'])",
+   "@rate_limit('leads_assign_range', max_per_min=10)"
+  ]
+ },
+ {
+  "rule": "/api/leads/bulk-assign",
+  "endpoint": "bulk_assign_leads",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('bulk_assign', target_type='lead')",
+   "@check_role(['admin'])",
+   "@rate_limit('bulk_assign', max_per_min=10)"
+  ]
+ },
+ {
+  "rule": "/api/leads/bulk-return",
+  "endpoint": "bulk_return_leads",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('lead_bulk_return', max_per_min=5)"
+  ]
+ },
+ {
+  "rule": "/api/leads/delete-multiple",
+  "endpoint": "admin_delete_multiple_leads",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('leads_bulk_delete', target_type='lead')",
+   "@check_role(['admin', 'manager'])",
+   "@rate_limit('leads_bulk_delete', max_per_min=10)"
+  ]
+ },
+ {
+  "rule": "/api/leads/followup-sweep",
+  "endpoint": "followup_sweep",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/leads/hot-noreply/run",
+  "endpoint": "hot_lead_noreply_run",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/leads/import",
+  "endpoint": "import_leads_excel",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('leads_import')",
+   "@check_role(['admin', 'manager'])",
+   "@rate_limit('leads_import', max_per_min=6)"
+  ]
+ },
+ {
+  "rule": "/api/leads/my-transfer",
+  "endpoint": "my_transfer_leads",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('leads_transfer')",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/leads/return",
+  "endpoint": "return_leads",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('lead_return', target_type='lead')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/leads/template",
+  "endpoint": "leads_template",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/listings",
+  "endpoint": "create_listing",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/listings",
+  "endpoint": "get_listings",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/listings/<listing_id>",
+  "endpoint": "delete_listing",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@audit_log('delete_listing', 'listing_id')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/listings/<listing_id>",
+  "endpoint": "update_listing",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/listings/import-url",
+  "endpoint": "import_listing_from_url",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'sales_agent'])",
+   "@rate_limit('listing_import_url', max_per_min=10)"
+  ]
+ },
+ {
+  "rule": "/api/manager/dashboard",
+  "endpoint": "manager_dashboard",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/map/branches/<branch_key>/claim",
+  "endpoint": "claim_map_branch",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('branch_claim', max_per_min=10)"
+  ]
+ },
+ {
+  "rule": "/api/map/claim/<int:idx>",
+  "endpoint": "claim_map_milestone",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('map_claim', max_per_min=10)"
+  ]
+ },
+ {
+  "rule": "/api/map/milestones",
+  "endpoint": "map_milestones",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/me",
+  "endpoint": "get_profile",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/me/language",
+  "endpoint": "set_my_language",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/me/location",
+  "endpoint": "report_device_location",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/me/mode",
+  "endpoint": "toggle_professional_mode",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/me/permissions",
+  "endpoint": "my_permissions",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/me/profile",
+  "endpoint": "update_my_profile",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/me/profile-status",
+  "endpoint": "my_profile_status",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/me/push-token",
+  "endpoint": "register_push_token",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/me/salary",
+  "endpoint": "my_salary_status",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/me/stats",
+  "endpoint": "get_my_stats",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/me/summary",
+  "endpoint": "my_summary",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/me/today",
+  "endpoint": "my_today",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/meta/cost-per-lead",
+  "endpoint": "meta_cost_per_lead",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/meta/leadgen-log",
+  "endpoint": "meta_leadgen_log",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/meta/status",
+  "endpoint": "meta_status",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/meta/sync",
+  "endpoint": "meta_sync",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('meta_ads_sync')"
+  ]
+ },
+ {
+  "rule": "/api/my/handoffs",
+  "endpoint": "my_handoffs",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/my/notifications",
+  "endpoint": "my_notifications",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/notes/<note_id>",
+  "endpoint": "delete_lead_note",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/notes/<note_id>",
+  "endpoint": "update_lead_note",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/notifications/email",
+  "endpoint": "send_email_notification",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'sales_agent'])",
+   "@rate_limit('email_send', max_per_min=30)"
+  ]
+ },
+ {
+  "rule": "/api/notifications/sms",
+  "endpoint": "send_sms_notification",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'sales_agent'])",
+   "@rate_limit('sms_send', max_per_min=20)"
+  ]
+ },
+ {
+  "rule": "/api/offers",
+  "endpoint": "create_offer",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('create_offer', 'offer')",
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/offers",
+  "endpoint": "list_offers",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/offers/<offer_id>",
+  "endpoint": "delete_offer",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@audit_log('delete_offer', 'offer')",
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/offers/<offer_id>",
+  "endpoint": "get_offer",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/offers/<offer_id>/send",
+  "endpoint": "send_offer",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('send_offer', 'offer')",
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/offplan",
+  "endpoint": "create_offplan",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/offplan",
+  "endpoint": "get_offplan",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/offplan/<project_id>",
+  "endpoint": "delete_offplan",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@audit_log('delete_offplan', 'offplan')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/offplan/<project_id>",
+  "endpoint": "update_offplan",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/openapi.json",
+  "endpoint": "openapi_spec",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/owners",
+  "endpoint": "create_owner",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/owners",
+  "endpoint": "get_owners",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/owners/<owner_id>",
+  "endpoint": "delete_owner",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@audit_log('delete_owner', 'owner')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/owners/<owner_id>",
+  "endpoint": "get_owner",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/owners/<owner_id>",
+  "endpoint": "update_owner",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/owners/import",
+  "endpoint": "import_owners",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/owners/template",
+  "endpoint": "owners_template",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/partnerships/<pid>/accept",
+  "endpoint": "partnership_accept",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/partnerships/<pid>/end",
+  "endpoint": "partnership_end",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/partnerships/<pid>/reject",
+  "endpoint": "partnership_reject",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/partnerships/all",
+  "endpoint": "partnership_all",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/partnerships/colleagues",
+  "endpoint": "partnership_colleagues",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/partnerships/invite",
+  "endpoint": "partnership_invite",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('partner_invite', max_per_min=10)",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/partnerships/my",
+  "endpoint": "partnership_my",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/partnerships/share-lead",
+  "endpoint": "partnership_share_lead",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/partnerships/shared-leads",
+  "endpoint": "partnership_shared_leads",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/partnerships/unshare-lead",
+  "endpoint": "partnership_unshare_lead",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/personal-records/<subject_type>/<subject_id>",
+  "endpoint": "get_personal_record",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/personal-records/<subject_type>/<subject_id>",
+  "endpoint": "upsert_personal_record",
+  "methods": [
+   "PUT"
+  ],
+  "guards": [
+   "@audit_log('personal_record_update', 'user')",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/personal-records/expiring",
+  "endpoint": "expiring_documents",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/positions",
+  "endpoint": "get_positions",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/positions/update",
+  "endpoint": "update_position",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/power-hours/activate",
+  "endpoint": "activate_power_hour",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/power-hours/active",
+  "endpoint": "get_active_power_hour",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/presence/online",
+  "endpoint": "get_online_users",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/presence/status",
+  "endpoint": "update_presence",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/projects",
+  "endpoint": "create_project",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('project_create', target_type='project')",
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/projects",
+  "endpoint": "list_projects",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/projects/<project_id>",
+  "endpoint": "admin_delete_project",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@audit_log('project_delete', target_type='project')",
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/projects/<project_id>",
+  "endpoint": "update_project",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@audit_log('project_update', target_type='project')",
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/projects/<project_id>/stats",
+  "endpoint": "project_stats",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/projects/delete-multiple",
+  "endpoint": "admin_delete_multiple_projects",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('projects_bulk_delete', target_type='project')",
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/public/landing-lead",
+  "endpoint": "landing_lead",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/public/offer/<token>",
+  "endpoint": "public_offer_data",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/public/offer/<token>/respond",
+  "endpoint": "public_offer_respond",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/push/subscribe",
+  "endpoint": "push_subscribe",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/push/unsubscribe",
+  "endpoint": "push_unsubscribe",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/quests",
+  "endpoint": "create_quest",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/quests",
+  "endpoint": "get_quests",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/quests/<quest_id>",
+  "endpoint": "delete_quest",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/quests/<quest_id>/complete",
+  "endpoint": "complete_quest",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/reports/employees",
+  "endpoint": "employees_report",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'owner'])"
+  ]
+ },
+ {
+  "rule": "/api/reports/master",
+  "endpoint": "master_report",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/reports/section/<name>",
+  "endpoint": "report_section",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/reports/sections",
+  "endpoint": "report_sections",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/reports/weekly-performance",
+  "endpoint": "weekly_performance_report",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/reports/weekly-performance/notify",
+  "endpoint": "weekly_performance_notify",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/revenues",
+  "endpoint": "create_revenue",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/revenues",
+  "endpoint": "get_revenues",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/revenues/<rid>",
+  "endpoint": "delete_revenue",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/revenues/<rid>",
+  "endpoint": "update_revenue",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/rotation-rules",
+  "endpoint": "create_rotation_rule",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('create_rotation_rule', 'rotation')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/rotation-rules",
+  "endpoint": "get_rotation_rules",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/rotation-rules/<rule_id>",
+  "endpoint": "delete_rotation_rule",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@audit_log('delete_rotation_rule', 'rotation')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/rotation-rules/<rule_id>",
+  "endpoint": "update_rotation_rule",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/rotation/assign",
+  "endpoint": "rotation_assign_lead",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])",
+   "@rate_limit('rotation_assign', max_per_min=10)"
+  ]
+ },
+ {
+  "rule": "/api/seasons",
+  "endpoint": "list_seasons",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/seasons/active",
+  "endpoint": "active_season",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/skills",
+  "endpoint": "list_skills",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/skills/unlock",
+  "endpoint": "unlock_skill",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('skill_unlock', max_per_min=20)",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/squads",
+  "endpoint": "list_squads",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/squads/create",
+  "endpoint": "create_squad",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/squads/join",
+  "endpoint": "join_squad",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/squads/leave",
+  "endpoint": "leave_squad",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/squads/my",
+  "endpoint": "my_squad",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/staff/<user_id>/targets",
+  "endpoint": "set_staff_targets",
+  "methods": [
+   "PUT"
+  ],
+  "guards": [
+   "@audit_log('staff_targets_update', target_type='employee')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/staff/targets",
+  "endpoint": "list_staff_targets",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/stamina",
+  "endpoint": "get_stamina",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/stamina/drain",
+  "endpoint": "drain_stamina",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/stamina/regen",
+  "endpoint": "regen_stamina",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/store",
+  "endpoint": "get_store",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/store/buy",
+  "endpoint": "buy_item",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/story/progress",
+  "endpoint": "story_progress",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/targets/preview",
+  "endpoint": "targets_preview",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'owner'])"
+  ]
+ },
+ {
+  "rule": "/api/teams",
+  "endpoint": "create_team",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('team_create', target_type='team')",
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/teams",
+  "endpoint": "list_teams",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/teams/<team_id>/members",
+  "endpoint": "add_team_member",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/templates",
+  "endpoint": "get_templates",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/trades",
+  "endpoint": "list_trades",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/trades/<trade_id>/accept",
+  "endpoint": "accept_trade_offer",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/trades/<trade_id>/respond",
+  "endpoint": "respond_trade_offer",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/trades/create",
+  "endpoint": "create_trade_offer",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('trade_create', max_per_min=20)",
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/transactions",
+  "endpoint": "create_transaction",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/transactions",
+  "endpoint": "get_transactions",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/transactions/<txn_id>",
+  "endpoint": "delete_transaction",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@audit_log('delete_transaction', 'transaction')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/transactions/<txn_id>",
+  "endpoint": "get_transaction",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/transactions/<txn_id>",
+  "endpoint": "update_transaction",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@audit_log('transaction_update', 'transaction')",
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/transactions/<txn_id>/approve",
+  "endpoint": "approve_transaction",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('approve_transaction', 'transaction')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/transactions/<txn_id>/collect",
+  "endpoint": "collect_transaction",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('collect_transaction', 'transaction')",
+   "@check_role(['admin', 'manager', 'accountant'])"
+  ]
+ },
+ {
+  "rule": "/api/wa/access-log",
+  "endpoint": "wa_access_log",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_permission('wa.investigate')"
+  ]
+ },
+ {
+  "rule": "/api/wa/accounts",
+  "endpoint": "wa_create_account",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('wa_account_create', 'wa_account')",
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/wa/accounts",
+  "endpoint": "wa_list_accounts",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/wa/accounts/<account_id>",
+  "endpoint": "wa_account_delete",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@audit_log('wa_account_delete', 'wa_account')",
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/wa/accounts/<account_id>/bot",
+  "endpoint": "wa_account_toggle_bot",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('wa_account_bot_toggle', 'wa_account')",
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/wa/accounts/<account_id>/chats",
+  "endpoint": "wa_account_chats",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/wa/accounts/<account_id>/logout",
+  "endpoint": "wa_account_logout",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('wa_account_logout', 'wa_account')",
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/wa/accounts/<account_id>/owner",
+  "endpoint": "wa_account_set_owner",
+  "methods": [
+   "PUT"
+  ],
+  "guards": [
+   "@audit_log('wa_account_owner', 'wa_account')",
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/wa/accounts/<account_id>/qr",
+  "endpoint": "wa_account_qr",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/wa/accounts/<account_id>/reconnect",
+  "endpoint": "wa_account_reconnect",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('wa_account_reconnect', 'wa_account')",
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/wa/chats/<chat_id>/export",
+  "endpoint": "wa_chat_export",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('wa_chat_export', 'wa_chat')",
+   "@require_permission('wa.investigate')"
+  ]
+ },
+ {
+  "rule": "/api/wa/chats/<chat_id>/messages",
+  "endpoint": "wa_chat_messages",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/wa/conversations",
+  "endpoint": "wa_all_conversations",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/wa/gateway/history",
+  "endpoint": "wa_gateway_history",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/wa/gateway/inbound",
+  "endpoint": "wa_gateway_inbound",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/wa/gateway/status",
+  "endpoint": "wa_gateway_status",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/wa/holds",
+  "endpoint": "wa_hold_list",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_permission('wa.hold.manage')"
+  ]
+ },
+ {
+  "rule": "/api/wa/holds",
+  "endpoint": "wa_hold_start",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('wa_hold_start', 'employee')",
+   "@require_permission('wa.hold.manage')"
+  ]
+ },
+ {
+  "rule": "/api/wa/holds/<hold_id>",
+  "endpoint": "wa_hold_end",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@audit_log('wa_hold_end', 'employee')",
+   "@require_permission('wa.hold.manage')"
+  ]
+ },
+ {
+  "rule": "/api/wa/media/<path:name>",
+  "endpoint": "wa_media_proxy",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/wa/my/chats",
+  "endpoint": "wa_my_chats",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/wa/send",
+  "endpoint": "wa_send_message",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager', 'sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/watchdog/report",
+  "endpoint": "watchdog_report",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/webhooks",
+  "endpoint": "create_webhook",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('webhook_create', target_type='webhook')",
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/webhooks",
+  "endpoint": "list_webhooks",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/webhooks/<wh_id>",
+  "endpoint": "delete_webhook",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@audit_log('webhook_delete', target_type='webhook')",
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/webhooks/<wh_id>",
+  "endpoint": "update_webhook",
+  "methods": [
+   "PATCH"
+  ],
+  "guards": [
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/webhooks/test/<wh_id>",
+  "endpoint": "test_webhook",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/webhooks/whatsapp",
+  "endpoint": "whatsapp_inbound",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/webhooks/whatsapp",
+  "endpoint": "whatsapp_verify",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/workflows",
+  "endpoint": "create_workflow",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/workflows",
+  "endpoint": "get_workflows",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/workflows/<wf_id>/approve",
+  "endpoint": "approve_workflow",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('approve_workflow', 'workflow')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/workflows/<wf_id>/reject",
+  "endpoint": "reject_workflow",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('reject_workflow', 'workflow')",
+   "@check_role(['admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/favicon.ico",
+  "endpoint": "favicon",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/files/<path:relpath>",
+  "endpoint": "serve_uploaded_file",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/game",
+  "endpoint": "office_game_3d",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/game3d",
+  "endpoint": "office_game_3d",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/landing",
+  "endpoint": "marketing_landing",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/map",
+  "endpoint": "journey_map",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/offer/<token>",
+  "endpoint": "public_offer_page",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/pricing",
+  "endpoint": "marketing_landing",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/privacy",
+  "endpoint": "privacy_policy",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/privacy.html",
+  "endpoint": "privacy_policy",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/skills",
+  "endpoint": "skills_tree",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/static/<path:filename>",
+  "endpoint": "static",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/webhook/facebook",
+  "endpoint": "facebook_webhook_receive",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/webhook/facebook",
+  "endpoint": "facebook_webhook_verify",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/webhook/lead/<campaign_id>",
+  "endpoint": "generic_webhook_lead",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/world",
+  "endpoint": "open_world",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ }
+]
