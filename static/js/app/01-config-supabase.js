@@ -1415,12 +1415,45 @@ function _safeToAutoRefresh() {
   return true;
 }
 
+// ═══════════════════════════════════════════════════════════════
+//  التحديث الصامت — الداتا تتحرّك والشاشة ثابتة
+// ═══════════════════════════════════════════════════════════════
+//
+//  ⚠️ التحديث التلقائي كان بينده نفس دالة التحميل بتاعة أول فتحة:
+//  الجدول بيتمسح ويتحط مكانه **هيكل تحميل** (٨ صفوف رمادية)، وبعد
+//  الرد بيترسم من الأول. النتيجة إن الشاشة «بتتقطع» كل ٤٥ ثانية
+//  والمستخدم اللي بيقرا سطر بيلاقيه اتحرك تحت إيده. اتشاف على نسخة
+//  عميل يوم ١٨ سبتمبر ٢٠٢٦.
+//
+//  دلوقتي: العَلَم ده بيقول للدوال «ده تحديث خلفي» — فمفيش هيكل
+//  تحميل، والكتابة في الـDOM بتحصل **بس لو الناتج اتغيّر فعلاً**
+//  (`setHtmlIfChanged`). مفيش تغيير = مفيش لمسة = مفيش رعشة ولا
+//  قفزة في التمرير.
+window.__silentRefresh = false;
+
+function setHtmlIfChanged(el, html) {
+  if (!el) return false;
+  // بصمة رخيصة: الطول + مجموع تجزئة بسيط. المقارنة بالنص كامل على
+  // جدول ٢٠٠ صف بتتكلف أكتر من اللازم كل ٤٥ ثانية.
+  let h = 0;
+  for (let i = 0; i < html.length; i++) { h = ((h << 5) - h + html.charCodeAt(i)) | 0; }
+  const sig = html.length + ':' + h;
+  if (el.dataset.htmlSig === sig) return false;     // مفيش جديد — سيب الشاشة
+  el.innerHTML = html;
+  el.dataset.htmlSig = sig;
+  return true;
+}
+
 function _startAutoRefresh(name, loader) {
   if (!AUTO_REFRESH_VIEWS.has(name) || typeof loader !== 'function') return;
   viewInterval(() => {
     if (window._currentView !== name) return;
     if (!_safeToAutoRefresh()) return;
-    try { loader(); } catch (e) { /* التحديث التلقائي ما يكسرش الشاشة */ }
+    window.__silentRefresh = true;
+    let done;
+    try { done = loader(); } catch (e) { /* التحديث التلقائي ما يكسرش الشاشة */ }
+    // الدوال دي غالبًا async — العَلَم لازم يفضل مرفوع لحد ما الرسم يخلص
+    Promise.resolve(done).catch(() => {}).then(() => { window.__silentRefresh = false; });
   }, AUTO_REFRESH_MS);
 }
 
@@ -3044,7 +3077,7 @@ async function bulkStatusLeads(){
 function renderLeadsTable(leads) {
   const body = $('#leads-body');
   if (!leads.length) {
-    body.innerHTML = emptyStateRow(14, esLeadsEmpty());
+    setHtmlIfChanged(body, emptyStateRow(14, esLeadsEmpty()));
     return;
   }
   const _startRank = (leadsPage - 1) * LEADS_PER_PAGE;  // الأحدث = 1

@@ -130,5 +130,6 @@
       'Your data is safe. Contact us and we will switch the system back on in minutes.',
     'إظهار كلمة السر': 'Show password',
     'إخفاء كلمة السر': 'Hide password',
+    'الوحدة دي مالهاش إحداثيات على الخريطة': 'This unit has no map coordinates',
   });
 })();
