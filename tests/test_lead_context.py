@@ -24,6 +24,7 @@
 غير بيانات.
 """
 import ai_client
+from tests._server_src import server_src  # noqa: E402
 
 
 def test_gathers_from_all_four_sources():
@@ -44,8 +45,7 @@ def test_handoff_no_longer_analyses_blind():
 
 
 def test_screen_reads_more_than_one_table():
-    with open('app.py', encoding='utf-8') as fh:
-        src = fh.read()
+    src = server_src()
     assert 'ai_client.gather_lead_context(db, lead.data)' in src, \
         'شاشة التحليل لسه بتقرا جدول واحد'
 

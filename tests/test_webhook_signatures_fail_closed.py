@@ -100,14 +100,18 @@ def test_whatsapp_accepts_valid_signature(client, fake_supabase, monkeypatch):
 
 def test_facebook_rejects_when_secret_missing(client, fake_supabase,
                                               monkeypatch):
-    import app as app_mod
+    # ⚠️ الويبهوك اتنقل لـ`modules/ads.py` وبيقرا FB_APP_SECRET من هناك.
+    # الباتش على `app` كان هيعدّي من غير ما يغيّر أي حاجة.
+    import modules.ads as app_mod
     monkeypatch.setattr(app_mod, 'FB_APP_SECRET', '')
     res = client.post('/webhook/facebook', json={'entry': []})
     assert res.status_code == 403
 
 
 def test_facebook_rejects_wrong_signature(client, fake_supabase, monkeypatch):
-    import app as app_mod
+    # ⚠️ الويبهوك اتنقل لـ`modules/ads.py` وبيقرا FB_APP_SECRET من هناك.
+    # الباتش على `app` كان هيعدّي من غير ما يغيّر أي حاجة.
+    import modules.ads as app_mod
     monkeypatch.setattr(app_mod, 'FB_APP_SECRET', 's3cret')
     res = client.post('/webhook/facebook', json={'entry': []},
                       headers={'X-Hub-Signature-256': 'sha256=deadbeef'})
@@ -115,7 +119,9 @@ def test_facebook_rejects_wrong_signature(client, fake_supabase, monkeypatch):
 
 
 def test_facebook_accepts_valid_signature(client, fake_supabase, monkeypatch):
-    import app as app_mod
+    # ⚠️ الويبهوك اتنقل لـ`modules/ads.py` وبيقرا FB_APP_SECRET من هناك.
+    # الباتش على `app` كان هيعدّي من غير ما يغيّر أي حاجة.
+    import modules.ads as app_mod
     secret = 's3cret'
     monkeypatch.setattr(app_mod, 'FB_APP_SECRET', secret)
     body = json.dumps({'entry': []})
@@ -143,7 +149,9 @@ def test_facebook_rejects_non_ascii_signature_cleanly(client, fake_supabase,
     `é` مختارة عن قصد: latin-1 فبتعدّي من ترميز الهيدرز في werkzeug،
     وغير ASCII فبتوصل للمقارنة وتكشف السلوك.
     """
-    import app as app_mod
+    # ⚠️ الويبهوك اتنقل لـ`modules/ads.py` وبيقرا FB_APP_SECRET من هناك.
+    # الباتش على `app` كان هيعدّي من غير ما يغيّر أي حاجة.
+    import modules.ads as app_mod
     monkeypatch.setattr(app_mod, 'FB_APP_SECRET', 's3cret')
     res = client.post('/webhook/facebook', json={'entry': []},
                       headers={'X-Hub-Signature-256': 'sha256=caf\xe9'})

@@ -27,6 +27,7 @@ import time
 import pytest
 
 import app as app_mod
+from tests._server_src import server_src  # noqa: E402
 
 
 @pytest.fixture
@@ -37,8 +38,7 @@ def c():
 
 @pytest.fixture
 def src():
-    with open('app.py', encoding='utf-8') as fh:
-        return fh.read()
+    return server_src()
 
 
 # ═══════════ الفئة بقت محميّة ═══════════
@@ -82,7 +82,7 @@ def test_signature_is_bound_to_the_path(c):
 # ═══════════ كل مكان بيرجّع رابط بيوقّعه ═══════════
 
 def test_reading_a_conversation_signs_both_url_fields(src):
-    m = re.search(r'def chat_messages_get\(other_id\):(.*?)\n@app\.route',
+    m = re.search(r'def chat_messages_get\(other_id\):(.*?)\n@(?:app|bp)\.route',
                   src, re.S)
     assert m, 'مالقيناش chat_messages_get'
     body = m.group(1)
@@ -91,14 +91,14 @@ def test_reading_a_conversation_signs_both_url_fields(src):
 
 
 def test_voice_upload_signs_its_response(src):
-    m = re.search(r'def chat_voice\(\):(.*?)\n@app\.route', src, re.S)
+    m = re.search(r'def chat_voice\(\):(.*?)\n@(?:app|bp)\.route', src, re.S)
     assert m
     assert 'sign_file_url' in m.group(1), \
         'رد رفع الصوت بيرجّع رابط غير موقّع — الرسالة مش هتشتغل عند المرسِل'
 
 
 def test_file_upload_signs_its_response(src):
-    m = re.search(r"@app\.route\('/api/chat/file'.*?\ndef (\w+)\(\):(.*?)\n@app\.route",
+    m = re.search(r"@(?:app|bp)\.route\('/api/chat/file'.*?\ndef (\w+)\(\):(.*?)\n@(?:app|bp)\.route",
                   src, re.S)
     assert m, 'مالقيناش مسار رفع ملف الشات'
     assert 'sign_file_url' in m.group(2), \

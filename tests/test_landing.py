@@ -9,6 +9,7 @@
 """
 
 import os
+from tests._server_src import server_src  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -55,7 +56,7 @@ def test_landing_can_be_switched_back_on(client, fake_supabase, monkeypatch):
     res = client.get('/landing')
     assert res.status_code == 200
     body = res.get_data(as_text=True)
-    assert 'AL SAEB' in body
+    assert 'برق 360' in body
     assert 'data-i18n' in body
 
 
@@ -67,7 +68,7 @@ def test_old_portal_page_is_gone():
 
     الصفحات الخدمية المتضمّنة (Swagger مثلاً) مالهاش علاقة.
     """
-    src = open(os.path.join(ROOT, 'app.py'), encoding='utf-8').read()
+    src = server_src()
     assert src.count("render_template('landing.html')") == 1
     for marker in ('Gold Edition', 'العالم ثلاثي الأبعاد</div>'):
         assert marker not in src, f'البوابة القديمة رجعت: {marker}'
@@ -97,3 +98,78 @@ def test_old_brand_is_gone():
             txt = open(path, encoding='utf-8', errors='ignore').read()
             for bad in ('Innova Stars', 'innova-stars', 'Lead Hunter by'):
                 assert bad not in txt, f'{name}: {bad}'
+
+
+# ── نموذج «احجز ديمو»: /api/public/landing-lead ──
+
+_LANDING_HDR = {'X-Requested-With': 'XMLHttpRequest'}
+_GOOD = {'name': 'Ahmed', 'phone': '050 123 4567', 'company': 'Marina Homes', 'team_size': '5-10'}
+
+
+def _landing_on(monkeypatch, fake_supabase):
+    import app as app_module
+    import core
+    core._ip_rate_bucket.clear()  # حد ٥/دقيقة مشترك بين الاختبارات
+    monkeypatch.setattr(app_module, 'LANDING_ENABLED', True)
+    monkeypatch.setenv('LANDING_CAMPAIGN_ID', 'camp-landing')
+    fake_supabase.set_table_default('ad_campaigns', [{'id': 'camp-landing', 'name': 'landing'}])
+
+
+def _lead_inserts(fake_supabase):
+    return [c['data'] for c in fake_supabase.calls()
+            if c['op'] == 'insert' and isinstance(c['data'], dict) and 'phone_clean' in c['data']]
+
+
+def test_landing_lead_saves_with_source_and_utm(client, fake_supabase, monkeypatch):
+    """النقطة اللي خلّت الصفحة القديمة تتطفي: النموذج مابيحفظش."""
+    _landing_on(monkeypatch, fake_supabase)
+    res = client.post('/api/public/landing-lead', headers=_LANDING_HDR, json={
+        **_GOOD, 'utm_source': 'meta', 'utm_medium': 'cpc', 'utm_campaign': 'sept'})
+    assert res.status_code == 200, res.get_data(as_text=True)
+    rows = _lead_inserts(fake_supabase)
+    assert len(rows) == 1
+    row = rows[0]
+    assert row['source'] == 'landing'
+    assert row['ad_campaign_id'] == 'camp-landing'
+    assert (row['utm_source'], row['utm_medium'], row['utm_campaign']) == ('meta', 'cpc', 'sept')
+    assert 'Marina Homes' in row['notes'] and '5-10' in row['notes']
+
+
+def test_landing_lead_missing_field(client, fake_supabase, monkeypatch):
+    _landing_on(monkeypatch, fake_supabase)
+    res = client.post('/api/public/landing-lead', headers=_LANDING_HDR,
+                      json={**_GOOD, 'company': ''})
+    assert res.status_code == 400
+    assert not _lead_inserts(fake_supabase)
+
+
+def test_landing_lead_bad_phone(client, fake_supabase, monkeypatch):
+    _landing_on(monkeypatch, fake_supabase)
+    for bad in ('12345', '0412345678', '+44 7700 900123'):
+        res = client.post('/api/public/landing-lead', headers=_LANDING_HDR,
+                          json={**_GOOD, 'phone': bad})
+        assert res.status_code == 400, bad
+    for good in ('0501234567', '+971501234567', '971501234567'):
+        assert _PHONE_OK(good)
+    assert not _lead_inserts(fake_supabase)
+
+
+def _PHONE_OK(p):
+    import app as app_module
+    return bool(app_module._UAE_MOBILE_RE.match(p))
+
+
+def test_landing_lead_honeypot_is_silently_dropped(client, fake_supabase, monkeypatch):
+    _landing_on(monkeypatch, fake_supabase)
+    res = client.post('/api/public/landing-lead', headers=_LANDING_HDR,
+                      json={**_GOOD, 'website': 'http://spam'})
+    assert res.status_code == 200
+    assert not _lead_inserts(fake_supabase)
+
+
+def test_landing_js_never_holds_the_webhook_key():
+    """المفتاح في السيرفر بس — أي حد بيقرا الجافاسكربت."""
+    src = open(os.path.join(ROOT, 'static/js/pages/landing-01.js'), encoding='utf-8').read()
+    assert 'webhook' not in src.lower()
+    assert '/api/public/landing-lead' in src
+    assert 'X-Requested-With' in src

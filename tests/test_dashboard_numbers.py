@@ -11,10 +11,11 @@
 
 import ast
 import re
+from tests._server_src import server_src  # noqa: E402
 
 
-def _fn(name, path='app.py'):
-    src = open(path, encoding='utf-8').read()
+def _fn(name, path=None):
+    src = server_src() if path is None else open(path, encoding='utf-8').read()
     for node in ast.walk(ast.parse(src)):
         if isinstance(node, ast.FunctionDef) and node.name == name:
             return ast.unparse(node)
@@ -79,7 +80,7 @@ def test_the_leads_page_still_filters():
     بالغلط.
     """
     import ast
-    src = open('app.py', encoding='utf-8').read()
+    src = server_src()
     for node in ast.walk(ast.parse(src)):
         if isinstance(node, ast.FunctionDef) and node.name == 'get_leads':
             assert "not_.is_('assigned_to', 'null')" in ast.unparse(node),                 'صفحة الليدز رجعت تعرض الأرشيف'

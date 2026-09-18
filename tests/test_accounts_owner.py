@@ -28,6 +28,7 @@
 `is_accounts_owner` لسه حارسهم. الاختبار الأخير بيحرس الفصل ده.
 """
 import pytest
+from tests._server_src import server_src  # noqa: E402
 
 OWNER = 'hussein@al-saeb-crm.online'
 # `csrf_check` بيرفض أي طلب مغيّر من غير الهيدر ده
@@ -171,7 +172,7 @@ def test_downloads_stay_owner_only(client, fake_supabase):
     """
     import core
     assert core.can_manage_accounts is not core.is_accounts_owner
-    src = open('app.py', encoding='utf-8').read()
+    src = server_src()
     assert "'downloads': is_accounts_owner(request.user_id)" in src, \
         'صلاحية التحميل اتوسّعت مع الحسابات — لازم تفضل للأونر وحده'
 

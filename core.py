@@ -23,6 +23,8 @@ import re
 import smtplib
 import threading
 import time
+import urllib.parse
+import urllib.request
 from datetime import datetime
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -148,6 +150,25 @@ _TENANT_MODE_MSG = (
     'شركة. النظام رفض يخدم الطلب عشان مايسربش بيانات شركة لشركة. '
     'ظبّط MULTI_TENANT=1 في .env وأعد التشغيل.'
 )
+
+
+# ─── الجيوكودينج (Nominatim) ───
+# اتنقلت من `app.py` وقت التقسيم: بيستخدمها العقارات والملّاك.
+def geocode_location(location_text, city='Dubai'):
+    """Free geocoding via Nominatim (OpenStreetMap). Returns (lat, lng) or (None, None)."""
+    if not location_text:
+        return None, None
+    try:
+        q = f"{location_text}, {city}, UAE"
+        url = f"https://nominatim.openstreetmap.org/search?q={urllib.parse.quote(q)}&format=json&limit=1"
+        req = urllib.request.Request(url, headers={'User-Agent': 'AlSaebCRM/1.0'})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read())
+            if data:
+                return float(data[0]['lat']), float(data[0]['lon'])
+    except Exception:
+        logger.debug('عطل مكتوم في core.geocode_location', exc_info=True)
+    return None, None
 
 
 def _env_num(name: str, default, cast):

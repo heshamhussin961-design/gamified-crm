@@ -12,7 +12,13 @@ import meta_ads
 
 
 def _app_src():
-    return open('app.py', encoding='utf-8').read()
+    # ⚠️ الإعلانات والويبهوك اتنقلوا لـ`modules/ads.py` وقت تقسيم app.py.
+    import glob
+    parts = []
+    for path in ['app.py', 'core.py'] + sorted(glob.glob('modules/*.py')):
+        with open(path, encoding='utf-8') as fh:
+            parts.append(fh.read())
+    return chr(10).join(parts)
 
 
 def _fn(name, src=None):
@@ -125,7 +131,7 @@ def test_every_write_to_meta_is_admin_only_and_audited():
     حارس، ومفيش صرف من غير أثر.** أي حارس تالت يتضاف لازم يتكتب
     هنا صراحةً — والافتراضي إن المسار المكشوف بيفشل.
     """
-    src = open('app.py', encoding='utf-8').read()
+    src = _app_src()
 
     writers = ('set_campaign_status', 'delete_campaign', 'duplicate_campaign')
     checked = 0
@@ -135,7 +141,9 @@ def test_every_write_to_meta_is_admin_only_and_audited():
             continue                      # الدالة مش متستخدمة في أي مسار
         checked += 1
         # ارجع لبداية تعريف المسار اللي بينده الدالة دي
-        start = src.rfind('@app.route', 0, i)
+        # ⚠️ المسارات اتنقلت لـBlueprint (`@bp.route`) — ندوّر على الاتنين،
+        # وإلا الاختبار بيقول «بتتنده من بره أي مسار» على كود سليم.
+        start = max(src.rfind('@app.route', 0, i), src.rfind('@bp.route', 0, i))
         assert start >= 0, f'{w} بتتنده من بره أي مسار — مين بيحميها؟'
         block = src[start:i]
         guards = ("@check_role(['admin'])", '@require_marketing')

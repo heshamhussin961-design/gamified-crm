@@ -14,10 +14,11 @@
 import re
 
 import app as app_module
+from tests._server_src import server_src  # noqa: E402
 
 
 def _src():
-    return open('app.py', encoding='utf-8').read()
+    return server_src()
 
 
 # ─── الصلاحية ─────────────────────────────────────────────────────

@@ -232,7 +232,7 @@ def _auto_create_lead_from_whatsapp(phone_clean: str, msg: dict) -> dict | None:
             }).eq('id', ad_campaign_id).execute()
 
         # التوزيع التلقائي — round-robin على الإيجنت النشطين
-        from app import _auto_assign_lead  # استيراد متأخر
+        from modules.ads import _auto_assign_lead  # استيراد متأخر
         _auto_assign_lead(new_lead['id'])
 
         # Outbound webhook

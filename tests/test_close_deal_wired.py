@@ -29,14 +29,14 @@
 import re
 
 import pytest
+from tests._server_src import server_src  # noqa: E402
 
 AUTH = {'Authorization': 'Bearer t'}
 
 
 @pytest.fixture
 def app_src():
-    with open('app.py', encoding='utf-8') as fh:
-        return fh.read()
+    return server_src()
 
 
 @pytest.fixture
@@ -74,7 +74,7 @@ def test_deal_value_is_asked_for(ui_src):
 # ═══════════ المسار بيدّي المكافأة ═══════════
 
 def test_close_deal_awards_xp_and_counts_the_deal(app_src):
-    m = re.search(r"\ndef close_deal\(\):(.*?)\n@app\.route", app_src, re.S)
+    m = re.search(r"\ndef close_deal\(\):(.*?)\n@(?:app|bp)\.route", app_src, re.S)
     assert m
     body = m.group(1)
     assert 'award_xp_and_coins' in body
@@ -88,7 +88,7 @@ def test_status_route_does_not_also_award(app_src):
     الواجهة بتنده واحد بس، والاختبار ده بيمنع إن حد «يصلّح» التاني
     كمان من غير ما ينتبه.
     """
-    m = re.search(r"\ndef update_lead_status\(lead_id\):(.*?)\n@app\.route",
+    m = re.search(r"\ndef update_lead_status\(lead_id\):(.*?)\n@(?:app|bp)\.route",
                   app_src, re.S)
     assert m
     assert 'award_xp_and_coins' not in m.group(1)
@@ -100,14 +100,14 @@ def test_close_deal_checks_lead_ownership(app_src):
     """
     من غير الفحص ده أي مندوب يقفل صفقة على ليد زميله وياخد الـXP.
     """
-    m = re.search(r"\ndef close_deal\(\):(.*?)\n@app\.route", app_src, re.S)
+    m = re.search(r"\ndef close_deal\(\):(.*?)\n@(?:app|bp)\.route", app_src, re.S)
     assert 'lead_guard(lead_id)' in m.group(1), \
         'قفل الصفقة من غير فحص ملكية الليد'
 
 
 def test_close_deal_refuses_an_already_won_lead(app_src):
     """ضغطتين على نفس الليد مايدّوش المكافأة مرتين."""
-    m = re.search(r"\ndef close_deal\(\):(.*?)\n@app\.route", app_src, re.S)
+    m = re.search(r"\ndef close_deal\(\):(.*?)\n@(?:app|bp)\.route", app_src, re.S)
     body = m.group(1)
     assert "== 'closed_won'" in body
     assert '409' in body
@@ -115,5 +115,5 @@ def test_close_deal_refuses_an_already_won_lead(app_src):
 
 def test_telesales_still_blocked(app_src):
     """المنع القديم مايضيعش مع التعديل."""
-    m = re.search(r"\ndef close_deal\(\):(.*?)\n@app\.route", app_src, re.S)
+    m = re.search(r"\ndef close_deal\(\):(.*?)\n@(?:app|bp)\.route", app_src, re.S)
     assert "'telesales'" in m.group(1)

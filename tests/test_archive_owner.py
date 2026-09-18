@@ -15,10 +15,11 @@
 """
 
 import ast
+from tests._server_src import server_src  # noqa: E402
 
 
 def _app_src():
-    return open('app.py', encoding='utf-8').read()
+    return server_src()
 
 
 def _fn(name, src=None):

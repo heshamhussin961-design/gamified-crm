@@ -47,11 +47,12 @@ const FILES = [
       && !f.startsWith('handlers-generated'))
     .map(f => path.join('static', 'js', f)),
   ...fs.readdirSync(path.join(ROOT, 'static', 'js', 'pages'))
-    .filter(f => f.endsWith('.js'))
+    // landing-01.js شايل قاموسه ar/en جوّاه ومابيستخدمش i18n.js
+    .filter(f => f.endsWith('.js') && f !== 'landing-01.js')
     .map(f => path.join('static', 'js', 'pages', f)),
   // كل القوالب، مش صفحة الأدمن بس
   ...fs.readdirSync(path.join(ROOT, 'templates'))
-    .filter(f => f.endsWith('.html'))
+    .filter(f => f.endsWith('.html') && f !== 'landing.html')  // نفس السبب
     .map(f => path.join('templates', f)),
 ];
 

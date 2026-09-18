@@ -22,6 +22,7 @@
 import re
 
 import pytest
+from tests._server_src import server_src  # noqa: E402
 
 
 @pytest.fixture
@@ -31,8 +32,7 @@ def ui(admin_ui_src):
 
 @pytest.fixture
 def backend():
-    with open('app.py', encoding='utf-8') as fh:
-        return fh.read()
+    return server_src()
 
 
 # ═══════════ الواجهة بتستهلك المسار ═══════════

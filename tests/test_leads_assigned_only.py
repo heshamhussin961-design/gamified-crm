@@ -10,10 +10,11 @@
 """
 
 import ast
+from tests._server_src import server_src  # noqa: E402
 
 
 def _get_leads():
-    src = open('app.py', encoding='utf-8').read()
+    src = server_src()
     for node in ast.walk(ast.parse(src)):
         if isinstance(node, ast.FunctionDef) and node.name == 'get_leads':
             return ast.unparse(node)
@@ -45,7 +46,7 @@ def test_the_filter_is_not_stuck_inside_the_tab_chain():
     # في شجرة بايثون، `elif` بيتخزّن كـ`If` **جوه `orelse`** بتاع
     # اللي قبله. فلو الشرط لقيناه بند مستقل في جسم الدالة، يبقى `if`
     # حقيقي — وده بالظبط اللي عايزين نتأكد منه.
-    tree = ast.parse(open('app.py', encoding='utf-8').read())
+    tree = ast.parse(server_src())
     fn = next(n for n in ast.walk(tree)
               if isinstance(n, ast.FunctionDef) and n.name == 'get_leads')
 

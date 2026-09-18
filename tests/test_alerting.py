@@ -19,6 +19,7 @@
 import pytest
 
 import alerting
+from tests._server_src import server_src  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -141,10 +142,9 @@ def test_backup_failure_route_sends_an_external_alert():
     ده المكان اللي البند كله اتعمل عشانه. لو حد شال السطر ده،
     فشل النسخة بيرجع يوصل جوّه التطبيق بس.
     """
-    with open('app.py', encoding='utf-8') as fh:
-        src = fh.read()
+    src = server_src()
     import re
-    m = re.search(r'def backup_alert\(\):(.*?)\n@app\.route', src, re.S)
+    m = re.search(r'def backup_alert\(\):(.*?)\n@(?:app|bp)\.route', src, re.S)
     assert m, 'مالقيناش مسار إنذار النسخة'
     assert 'alerting.send' in m.group(1), \
         'فشل النسخة الاحتياطية مش بيطلع برّه النظام'
