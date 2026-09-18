@@ -171,6 +171,20 @@ def geocode_location(location_text, city='Dubai'):
     return None, None
 
 
+
+
+
+
+def _is_admin_user():
+    """هل المستخدم الحالي أدمن؟"""
+    try:
+        r = db.table('employees').select('role').eq('id', request.user_id).single().execute()
+        return (r.data or {}).get('role') in ('admin', 'owner')
+    except Exception:
+        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (core._is_admin_user)', exc_info=True)
+        return False
+
+
 def _env_num(name: str, default, cast):
     """
     يقرأ رقم من البيئة بأمان — يتجاهل التعليقات/القيم الفاضية ولا يوقّع
@@ -1971,3 +1985,25 @@ def require_permission(perm_code):
             return f(*args, **kwargs)
         return wrapped
     return decorator
+
+
+# ─── سقف الليدز المفتوحة لكل مندوب ───
+# اتنقلوا من `app.py` وقت التقسيم: بيستخدمهم فتح الليد (modules/leads.py)
+# وحجز الليد في app.py. في آخر الملف عشان `_env_num` يكون متعرّف.
+LEAD_TERMINAL_STATUSES = ['closed_won', 'closed_lost', 'rejected']
+
+LEAD_OPEN_CAP = _env_num('LEAD_OPEN_CAP', 100, int)
+
+
+def _open_leads_count(user_id):
+    """عدد الليدز المفتوحة المتعيّنة للموظف. -1 لو الحساب فشل."""
+    try:
+        res = db.table('leads').select('id', count='exact').eq(
+            'assigned_to', user_id
+        ).eq('is_active', True).not_.in_(
+            'status', LEAD_TERMINAL_STATUSES
+        ).limit(1).execute()
+        return res.count if res.count is not None else len(res.data or [])
+    except Exception as e:
+        logger.warning('فشل حساب الليدز المفتوحة لـ%s: %s', user_id, e)
+        return -1

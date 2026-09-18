@@ -712,7 +712,7 @@ def assign_single_lead(lead_id):
         # 🔔 رنّ على الموظف الجديد
         with quiet():
             ld = db.table('leads').select('name, phone').eq('id', lead_id).single().execute()
-            from app import notify_lead_assigned  # استيراد متأخر: منطق الليدز
+            from modules.leads import notify_lead_assigned  # استيراد متأخر: منطق الليدز
             notify_lead_assigned(employee_id, (ld.data or {}).get('name'),
                                  (ld.data or {}).get('phone'), lead_id)
         return success_response(payload, 'Lead reassigned')

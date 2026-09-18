@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 import pytest
 
 import ml_scoring
+from tests._server_src import server_fn  # noqa: E402
 
 
 def test_sigmoid():
@@ -246,6 +247,6 @@ def test_every_metric_reaches_storage():
     import inspect
 
     import app
-    src = inspect.getsource(app.train_ml_model)
+    src = server_fn('train_ml_model')
     assert '_SKIP' in src and 'metrics.items()' in src, (
         'الحفظ لسه بقايمة مكتوبة بالإيد — أي رقم جديد هيضيع')

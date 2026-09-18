@@ -22,7 +22,7 @@
 import re
 
 import pytest
-from tests._server_src import server_src  # noqa: E402
+from tests._server_src import server_fn, server_src  # noqa: E402
 
 
 @pytest.fixture
@@ -83,8 +83,17 @@ def test_leads_list_endpoint_returns_the_deadline(backend):
     مذكور، بيوصل `undefined` للواجهة والشارة بتختفي في صمت — من
     غير أي خطأ في الشبكة ولا في الكونسول.
     """
+    # ⚠️ جوّه `get_leads` بالاسم، مش «أول استعلام leads في المصدر»: بعد تقسيم
+    # app.py أول ظهور بقى في modules/gamification.py، والنمط كان بيجري
+    # لحد ما يلاقي `count='exact'` في دالة تانية خالص.
     m = re.search(r"query = db\.table\('leads'\)\.select\((.*?)count='exact'",
-                  backend, re.S)
+                  server_fn('get_leads'), re.S)
     assert m, 'مالقيناش استعلام قايمة الليدز — الاختبار محتاج تحديث'
-    assert 'followup_deadline' in m.group(1), \
+    # ⚠️ التعليقات بتتشال الأول. فوق العمود فيه تعليق بيشرح
+    # «`followup_deadline` لازم يبقى هنا» — والاختبار كان بيلاقي الكلمة في
+    # **التعليق** ويعدّي حتى لو العمود نفسه اتمسح. يعني كان أعمى عن
+    # الباج اللي اتكتب عشانه بالظبط (اتجرّب: مسح العمود وسيب التعليق
+    # → ٦ عدّوا). دلوقتي بيدوّر على العمود كنص بين علامات تنصيص.
+    cols = '\n'.join(line.split('#', 1)[0] for line in m.group(1).split('\n'))
+    assert re.search(r"'[^']*\bfollowup_deadline\b", cols), \
         'followup_deadline مش في أعمدة /api/leads — الشارة هتختفي في صمت'

@@ -11,6 +11,7 @@
 """
 
 import core
+from tests._server_src import server_fn  # noqa: E402
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -78,7 +79,7 @@ def test_closing_a_deal_is_blocked_for_telesales_in_source():
     import inspect
 
     import app
-    src = inspect.getsource(app.update_lead_status)
+    src = server_fn('update_lead_status')
     assert "'telesales'" in src and 'closed_won' in src, (
         'مفيش أي منع لقفل الصفقة في مسار تغيير الحالة')
 
@@ -230,7 +231,7 @@ def test_every_role_has_a_default_title():
     import inspect
 
     import app
-    src = inspect.getsource(app.create_employee)
+    src = server_fn('create_employee')
     for role in core.VALID_ROLES:
         assert f"'{role}'" in src, f'مفيش مسمى افتراضي للدور {role}'
 
@@ -247,7 +248,7 @@ def test_action_query_filters_by_type_not_in_python():
     import inspect
 
     import app
-    src = inspect.getsource(app._achieved_this_month)
+    src = server_fn('_achieved_this_month')
     assert "in_('action'" in src, (
         'الفلترة على نوع الفعل مش في الاستعلام — بيسحب الكل ويرمي')
     assert 'ACT_LIMIT' in src and 'وصل السقف' in src, (

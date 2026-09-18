@@ -6,6 +6,7 @@
 """
 
 import app
+from tests._server_src import server_fn  # noqa: E402
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -69,7 +70,7 @@ def test_manager_sees_the_file_but_not_the_sensitive_parts():
     موارد بشرية — مايشوفش مرتبات زمايله ولا حساباتهم البنكية.
     """
     import inspect
-    src = inspect.getsource(app._pr_can_access)
+    src = server_fn('_pr_can_access')
     assert "'manager'" in src, 'المدير مش متعامل معاه خالص'
     assert 'True, False, False' in src, (
         'المدير مفروض يشوف من غير الحسّاس ومن غير تعديل')
@@ -94,7 +95,7 @@ def test_write_is_no_longer_admin_only_but_still_gated():
     الحماية بقت جوّه الدالة — لازم تبقى موجودة فعلاً.
     """
     import inspect
-    src = inspect.getsource(app.upsert_personal_record)
+    src = server_fn('upsert_personal_record')
     assert '_pr_editable_fields' in src, 'المسار اتفتح من غير أي فحص!'
     assert '403' in src, 'مفيش رفض للي مش مصرّح له'
 
@@ -111,7 +112,7 @@ def test_team_list_never_leaks_sensitive_fields():
     import inspect
 
     import app
-    src = inspect.getsource(app.list_staff_targets)
+    src = server_fn('list_staff_targets')
     assert '_PR_REQUIRED' in src, 'مش بيحدّد الحقول — يبقى بيسحب الكل'
     for bad in ('basic_salary', 'iban', 'passport_no', 'commission_pct'):
         assert bad not in src, f'حقل حسّاس بيتسحب في قايمة الفريق: {bad}'
@@ -126,6 +127,6 @@ def test_missing_profile_row_counts_as_incomplete():
     import inspect
 
     import app
-    src = inspect.getsource(app.list_staff_targets)
+    src = server_fn('list_staff_targets')
     assert "'complete': False" in src, (
         'الموظف اللي مالوش صف مش بيتحسب ناقص')
