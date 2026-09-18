@@ -63,6 +63,12 @@ def row(p):
         'pf_agent': (p.get('agent') or {}).get('name'),
         'listed_date': p.get('listed_date'),
         'source': 'propertyfinder',
+        # النسخة العربية الرسمية من Property Finder (`locale=ar`). الإنجليزي
+        # بيفضل في الأعمدة الأساسية لأن البوت ومطابقة اللينكات شغّالين
+        # عليه؛ الواجهة بتعرض العربي لما اللغة عربي.
+        'title_ar': ((p.get('_ar') or {}).get('title') or None),
+        'location_ar': ((p.get('_ar') or {}).get('location') or None),
+        'description_ar': (((p.get('_ar') or {}).get('description') or '')[:6000] or None),
     }
     return {
         'pf_id': str(p.get('id')),

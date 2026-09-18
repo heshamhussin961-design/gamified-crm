@@ -43,6 +43,32 @@ const fs = require('fs');
         await new Promise(res => setTimeout(res, 900));
       }
     }
+    // ⚠️ النسخة العربية من Property Finder نفسه (`locale=ar`): العنوان
+    // والموقع والوصف مترجمين رسميًا عندهم. بنجيبها بنفس الطلبات وبنربطها
+    // برقم الإعلان — من غيرها الشاشة كانت بتعرض عناوين إنجليزي لفريق
+    // شغّال عربي. لو طلب فشل، الإعلان بيفضل بالإنجليزي، مش بيتشال.
+    const ar = new Map();
+    for (const cat of [1, 2, 3, 4]) {
+      for (let page = 1; page < 30; page++) {
+        const u = `/api/pwa/property/search?sorting.sort=featured&filters.category_id=${cat}&filters.furnished=all`
+          + `&pagination.limit=20&pagination.page=${page}&filters.price_type=price_type_any`
+          + `&filters.utilities_price_type=notSelected&filters.broker_id=${bid}&locale=ar`;
+        const r = await fetch(u, { headers: { accept: 'application/json' } });
+        if (!r.ok) { log.push(`ar cat ${cat} p${page} HTTP ${r.status}`); break; }
+        const j = await r.json();
+        const items = (j.listings || []).map(x => x.property).filter(Boolean);
+        for (const it of items) {
+          ar.set(String(it.id), { title: it.title || '', location: (it.location || {}).full_name || '',
+                                  description: it.description || '' });
+        }
+        const meta = j.meta || {};
+        if (!items.length || page >= (meta.page_count || 1)) break;
+        await new Promise(res => setTimeout(res, 900));
+      }
+    }
+    let withAr = 0;
+    for (const it of listings) { const a = ar.get(String(it.id)); if (a) { it._ar = a; withAr++; } }
+    log.push(`عربي: ${withAr} من ${listings.length}`);
     return { listings, log };
   }, brokerId);
   result.log.forEach(l => console.log(l));

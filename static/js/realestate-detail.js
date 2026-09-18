@@ -25,6 +25,8 @@
   function arrOf(v){ try{ return window.bhArr?window.bhArr(v):(Array.isArray(v)?v:[]); }catch(e){ return []; } }
   function money(n,cur){ return (Number(n)||0).toLocaleString('en-US')+' '+(cur||'AED'); }
   var SC={available:'#16a34a',reserved:'#e08a3c',sold:'#dc2626',rented:'#7c3aed',off_market:'#6b7280'};
+  // العربي الرسمي من Property Finder لو موجود — شوف lstText في 03-leaderboard.js
+  function T(l,k){ try{ return window.lstText?window.lstText(l,k):(l[k]||''); }catch(e){ return l[k]||''; } }
   function statusLabel(s){ return (window.LISTING_STATUS_LABELS&&window.LISTING_STATUS_LABELS[s])||s||'—'; }
   var _gal=[],_gi=0,_cur=null;
   function buildDetail(l){
@@ -32,19 +34,19 @@
     var sl=statusLabel(l.status), sc=SC[l.status]||'#6b7280'; var tp=l.listing_type==='sale'?'بيع':'إيجار';
     var area=Number(l.area_sqft)||0; var ppm=area>0?Math.round((Number(l.price)||0)/area):null; var m2=area>0?(area*0.092903).toFixed(1):null;
     var furn=l.furnished==null?'—':(l.furnished===true||l.furnished==='true'||l.furnished==='furnished'?'نعم':(l.furnished===false?'لا':esc(l.furnished)));
-    var info=[['السعر',money(l.price,l.currency)],['النوع',tp],['الحالة',sl],['نوع العقار',esc(l.property_type)||'—'],['المدينة',esc(l.city)||'—'],['المنطقة',esc(l.district)||'—'],['الموقع',esc(l.location)||'—'],['غرف النوم',l.bedrooms==null?'—':l.bedrooms],['الحمامات',l.bathrooms==null?'—':l.bathrooms],['المساحة',area?area.toLocaleString()+' sqft'+(m2?' ('+m2+' m²)':''):'—'],['سعر المتر²',ppm?ppm.toLocaleString()+' AED/sqft':'—'],['المبنى',esc(l.building_name)||'—'],['الطابق',l.floor_number==null?'—':l.floor_number],['مواقف سيارات',l.parking_spots==null?0:l.parking_spots],['مفروش',furn],['الإطلالة',esc(l.view_type)||'—'],['رقم التصريح',esc(l.permit_number)||'—'],['المرجع',esc(l.reference_number)||'—'],['المالك',(l.owners&&l.owners.name)||'—'],['الوكيل',(l.agents&&l.agents.full_name)||'غير مسند']];
+    var info=[['السعر',money(l.price,l.currency)],['النوع',tp],['الحالة',sl],['نوع العقار',esc(l.property_type)||'—'],['المدينة',esc(l.city)||'—'],['المنطقة',esc(l.district)||'—'],['الموقع',esc(T(l,'location'))||'—'],['غرف النوم',l.bedrooms==null?'—':l.bedrooms],['الحمامات',l.bathrooms==null?'—':l.bathrooms],['المساحة',area?area.toLocaleString()+' sqft'+(m2?' ('+m2+' m²)':''):'—'],['سعر المتر²',ppm?ppm.toLocaleString()+' AED/sqft':'—'],['المبنى',esc(l.building_name)||'—'],['الطابق',l.floor_number==null?'—':l.floor_number],['مواقف سيارات',l.parking_spots==null?0:l.parking_spots],['مفروش',furn],['الإطلالة',esc(l.view_type)||'—'],['رقم التصريح',esc(l.permit_number)||'—'],['المرجع',esc(l.reference_number)||'—'],['المالك',(l.owners&&l.owners.name)||'—'],['الوكيل',(l.agents&&l.agents.full_name)||'غير مسند']];
     var feats=arrOf(l.features);
     var infoRows=info.map(function(r){ return '<div class="rdx-row"><div class="k">'+r[0]+'</div><div class="v">'+r[1]+'</div></div>'; }).join('');
     var featHtml=feats.length?feats.map(function(f){ return '<div class="rdx-feat"><span>✓</span>'+esc(f)+'</div>'; }).join(''):'<div class="rdx-muted">لا توجد سمات مضافة</div>';
     var thumbs=_gal.map(function(g,k){ return '<img src="'+g+'" data-k="'+k+'" class="rdx-thumb'+(k===0?' active':'')+'" onerror="this.style.opacity=0.3">'; }).join('');
     var mainImg=_gal.length?'<img id="rdx-main-img" src="'+_gal[0]+'" onerror="this.style.opacity=0.2">':'<div class="rdx-noimg">🏠 لا توجد صور</div>';
     return '<div class="rdx"><div class="rdx-bar"><button class="rdx-close" type="button">✕ إغلاق</button><button class="rdx-editbtn" type="button">✏️ تعديل</button></div>'+
-      '<div class="rdx-headrow"><div><h1 class="rdx-title">'+(esc(l.title)||'—')+'</h1><div class="rdx-pills"><span class="rdx-pill" style="background:#1d4ed8">'+tp+'</span><span class="rdx-pill" style="background:'+sc+'">'+sl+'</span>'+(area?'<span class="rdx-pill rdx-pill-soft">'+area.toLocaleString()+' sqft</span>':'')+'</div></div><div class="rdx-bigprice">'+money(l.price,l.currency)+'</div></div>'+
+      '<div class="rdx-headrow"><div><h1 class="rdx-title">'+(esc(T(l,'title'))||'—')+'</h1><div class="rdx-pills"><span class="rdx-pill" style="background:#1d4ed8">'+tp+'</span><span class="rdx-pill" style="background:'+sc+'">'+sl+'</span>'+(area?'<span class="rdx-pill rdx-pill-soft">'+area.toLocaleString()+' sqft</span>':'')+'</div></div><div class="rdx-bigprice">'+money(l.price,l.currency)+'</div></div>'+
       '<div class="rdx-tabs"><button class="rdx-tab active" data-target="rdx-info">المعلومات</button><button class="rdx-tab" data-target="rdx-about">الوصف</button><button class="rdx-tab" data-target="rdx-features">السمات</button><button class="rdx-tab" data-target="rdx-location">الموقع</button></div>'+
       '<div id="rdx-info" class="rdx-main"><div class="rdx-left"><div class="rdx-rows">'+infoRows+'</div></div><div class="rdx-right"><div class="rdx-gal">'+mainImg+(_gal.length>1?'<button class="rdx-nav prev" type="button">‹</button><button class="rdx-nav next" type="button">›</button>':'')+(_gal.length?'<button class="rdx-expand" type="button" title="تكبير">⛶</button>':'')+'</div>'+(_gal.length?'<div class="rdx-thumbs">'+thumbs+'</div>':'')+'</div></div>'+
-      '<div id="rdx-about" class="rdx-sec"><h2>الوصف</h2><div class="rdx-about">'+(esc(l.description)||'لا يوجد وصف.')+'</div></div>'+
+      '<div id="rdx-about" class="rdx-sec"><h2>الوصف</h2><div class="rdx-about">'+(esc(T(l,'description'))||'لا يوجد وصف.')+'</div></div>'+
       '<div id="rdx-features" class="rdx-sec"><h2>السمات</h2><div class="rdx-feats">'+featHtml+'</div></div>'+
-      '<div id="rdx-location" class="rdx-sec"><h2>الموقع</h2><div class="rdx-rows"><div class="rdx-row"><div class="k">الموقع</div><div class="v">'+(esc(l.location)||'—')+'</div></div><div class="rdx-row"><div class="k">المنطقة</div><div class="v">'+(esc(l.district)||'—')+'</div></div><div class="rdx-row"><div class="k">المدينة</div><div class="v">'+(esc(l.city)||'—')+'</div></div></div>'+((l.lat&&l.lng)?'<div id="rdx-map" style="height:260px;border-radius:12px;overflow:hidden;margin-top:12px;background:#0f172a"></div><a class="rdx-maplink" href="https://www.google.com/maps?q='+l.lat+','+l.lng+'" target="_blank">📍 افتح في الخريطة</a>':'<div class="rdx-row"><div class="k">الخريطة</div><div class="v">الوحدة دي مالهاش إحداثيات على الخريطة</div></div>')+'</div></div>';
+      '<div id="rdx-location" class="rdx-sec"><h2>الموقع</h2><div class="rdx-rows"><div class="rdx-row"><div class="k">الموقع</div><div class="v">'+(esc(T(l,'location'))||'—')+'</div></div><div class="rdx-row"><div class="k">المنطقة</div><div class="v">'+(esc(l.district)||'—')+'</div></div><div class="rdx-row"><div class="k">المدينة</div><div class="v">'+(esc(l.city)||'—')+'</div></div></div>'+((l.lat&&l.lng)?'<div id="rdx-map" style="height:260px;border-radius:12px;overflow:hidden;margin-top:12px;background:#0f172a"></div><a class="rdx-maplink" href="https://www.google.com/maps?q='+l.lat+','+l.lng+'" target="_blank">📍 افتح في الخريطة</a>':'<div class="rdx-row"><div class="k">الخريطة</div><div class="v">الوحدة دي مالهاش إحداثيات على الخريطة</div></div>')+'</div></div>';
   }
   function setGal(k){ if(!_gal.length) return; _gi=(k+_gal.length)%_gal.length; var m=document.getElementById('rdx-main-img'); if(m){ m.src=_gal[_gi]; m.style.opacity=1; } Array.prototype.forEach.call(document.querySelectorAll('.rdx-thumb'),function(t,i){ t.classList.toggle('active',i===_gi); }); }
   function openLightbox(){ if(!_gal.length) return; var ov=document.createElement('div'); ov.className='rdx-lb'; var idx=_gi;
@@ -101,7 +103,7 @@
         if(!window.L) return;
         var m=L.map(el,{scrollWheelZoom:false,attributionControl:false}).setView([+l.lat,+l.lng],15);
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(m);
-        L.marker([+l.lat,+l.lng]).addTo(m).bindPopup(esc(l.title||'')).openPopup();
+        L.marker([+l.lat,+l.lng]).addTo(m).bindPopup(esc(T(l,'title')||'')).openPopup();
         // الحاوية بتتفتح وهي مخفية أحيانًا، فالمقاسات بتطلع صفر
         setTimeout(function(){ try{ m.invalidateSize(); }catch(e){} },250);
       }catch(e){ /* الخريطة زيادة — مش لازم توقّع التفاصيل */ }

@@ -477,6 +477,21 @@ const LISTING_STATUS_LABELS = {
 const LISTING_STATUS_BADGE = { available: 'badge-success', reserved: 'badge-warning', sold: 'badge-danger', rented: 'badge-primary', off_market: 'badge-muted' };
 const PROPERTY_TYPE_ICON = { apartment: '🏢', villa: '🏡', townhouse: '🏘️', penthouse: '🏙️', studio: '🛋️', office: '🏬', commercial: '🏛️', warehouse: '🏭', land: '🟫' };
 
+/* نص العقار باللغة المعروضة.
+ *
+ * ⚠️ العربي جاي من Property Finder نفسه (`features.title_ar` …) — ترجمتهم
+ * الرسمية، مش ترجمة آلية عندنا. الأعمدة الأساسية بتفضل إنجليزي لأن البوت
+ * ومطابقة اللينكات شغّالين عليها.
+ *
+ * ⚠️ **للعرض بس.** فورم التعديل بيقرا `l.title` مباشرة — لو قرا من هنا،
+ * أي حفظ كان هيكتب العنوان العربي فوق الإنجليزي من غير ما حد ياخد باله. */
+function lstText(l, k) {
+  const f = (l && l.features) || {};
+  if (getLang() !== 'en' && f[k + '_ar']) return f[k + '_ar'];
+  return (l && l[k]) || '';
+}
+window.lstText = lstText;
+
 /* حالة العقارات — الجدول والشبكة بيستخدموا نفس الدالة */
 function esListingsEmpty() {
   const filtered = esFiltersActive('section[data-view="listings"]');
@@ -498,10 +513,10 @@ function renderListingsTable(listings) {
   if (!listings.length) { body.innerHTML = emptyStateRow(8, esListingsEmpty()); return; }
   body.innerHTML = listings.map(l => `
     <tr>
-      <td><div style="font-weight: var(--fw-semibold);">${esc(l.title)}</div><div style="font-size: 11px; color: var(--color-text-dim); font-family: var(--font-mono);">${l.reference_number || ''}</div></td>
+      <td><div style="font-weight: var(--fw-semibold);">${esc(lstText(l,'title'))}</div><div style="font-size: 11px; color: var(--color-text-dim); font-family: var(--font-mono);">${l.reference_number || ''}</div></td>
       <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${l.property_type || '—'} · ${l.listing_type === 'sale' ? 'بيع' : 'إيجار'}</td>
       <td style="font-family: var(--font-mono); color: var(--color-primary); font-weight: var(--fw-bold);">${money(l.price)}</td>
-      <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${l.location || '—'}</td>
+      <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${esc(lstText(l,'location')) || '—'}</td>
       <td style="font-size: var(--fs-xs);">${l.owner_id ? `<span ${__on('click', () => { openOwnerDetail((l.owner_id)) })} style="cursor:pointer;color:var(--color-primary);text-decoration:underline">${esc(l.owners?.name || 'المالك')}</span>` : '—'}</td>
       <td><span class="badge ${LISTING_STATUS_BADGE[l.status] || 'badge-muted'}">${LISTING_STATUS_LABELS[l.status] || l.status}</span></td>
       <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${esc(l.agents?.full_name || '—')}</td>
@@ -512,7 +527,7 @@ function renderListingsTable(listings) {
 function renderListingsGrid(listings) {
   const grid = $('#listings-grid');
   if (!listings.length) {
-    grid.innerHTML = `<div style="grid-column:1 / -1;">${renderEmptyState(esListingsEmpty())}</div>`;
+    setHtmlIfChanged(grid, `<div style="grid-column:1 / -1;">${renderEmptyState(esListingsEmpty())}</div>`);
     return;
   }
   // ⚠️ الرسم ده بيتنفّذ كمان من التحديث الخلفي ومن البحث/الفلاتر.
@@ -527,8 +542,22 @@ function renderListingsGrid(listings) {
     const _gw = $('#listings-grid-wrap');
     if (_gw) { _gw.classList.remove('bh-hidden'); _gw.style.display = ''; }
   }
+  // ═══ رسم بمفاتيح: الكارت اللي ماتغيّرش مابيتلمسش ═══
+  //
+  // ⚠️ كان `grid.innerHTML = كل الكروت` في كل مرة — حتى في التحديث
+  // الخلفي كل ٤٥ ثانية ومن غير ما حاجة تتغيّر. كل الصور كانت بتتمسح
+  // وتتحمّل من الأول، فالعقارات «بتختفي وترجع» (بلاغ حسين ١٨ سبتمبر).
+  //
+  // وحارس «متكتبش نفس الـHTML» في silent-refresh.js ماكانش بيلحقها:
+  // `__on()` بيولّد معرّف جديد في كل نداء، فالنص عمره ما بيطلع زي اللي
+  // قبله حتى لو الداتا زي ما هي.
+  //
+  // دلوقتي كل كارت ليه مفتاح (رقم العقار) وبصمة (اللي بيتعرض فيه).
+  // البصمة زي ما هي → **نفس العنصر** بيفضل، صورته ماتتحمّلش تاني.
+  // عقار جديد → كارت واحد بيتضاف. عقار اتشال → كارته بس بيتشال.
   const SC={available:'#16a34a',reserved:'#e08a3c',sold:'#dc2626',rented:'#7c3aed',off_market:'#6b7280'};
-  grid.innerHTML = listings.map((l,idx) => {
+  const cur = curSel(), lang = getLang();
+  const cardHtml = (l) => {
     const img = bhImgs(l)[0] || '';
     const sl = (typeof LISTING_STATUS_LABELS!=='undefined' && LISTING_STATUS_LABELS[l.status]) || l.status || '—';
     const tp = l.listing_type === 'sale' ? 'بيع' : 'إيجار';
@@ -536,19 +565,73 @@ function renderListingsGrid(listings) {
     const ba = l.bathrooms ? `<span>🛁 ${l.bathrooms}</span>` : '';
     const ar = l.area_sqft ? `<span>📐 ${Number(l.area_sqft).toLocaleString()} sqft</span>` : '';
     const specs = [bd, ba, ar].filter(Boolean).join('');
-    return `<div class="bh-card" data-i="${idx}">
+    // ⚠️ من غير `__on` على الصورة: معرّف جديد في كل رسم = بصمة مختلفة
+    // دايمًا. خطأ تحميل الصورة بيتمسك مرة واحدة على الشبكة كلها تحت.
+    return `<div class="bh-card">
       <div class="bh-media">
-        ${img?`<img loading="lazy" decoding="async" src="${img}" alt="" ${__on('error', function (event) { this.style.display='none' })}>`:''}
+        ${img?`<img loading="lazy" decoding="async" src="${img}" alt="">`:''}
         <span class="bh-ribbon" style="background:${SC[l.status]||'#6b7280'}">${sl}</span>
         <span class="bh-type">${tp}</span>
       </div>
       <div class="bh-body">
-        <div class="bh-price">${(Number(l.price||0)/(AED_PER[curSel()]||1)).toLocaleString(undefined,{maximumFractionDigits:0})} <small>${curSel()}</small></div>
-        <div class="bh-title">${esc(l.title||'—')}</div>
-        <div class="bh-specs"><span>📍 ${l.location||'—'}</span>${specs}</div>
+        <div class="bh-price">${(Number(l.price||0)/(AED_PER[cur]||1)).toLocaleString(undefined,{maximumFractionDigits:0})} <small>${cur}</small></div>
+        <div class="bh-title">${esc(lstText(l,'title')||'—')}</div>
+        <div class="bh-specs"><span>📍 ${esc(lstText(l,'location'))||'—'}</span>${specs}</div>
       </div>
     </div>`;
-  }).join('');
+  };
+  const sigOf = (l) => [l.id, l.status, l.price, l.listing_type, l.bedrooms, l.bathrooms,
+    l.area_sqft, lstText(l,'title'), lstText(l,'location'), bhImgs(l)[0] || '', cur, lang].join('\u241f');
+
+  // التحديث الخلفي مايرجّعش المستخدم لصفحة ١ (شوف pagination.js)
+  grid._rdKeepPage = !!window.__silentRefresh;
+
+  const old = new Map();
+  Array.prototype.forEach.call(grid.children, (el) => {
+    if (el.classList && el.classList.contains('bh-card') && el.dataset.key) old.set(el.dataset.key, el);
+  });
+  const tpl = document.createElement('template');
+  const nodes = listings.map((l, idx) => {
+    const key = String(l.id), sig = sigOf(l);
+    let el = old.get(key);
+    if (!el || el.dataset.sig !== sig) {
+      tpl.innerHTML = cardHtml(l).trim();
+      el = tpl.content.firstElementChild;
+      el.dataset.key = key;
+      el.dataset.sig = sig;
+    }
+    old.delete(key);
+    if (el.dataset.i !== String(idx)) {
+      el.dataset.i = String(idx);
+      // رقم الكارت (#N) بيتحط مرة واحدة من realestate.js — لو الكارت
+      // اتحرك مكانه لازم الرقم يتحرك معاه، وإلا يفضل الرقم القديم.
+      const num = el.querySelector('.bh-card-num');
+      if (num) num.textContent = '#' + (idx + 1);
+    }
+    return el;
+  });
+  // أي حاجة مش كارت (الحالة الفاضية مثلاً) أو كارت عقار اتشال
+  Array.prototype.slice.call(grid.children).forEach((el) => {
+    if (!(el.classList && el.classList.contains('bh-card') && el.dataset.key) || old.has(el.dataset.key)) el.remove();
+  });
+  // الترتيب: بنحرّك بس اللي مش في مكانه. تحريك عنصر موجود مابيعيدش
+  // تحميل صورته — الحذف وإعادة الإنشاء هو اللي كان بيعمل كده.
+  nodes.forEach((el, i) => {
+    if (grid.children[i] !== el) grid.insertBefore(el, grid.children[i] || null);
+  });
+
+  // ⚠️ بصمة الحالة الفاضية (`setHtmlIfChanged`) لازم تتمسح لما الكروت
+  // ترسم: من غيرها، لو الليستة فضيت تاني والبصمة القديمة هي هي، الحالة
+  // الفاضية ماكانتش هتتكتب — والكروت القديمة تفضل ظاهرة.
+  delete grid.dataset.htmlSig;
+
+  if (!grid._rdImgErr) {
+    grid._rdImgErr = true;
+    // `error` مابيطلعش لفوق — بس بيتمسك في مرحلة الـcapture
+    grid.addEventListener('error', (e) => {
+      if (e.target && e.target.tagName === 'IMG') e.target.style.display = 'none';
+    }, true);
+  }
   grid.onclick = function(e){ const c=e.target.closest('.bh-card'); if(c) openListingDetail(+c.dataset.i); };
 }
 
@@ -572,7 +655,7 @@ async function lstInitDetailMap(l){
   }
   _lstDetailMap = L.map(el, { scrollWheelZoom: false }).setView([lat, lng], 15);
   L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '© OpenStreetMap · © CARTO' }).addTo(_lstDetailMap);
-  L.marker([lat, lng]).addTo(_lstDetailMap).bindPopup('<b>' + esc(l.title || 'العقار') + '</b>' + (l.location ? '<br>' + esc(l.location) : '')).openPopup();
+  L.marker([lat, lng]).addTo(_lstDetailMap).bindPopup('<b>' + esc(lstText(l,'title') || 'العقار') + '</b>' + (l.location ? '<br>' + esc(lstText(l,'location')) : '')).openPopup();
   setTimeout(() => _lstDetailMap.invalidateSize(), 250);
 }
 function openListingDetail(i){
@@ -585,7 +668,7 @@ function openListingDetail(i){
     ['النوع', l.listing_type==='sale'?'بيع':'إيجار'],
     ['الحالة', sl],
     ['نوع العقار', l.property_type||'—'],
-    ['الموقع', `${l.location||'—'}${l.city?` <small>(${l.city})</small>`:''}`],
+    ['الموقع', `${esc(lstText(l,'location'))||'—'}${l.city?` <small>(${l.city})</small>`:''}`],
     ['غرف النوم', l.bedrooms||'—'],
     ['الحمامات', l.bathrooms||'—'],
     ['المساحة', l.area_sqft?Number(l.area_sqft).toLocaleString()+' sqft':'—'],
@@ -607,7 +690,7 @@ function openListingDetail(i){
   $('#lst-detail').innerHTML=`
     <div class="bh-back" ${__on('click', () => { closeListingDetail() })}>‹ رجوع للعقارات</div>
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap">
-      <div><div class="bh-dtitle">${esc(l.title||'—')}</div>
+      <div><div class="bh-dtitle">${esc(lstText(l,'title')||'—')}</div>
         <div style="display:flex;gap:8px;margin-top:9px"><span class="bh-pill" style="background:var(--l-brand)">${l.listing_type==='sale'?'بيع':'إيجار'}</span><span class="bh-pill" style="background:${SC[l.status]||'#6b7280'}">${sl}</span></div>
       </div>
       <button class="bh-back" style="margin:0" ${__on('click', () => { editListing((l.id)) })}>✏️ تعديل</button>
@@ -627,9 +710,9 @@ function openListingDetail(i){
         ${_lstGal.length?`<div class="bh-thumbs">${thumbs}</div>`:''}
       </div>
     </div>
-    <div id="lstsec-desc" class="bh-sec"><h2>الوصف</h2><div class="bh-about">${esc(l.description||'لا يوجد وصف.')}</div></div>
+    <div id="lstsec-desc" class="bh-sec"><h2>الوصف</h2><div class="bh-about">${esc(lstText(l,'description')||'لا يوجد وصف.')}</div></div>
     <div id="lstsec-feat" class="bh-sec"><h2>السمات</h2><div class="bh-amen">${featHtml}</div></div>
-    <div id="lstsec-map" class="bh-sec"><h2>📍 موقع العقار</h2><div id="lst-detail-map" style="height:380px;width:100%;border-radius:12px;overflow:hidden;border:1px solid var(--color-border);background:var(--color-surface)"></div>${l.location?`<div class="bh-about" style="margin-top:8px">📍 ${l.location}${l.city?' · '+l.city:''}</div>`:''}</div>
+    <div id="lstsec-map" class="bh-sec"><h2>📍 موقع العقار</h2><div id="lst-detail-map" style="height:380px;width:100%;border-radius:12px;overflow:hidden;border:1px solid var(--color-border);background:var(--color-surface)"></div>${l.location?`<div class="bh-about" style="margin-top:8px">📍 ${esc(lstText(l,'location'))}${l.city?' · '+l.city:''}</div>`:''}</div>
     <div id="lstsec-media" class="bh-sec"><h2>الوسائط</h2>${mediaHtml}</div>`;
   $('#listings-grid-wrap').classList.add('bh-hidden');
   $('#listings-table-wrap')?.classList.add('hidden');

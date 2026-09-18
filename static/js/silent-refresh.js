@@ -37,21 +37,59 @@
   // علامات هيكل التحميل المستخدمة في النظام
   var LOADING = /class="[^"]*skeleton|جاري التحميل|جارٍ التحميل|Loading…|loading-row/i;
 
+  // ⚠️ **ليه بصمة آخر كتابة، مش مقارنة بالـDOM**
+  //
+  // النسخة الأولى كانت بتقارن بـ`innerHTML` الحالي، ودي مقارنة **عمرها
+  // ما بتنجح** — اتكشف ١٨ سبتمبر لما العقارات فضلت تختفي وترجع رغم
+  // وجود الحارس:
+  //   • `__on()` بيولّد معرّف جديد في كل نداء (`data-h-click="d1480"`
+  //     ثم `d1481`)، فنفس الداتا بتطلع نص مختلف في كل رسم.
+  //   • والمتصفح بيعيد صياغة الـHTML (علامات التنصيص، المسافات،
+  //     `&amp;`)، فاللي بيتقري من الـDOM مابيطابقش اللي اتكتب أبدًا.
+  //
+  // فبنحفظ بصمة **اللي إحنا كتبناه** (بعد ما نشيل معرّفات `__on`)،
+  // ونقارن الكتابة الجاية بيها. ومعاها عدد العناصر وقت الكتابة: لو
+  // حاجة تانية ضافت/شالت عناصر بعدها، البصمة مابقتش بتوصف الـDOM
+  // فبنكتب عادي.
+  //
+  // ⚠️ لما الكتابة بتتلغي، العناصر القديمة بتفضل بمعرّفاتها القديمة —
+  // ودي لسه متسجّلة لأن الكنّاس في handlers.js بيشيل بس المعرّفات
+  // اللي **مش** في الصفحة. والجديدة اللي ماتكتبتش بيكنسها هو.
+  var ONID = /data-h-([\w-]+)="d\d+"/g;
+  var MIN_LEN = 400;                       // الكتابات الصغيرة مابتعملش رعشة تستاهل
+  var last = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function sig(html) {
+    var n = html.replace(ONID, 'data-h-$1=""'), h = 0;
+    for (var i = 0; i < n.length; i++) { h = ((h << 5) - h + n.charCodeAt(i)) | 0; }
+    return n.length + ':' + h;
+  }
+
   Object.defineProperty(Element.prototype, 'innerHTML', {
     configurable: true,
     enumerable: desc.enumerable,
     get: desc.get,
     set: function (value) {
+      var html = String(value == null ? '' : value);
+      var s = null;
       if (window.__silentRefresh) {
-        var html = String(value == null ? '' : value);
         try {
           // (٢) هيكل تحميل فوق محتوى موجود
           if (this.children.length && LOADING.test(html)) return;
-          // (١) نفس الناتج بالحرف
-          if (desc.get.call(this) === html) return;
+          // (١) نفس اللي كتبناه آخر مرة، والعناصر ماحدش لمسها بعده
+          if (last && html.length >= MIN_LEN) {
+            var prev = last.get(this);
+            s = sig(html);
+            if (prev && prev.s === s && prev.n === this.childElementCount) return;
+          }
         } catch (e) { /* أي مشكلة في المقارنة → نكتب عادي */ }
       }
       desc.set.call(this, value);
+      if (last) {
+        try {
+          if (html.length >= MIN_LEN) last.set(this, { s: s || sig(html), n: this.childElementCount });
+          else last.delete(this);
+        } catch (e) { /* البصمة تحسين مش شرط */ }
+      }
     },
   });
 
