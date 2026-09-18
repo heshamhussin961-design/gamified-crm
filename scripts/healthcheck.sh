@@ -21,8 +21,16 @@ warn() { echo "  ⚠️  $*"; WARN=$((WARN+1)); }
 bad()  { echo "  ❌ $*"; FAIL=$((FAIL+1)); }
 head_() { echo; echo "═══ $* ═══"; }
 
+# كونتينر التطبيق — بيتغيّر في نسخ العملاء (skykeys-crm مثلاً)
+APP_CONTAINER="${APP_CONTAINER:-alsaeb-crm}"
+
 env_has() {  # موجود ومش فاضي؟ — من غير ما نطبع القيمة
-  grep -qE "^$1=.+" "$APP_DIR/.env" 2>/dev/null
+  grep -qE "^$1=.+" "$APP_DIR/.env" 2>/dev/null && return 0
+  # ⚠️ مش كل المتغيّرات في `.env`. العناوين الداخلية (LOCAL_PG_DSN،
+  # LOCAL_POSTGREST_URL) متحدّدة في docker-compose عن قصد — عشان
+  # `localhost` في `.env` كانت بتكسر الاتصال بصمت. الفحص كان بيقول
+  # «ناقص» على نسخة شغّالة تمامًا، وإنذار كداب أسوأ من مفيش إنذار.
+  docker exec "$APP_CONTAINER" printenv "$1" 2>/dev/null | grep -q '.'
 }
 
 # للقيم **غير السرية** بس (روابط ونطاقات). ممنوع تستخدمها لمفتاح.
