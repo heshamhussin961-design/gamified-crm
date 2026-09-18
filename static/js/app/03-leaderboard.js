@@ -515,9 +515,18 @@ function renderListingsGrid(listings) {
     grid.innerHTML = `<div style="grid-column:1 / -1;">${renderEmptyState(esListingsEmpty())}</div>`;
     return;
   }
-  $('#lst-detail')?.classList.add('bh-hidden');
-  $('#listings-grid-wrap')?.classList.remove('bh-hidden');
+  // ⚠️ الرسم ده بيتنفّذ كمان من التحديث الخلفي ومن البحث/الفلاتر.
+  // لو المستخدم فاتح عقار دلوقتي، ممنوع نقفله في وشّه —
+  // ده كان بيدي شاشة سودا: التفاصيل بتتقفل والشبكة وراها
+  // لسه مخفية بـ`style="display:none"` اللي شيل الـclass مابيشيلهوش.
+  const _det = $('#lst-detail');
+  const _detOpen = _det && !_det.classList.contains('bh-hidden');
   window._listingsCache = listings;
+  if (!_detOpen) {
+    _det?.classList.add('bh-hidden');
+    const _gw = $('#listings-grid-wrap');
+    if (_gw) { _gw.classList.remove('bh-hidden'); _gw.style.display = ''; }
+  }
   const SC={available:'#16a34a',reserved:'#e08a3c',sold:'#dc2626',rented:'#7c3aed',off_market:'#6b7280'};
   grid.innerHTML = listings.map((l,idx) => {
     const img = bhImgs(l)[0] || '';
