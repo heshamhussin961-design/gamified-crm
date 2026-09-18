@@ -18,7 +18,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 -- ==================== ENUMS ====================
 DO $$ BEGIN CREATE TYPE user_role AS ENUM ('admin', 'manager', 'sales_agent'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
-DO $$ BEGIN CREATE TYPE lead_status AS ENUM ('new', 'contacted', 'interested', 'meeting_set', 'negotiation', 'closed_won', 'closed_lost', 'rejected'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE TYPE lead_status AS ENUM ('new', 'contacted', 'interested', 'meeting_set', 'negotiation', 'closed_won', 'closed_lost', 'rejected', 'no_answer', 'hot'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN CREATE TYPE action_type AS ENUM ('call_made', 'whatsapp_sent', 'deal_closed', 'note_added', 'whatsapp_received', 'call_received', 'meeting_booked', 'lead_upgraded', 'ai_hint_used', 'lead_locked', 'lead_unlocked', 'status_changed', 'quest_completed', 'item_purchased', 'check_in', 'check_out', 'lead_updated'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 -- Extend enums (v2)
