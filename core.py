@@ -150,6 +150,27 @@ _TENANT_MODE_MSG = (
 )
 
 
+def _env_num(name: str, default, cast):
+    """
+    يقرأ رقم من البيئة بأمان — يتجاهل التعليقات/القيم الفاضية ولا يوقّع
+    السيرفر لو القيمة غلط.
+
+    اتنقلت من `app.py` وقت تقسيم الملف: بتتستخدم في ١٣ مكان وفي أكتر
+    من وحدة، فمكانها الطبيعي هنا مش في الملف الكبير.
+    """
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    raw = raw.split('#', 1)[0].strip()          # شيل أي تعليق inline
+    if not raw or raw == '...':
+        return default
+    try:
+        return cast(raw)
+    except (TypeError, ValueError):
+        logger.warning('قيمة %s غير صالحة (%r) — استخدمنا الافتراضي %s', name, raw, default)
+        return default
+
+
 def tenant_mode_is_unsafe():
     """
     True لو فيه أكتر من شركة في القاعدة والعزل مقفول.

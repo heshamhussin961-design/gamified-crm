@@ -157,8 +157,19 @@ def test_backup_failure_route_sends_an_external_alert():
 # العطل الحقيقي مايوصلش.
 
 def _app_src():
-    with open('app.py', encoding='utf-8') as fh:
-        return fh.read()
+    """
+    مصدر السيرفر كله — `app.py` + الوحدات المفصولة.
+
+    ⚠️ الاختبارات دي بتفتّش في **نص الكود** مش في السلوك، فأول ما
+    دالة تتنقل لـ`modules/` الاختبار كان بيقول «مالقيناش المسار»
+    وهو سليم تمامًا. بنقرا الاتنين عشان التقسيم مايكسرش الحراسة.
+    """
+    import glob
+    out = []
+    for path in ['app.py', 'core.py'] + sorted(glob.glob('modules/*.py')):
+        with open(path, encoding='utf-8') as fh:
+            out.append(fh.read())
+    return chr(10).join(out)
 
 
 def _handler_body():
@@ -206,7 +217,7 @@ def test_frontend_crash_sends_an_alert():
     # ⚠️ الحد لازم يكون آخر الدالة مش أول `return` — الدالة فيها
     # `return ('', 429)` بدري لحد المعدّل، والقص عنده كان بيخلي
     # الاختبار يقع على كود سليم.
-    m = re.search(r'def _client_error_log\(\):(.*?)\n@app\.route',
+    m = re.search(r'def _client_error_log\(\):(.*?)(?:\n@(?:app|bp)\.route|\Z)',
                   _app_src(), re.S)
     assert m, 'مالقيناش مسار أخطاء الواجهة'
     assert 'alerting.send' in m.group(1), 'أعطال الواجهة مش بتوصل برّه'
@@ -236,10 +247,12 @@ def test_frontend_alert_key_strips_numbers():
 # عشان تتجنّبه.
 
 def _client_error_src():
+    # ⚠️ الدالة اتنقلت لـ`modules/files.py` وبقت آخر حاجة في الملف،
+    # فالنهاية ممكن تكون آخر الملف مش `@route` اللي بعدها.
     import re
-    with open('app.py', encoding='utf-8') as fh:
-        src = fh.read()
-    m = re.search(r'def _client_error_log\(\):(.*?)\n@app\.route', src, re.S)
+    src = _app_src()
+    m = re.search(r'def _client_error_log\(\):(.*?)(?:\n@(?:app|bp)\.route|\Z)',
+                  src, re.S)
     assert m, 'مالقيناش مسار أخطاء الواجهة'
     return m.group(1)
 
