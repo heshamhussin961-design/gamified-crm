@@ -654,7 +654,9 @@ async function lstInitDetailMap(l){
     return;
   }
   _lstDetailMap = L.map(el, { scrollWheelZoom: false }).setView([lat, lng], 15);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '© OpenStreetMap · © CARTO' }).addTo(_lstDetailMap);
+  // ⚠️ كانت CARTO (basemaps.cartocdn.com) — من سبتمبر ٢٠٢٦ بترجّع مربع مكتوب
+  // عليه «API KEY REQUIRED» لأي طلب من غير مفتاح، فالخريطة كانت بتظهر كده.
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(_lstDetailMap);
   L.marker([lat, lng]).addTo(_lstDetailMap).bindPopup('<b>' + esc(lstText(l,'title') || 'العقار') + '</b>' + (l.location ? '<br>' + esc(lstText(l,'location')) : '')).openPopup();
   setTimeout(() => _lstDetailMap.invalidateSize(), 250);
 }
@@ -1583,7 +1585,7 @@ async function bhInitDetailMap(p){
     return;
   }
   _bhDetailMap = L.map(el, { scrollWheelZoom: false }).setView([lat, lng], 14);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '© OpenStreetMap · © CARTO' }).addTo(_bhDetailMap);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(_bhDetailMap);
   L.marker([lat, lng]).addTo(_bhDetailMap).bindPopup('<b>' + esc(p.name || 'المشروع') + '</b>' + (p.location ? '<br>' + esc(p.location) : '')).openPopup();
   setTimeout(() => _bhDetailMap.invalidateSize(), 250);
 }

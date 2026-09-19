@@ -368,7 +368,9 @@ function applyAdminMapTiles() {
   const t = ADMIN_MAP_TILES[adminMapStyle];
   L.tileLayer(t.url, { attribution: t.attr, maxZoom: 19 }).addTo(leafletMap);
   if (adminMapStyle === 'satellite') {
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}{r}.png', { maxZoom: 19, pane: 'overlayPane' }).addTo(leafletMap);
+    // أسماء الأماكن فوق القمر الصناعي — من Esri نفس مزوّد الصورة. ⚠️ كانت
+    // CARTO، وبقت بترسم «API KEY REQUIRED» فوق الصورة الجوية كلها.
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, pane: 'overlayPane' }).addTo(leafletMap);
   }
 }
 function toggleMapStyle() {
