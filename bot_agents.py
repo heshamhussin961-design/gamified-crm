@@ -426,6 +426,16 @@ _PROMISE_TERMS = (
     'تقسيط', 'أقسطهالك', 'اقسطهالك', 'هنزّلك السعر', 'هنزلك السعر',
     'discount', 'guarantee', 'i promise', 'i guarantee', 'special offer',
     'final price', 'installment plan',
+    # ── اتضافت بعد مراجعة هجومية (٢١ سبتمبر ٢٠٢٦) ──
+    # الصيغ دي كلها عدّت من الحارس القديم في اختبار حي.
+    'حسم', 'حسومات', 'أنزّلك', 'انزلك', 'ننزّلك', 'ننزلك',
+    'أنزّله', 'انزله', 'نزّلهالك', 'نزلهالك', 'أظبطلك السعر',
+    'اظبطلك السعر', 'هظبطلك السعر', 'أعملك سعر', 'اعملك سعر',
+    'من غير رسوم', 'بدون رسوم', 'من غير عمولة', 'بدون عمولة',
+    'هشيلك العمولة', 'أشيلك العمولة', 'اشيلك العمولة',
+    'good deal', 'great deal', 'best deal', 'special deal',
+    'cashback', 'cash back', 'rebate', 'waive', 'waiver',
+    'no fees', 'no commission', 'free of charge',
 )
 
 # سنة (٢٠٢٤، ١٩٩٨) مش سعر. أي رقم تاني من ٤ خانات فأكتر بيتعامل
@@ -434,6 +444,46 @@ _YEAR_MIN, _YEAR_MAX = 1900, 2100
 
 _DIGIT_RUN = re.compile(r'\d{4,}')
 
+# ═══════════════════════════════════════════════════════════════
+#  استخراج «قيم فلوس» من النص — بالأرقام وبالكلام
+# ═══════════════════════════════════════════════════════════════
+#
+#  ⚠️ الحارس القديم كان بيدوّر على `\d{4,}` بس. المشكلة إن البائع
+#  الحقيقي مابيقولش «1500000» — بيقول «مليون ونص». يعني الحارس كان
+#  بيمسك الصيغة اللي الموديل **مابيستخدمهاش**.
+#
+#  ⚠️ والأخطر: المقارنة كانت `run not in ctx` — احتواء نصي. «200000»
+#  كانت بتعدّي لأنها مقطع من «1200000». دلوقتي المقارنة **بالقيمة
+#  العددية**، فـ200000 ≠ 1200000 وبيتمسك.
+
+_SCALES = {
+    'مليون': 1_000_000, 'ملايين': 1_000_000, 'مليونين': 2_000_000,
+    'ألف': 1_000, 'الف': 1_000, 'آلاف': 1_000, 'الاف': 1_000,
+    'ألفين': 2_000, 'الفين': 2_000,
+    'million': 1_000_000, 'millions': 1_000_000, 'mn': 1_000_000,
+    'thousand': 1_000, 'thousands': 1_000, 'k': 1_000, 'm': 1_000_000,
+}
+_FRACTIONS = {'نص': 0.5, 'نصف': 0.5, 'ربع': 0.25, 'تلت': 1 / 3, 'ثلث': 1 / 3}
+
+_SCALE_ALT = '|'.join(sorted(_SCALES, key=len, reverse=True))
+_FRAC_ALT = '|'.join(_FRACTIONS)
+
+# «2.5 مليون» · «850 ألف» · «3.2M» · «500k»
+_NUM_SCALE = re.compile(
+    r'(\d+(?:[.,]\d+)?)\s*(' + _SCALE_ALT + r')(?!\w)', re.I)
+
+# «مليون ونص» · «نص مليون» · «مليون» · «بمليون» · «والمليون»
+#
+# ⚠️ السوابق الملزوقة (بـ/الـ/وـ/لـ/كـ/فـ) لازم تتحسب. العربي
+# بيلزق حرف الجر في الكلمة، والعميل بيقرا «بمليون» مش «بـ مليون».
+# من غير ده كان «الشقة بمليون ونص» يعدّي — وهو بالظبط الشكل اللي
+# البوت بيكتب بيه فعلاً.
+_PFX = r'(?:[بولكف]?ال|[بولكف])?'
+_BARE_SCALE = re.compile(
+    r'(?<!\w)' + _PFX + r'(?:(' + _FRAC_ALT + r')\s+' + _PFX + r')?'
+    r'(' + _SCALE_ALT + r')(?!\w)'
+    r'(?:\s*و\s*(' + _FRAC_ALT + r')(?!\w))?', re.I)
+
 
 def _norm_digits(text: str) -> str:
     """أرقام عربية → لاتينية، وشيل الفواصل عشان المقارنة تبقى عادلة."""
@@ -441,16 +491,62 @@ def _norm_digits(text: str) -> str:
     return t.replace(',', '').replace('،', '').replace('٫', '.').replace(' ', '')
 
 
+def _money_values(text: str) -> set:
+    """كل «قيمة فلوس» في النص — سواء اتكتبت بالأرقام أو بالكلام.
+
+    بيرجّع مجموعة أعداد صحيحة عشان المقارنة تبقى على القيمة مش على
+    شكل الكتابة: «1.2 مليون» و«1,200,000» و«١٢٠٠٠٠٠» كلهم 1200000.
+    """
+    raw = str(text or '').translate(_AR_DIGITS).replace('٫', '.')
+    vals, spans = set(), []
+
+    # ١) رقم + كلمة مقياس
+    for m in _NUM_SCALE.finditer(raw):
+        try:
+            n = float(m.group(1).replace(',', '.') if ',' in m.group(1)
+                      else m.group(1))
+        except ValueError:
+            # ⚠️ رقم مش مفهوم في سياق فلوس = **نتعامل معاه كسعر مخترع**،
+            # مانتجاهلوش. التجاهل هنا كان هيبقى ثغرة: أي صيغة تكسر
+            # التحويل بتعدّي من الحارس. الاتجاه الآمن هو الحجب.
+            logger.warning('حارس الفلوس: رقم مش مفهوم (%s) — اتحسب مخترع',
+                           m.group(1))
+            vals.add(-1)          # قيمة مستحيل تكون في السياق → بتتحجب
+            spans.append(m.span())
+            continue
+        vals.add(int(round(n * _SCALES[m.group(2).lower()])))
+        spans.append(m.span())
+
+    # ٢) كلمة مقياس لوحدها (بعد ما نشيل اللي اتمسك فوق عشان
+    #    «2.5 مليون» ماتضيفش 1000000 كمان وتعدّي بالغلط)
+    masked = list(raw)
+    for a, b in spans:
+        for i in range(a, b):
+            masked[i] = ' '
+    masked = ''.join(masked)
+    for m in _BARE_SCALE.finditer(masked):
+        base = _SCALES[m.group(2).lower()]
+        mult = 1.0
+        if m.group(1):
+            mult = _FRACTIONS[m.group(1).lower()]
+        elif m.group(3):
+            mult = 1.0 + _FRACTIONS[m.group(3).lower()]
+        vals.add(int(round(base * mult)))
+
+    # ٣) أرقام صريحة من ٤ خانات فأكتر (السنين مستثناة)
+    for run in _DIGIT_RUN.findall(_norm_digits(text)):
+        n = int(run)
+        if _YEAR_MIN <= n <= _YEAR_MAX:
+            continue
+        vals.add(n)
+
+    return vals
+
+
 def _invented_prices(reply: str, context: str) -> list:
-    """أرقام في الرد مالهاش أصل في السياق اللي بعتناه للموديل."""
-    ctx = _norm_digits(context)
-    out = []
-    for run in _DIGIT_RUN.findall(_norm_digits(reply)):
-        if _YEAR_MIN <= int(run) <= _YEAR_MAX:
-            continue                      # سنة مش سعر
-        if run not in ctx:
-            out.append(run)
-    return out
+    """قيم فلوس في الرد مالهاش أصل في السياق اللي بعتناه للموديل."""
+    allowed = _money_values(context)
+    return [str(v) for v in sorted(_money_values(reply) - allowed)]
 
 
 def _money_deflection(name: str, lang: str = 'ar') -> str:
@@ -655,6 +751,18 @@ _OPT_OUT_TERMS = (
     'مش عايز رسايل', 'مش عايز حد يكلمني', 'متعملش معايا فلو',
     'تعمل معايا فلو اب', 'وقف الرسايل', 'unsubscribe',
     "don't message", 'dont message', 'do not message', 'stop messaging',
+    # ── اتضافت بعد مراجعة هجومية (٢١ سبتمبر ٢٠٢٦) ──
+    # الصيغ دي كلها كانت بتفوت وتعتمد على الموديل وحده. الامتثال
+    # التنظيمي مايتسابش لمصنّف احتمالي.
+    'لا تراسلني', 'متراسلنيش', 'ماتراسلنيش', 'بلاش تراسلني',
+    'شيلني من القايمه', 'شيلني من القائمه', 'شيلني من اللستة',
+    'الغي اشتراكي', 'الغوا اشتراكي', 'بلاش تبعتلي', 'بلاش تبعت',
+    'اوعي تبعتلي', 'اوعى تبعتلي', 'سيبني في حالي', 'سيبني بحالي',
+    'ماتكلمنيش', 'متكلمنيش', 'كفايه رسايل', 'كفايه بقا',
+    'مش عايز اي رسايل', 'بطل الرسايل',
+    'remove me', 'take me off', 'leave me alone', 'no more messages',
+    'no more msgs', 'stop sending', "don't contact", 'dont contact',
+    'do not contact', 'opt out', 'opt-out',
 )
 # كلام قصير بمعنى «مش مهتم» — بيتحسب رفض **بس** لو الرسالة قصيرة.
 # «مش مهتم بالفيلا دي، عندك شقة؟» جوّاها نفس الكلمة وهو عميل.
@@ -676,13 +784,69 @@ _VENDOR_TERMS = (
 _NON_CUSTOMER_SENDERS = ('vendor', 'developer_sales', 'broadcast', 'personal')
 
 
+# تطبيع عربي: الهمزات والألف المقصورة والتاء المربوطة والتشكيل.
+# ⚠️ من غيره لازم نكتب كل صيغة بإيدنا («لا تراسلني» و«لا تراسلنى»
+# و«لا تُراسلني»…) — وأي صيغة ننساها بتبقى ثغرة امتثال صامتة.
+_AR_NORM = str.maketrans({
+    'أ': 'ا', 'إ': 'ا', 'آ': 'ا', 'ٱ': 'ا',
+    'ى': 'ي', 'ة': 'ه', 'ؤ': 'و', 'ئ': 'ي',
+    'ّ': '', 'َ': '', 'ُ': '', 'ِ': '', 'ْ': '', 'ً': '', 'ٌ': '', 'ٍ': '',
+    'ـ': '',
+})
+
+
+def _norm_ar(text: str) -> str:
+    """يوحّد شكل الحروف العربية عشان المقارنة تبقى على المعنى."""
+    return str(text or '').strip().lower().translate(_AR_NORM)
+
+
+_OPT_OUT_TERMS_N = tuple(_norm_ar(t) for t in _OPT_OUT_TERMS)
+_OPT_OUT_SHORT_N = tuple(_norm_ar(t) for t in _OPT_OUT_SHORT)
+
+
 def _is_opt_out(text: str) -> bool:
-    t = (text or '').strip().lower()
+    t = _norm_ar(text)
     if not t:
         return False
-    if any(k in t for k in _OPT_OUT_TERMS):
+    if any(k in t for k in _OPT_OUT_TERMS_N):
         return True
-    return len(t.split()) <= 4 and any(k in t for k in _OPT_OUT_SHORT)
+    return len(t.split()) <= 4 and any(k in t for k in _OPT_OUT_SHORT_N)
+
+
+#  سقف الرسايل لكل رقم — حماية الفاتورة
+#
+#  الأرقام: ٨ رسايل/دقيقة و٦٠/ساعة. محادثة بشرية طبيعية مابتوصلش
+#  لده؛ اللوب الآلي أو الإغراق بيعدّيه من أول ثانية.
+_RATE_PER_MIN = int(os.getenv('BOT_RATE_PER_MIN', '8') or 8)
+_RATE_PER_HOUR = int(os.getenv('BOT_RATE_PER_HOUR', '60') or 60)
+
+
+def _rate_ok(supabase, phone: str) -> bool:
+    """`False` لو الرقم عدّى السقف. بيفشل مفتوح مع تسجيل."""
+    if not phone:
+        return True
+    try:
+        res = supabase.rpc('check_bot_rate_limit', {
+            'p_phone': str(phone),
+            'p_max_per_min': _RATE_PER_MIN,
+            'p_max_per_hour': _RATE_PER_HOUR,
+        }).execute()
+        allowed = res.data if isinstance(res.data, bool) else bool(res.data)
+        if not allowed:
+            logger.warning('سقف الاستهلاك: الرقم %s عدّى الحد — اتسكت', phone)
+            with contextlib.suppress(Exception):
+                import alerting
+                alerting.send(
+                    '🚦 رقم عدّى سقف الرسايل',
+                    'الرقم %s بعت أكتر من %d رسالة/دقيقة أو %d/ساعة. '
+                    'البوت سكت عنه مؤقتاً.' % (phone, _RATE_PER_MIN, _RATE_PER_HOUR),
+                    key='bot_rate_%s' % phone)
+        return allowed
+    except Exception as e:  # noqa: BLE001
+        # ⚠️ مابيتبلعش: لو الفحص نفسه بيفشل، ده عطل في الداتا
+        # لازم يبان — بس مانوقفش البوت عن العملاء بسببه.
+        logger.error('فحص سقف الاستهلاك فشل (%s) — اتسمح مؤقتاً: %s', phone, e)
+        return True
 
 
 def _looks_like_vendor(text: str) -> bool:
@@ -1649,6 +1813,20 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     if customer_data.get('_sender') != 'customer' and _looks_like_vendor(effective_message):
         _append_message(supabase, conv['id'], 'user', None, display_message)
         _silence_conversation(supabase, conv, customer_data, 'rejected', 'vendor')
+        return _silent
+
+    # ═══ سقف الاستهلاك لكل رقم ═══
+    #
+    # ⚠️ **بعد** فحص «متبعتليش» عن قصد: حد وصل للسقف لازم يفضل
+    # يقدر يوقف الرسايل. لو الترتيب اتعكس، اللي بيبعت كتير
+    # مايقدرش ينسحب — وده يحوّل مشكلة تكلفة لمشكلة امتثال.
+    #
+    # ⚠️ بيفشل **مفتوح** (يسمح) لو الداتا وقعت. ده مقصود ومختلف عن
+    # فحوص الصلاحيات اللي بتفشل مقفولة: السقف ده بيحمي الفاتورة،
+    # وإسكات عميل حقيقي بسبب عطل لحظي في الداتا خسارة أكبر من
+    # تكلفة نداء زيادة. الفشل بيتسجّل عشان ماينفعش يعدّي بصمت.
+    if not _rate_ok(supabase, whatsapp_number):
+        _append_message(supabase, conv['id'], 'user', None, display_message)
         return _silent
 
     # ═══ إعلان Property Finder — يتحفظ على المحادثة ═══

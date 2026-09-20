@@ -1,0 +1,255 @@
+{
+  "id": "erdj4lJyNh7gcVw8",
+  "name": "برق360 — كرون المتابعات (الصائب)",
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "timezone": "Asia/Dubai",
+    "errorWorkflow": "brq360ErrCatch01"
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000001",
+      "name": "كل ساعة",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -180,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://alsaeb-crm:5000/api/bot/followups/run",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "idle_hours",
+              "value": "24"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 120000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000002",
+      "name": "تشغيل المتابعات",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        60,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "notes": "اختر كريدنشال Header Auth اسمه X-Cron-Secret. العنوان باسم الكونتينر مش localhost — الـCRM بينشر على لوبباك المضيف بس.",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "barqCronSecret1",
+          "name": "X-Cron-Secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1000000-0000-4000-8000-000000000001",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "c1000000-0000-4000-8000-000000000002",
+              "leftValue": "={{ $json.body.status }}",
+              "rightValue": "success",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000003",
+      "name": "نجح فعلاً؟",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        300,
+        300
+      ],
+      "notes": "شرطين مع بعض: الكود 200 **و** جسم الرد status=success. الـAPI بيرجّع status:error جوه 200 أحيانًا، فالكود لوحده مش دليل."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s1000000-0000-4000-8000-000000000001",
+              "name": "ملخص",
+              "value": "={{ JSON.stringify($json.body.data || {}) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000004",
+      "name": "تم بنجاح",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        560,
+        190
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s1000000-0000-4000-8000-000000000002",
+              "name": "text",
+              "value": "=🚨 **كرون المتابعات فشل — الصائب**\n\nالكود: `{{ $json.statusCode || 'استثناء' }}`\nالسبب: {{ $json.body?.message || $json.error?.message || $json.message || 'غير معروف' }}\nالوقت: {{ $now.setZone('Asia/Dubai').toFormat('yyyy-LL-dd HH:mm') }}\nرقم التنفيذ: {{ $execution.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000005",
+      "name": "صياغة التنبيه",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        560,
+        430
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "content": "={{ $json.text }}",
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000006",
+      "name": "تنبيه ديسكورد",
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        800,
+        430
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "اختر كريدنشال Discord Webhook. قناة مستقلة عن الـCRM عن قصد — لو الـCRM واقع التنبيه لازم يوصل.",
+      "credentials": {
+        "discordWebhookApi": {
+          "id": "barqDiscordWH01",
+          "name": "Discord تنبيهات"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "كل ساعة": {
+      "main": [
+        [
+          {
+            "node": "تشغيل المتابعات",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "تشغيل المتابعات": {
+      "main": [
+        [
+          {
+            "node": "نجح فعلاً؟",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "صياغة التنبيه",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "نجح فعلاً؟": {
+      "main": [
+        [
+          {
+            "node": "تم بنجاح",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "صياغة التنبيه",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "صياغة التنبيه": {
+      "main": [
+        [
+          {
+            "node": "تنبيه ديسكورد",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
