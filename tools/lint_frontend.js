@@ -70,11 +70,28 @@ for (const rel of targets()) {
   const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
   const lineOf = (pos) => src.slice(0, pos).split('\n').length;
 
+  // ⚠️ لازم نجرّب `module` كمان مش `script` بس.
+  //
+  // الملف اللي فيه `import`/`export` كان بيفشل التفسير، واللينت
+  // يعتبره **خطأ يوقف النشر** — يعني ملف ES module صحيح تمامًا
+  // كان بيقفل الدفع، وفي نفس الوقت **مابيتفحصش** ولا فحص واحد من
+  // فحوص الحراسة. أسوأ الاتنين: بيمنع الشغل وبيسيب ثغرة.
+  //
+  // الترتيب مهم: `script` الأول عشان هو الأغلب، و`module` بعده.
   let ast;
-  try {
-    ast = acorn.parse(src, { ecmaVersion: 2022, sourceType: 'script', allowHashBang: true, locations: false });
-  } catch (e) {
-    push(errors, rel, e.loc ? e.loc.line : 0, 'الملف مش بيتفسّر: ' + e.message, '');
+  let parseErr = null;
+  for (const sourceType of ['script', 'module']) {
+    try {
+      ast = acorn.parse(src, { ecmaVersion: 2022, sourceType, allowHashBang: true, locations: false });
+      parseErr = null;
+      break;
+    } catch (e) {
+      parseErr = parseErr || e;   // نبلّغ عن غلط `script` لأنه الأوضح
+    }
+  }
+  if (!ast) {
+    push(errors, rel, parseErr && parseErr.loc ? parseErr.loc.line : 0,
+         'الملف مش بيتفسّر: ' + (parseErr && parseErr.message), '');
     continue;
   }
 

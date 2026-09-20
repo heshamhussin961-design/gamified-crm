@@ -17,10 +17,13 @@
 
 بيشتغل مرة واحدة وبيعدّي لو الباتش متركّب قبل كده (idempotent).
 """
+import logging
 import re
 import shutil
 import sys
 import time
+
+logger = logging.getLogger('patch_cron_alerts')
 
 TARGETS = [
     # (مسار السكربت, مسار .env, اسم الموقع في التنبيه, بادئة مجلد الكتم)
@@ -129,8 +132,10 @@ if __name__ == '__main__':
         try:
             print('%-28s %s' % (path, patch(path, env, site, prefix)))
         except FileNotFoundError:
+            logger.warning('السكربت مش موجود: %s', path)
             print('%-28s مش موجود — اتخطّى' % path)
         except Exception as e:  # noqa: BLE001
+            logger.error('الباتش فشل على %s: %s', path, e)
             print('%-28s فشل: %s' % (path, e))
             fail = 1
     sys.exit(fail)

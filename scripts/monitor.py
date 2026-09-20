@@ -20,11 +20,14 @@
 import argparse
 import contextlib
 import json
+import logging
 import os
 import sys
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+logger = logging.getLogger('monitor')
 
 STATE_FILE = os.getenv('MONITOR_STATE', '/app/uploads/.monitor_state.json')
 
@@ -42,8 +45,13 @@ def _load_state() -> dict:
         with open(STATE_FILE, encoding='utf-8') as f:
             return json.load(f)
     except FileNotFoundError:
+        # أول تشغيلة — مفيش حالة سابقة. ده وضع طبيعي مش عطل، بس
+        # بيتسجّل عشان «التنبيه على التحوّل» بيعتمد على الملف ده،
+        # ولو اتمسح كل مرة هتبقى كل تشغيلة أول تشغيلة.
+        logger.info('مفيش ملف حالة (%s) — أول تشغيلة', STATE_FILE)
         return {}
     except (OSError, ValueError) as e:
+        logger.warning('ملف الحالة تالف (%s) — هنبدأ من جديد', e)
         print('تحذير: ملف الحالة تالف (%s) — هنبدأ من جديد' % e, file=sys.stderr)
         return {}
 
@@ -101,6 +109,7 @@ def check_bot_activity(db):
     try:
         dt = datetime.fromisoformat(last).replace(tzinfo=timezone.utc)
     except ValueError:
+        logger.warning('تاريخ آخر رسالة مش مفهوم: %s', last)
         return True, 'مقدرتش أقرا تاريخ آخر رسالة (%s)' % last
     hours = (_now() - dt).total_seconds() / 3600
     if hours > MAX_QUIET_HOURS:
@@ -113,7 +122,8 @@ def check_error_rate(db):
     try:
         res = (db.table('system_error_logs').select('id', count='exact')
                .gte('created_at', since).execute())
-    except Exception:            # noqa: BLE001 — الجدول ممكن مايكونش موجود
+    except Exception as e:       # noqa: BLE001 — الجدول ممكن مايكونش موجود
+        logger.warning('جدول system_error_logs مش متاح: %s', e)
         return True, 'جدول الأخطاء مش متاح — اتخطّى'
     n = res.count or 0
     if n > MAX_ERR_PER_HOUR:
@@ -132,7 +142,8 @@ def check_guard_hits(db):
         res = (db.table('bot_rate_log').select('id', count='exact')
                .gte('created_at', since).execute())
         return True, '%d رسالة اتسجّلت في السقف (٢٤ ساعة)' % (res.count or 0)
-    except Exception:            # noqa: BLE001
+    except Exception as e:       # noqa: BLE001
+        logger.warning('جدول bot_rate_log مش متاح: %s', e)
         return True, 'جدول السقف لسه ماتهاجرش'
 
 
@@ -159,6 +170,7 @@ def run(send_alerts: bool = True) -> dict:
         try:
             ok, detail = fn(db)
         except Exception as e:          # noqa: BLE001
+            logger.error('فحص «%s» نفسه فشل: %s', name, e)
             ok, detail = False, 'الفحص نفسه فشل: %s' % e
         now_state[name] = ok
         results.append({'name': name, 'ok': ok, 'detail': detail,
