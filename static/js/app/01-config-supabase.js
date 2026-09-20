@@ -1774,7 +1774,7 @@ async function loadOnlineUsers() {
         ${empAvatarHtml(u, 20)}
         <span style="color:var(--color-text); font-weight:var(--fw-medium);">${esc(u.full_name || u.email || '—')}</span>
         ${lockBadge}
-        <span style="color:var(--color-text-dim); font-size:10px;">· ${ago}</span>
+        <span style="color:var(--color-text-dim); font-size:var(--fs-xs);">· ${ago}</span>
       </div>`;
     }).join('');
   } catch (e) {
@@ -2068,7 +2068,7 @@ async function loadDashboard() {
       const _asg = data.assigned_count, _pool = data.pool_count;
       const _cell = (lbl, val, color) =>
         `<div style="text-align:center;">
-           <div style="color:var(--color-text-muted); font-size:10px; text-transform:uppercase; letter-spacing:.04em;">${lbl}</div>
+           <div style="color:var(--color-text-muted); font-size:var(--fs-xs); text-transform:uppercase; letter-spacing:.04em;">${lbl}</div>
            <div style="font-weight:var(--fw-bold); font-family:var(--font-heading); color:${color};">${(val ?? 0).toLocaleString()}</div>
          </div>`;
       _split.innerHTML = (_asg == null && _pool == null)
@@ -2189,7 +2189,7 @@ async function loadDashboard() {
           <div style="font-size: var(--fs-lg); line-height: 1; padding-top: 2px;">${e.icon || '📌'}</div>
           <div style="flex: 1; min-width: 0;">
             <div style="font-size: var(--fs-sm); color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(e.title)}</div>
-            <div style="font-size: 10px; color: var(--color-text-dim); margin-top: 2px;">${fmtDateTime(e.created_at)}</div>
+            <div style="font-size:var(--fs-xs); color: var(--color-text-dim); margin-top: 2px;">${fmtDateTime(e.created_at)}</div>
           </div>
         </div>`).join('') : '<div style="text-align:center; padding: var(--space-6); color: var(--color-text-dim); font-size: var(--fs-sm);">لا توجد أحداث</div>';
     } catch { $('#dash-recent-feed').innerHTML = '<div style="text-align:center; padding: var(--space-6); color: var(--color-text-dim); font-size: var(--fs-sm);">لا توجد أحداث</div>'; }
@@ -2871,12 +2871,12 @@ function renderLeadsCards(leads) {
         </div>
       </div>
       <div class="lc-hidemobile" style="text-align:center;flex-shrink:0;">
-        <div style="font-size:10px;color:var(--color-text-dim);margin-bottom:3px;">التقييم</div>
+        <div style="font-size:var(--fs-xs);color:var(--color-text-dim);margin-bottom:3px;">التقييم</div>
         <span style="display:inline-block;min-width:34px;padding:3px 9px;border-radius:999px;font-weight:var(--fw-bold);font-family:var(--font-heading);color:${sc};border:1px solid ${sc};">${scoreLabel}</span>
       </div>
       <div class="lc-hidemobile" style="text-align:end;flex-shrink:0;min-width:120px;">
         <div style="font-size:var(--fs-xs);color:var(--color-text);font-weight:var(--fw-medium);">${empName(l.assigned_to)}</div>
-        <div style="font-size:10px;color:var(--color-text-dim);margin-top:2px;">${dateCell}</div>
+        <div style="font-size:var(--fs-xs);color:var(--color-text-dim);margin-top:2px;">${dateCell}</div>
       </div>
       <div ${__on('click', (event) => { event.stopPropagation() })} style="flex-shrink:0;white-space:nowrap;display:flex;gap:6px;align-items:center;">
         ${telHref ? `<a href="tel:${telHref}" class="lc-act lc-act-tel" title="اتصال" aria-label="اتصال بـ${esc(l.name || '')}">📞</a>` : ''}
@@ -3172,7 +3172,7 @@ function renderLeadsKanban(leads) {
             <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2);">
               <div style="flex: 1; min-width: 0;">
                 <div style="font-weight: var(--fw-semibold); color: var(--color-text); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${esc(l.name || '—')}</div>
-                ${l.email ? `<div style="font-size: 10px; color: var(--color-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${esc(l.email)}</div>` : ''}
+                ${l.email ? `<div style="font-size:var(--fs-xs); color: var(--color-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${esc(l.email)}</div>` : ''}
               </div>
               <div style="flex-shrink: 0; padding: 2px 8px; border-radius: var(--radius-full); background: ${sc}1a; color: ${sc}; font-size: 11px; font-weight: var(--fw-bold);">${scoreLabel}</div>
             </div>
