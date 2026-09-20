@@ -46,7 +46,13 @@
       ['XP', emp.total_xp || 0, '#7c3aed'],
       ['عملات', emp.syb_coins || 0, '#eab308']
     ];
-    var grid = stats.map(function (s) { return '<div class="mp-stat"><div class="n" data-n="' + s[1] + '" style="color:' + s[2] + '">0</div><div class="t">' + s[0] + '</div></div>'; }).join('');
+    // ⚠️ الصفر مايتلوّنش. الرقم الملوّن معناه «بُص هنا» — ولو كل
+    // الأصفار ملوّنة، الشاشة بتنادي على حاجة مش موجودة، والعين
+    // بتبطّل تفرّق بين اللي فيه شغل واللي فاضي.
+    var grid = stats.map(function (s) {
+      var tone = (Number(s[1]) || 0) > 0 ? s[2] : 'var(--color-text-dim,#7A8AA0)';
+      return '<div class="mp-stat"><div class="n" data-n="' + s[1] + '" style="color:' + tone + '">0</div><div class="t">' + s[0] + '</div></div>';
+    }).join('');
     var card = document.createElement('div'); card.id = 'my-perf'; card.className = 'card-v2';
     card.innerHTML =
       '<div class="mp-top"><div class="mp-id"><div class="mp-av" style="background:' + color + '">' + initial + '</div>' +
