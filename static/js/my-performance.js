@@ -4,6 +4,23 @@
 (function () {
   'use strict';
   function callApi(p) { return window.api ? window.api(p) : Promise.reject(); }
+
+  /* لون نص مقروء فوق أي خلفية — بيحسب الإضاءة النسبية (WCAG)
+     ويختار الأبيض أو الغامق حسب أيهم أعلى تباينًا. */
+  function _readableOn(hex) {
+    try {
+      var h = String(hex || '').replace('#', '').trim();
+      if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+      if (h.length !== 6) return '#fff';
+      var ch = [0, 2, 4].map(function (i) {
+        var v = parseInt(h.substr(i, 2), 16) / 255;
+        return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+      });
+      var L = 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+      // تباين الأبيض فوقه مقابل تباين الغامق فوقه
+      return ((1.05) / (L + 0.05)) >= ((L + 0.05) / 0.0722) ? '#fff' : '#0F172A';
+    } catch (e) { return '#fff'; }
+  }
   function injectStyle() {
     if (document.getElementById('mp-style')) return;
     var s = document.createElement('style'); s.id = 'mp-style';
@@ -36,6 +53,11 @@
     var name = emp.full_name || emp.email || 'صديقي';
     var initial = (name || '?').charAt(0).toUpperCase();
     var color = emp.avatar_color || '#2563EB';
+    // ⚠️ لون الأفاتار جاي من الداتا — ممكن يكون أي لون. الحرف كان
+    // أبيض دايمًا، فعلى خلفية فاتحة (سماوي مثلًا) التباين بيوصل
+    // 1.5:1 — الحرف بيختفي تقريبًا. CSS ماتقدرش تحسب ده، فبنحسب
+    // إضاءة الخلفية ونختار أبيض ولا غامق.
+    var onColor = _readableOn(color);
     var level = emp.level || 1, streak = emp.daily_streak || 0;
     var curXp = emp.current_xp || 0, nextXp = level * 1000;
     var pct = Math.min(100, Math.round((curXp / (nextXp || 1000)) * 100));
@@ -55,7 +77,7 @@
     }).join('');
     var card = document.createElement('div'); card.id = 'my-perf'; card.className = 'card-v2';
     card.innerHTML =
-      '<div class="mp-top"><div class="mp-id"><div class="mp-av" style="background:' + color + '">' + initial + '</div>' +
+      '<div class="mp-top"><div class="mp-id"><div class="mp-av" style="background:' + color + ';color:' + onColor + '">' + initial + '</div>' +
       '<div><div class="mp-name">أهلاً، ' + name + ' 👋</div><div class="mp-sub">' + (emp.title || 'مبتدئ') + ' · المستوى ' + level + (streak ? ' · 🔥 ' + streak + ' يوم متتالي' : '') + '</div></div></div>' +
       /* ⚠️ dir="ltr" إجباري هنا. الرقمين والشرطة المائلة لغة لاتينية
          جوّه فقرة عربية — من غيرها المتصفح بيقلبهم بصريًا فيبان
