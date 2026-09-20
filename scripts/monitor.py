@@ -198,9 +198,15 @@ def run(send_alerts: bool = True) -> dict:
                     key='monitor_fix_' + ','.join(
                         sorted(r['name'] for r in fixed)))
 
-    state['checks'] = now_state
-    state['last_run'] = _now().isoformat()
-    _save_state(state)
+    # ⚠️ التشغيلة اللي مابتبعتش تنبيهات **مابتحفظش الحالة**.
+    # من غير الشرط ده، `--no-alert` بتسجّل العطل كأنه «اتبلّغ عنه»،
+    # فالتشغيلة الجاية تشوفه حالة قديمة ومابتنبّهش — يعني تجربة
+    # واحدة بتبلع تنبيه حقيقي. ده بالظبط الصمت اللي الملف ده
+    # موجود عشانه.
+    if send_alerts:
+        state['checks'] = now_state
+        state['last_run'] = _now().isoformat()
+        _save_state(state)
 
     return {'site': site, 'results': results,
             'broke': [r['name'] for r in broke],
