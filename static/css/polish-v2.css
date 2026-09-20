@@ -158,12 +158,16 @@ html:not([data-theme="light"]) [style*="background: var(--color-primary)"] {
    ───────────────────────────────────────────────────────────────
    القياس لقى ٢٤ هدف أصغر من 44×44 — منهم عناصر القايمة (43px).
    على الموبايل ده الفرق بين ضغطة تظبط وضغطة تودّيك مكان تاني. */
+/* ⚠️ `min-height` لوحده مايكفيش: زرار أيقونة 32×32 بيبقى 32×44 —
+   طوله ظبط وعرضه لأ، والإصبع بيقيس الاتنين. */
 @media (pointer: coarse) {
   button, a[href], select,
   input[type="checkbox"], input[type="radio"] { min-height: 44px; }
+  .btn-icon, button.btn-icon { min-width: 44px; min-height: 44px; }
   .btn, .chip { min-height: 44px; display: inline-flex; align-items: center; }
 }
-#main-nav a, #main-nav button { min-height: 44px; }
+#main-nav a, #main-nav button,
+#sb-collapse-btn, #logout-btn { min-height: 44px; }
 
 /* ───────────────────────────────────────────────────────────────
    ٦) البحث في الشريط العلوي — واحد مش اتنين
