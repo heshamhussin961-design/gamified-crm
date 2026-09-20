@@ -2036,18 +2036,28 @@ async function loadDashboard() {
     const feedPromise = api('/api/feed?limit=8').catch(() => null);
     const data = await api('/api/admin/dashboard/stats');
     const pipeline = (data.pipeline || []).reduce((acc, r) => { acc[r.status] = r.count; return acc; }, {});
-    const cards = Object.keys(STATUS_LABELS).map(s => `
-      <div style="padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider); transition: border-color var(--t-fast);"
+    // ⚠️ الاسم كان بيتكتب **مرتين** في كل بطاقة: عنوان فوق، وشارة
+    // تحت بنفس النص بالظبط. عشر بطاقات × تكرار = ضوضاء بصرية خالصة.
+    //
+    // دلوقتي الاسم مرة واحدة، ولون الحالة بيتنقل لشريط رفيع على
+    // الحافة — نفس المعلومة اللونية من غير كلمة مكررة.
+    //
+    // ⚠️ الترجمة وقت الرسم (مش مراقب DOM بعدين): المراقب القديم
+    // كان جدوله ناقص، فحالة `hot` كانت بتظهر للمستخدم حرفيًا
+    // «hot» جنب تسع شيبس عربي.
+    const cards = Object.keys(STATUS_LABELS).map(s => {
+      const n = pipeline[s] || 0;
+      // الصفر مايتلوّنش. رقم رمادي بيقول «مفيش هنا»؛ رقم ملوّن
+      // بيقول «بُص هنا» — ولو كل الأصفار ملوّنة، الشاشة بتنادي
+      // على حاجة مش موجودة.
+      const tone = n > 0 ? 'var(--color-text)' : 'var(--color-text-dim)';
+      return `
+      <div class="pipe-card status-${s}" style="padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-divider); transition: border-color var(--t-fast);"
            ${__on('mouseover', function (event) { this.style.borderColor='var(--color-primary-ring)' })} ${__on('mouseout', function (event) { this.style.borderColor='var(--color-divider)' })}>
-        <div style="font-size: 11px; color: var(--color-text-muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.04em;">${STATUS_LABELS[s]}</div>
-        <div style="font-size: var(--fs-2xl); font-weight: var(--fw-extrabold); color: var(--color-text); font-family: var(--font-heading); line-height: 1;">${pipeline[s] || 0}</div>
-        <!-- ⚠️ كان بيرسم مفتاح الحالة الخام ومستني
-             مراقب DOM في dashboard.js يترجمه بعد الرسم. المراقب
-             ده كان عنده جدول أسماء **ناقص**، فحالة hot كانت
-             بتظهر للمستخدم كده حرفيًا: «hot» جنب ٩ شيبس عربي.
-             الترجمة مكانها هنا، وقت الرسم. -->
-        <span class="chip status-${s}" style="margin-top: var(--space-2); display: inline-block;">${STATUS_LABELS[s] || s}</span>
-      </div>`).join('');
+        <div style="font-size: var(--fs-xs); color: var(--color-text-muted); margin-bottom: 6px; letter-spacing: 0.01em;">${STATUS_LABELS[s] || s}</div>
+        <div style="font-size: var(--fs-2xl); font-weight: var(--fw-extrabold); color: ${tone}; font-family: var(--font-heading); line-height: 1;">${n.toLocaleString()}</div>
+      </div>`;
+    }).join('');
     $('#pipeline-cards').innerHTML = cards;
 
     // التقسيمة جنب عنوان المسار — الكل / مسحوب / أرشيف.
@@ -2133,26 +2143,39 @@ async function loadDashboard() {
     const pipeTotal = Object.values(pipeline).reduce((a, b) => a + b, 0);
     const wonCount = pipeline['closed_won'] || 0;
     const convRate = pipeTotal > 0 ? Math.round(wonCount / pipeTotal * 100) : 0;
+    // ═══ لون دلالي مش لون زينة ═══
+    //
+    // ⚠️ العيب اللي اتصلّح: «٠ صفقات» كانت **خضرا** و«٠ خسارة»
+    // كانت **حمرا** — يعني الشاشة بتقول إن صفر صفقات إنجاز وصفر
+    // خسائر خطر. المدير بيقرا الألوان بسرعة قبل الأرقام، فكان
+    // بيقرا العكس.
+    //
+    // القاعدة دلوقتي: الصفر **محايد دايمًا**. اللون بيظهر بس لما
+    // يكون فيه رقم فعلاً، وباتجاهه الصح.
+    const tone = (v, good) => (!v ? 'var(--color-text-dim)'
+      : good ? 'var(--color-success)' : 'var(--color-danger)');
+    const _teamActive = data.team_active ?? hunters.length;
+
     $('#dash-quick-stats').innerHTML = `
       <div class="kpi-card">
         <div class="kpi-label">إجمالي الليدز</div>
-        <div class="kpi-value" style="color: var(--color-primary);">${pipeTotal.toLocaleString()}</div>
-        <div style="font-size: var(--fs-xs); color: var(--color-text-muted);">عبر كل المراحل</div>
+        <div class="kpi-value" style="color: ${pipeTotal ? 'var(--color-text)' : 'var(--color-text-dim)'};">${pipeTotal.toLocaleString()}</div>
+        <div class="kpi-sub">عبر كل المراحل</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">صفقات مغلقة</div>
-        <div class="kpi-value" style="color: var(--color-success);">${wonCount.toLocaleString()}</div>
-        <div class="kpi-delta up">🏆 صفقة ناجحة</div>
+        <div class="kpi-value" style="color: ${tone(wonCount, true)};">${wonCount.toLocaleString()}</div>
+        <div class="kpi-sub">${wonCount ? 'صفقة ناجحة' : 'لسه مفيش صفقة مقفولة'}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">معدل التحويل</div>
-        <div class="kpi-value" style="color: var(--color-accent);">${convRate}<span style="font-size: var(--fs-2xl); color: var(--color-text-muted);">%</span></div>
-        <div style="font-size: var(--fs-xs); color: var(--color-text-muted);">من إجمالي الليدز</div>
+        <div class="kpi-value" style="color: ${convRate ? 'var(--color-text)' : 'var(--color-text-dim)'};">${convRate}<span style="font-size: var(--fs-xl); color: var(--color-text-muted); margin-inline-start: 2px;">%</span></div>
+        <div class="kpi-sub">${convRate ? 'من إجمالي الليدز' : 'يظهر بعد أول صفقة'}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">فريق نشط</div>
-        <div class="kpi-value" style="color: var(--color-warning);">${(data.team_active ?? hunters.length).toLocaleString()}</div>
-        <div style="font-size: var(--fs-xs); color: var(--color-text-muted);">مندوب مبيعات نشط</div>
+        <div class="kpi-value" style="color: ${_teamActive ? 'var(--color-text)' : 'var(--color-text-dim)'};">${_teamActive.toLocaleString()}</div>
+        <div class="kpi-sub">${_teamActive ? 'مندوب مبيعات نشط' : 'مفيش مندوب نشط دلوقتي'}</div>
       </div>`;
 
     // Recent Feed

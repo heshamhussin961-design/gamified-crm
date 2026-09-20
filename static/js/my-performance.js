@@ -58,8 +58,17 @@
          ناقصه. */
       '<div class="mp-xpwrap"><div class="mp-xprow"><span>تقدّم المستوى</span><span dir="ltr">' + curXp.toLocaleString() + ' / ' + nextXp.toLocaleString() + ' XP</span></div><div class="mp-xpbar"><div class="mp-xpfill" style="width:0"></div></div></div></div>' +
       '<div class="mp-grid">' + grid + '</div>';
+    // ⚠️ الكارت ده بيتحط **بعد** بطاقات المؤشرات مش قبلها.
+    //
+    // كان قبلها، يعني أول حاجة يشوفها مالك الشركة أول ما يفتح
+    // لوحة الإدارة: «المستوى ٢» وشريط XP — والأرقام التجارية
+    // (إجمالي الليدز، معدل التحويل) تحتها. وعلى الموبايل كان
+    // لازم يعدّي الكارت بالكامل عشان يوصل لأول رقم شغل.
+    //
+    // التلعيب أداة تحفيز للمندوب، مش ملخص إداري. مكانه بعد
+    // الأرقام اللي الواحد فاتح البرنامج عشانها.
     var anchor = document.getElementById('dash-quick-stats');
-    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(card, anchor);
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(card, anchor.nextSibling);
     else sec.insertBefore(card, sec.firstChild);
     setTimeout(function () { var f = card.querySelector('.mp-xpfill'); if (f) f.style.width = pct + '%'; }, 60);
     Array.prototype.forEach.call(card.querySelectorAll('.mp-stat .n'), function (el) { animateNum(el, el.getAttribute('data-n')); });
