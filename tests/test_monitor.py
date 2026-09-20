@@ -120,3 +120,20 @@ def test_bot_activity_ok_when_recent(monkeypatch):
     db = _DB({'bot_messages': [{'created_at': recent}]})
     ok, _ = monitor.check_bot_activity(db)
     assert ok is True
+
+
+def test_alerts_are_sent_blocking():
+    """التنبيه لازم يتبعت blocking — السكربت بيقفل بسرعة.
+
+    ⚠️ `alerting.send` الافتراضي بيبعت في خيط `daemon=True`. ده
+    صح جوه سيرفر شغّال، وغلط قاتل في سكربت بيقفل بعد ثانية:
+    بايثون بيقتل خيوط الـdaemon على طول، فالمراقب يكتشف العطل
+    ومايبلّغش عنه.
+    """
+    import inspect
+    src = inspect.getsource(monitor.run)
+    sends = src.count('alerting.send(')
+    blocking = src.count('blocking=True')
+    assert sends > 0, 'مفيش أي نداء لـalerting.send'
+    assert blocking >= sends, (
+        'فيه %d نداء تنبيه و%d منهم بس blocking=True' % (sends, blocking))

@@ -183,20 +183,28 @@ def run(send_alerts: bool = True) -> dict:
     if send_alerts and (broke or fixed):
         with contextlib.suppress(Exception):
             import alerting
+            # ⚠️ `blocking=True` إجباري هنا مش تحسين.
+            # `alerting.send` الافتراضي بيبعت في خيط `daemon=True`،
+            # وده منطقي جوه سيرفر شغّال. بس السكربت ده بيقفل بعد
+            # ثانية — وبايثون بيقتل خيوط الـdaemon على طول. يعني
+            # المراقب كان هيكتشف العطل ومايبلّغش عنه: نفس الصمت
+            # اللي هو موجود عشان يمنعه.
             if broke:
                 body = '\n'.join('• %s — %s' % (r['name'], r['detail'])
                                  for r in broke)
                 sev = '🔴' if any(r['critical'] for r in broke) else '🟠'
                 alerting.send('%s عطل في %s' % (sev, site), body,
                               key='monitor_break_' + ','.join(
-                                  sorted(r['name'] for r in broke)))
+                                  sorted(r['name'] for r in broke)),
+                              blocking=True)
             if fixed:
                 alerting.send(
                     '✅ رجع يشتغل — %s' % site,
                     '\n'.join('• %s — %s' % (r['name'], r['detail'])
                               for r in fixed),
                     key='monitor_fix_' + ','.join(
-                        sorted(r['name'] for r in fixed)))
+                        sorted(r['name'] for r in fixed)),
+                    blocking=True)
 
     # ⚠️ التشغيلة اللي مابتبعتش تنبيهات **مابتحفظش الحالة**.
     # من غير الشرط ده، `--no-alert` بتسجّل العطل كأنه «اتبلّغ عنه»،
