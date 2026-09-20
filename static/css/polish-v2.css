@@ -24,6 +24,14 @@
 .text-\[10px\],
 .text-\[11px\] { font-size: var(--fs-floor) !important; }
 
+/* الباقي مكتوب `font-size:11px` inline في الشريط العلوي والقايمة
+   — الكلاسات فوق مابتمسكهمش، فبنسمّيهم بالمعرّف. */
+#sidebar-head .sb-label div,
+#topbar-level, #topbar-xp-value, #topbar-xp span,
+#me-email, #online-users-list span, #online-users-list div {
+  font-size: var(--fs-floor) !important;
+}
+
 /* ───────────────────────────────────────────────────────────────
    ٢) أرضية التباين
    ───────────────────────────────────────────────────────────────
@@ -62,16 +70,28 @@ html:not([data-theme="light"]) {
   --color-primary-active: #1E40AF;
 }
 
-/* الـ١١ مكان اللي بيستخدمه كخلفية لنص أبيض */
+/* ⚠️ **كل** مكان بيستخدمه كخلفية لازم يتغطّى، مش أغلبهم.
+   تفتيح التوكن من غير ما نغطّي خلفية واحدة = نص أبيض على أزرق
+   فاتح، يعني نبقى صلّحنا ١٥ وكسرنا واحدة. الجرد لقى ١١ في ملفات
+   CSS/HTML + اتنين مكتوبين inline جوّه جافاسكربت.                */
 html:not([data-theme="light"]) :is(
   .btn-primary, .bg-crm-primary, #obNext, #ma-avatar,
-  .acc-subtab.active, #obDots span.active
+  .acc-subtab.active, #obDots span.active,
+  .skip-to-content, .view-toggle.active
 ) {
   background: var(--color-primary-solid) !important;
   border-color: var(--color-primary-solid) !important;
 }
-html:not([data-theme="light"]) :is(.btn-primary, .bg-crm-primary, #obNext, #ma-avatar, .acc-subtab.active) {
-  color: #fff !important;
+html:not([data-theme="light"]) :is(
+  .btn-primary, .bg-crm-primary, #obNext, #ma-avatar,
+  .acc-subtab.active, .skip-to-content, .view-toggle.active
+) { color: #fff !important; }
+
+/* الخلفيات المكتوبة inline في الجافاسكربت — قاعدة عامة بتمسكهم
+   كلهم، بما فيهم أي واحدة تتكتب بعدين. */
+html:not([data-theme="light"]) [style*="background:var(--color-primary)"],
+html:not([data-theme="light"]) [style*="background: var(--color-primary)"] {
+  background: var(--color-primary-solid) !important;
 }
 
 /* ───────────────────────────────────────────────────────────────

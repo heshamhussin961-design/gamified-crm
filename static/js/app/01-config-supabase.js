@@ -3234,6 +3234,31 @@ function empName(id) { return id ? ((EMP_NAMES && EMP_NAMES[id]) || id.slice(0, 
 // لكن معظم الشاشات كانت بترسم الحرف الأول بس وتتجاهلها — فالموظف
 // يرفع صورته ومايشوفهاش هو ولا زمايله في أي مكان. مقاس واحد للاتنين
 // عشان الصفوف ماتترجّعش لما بعض الناس عندهم صور والباقي لأ.
+// لون نص مقروء فوق أي خلفية — إضاءة نسبية (WCAG) وبعدين اختيار
+// الأبيض أو الغامق حسب أيهم أعلى تباينًا.
+//
+// ⚠️ ليه محسوب مش ثابت: لون الأفاتار جاي من الداتا (`avatar_color`)
+// وممكن يكون أي لون. الحرف كان أبيض **دايمًا**، فعلى خلفية فاتحة
+// (سماوي مثلًا) التباين بيوصل 1.5:1 والحرف بيختفي. CSS ماتقدرش
+// تحسب ده لأنها ماتعرفش قيمة اللون وقت الكتابة.
+function readableOn(hex) {
+  try {
+    let h = String(hex || '').replace('#', '').trim();
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    if (h.length !== 6) return '#fff';
+    const ch = [0, 2, 4].map((i) => {
+      const v = parseInt(h.substr(i, 2), 16) / 255;
+      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
+    const L = 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+    // تباين الأبيض فوقه  مقابل  تباين الغامق (#0F172A، إضاءته 0.0080)
+    return (1.05 / (L + 0.05)) >= ((L + 0.05) / 0.0580) ? '#fff' : '#0F172A';
+  } catch (e) {
+    console.warn('readableOn failed, defaulting to white:', e);
+    return '#fff';
+  }
+}
+
 function empAvatarHtml(person, size, extraStyle) {
   const s = size || 40;
   const base = `width:${s}px;height:${s}px;border-radius:50%;flex-shrink:0;object-fit:cover;${extraStyle || ''}`;
@@ -3242,7 +3267,7 @@ function empAvatarHtml(person, size, extraStyle) {
   }
   const letter = esc(((person && (person.full_name || person.email)) || '?').charAt(0).toUpperCase());
   const color = (person && person.avatar_color) || '#2563EB';
-  return `<div style="${base}display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:${Math.round(s * 0.4)}px;background:${color};">${letter}</div>`;
+  return `<div style="${base}display:flex;align-items:center;justify-content:center;color:${readableOn(color)};font-weight:800;font-size:${Math.round(s * 0.4)}px;background:${color};">${letter}</div>`;
 }
 
 // ============================================================
