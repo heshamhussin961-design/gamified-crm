@@ -4946,9 +4946,20 @@ p,span,div,a,li,td,th{line-height:1.55;}
      دلوقتي الكارت `flex` عمودي: الهيدر ثابت، والجسم لوحده هو اللي
      بيتزحلق. و`max-h` بقت `min(92vh, 900px)` عشان مايفردش أكتر من
      اللازم على الشاشات الطويلة. -->
+<!-- ⚠️ المقاس بالبكسل مش بـ`max-w-*`.
+     `max-w-3xl` معناها 48rem، وجذر الخط هنا 17px فالناتج **816px**
+     مش 768 زي ما الاسم بيوحي. المقاس اللي بيتغيّر مع إعداد الخط
+     صعب تتنبأ بيه في مودال.
+
+     والطول كان `min(92vh,900px)`: على شاشة 976px الكارت بيطلع 898 —
+     يعني ٣٩px هامش فوق وتحت. الكارت ساعتها مابيبانش عايم في نص
+     الشاشة، بيبان لوحة ملزوقة، وده اللي بيدّي إحساس إنه مش متوسّط
+     رغم إن مركزه مضبوط على مركز الشاشة بالظبط.
+
+     المحتوى نفسه (٤ مربعات + شريط + ٣ مربعات) مريح في ٥٨٠px. -->
 <div id="emp-profile-modal" class="hidden fixed inset-0 bg-black/85 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4">
-  <div class="card rounded-2xl w-full max-w-3xl border border-amber-500/20 flex flex-col overflow-hidden"
-       style="background: linear-gradient(135deg, rgba(20,20,20,0.98), rgba(30,30,30,0.98)); max-height: min(92vh, 900px)">
+  <div class="card rounded-2xl w-full border border-amber-500/20 flex flex-col overflow-hidden"
+       style="background: linear-gradient(135deg, rgba(20,20,20,0.98), rgba(30,30,30,0.98)); max-width: 580px; max-height: min(84vh, 700px); margin: auto;">
     <div id="emp-profile-head" class="flex-none"></div>
     <div id="emp-profile-content" class="p-4 sm:p-6 pt-0 overflow-y-auto">
       <div class="text-center text-slate-500 py-10">جاري التحميل...</div>
