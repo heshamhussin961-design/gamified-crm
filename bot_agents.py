@@ -779,9 +779,49 @@ _VENDOR_TERMS = (
     "brokers' briefing", 'brokers briefing', 'broker briefing',
     'chat.whatsapp.com/', 'ليدز للبيع', 'داتا للبيع', 'بيانات للبيع',
     'منتعاون سوا', 'نتعاون معكم', 'نسجلكم معانا',
+    # ── إعلانات أسواق برّه الإمارات (٢١ سبتمبر ٢٠٢٦) ──
+    # «VENDE-SE» علامة بيع برتغالية قاطعة — عميل إماراتي عمره ما
+    # هيكتبها. الحالة اللي كشفتها: إعلان عقار في البرازيل عدّى،
+    # والبوت رد على المعلن وعرض عليه عقارات في الإمارات.
+    'vende-se', 'vende se', 'últimas unidades', 'ultimas unidades',
+    'disponível para visita', 'disponivel para visita', 'lançamento',
+    'se vende', 'en venta', 'à vendre',
 )
 
 _NON_CUSTOMER_SENDERS = ('vendor', 'developer_sales', 'broadcast', 'personal')
+
+# الحقول اللي وجودها معناه إن المحادثة بقت مع عميل حقيقي
+_CUSTOMER_FIELDS = ('name', 'budget', 'location', 'area', 'property_type',
+                    'purpose', 'timeline')
+
+
+def _collected_customer(customer_data: dict) -> bool:
+    """هل المحادثة جمعت بيانات عميل فعلاً؟"""
+    cd = customer_data or {}
+    return any(cd.get(k) for k in _CUSTOMER_FIELDS)
+
+
+def _vendor_in_history(supabase, conv_id, limit: int = 5) -> bool:
+    """هل فيه إعلان بيّاع في أول رسايل المحادثة؟
+
+    ⚠️ هوية المُرسِل بتتحدد من **المحادثة** مش من رسالة واحدة.
+    إعلان بيوصل أول رسالة، وبعده الراجل يكتب كلمتين («Vista mar»)
+    — الكلمتين دول مفيهمش أي إشارة، فالفحص على الرسالة الحالية
+    لوحدها بيفوّت الحالة كلها.
+
+    ⚠️ بيفشل **مفتوح**: عطل في الداتا مايسكتش البوت عن عميل حقيقي.
+    """
+    if not conv_id:
+        return False
+    try:
+        rows = supabase.table('bot_messages').select('role, content').eq(
+            'conversation_id', conv_id
+        ).order('created_at', desc=False).limit(limit).execute().data or []
+    except Exception as e:  # noqa: BLE001
+        logger.warning('قراءة تاريخ المحادثة لفحص البيّاع فشلت: %s', e)
+        return False
+    return any(_looks_like_vendor(r.get('content') or '')
+               for r in rows if r.get('role') == 'user')
 
 
 # تطبيع عربي: الهمزات والألف المقصورة والتاء المربوطة والتشكيل.
@@ -1810,7 +1850,21 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
         _append_message(supabase, conv['id'], 'user', None, display_message)
         _silence_conversation(supabase, conv, customer_data, 'closed', 'opt_out')
         return _silent
-    if customer_data.get('_sender') != 'customer' and _looks_like_vendor(effective_message):
+    # ⚠️ الفحص على الرسالة الحالية **و** على أول رسايل المحادثة.
+    #
+    # الحالة اللي كشفت النقص: إعلان عقار في البرازيل بالبرتغالي
+    # بيوصل أول رسالة، وبعده الراجل يكتب كلمتين («Vista mar»).
+    # الكلمتين دول مفيهمش أي إشارة بيّاع، فالفحص على الرسالة
+    # الحالية لوحدها فوّت الحالة — والبوت رد على معلن برازيلي
+    # وعرض عليه عقارات في الإمارات.
+    #
+    # الفحص التاريخي مشروط بإن المحادثة **لسه ماجمعتش بيانات
+    # عميل**: عميل حقيقي ممكن يعيد توجيه إعلان مشروع ويسأل عليه،
+    # وده مش بيّاع — ولو سكّتناه بنخسر عميل.
+    if customer_data.get('_sender') != 'customer' and (
+            _looks_like_vendor(effective_message)
+            or (not _collected_customer(customer_data)
+                and _vendor_in_history(supabase, conv.get('id')))):
         _append_message(supabase, conv['id'], 'user', None, display_message)
         _silence_conversation(supabase, conv, customer_data, 'rejected', 'vendor')
         return _silent
