@@ -180,5 +180,10 @@
     /* ── الحسابات ── */
     '💰 عمولة:': '💰 Commission:',
     '🏢 رقم الشركة (مفيش صاحب)': '🏢 Company number (no owner)',
+
+    /* ── وكيل الصائب ── */
+    '🧹 محادثة جديدة': '🧹 New chat',
+    'يمسح ذاكرة المحادثة ويبدأ من جديد':
+      'Clears the conversation memory and starts fresh',
   });
 })();

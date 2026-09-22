@@ -737,3 +737,53 @@ def test_normalisation_does_not_make_the_guard_trigger_happy():
     for q in ['كام ليد عندي؟', 'مين شغّال؟', 'حلّل الوضع',
               'أنا مش بسألك على فلوس']:
         assert not agent_brain.is_price_question(q), f'ولّع بالغلط: {q}'
+
+
+# ══════════════════════════════════════════════════════════════
+#  ٥. الذاكرة مابتتلوّثش
+# ══════════════════════════════════════════════════════════════
+#
+# اتقاس على حساب حقيقي (٢٢ سبتمبر ٢٠٢٦): ٢٢ رسالة متراكمة خلّت
+# سؤال «عندنا كام ليد؟» يرجّع اقتراح **توزيع** — لأن آخر كلام في
+# الذاكرة كان عن التوزيع. بعد المسح: ٤/٤ صح.
+#
+# حاجتين بيحرسوا ده: نافذة زمنية أوتوماتيك، وزرار مسح بإيد المستخدم.
+
+def test_memory_is_limited_to_a_time_window():
+    """من غير الشرط ده الذاكرة بتسحب كلام إمبارح في سؤال النهاردة."""
+    import modules.agent_chat as ac
+    assert ac._MEMORY_MAX_AGE_HOURS > 0
+    src = ac._load_memory.__doc__ or ''
+    import inspect
+    body = inspect.getsource(ac._load_memory)
+    assert ".gte('created_at'" in body or "gte(\n" in body, \
+        'الذاكرة رجعت تقرا كل العمر — النافذة الزمنية اتشالت'
+
+
+def test_clearing_memory_only_touches_your_own(client, fake_supabase):
+    """
+    ⚠️ لو الفلترة اتشالت، أي حد يقدر يمسح محادثة أي حد — والمسح
+    مالوش رجعة. المعرّف لازم ييجي من التوكن، مش من العميل.
+    """
+    fake_supabase.set_table_default('agent_messages', [])
+    r = client.delete('/api/agent/memory', headers=_auth())
+    assert r.status_code == 200
+
+    deletes = [c for c in fake_supabase.calls() if c.get('op') == 'delete']
+    assert deletes, 'مفيش مسح اتنفّذ أصلاً'
+    for d in deletes:
+        assert d.get('filters', {}).get('employee_id') == ME,             'المسح مش مقيّد بصاحب الذاكرة: %r' % (d,)
+
+
+def test_new_chat_button_is_wired():
+    """
+    الزرار اتحط في ٨ سبتمبر بـdata-h-click ومات صامت. هنا لازم
+    يفضل متربوط بـaddEventListener عادي.
+    """
+    with open('templates/admin.html', encoding='utf-8') as fh:
+        assert 'id="agent-new-chat"' in fh.read()
+    with open('static/js/app/05-ai-report.js', encoding='utf-8') as fh:
+        js = fh.read()
+    assert "getElementById('agent-new-chat')" in js
+    assert "addEventListener('click'" in js
+    assert "'/api/agent/memory'" in js

@@ -124,6 +124,11 @@ _MAX_TOOL_ROUNDS = 4
 # وتكلفته في كل نداء من غير ما يضيف فهم.
 _MEMORY_TURNS = 8
 
+# ⚠️ وسقف **زمني** كمان، مش عدد بس. ٦ ساعات: كفاية لمحادثة شغل
+# متصلة، وقصيرة كفاية إن سؤال الصبح مايلوّثش سؤال بالليل.
+# السبب الكامل عند `_load_memory`.
+_MEMORY_MAX_AGE_HOURS = 6
+
 # أقصى حجم صورة مقبولة (بايت بعد فك الـbase64). الموبايل بيطلّع صور
 # ٤-٨ ميجا بسهولة، والموديل مش محتاجها بالحجم ده.
 _MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -142,9 +147,23 @@ def _load_memory(uid, limit=_MEMORY_TURNS):
     if not uid:
         return []
     out = []
+    # ⚠️ **نافذة زمنية — وده اللي كان ناقص.**
+    #
+    # الذاكرة كانت بترجّع آخر ٨ رسايل **مهما كان عمرها**، فسؤال
+    # النهاردة بيتحمّل بكلام إمبارح والوكيل يكمّل على موضوع قديم.
+    #
+    # اتقاس (٢٢ سبتمبر ٢٠٢٦): حساب عليه ٢٢ رسالة متراكمة اتسأل
+    # «عندنا كام ليد؟» فردّ باقتراح **توزيع** — لأن آخر كلام في
+    # الذاكرة كان عن التوزيع. وبعد المسح: ٤/٤ صح.
+    #
+    # ودي الشكوى اللي بتخلّي الناس تسيب الأداة: «أول يوم حلوة
+    # وبعد أسبوع بقت بتهبّب». مش الموديل بيضعف — الذاكرة بتتلخبط.
+    _since = (datetime.utcnow()
+              - timedelta(hours=_MEMORY_MAX_AGE_HOURS)).isoformat()
     with quiet('قراءة ذاكرة صائب'):
         res = db.table('agent_messages').select('role, content').eq(
-            'employee_id', uid).order('created_at', desc=True).limit(limit).execute()
+            'employee_id', uid).gte('created_at', _since).order(
+            'created_at', desc=True).limit(limit).execute()
         rows = list(reversed(getattr(res, 'data', None) or []))
         out = [{'role': r['role'], 'content': _trim_for_memory(r.get('content'))}
                for r in rows if r.get('role') in ('user', 'assistant')]
@@ -693,6 +712,28 @@ def get_agent_mode():
         'still_on': ['السرد والتحليل', 'الاقتراحات', 'التنبيهات',
                      'تدريب نموذج التقييم'],
     })
+
+
+@bp.route('/api/agent/memory', methods=['DELETE'])
+@require_auth
+def clear_agent_memory():
+    """يمسح ذاكرة المحادثة **بتاعة اللي طلب بس**.
+
+    ⚠️ النافذة الزمنية (٦ ساعات) بتحل المشكلة المزمنة، بس مابتحلش
+    الحالة اللي المستخدم فيها بيغيّر الموضوع فجأة جوّه نفس الجلسة —
+    يسأل عن التوزيع وبعدها على طول عن المخزون. ساعتها محتاج يقفل
+    الصفحة القديمة بإيده.
+
+    ⚠️ **مقفول على صاحب الذاكرة**: `request.user_id` مش قيمة جاية
+    من العميل. من غير القيد ده، أي حد كان هيقدر يمسح محادثة أي حد.
+    """
+    n = 0
+    with quiet('مسح ذاكرة صائب'):
+        res = db.table('agent_messages').delete().eq(
+            'employee_id', request.user_id).execute()
+        n = len(getattr(res, 'data', None) or [])
+    logger.info('ذاكرة صائب اتمسحت لـ%s (%d رسالة)', request.user_id, n)
+    return success_response({'cleared': n}, 'المحادثة بدأت من جديد')
 
 
 @bp.route('/api/agent/mode', methods=['POST'])

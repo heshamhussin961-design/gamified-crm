@@ -343,8 +343,26 @@ async function loadAgentChat() {
   } catch (e) {
     box.innerHTML = `<div class="text-crm-danger text-sm text-center py-6">${esc(e.message)}</div>`;
   }
+  _bindNewChat();
   loadAgentFeed();
   renderAgentModeCard();
+}
+
+// زرار «محادثة جديدة»: بيمسح ذاكرة الوكيل على السيرفر كمان، مش بس
+// هنا. الذاكرة المتراكمة كانت بتحرف الإجابة — سؤال عن عدد الليدز
+// رجع اقتراح توزيع لإن آخر كلام في الذاكرة كان عن التوزيع.
+// ⚠️ addEventListener عادي مش data-h-click: ده بيعتمد على ملف
+// الهاندلرز المولّد، واللي كان سبب موت ٣١٧ زرار في ٨ سبتمبر.
+function _bindNewChat() {
+  const b = document.getElementById('agent-new-chat');
+  if (!b || b.dataset.bound) return;
+  b.dataset.bound = '1';
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    try { await api('/api/agent/memory', { method: 'DELETE' }); } catch (e) {}
+    b.disabled = false;
+    loadAgentChat();
+  });
 }
 
 // ═══════════════════════════════════════════════════════════
