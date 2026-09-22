@@ -4,7 +4,7 @@ import {
   RefreshControl, StyleSheet, TextInput, ScrollView,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Api, LEAD_STATUS_KEYS } from '../lib/api';
+import { Api, LEAD_STATUS_KEYS, onLeadChange } from '../lib/api';
 import { usePrefs } from '../lib/prefs';
 
 export function fmtDate(iso) {
@@ -57,6 +57,11 @@ export default function LeadsScreen({ reloadSignal }) {
     }, query ? 400 : 0);
     return () => debounce.current && clearTimeout(debounce.current);
   }, [fetchPage, reloadSignal]);
+
+  // تغيير الحالة من شاشة الليد يظهر هنا فورًا من غير ريفرش.
+  useEffect(() => onLeadChange(({ id, status: st }) => {
+    setLeads((prev) => prev && prev.map((l) => (String(l.id) === String(id) ? { ...l, status: st } : l)));
+  }), []);
 
   async function onRefresh() {
     setRefreshing(true);

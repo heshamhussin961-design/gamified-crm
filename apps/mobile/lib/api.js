@@ -285,6 +285,9 @@ async function reqForm(path, formData) {
   return r.json();
 }
 
+const leadEvents = new Set();
+export function onLeadChange(fn) { leadEvents.add(fn); return () => leadEvents.delete(fn); }
+
 export const Api = {
   login, loadConfig, mfaNeeded, mfaChallengeVerify,
 
@@ -348,7 +351,13 @@ export const Api = {
     return j.data?.notes || j.notes || [];
   },
   addNote(id, note) { return post(`/api/leads/${id}/notes`, { note_text: note }); },
-  setStatus(id, status) { return patch(`/api/leads/${id}/status`, { status }); },
+  // ⚠️ القايمة بتفضل شايلة نسختها القديمة لحد الريفرش — فبنبلّغها
+  // بعد ما السيرفر يأكّد، وهي بتحدّث الصف ده بس (من غير ما تفقد مكانها).
+  async setStatus(id, status) {
+    const r = await patch(`/api/leads/${id}/status`, { status });
+    leadEvents.forEach((fn) => fn({ id, status }));
+    return r;
+  },
   // مفيش قيمة افتراضية عن قصد — الشاشة لازم تسأل المندوب.
   logCall(id, outcome) { return post('/api/actions/call', { lead_id: id, outcome }); },
   logWhatsapp(id) { return post('/api/actions/whatsapp', { lead_id: id }); },
