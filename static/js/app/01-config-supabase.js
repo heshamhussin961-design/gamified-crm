@@ -2132,8 +2132,8 @@ async function loadDashboard() {
     // Conversion Funnel
     const funnel = data.funnel || [];
     const funnelMax = Math.max(1, ...funnel.map(f => f.count));
-    const funnelColors = { new: '#2563EB', contacted: '#38bdf8', interested: '#2563EB', meeting_set: '#3B82F6', negotiation: '#fb923c', closed_won: '#22c55e', closed_lost: '#ef4444' };
-    const funnelLabels = { new: 'جديد', contacted: 'تم التواصل', interested: 'مهتم', meeting_set: 'ميتنج', negotiation: 'تفاوض', closed_won: 'فاز', closed_lost: 'خسارة' };
+    const funnelColors = { new: '#60A5FA', no_answer: '#A78BFA', contacted: '#2DD4BF', interested: '#38BDF8', meeting_set: '#818CF8', negotiation: '#FB923C', hot: '#F87171', closed_won: '#4ADE80', closed_lost: '#94A3B8', rejected: '#94A3B8' };
+    const funnelLabels = { new: 'جديد', no_answer: 'لا رد', contacted: 'تم التواصل', interested: 'مهتم', meeting_set: 'ميتنج', negotiation: 'تفاوض', hot: 'ساخن', closed_won: 'فاز', closed_lost: 'خسارة', rejected: 'رافض' };
     $('#funnel-chart').innerHTML = funnel.map(f => {
       const pct = Math.max(3, (f.count / funnelMax) * 100);
       const color = funnelColors[f.status] || '#2563EB';
@@ -2229,7 +2229,7 @@ async function loadDashboard() {
     } catch { $('#dash-recent-feed').innerHTML = '<div style="text-align:center; padding: var(--space-6); color: var(--color-text-dim); font-size: var(--fs-sm);">لا توجد أحداث</div>'; }
 
     // Activity Doughnut Chart
-    renderActivityDoughnut(data.trends || []);
+    renderActivityDoughnut(data.action_breakdown || {});
 
     // Team Radar Chart
     renderTeamRadar(hunters);
@@ -2239,9 +2239,9 @@ async function loadDashboard() {
   }
 }
 
-function renderActivityDoughnut(trends) {
+function renderActivityDoughnut(breakdown) {
   const counts = { whatsapp_sent: 0, call_made: 0, deal_closed: 0, meeting_booked: 0, note_added: 0 };
-  trends.forEach(t => { if (t.action in counts) counts[t.action]++; });
+  Object.keys(counts).forEach(k => { counts[k] = Number((breakdown || {})[k]) || 0; });
   const isEn = getLang() === 'en';
   const labels = isEn
     ? ['WhatsApp Messages', 'Calls', 'Deals', 'Meetings', 'Notes']

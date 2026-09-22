@@ -74,6 +74,8 @@
     'الفريق كله بالتساوي': 'Whole team equally',
     'وزّع': 'Distribute',
     'بس': 'only',
+    'ساخن': 'Hot',
+    'رافض': 'Rejected',
     'اتوزّعت الليدز ✅': 'Leads distributed ✅',
     'اكتب عدد الليدز': 'Enter the number of leads',
     'لا توجد مصروفات': 'No expenses',

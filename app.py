@@ -2900,16 +2900,24 @@ def admin_stats_advanced():
         today = datetime.utcnow().date()
         week_ago = (today - timedelta(days=7)).isoformat()
 
-        deals_trend = db.table('actions_log') \
-            .select('created_at, action') \
-            .eq('action', 'deal_closed') \
-            .gte('created_at', week_ago) \
-            .execute()
+        # ⚠️ كان من `actions_log` بـ`deal_closed` — وده أكشن مابيتكتبش
+        # تقريبًا (الصفقات بتتسجّل في «المعاملات»)، فالرسم كان صفر دايمًا.
+        # المصدر الحقيقي: `transactions` بتاريخ العقد (أو الإنشاء لو فاضي).
+        deals_trend = db.table('transactions') \
+            .select('created_at, contract_date') \
+            .or_(f'and(contract_date.gte.{pgrst_lit(week_ago)},contract_date.lte.{pgrst_lit(today.isoformat())}),'
+                 f'and(contract_date.is.null,created_at.gte.{pgrst_lit(week_ago)})') \
+            .limit(5000).execute()
+        for _t in (deals_trend.data or []):
+            _t['created_at'] = _t.get('contract_date') or _t.get('created_at')
 
         # 3. Top Performers (XP Based)
+        # `total_messages`/`total_calls` لازمين لرسم مقارنة الفريق —
+        # من غيرهم المحورين كانوا صفر لكل الناس.
         top_hunters = db.table('employees') \
-            .select('full_name, level, total_xp, total_deals') \
-            .eq('role', 'sales_agent') \
+            .select('full_name, level, total_xp, total_deals, total_messages, total_calls') \
+            .in_('role', ['sales_agent', 'telesales']) \
+            .eq('is_active', True) \
             .order('total_xp', desc=True) \
             .limit(5) \
             .execute()
@@ -2920,8 +2928,8 @@ def admin_stats_advanced():
         # إنه بيقيس حاجة.
         team_active = 0
         with quiet():
-            _t = db.table('employees').select('id', count='exact').eq(
-                'role', 'sales_agent').eq('is_active', True).limit(1).execute()
+            _t = db.table('employees').select('id', count='exact').in_(
+                'role', ['sales_agent', 'telesales']).eq('is_active', True).limit(1).execute()
             team_active = _t.count or 0
 
         # 4. Lead Efficiency (Conversion Rate)
@@ -2929,34 +2937,40 @@ def admin_stats_advanced():
         # We perform these calculations on the backend to keep the Flutter UI light
 
         # 5. Conversion Funnel
-        funnel_order = ['new', 'contacted', 'interested', 'meeting_set', 'negotiation', 'closed_won', 'closed_lost']
+        # ⚠️ القمع على الليدز **المتوزّعة** بس. كان على الكل، فـ«جديد»
+        # بيقول ١٠,٤٢٥ — منهم ~٩,٠٠٠ في المخزن محدش لمسهم، والقمع
+        # بيبان كأن الفريق فاقد ٩٩٪ من ليداته. المخزن رقمه جنب المسار.
+        funnel_order = ['new', 'no_answer', 'contacted', 'interested', 'meeting_set',
+                        'negotiation', 'hot', 'closed_won', 'closed_lost', 'rejected']
         funnel = {}
-        for row in (counts.data or []):
-            funnel[row['status']] = row['count']
+        for st in funnel_order:
+            with quiet():
+                _r = db.table('leads').select('id', count='exact').eq('is_active', True).eq(
+                    'status', st).not_.is_('assigned_to', 'null').limit(1).execute()
+                funnel[st] = _r.count or 0
 
         # 6. Campaign Performance
+        # ⚠️ كانت من جدول `projects` — وهو فاضي، فالكارت كان «لا توجد
+        # حملات» دايمًا. الحملة الحقيقية على الليد هي `utm_campaign`
+        # (جاية من فيسبوك). بنجمّع بالاسم بعد توحيد الحروف.
+        campaign_stats = []
         try:
-            campaigns = db.table('projects').select('id, name').eq('is_active', True).execute()
-            campaign_stats = []
-            for c in (campaigns.data or [])[:10]:
-                # لوحة التحكم بتعرض الكل — الحملة جابت الليد سواء
-                # اتوزّع ولا لسه في الأرشيف، والصرف اتصرف عليه.
-                # `is_active` بس عشان النسخ المدموجة ماتتعدّش مرتين.
-                cstat = db.table('leads').select('status', count='exact').eq(
-                    'project_id', c['id']).eq('is_active', True).execute()
-                won = db.table('leads').select('id', count='exact').eq(
-                    'project_id', c['id']).eq('is_active', True).eq(
-                    'status', 'closed_won').execute()
-                total = cstat.count or 0
-                won_c = won.count or 0
-                campaign_stats.append({
-                    'name': c['name'],
-                    'total': total,
-                    'won': won_c,
-                    'rate': round(won_c / total * 100, 1) if total > 0 else 0,
-                })
+            rows = db.table('leads').select('utm_campaign, status').eq(
+                'is_active', True).not_.is_('utm_campaign', 'null').limit(20000).execute().data or []
+            agg = {}
+            for r in rows:
+                nm = (r.get('utm_campaign') or '').strip()
+                if not nm:
+                    continue
+                a = agg.setdefault(nm.lower(), {'name': nm, 'total': 0, 'won': 0})
+                a['total'] += 1
+                if r.get('status') == 'closed_won':
+                    a['won'] += 1
+            for a in sorted(agg.values(), key=lambda x: -x['total'])[:10]:
+                a['rate'] = round(a['won'] / a['total'] * 100, 1) if a['total'] else 0
+                campaign_stats.append(a)
         except Exception:
-            campaign_stats = []
+            logger.warning('لوحة التحكم: أداء الحملات فشل', exc_info=True)
 
         # 7. Agent Activity (last 7 days)
         try:
