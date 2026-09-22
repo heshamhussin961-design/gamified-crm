@@ -106,6 +106,7 @@ if __name__ == '__main__':
         try:
             print('%-26s %s' % (p, patch(p)))
         except FileNotFoundError:
+            logger.warning('السكربت مش موجود: %s', p)
             print('%-26s مش موجود — اتخطّى' % p)
         except Exception as e:  # noqa: BLE001
             logger.error('الباتش فشل على %s: %s', p, e)
