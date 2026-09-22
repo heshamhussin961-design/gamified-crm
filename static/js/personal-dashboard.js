@@ -41,7 +41,9 @@
     callApi('/api/me').then(function (res) {
       var emp = (res && res.employee) || (res && res.data && res.data.employee) || res || {}; if (emp.employee) emp = emp.employee;
       var r = role(emp);
-      if (r === 'admin' || r === 'manager') { built = true; running = false; return; }
+      // ⚠️ `owner` كان ناقص هنا — فالمالك كان بياخد داشبورد المندوب
+      // (أرقامه هو بس) والأرقام الإدارية بتاعة الفريق بتستخبّى.
+      if (r === 'admin' || r === 'manager' || r === 'owner') { built = true; running = false; return; }
       if (window.toast && !window.toast._pd) { var o = window.toast; window.toast = function (m, t) { if (typeof m === 'string' && m.indexOf('مصرّح') !== -1) return; return o.apply(this, arguments); }; window.toast._pd = true; }
       Promise.all([callApi('/api/me/stats?days=7').catch(function () { return {}; }), callApi('/api/leads?per_page=200').catch(function () { return {}; }), callApi('/api/quests').catch(function () { return {}; })]).then(function (rr) { var stats = rr[0] || {}; var leads = (rr[1] && (rr[1].leads || rr[1].data)) || []; var quests = rr[2] || {}; build(emp, stats, leads, quests); built = true; running = false; }).catch(function () { running = false; });
     }).catch(function () { running = false; });
