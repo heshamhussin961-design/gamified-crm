@@ -1374,7 +1374,7 @@ async function renderPrivateTeams(members) {
         <button class="btn btn-primary" ${__on('click', () => {
           const v = document.getElementById(`pt-add-${t.id}`).value;
           if (!v) return toast('اختار موظف', 'error');
-          act(() => api(`/api/private-teams/${t.id}/members`, { method: 'POST', body: JSON.stringify({ employee_id: v }) }), 'اتضاف للفريق');
+          act(() => api(`/api/private-teams/${t.id}/members`, { method: 'POST', body: { employee_id: v } }), 'اتضاف للفريق');
         })}>إضافة</button>
       </div>
     </div>`;
@@ -1384,7 +1384,7 @@ async function renderPrivateTeams(members) {
         <div style="color:var(--color-text-muted);font-size:var(--fs-sm);">ليدز أعضاء الفريق مايشوفهاش ولا يوزّع عليها غيرك.</div></div>
       <button class="btn btn-primary" ${__on('click', () => {
         const name = (prompt('اسم الفريق؟') || '').trim();
-        if (name) act(() => api('/api/private-teams', { method: 'POST', body: JSON.stringify({ name }) }), 'اتعمل الفريق');
+        if (name) act(() => api('/api/private-teams', { method: 'POST', body: { name } }), 'اتعمل الفريق');
       })}>+ فريق جديد</button>
     </div>
     ${teams.map(teamHtml).join('')}`;
