@@ -103,8 +103,24 @@ function showLogin() {
   $('#login-view').classList.remove('hidden');
   $('#app-view').classList.add('hidden');
 }
-// علامة مائية: مفيش متصفح بيكتشف لقطة الشاشة، فاللي ينفع إن أي
-// صورة تتسرّب يبقى عليها اسم صاحبها. الشرح في docs/REFERENCE.md.
+// علامة مائية — الشرح في app.py.
+// ضغطة زرار اللقطة — الحدود في app.py.
+function _watchShotKeys() {
+  const hit = (how) => {
+    try {
+      api('/api/security/screenshot', { method: 'POST',
+        body: JSON.stringify({ how: how, page: window._currentView || '' }) });
+    } catch (e) {}
+  };
+  addEventListener('keyup', e => { if (e.key === 'PrintScreen') hit('PrintScreen'); });
+  addEventListener('keydown', e => {
+    if (e.shiftKey && (e.metaKey || e.ctrlKey)) {
+      if (e.key === 'S' || e.key === 's') hit('Win+Shift+S');
+      else if ('345'.includes(e.key)) hit('Cmd+Shift+' + e.key);
+    }
+  });
+}
+
 function _paintWatermark(emp) {
   if (!emp || document.getElementById('wm-layer')) return;
   const t = ((emp.full_name || '') + ' · ' + (emp.email || '') + ' · '
@@ -201,6 +217,7 @@ async function loadMe() {
     if (xpEl) xpEl.textContent = ((emp.total_xp || 0).toLocaleString()) + ' XP';
     showApp();
     try { _paintWatermark(emp); } catch (e) {}
+    try { _watchShotKeys(); } catch (e) {}
     try { applyRoleGating(); } catch (e) {}
     try { initPush(); } catch (e) {}
     var _h = (location.hash || '').replace('#', '').split('/')[0];
@@ -2491,9 +2508,7 @@ $('#distribute-form').addEventListener('submit', async (e) => {
 let leadsDebounce = null;
 let leadsPage = 1;
 
-// ⚠️ ترتيب جدول الليدز. «التاريخ» و«تاريخ التوزيع» عمودين
-// مختلفين ومستحيل يترتبوا مع بعض — فالمستخدم يختار بالضغط.
-// السبب كامل في `modules/leads.py`. '' = الافتراضي القديم.
+// ترتيب الجدول بالضغط — السبب في modules/leads.py.
 let leadsSort = '', leadsSortDir = 'desc';
 
 function _paintSortIndicators() {

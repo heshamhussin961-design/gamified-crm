@@ -7301,6 +7301,75 @@ def _resolve_ip(ip: str) -> dict:
     return out
 
 
+@app.route('/api/security/screenshot', methods=['POST'])
+@require_auth
+def screenshot_reported():
+    """بيسجّل إن مستخدم ضغط زرار لقطة الشاشة.
+
+    ⚠️⚠️ **اقرا الحدود دي قبل ما تبني عليها قرار.**
+
+    اللقطة نفسها **مستحيل** السيرفر يعرفها: بياخدها نظام التشغيل،
+    ومفيش أي طلب بيتبعت، والمتصفح نفسه مش شايفها. مفيش موقع في
+    الدنيا يقدر يكتشفها.
+
+    اللي المسار ده بيسجّله حاجة تانية: **ضغطة الزرار**.
+
+    بيمسك:
+      • Windows — PrintScreen
+      • Windows — Win+Shift+S (أداة القص)
+      • macOS   — Cmd+Shift+3 / 4 / 5
+
+    ⚠️ **مابيمسكش**:
+      • الموبايل خالص (زراير الجهاز مش بتوصل للصفحة)
+      • تصوير الشاشة بموبايل تاني
+      • أدوات تسجيل خارجية
+      • ولو المستخدم قفل الجافاسكربت
+
+    يعني: تسجيلة هنا = لقطة شبه أكيدة. **وغياب التسجيلة مش دليل
+    على إن مفيش لقطة.** ده الفرق اللي لو اتنسي، حد يتظلم.
+
+    السجل بيروح لـ`admin_audit_log` (شاشة التدقيق) وبيتبعت إنذار
+    على ديسكورد.
+    """
+    body = request.get_json(silent=True) or {}
+    _how = str(body.get('how') or '?')[:40]
+    _page = str(body.get('page') or '?')[:60]
+
+    _name, _email = '', ''
+    with quiet('اسم صاحب اللقطة'):
+        _e = db.table('employees').select('full_name, email').eq(
+            'id', request.user_id).limit(1).execute().data
+        if _e:
+            _name = _e[0].get('full_name') or ''
+            _email = _e[0].get('email') or ''
+
+    with quiet('تسجيل لقطة الشاشة'):
+        db.table('admin_audit_log').insert({
+            'admin_id': request.user_id,
+            'action': 'screenshot_key',
+            'target_type': 'screen',
+            'target_id': _page,
+            'ip_address': _client_ip(),
+            'user_agent': request.headers.get('User-Agent', '')[:300],
+            'details': {'how': _how, 'page': _page,
+                        'name': _name, 'email': _email},
+        }).execute()
+
+    logger.warning('لقطة شاشة: %s (%s) · %s · %s', _name, _email, _how, _page)
+
+    # ⚠️ الكتم ٣٠ دقيقة لكل موظف — مش لكل ضغطة. اللي بيصوّر ٢٠ لقطة
+    # في دقيقتين مش محتاج ٢٠ رسالة، محتاج رسالة واحدة تقول إنه بيعمل
+    # كده دلوقتي.
+    with quiet('إنذار لقطة الشاشة'):
+        import alerting
+        alerting.send(
+            'لقطة شاشة من النظام',
+            f'{_name or request.user_id} ({_email})  ·  {_how}  ·  الصفحة: {_page}',
+            key='shot:' + str(request.user_id))
+
+    return ('', 204)
+
+
 @app.route('/api/me/location', methods=['POST'])
 @require_auth
 def report_device_location():
