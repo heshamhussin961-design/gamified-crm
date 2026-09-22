@@ -103,6 +103,22 @@ function showLogin() {
   $('#login-view').classList.remove('hidden');
   $('#app-view').classList.add('hidden');
 }
+// علامة مائية: مفيش متصفح بيكتشف لقطة الشاشة، فاللي ينفع إن أي
+// صورة تتسرّب يبقى عليها اسم صاحبها. الشرح في docs/REFERENCE.md.
+function _paintWatermark(emp) {
+  if (!emp || document.getElementById('wm-layer')) return;
+  const t = ((emp.full_name || '') + ' · ' + (emp.email || '') + ' · '
+    + new Date().toLocaleString('sv').slice(0, 16)).replace(/[<>&]/g, '');
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="440" height="200">'
+    + '<text x="0" y="110" transform="rotate(-24 0 110)" font-size="13"'
+    + ' fill="rgba(148,163,184,.13)">' + t + '</text></svg>';
+  const d = document.createElement('div');
+  d.id = 'wm-layer';
+  d.style.cssText = 'position:fixed;inset:0;z-index:9998;pointer-events:none;'
+    + 'background:url("data:image/svg+xml;utf8,' + encodeURIComponent(svg) + '")';
+  document.body.appendChild(d);
+}
+
 function showApp() {
   $('#login-view').classList.add('hidden');
   $('#app-view').classList.remove('hidden');
@@ -184,6 +200,7 @@ async function loadMe() {
     if (lvlEl) lvlEl.textContent = 'Lv ' + (emp.level || 1);
     if (xpEl) xpEl.textContent = ((emp.total_xp || 0).toLocaleString()) + ' XP';
     showApp();
+    try { _paintWatermark(emp); } catch (e) {}
     try { applyRoleGating(); } catch (e) {}
     try { initPush(); } catch (e) {}
     var _h = (location.hash || '').replace('#', '').split('/')[0];
