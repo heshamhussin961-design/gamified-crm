@@ -147,7 +147,16 @@ def list_ad_campaigns():
         project_id = request.args.get('project_id')
         search = request.args.get('search', '').strip()
         page = int(request.args.get('page', 1))
-        per_page = int(request.args.get('per_page', 20))
+        # ⚠️ الافتراضي ٢٠ — وده صح لجدول الإعلانات اللي بيتصفّح،
+        # **غلط** لقايمة فلتر محتاجة كل الحملات. الواجهة بتبعت
+        # `per_page=500` صريح للفلتر. (قايمة الفلتر كانت بتعرض
+        # أول ٢٠ بس والباقي مختفي من غير رسالة.)
+        #
+        # والسقف ٥٠٠ عشان `per_page` كان **مفتوح على الآخر**:
+        # `?per_page=999999` كان بيجيب الجدول كله في نداء واحد،
+        # وكل حملة بيتحسبلها إحصائيات بعدها — يعني استعلام واحد
+        # يقدر يوقّف السيرفر.
+        per_page = max(1, min(int(request.args.get('per_page', 20)), 500))
 
         q = db.table('ad_campaigns').select(
             '*, projects(name, slug)'

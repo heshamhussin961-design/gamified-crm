@@ -2557,7 +2557,19 @@ async function populateAdvancedFilterDropdowns() {
     const projSel = $('#leads-filter-project');
     if (projSel.options.length <= 1) { try { const pd = await api('/api/projects'); (pd.projects || []).forEach(p => projSel.add(new Option(p.name, p.id))); } catch (e) {} }
     const campSel = $('#leads-filter-campaign');
-    if (campSel.options.length <= 1) { try { const cd = await api('/api/admin/ads'); (cd.campaigns || cd.ads || []).forEach(c => campSel.add(new Option(c.name || c.campaign_name || c.id, c.id))); } catch (e) {} }
+    // ⚠️ **`per_page` لازم يتبعت صريح.**
+    //
+    // `/api/admin/ads` افتراضيه **٢٠ حملة** (صفحة واحدة). والنداء
+    // ده كان من غير أي بارامتر، فقايمة الفلتر كانت بتعرض أول ٢٠
+    // بس — والباقي **مختفي من غير أي رسالة**.
+    //
+    // اتشاف على الإنتاج (٢٢ سبتمبر) وفيه ٢١ حملة: واحدة ناقصة.
+    // والمشكلة بتكبر مع كل حملة جديدة، وهي من النوع اللي محدش
+    // بيلاحظه — الفلتر شغّال، بس الحملة اللي بتدوّر عليها مش
+    // موجودة فيه.
+    //
+    // الفلتر محتاج **كل** الحملات مش صفحة منها.
+    if (campSel.options.length <= 1) { try { const cd = await api('/api/admin/ads?per_page=500'); (cd.campaigns || cd.ads || []).forEach(c => campSel.add(new Option(c.name || c.campaign_name || c.id, c.id))); } catch (e) {} }
     const devSel = $('#leads-filter-developer');
     if (devSel && devSel.options.length <= 1) { try { const dd = await api('/api/developers?slim=1'); (dd.developers || []).forEach(d => devSel.add(new Option(d.name, d.name))); } catch (e) {} }
     const offSel = $('#leads-filter-offplan');
