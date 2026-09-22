@@ -26,6 +26,7 @@ import wa_gateway
 import whatsapp_client
 from core import (
     XP_CONFIG,
+    hidden_lead_owner_ids,
     logger,
     send_push_to_employee,
     fire_webhooks,
@@ -1074,6 +1075,13 @@ def employees_report():
     target = base['target']
 
     rows = []
+    # الفرق الخاصة: أعضاؤها وحركاتهم (بأسماء عملائهم) للمالك بس.
+    try:
+        _hidden = hidden_lead_owner_ids(request.user_id)
+    except Exception:
+        logger.error('تقرير الموظفين: تعذّر فحص الفرق الخاصة', exc_info=True)
+        return error_response('تعذّر التأكد من الصلاحية — جرّب تاني', 503)
+    emps = [e for e in emps if str(e.get('id')) not in _hidden]
     for e in emps:
         mine = by_emp.get(e['id'], [])
         breakdown, outcomes = {}, {}

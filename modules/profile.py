@@ -19,6 +19,7 @@ from flask import (
 import storage_local
 from core import (
     _PERSONAL_DOC_CATS,
+    hidden_lead_owner_ids,
     _is_admin_user,
     _my_role,
     audit_log,
@@ -746,6 +747,9 @@ def admin_employee_profile(user_id):
         # Recent leads (5 most recently updated)
         recent_leads = []
         try:
+            # عضو فريق خاص: عملاؤه مايتعرضوش لغير المالك (العدد فوق مش سر).
+            if str(user_id) in hidden_lead_owner_ids(request.user_id):
+                raise PermissionError('private team')
             r = db.table('leads').select('id, name, phone, status, updated_at').eq(
                 'assigned_to', user_id
             ).order('updated_at', desc=True).limit(5).execute()
