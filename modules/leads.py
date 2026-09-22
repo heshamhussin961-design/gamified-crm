@@ -30,7 +30,9 @@ from core import (
     audit_log,
     check_role,
     db,
+    deny_private_assign,
     error_response,
+    hidden_lead_owner_ids,
     is_accounts_owner,
     logger,
     or_ilike,
@@ -117,6 +119,15 @@ def get_leads():
             query = query.eq('assigned_to', request.user_id)
         elif assigned_to:
             query = query.eq('assigned_to', assigned_to)
+
+        # الفرق الخاصة: ليدز أعضائها مش موجودة لأي حد غير المالك.
+        # ⚠️ `or` مع `is.null` مش `not.in` لوحده: `NOT IN` بيرمي
+        # الليدز اللي مش متعيّنة (NULL) — يعني المخزن كله كان هيختفي.
+        if is_admin:
+            hidden = hidden_lead_owner_ids(request.user_id)
+            if hidden:
+                query = query.or_('assigned_to.is.null,assigned_to.not.in.({})'.format(
+                    ','.join(map(pgrst_lit, sorted(hidden)))))
 
         if status:
             query = query.eq('status', status)
@@ -893,6 +904,10 @@ def create_lead():
             'utm_campaign': body.get('utm_campaign') or None,
             'developer': body.get('developer') or None,
         }
+        if row['assigned_to'] != request.user_id:
+            denied = deny_private_assign(request.user_id, row['assigned_to'])
+            if denied:
+                return denied
         # ⚠️ المسار ده كان بيعمل `insert` على طول من غير أي فحص —
         # و`manual` طلع طرف في كل حالة تكرار تقريباً في القاعدة.
         # الرقم الموجود دلوقتي بيتحدّث بدل ما يتكرر، و**مابيتسرقش**
@@ -1012,6 +1027,10 @@ def admin_update_lead(lead_id):
             elif _my_role() not in ('admin', 'manager', 'owner'):
                 return error_response(
                     'إعادة تعيين الليد للأدمن أو المانيجر — استخدم طلب التحويل', 403)
+            else:
+                denied = deny_private_assign(request.user_id, _new_owner)
+                if denied:
+                    return denied
             if not updates:
                 return error_response('لا توجد بيانات للتحديث', 400)
 
@@ -1097,6 +1116,11 @@ def admin_delete_multiple_leads():
         lead_ids = body.get('ids', [])
         if not lead_ids:
             return error_response('يجب تحديد معرّفات للحذف', 400)
+        hidden = hidden_lead_owner_ids(request.user_id)
+        if hidden:
+            own = db.table('leads').select('id, assigned_to').in_('id', lead_ids).execute().data or []
+            if any(str(r.get('assigned_to') or '') in hidden for r in own):
+                return error_response('الليدز مش موجودة', 404)
 
         # Delete related first
         related = ['lead_status_history', 'whatsapp_messages', 'lead_notes', 'actions_log', 'activity_feed']
@@ -1442,10 +1466,19 @@ def assign_leads_range():
         return error_response('اختر الموظف', 400)
     if start < 1 or end < start:
         return error_response('النطاق غير صحيح', 400)
+    denied = deny_private_assign(request.user_id, employee_id)
+    if denied:
+        return denied
     try:
         q = db.table('leads').select('id')
         if project_id:
             q = q.eq('project_id', project_id)
+        # ليدز الفرق الخاصة مش في النطاق أصلاً لغير المالك — وإلا
+        # النطاق كان هيسحبها من أعضاء الفريق من غير ما حد يشوفها.
+        hidden = hidden_lead_owner_ids(request.user_id)
+        if hidden:
+            q = q.or_('assigned_to.is.null,assigned_to.not.in.({})'.format(
+                ','.join(map(pgrst_lit, sorted(hidden)))))
         rows = q.order('created_at', desc=True).limit(end).execute().data or []
         ids = [r['id'] for r in rows[start - 1:end]]
         if not ids:
@@ -1494,6 +1527,17 @@ def my_transfer_leads():
         for r in rows:
             if r.get('assigned_to') != request.user_id:
                 return error_response('تقدر تحوّل ليدزك إنت بس', 403)
+    try:
+        hidden = hidden_lead_owner_ids(request.user_id)
+    except Exception:
+        logger.error('تعذّر فحص الفرق الخاصة', exc_info=True)
+        return error_response('تعذّر التأكد من الصلاحية — جرّب تاني', 503)
+    if any(str(r.get('assigned_to') or '') in hidden for r in rows):
+        return error_response('الليدز مش موجودة', 404)
+    if target:
+        denied = deny_private_assign(request.user_id, target)
+        if denied:
+            return denied
     ids = [r['id'] for r in rows]
     now_iso = datetime.utcnow().isoformat()
     for i in range(0, len(ids), 200):
@@ -1521,7 +1565,8 @@ def return_leads():
             rows = db.table('leads').select('id, assigned_to').eq('assigned_to', employee_id).execute().data or []
         else:
             rows = db.table('leads').select('id, assigned_to').in_('id', lead_ids).execute().data or []
-        rows = [r for r in rows if r.get('assigned_to')]
+        hidden = hidden_lead_owner_ids(request.user_id)
+        rows = [r for r in rows if r.get('assigned_to') and str(r['assigned_to']) not in hidden]
         if not rows:
             return error_response('مفيش ليدز مخصّصة للإرجاع', 404)
 
@@ -1574,6 +1619,9 @@ def return_leads():
 @audit_log('return_employee_leads', target_type='employee')
 def return_employee_leads(employee_id):
     """إرجاع كل ليدز موظف للمخزن (إلغاء الإسناد assigned_to=NULL)."""
+    denied = deny_private_assign(request.user_id, employee_id)
+    if denied:
+        return denied
     try:
         updated = db.table('leads').update({
             'assigned_to': None,

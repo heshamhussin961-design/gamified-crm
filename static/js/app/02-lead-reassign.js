@@ -1333,6 +1333,64 @@ function _syncAddEmployeeBtn(){
   if (b) b.classList.toggle('hidden', !canManageAccounts());
 }
 
+// ═══════ الفرق الخاصة — للمالك بس ═══════
+// ليدز أعضاء الفريق الخاص مايشوفهاش ولا يوزّع عليها غير المالك.
+// ⚠️ الإخفاء هنا راحة بس — المنع الحقيقي في السيرفر (core.py).
+async function renderPrivateTeams(members) {
+  const box = document.getElementById('private-teams-box');
+  if (!box) return;
+  const isOwner = !!((currentUser && currentUser.perms) || {}).downloads;
+  if (!isOwner) { box.classList.add('hidden'); return; }
+  let teams = [];
+  try { teams = (await api('/api/private-teams')).teams || []; }
+  catch (e) { box.innerHTML = `<div style="color:var(--color-danger)">${esc(e.message)}</div>`; box.classList.remove('hidden'); return; }
+  const inTeam = new Set();
+  teams.forEach((t) => (t.members || []).forEach((m) => inTeam.add(m.id)));
+  const free = (members || []).filter((m) => !inTeam.has(m.id) && m.role !== 'owner');
+  const reload = () => renderPrivateTeams(members);
+  const act = async (fn, okMsg) => {
+    try { await fn(); toast(okMsg, 'success'); reload(); }
+    catch (e) { toast(e.message, 'error'); }
+  };
+  const teamHtml = (t) => `
+    <div style="padding:var(--space-3);border:1px solid var(--color-divider);border-radius:10px;margin-top:var(--space-3);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <b>🔒 ${esc(t.name)}</b>
+        <button class="btn btn-ghost" style="color:var(--color-danger);" ${__on('click', () => {
+          if (!confirm(`حذف فريق «${t.name}»؟ الأعضاء هيرجعوا موظفين عاديين وليدزهم تبان للإدارة.`)) return;
+          act(() => api(`/api/private-teams/${t.id}`, { method: 'DELETE' }), 'اتحذف الفريق');
+        })}>حذف الفريق</button>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:var(--space-2);">
+        ${(t.members || []).map((m) => `<span class="chip" style="display:inline-flex;gap:6px;align-items:center;">${esc(m.full_name || '—')}
+          <button title="شيل من الفريق" ${__on('click', () => act(() => api(`/api/private-teams/${t.id}/members/${m.id}`, { method: 'DELETE' }), 'اتشال من الفريق'))}>✕</button></span>`).join('')
+          || '<span style="color:var(--color-text-muted);font-size:var(--fs-sm);">لسه مفيش أعضاء</span>'}
+      </div>
+      <div style="display:flex;gap:8px;margin-top:var(--space-2);">
+        <select id="pt-add-${esc(t.id)}" class="input" style="flex:1;">
+          <option value="">+ ضيف موظف…</option>
+          ${free.map((m) => `<option value="${esc(m.id)}">${esc(m.full_name || m.email || '—')}</option>`).join('')}
+        </select>
+        <button class="btn btn-primary" ${__on('click', () => {
+          const v = document.getElementById(`pt-add-${t.id}`).value;
+          if (!v) return toast('اختار موظف', 'error');
+          act(() => api(`/api/private-teams/${t.id}/members`, { method: 'POST', body: JSON.stringify({ employee_id: v }) }), 'اتضاف للفريق');
+        })}>إضافة</button>
+      </div>
+    </div>`;
+  box.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+      <div><div style="font-weight:700;">🔒 الفرق الخاصة</div>
+        <div style="color:var(--color-text-muted);font-size:var(--fs-sm);">ليدز أعضاء الفريق مايشوفهاش ولا يوزّع عليها غيرك.</div></div>
+      <button class="btn btn-primary" ${__on('click', () => {
+        const name = (prompt('اسم الفريق؟') || '').trim();
+        if (name) act(() => api('/api/private-teams', { method: 'POST', body: JSON.stringify({ name }) }), 'اتعمل الفريق');
+      })}>+ فريق جديد</button>
+    </div>
+    ${teams.map(teamHtml).join('')}`;
+  box.classList.remove('hidden');
+}
+
 async function loadTeam() {
   bindAnnounceProfile();
   try {
@@ -1344,6 +1402,7 @@ async function loadTeam() {
       const fallback = await api('/api/manager/dashboard');
       members = fallback.members || [];
     }
+    renderPrivateTeams(members);
 
     // تاريخ التعيين والتارجت والإنجاز — من مسار تاني.
     //

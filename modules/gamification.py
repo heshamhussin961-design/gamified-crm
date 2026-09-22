@@ -38,6 +38,7 @@ from core import (
     invalidate_user_cache,
     send_push_to_employee,
     db,
+    deny_private_assign,
     success_response,
     error_response,
     require_auth,
@@ -700,6 +701,9 @@ def assign_single_lead(lead_id):
     employee_id = data.get('employee_id')
     if not employee_id:
         return error_response('employee_id required')
+    denied = deny_private_assign(request.user_id, employee_id)
+    if denied:
+        return denied
     try:
         result = db.rpc('assign_lead_to', {
             'p_lead_id':     lead_id,

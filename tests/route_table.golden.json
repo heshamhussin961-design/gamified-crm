@@ -3004,6 +3004,54 @@
   ]
  },
  {
+  "rule": "/api/private-teams",
+  "endpoint": "private_team_create",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('private_team_create', target_type='team')"
+  ]
+ },
+ {
+  "rule": "/api/private-teams",
+  "endpoint": "private_teams_list",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/private-teams/<team_id>",
+  "endpoint": "private_team_delete",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@audit_log('private_team_delete', target_type='team')"
+  ]
+ },
+ {
+  "rule": "/api/private-teams/<team_id>/members",
+  "endpoint": "private_team_add_member",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('private_team_add_member', target_type='team')"
+  ]
+ },
+ {
+  "rule": "/api/private-teams/<team_id>/members/<employee_id>",
+  "endpoint": "private_team_remove_member",
+  "methods": [
+   "DELETE"
+  ],
+  "guards": [
+   "@audit_log('private_team_remove_member', target_type='team')"
+  ]
+ },
+ {
   "rule": "/api/projects",
   "endpoint": "create_project",
   "methods": [
@@ -3317,6 +3365,16 @@
   "endpoint": "active_season",
   "methods": [
    "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/security/screenshot",
+  "endpoint": "screenshot_reported",
+  "methods": [
+   "POST"
   ],
   "guards": [
    "@require_auth"

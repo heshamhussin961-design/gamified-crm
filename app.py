@@ -898,6 +898,7 @@ from core import (  # noqa: E402
     # بنية تحتية مشتركة اتنقلت للنواة كمان
     send_email, fire_webhooks, send_push_to_employee, _ip_rate_ok, _client_ip,  # noqa: F401
     _my_role, has_permission, require_permission,  # noqa: F401
+    deny_private_assign, hidden_lead_owner_ids, invalidate_private_teams,  # noqa: F401
     # الحسابات لصاحب النظام وحده — طلب حسين بعد واقعة ترقية ريم بالغلط
     require_accounts_owner, is_accounts_owner, ACCOUNTS_OWNER_MSG,  # noqa: F401
     can_manage_accounts, ACCOUNTS_DENIED_MSG,  # noqa: F401
@@ -2072,6 +2073,10 @@ def update_employee(user_id):
         allowed = ['role', 'professional_mode', 'title', 'full_name', 'team',
                    'team_id', 'email', 'hire_date', 'phone', 'job_title']
         updates = {k: body[k] for k in allowed if k in body}
+        if 'team_id' in updates:
+            _denied = _team_change_denied(user_id, updates['team_id'])
+            if _denied:
+                return _denied
 
         # ⚠️ **مين يقدر يمنح مين** — مش مجرد «الدور من القايمة».
         #
@@ -3066,9 +3071,10 @@ def bulk_return_leads():
         emp_name = emp.data.get('full_name', '?') if emp.data else '?'
 
         returned = 0
+        hidden = hidden_lead_owner_ids(request.user_id)
         for lid in lead_ids:
             lead = db.table('leads').select('id, name, assigned_to, status').eq('id', lid).single().execute()
-            if not lead.data:
+            if not lead.data or str(lead.data.get('assigned_to') or '') in hidden:
                 continue
             if lead.data.get('assigned_to') != request.user_id and not is_admin:
                 continue
@@ -3479,6 +3485,105 @@ def create_team():
         return error_response(f"Create Team Error: {str(e)}", 500)
 
 
+def _team_change_denied(employee_id, new_team_id):
+    """نقل موظف من/لفريق خاص = للمالك بس.
+
+    من غير الفحص ده، أي أدمن يضيف نفسه للفريق الخاص ويشوف ليدزه —
+    أو يطلّع عضو منه فتتكشف ليداته. الإخفاء كله كان هيبقى شكلي.
+    """
+    try:
+        if is_accounts_owner(request.user_id):
+            return None
+        cur = db.table('employees').select('team_id').eq('id', employee_id).limit(1).execute().data or []
+        if isinstance(cur, dict):
+            cur = [cur]
+        ids = [x for x in [new_team_id, (cur[0].get('team_id') if cur else None)] if x]
+        if ids and db.table('teams').select('id').in_('id', ids).eq('is_private', True).execute().data:
+            return error_response('الفرق الخاصة للمالك بس', 403)
+    except Exception:
+        logger.error('تعذّر فحص تغيير الفريق', exc_info=True)
+        return error_response('تعذّر التأكد من الصلاحية — جرّب تاني', 503)
+    return None
+
+
+# ═══════ الفرق الخاصة (المالك بس) — شوف الشرح في core.py ═══════
+def _private_teams_owner(f):
+    from functools import wraps
+    @wraps(f)
+    @require_auth
+    def wrapped(*args, **kwargs):
+        if not is_accounts_owner(request.user_id):
+            return error_response('🔒 الفرق الخاصة للمالك بس', 403)
+        return f(*args, **kwargs)
+    return wrapped
+
+@app.route('/api/private-teams', methods=['GET'])
+@_private_teams_owner
+def private_teams_list():
+    teams = db.table('teams').select('id, name, color, created_at').eq(
+        'is_private', True).eq('is_active', True).order('created_at').execute().data or []
+    members = []
+    if teams:
+        members = db.table('employees').select('id, full_name, role, team_id, avatar_url').in_(
+            'team_id', [t['id'] for t in teams]).execute().data or []
+    for t in teams:
+        t['members'] = [m for m in members if m.get('team_id') == t['id']]
+    return success_response({'teams': teams})
+
+
+@app.route('/api/private-teams', methods=['POST'])
+@_private_teams_owner
+@audit_log('private_team_create', target_type='team')
+def private_team_create():
+    name = ((request.get_json(silent=True) or {}).get('name') or '').strip()[:60]
+    if not name:
+        return error_response('اسم الفريق مطلوب', 400)
+    import uuid
+    slug = 'private-' + uuid.uuid4().hex[:10]
+    row = db.table('teams').insert({'name': name, 'slug': slug, 'is_private': True,
+                                    'color': '#D4AF37'}).execute().data
+    invalidate_private_teams()
+    return success_response((row or [{}])[0], 'تم إنشاء الفريق', 201)
+
+
+@app.route('/api/private-teams/<team_id>', methods=['DELETE'])
+@_private_teams_owner
+@audit_log('private_team_delete', target_type='team')
+def private_team_delete(team_id):
+    # الأعضاء بيرجعوا موظفين عاديين، وليدزهم بتبان للإدارة تاني.
+    db.table('employees').update({'team_id': None}).eq('team_id', team_id).execute()
+    db.table('teams').update({'is_active': False}).eq('id', team_id).eq('is_private', True).execute()
+    invalidate_private_teams()
+    return success_response(None, 'تم حذف الفريق')
+
+
+@app.route('/api/private-teams/<team_id>/members', methods=['POST'])
+@_private_teams_owner
+@audit_log('private_team_add_member', target_type='team')
+def private_team_add_member(team_id):
+    emp_id = (request.get_json(silent=True) or {}).get('employee_id')
+    if not emp_id:
+        return error_response('اختار الموظف', 400)
+    t = db.table('teams').select('id').eq('id', team_id).eq('is_private', True).eq(
+        'is_active', True).limit(1).execute().data
+    if not t:
+        return error_response('الفريق غير موجود', 404)
+    res = db.table('employees').update({'team_id': team_id}).eq('id', emp_id).execute()
+    if not res.data:
+        return error_response('الموظف غير موجود', 404)
+    invalidate_private_teams()
+    return success_response(None, 'تمت الإضافة للفريق')
+
+
+@app.route('/api/private-teams/<team_id>/members/<employee_id>', methods=['DELETE'])
+@_private_teams_owner
+@audit_log('private_team_remove_member', target_type='team')
+def private_team_remove_member(team_id, employee_id):
+    db.table('employees').update({'team_id': None}).eq('id', employee_id).eq('team_id', team_id).execute()
+    invalidate_private_teams()
+    return success_response(None, 'اتشال من الفريق')
+
+
 @app.route('/api/teams/<team_id>/members', methods=['POST'])
 @check_role(['admin', 'manager'])
 def add_team_member(team_id):
@@ -3487,6 +3592,9 @@ def add_team_member(team_id):
     employee_id = data.get('employee_id')
     if not employee_id:
         return error_response('employee_id required')
+    _denied = _team_change_denied(employee_id, team_id)
+    if _denied:
+        return _denied
 
     try:
         result = db.table('employees').update({
@@ -4872,6 +4980,9 @@ def rotation_assign_lead():
         else:
             agent_id = agents[idx]
 
+        denied = deny_private_assign(request.user_id, agent_id)
+        if denied:
+            return denied
         db.table('leads').update({'assigned_to': agent_id}).eq('id', lead_id).execute()
         # 🔔 إشعار للموظف اللي اتعين له الليد
         with quiet():
@@ -6976,6 +7087,9 @@ def transfer_lead_secure(lead_id):
         tgt = db.table('employees').select('id, full_name').eq('id', to_agent).single().execute()
         if not tgt.data:
             return error_response('الموظف المستلم غير موجود', 404)
+        denied = deny_private_assign(request.user_id, to_agent)
+        if denied:
+            return denied
         db.table('leads').update({'assigned_to': to_agent}).eq('id', lead_id).execute()
         with quiet():
             _me = db.table('employees').select('full_name').eq('id', request.user_id).single().execute()

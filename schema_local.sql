@@ -3285,3 +3285,6 @@ CREATE INDEX IF NOT EXISTS idx_leads_assigned_to_assigned_at
 DO $$ BEGIN ALTER TYPE action_type ADD VALUE IF NOT EXISTS 'lead_transferred'; EXCEPTION WHEN others THEN NULL; END $$;
 DO $$ BEGIN ALTER TYPE action_type ADD VALUE IF NOT EXISTS 'lead_returned'; EXCEPTION WHEN others THEN NULL; END $$;
 DO $$ BEGIN ALTER TYPE action_type ADD VALUE IF NOT EXISTS 'minigame'; EXCEPTION WHEN others THEN NULL; END $$;
+
+-- 2026_09_22: الفرق الخاصة
+DO $$ BEGIN ALTER TABLE teams ADD COLUMN IF NOT EXISTS is_private BOOLEAN NOT NULL DEFAULT false; EXCEPTION WHEN others THEN NULL; END $$;

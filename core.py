@@ -997,6 +997,9 @@ def require_auth(f):
             return resp
         request.user_id = result[0]
         request.user = result[1]
+        denied = _private_lead_guard(result[0])
+        if denied:
+            return denied
         # الجهاز — بيتقرا من هيدر العميل. لو مش موجود بنستعمل `web`،
         # فالعملاء القدام (ومسارات الكرون) بيشتغلوا زي ما هما.
         request.device_id = _device_of(request)
@@ -1166,6 +1169,99 @@ def is_accounts_owner(user_id: str) -> bool:
         # إن أي حد يعدّل الحسابات وقت عطل في الداتابيز.
         logger.warning('فشل التأكد من هوية صاحب الحسابات', exc_info=True)
         return False
+
+
+# ═══════════════════════════════════════════════════════════════
+# الفرق الخاصة — طلب حسين (٢٢ سبتمبر ٢٠٢٦)
+# ═══════════════════════════════════════════════════════════════
+# «عايز اخلي كام موظف مع بعض والأونر بس هما اللي يوزعوا عليهم،
+# وأي حد برّه الفريق مايشوفش الليد.»
+#
+# فريق خاص = صف في `teams` عليه `is_private`، وأعضاؤه = الموظفين
+# اللي `team_id` بتاعهم بيشاور عليه. الليد «خاص» لو متعيّن لعضو.
+#
+#   • المالك بس يشوف ليدز الفريق ويوزّع عليه.
+#   • العضو يشوف ليداته هو بس (زي أي مندوب).
+#   • أي حد تاني — **حتى الأدمن والمانيجر** — الليد بالنسبة له مش موجود.
+#
+# ⚠️ المنع في السيرفر مش في الواجهة: الفحص على مسارات
+# `/api/leads/<id>/…` كلها جوّه `require_auth` نفسه، فأي مسار ليد
+# جديد بيتحمي لوحده من غير ما حد يفتكر.
+_private_cache = {'ids': None, 'exp': 0.0}
+_private_lock = threading.Lock()
+_PRIVATE_TTL = 30
+
+
+def private_team_member_ids():
+    """أعضاء كل الفرق الخاصة النشطة (set من النصوص). بكاش ٣٠ ثانية.
+
+    ⚠️ الفشل بيرمي، مش بيرجّع فاضي: «مفيش فرق خاصة» معناها «كله
+    مكشوف»، فعطل لحظة كان هيفتح ليدز الفريق للكل.
+    """
+    now_ts = time.time()
+    with _private_lock:
+        if _private_cache['ids'] is not None and _private_cache['exp'] > now_ts:
+            return _private_cache['ids']
+    teams = db.table('teams').select('id').eq('is_private', True).eq(
+        'is_active', True).execute().data or []
+    ids = set()
+    if teams:
+        rows = db.table('employees').select('id').in_(
+            'team_id', [t['id'] for t in teams]).execute().data or []
+        ids = {str(r['id']) for r in rows}
+    with _private_lock:
+        _private_cache['ids'] = ids
+        _private_cache['exp'] = now_ts + _PRIVATE_TTL
+    return ids
+
+
+def invalidate_private_teams():
+    with _private_lock:
+        _private_cache['ids'] = None
+
+
+def hidden_lead_owner_ids(user_id):
+    """الموظفين اللي ليدزهم مخفية عن `user_id`. فاضية للمالك."""
+    ids = private_team_member_ids()
+    if not ids or is_accounts_owner(user_id):
+        return set()
+    return ids - {str(user_id)}
+
+
+def deny_private_assign(user_id, target_id):
+    """رد رفض لو `user_id` مش المالك وبيوزّع على عضو فريق خاص، وإلا None."""
+    if not target_id:
+        return None
+    try:
+        if str(target_id) in private_team_member_ids() and not is_accounts_owner(user_id):
+            return error_response('الموظف ده في فريق خاص — التوزيع عليه للمالك بس', 403)
+    except Exception:
+        logger.error('تعذّر فحص الفريق الخاص', exc_info=True)
+        return error_response('تعذّر التأكد من الصلاحية — جرّب تاني', 503)
+    return None
+
+
+_LEAD_PATH = re.compile(r'^/api/(?:admin/)?leads/([0-9a-fA-F-]{36})(?:/|$)')
+
+
+def _private_lead_guard(user_id):
+    """٤٠٤ لو المسار على ليد متعيّن لعضو فريق خاص والطالب مش مسموح له."""
+    m = _LEAD_PATH.match(request.path or '')
+    if not m:
+        return None
+    try:
+        hidden = hidden_lead_owner_ids(user_id)
+        if not hidden:
+            return None
+        row = db.table('leads').select('assigned_to').eq('id', m.group(1)).limit(1).execute().data or []
+    except Exception:
+        logger.error('تعذّر فحص خصوصية الليد', exc_info=True)
+        return error_response('تعذّر التأكد من الصلاحية — جرّب تاني', 503)
+    if isinstance(row, dict):
+        row = [row]
+    if row and str(row[0].get('assigned_to') or '') in hidden:
+        return error_response('الليد غير موجود', 404)
+    return None
 
 
 # ⚠️ **تحميل الداتا مقفول على المالك** — طلب حسين (٧ سبتمبر ٢٠٢٦):
