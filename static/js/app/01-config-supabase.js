@@ -2875,6 +2875,12 @@ function renderLeadsCards(leads) {
         <span style="display:inline-block;min-width:34px;padding:3px 9px;border-radius:999px;font-weight:var(--fw-bold);font-family:var(--font-heading);color:${sc};border:1px solid ${sc};">${scoreLabel}</span>
       </div>
       <div class="lc-hidemobile" style="text-align:end;flex-shrink:0;min-width:120px;">
+        <!-- الاسم لوحده من غير عنوان بيتقري «اللي ضاف الليد». وهو
+             assigned_to — المسؤول الحالي. نفس اللبس اللي كان في
+             عنوان عمود الجدول.
+             ملحوظة: ممنوع باك-تيك في التعليق ده — إحنا جوّه
+             template literal، والباك-تيك بيقفله ويكسر الملف. -->
+        <div style="font-size:var(--fs-xs);color:var(--color-text-dim);">المسؤول</div>
         <div style="font-size:var(--fs-xs);color:var(--color-text);font-weight:var(--fw-medium);">${empName(l.assigned_to)}</div>
         <div style="font-size:var(--fs-xs);color:var(--color-text-dim);margin-top:2px;">${dateCell}</div>
       </div>

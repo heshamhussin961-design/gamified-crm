@@ -608,6 +608,9 @@ window.I18N_EXTRA = {
  "الموبايل:": "Mobile:",
  "الموديل لم يدرب بعد": "Model not trained yet",
  "الموظف": "Employee",
+ // «المسؤول» مش «الموظف»: ده اللي ماسك الليد دلوقتي
+ // (assigned_to) مش اللي ضايفه.
+ "المسؤول": "Owner",
  "الموظفين": "Employees",
  "الموظفين أونلاين": "Employees online",
  "الموعد": "Due",
