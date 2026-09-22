@@ -3280,3 +3280,8 @@ UPDATE leads
 --  ترتيب الموظف بيمشي على (assigned_to, assigned_at DESC).
 CREATE INDEX IF NOT EXISTS idx_leads_assigned_to_assigned_at
   ON leads (assigned_to, assigned_at DESC) WHERE is_active;
+
+-- 2026_09_22: أنواع أكشن كان الكود بيكتبها والإدخال بيفشل بصمت
+DO $$ BEGIN ALTER TYPE action_type ADD VALUE IF NOT EXISTS 'lead_transferred'; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN ALTER TYPE action_type ADD VALUE IF NOT EXISTS 'lead_returned'; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN ALTER TYPE action_type ADD VALUE IF NOT EXISTS 'minigame'; EXCEPTION WHEN others THEN NULL; END $$;
