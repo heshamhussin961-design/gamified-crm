@@ -248,7 +248,33 @@ def get_leads():
         # الضمانة إن الحالة دي مالهاش وجود: تريجر
         # `trg_stamp_lead_assigned_at` في القاعدة بيختم كل ليد متعيّن.
         # شوف migrations/lead_assigned_at_always_set.sql.
-        if is_admin:
+        # ⚠️ **الترتيب بقى قابل للتغيير — وده مش رفاهية.**
+        #
+        # الجدول فيه عمودين تاريخ: «التاريخ» (`created_at`) و«تاريخ
+        # التوزيع» (`assigned_at`). والقايمة كانت مرتّبة بالأول
+        # **دايمًا**، فعمود التوزيع بيبان مبعثر.
+        #
+        # وده مش عطل — ده نتيجة حتمية: مستحيل عمودين مختلفين يبقوا
+        # مرتّبين في نفس القايمة مرة واحدة. الحل إن المستخدم يختار
+        # يرتّب بأنهي عمود، مش إننا نخمّن له.
+        #
+        # وبيبان أوضح بعد أي توزيع جماعي: ٢٢ سبتمبر اتنقل ١٥٥ ليد
+        # مرة واحدة، فبقى ليهم كلهم نفس توقيت التوزيع بالظبط وسط
+        # قايمة مرتّبة بتاريخ الإنشاء.
+        #
+        # ⚠️ القايمة البيضا مقفولة عن قصد: اسم العمود بيروح لجملة
+        # الاستعلام، فأي قيمة جاية من المستخدم لازم تتفحص الأول.
+        _SORTABLE = ('created_at', 'assigned_at', 'lead_score', 'updated_at')
+        _sort = request.args.get('sort') or ''
+        _desc = (request.args.get('dir') or 'desc').lower() != 'asc'
+
+        if _sort in _SORTABLE:
+            query = query.order(_sort, desc=_desc)
+            # مرساة ثابتة: من غيرها الصفوف المتساوية بيتنقل ترتيبها
+            # بين صفحة وصفحة.
+            if _sort != 'created_at':
+                query = query.order('created_at', desc=True)
+        elif is_admin:
             query = query.order('created_at', desc=True)
         else:
             query = query.order('assigned_at', desc=True)

@@ -1584,7 +1584,7 @@ function navigate(name, fromPopState) {
     activity: loadActivity,
     dashboard: loadDashboard,
     distribute: loadDistribute,
-    leads: loadLeads,
+    leads: () => { try { _bindLeadSortHeaders(); } catch (e) {} return loadLeads(); },
     listings: loadListings,
     owners: loadOwners,
     'external-sales': loadExternalSales,
@@ -2473,6 +2473,36 @@ $('#distribute-form').addEventListener('submit', async (e) => {
 // ============================================================
 let leadsDebounce = null;
 let leadsPage = 1;
+
+// ⚠️ ترتيب جدول الليدز. «التاريخ» و«تاريخ التوزيع» عمودين
+// مختلفين ومستحيل يترتبوا مع بعض — فالمستخدم يختار بالضغط.
+// السبب كامل في `modules/leads.py`. '' = الافتراضي القديم.
+let leadsSort = '', leadsSortDir = 'desc';
+
+function _paintSortIndicators() {
+  document.querySelectorAll('th.lt-sortable').forEach(th => {
+    const i = th.querySelector('.lt-sort-ind');
+    if (i) i.textContent = th.dataset.sort === leadsSort
+      ? (leadsSortDir === 'desc' ? '▼' : '▲') : '';
+  });
+}
+
+function _bindLeadSortHeaders() {
+  document.querySelectorAll('th.lt-sortable').forEach(th => {
+    if (th.dataset.bound || !th.dataset.sort) return;
+    th.dataset.bound = '1';
+    th.style.cursor = 'pointer';
+    th.addEventListener('click', () => {
+      if (leadsSort === th.dataset.sort) {
+        leadsSortDir = leadsSortDir === 'desc' ? 'asc' : 'desc';
+      } else { leadsSort = th.dataset.sort; leadsSortDir = 'desc'; }
+      leadsPage = 1;
+      _paintSortIndicators();
+      loadLeads();
+    });
+  });
+  _paintSortIndicators();
+}
 // عدد الصفوف في الصفحة — قابل للتغيير من الواجهة ومحفوظ
 let LEADS_PER_PAGE = 25;
 (function(){

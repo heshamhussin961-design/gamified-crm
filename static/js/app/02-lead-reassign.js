@@ -256,6 +256,13 @@ async function loadLeads() {
   if (typeof leadGroup !== 'undefined' && leadGroup) qs.set('group', leadGroup);
   const advEmployee = ($('#leads-filter-employee')?.value) || ((typeof selectedAgentId !== 'undefined') ? selectedAgentId : '');
   const advProject = $('#leads-filter-project')?.value;
+  // ⚠️ الترتيب اللي المستخدم اختاره بالضغط على رأس العمود.
+  // من غيره القايمة دايمًا بتاريخ الإنشاء، وعمود «تاريخ التوزيع»
+  // بيبان مبعثر — مستحيل عمودين يبقوا مرتّبين في نفس الوقت.
+  if (typeof leadsSort !== 'undefined' && leadsSort) {
+    qs.set('sort', leadsSort);
+    qs.set('dir', leadsSortDir || 'desc');
+  }
   const advCampaign = $('#leads-filter-campaign')?.value;
   const advSource = $('#leads-filter-source')?.value;
   const advQuality = $('#leads-filter-quality')?.value;
