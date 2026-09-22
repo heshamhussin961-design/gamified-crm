@@ -3575,6 +3575,55 @@ def private_team_add_member(team_id):
     return success_response(None, 'تمت الإضافة للفريق')
 
 
+@app.route('/api/private-teams/<team_id>/distribute', methods=['POST'])
+@_private_teams_owner
+@audit_log('private_team_distribute', target_type='team')
+def private_team_distribute(team_id):
+    """يوزّع ليدز من المخزن (مش متعيّنة) على الفريق بالتساوي، أو على عضو واحد.
+
+    Body: {"count": 50, "employee_id": "<اختياري — عضو في الفريق>"}
+    الأحدث الأول، زي التوزيع اليدوي بالنطاق.
+    """
+    body = request.get_json(silent=True) or {}
+    try:
+        count = int(body.get('count') or 0)
+    except (TypeError, ValueError):
+        return error_response('العدد لازم يكون رقم', 400)
+    if count < 1 or count > 2000:
+        return error_response('العدد لازم يكون من 1 لـ2000', 400)
+    members = db.table('employees').select('id').eq('team_id', team_id).eq(
+        'is_active', True).execute().data or []
+    member_ids = [m['id'] for m in members]
+    target = body.get('employee_id') or None
+    if target:
+        if target not in member_ids:
+            return error_response('الموظف ده مش في الفريق', 400)
+        member_ids = [target]
+    if not member_ids:
+        return error_response('الفريق مافيهوش أعضاء نشطين', 400)
+    rows = db.table('leads').select('id').is_('assigned_to', 'null').eq(
+        'is_active', True).order('created_at', desc=True).limit(count).execute().data or []
+    if not rows:
+        return error_response('مفيش ليدز في المخزن للتوزيع', 404)
+    buckets = {m: [] for m in member_ids}
+    for i, r in enumerate(rows):
+        buckets[member_ids[i % len(member_ids)]].append(r['id'])
+    now_iso = datetime.utcnow().isoformat()
+    per = {}
+    for emp, ids in buckets.items():
+        for i in range(0, len(ids), 200):
+            # `is_('assigned_to','null')` تاني: لو حد سحب ليد في النص
+            # مانسرقهوش منه.
+            db.table('leads').update({'assigned_to': emp, 'assigned_at': now_iso}).in_(
+                'id', ids[i:i + 200]).is_('assigned_to', 'null').execute()
+        per[emp] = len(ids)
+        if ids:
+            with quiet():
+                notify_lead_assigned(emp, f'{len(ids)} ليد', None, None)
+    return success_response({'assigned': len(rows), 'per_member': per},
+                            f'اتوزّع {len(rows)} ليد ✅')
+
+
 @app.route('/api/private-teams/<team_id>/members/<employee_id>', methods=['DELETE'])
 @_private_teams_owner
 @audit_log('private_team_remove_member', target_type='team')

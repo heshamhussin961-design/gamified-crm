@@ -1366,6 +1366,23 @@ async function renderPrivateTeams(members) {
           <button title="شيل من الفريق" ${__on('click', () => act(() => api(`/api/private-teams/${t.id}/members/${m.id}`, { method: 'DELETE' }), 'اتشال من الفريق'))}>✕</button></span>`).join('')
           || '<span style="color:var(--color-text-muted);font-size:var(--fs-sm);">لسه مفيش أعضاء</span>'}
       </div>
+      ${(t.members || []).length ? `
+      <div style="margin-top:var(--space-3);padding:var(--space-3);border-radius:10px;background:var(--color-bg, rgba(0,0,0,.15));">
+        <div style="font-weight:700;margin-bottom:6px;">🎯 توزيع ليدز من المخزن</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <input id="pt-n-${esc(t.id)}" type="number" min="1" max="2000" value="10" class="input" style="width:110px;" aria-label="عدد الليدز">
+          <select id="pt-to-${esc(t.id)}" class="input" style="flex:1;min-width:160px;">
+            <option value="">الفريق كله بالتساوي</option>
+            ${(t.members || []).map((m) => `<option value="${esc(m.id)}">${esc(m.full_name || '—')} بس</option>`).join('')}
+          </select>
+          <button class="btn btn-primary" ${__on('click', () => {
+            const n = parseInt(document.getElementById(`pt-n-${t.id}`).value, 10);
+            const to = document.getElementById(`pt-to-${t.id}`).value;
+            if (!n || n < 1) return toast('اكتب عدد الليدز', 'error');
+            act(() => api(`/api/private-teams/${t.id}/distribute`, { method: 'POST', body: { count: n, employee_id: to || null } }), 'اتوزّعت الليدز ✅');
+          })}>وزّع</button>
+        </div>
+      </div>` : ''}
       <div style="display:flex;gap:8px;margin-top:var(--space-2);">
         <select id="pt-add-${esc(t.id)}" class="input" style="flex:1;">
           <option value="">+ ضيف موظف…</option>

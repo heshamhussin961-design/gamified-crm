@@ -3032,6 +3032,16 @@
   ]
  },
  {
+  "rule": "/api/private-teams/<team_id>/distribute",
+  "endpoint": "private_team_distribute",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('private_team_distribute', target_type='team')"
+  ]
+ },
+ {
   "rule": "/api/private-teams/<team_id>/members",
   "endpoint": "private_team_add_member",
   "methods": [
