@@ -340,3 +340,179 @@ def test_status_says_placeholder_not_just_missing():
     """
     body = _fn('meta_status')
     assert 'looks_real' in body and 'وهمية' in body
+
+
+# ═══════════════════════════════════════════════════════════════
+#  قايمة الحملات — لازم تبقى كاملة
+# ═══════════════════════════════════════════════════════════════
+#
+# ٢٣ سبتمبر ٢٠٢٦: صاحب الحساب لاحظ إن حملة (تركيا) كانت ظاهرة
+# إمبارح وضاعت النهاردة. السبب: إندبوينت `/campaigns` في ميتا
+# بيرجّع افتراضيًا **غير المؤرشفة وغير المحذوفة** بس، فأول ما
+# اتأرشفت من مدير الإعلانات اختفت من هنا من غير أي أثر.
+#
+# والأرشفة مش حذف: الفلوس المصروفة والتاريخ لسه موجودين. إخفاؤها
+# بيخبّي صرف حقيقي عن صاحب الحساب.
+
+def _list_campaigns_src():
+    import inspect
+    return inspect.getsource(meta_ads.list_campaigns)
+
+
+def test_archived_and_deleted_campaigns_are_requested():
+    """من غير الفلتر ده، أي حملة تتأرشف بتختفي من الشاشة صامتة."""
+    assert 'ARCHIVED' in meta_ads._ALL_EFFECTIVE_STATUSES
+    assert 'DELETED' in meta_ads._ALL_EFFECTIVE_STATUSES
+
+
+def test_all_pages_are_followed():
+    """
+    ميتا بترجّع صفحة واحدة ومعاها مؤشر `paging.next`. من غير
+    تتبّعه، أي حساب عدّى حد الصفحة بيفقد الحملات الزيادة.
+    """
+    src = _list_campaigns_src()
+    assert "'next'" in src or '"next"' in src, 'التصفّح اتشال'
+    assert '_MAX_PAGES' in src, 'مفيش سقف — لوب لا نهائي محتمل'
+
+
+def test_pagination_is_bounded():
+    assert 0 < meta_ads._MAX_PAGES <= 50
+
+
+def test_campaigns_are_marked_archived_for_the_ui():
+    """
+    الواجهة محتاجة تفرّق: حملة مؤرشفة مش زرار «تشغيل». `status`
+    بيفضل PAUSED عليها، فالعلامة لازم تيجي من `effective_status`.
+    """
+    src = _list_campaigns_src()
+    assert "'archived'" in src
+    assert "ARCHIVED" in src and "DELETED" in src
+
+    js = open('static/js/app/04-workflow-approvals.js', encoding='utf-8').read()
+    card = js[js.index('function renderLiveAdCard'):]
+    card = card[:card.index('\n}\n')]
+    assert 'c.archived' in card, 'الواجهة بتعرض المؤرشفة كإنها شغّالة'
+
+
+def test_a_failed_middle_page_keeps_what_arrived():
+    """
+    لو الصفحة التالتة وقعت، اللي جه في الأولى والتانية أحسن من
+    شاشة فاضية — بس لازم يتسجّل تحذير مايضيعش صامت.
+    """
+    src = _list_campaigns_src()
+    assert 'logger.warning' in src
+
+
+# ── سلوك حقيقي، مش قراءة كود ──
+#
+# الاختبارات اللي فوق بتقرا المصدر — بتمسك الشيل، بس مابتثبتش إن
+# التصفّح شغّال فعلاً. دول بيشغّلوا الدالة على ميتا مزيّفة.
+
+class _FakeResp:
+    def __init__(self, payload, status=200):
+        self._p = payload
+        self.status_code = status
+        self.text = str(payload)
+
+    def json(self):
+        return self._p
+
+
+def _camp(cid, name, status='PAUSED', eff=None, created='2026-09-01T00:00:00+0000'):
+    return {'id': cid, 'name': name, 'status': status,
+            'effective_status': eff or status, 'created_time': created}
+
+
+def _fake_meta(monkeypatch, pages):
+    """pages = قايمة من (payload, status). بترجّع سجل الطلبات."""
+    calls = []
+    seq = list(pages)
+
+    def _get(url, params=None, timeout=None):
+        calls.append({'url': url, 'params': params})
+        payload, status = seq.pop(0)
+        return _FakeResp(payload, status)
+
+    monkeypatch.setattr(meta_ads.requests, 'get', _get)
+    monkeypatch.setattr(meta_ads, 'is_configured', lambda: True)
+    monkeypatch.setattr(meta_ads, '_token', lambda: 'tok')
+    monkeypatch.setattr(meta_ads, '_ad_account', lambda: 'act_1')
+    return calls
+
+
+def test_campaigns_from_every_page_are_returned(monkeypatch):
+    """الحملة اللي في الصفحة التانية لازم توصل للمستخدم."""
+    calls = _fake_meta(monkeypatch, [
+        ({'data': [_camp('1', 'Dubai')],
+          'paging': {'next': 'https://graph.facebook.com/next-page'}}, 200),
+        ({'data': [_camp('2', 'Turkey')], 'paging': {}}, 200),
+    ])
+    out = meta_ads.list_campaigns()
+    names = [c['name'] for c in out['campaigns']]
+    assert out['ok'] and names == ['Dubai', 'Turkey'], names
+    assert len(calls) == 2, 'مامشيش على الصفحة التانية'
+    # الصفحة التانية بمؤشرها هي، من غير باراميترز تتضارب معاه
+    assert calls[1]['params'] is None
+
+
+def test_archived_campaign_still_shows_and_is_flagged(monkeypatch):
+    """دي الحالة اللي اتبلّغ عنها بالحرف: حملة اتأرشفت واختفت."""
+    _fake_meta(monkeypatch, [
+        ({'data': [
+            _camp('1', 'Dubai', 'ACTIVE'),
+            _camp('2', 'Turkey', 'PAUSED', eff='ARCHIVED'),
+        ], 'paging': {}}, 200),
+    ])
+    out = meta_ads.list_campaigns()
+    by_name = {c['name']: c for c in out['campaigns']}
+    assert 'Turkey' in by_name, 'الحملة المؤرشفة اختفت تاني'
+    assert by_name['Turkey']['archived'] is True
+    assert by_name['Dubai']['archived'] is False
+    # المؤرشفة تحت، والشغّالة فوق
+    assert [c['name'] for c in out['campaigns']] == ['Dubai', 'Turkey']
+
+
+def test_failed_first_page_is_an_error_not_an_empty_list(monkeypatch):
+    """شاشة فاضية بتتقري «مفيش حملات» — وده كدب لو ميتا وقعت."""
+    _fake_meta(monkeypatch, [({'error': {'message': 'boom'}}, 500)])
+    out = meta_ads.list_campaigns()
+    assert out['ok'] is False and out['campaigns'] == []
+
+
+def test_failed_second_page_keeps_the_first(monkeypatch):
+    _fake_meta(monkeypatch, [
+        ({'data': [_camp('1', 'Dubai')],
+          'paging': {'next': 'https://graph.facebook.com/next-page'}}, 200),
+        ({'error': {'message': 'boom'}}, 500),
+    ])
+    out = meta_ads.list_campaigns()
+    assert out['ok'] is True
+    assert [c['name'] for c in out['campaigns']] == ['Dubai']
+
+
+def test_a_looping_cursor_cannot_hang_the_request(monkeypatch):
+    """مؤشر بيلف على نفسه = طلب مابيخلصش. السقف بيقطعه."""
+    page = ({'data': [_camp('1', 'Dubai')],
+             'paging': {'next': 'https://graph.facebook.com/same'}}, 200)
+    calls = _fake_meta(monkeypatch, [page] * (meta_ads._MAX_PAGES + 5))
+    out = meta_ads.list_campaigns()
+    assert len(calls) == meta_ads._MAX_PAGES
+    assert len(out['campaigns']) == 1, 'المكرر اتعدّ أكتر من مرة'
+
+
+def test_the_request_actually_carries_the_status_filter(monkeypatch):
+    """
+    ⚠️ النسخة الأولى من الاختبار ده كانت بتدوّر على كلمة 'filtering'
+    في المصدر — وعدّت وأنا مغيّر اسم المفتاح لحاجة ميتا مش بتفهمها،
+    يعني كانت بتحرس الاسم مش السلوك. الفحص الوحيد اللي بيعتمد عليه:
+    الباراميترز اللي اتبعتت لميتا فعلاً.
+    """
+    import json as _json
+    calls = _fake_meta(monkeypatch, [({'data': [], 'paging': {}}, 200)])
+    meta_ads.list_campaigns()
+    params = calls[0]['params']
+    assert 'filtering' in params,         'الفلتر اتشال — رجعنا لسلوك ميتا الافتراضي اللي بيخفي المؤرشف'
+    spec = _json.loads(params['filtering'])
+    assert spec[0]['field'] == 'campaign.effective_status'
+    assert spec[0]['operator'] == 'IN'
+    assert 'ARCHIVED' in spec[0]['value'] and 'DELETED' in spec[0]['value']

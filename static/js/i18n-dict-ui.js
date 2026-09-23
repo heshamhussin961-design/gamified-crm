@@ -183,6 +183,9 @@
 
     /* ── وكيل الصائب ── */
     '🧹 محادثة جديدة': '🧹 New chat',
+
+    /* ── الإعلانات ── */
+    '📦 مؤرشفة': '📦 Archived',
     'يمسح ذاكرة المحادثة ويبدأ من جديد':
       'Clears the conversation memory and starts fresh',
   });

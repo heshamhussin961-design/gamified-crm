@@ -17,6 +17,7 @@ Insights API وبيحدّثها في `ad_campaigns`. وبيحسب **تكلفة �
 
 import logging
 import contextlib
+import json
 import os
 from datetime import datetime
 
@@ -217,12 +218,38 @@ def cost_per_lead(db, days=30):
 # ⚠️ **الفلوس حقيقية.** ACTIVE بيبدأ صرف فورًا؛ PAUSED بيوقفه.
 # عشان كده كل تغيير حالة لازم يعدّي على تأكيد في الواجهة/المسار.
 
-def list_campaigns(limit=100):
+# كل الحالات اللي ميتا بتعرفها لحملة.
+#
+# ⚠️ **ودي سبب اختفاء الحملات.** إندبوينت `/campaigns` في ميتا
+# بيرجّع افتراضيًا الحملات **غير المؤرشفة وغير المحذوفة** بس. يعني
+# أول ما حد يأرشف حملة من مدير إعلانات فيسبوك، هي بتختفي من الشاشة
+# هنا **من غير أي أثر** — لا رسالة، لا صف رمادي، ولا خطأ. اللي
+# بيحصل في نظر المستخدم: «الإعلان كان موجود إمبارح وضاع النهاردة».
+#
+# الأرشفة **مش حذف**: الحملة وتاريخها وفلوسها المصروفة كلها لسه
+# موجودة على ميتا. فإخفاؤها بيخبّي صرف حقيقي عن صاحب الحساب.
+_ALL_EFFECTIVE_STATUSES = [
+    'ACTIVE', 'PAUSED', 'DELETED', 'ARCHIVED',
+    'IN_PROCESS', 'WITH_ISSUES',
+    'CAMPAIGN_PAUSED', 'ADSET_PAUSED',
+    'PENDING_REVIEW', 'DISAPPROVED',
+]
+
+# سقف أمان للتصفّح. ٢٠ صفحة × ٢٠٠ = ٤٠٠٠ حملة — أكتر بكتير من أي
+# حساب حقيقي، وبيمنع لوب لا نهائي لو ميتا رجّعت مؤشر بيلف على نفسه.
+_MAX_PAGES = 20
+
+
+def list_campaigns(limit=200):
     """
     قايمة الحملات بحالتها الحالية (للتحكم — تفعيل/تعطيل).
 
     effective_status = الحالة الفعلية على ميتا (ممكن تختلف عن status
     لو الحساب موقوف أو الإعلان تحت المراجعة).
+
+    بترجّع **كل** الحملات: النشطة والموقوفة والمؤرشفة والمحذوفة،
+    وبتمشي على كل الصفحات مش أول صفحة بس. السبب الكامل عند
+    `_ALL_EFFECTIVE_STATUSES` و`_MAX_PAGES`.
     """
     if not is_configured():
         return {'ok': False, 'campaigns': [], 'error': 'ربط ميتا مش متظبّط'}
@@ -232,28 +259,62 @@ def list_campaigns(limit=100):
         'fields': 'id,name,status,effective_status,objective,'
                   'daily_budget,lifetime_budget,created_time',
         'limit': limit,
+        'filtering': json.dumps([{
+            'field': 'campaign.effective_status',
+            'operator': 'IN',
+            'value': _ALL_EFFECTIVE_STATUSES,
+        }]),
     }
-    try:
-        r = requests.get(url, params=params, timeout=TIMEOUT)
-    except requests.RequestException as e:
-        return {'ok': False, 'campaigns': [], 'error': f'الاتصال فشل: {e}'}
-    if r.status_code != 200:
-        msg = (r.json().get('error', {}) or {}).get('message', r.text[:200])
-        return {'ok': False, 'campaigns': [], 'error': f'ميتا ردّت {r.status_code}: {msg}'}
     rows = []
-    for c in (r.json().get('data') or []):
-        # الميزانية بتيجي بالسنت (أصغر وحدة) — نحوّلها لوحدة العملة.
-        db_ = c.get('daily_budget') or c.get('lifetime_budget')
-        rows.append({
-            'id': c.get('id'),
-            'name': c.get('name'),
-            'status': c.get('status'),                    # ACTIVE / PAUSED
-            'effective_status': c.get('effective_status'),
-            'objective': c.get('objective'),
-            'budget': (int(db_) / 100.0) if db_ else None,
-            'budget_type': 'daily' if c.get('daily_budget') else ('lifetime' if c.get('lifetime_budget') else None),
-            'created_time': c.get('created_time'),
-        })
+    seen = set()
+    pages = 0
+    try:
+        while url and pages < _MAX_PAGES:
+            pages += 1
+            # ⚠️ مؤشر الصفحة التالية من ميتا بيجي **ومعاه كل الباراميترز**
+            # جوّه اللينك. لو بعتنا `params` تاني معاه بيتضاربوا.
+            r = requests.get(url, params=params if pages == 1 else None,
+                             timeout=TIMEOUT)
+            if r.status_code != 200:
+                msg = (r.json().get('error', {}) or {}).get('message', r.text[:200])
+                # صفحة أولى فشلت = مفيش أي بيانات؛ صفحة وسط فشلت =
+                # معانا اللي جه وبنوقف بدل ما نرمي كله.
+                if pages == 1:
+                    return {'ok': False, 'campaigns': [],
+                            'error': f'ميتا ردّت {r.status_code}: {msg}'}
+                logger.warning('تصفّح حملات ميتا وقف عند صفحة %d: %s', pages, msg)
+                break
+            body = r.json()
+            for c in (body.get('data') or []):
+                cid = c.get('id')
+                if cid in seen:
+                    continue
+                seen.add(cid)
+                # الميزانية بتيجي بالسنت (أصغر وحدة) — نحوّلها لوحدة العملة.
+                db_ = c.get('daily_budget') or c.get('lifetime_budget')
+                eff = c.get('effective_status')
+                rows.append({
+                    'id': cid,
+                    'name': c.get('name'),
+                    'status': c.get('status'),                    # ACTIVE / PAUSED
+                    'effective_status': eff,
+                    'archived': eff in ('ARCHIVED', 'DELETED'),
+                    'objective': c.get('objective'),
+                    'budget': (int(db_) / 100.0) if db_ else None,
+                    'budget_type': 'daily' if c.get('daily_budget') else ('lifetime' if c.get('lifetime_budget') else None),
+                    'created_time': c.get('created_time'),
+                })
+            url = (body.get('paging') or {}).get('next')
+    except requests.RequestException as e:
+        if not rows:
+            return {'ok': False, 'campaigns': [], 'error': f'الاتصال فشل: {e}'}
+        logger.warning('تصفّح حملات ميتا اتقطع: %s', e)
+
+    # الأحدث فوق، والمؤرشفة تحت عشان ماتزحمش الشغّالة.
+    # الترتيب على مرحلتين لإن `sort` مستقر — الترتيب الأول بيفضل
+    # محفوظ جوّه كل مجموعة بعد الترتيب التاني.
+    rows.sort(key=lambda c: c.get('created_time') or '', reverse=True)
+    rows.sort(key=lambda c: c['archived'])
     return {'ok': True, 'campaigns': rows, 'error': None}
 
 

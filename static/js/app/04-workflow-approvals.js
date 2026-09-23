@@ -1665,7 +1665,16 @@ async function loadLiveAds() {
     box.innerHTML = '<div class="p-6 text-center text-slate-500 text-sm">لا توجد حملات على حساب فيسبوك المربوط.</div>';
     return;
   }
-  box.innerHTML = camps.map(renderLiveAdCard).join('');
+  // عدّاد صريح فوق القايمة. من غيره مفيش طريقة يعرف بيها المستخدم
+  // إن القايمة كاملة — وده بالظبط اللي خلّى اختفاء حملة يعدّي من
+  // غير ما حد ياخد باله.
+  const nArch = camps.filter(c => c.archived).length;
+  const nAct = camps.filter(c => c.status === 'ACTIVE' && !c.archived).length;
+  box.innerHTML =
+    `<div class="text-[11px] text-slate-500 mb-2">${camps.length} حملة · `
+    + `${nAct} نشطة · ${camps.length - nAct - nArch} موقوفة`
+    + (nArch ? ` · ${nArch} مؤرشفة` : '') + `</div>`
+    + camps.map(renderLiveAdCard).join('');
 }
 
 // شريط الإجماليات المجمّعة فوق (كل الحساب، آخر ٣٠ يوم)
@@ -1699,7 +1708,11 @@ async function loadLiveAdsSummary() {
 
 function renderLiveAdCard(c) {
   const eff = c.effective_status || c.status;
-  const [stLabel, stColor] = LIVE_ST[c.status] || [c.status, 'slate'];
+  // المؤرشفة/المحذوفة بتتعرض بحالتها الفعلية — `status` بيفضل
+  // PAUSED عليها، فلو اتفرجنا على `status` بس هتبان «موقوفة»
+  // وكإنها قابلة للتشغيل، وهي مش كده.
+  const [stLabel, stColor] = (c.archived ? LIVE_ST[eff] : LIVE_ST[c.status])
+    || [c.status, 'slate'];
   const isActive = c.status === 'ACTIVE';
   const budget = c.budget ? `${Number(c.budget).toLocaleString()} AED` : '—';
   const btype = c.budget_type === 'daily' ? 'يومي' : (c.budget_type === 'lifetime' ? 'إجمالي' : '');
@@ -1707,7 +1720,7 @@ function renderLiveAdCard(c) {
   const effNote = (eff && eff !== c.status)
     ? `<span class="text-[10px] text-amber-400/80" title="الحالة الفعلية على فيسبوك">(${esc(eff)})</span>` : '';
   return `
-  <div class="border border-slate-700/40 rounded-lg p-4 bg-crm-surface/40 flex flex-col md:flex-row md:items-center gap-3 cursor-pointer hover:border-crm-primary/40 hover:bg-crm-surface/70 transition-colors" title="اضغط لعرض التفاصيل" ${__on('click', () => { openLiveAdDetail(c.id); })}>
+  <div class="border border-slate-700/40 rounded-lg p-4 bg-crm-surface/40 flex flex-col md:flex-row md:items-center gap-3 cursor-pointer hover:border-crm-primary/40 hover:bg-crm-surface/70 transition-colors" style="${c.archived ? 'opacity:.62;' : ''}" title="اضغط لعرض التفاصيل" ${__on('click', () => { openLiveAdDetail(c.id); })}>
     <div class="flex-1 min-w-0">
       <div class="flex items-center gap-2 flex-wrap">
         <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-${stColor}-500/10 text-${stColor}-400 border border-${stColor}-500/20">${stLabel}</span>
@@ -1728,9 +1741,9 @@ function renderLiveAdCard(c) {
       </div>
     </div>
     <div class="flex items-center gap-2 shrink-0" ${__on('click', (event) => { event.stopPropagation(); })}>
-      ${isActive
+      ${c.archived ? `<span class="text-[11px] text-slate-500" title="مؤرشفة على فيسبوك — بتتعرض للتاريخ والمصروف، ومش بتصرف فلوس">📦 مؤرشفة</span>` : (isActive
         ? `<button ${__on('click', () => { toggleAdLive(c.id, c.name, false); })} class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-orange-500/10 text-orange-400 border border-orange-500/20 hover:bg-orange-500/20 cursor-pointer">⏸️ إيقاف</button>`
-        : `<button ${__on('click', () => { toggleAdLive(c.id, c.name, true); })} class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 cursor-pointer">▶️ تشغيل</button>`}
+        : `<button ${__on('click', () => { toggleAdLive(c.id, c.name, true); })} class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 cursor-pointer">▶️ تشغيل</button>`)}
       <button ${__on('click', () => { duplicateLiveAd(c.id, c.name); })} class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-crm-primary/10 text-crm-primary border border-crm-primary/20 hover:bg-crm-primary/20 cursor-pointer" title="اعمل حملة جديدة زي دي (موقوفة)">📄 نسخة</button>
       <button ${__on('click', () => { deleteLiveAd(c.id, c.name); })} class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500/20 cursor-pointer">🗑️ حذف</button>
     </div>
