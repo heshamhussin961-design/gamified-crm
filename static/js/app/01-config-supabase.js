@@ -1511,8 +1511,14 @@ let _myBuild = null;
 const _BUILD_CHECK_MS = 60000;
 
 function _readMyBuild() {
-  const src = (document.querySelector('script[src*="/static/js/app/01-"]') || {}).src || '';
-  return (src.match(/[?&]v=([^&]+)/) || [])[1] || null;
+  // ⚠️ كان بيقرا `?v=` بتاع ملف واحد، والسيرفر بقى بيحسب من كل
+  // الملفات — رقمين من مصدرين، مستحيل يتساووا، وشريط «فيه نسخة
+  // جديدة» فضل يطلع كل ٥ دقايق حتى بعد التحديث. (حصل فعلاً.)
+  //
+  // دلوقتي الاتنين من نفس الدالة: القالب بيكتبها في
+  // `<html data-build>` و`/api/build` بيرجّع نفس القيمة.
+  // السمة ناقصة (صفحة من الكاش) → null → `_watchBuild` بيسكت.
+  return document.documentElement.getAttribute('data-build') || null;
 }
 
 function _showUpdateBar() {

@@ -181,3 +181,39 @@ def test_stamp_is_a_plain_number(client, fake_supabase):
     assert res.status_code == 200
     body = res.get_json()
     assert str(body['build']).isdigit(), body
+
+
+def test_page_and_endpoint_report_the_same_stamp(client, fake_supabase):
+    """
+    ⚠️⚠️ **العطل اللي حصل فعلاً — والاختبار ده هو اللي كان ناقص.**
+
+    الواجهة بتقارن رقمها برقم `/api/build`. لو الاتنين من مصدرين
+    مختلفين، مايتساووش **أبدًا**، وشريط «فيه نسخة جديدة» بيفضل
+    يطلع كل ٥ دقايق ومع كل رجوع للتبويب — حتى بعد التحديث.
+
+    ده حصل بالظبط لما اتغيّر السيرفر لوحده: الصفحة كانت لسه بتقرا
+    `?v=` بتاع `01-config-supabase.js` والسيرفر بقى بيحسب من كل
+    الملفات. المستخدم شاف «تحديث» كل شوية من غير أي سبب.
+
+    الاختبار ده بيقفل الباب: الرقمين لازم يطلعوا من نفس المصدر.
+    """
+    import re
+    page = client.get('/admin').get_data(as_text=True)
+    m = re.search(r'<html[^>]*\sdata-build="([^"]+)"', page)
+    assert m, 'القالب مش بيكتب data-build — الواجهة مش هتعرف نسختها'
+    in_page = m.group(1)
+
+    from_api = str(client.get('/api/build').get_json()['build'])
+    assert in_page == from_api, (
+        'الصفحة بتقول %s والمسار بيقول %s — الشريط هيفضل يطلع للأبد'
+        % (in_page, from_api))
+
+
+def test_frontend_reads_the_stamp_from_the_page():
+    """الواجهة لازم تقرا من `data-build`، مش من `?v=` بتاع ملف."""
+    src = open('static/js/app/01-config-supabase.js', encoding='utf-8').read()
+    fn = src[src.index('function _readMyBuild'):]
+    fn = fn[:fn.index('\n}\n') + 3]
+    assert 'data-build' in fn, '_readMyBuild رجع يقرا من مصدر تاني'
+    assert '/static/js/app/01-' not in fn, (
+        'رجع يقرا `?v=` بتاع ملف واحد — ده اللي سبّب الإنذار المتكرر')
