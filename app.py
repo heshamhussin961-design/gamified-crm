@@ -542,6 +542,53 @@ def api_health():
 #
 #  الرد خفيف عن قصد (سطر واحد) والمسار **من غير توثيق**: ده رقم
 #  نسخة، مش بيانات. وبيتنده كل ٥ دقايق من التبويب الظاهر بس.
+# ⚠️ **الختم ده كان مبني على ملف واحد — وده كان بيعطّل الغرض كله.**
+#
+# كان: `asset('/static/js/app/01-config-supabase.js')`.
+#
+# اتقاس على الإنتاج (٢٣ سبتمبر ٢٠٢٦): نشرنا تلات إصلاحات في
+# `04-workflow-approvals.js` و`05-ai-report.js` و
+# `06-accounts-integrations.js`. الملفات دي اتحدّثت فعلاً وأي حد
+# يعمل ريفريش بياخدها — بس `01-config-supabase.js` **ماتغيّرش**،
+# فالختم فضل زي ما هو، وكل تبويب مفتوح فضل يقول «انت على أحدث
+# نسخة» وهو شغّال على الكود القديم.
+#
+# ودي بالظبط الحالة المكتوبة فوق: المندوب بيسيب التبويب مفتوح
+# اليوم كله. يعني الحارس كان بيفشل في نفس السيناريو اللي اتعمل
+# عشانه — وبيفشل **في صمت**، بيقول «كله تمام».
+#
+# دلوقتي: أحدث وقت تعديل في كل أجزاء الواجهة. أي ملف يتغيّر،
+# الختم يتغيّر.
+#
+# بيتحسب **مرة واحدة** لكل عملية زي `asset()` — النشر بيعمل
+# `docker compose up -d --build app` يعني بيعيد تشغيل العملية،
+# فالكاش بيتصفّر لوحده مع كل نشر.
+_BUILD_STAMP = None
+
+
+def _build_stamp():
+    global _BUILD_STAMP
+    if _BUILD_STAMP:
+        return _BUILD_STAMP
+    if _RELEASE_TAG:
+        _BUILD_STAMP = _RELEASE_TAG
+        return _BUILD_STAMP
+    import glob as _glob
+    root = os.path.dirname(os.path.abspath(__file__))
+    newest = 0
+    with quiet('حساب ختم النسخة', level='debug'):
+        for pat in ('static/js/app/*.js', 'static/js/*.js',
+                    'static/css/*.css', 'templates/admin.html'):
+            for f in _glob.glob(os.path.join(root, pat)):
+                m = int(os.path.getmtime(f))
+                if m > newest:
+                    newest = m
+    # الصفر معناه إن القراءة فشلت — نرجّع للمصدر القديم بدل ما
+    # نقول «مفيش نسخة» ونكسر المقارنة في المتصفح.
+    _BUILD_STAMP = str(newest) if newest else         asset('/static/js/app/01-config-supabase.js').split('?v=')[-1]
+    return _BUILD_STAMP
+
+
 @app.route('/api/build')
 def api_build():
     """ختم النسخة المنشورة حاليًا — الواجهة بتقارنه باللي محمّلة بيه.
@@ -557,13 +604,7 @@ def api_build():
             'key', 'force_client_refresh').limit(1).execute().data
         if row:
             force_at = (row[0].get('value') or {}).get('at')
-    # نفس مصدر `asset()` بالظبط. لو استعملنا مصدر تاني، الرقمين
-    # بيختلفوا وقت ما `GIT_SHA` تتحط أو تتشال، والصفحة تفضل تقول
-    # «فيه تحديث» للأبد.
-    return jsonify({
-        'build': asset('/static/js/app/01-config-supabase.js').split('?v=')[-1],
-        'force_at': force_at,
-    })
+    return jsonify({'build': _build_stamp(), 'force_at': force_at})
 
 
 # ═══════════════════════════════════════════════════════════════════

@@ -126,3 +126,58 @@ def test_rendered_page_has_real_versions(client, fake_supabase):
     body = res.get_data(as_text=True)
     assert '{{ asset(' not in body, 'الـtemplate tag اتقدّم كنص خام'
     assert re.search(r'/static/css/tokens\.css\?v=\w+', body)
+
+
+# ══════════════════════════════════════════════════════════════
+#  ختم النسخة — /api/build
+# ══════════════════════════════════════════════════════════════
+#
+# ⚠️ الختم كان مشتق من **ملف واحد** (`01-config-supabase.js`).
+#
+# اتقاس على الإنتاج (٢٣ سبتمبر ٢٠٢٦): اتنشرت تلات إصلاحات في
+# `04-` و`05-` و`06-`. الملفات وصلت فعلاً، بس `01-` ماتغيّرش —
+# فالختم فضل زي ما هو، وكل تبويب مفتوح فضل يقول «انت على أحدث
+# نسخة» وهو شغّال على الكود القديم.
+#
+# يعني الحارس كان بيفشل في **نفس السيناريو اللي اتعمل عشانه**،
+# وبيفشل في صمت.
+
+def _stamp():
+    import app as app_module
+    app_module._BUILD_STAMP = None          # الكاش لكل عملية
+    return app_module._build_stamp()
+
+
+def test_stamp_follows_a_file_that_is_not_the_first_one(monkeypatch):
+    """
+    الفحص الحقيقي: عدّل ملف **غير** `01-config-supabase.js`
+    ولازم الختم يتغيّر. ده اللي كان بيقع.
+    """
+    import os
+    import app as app_module
+
+    before = _stamp()
+    real = os.path.getmtime
+
+    target = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        'static', 'js', 'app', '06-accounts-integrations.js')
+
+    def fake(p):
+        if os.path.abspath(p) == os.path.abspath(target):
+            return real(p) + 5000
+        return real(p)
+
+    monkeypatch.setattr(app_module.os.path, 'getmtime', fake)
+    after = _stamp()
+    assert after != before, (
+        'الختم مابيتحركش مع ملفات الواجهة — أي نشر مايلمسش '
+        'الملف الأول هيفضل مستخبّي عن كل تبويب مفتوح')
+    assert int(after) > int(before)
+
+
+def test_stamp_is_a_plain_number(client, fake_supabase):
+    res = client.get('/api/build')
+    assert res.status_code == 200
+    body = res.get_json()
+    assert str(body['build']).isdigit(), body
