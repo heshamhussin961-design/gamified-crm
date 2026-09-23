@@ -197,6 +197,68 @@ for (const rel of targets()) {
       }
     },
   });
+
+  // ٦ — اسم دالة متخزّن كـ**نص** وبعدين بيتنده كأنه دالة
+  //
+  // ⚠️ من عطل حقيقي (٢٣ سبتمبر ٢٠٢٦): ترقيم صفحات شاشة الحسابات.
+  //
+  //     const fn = kind === 'expense' ? 'accGoExp' : 'accGoRev';
+  //     ${__on('click', () => { (fn)(page + 1) })}
+  //
+  // `fn` نص، ونداء نص بيرمي TypeError جوّه المعالج — يعني زرار
+  // «التالي» مابيعملش حاجة خالص ومفيش أي رسالة للمستخدم.
+  //
+  // ده من بقايا تحويل الـCSP: `onclick="accGoExp(2)"` كان شغّال
+  // لإن المتصفح بيقرا النص ككود؛ بعد `__on()` النص فضل نص.
+  //
+  // لا اللينت القديم ولا `typecheck` مسكوها — الاسم معرّف فعلاً.
+  // وكنس الأزرار مامسكهاش لإنه بياخد بصمة الأزرار **مرة واحدة**
+  // قبل أي ضغطة، والترقيم ده مابيظهرش غير بعد ما تفتح تبويب جوّه
+  // الشاشة، وكمان مش بيبان أصلاً إلا لو فيه أكتر من صفحة.
+  //
+  // القاعدة مضيّقة عن قصد: المتغير لازم يكون في **نفس الدالة**
+  // اللي بتنده، وقيمته نص (صريح أو من شرط بين نصّين).
+  const fnScope = new Map();   // دالة حاضنة → Map(اسم → سطر)
+  const scopeOf = (anc) => {
+    for (let i = anc.length - 2; i >= 0; i--) {
+      const t = anc[i].type;
+      if (t === 'FunctionDeclaration' || t === 'FunctionExpression' ||
+          t === 'ArrowFunctionExpression') return anc[i];
+    }
+    return ast;
+  };
+  const isStr = (n) => n && n.type === 'Literal' && typeof n.value === 'string';
+  const strishName = (n) =>
+    (isStr(n) && /^[A-Za-z_$][\w$]*$/.test(n.value)) ||
+    (n && n.type === 'ConditionalExpression' &&
+      strishName(n.consequent) && strishName(n.alternate));
+
+  walk.ancestor(ast, {
+    VariableDeclarator(node, _st, anc) {
+      if (!node.id || node.id.type !== 'Identifier') return;
+      if (!strishName(node.init)) return;
+      const sc = scopeOf(anc);
+      if (!fnScope.has(sc)) fnScope.set(sc, new Map());
+      fnScope.get(sc).set(node.id.name, lineOf(node.start));
+    },
+  });
+  walk.ancestor(ast, {
+    CallExpression(node, _st, anc) {
+      if (!node.callee || node.callee.type !== 'Identifier') return;
+      const name = node.callee.name;
+      for (let i = anc.length - 1; i >= 0; i--) {
+        const names = fnScope.get(anc[i]);
+        if (names && names.has(name)) {
+          push(errors, rel, lineOf(node.start),
+            'نداء متغيّر فيه **نص** كأنه دالة: ' + name + '(…)  '
+            + '(اتعرّف كنص في سطر ' + names.get(name) + ')',
+            'TypeError جوّه المعالج ⇒ الزرار مابيعملش حاجة. '
+            + 'استخدم مرجع الدالة نفسها مش اسمها');
+          return;
+        }
+      }
+    },
+  });
 }
 
 // ─── التقرير ───

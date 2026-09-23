@@ -187,11 +187,20 @@ function _ledgerRows(rows, kind, dateKey){
 }
 function _accPager(kind, page, pages){
   if (pages <= 1) return '';
-  const fn = kind==='expense' ? 'accGoExp' : 'accGoRev';
+  // ⚠️ ده كان **اسم الدالة كنص** (`'accGoExp'`)، والزرار كان بينده
+  // `(fn)(page+1)` — يعني بينده سترنج. النتيجة: TypeError جوّه
+  // المعالج، والزرار مابيعملش حاجة خالص. مفيش رسالة للمستخدم.
+  //
+  // بقايا تحويل الـCSP: `onclick="accGoExp(2)"` كان شغّال لإن
+  // المتصفح بيقرا النص ككود؛ بعد التحويل لـ`__on()` النص فضل نص.
+  // اللينت مامسكهاش (اسم معرّف فعلاً) والتايب-تشيك كمان.
+  //
+  // الصح: مرجع الدالة نفسها، مش اسمها.
+  const go = kind==='expense' ? accGoExp : accGoRev;
   return `<div style="display:flex;align-items:center;gap:8px;">
-    <button ${__on('click', () => { (fn)((page-1)) })} class="btn btn-secondary btn-sm" ${page<=1?'disabled':''}>السابق</button>
+    <button ${__on('click', () => { go(page-1) })} class="btn btn-secondary btn-sm" ${page<=1?'disabled':''}>السابق</button>
     <span style="font-size:var(--fs-sm);color:var(--color-text-muted);">صفحة ${page} من ${pages}</span>
-    <button ${__on('click', () => { (fn)((page+1)) })} class="btn btn-secondary btn-sm" ${page>=pages?'disabled':''}>التالي</button>
+    <button ${__on('click', () => { go(page+1) })} class="btn btn-secondary btn-sm" ${page>=pages?'disabled':''}>التالي</button>
   </div>`;
 }
 function accGoExp(p){ if (p>=1) { _acc.expPage = p; renderExpensesTable(); } }
