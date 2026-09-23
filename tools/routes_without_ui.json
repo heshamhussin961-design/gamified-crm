@@ -16,6 +16,7 @@
   "/api/billing/checkout": "الفوترة — متبنية ومالهاش شاشة في الواجهة لسه.",
   "/api/billing/portal": "الفوترة — متبنية ومالهاش شاشة في الواجهة لسه.",
   "/api/billing/subscription": "الفوترة — متبنية ومالهاش شاشة في الواجهة لسه.",
+  "/api/public/landing-lead": "نموذج «احجز ديمو» في صفحة الهبوط. المسار شغّال وفيه honeypot وحد للطلبات، بس الصفحة **مطفية** (LANDING_ENABLED) والنموذج الحالي بيفتح واتساب على رقم وهمي بدل ما يبعت هنا. لما حد يوصّل النموذج، السطر ده يتشال. الحارس في tests/test_landing.py::test_the_page_stays_off_while_its_form_saves_nothing.",
   "/api/bot/analytics": "البوت — بيتنده من الكرون ومن `bot_agents.py`.",
   "/api/bot/outreach/harvest": "البوت — بيتنده من الكرون ومن `bot_agents.py`.",
   "/api/bot/quality": "البوت — بيتنده من الكرون ومن `bot_agents.py`.",

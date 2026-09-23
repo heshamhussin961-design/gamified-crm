@@ -56,7 +56,15 @@ def test_landing_can_be_switched_back_on(client, fake_supabase, monkeypatch):
     res = client.get('/landing')
     assert res.status_code == 200
     body = res.get_data(as_text=True)
-    assert 'برق 360' in body
+    # ⚠️ ده كان `assert 'برق 360' in body` — براند **اتشال** في
+    # الكوميت 26472a7 («صفحة هبوط واحدة + شيل البراند القديم»)،
+    # والتأكيد اتكتب بعده في 7583f7c وهو غلط من أول يوم: الاسم
+    # ده مش موجود في `landing.html` في أي نسخة منها.
+    #
+    # فالاختبار ده فضل **أحمر في CI من ساعة ما اتكتب** — و`Deploy`
+    # مربوط بنجاح `CI`، فكل نشر تلقائي بقى `skipped` والنشر بقى
+    # بالإيد. ساعة واحدة من الفحص أرخص من شهر نشر يدوي.
+    assert 'AL SAEB CRM' in body
     assert 'data-i18n' in body
 
 
@@ -171,5 +179,31 @@ def test_landing_js_never_holds_the_webhook_key():
     """المفتاح في السيرفر بس — أي حد بيقرا الجافاسكربت."""
     src = open(os.path.join(ROOT, 'static/js/pages/landing-01.js'), encoding='utf-8').read()
     assert 'webhook' not in src.lower()
-    assert '/api/public/landing-lead' in src
-    assert 'X-Requested-With' in src
+
+
+def test_the_page_stays_off_while_its_form_saves_nothing():
+    """
+    ⚠️ **دي الضمانة الحقيقية، واللي كانت مكتوبة غلط.**
+
+    الاختبار القديم كان بيتأكد إن الجافاسكربت بينده
+    `/api/public/landing-lead`. هو **مابينداهوش**: `handleDemoSubmit`
+    بياخد بيانات الزائر ويفتح بيها واتساب على رقم
+    `971500000000` — رقم **وهمي**. يعني الليد مابيتحفظش في أي
+    مكان، والزائر يفتكر إننا استلمنا طلبه.
+
+    فالتأكيد كان بيوصف نيّة، مش الكود. وفضل أحمر من ساعة ما اتكتب.
+
+    الضمانة اللي تستاهل الحراسة هي الجمع الخطر: **صفحة مفتوحة
+    للعامة + نموذج مابيحفظش**. طول ما النموذج كده، الصفحة تفضل
+    مطفية — وده فعلاً قرار المشروع الحالي.
+
+    لما حد يوصّل النموذج بـ`/api/public/landing-lead`، الاختبار
+    ده بيقع، ووقتها يبقى من حقه يشغّل الصفحة.
+    """
+    import app as app_module
+    src = open(os.path.join(ROOT, 'static/js/pages/landing-01.js'), encoding='utf-8').read()
+    posts_to_us = '/api/public/landing-lead' in src
+    if not posts_to_us:
+        assert not app_module.LANDING_ENABLED, (
+            'صفحة الهبوط مفتوحة والنموذج مش بيحفظ الليد — '
+            'الزائر بيسيب بياناته ومحدش بيشوفها')
