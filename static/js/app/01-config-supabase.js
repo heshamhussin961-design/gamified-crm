@@ -964,7 +964,7 @@ const NAV_TABS = {
     { v:'workflow',     t:'الموافقات',       i:'ti-checklist' },
     { v:'map',          t:'الخريطة',          i:'ti-map-2' },
   ]},
-  accounts:   { label:'الحسابات', tabs:[
+  accounts:   { label:'المحاسبات', tabs:[
     { v:'accounts',     t:'لوحة الحسابات',    i:'ti-report-money' },
     { v:'transactions', t:'العمليات',          i:'ti-cash' },
   ]},

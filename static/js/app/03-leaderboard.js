@@ -1857,7 +1857,7 @@ async function loadTransactions() {
       const canApprove = ['admin', 'manager'].includes(_role);
       return `
       <tr ${__on('click', () => { viewTransaction((t.id)) })} style="cursor:pointer">
-        <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${fmtDate(t.created_at)}</td>
+        <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${fmtDate(t.contract_date || t.created_at)}</td>
         <td><div style="font-weight: var(--fw-semibold); font-size: var(--fs-sm);">${esc(t.listings?.title || '—')}</div></td>
         <td style="font-size: var(--fs-sm);" ${__on('click', (event) => { event.stopPropagation() })}>${t.owner_id ? `<span ${__on('click', () => { openOwnerDetail((t.owner_id)) })} style="cursor:pointer;color:var(--color-primary);text-decoration:underline">${esc(t.owners?.name || 'المالك')}</span>` : '—'}</td>
         <td style="font-size: var(--fs-sm);">${esc(t.leads?.name || '—')}</td>

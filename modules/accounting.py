@@ -9,7 +9,7 @@ modules/accounting.py — اتفصلت من app.py.
 مفيش أي تغيير في السلوك — نفس المسارات ونفس الردود.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from flask import Blueprint, request
@@ -410,12 +410,16 @@ def accounts_ledger_overview():
         monthly = [{'month': m, 'revenue': round(R['by_month'].get(m, 0), 2),
                     'expenses': round(E['by_month'].get(m, 0), 2)} for m in months]
 
-        # تغيّر شهري (آخر شهرين فيهم بيانات)
+        # تغيّر شهري: الشهر ده مقابل الشهر اللي قبله **بالتقويم**.
+        # ⚠️ كان «آخر شهرين فيهم بيانات» — فلو أغسطس فيه صف ويونيو قبله،
+        # المربع يكتب «عن الشهر السابق» وهو بيقارن بشهرين ورا.
+        from datetime import date as _date
+        _t = _date.today()
+        _cur = _t.strftime('%Y-%m')
+        _prev = (_t.replace(day=1) - timedelta(days=1)).strftime('%Y-%m')
+
         def mom(series):
-            ms = sorted(series.keys())
-            if len(ms) < 2:
-                return None
-            cur, prev = series[ms[-1]], series[ms[-2]]
+            cur, prev = series.get(_cur, 0), series.get(_prev, 0)
             return round((cur - prev) / prev * 100, 1) if prev else None
 
         # ⚠️ من إيراد **متحصّل فعليًا** بس، مش إجمالي المُسجّل
@@ -483,9 +487,13 @@ def get_transactions():
     try:
         status = request.args.get('status')
         search = request.args.get('search', '').strip()
+        ttype = request.args.get('type')
+        # ⚠️ الترتيب بتاريخ العقد (الأحدث فوق). كان بـ`created_at` — والـ٥٥
+        # صفقة المستوردة كلهم متسجّلين في نفس اللحظة (٢٩ أغسطس)، فالترتيب
+        # كان عشوائي والتاريخ المعروض واحد لكل الصفوف.
         q = db.table('transactions').select(
             '*, listings(title), leads(name, phone), owners(name), agents:employees!transactions_agent_id_fkey(full_name)'
-        ).order('created_at', desc=True).limit(100)
+        ).order('contract_date', desc=True).order('created_at', desc=True).limit(2000)
         # ⚠️ المندوب/التيلي سيلز يشوف صفقاته هو بس — مش مبلغ ولا عمولة
         # زمايله. أدمن/مدير/أونر/محاسب يشوفوا الكل، زي ما هو مطلوب
         # لشغلهم. من غير الفلتر ده، إجمالي عمولات الشركة كان بيوصل
@@ -494,14 +502,19 @@ def get_transactions():
             q = q.eq('agent_id', request.user_id)
         if status:
             q = q.eq('status', status)
+        # فلتر بيع/إيجار — الواجهة كانت بتبعته والسيرفر بيتجاهله، فالمربعات
+        # كانت بتفضل تعرض إجمالي الكل مهما اخترت.
+        if ttype in ('sale', 'rent'):
+            q = q.eq('type', ttype)
         if search:
             q = q.or_(or_ilike(('transaction_type', 'notes'), search))
         data = q.execute()
         txns = data.data or []
 
-        # Summary
-        total_amount = sum(float(t.get('amount', 0) or 0) for t in txns)
-        total_commission = sum(float(t.get('commission_amount', 0) or 0) for t in txns)
+        # الملغي مابيدخلش في المبالغ — صفقة اتلغت مش فلوس.
+        live = [t for t in txns if t.get('status') != 'cancelled']
+        total_amount = sum(float(t.get('amount', 0) or 0) for t in live)
+        total_commission = sum(float(t.get('commission_amount', 0) or 0) for t in live)
         pending_count = sum(1 for t in txns if t.get('status') == 'pending')
 
         return success_response({
