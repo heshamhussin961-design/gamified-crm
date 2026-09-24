@@ -119,7 +119,7 @@ async function loadAccExpenses(){
     const mo = $('#exp-month-filter')?.value; if (mo) qs.set('month', mo);
     const d = await api('/api/expenses?' + qs.toString());
     _acc.expData = d;
-    $('#acc-exp-kpis').innerHTML = _ledgerKpis(d, 'مصروف');
+    _ensureLedgerFilters('expense');
     _fillCatFilter('#exp-cat-filter', d.by_category);
     renderExpensesTable();
   } catch(e){ $('#acc-exp-body').innerHTML = `<tr><td colspan="8" style="color:var(--color-danger);text-align:center;padding:var(--space-4);">${esc(e.message)}</td></tr>`; }
@@ -131,7 +131,7 @@ async function loadAccRevenue(){
     const mo = $('#rev-month-filter')?.value; if (mo) qs.set('month', mo);
     const d = await api('/api/revenues?' + qs.toString());
     _acc.revData = d;
-    $('#acc-rev-kpis').innerHTML = _ledgerKpis(d, 'إيراد');
+    _ensureLedgerFilters('revenue');
     _fillCatFilter('#rev-cat-filter', d.by_category);
     renderRevenueTable();
   } catch(e){ $('#acc-rev-body').innerHTML = `<tr><td colspan="8" style="color:var(--color-danger);text-align:center;padding:var(--space-4);">${esc(e.message)}</td></tr>`; }
@@ -144,6 +144,32 @@ function _ledgerKpis(d, word){
     `<div class="kpi-card"><div class="kpi-label">عدد العمليات</div><div class="kpi-value" style="color:var(--color-primary);">${d.count||0}</div></div>`,
   ].join('');
 }
+// فلاتر زيادة: طريقة الدفع + من تاريخ / إلى تاريخ + مسح. بتتبني مرة واحدة
+// جنب فلتر الشهر (بـ__on عشان الـCSP — مفيش onclick في الصفحة دي).
+function _ensureLedgerFilters(kind){
+  const px = kind==='expense' ? 'exp' : 'rev';
+  if (document.getElementById(px+'-method-filter')) return;
+  const month = document.getElementById(px+'-month-filter');
+  if (!month) return;
+  const rerender = () => {
+    if (kind==='expense') { _acc.expPage = 1; renderExpensesTable(); }
+    else { _acc.revPage = 1; renderRevenueTable(); }
+  };
+  const opts = Object.entries(PAY_METHODS).map(([k,v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+  month.insertAdjacentHTML('afterend', `
+    <select id="${px}-method-filter" class="select" style="max-width:150px;" ${__on('change', rerender)}>
+      <option value="">كل طرق الدفع</option>${opts}
+    </select>
+    <label style="display:flex;align-items:center;gap:4px;font-size:var(--fs-sm);color:var(--color-text-muted);">من
+      <input id="${px}-from" type="date" class="input" style="max-width:150px;" ${__on('change', rerender)}></label>
+    <label style="display:flex;align-items:center;gap:4px;font-size:var(--fs-sm);color:var(--color-text-muted);">إلى
+      <input id="${px}-to" type="date" class="input" style="max-width:150px;" ${__on('change', rerender)}></label>
+    <button type="button" class="btn btn-ghost btn-sm" ${__on('click', () => {
+      ['-search','-cat-filter','-method-filter','-from','-to'].forEach(s => { const e = document.getElementById(px+s); if (e) e.value = ''; });
+      const m = document.getElementById(px+'-month-filter');
+      if (m && m.value) { m.value = ''; kind==='expense' ? loadAccExpenses() : loadAccRevenue(); } else rerender();
+    })}>مسح الفلاتر</button>`);
+}
 function _fillCatFilter(sel, byCat){
   const el = $(sel); if (!el) return;
   const cur = el.value;
@@ -154,6 +180,13 @@ function _ledgerRows(rows, kind, dateKey){
   const q = ($('#'+(kind==='expense'?'exp':'rev')+'-search')?.value||'').trim().toLowerCase();
   const cat = $('#'+(kind==='expense'?'exp':'rev')+'-cat-filter')?.value || '';
   let list = rows.filter(r => !cat || r.category===cat);
+  const px = kind==='expense' ? 'exp' : 'rev';
+  const method = $('#'+px+'-method-filter')?.value || '';
+  const from = $('#'+px+'-from')?.value || '';
+  const to = $('#'+px+'-to')?.value || '';
+  if (method) list = list.filter(r => (r.payment_method||'') === method);
+  if (from) list = list.filter(r => String(r[dateKey]||'').slice(0,10) >= from);
+  if (to) list = list.filter(r => String(r[dateKey]||'').slice(0,10) <= to);
   // البحث بيشمل البند والفئة والملاحظة واسم اللي أضافه
   if (q) list = list.filter(r => ((r.label||'')+' '+(catLabel(r.category))+' '+(r.note||'')
       +' '+((r.creators&&r.creators.full_name)||'')).toLowerCase().includes(q));
@@ -184,6 +217,14 @@ function _ledgerRows(rows, kind, dateKey){
       </td></tr>`;
   }).join('') : `<tr><td colspan="8" style="padding:var(--space-6);text-align:center;color:var(--color-text-dim);">لا توجد نتائج</td></tr>`;
   const shown = list.reduce((s,r)=> s + (r.status!=='cancelled'? Number(r.amount||0):0), 0);
+  // المربعات اللي فوق بتتحسب من نفس القايمة المفلترة — كانت من السيرفر
+  // (الحالة والشهر بس)، فأي فلتر فئة أو بحث كان بيسيبها بأرقام الكل.
+  const live = list.filter(r => r.status !== 'cancelled');
+  const sum = (a) => a.reduce((s,r)=> s + Number(r.amount||0), 0);
+  const pending = sum(live.filter(r => r.status === 'pending'));
+  const kpi = { total: sum(live), pending, paid: sum(live) - pending, count: list.length };
+  const kEl = $('#acc-'+px+'-kpis');
+  if (kEl) kEl.innerHTML = _ledgerKpis(kpi, kind==='expense' ? 'مصروف' : 'إيراد');
   return { body, shown, count:list.length, page, pages };
 }
 function _accPager(kind, page, pages){

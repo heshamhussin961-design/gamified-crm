@@ -76,6 +76,8 @@
     'بس': 'only',
     'ساخن': 'Hot',
     'المحاسبات': 'Accounting',
+    'كل طرق الدفع': 'All payment methods',
+    'مسح الفلاتر': 'Clear filters',
     'بيع سكندري': 'Secondary sale',
     'أي تفاصيل عن الإيراد (اختياري)': 'Any details about this revenue (optional)',
     'رافض': 'Rejected',
