@@ -49,6 +49,17 @@
         "ascAppId": "6801498900",
         "appleTeamId": "7Y5J3GD6HR"
       }
+    },
+    "alpha": {
+      "android": {
+        "serviceAccountKeyPath": "./play-service-account.json",
+        "track": "alpha"
+      },
+      "ios": {
+        "appleId": "hussin.1120@icloud.com",
+        "ascAppId": "6801498900",
+        "appleTeamId": "7Y5J3GD6HR"
+      }
     }
   }
 }
