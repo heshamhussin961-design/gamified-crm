@@ -76,6 +76,7 @@
     'بس': 'only',
     'ساخن': 'Hot',
     'المحاسبات': 'Accounting',
+    'أي تفاصيل عن الإيراد (اختياري)': 'Any details about this revenue (optional)',
     'رافض': 'Rejected',
     'اتوزّعت الليدز ✅': 'Leads distributed ✅',
     'اكتب عدد الليدز': 'Enter the number of leads',

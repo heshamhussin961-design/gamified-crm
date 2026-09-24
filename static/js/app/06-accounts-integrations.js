@@ -280,6 +280,7 @@ function editRevenue(id){
   $('#rev-label').value = r.label||''; $('#rev-category').value = r.category||'other';
   $('#rev-amount').value = r.amount||''; $('#rev-method').value = r.payment_method||'bank_transfer';
   $('#rev-status').value = r.status||'paid'; $('#rev-date').value = (r.entry_date||'').slice(0,10);
+  $('#rev-note').value = r.note||'';
   document.getElementById('revenue-modal')?.classList.remove('hidden');
 }
 function hideRevenueModal(){ document.getElementById('revenue-modal')?.classList.add('hidden'); }
@@ -289,6 +290,7 @@ async function submitRevenue(ev){
     label: $('#rev-label').value || null, category: $('#rev-category').value,
     amount: parseFloat($('#rev-amount').value||'0'), payment_method: $('#rev-method').value,
     status: $('#rev-status').value, entry_date: $('#rev-date').value || null,
+    note: $('#rev-note').value.trim() || null,
   };
   try {
     if (_acc.editRev) await api('/api/revenues/'+_acc.editRev, { method:'PATCH', body });
