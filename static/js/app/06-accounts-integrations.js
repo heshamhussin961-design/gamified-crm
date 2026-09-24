@@ -53,7 +53,8 @@ function loadAccounts(){ setAccTab(_acc.tab || 'overview'); }
 // ── OVERVIEW ──
 async function loadAccOverview(){
   try {
-    const ov = await api('/api/accounts/ledger-overview');
+    const per = document.getElementById('acc-period')?.value || 'all';
+    const ov = await api('/api/accounts/ledger-overview?period=' + encodeURIComponent(per));
     const k = ov.kpis || {};
     const momTxt = (v) => v==null ? '' : `<span style="color:${v>=0?'var(--color-success)':'var(--color-danger)'};font-size:var(--fs-xs);">▲ ${v>=0?'+':''}${v}% عن الشهر السابق</span>`;
     document.getElementById('acc-ov-banner').innerHTML = `

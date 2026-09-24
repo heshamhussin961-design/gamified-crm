@@ -382,6 +382,22 @@ def accounts_ledger_overview():
         rev = db.table('revenues').select('amount, status, category, label, entry_date').limit(5000).execute().data or []
         exp = db.table('expenses').select('amount, status, category, label, expense_date').limit(5000).execute().data or []
 
+        # ⚠️ «الفترة الزمنية» كانت بتتبعت ومحدش بيقراها — «هذا الشهر»
+        # كان بيعرض أرقام كل الوقت، والبانر مكتوب فيه «خلال الفترة المحددة».
+        period = request.args.get('period', 'all')
+        if period in ('month', '6m'):
+            from datetime import date as _d
+            _t = _d.today().replace(day=1)
+            if period == '6m':
+                y, m = _t.year, _t.month - 5
+                while m < 1:
+                    m += 12
+                    y -= 1
+                _t = _t.replace(year=y, month=m)
+            since = _t.isoformat()
+            rev = [r for r in rev if str(r.get('entry_date') or '') >= since]
+            exp = [r for r in exp if str(r.get('expense_date') or '') >= since]
+
         def agg(rows, date_key):
             total = paid = pending = 0.0
             by_cat = defaultdict(float); by_month = defaultdict(float); by_label = defaultdict(float)
