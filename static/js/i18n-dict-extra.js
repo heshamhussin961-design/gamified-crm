@@ -76,6 +76,7 @@
     'بس': 'only',
     'ساخن': 'Hot',
     'المحاسبات': 'Accounting',
+    'بيع سكندري': 'Secondary sale',
     'أي تفاصيل عن الإيراد (اختياري)': 'Any details about this revenue (optional)',
     'رافض': 'Rejected',
     'اتوزّعت الليدز ✅': 'Leads distributed ✅',

@@ -20,7 +20,7 @@ const ACC_CAT = {
   maintenance:['صيانة','#F97316','🔧'], misc:['متنوع','#F43F5E','📦'], other:['أخرى','#94A3B8','➕'],
   // إيرادات
   sale_commission:['عمولة بيع','#22C55E','🏠'], rent_commission:['عمولة إيجار','#0D9488','🔑'],
-  management_fee:['رسوم إدارة','#F59E0B','📋'],
+  management_fee:['رسوم إدارة','#F59E0B','📋'], secondary_sale:['بيع سكندري','#8B5CF6','🏘️'],
 };
 const PAY_METHODS = { bank_transfer:'تحويل بنكي', card:'بطاقة', cash:'نقدي', cheque:'شيك', direct_debit:'خصم مباشر' };
 const LEDGER_STATUS = { paid:['مدفوع','badge-success'], pending:['معلّق','badge-warning'], cancelled:['ملغي','badge-muted'] };
