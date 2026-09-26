@@ -1,120 +1,105 @@
-import { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, StyleSheet, ScrollView } from 'react-native';
-import { useRouter } from 'expo-router';
-import { Session } from '../lib/session';
-import { Api } from '../lib/api';
-import { usePrefs } from '../lib/prefs';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, BackHandler, Linking, Platform, StatusBar, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { WebView } from 'react-native-webview';
+import * as Notifications from 'expo-notifications';
+import * as Location from 'expo-location';
+import { getPushToken } from '../lib/push';
+import { ORIGIN, BG } from '../lib/config';
 
-export default function Login() {
-  const { theme, t } = usePrefs();
-  const s = styles(theme);
-  const router = useRouter();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-  // ⚠️ الدخول بقى خطوتين لو الحساب مفعّل عليه 2FA: كلمة السر بتدّي
-  // توكن ناقص (`aal1`)، والسيرفر بيرفضه لحد ما الكود يتأكد.
-  const [needCode, setNeedCode] = useState(false);
-  const [code, setCode] = useState('');
+// التطبيق = الواجهة الجديدة نفسها (/app) جوّه WebView.
+// أي تحديث بيترفع على السيرفر بيظهر في التطبيق فورًا — من غير متجر.
+const HOME = `${ORIGIN}/app/`;
 
-  // لو داخل بالفعل، روح للرئيسية
-  if (Session.isLoggedIn) {
-    setTimeout(() => router.replace('/home'), 0);
-  }
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false,
+  }),
+});
 
-  async function onLogin() {
-    if (!email.trim() || !password) { setError('اكتب البريد وكلمة السر'); return; }
-    setLoading(true); setError(null);
-    try {
-      await Api.login(email.trim(), password);
-      // الحساب مفعّل عليه تحقق بخطوتين؟ نطلب الكود قبل ما ندخل،
-      // بدل ما الشاشة الجاية تاخد 401 وتبان كإنها عطل.
-      if (await Api.mfaNeeded()) {
-        setNeedCode(true);
-        return;
-      }
-      router.replace('/home');
-    } catch (e) {
-      setError(String(e.message || e));
-    } finally {
-      setLoading(false);
-    }
-  }
+// لينك الإشعار ممكن يكون /admin#… (القديم) — أي حاجة مش تحت /app تفتح الرئيسية
+function toAppUrl(u) {
+  if (!u || typeof u !== 'string') return HOME;
+  const path = u.startsWith(ORIGIN) ? u.slice(ORIGIN.length) : u;
+  return path.startsWith('/app') ? ORIGIN + path : HOME;
+}
 
-  async function onVerify() {
-    const c = String(code || '').replace(/\D/g, '');
-    if (c.length !== 6) { setError('الكود ٦ أرقام'); return; }
-    setLoading(true); setError(null);
-    try {
-      await Api.mfaChallengeVerify(c);
-      router.replace('/home');
-    } catch (e) {
-      setError(String(e.message || e));
-    } finally {
-      setLoading(false);
-    }
-  }
+export default function Shell() {
+  const web = useRef(null);
+  const canBack = useRef(false);
+  const token = useRef(null);
+  const [url, setUrl] = useState(HOME);
+
+  // توكن الإشعارات → الواجهة، وهي بتسجّله باسم المستخدم اللي داخل
+  const pushTokenToWeb = useCallback(() => {
+    if (!token.current || !web.current) return;
+    const p = JSON.stringify({ token: token.current, platform: Platform.OS });
+    web.current.injectJavaScript(`window.__nativePush=${p};window.dispatchEvent(new Event('nativepush'));true;`);
+  }, []);
+
+  useEffect(() => {
+    getPushToken().then((t) => { token.current = t; pushTokenToWeb(); });
+    // الحضور بيحتاج الموقع — الـWebView مابيطلبش الإذن لوحده
+    Location.requestForegroundPermissionsAsync().catch(() => {});
+
+    const open = (n) => {
+      const u = toAppUrl(n?.request?.content?.data?.url);
+      setUrl(u);
+      web.current?.injectJavaScript(`location.href=${JSON.stringify(u)};true;`);
+    };
+    Notifications.getLastNotificationResponseAsync().then((r) => r && open(r.notification));
+    const sub = Notifications.addNotificationResponseReceivedListener((r) => open(r.notification));
+    return () => sub.remove();
+  }, [pushTokenToWeb]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (canBack.current) { web.current?.goBack(); return true; }
+      return false;
+    });
+    return () => sub.remove();
+  }, []);
+
+  // لينكات برّه السيستم (واتساب، تليفون، مواقع تانية) تفتح في تطبيقها
+  const onShouldStart = (req) => {
+    if (req.isTopFrame === false) return true;
+    if (req.url.startsWith(ORIGIN) || req.url.startsWith('about:') || req.url.startsWith('blob:') || req.url.startsWith('data:')) return true;
+    Linking.openURL(req.url).catch(() => {});
+    return false;
+  };
 
   return (
-    <ScrollView contentContainerStyle={s.wrap}>
-      <Text style={s.title}>AlSaeb CRM</Text>
-      <Text style={s.sub}>{t('appSubtitle')}</Text>
-
-      {needCode ? (
-        <>
-          <Text style={[s.sub, { marginBottom: 8 }]}>🔐 اكتب الكود من تطبيق المصادقة</Text>
-          <TextInput
-            style={[s.input, { letterSpacing: 6, textAlign: 'center' }]}
-            placeholder="000000"
-            placeholderTextColor="#ffffff55"
-            keyboardType="number-pad"
-            maxLength={6}
-            value={code}
-            onChangeText={(v) => { setCode(v); setError(null); }}
-          />
-          {error && <Text style={s.error}>{error}</Text>}
-          <TouchableOpacity style={s.btn} onPress={onVerify} disabled={loading}>
-            {loading ? <ActivityIndicator color={theme.navy} /> : <Text style={s.btnText}>دخول</Text>}
-          </TouchableOpacity>
-        </>
-      ) : (
-      <>
-      <TextInput
-        style={s.input}
-        placeholder={t('emailPh')}
-        placeholderTextColor="#ffffff55"
-        keyboardType="email-address"
-        autoCapitalize="none"
-        value={email}
-        onChangeText={(t) => { setEmail(t); setError(null); }}
+    <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
+      <StatusBar barStyle="light-content" backgroundColor={BG} />
+      <WebView
+        ref={web}
+        source={{ uri: url }}
+        style={styles.root}
+        originWhitelist={['*']}
+        onShouldStartLoadWithRequest={onShouldStart}
+        onNavigationStateChange={(s) => { canBack.current = s.canGoBack; }}
+        onLoadEnd={pushTokenToWeb}
+        startInLoadingState
+        renderLoading={() => <View style={styles.loading}><ActivityIndicator size="large" color="#3B82F6" /></View>}
+        javaScriptEnabled
+        domStorageEnabled
+        sharedCookiesEnabled
+        geolocationEnabled
+        allowsBackForwardNavigationGestures
+        allowsInlineMediaPlayback
+        mediaCapturePermissionGrantStrategy="grant"
+        pullToRefreshEnabled
+        setSupportMultipleWindows={false}
+        applicationNameForUserAgent="CRMApp/2"
+        onContentProcessDidTerminate={() => web.current?.reload()}
+        onRenderProcessGone={() => web.current?.reload()}
       />
-      <TextInput
-        style={s.input}
-        placeholder={t('passwordPh')}
-        placeholderTextColor="#ffffff55"
-        secureTextEntry
-        value={password}
-        onChangeText={(t) => { setPassword(t); setError(null); }}
-      />
-
-      {error && <Text style={s.error}>{error}</Text>}
-
-      <TouchableOpacity style={s.btn} onPress={onLogin} disabled={loading}>
-        {loading ? <ActivityIndicator color={theme.navy} /> : <Text style={s.btnText}>{t('login')}</Text>}
-      </TouchableOpacity>
-      </>
-      )}
-    </ScrollView>
+    </SafeAreaView>
   );
 }
 
-const styles = (c) => StyleSheet.create({
-  wrap: { flexGrow: 1, backgroundColor: c.navy, justifyContent: 'center', padding: 28 },
-  title: { fontSize: 34, fontWeight: 'bold', color: '#fff', textAlign: 'center' },
-  sub: { color: c.gold, textAlign: 'center', marginTop: 6, marginBottom: 40 },
-  input: { backgroundColor: c.navy2, color: '#fff', borderRadius: 12, padding: 16, marginBottom: 16, fontSize: 16, textAlign: 'right' },
-  error: { color: '#ff6b6b', textAlign: 'center', marginBottom: 12 },
-  btn: { backgroundColor: c.gold, borderRadius: 12, padding: 16, alignItems: 'center', marginTop: 12 },
-  btnText: { color: c.navy, fontSize: 17, fontWeight: 'bold' },
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: BG },
+  loading: { ...StyleSheet.absoluteFillObject, backgroundColor: BG, alignItems: 'center', justifyContent: 'center' },
 });

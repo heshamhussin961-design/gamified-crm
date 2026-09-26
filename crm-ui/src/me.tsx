@@ -1,3 +1,4 @@
+import { syncNativePush } from './native';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api, supabase } from './api';
 
@@ -59,6 +60,7 @@ export function MeProvider({ children }: { children: React.ReactNode }) {
       if (!data.session) { setMe(null); return; }
       const r = await api<any>('/api/me');
       setMe({ ...(r.employee || {}), perms: r.perms || {} });
+      syncNativePush();
     } catch {
       setMe(null);
     } finally {

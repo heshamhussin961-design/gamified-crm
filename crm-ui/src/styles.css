@@ -29,9 +29,34 @@ body { font-family: 'IBM Plex Sans Arabic', Tahoma, sans-serif; background: var(
 /* الموبايل */
 @media (max-width: 767px) {
   .hide-mobile { display: none !important; }
-  .ant-layout-content { padding: 56px 12px 12px !important; }
+  .ant-layout-content { padding: 14px 12px 12px !important; }
   .ant-table { font-size: 13px; }
   .ant-card-head { padding: 0 12px; }
   .ant-card-body { padding: 12px; }
   .ant-btn { min-height: 38px; }
+}
+
+/* القايمة ثابتة — اللي بيتحرك بس هو محتوى الصفحة */
+.ant-layout-has-sider:not(.ant-layout .ant-layout-has-sider) { height: 100vh; overflow: hidden; }
+.ant-layout-has-sider:not(.ant-layout .ant-layout-has-sider) > .ant-layout { height: 100vh; overflow-y: auto; }
+.ant-layout-has-sider:not(.ant-layout .ant-layout-has-sider) > .ant-layout-sider { height: 100vh; overflow-y: auto; }
+
+/* شريط الموبايل السفلي */
+.bottom-nav { display: none; }
+@media (max-width: 767px) {
+  .bottom-nav {
+    display: flex; position: fixed; inset-inline: 0; bottom: 0; z-index: 1000;
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+    background: var(--ant-color-bg-container, #0F172A); border-top: 1px solid rgba(148, 163, 184, .18);
+    backdrop-filter: blur(10px);
+  }
+  .bottom-nav button {
+    flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 48px;
+    background: none; border: 0; color: #94A3B8; font: inherit; font-size: 11px; cursor: pointer;
+  }
+  .bottom-nav button .anticon { font-size: 20px; }
+  .bottom-nav button.on { color: #3B82F6; }
+  /* زرار القايمة العايم بتاع Refine — «المزيد» بيعمل شغله */
+  .ant-layout-has-sider > button.ant-btn[style*="fixed"] { opacity: 0; pointer-events: none; }
+  .ant-layout-content { padding-bottom: calc(76px + env(safe-area-inset-bottom)) !important; }
 }

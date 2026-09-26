@@ -2,20 +2,21 @@
   "expo": {
     "name": "AlSaeb CRM",
     "slug": "alsaeb-crm",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "alsaebcrm",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
     "splash": {
-      "backgroundColor": "#0D1126",
+      "backgroundColor": "#0A0F1F",
       "resizeMode": "contain"
     },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.alsaeb.crm",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSCameraUsageDescription": "التطبيق يحتاج الكاميرا عشان ترفع صور وملفات."
       }
     },
     "android": {

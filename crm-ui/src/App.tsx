@@ -24,6 +24,7 @@ import { authProvider, dataProvider } from './providers';
 import { MeProvider, roleAllows, useMe } from './me';
 import { ThemeModeProvider, useThemeMode } from './theme';
 import { Header } from './components/Header';
+import { BottomNav } from './components/BottomNav';
 import { LoginPage } from './pages/Login';
 import { DashboardPage } from './pages/Dashboard';
 import { LeadsList } from './pages/LeadsList';
@@ -172,6 +173,7 @@ function Shell() {
                     Header={() => <Header pages={visible.map(([name, path, label]) => ({ name, path, label }))} />}
                     Sider={(p) => <ThemedSider {...p} Title={Title} render={({ items }) => <>{items}</>} />}>
                     <div className="page-fade"><Outlet /></div>
+                    <BottomNav pages={visible.map(([name, path]) => ({ name, path }))} />
                   </ThemedLayout>
                 </Authenticated>
               }
