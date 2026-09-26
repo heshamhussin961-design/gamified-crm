@@ -20,7 +20,7 @@ Notifications.setNotificationHandler({
 // لينك الإشعار ممكن يكون /admin#… (القديم) — أي حاجة مش تحت /app تفتح الرئيسية
 function toAppUrl(u) {
   if (!u || typeof u !== 'string') return HOME;
-  const path = u.startsWith(ORIGIN) ? u.slice(ORIGIN.length) : u;
+  const path = u.startsWith(ORIGIN + '/') ? u.slice(ORIGIN.length) : u;
   return path.startsWith('/app') ? ORIGIN + path : HOME;
 }
 
@@ -64,7 +64,10 @@ export default function Shell() {
   // لينكات برّه السيستم (واتساب، تليفون، مواقع تانية) تفتح في تطبيقها
   const onShouldStart = (req) => {
     if (req.isTopFrame === false) return true;
-    if (req.url.startsWith(ORIGIN) || req.url.startsWith('about:') || req.url.startsWith('blob:') || req.url.startsWith('data:')) return true;
+    // مقارنة الـorigin بالظبط — startsWith كانت بتعدّي al-saeb-crm.online.evil.com
+    let same = false;
+    try { same = new URL(req.url).origin === ORIGIN; } catch {}
+    if (same || req.url.startsWith('about:') || req.url.startsWith('blob:') || req.url.startsWith('data:')) return true;
     Linking.openURL(req.url).catch(() => {});
     return false;
   };
