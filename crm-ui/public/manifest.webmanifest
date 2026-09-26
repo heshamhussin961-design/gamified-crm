@@ -1,0 +1,14 @@
+{
+  "name": "الصائب CRM",
+  "short_name": "الصائب",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/app/",
+  "display": "standalone",
+  "background_color": "#0A0F1F",
+  "theme_color": "#2563EB",
+  "icons": [
+    { "src": "/app/logo.png", "sizes": "any", "type": "image/png", "purpose": "any" },
+    { "src": "/app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

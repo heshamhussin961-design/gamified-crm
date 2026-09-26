@@ -1,0 +1,205 @@
+import { t } from '../i18n';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Avatar, Badge, Button, Card, Col, DatePicker, Empty, Form, Input, InputNumber, List, Popconfirm, Row, Select, Space, Statistic, Tag, Typography,
+} from 'antd';
+import { CheckOutlined, DeleteOutlined, GlobalOutlined, PlusOutlined, SendOutlined } from '@ant-design/icons';
+import dayjs from 'dayjs';
+import { api } from '../api';
+import { ago, Err, PageTitle, POLL, useAction, useApi } from '../hooks';
+import { isManager, useMe } from '../me';
+import { ROLE } from '../labels';
+
+const PH: Record<string, string> = { happy_hour: t('🔥 ساعة سعيدة (نقاط ×2)'), lightning_round: t('⚡ جولة سريعة (×1.5)'), sniper_mode: t('🎯 وضع القنّاص (شارات)') };
+
+/** اللعبة: المهمات، الساعات الذهبية، الليدز الساخنة، زيارة المدير، المواسم، وملخص اليوم. */
+export function GamePage() {
+  const { me } = useMe();
+  const ph = useApi<any>('/api/power-hours/active', [], { poll: POLL });
+  const hot = useApi<any>('/api/hot-leads/active', [], { poll: POLL });
+  const ceo = useApi<any>('/api/ceo-visit/active', [], { poll: POLL });
+  const hl = useApi<any>('/api/daily-highlights/latest');
+  const seasons = useApi<any>('/api/seasons');
+  const { run, busy } = useAction();
+  const [phType, setPhType] = useState('happy_hour');
+  const [phDur, setPhDur] = useState(60);
+  const h = hl.data?.highlights;
+  return (
+    <>
+      <PageTitle title={t('اللعبة')} sub={t('النقاط والمستويات والتحديات اللي بتخلّي الفريق يستخدم السيستم')} extra={<Space wrap>
+        <Button icon={<GlobalOutlined />} href="/world" target="_blank">{t('العالم ثلاثي الأبعاد')}</Button>
+        <Button href="/map" target="_blank">{t('خريطة الرحلة')}</Button>
+        <Button href="/skills" target="_blank">{t('شجرة المهارات')}</Button>
+      </Space>} />
+      <Row gutter={[16, 16]}>
+        <Col xs={24} md={8}>
+          <Card title={t('⚡ الساعة الذهبية')}>
+            {ph.data?.power_hour ? (
+              <><Tag color="gold">{PH[ph.data.power_hour.type] || ph.data.power_hour.type}</Tag>
+                <div style={{ marginTop: 8 }}>{t(t('بتخلص {0}'), ago(ph.data.power_hour.ends_at))}</div></>
+            ) : <Typography.Text type="secondary">{t('مفيش ساعة ذهبية دلوقتي')}</Typography.Text>}
+            {isManager(me) && !ph.data?.power_hour && (
+              <Space direction="vertical" style={{ width: '100%', marginTop: 12 }}>
+                <Select value={phType} onChange={setPhType} options={Object.entries(PH).map(([value, label]) => ({ value, label }))} />
+                <Space.Compact style={{ width: '100%' }}><InputNumber value={phDur} onChange={(v) => setPhDur(v || 60)} min={5} max={480} style={{ width: '100%' }} /><Button disabled>{t('دقيقة')}</Button></Space.Compact>
+                <Button type="primary" block loading={busy} onClick={() => run(() => api('/api/power-hours/activate', { method: 'POST', body: { type: phType, duration: phDur } }), t('اشتغلت ⚡'), ph.reload)}>{t('شغّل')}</Button>
+              </Space>
+            )}
+          </Card>
+        </Col>
+        <Col xs={24} md={8}>
+          <Card title={t('🔥 ليد ساخن للي يلحق')}>
+            {(hot.data?.events || []).length ? (hot.data.events as any[]).map((e) => <div key={e.id}>{t(t('{0} نقطة · بيخلص {1}'), e.xp_reward, ago(e.expires_at))}</div>)
+              : <Typography.Text type="secondary">{t('مفيش دلوقتي')}</Typography.Text>}
+            {isManager(me) && <Button block style={{ marginTop: 12 }} loading={busy}
+              onClick={() => run(() => api('/api/hot-leads/spawn', { method: 'POST', body: { xp_reward: 50, duration_secs: 300 } }), t('الليد الساخن نزل 🔥'), hot.reload)}>{t('نزّل ليد ساخن (٥٠ نقطة، ٥ دقايق)')}</Button>}
+          </Card>
+        </Col>
+        <Col xs={24} md={8}>
+          <Card title={t('👔 زيارة المدير')}>
+            {ceo.data?.visit ? <Tag color="purple">{t('المدير بيلف دلوقتي — النقاط مضاعفة')}</Tag> : <Typography.Text type="secondary">{t('مفيش زيارة دلوقتي')}</Typography.Text>}
+            {isManager(me) && !ceo.data?.visit && <Button block style={{ marginTop: 12 }} loading={busy}
+              onClick={() => run(() => api('/api/ceo-visit/start', { method: 'POST', body: { duration: 30 } }), t('الزيارة بدأت'), ceo.reload)}>{t('ابدأ زيارة (٣٠ دقيقة)')}</Button>}
+          </Card>
+        </Col>
+        <Col xs={24} lg={12}>
+          <Card title={t('🏆 ملخص اليوم')} extra={isManager(me) && <Button size="small" loading={busy} onClick={() => run(() => api('/api/daily-highlights/generate', { method: 'POST' }), t('اتعمل ✅'), hl.reload)}>{t('اعمل ملخص النهارده')}</Button>}>
+            {!h ? <Empty description={t('لسه مفيش ملخص')} image={Empty.PRESENTED_IMAGE_SIMPLE} /> : (
+              <Row gutter={12}>
+                {[[t('أحسن صفقة'), h.best_dealer], [t('أكتر مكالمات'), h.most_calls], [t('أكتر تحسّن'), h.most_improved], [t('نجم اليوم'), h.mvp]].map(([t, v]: any) => (
+                  <Col span={12} key={t}><Statistic title={t} value={v?.full_name || v?.name || '—'} valueStyle={{ fontSize: 16 }} /></Col>
+                ))}
+              </Row>
+            )}
+          </Card>
+        </Col>
+        <Col xs={24} lg={12}>
+          <Seasons list={seasons.data?.seasons || []} onDone={seasons.reload} />
+        </Col>
+      </Row>
+    </>
+  );
+}
+
+function Seasons({ list, onDone }: { list: any[]; onDone: () => void }) {
+  const { me } = useMe();
+  const { run, busy } = useAction();
+  const [form] = Form.useForm();
+  return (
+    <Card title={t('📅 المواسم (منافسات بتاريخ)')}>
+      <List size="small" dataSource={list} locale={{ emptyText: t('مفيش مواسم') }} renderItem={(s: any) => (
+        <List.Item><List.Item.Meta title={s.name} description={t('لحد {0}', dayjs(s.ends_at).format('D MMM YYYY'))} />{s.is_active && <Tag color="green">{t('شغّال')}</Tag>}</List.Item>
+      )} />
+      {isManager(me) && (
+        <Form form={form} layout="inline" style={{ marginTop: 12, gap: 8 }}
+          onFinish={(v) => run(() => api('/api/admin/seasons', { method: 'POST', body: { name: v.name, slug: v.slug, ends_at: v.ends_at.toISOString() } }), t('الموسم بدأ ✅'), () => { form.resetFields(); onDone(); })}>
+          <Form.Item name="name" rules={[{ required: true }]}><Input placeholder={t('اسم الموسم')} /></Form.Item>
+          <Form.Item name="slug" rules={[{ required: true, pattern: /^[a-z0-9-]+$/, message: t('إنجليزي') }]}><Input placeholder="code" dir="ltr" style={{ width: 110 }} /></Form.Item>
+          <Form.Item name="ends_at" rules={[{ required: true }]}><DatePicker placeholder={t('بيخلص')} /></Form.Item>
+          <Button type="primary" htmlType="submit" loading={busy} icon={<PlusOutlined />} />
+        </Form>
+      )}
+    </Card>
+  );
+}
+
+/** مهماتي: مهمات شخصية بتكسب نقاط. */
+export function Quests() {
+  const { data, reload, loading } = useApi<any>('/api/quests?status=active');
+  const { run, busy } = useAction();
+  const [title, setTitle] = useState('');
+  const [due, setDue] = useState<dayjs.Dayjs | null>(null);
+  return (
+    <Card title={t('🎯 مهماتي')}>
+      <Space.Compact style={{ width: '100%', marginBottom: 12 }}>
+        <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('مهمة جديدة…')} />
+        <DatePicker value={due} onChange={setDue} placeholder={t('لحد إمتى')} />
+        <Button type="primary" loading={busy} disabled={!title.trim()} onClick={() => run(() => api('/api/quests', { method: 'POST', body: { title: title.trim(), ...(due ? { due_at: due.toISOString() } : {}) } }), undefined, () => { setTitle(''); setDue(null); reload(); })}>{t('إضافة')}</Button>
+      </Space.Compact>
+      <List loading={loading} dataSource={data?.quests || []} locale={{ emptyText: t('مفيش مهمات') }} renderItem={(q: any) => (
+        <List.Item actions={[
+          <Button key="c" type="text" icon={<CheckOutlined />} onClick={() => run(() => api(`/api/quests/${q.id}/complete`, { method: 'POST' }), t('خلصت! +{0} نقطة 🎉', q.xp_reward || 0), reload)} />,
+          <Popconfirm key="d" title={t('نمسحها؟')} okText={t('مسح')} cancelText={t('لأ')} onConfirm={() => run(() => api(`/api/quests/${q.id}`, { method: 'DELETE' }), undefined, reload)}>
+            <Button type="text" danger icon={<DeleteOutlined />} />
+          </Popconfirm>,
+        ]}>
+          <List.Item.Meta title={q.title} description={q.due_at ? t('لحد {0}', dayjs(q.due_at).format('D MMM')) : undefined} />
+        </List.Item>
+      )} />
+    </Card>
+  );
+}
+
+/** آخر أحداث الفريق. */
+export function FeedPage() {
+  const { data, error, loading } = useApi<any>('/api/feed?limit=50', [], { poll: POLL });
+  return (
+    <>
+      <PageTitle title={t('آخر الأحداث')} />
+      <Err error={error} />
+      <Card>
+        <List loading={loading && !data} dataSource={data?.events || []} locale={{ emptyText: t('لسه مفيش أحداث') }} renderItem={(e: any) => (
+          <List.Item><List.Item.Meta avatar={<span style={{ fontSize: 22 }}>{e.icon || '⚡'}</span>} title={e.title} description={<>{e.message} · {ago(e.created_at)}</>} /></List.Item>
+        )} />
+      </Card>
+    </>
+  );
+}
+
+/** شات الفريق الداخلي (رسايل بين الموظفين). */
+export function ChatPage() {
+  const { me } = useMe();
+  const convs = useApi<any>('/api/chat/conversations', [], { poll: 15000 });
+  const [peer, setPeer] = useState<any | null>(null);
+  const msgs = useApi<any>(peer ? `/api/chat/messages/${peer.id}` : null, [], { poll: 5000 });
+  const [text, setText] = useState('');
+  const { run, busy } = useAction();
+  const box = useRef<HTMLDivElement>(null);
+  const list: any[] = msgs.data?.messages || [];
+  useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [list.length]);
+  const send = () => text.trim() && run(() => api('/api/chat/messages', { method: 'POST', body: { receiver_id: peer.id, content: text.trim() } }), undefined, () => { setText(''); msgs.reload(); convs.reload(); });
+  return (
+    <>
+      <PageTitle title={t('شات الفريق')} />
+      <Row gutter={16}>
+        <Col xs={24} md={8}>
+          <Card styles={{ body: { padding: 8, maxHeight: '70vh', overflowY: 'auto' } }}>
+            <List dataSource={convs.data?.conversations || []} renderItem={(c: any) => (
+              <List.Item onClick={() => setPeer(c)} style={{ cursor: 'pointer', padding: 10, borderRadius: 10, background: peer?.id === c.id ? 'rgba(37,99,235,.15)' : undefined }}>
+                <List.Item.Meta avatar={<Badge dot color={c.is_online ? 'green' : 'gray'}><Avatar src={c.avatar_url} style={{ background: c.avatar_color }}>{c.full_name?.[0]}</Avatar></Badge>}
+                  title={<span>{c.full_name} {c.unread ? <Badge count={c.unread} /> : null}</span>}
+                  description={c.last_message ? t('{0}{1}', c.last_from_me ? t('إنت: ') : '', c.last_message.slice(0, 40)) : ROLE[c.role] || c.role} />
+              </List.Item>
+            )} />
+          </Card>
+        </Col>
+        <Col xs={24} md={16}>
+          {!peer ? <Card><Empty description={t('اختار حد تكلّمه')} /></Card> : (
+            <Card title={<Space><Avatar src={peer.avatar_url} style={{ background: peer.avatar_color }}>{peer.full_name?.[0]}</Avatar>{peer.full_name}
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>{peer.is_online ? t('أونلاين') : t('آخر ظهور {0}', ago(peer.last_seen_at))}</Typography.Text></Space>}>
+              <div ref={box} style={{ height: '55vh', overflowY: 'auto', display: 'grid', gap: 8, alignContent: 'start', marginBottom: 12 }}>
+                {list.map((m) => {
+                  const mine = m.sender_id === me?.id;
+                  return (
+                    <div key={m.id} style={{ display: 'flex', justifyContent: mine ? 'flex-start' : 'flex-end' }}>
+                      <div className="chat-bubble" style={{ maxWidth: '75%', padding: '8px 12px', borderRadius: 12, background: mine ? '#1D4ED8' : 'var(--bubble-in)', color: mine ? '#fff' : undefined }}>
+                        {m.content}
+                        {m.file_url && <div><a href={m.file_url} target="_blank" rel="noreferrer">{t('📎 ملف')}</a></div>}
+                        <div style={{ fontSize: 11, opacity: 0.6, marginTop: 2 }}>{dayjs(m.created_at).format('h:mm a')}{mine && m.read_at ? t(' · اتقرت') : ''}</div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <Space.Compact style={{ width: '100%' }}>
+                <Input.TextArea value={text} onChange={(e) => setText(e.target.value)} autoSize={{ minRows: 1, maxRows: 4 }} placeholder={t('اكتب رسالة…')}
+                  onPressEnter={(e) => { if (!e.shiftKey) { e.preventDefault(); send(); } }} />
+                <Button type="primary" icon={<SendOutlined />} loading={busy} onClick={send} />
+              </Space.Compact>
+            </Card>
+          )}
+        </Col>
+      </Row>
+    </>
+  );
+}
