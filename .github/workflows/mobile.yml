@@ -1,0 +1,85 @@
+name: Mobile App (iOS + Android)
+
+# تطبيق الموبايل بيتحدّث من الريبو لوحده:
+#
+# ١. أي push على main بيغيّر apps/mobile/ (كود JS، شاشات، صور)
+#    ← `eas update` — التحديث بيوصل للآيفون والأندرويد المتسطّبين
+#    أول ما التطبيق يتفتح (checkAutomatically: ON_LOAD). من غير متجر ولا مراجعة.
+#
+# ٢. تغيير «نيتف» (باكدج جديدة فيها كود نيتف، أذونات، أيقونة، رقم نسخة في app.json)
+#    الـOTA مش بيكفّي — لازم بناء جديد يترفع على المتاجر:
+#    tag باسم mobile-v* (زي mobile-v1.1.0) أو تشغيل يدوي من تاب Actions
+#    ← `eas build --auto-submit` للاتنين ← App Store Connect + Google Play (internal).
+#
+# ⚠️ لو غيّرت version في app.json لازم بناء (٢)؛ runtimeVersion = appVersion،
+#    فالـOTA بتاع النسخة الجديدة مش هيوصل للأجهزة اللي عليها النسخة القديمة.
+#
+# Secrets مطلوبة في GitHub (Settings → Secrets → Actions):
+#   EXPO_TOKEN                  — من expo.dev → Account settings → Access tokens
+#   PLAY_SERVICE_ACCOUNT_JSON   — محتوى play-service-account.json (للبناء بس)
+
+on:
+  push:
+    branches: [main]
+    paths: ['apps/mobile/**']
+    tags: ['mobile-v*']
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'update = تحديث فوري (OTA) · build = بناء ورفع على المتاجر'
+        type: choice
+        options: [update, build]
+        default: update
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: apps/mobile
+
+jobs:
+  ota-update:
+    name: OTA update (iOS + Android)
+    if: github.ref_type == 'branch' && (github.event_name == 'push' || inputs.mode == 'update')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - run: npm ci --no-audit --no-fund
+      - name: Publish update
+        env:
+          MSG: ${{ github.event.head_commit.message || 'manual update' }}
+        run: eas update --channel production --message "$MSG" --non-interactive
+
+  store-build:
+    name: Build + submit to stores
+    if: github.ref_type == 'tag' || inputs.mode == 'build'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - run: npm ci --no-audit --no-fund
+      - name: Play service account
+        env:
+          PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: printf '%s' "$PLAY_JSON" > play-service-account.json
+      - name: Build both platforms and submit
+        run: eas build --platform all --profile production --auto-submit --non-interactive --no-wait
