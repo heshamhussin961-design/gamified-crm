@@ -1,10 +1,10 @@
 import { t } from './i18n';
-import { useMemo } from 'react';
+import { lazy, Suspense, useMemo } from 'react';
 import { Refine, Authenticated } from '@refinedev/core';
 import { ThemedLayout, ThemedSider, ErrorComponent, useNotificationProvider } from '@refinedev/antd';
 import routerProvider, { CatchAllNavigate, NavigateToResource } from '@refinedev/react-router';
 import { BrowserRouter, Outlet, Route, Routes } from 'react-router';
-import { App as AntdApp, ConfigProvider, Empty, theme } from 'antd';
+import { App as AntdApp, ConfigProvider, Empty, Spin, theme } from 'antd';
 import arEG from 'antd/locale/ar_EG';
 import enUS from 'antd/locale/en_US';
 import { dir, isEn } from './i18n';
@@ -26,24 +26,54 @@ import { ThemeModeProvider, useThemeMode } from './theme';
 import { Header } from './components/Header';
 import { BottomNav } from './components/BottomNav';
 import { LoginPage } from './pages/Login';
-import { DashboardPage } from './pages/Dashboard';
-import { LeadsList } from './pages/LeadsList';
-import { LeadShow } from './pages/LeadShow';
-import { LeadPoolPage } from './pages/LeadPool';
-import { DistributePage } from './pages/Distribute';
-import { AccountsPage } from './pages/Accounts';
-import { TransactionsPage } from './pages/Transactions';
-import { AdsPage, CampaignsPage } from './pages/Marketing';
-import { BotChatsPage, IntegrationsPage, JobAppsPage, WhatsAppPage } from './pages/WhatsApp';
-import { AttendancePage, EmpReportPage, LeaderboardPage, PartnershipsPage, TargetsPage, TeamPage, WorkflowPage } from './pages/Team';
-import {
-  ActivityPage, AiReportPage, KpiPage, MasterReportPage, ReportsCenterPage, StaffReportPage, WeeklyReportPage,
-} from './pages/Reports';
-import { AgentChatPage } from './pages/AgentChat';
-import { AuditPage, ClientVersionsPage, CustomFieldsPage, DatabasePage, MyAccountPage, WebhooksPage } from './pages/Settings';
-import { ChatPage, FeedPage, GamePage } from './pages/Game';
-import { SolutionsPage } from './pages/Solutions';
-import { ArchivePage, DevelopersPage, ExternalSalesPage, ListingsPage, MapPage, OffersPage, OffplanPage, OwnersPage } from './pages/RealEstate';
+
+// كل شاشة بتتحمّل لما تتفتح — الحزمة الواحدة كانت ٢٫٨ ميجا والسيستم «بيهنج» في أول فتحة
+const DashboardPage = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.DashboardPage })));
+const LeadsList = lazy(() => import('./pages/LeadsList').then((m) => ({ default: m.LeadsList })));
+const LeadShow = lazy(() => import('./pages/LeadShow').then((m) => ({ default: m.LeadShow })));
+const LeadPoolPage = lazy(() => import('./pages/LeadPool').then((m) => ({ default: m.LeadPoolPage })));
+const DistributePage = lazy(() => import('./pages/Distribute').then((m) => ({ default: m.DistributePage })));
+const AccountsPage = lazy(() => import('./pages/Accounts').then((m) => ({ default: m.AccountsPage })));
+const TransactionsPage = lazy(() => import('./pages/Transactions').then((m) => ({ default: m.TransactionsPage })));
+const AdsPage = lazy(() => import('./pages/Marketing').then((m) => ({ default: m.AdsPage })));
+const CampaignsPage = lazy(() => import('./pages/Marketing').then((m) => ({ default: m.CampaignsPage })));
+const BotChatsPage = lazy(() => import('./pages/WhatsApp').then((m) => ({ default: m.BotChatsPage })));
+const IntegrationsPage = lazy(() => import('./pages/WhatsApp').then((m) => ({ default: m.IntegrationsPage })));
+const JobAppsPage = lazy(() => import('./pages/WhatsApp').then((m) => ({ default: m.JobAppsPage })));
+const WhatsAppPage = lazy(() => import('./pages/WhatsApp').then((m) => ({ default: m.WhatsAppPage })));
+const AttendancePage = lazy(() => import('./pages/Team').then((m) => ({ default: m.AttendancePage })));
+const EmpReportPage = lazy(() => import('./pages/Team').then((m) => ({ default: m.EmpReportPage })));
+const LeaderboardPage = lazy(() => import('./pages/Team').then((m) => ({ default: m.LeaderboardPage })));
+const PartnershipsPage = lazy(() => import('./pages/Team').then((m) => ({ default: m.PartnershipsPage })));
+const TargetsPage = lazy(() => import('./pages/Team').then((m) => ({ default: m.TargetsPage })));
+const TeamPage = lazy(() => import('./pages/Team').then((m) => ({ default: m.TeamPage })));
+const WorkflowPage = lazy(() => import('./pages/Team').then((m) => ({ default: m.WorkflowPage })));
+const ActivityPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.ActivityPage })));
+const AiReportPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.AiReportPage })));
+const KpiPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.KpiPage })));
+const MasterReportPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.MasterReportPage })));
+const ReportsCenterPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.ReportsCenterPage })));
+const StaffReportPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.StaffReportPage })));
+const WeeklyReportPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.WeeklyReportPage })));
+const AgentChatPage = lazy(() => import('./pages/AgentChat').then((m) => ({ default: m.AgentChatPage })));
+const AuditPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.AuditPage })));
+const ClientVersionsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.ClientVersionsPage })));
+const CustomFieldsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.CustomFieldsPage })));
+const DatabasePage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.DatabasePage })));
+const MyAccountPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.MyAccountPage })));
+const WebhooksPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.WebhooksPage })));
+const ChatPage = lazy(() => import('./pages/Game').then((m) => ({ default: m.ChatPage })));
+const FeedPage = lazy(() => import('./pages/Game').then((m) => ({ default: m.FeedPage })));
+const GamePage = lazy(() => import('./pages/Game').then((m) => ({ default: m.GamePage })));
+const SolutionsPage = lazy(() => import('./pages/Solutions').then((m) => ({ default: m.SolutionsPage })));
+const ArchivePage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.ArchivePage })));
+const DevelopersPage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.DevelopersPage })));
+const ExternalSalesPage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.ExternalSalesPage })));
+const ListingsPage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.ListingsPage })));
+const MapPage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.MapPage })));
+const OffersPage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.OffersPage })));
+const OffplanPage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.OffplanPage })));
+const OwnersPage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.OwnersPage })));
 
 const AR: Record<string, string> = {
   'buttons.logout': t('تسجيل الخروج'), 'buttons.refresh': t('تحديث'), 'buttons.show': t('عرض'),
@@ -172,7 +202,7 @@ function Shell() {
                   <ThemedLayout Title={Title}
                     Header={() => <Header pages={visible.map(([name, path, label]) => ({ name, path, label }))} />}
                     Sider={(p) => <ThemedSider {...p} Title={Title} render={({ items }) => <>{items}</>} />}>
-                    <div className="page-fade"><Outlet /></div>
+                    <div className="page-fade"><Suspense fallback={<div style={{ padding: 48, textAlign: 'center' }}><Spin /></div>}><Outlet /></Suspense></div>
                     <BottomNav pages={visible.map(([name, path]) => ({ name, path }))} />
                   </ThemedLayout>
                 </Authenticated>
