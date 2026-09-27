@@ -1,7 +1,7 @@
 import { t } from '../i18n';
 import { useState } from 'react';
 import {
-  Avatar, Button, Card, Col, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Row, Segmented, Select, Space, Table, Tag, Typography,
+  Avatar, Button, Card, Col, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Row, Segmented, Select, Space, Table, Tag, Typography, message,
 } from 'antd';
 import { CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined, LockOutlined, PlusOutlined, TrophyFilled, UnlockOutlined, UserOutlined } from '@ant-design/icons';
 import { Alert, Descriptions, Drawer, Progress, Switch, Tabs } from 'antd';
@@ -350,7 +350,15 @@ function OfficeGps() {
         <Form.Item name="lng" label={t('خط الطول')}><InputNumber style={{ width: 130 }} step={0.0001} /></Form.Item>
         <Form.Item name="radius_m" label={t('النطاق (متر)')}><InputNumber min={20} style={{ width: 100 }} /></Form.Item>
         <Form.Item name="require_gps" label={t('إجباري')} valuePropName="checked"><Switch /></Form.Item>
-        <Button onClick={() => navigator.geolocation?.getCurrentPosition((p) => form.setFieldsValue({ lat: p.coords.latitude, lng: p.coords.longitude }))}>{t('موقعي دلوقتي')}</Button>
+        <Button onClick={() => {
+          // من غير رسالة فشل الزرار كان بيبان «مش شغال» لما الإذن مرفوض أو المتصفح مالوش GPS
+          if (!navigator.geolocation) { message.error(t('المتصفح ده مابيدعمش تحديد الموقع')); return; }
+          const hide = message.loading(t('بنجيب موقعك…'), 0);
+          navigator.geolocation.getCurrentPosition(
+            (p) => { hide(); form.setFieldsValue({ lat: p.coords.latitude, lng: p.coords.longitude }); message.success(t('اتحدد الموقع ✅')); },
+            () => { hide(); message.error(t('مقدرناش نجيب موقعك — اسمح للمتصفح بالموقع وجرّب تاني')); },
+            { timeout: 10000 });
+        }}>{t('موقعي دلوقتي')}</Button>
         <Button type="primary" htmlType="submit" loading={busy} style={{ marginInlineStart: 8 }}>{t('حفظ')}</Button>
       </Form>
     </Card>
