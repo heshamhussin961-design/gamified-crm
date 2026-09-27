@@ -1,9 +1,10 @@
+import { FilePdfOutlined } from '@ant-design/icons';
 import { t } from '../i18n';
 import { useState } from 'react';
 import { Alert, Button, Card, Col, Descriptions, Drawer, Empty, List, Progress, Row, Segmented, Select, Space, Table, Tag, Typography } from 'antd';
 import { DownloadOutlined, EyeOutlined } from '@ant-design/icons';
 import { api, SOURCE, STATUS } from '../api';
-import { ago, downloadCsv, dt, Err, Kpis, money, PageTitle, useAction, useApi } from '../hooks';
+import { ago, downloadCsv, downloadPdf, dt, Err, Kpis, money, PageTitle, useAction, useApi } from '../hooks';
 import { EXPENSE_CAT, ROLE } from '../labels';
 
 /** مؤشرات الأداء. */
@@ -104,6 +105,11 @@ export function ReportsCenterPage() {
               <Button key="v" type="text" icon={<EyeOutlined />} loading={busy} onClick={() => run(async () => setView(await fetchSec(s.key)))}>{t('معاينة')}</Button>,
               <Button key="d" type="text" icon={<DownloadOutlined />} loading={busy}
                 onClick={() => run(async () => { const r = await fetchSec(s.key); downloadCsv(`${s.label}-${days}d`, r.headers, r.rows); }, t('اتحمّل'))}>CSV</Button>,
+              <Button key="p" type="text" icon={<FilePdfOutlined />} loading={busy}
+                onClick={() => run(async () => {
+                  const r = await fetchSec(s.key);
+                  downloadPdf(`${s.label}`, t('آخر {0} يوم', days), r.headers || [], r.rows || [], r.summary || []);
+                })}>PDF</Button>,
             ]} />
           </List.Item>
         )} />

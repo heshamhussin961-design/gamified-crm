@@ -110,3 +110,41 @@ export function downloadCsv(name: string, headers: string[], rows: unknown[][]) 
   a.click();
   URL.revokeObjectURL(a.href);
 }
+
+
+/**
+ * تقرير PDF: جدول مرتّب بالعربي بيتفتح في نافذة الطباعة — «حفظ كـ PDF».
+ * من غير مكتبات (مكتبات الـPDF في المتصفح بتكسّر الحروف العربية).
+ */
+export function downloadPdf(title: string, sub: string, headers: string[], rows: unknown[][], tags: string[] = []) {
+  const e = (v: unknown) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
+  const today = new Date().toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' });
+  const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${e(title)}</title><style>
+    @page { size: A4 landscape; margin: 12mm; }
+    body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; color: #0F172A; font-size: 11px; margin: 0; }
+    .h { background: #0F172A; color: #fff; padding: 12px 16px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; }
+    .h h1 { margin: 0; font-size: 18px; } .h .s { color: #D4AF37; font-size: 12px; margin-top: 2px; }
+    .b { font-weight: 800; letter-spacing: 1px; }
+    .tags { margin: 10px 0; } .tags span { display: inline-block; background: #F1F5F9; border-radius: 10px; padding: 2px 8px; margin: 0 0 4px 6px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th { background: #F1F5F9; text-align: right; padding: 6px; border-bottom: 2px solid #CBD5E1; }
+    td { padding: 5px 6px; border-bottom: 1px solid #E2E8F0; vertical-align: top; }
+    tr:nth-child(even) td { background: #FAFAFA; } thead { display: table-header-group; }
+    .f { margin-top: 10px; color: #94A3B8; font-size: 10px; text-align: center; }
+  </style></head><body>
+    <div class="h"><div><h1>${e(title)}</h1><div class="s">${e(sub)} · ${e(today)} · ${rows.length} صف</div></div><div class="b">AL SAEB</div></div>
+    ${tags.length ? `<div class="tags">${tags.map((x) => `<span>${e(x)}</span>`).join('')}</div>` : ''}
+    <table><thead><tr>${headers.map((h) => `<th>${e(h)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map((r) => `<tr>${r.map((v) => `<td>${e(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <div class="f">AL SAEB CRM</div></body></html>`;
+  const f = document.createElement('iframe');
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(f);
+  const d = f.contentDocument!;
+  d.open(); d.write(html); d.close();
+  setTimeout(() => {
+    f.contentWindow!.focus();
+    f.contentWindow!.print();
+    setTimeout(() => f.remove(), 60000);
+  }, 300);
+}
