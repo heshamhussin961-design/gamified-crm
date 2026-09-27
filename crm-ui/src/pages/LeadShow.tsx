@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 import { useState } from 'react';
-import { useNavigation, useParsed } from '@refinedev/core';
+import { useInvalidate, useNavigation, useParsed } from '@refinedev/core';
 import {
   Alert, App, Avatar, Button, Card, Col, DatePicker, Descriptions, Dropdown, Empty, Form, Input, InputNumber, Modal, Popconfirm, Progress,
   Row, Select, Skeleton, Space, Tabs, Tag, Timeline, Tooltip, Typography,
@@ -26,7 +26,11 @@ const ACTION_LABEL: Record<string, string> = {
 export function LeadShow() {
   const { id } = useParsed();
   const { me } = useMe();
-  const { list } = useNavigation();
+  const { list: goList } = useNavigation();
+  const invalidate = useInvalidate();
+  // بعد المسح/الأرشفة: قايمة الليدز المتخزّنة لازم تترمي، وإلا بتفتح بالنسخة
+  // القديمة والليد اللي اتمسح «بيرجع تاني» لحد التحديث الجاي.
+  const list = (r: string) => { invalidate({ resource: r, invalidates: ['list', 'many'] }); goList(r); };
   const emps = useEmployees();
   const { message } = App.useApp();
   const { data, error, loading, reload } = useApi<any>(id ? `/api/leads/${id}` : null, [], { poll: 45000 });
