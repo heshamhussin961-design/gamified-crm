@@ -11,3 +11,6 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </React.StrictMode>,
 );
+
+// كان سكريبت inline في index.html — اتنقل هنا عشان الـCSP يبقى script-src 'self' بس
+if ('serviceWorker' in navigator) navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
