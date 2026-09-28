@@ -226,16 +226,16 @@ export function downloadPdf(title: string, sub: string, headers: string[], rows:
     @page { size: A4 portrait; margin: 10mm 8mm 12mm;
             @bottom-center { content: "${e(t('صفحة'))} " counter(page) " ${e(t('من'))} " counter(pages); font: 9px 'Segoe UI', Tahoma, sans-serif; color: #94A3B8; } }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; color: var(--ink); font-size: 9.5px; margin: 0; }
+    body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; color: var(--ink); font-size: 11.5px; margin: 0; }
     .h { background: linear-gradient(135deg, var(--navy), #13294F); color: #fff; padding: 16px 20px; border-radius: 12px;
          display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid var(--acc); }
-    .h h1 { margin: 0; font-size: 20px; font-weight: 700; }
-    .h .s { color: #CBD5E1; font-size: 11px; margin-top: 4px; }
+    .h h1 { margin: 0; font-size: 24px; font-weight: 700; }
+    .h .s { color: #CBD5E1; font-size: 13px; margin-top: 4px; }
     .h .b { font-weight: 800; letter-spacing: 2px; color: var(--acc); font-size: 13px; direction: ltr; }
     .cards { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
     .card { flex: 1 1 150px; background: var(--soft); border: 1px solid var(--line); border-inline-start: 4px solid var(--acc);
             border-radius: 10px; padding: 8px 12px; }
-    .card .k { color: var(--mu); font-size: 10px; } .card .v { font-size: 16px; font-weight: 700; margin-top: 2px; white-space: nowrap; }
+    .card .k { color: var(--mu); font-size: 11.5px; } .card .v { font-size: 19px; font-weight: 700; margin-top: 2px; white-space: nowrap; }
     .card.good { border-inline-start-color: var(--good); } .card.good .v { color: var(--good); }
     .card.wait { border-inline-start-color: var(--wait); } .card.wait .v { color: var(--wait); }
     .bds { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0; }
@@ -253,9 +253,9 @@ export function downloadPdf(title: string, sub: string, headers: string[], rows:
     tbody tr:nth-child(even) td { background: var(--soft); }
     tr { break-inside: avoid; } thead { display: table-header-group; } tfoot { display: table-row-group; }
     tfoot td { background: #EEF2F7; font-weight: 700; border-top: 2px solid var(--navy); }
-    table.wide { font-size: 8px; } table.wide th, table.wide td { padding: 4px 3px; } table.wide th { white-space: normal; }
-    .tx { min-width: 26mm; } .nw { white-space: nowrap; } .n { font-variant-numeric: tabular-nums; } .mu { color: #CBD5E1; }
-    .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; background: #EEF2F7; color: #334155; font-size: 10px; }
+    table.wide { font-size: 10px; } table.wide th, table.wide td { padding: 5px 4px; } table.wide th { white-space: normal; }
+    .tx { min-width: 30mm; } .nw { white-space: nowrap; } .n { font-variant-numeric: tabular-nums; } .mu { color: #CBD5E1; }
+    .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; background: #EEF2F7; color: #334155; font-size: 10.5px; }
     .pill.good { background: var(--goodb); color: var(--good); } .pill.wait { background: var(--waitb); color: var(--wait); }
     .pill.bad { background: var(--badb); color: var(--bad); }
     .note { margin-top: 8px; color: var(--mu); font-size: 10px; }
