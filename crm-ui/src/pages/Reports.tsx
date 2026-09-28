@@ -96,7 +96,7 @@ export function ReportsCenterPage() {
     <>
       <PageTitle title={t('مركز التقارير')} sub={t('البيانات بتيجي كاملة من السيرفر، مش الصفحة المعروضة بس')}
         extra={<Select value={days} onChange={setDays} style={{ width: 140 }}
-          options={[{ value: 30, label: t('آخر شهر') }, { value: 90, label: t('آخر ٣ شهور') }, { value: 365, label: t('آخر سنة') }, { value: 3650, label: t('كل الوقت') }]} />} />
+          options={[{ value: 1, label: t('النهاردة') }, { value: 7, label: t('آخر أسبوع') }, { value: 30, label: t('آخر شهر') }, { value: 90, label: t('آخر ٣ شهور') }, { value: 365, label: t('آخر سنة') }, { value: 3650, label: t('كل الوقت') }]} />} />
       <Err error={sec.error} />
       <List grid={{ gutter: 16, xs: 1, md: 2, lg: 3 }} dataSource={sec.data?.sections || []} loading={sec.loading}
         renderItem={(s: any) => (
