@@ -165,6 +165,18 @@ export function downloadPdf(title: string, sub: string, headers: string[], rows:
   // الصفحة طولي: مش كل الطابعات/«Microsoft Print to PDF» بتحترم العرضي — كانت بتلف الصفحة جنب
   // عمود قيمه قصيرة (موبايل، إيميل، منطقة) مايتكسرش على سطرين
   const short = H.map((_, c) => R.every((r) => String(r[c] ?? '').length <= 16));
+  // عرض كل عمود بنسبة أطول قيمة فيه (بحد أقصى) — الجدول بعرض ثابت = الصفحة، فمفيش عمود يطلع برّه
+  // مهما اختلف الخط (ماك كان بيقصّ آخر ٣ أعمدة من الشمال).
+  const weight = H.map((h, c) => Math.min(28, Math.max(4, String(h).length,
+    ...R.slice(0, 200).map((r) => (kind[c] === 'date' ? 11 : String(tr(r[c]) ?? '').length)))));
+  const isPill = (c: number) => /الحالة|status|الجودة|quality|priority|الأولوية/i.test(H[c]);
+  H.forEach((_, c) => {
+    if (isPill(c)) weight[c] = Math.max(weight[c], 9);
+    if (kind[c] === 'num') weight[c] = Math.max(weight[c], 6);
+    if (R.slice(0, 50).every((r) => empty(r[c]) || /^\+?[\d\s-]{7,}$/.test(String(r[c]).trim()))) weight[c] = Math.max(weight[c], 15);
+  });
+  const wsum = weight.reduce((a, b) => a + b, 0);
+  const cols = `<colgroup>${weight.map((w) => `<col style="width:${((100 * w) / wsum).toFixed(2)}%">`).join('')}</colgroup>`;
   const statusC = col(/الحالة|status/i);
   const amountC = col(/المبلغ|القيمة|amount|value/i);
   const curC = col(/العملة|currency/i);
@@ -205,13 +217,15 @@ export function downloadPdf(title: string, sub: string, headers: string[], rows:
   const cell = (v: unknown, c: number) => {
     if (empty(v)) return '<td class="mu">—</td>';
     if (kind[c] === 'date') return `<td class="nw">${e(fmtD(v))}</td>`;
-    if (kind[c] === 'num') return `<td class="nw n">${e(fmtN(num(v)))}</td>`;
+    if (kind[c] === 'num') return `<td class="nw n ph">${e(fmtN(num(v)))}</td>`;
     const s = tr(v);
     if (c === statusC || /الجودة|quality|priority|الأولوية/i.test(H[c])) {
       const tone = PDF_GOOD.test(s) ? 'good' : PDF_WAIT.test(s) ? 'wait' : PDF_BAD.test(s) ? 'bad' : '';
       return `<td class="nw"><span class="pill ${tone}">${e(s)}</span></td>`;
     }
     const ltr = /^\+?[\d\s-]{7,}$|@/.test(s) ? ' dir="ltr"' : '';
+    if (ltr && s.includes('@')) return `<td class="em"${ltr}>${e(s)}</td>`;
+    if (ltr) return `<td class="ph"${ltr}>${e(s)}</td>`;
     return `<td${short[c] || ltr ? ' class="nw"' : ' class="tx"'}${ltr}>${e(s)}</td>`;
   };
   const foot = amountC >= 0 && kind[amountC] === 'num'
@@ -253,7 +267,7 @@ export function downloadPdf(title: string, sub: string, headers: string[], rows:
     tbody tr:nth-child(even) td { background: var(--soft); }
     tr { break-inside: avoid; } thead { display: table-header-group; } tfoot { display: table-row-group; }
     tfoot td { background: #EEF2F7; font-weight: 700; border-top: 2px solid var(--navy); }
-    table.wide { font-size: 10px; } table.wide th, table.wide td { padding: 5px 4px; } table.wide th { white-space: normal; }
+    table { table-layout: fixed; } table.wide { font-size: 10px; } table.wide th, table.wide td { padding: 5px 4px; } th { white-space: normal !important; } td.em { word-break: break-all; } td.nw { white-space: normal; overflow-wrap: anywhere; } td.ph { white-space: nowrap; } .pill { white-space: nowrap; }
     .tx { min-width: 30mm; } .nw { white-space: nowrap; } .n { font-variant-numeric: tabular-nums; } .mu { color: #CBD5E1; }
     .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; background: #EEF2F7; color: #334155; font-size: 10.5px; }
     .pill.good { background: var(--goodb); color: var(--good); } .pill.wait { background: var(--waitb); color: var(--wait); }
@@ -265,7 +279,7 @@ export function downloadPdf(title: string, sub: string, headers: string[], rows:
     ${cards.length ? `<div class="cards">${cards.map((c) => `<div class="card ${c.tone || ''}"><div class="k">${e(c.k)}</div><div class="v">${e(c.v)}</div></div>`).join('')}</div>` : ''}
     ${R.length > 30 && breakdowns.length ? `<div class="bds">${breakdowns.join('')}</div>` : ''}
     ${R.length > 30 ? `<h2>${e(t('التفاصيل'))}</h2>` : ''}
-    <table${H.length > 7 ? ' class="wide"' : ''}><thead><tr>${H.map((h) => `<th>${e(h)}</th>`).join('')}</tr></thead>
+    <table${H.length > 7 ? ' class="wide"' : ''}>${cols}<thead><tr>${H.map((h) => `<th>${e(h)}</th>`).join('')}</tr></thead>
     <tbody>${shown.map((r) => `<tr>${r.map(cell).join('')}</tr>`).join('')}</tbody>${foot}</table>
     ${R.length > ROW_CAP ? `<div class="note">${e(t('ظاهر أول {0} من {1} — الكل في ملف CSV', ROW_CAP, fmtN(R.length)))}</div>` : ''}
     <div class="f">${e(brand)} CRM</div></body></html>`;
