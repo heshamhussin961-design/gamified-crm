@@ -72,7 +72,8 @@ export const money = (v: unknown) =>
   v == null || v === '' ? '—' : `${Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${t('د.إ')}`;
 export const dt = (v?: string) => (v ? dayjs(v).format('D MMM YYYY — h:mm a') : '—');
 export const d = (v?: string) => (v ? dayjs(v).format('D MMM YYYY') : '—');
-export const ago = (v?: string) => (v ? dayjs(v).fromNow() : '—');
+// اللغة صريحة: pro-components بيقلب لغة dayjs العامة لصيني
+export const ago = (v?: string) => (v ? dayjs(v).locale(isEn ? 'en' : 'ar').fromNow() : '—');
 
 export function PageTitle({ title, sub, extra }: { title: string; sub?: string; extra?: React.ReactNode }) {
   return (
