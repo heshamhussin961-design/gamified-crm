@@ -1,4 +1,13 @@
 export const EN: Record<string, string> = {
+ "{0} مستنيين توزيع": "{0} awaiting distribution",
+ "اعمل دلوقتي": "Act now",
+ "الليدز والصفقات": "Leads & deals",
+ "ترتيب الفريق · ليدز": "Team ranking · leads",
+ "صفقات ناجحة · ٣٠ يوم": "Won deals · 30 days",
+ "ليدز النهاردة": "Leads today",
+ "ليدز جديدة · ٣٠ يوم": "New leads · 30 days",
+ "محتاجين حركة النهاردة": "Need action today",
+ "محتاجين حركة": "Need action",
  " · اتقرت": " · Seen",
  " — آخر ٣٠ يوم مقارنة بالـ٣٠ اللي قبلهم": " — last 30 days vs. the previous 30",
  " — منهم {0} منتهي خلاص": " — {0} already expired",
