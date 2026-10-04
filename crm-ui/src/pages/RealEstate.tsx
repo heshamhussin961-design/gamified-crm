@@ -94,36 +94,65 @@ export function ListingsPage() {
           ]} />
       )}
       <ListingForm value={edit} onClose={() => setEdit(null)} onDone={reload} />
-      <Drawer open={!!open} onClose={() => setOpen(null)} width={620} title={open?.title} extra={open && <Space>
-        <Button icon={<EditOutlined />} onClick={() => { setEdit(open); setOpen(null); }}>{t('تعديل')}</Button>
-        {isManager(me) && <Popconfirm title={t('نمسح العقار؟')} okText={t('مسح')} cancelText={t('لأ')}
-          onConfirm={() => run(() => api(`/api/listings/${open.id}`, { method: 'DELETE' }), t('اتمسح'), () => { setOpen(null); reload(); })}>
-          <Button danger icon={<DeleteOutlined />} /></Popconfirm>}
-      </Space>}>
-        {open && <>
-          {!!open.images?.length && <Image.PreviewGroup><Space wrap style={{ marginBottom: 12 }}>{open.images.map((src: string) => <Image key={src} src={src} width={130} height={95} style={{ objectFit: 'cover', borderRadius: 8 }} />)}</Space></Image.PreviewGroup>}
-          <Descriptions column={2} bordered size="small">
-            <Descriptions.Item label={t('النوع')}>{open.listing_type === 'sale' ? t('بيع') : t('إيجار')}</Descriptions.Item>
-            <Descriptions.Item label={t('الحالة')}><Tag color={LISTING_STATUS[open.status]?.color}>{LISTING_STATUS[open.status]?.label}</Tag></Descriptions.Item>
-            <Descriptions.Item label={t('نوع العقار')}>{PROPERTY_TYPE[open.property_type] || open.property_type}</Descriptions.Item>
-            <Descriptions.Item label={t('السعر')}>{money(open.price)}</Descriptions.Item>
-            <Descriptions.Item label={t('الغرف')}>{open.bedrooms ?? '—'}</Descriptions.Item>
-            <Descriptions.Item label={t('الحمامات')}>{open.bathrooms ?? '—'}</Descriptions.Item>
-            <Descriptions.Item label={t('المساحة')}>{open.area_sqft ? `${open.area_sqft} sqft` : '—'}</Descriptions.Item>
-            <Descriptions.Item label={t('الدور')}>{open.floor_number ?? '—'}</Descriptions.Item>
-            <Descriptions.Item label={t('المكان')} span={2}>{[open.building_name, open.location, open.district, open.city].filter(Boolean).join('، ') || '—'}</Descriptions.Item>
-            <Descriptions.Item label={t('المالك')}>{open.owners?.name || '—'}</Descriptions.Item>
-            <Descriptions.Item label={t('الموظف')}>{open.agents?.full_name || '—'}</Descriptions.Item>
-            <Descriptions.Item label={t('رقم التصريح')}>{open.permit_number || '—'}</Descriptions.Item>
-            <Descriptions.Item label={t('المرجع')}>{open.reference_number || '—'}</Descriptions.Item>
-          </Descriptions>
-          {open.description && <Typography.Paragraph className="note-text" style={{ marginTop: 12 }}>{open.description}</Typography.Paragraph>}
-          {open.video_url && <Button href={open.video_url} target="_blank">🎬 {t('فيديو العقار')}</Button>}
-          {open.lat && open.lng && <MiniMap lat={open.lat} lng={open.lng} />}
-        </>}
-      </Drawer>
+      <ListingDrawer listing={open} onClose={() => setOpen(null)} onEdit={(l) => { setEdit(l); setOpen(null); }} onDeleted={() => { setOpen(null); reload(); }} />
     </>
   );
+}
+
+/** تفاصيل العقار — نفس الدرج من صفحة العقارات ومن الخريطة. */
+function ListingDrawer({ listing: open, onClose, onEdit, onDeleted }: { listing: any | null; onClose: () => void; onEdit: (l: any) => void; onDeleted: () => void }) {
+  const { me } = useMe();
+  const { run } = useAction();
+  return (
+    <Drawer open={!!open} onClose={onClose} width={620} title={open?.title} extra={open && <Space>
+      <Button icon={<EditOutlined />} onClick={() => onEdit(open)}>{t('تعديل')}</Button>
+      {isManager(me) && <Popconfirm title={t('نمسح العقار؟')} okText={t('مسح')} cancelText={t('لأ')}
+        onConfirm={() => run(() => api(`/api/listings/${open.id}`, { method: 'DELETE' }), t('اتمسح'), onDeleted)}>
+        <Button danger icon={<DeleteOutlined />} /></Popconfirm>}
+    </Space>}>
+      {open && <>
+        {!!open.images?.length && <Image.PreviewGroup><Space wrap style={{ marginBottom: 12 }}>{open.images.map((src: string) => <Image key={src} src={src} width={130} height={95} style={{ objectFit: 'cover', borderRadius: 8 }} />)}</Space></Image.PreviewGroup>}
+        <Descriptions column={2} bordered size="small">
+          <Descriptions.Item label={t('النوع')}>{open.listing_type === 'sale' ? t('بيع') : t('إيجار')}</Descriptions.Item>
+          <Descriptions.Item label={t('الحالة')}><Tag color={LISTING_STATUS[open.status]?.color}>{LISTING_STATUS[open.status]?.label}</Tag></Descriptions.Item>
+          <Descriptions.Item label={t('نوع العقار')}>{PROPERTY_TYPE[open.property_type] || open.property_type}</Descriptions.Item>
+          <Descriptions.Item label={t('السعر')}>{money(open.price)}</Descriptions.Item>
+          <Descriptions.Item label={t('الغرف')}>{open.bedrooms ?? '—'}</Descriptions.Item>
+          <Descriptions.Item label={t('الحمامات')}>{open.bathrooms ?? '—'}</Descriptions.Item>
+          <Descriptions.Item label={t('المساحة')}>{open.area_sqft ? `${open.area_sqft} sqft` : '—'}</Descriptions.Item>
+          <Descriptions.Item label={t('الدور')}>{open.floor_number ?? '—'}</Descriptions.Item>
+          <Descriptions.Item label={t('المكان')} span={2}>{[open.building_name, open.location, open.district, open.city].filter(Boolean).join('، ') || '—'}</Descriptions.Item>
+          <Descriptions.Item label={t('المالك')}>{open.owners?.name || '—'}</Descriptions.Item>
+          <Descriptions.Item label={t('الموظف')}>{open.agents?.full_name || '—'}</Descriptions.Item>
+          <Descriptions.Item label={t('رقم التصريح')}>{open.permit_number || '—'}</Descriptions.Item>
+          <Descriptions.Item label={t('المرجع')}>{open.reference_number || '—'}</Descriptions.Item>
+        </Descriptions>
+        {open.description && <Typography.Paragraph className="note-text" style={{ marginTop: 12 }}>{open.description}</Typography.Paragraph>}
+        {open.video_url && <Button href={open.video_url} target="_blank">🎬 {t('فيديو العقار')}</Button>}
+        {open.lat && open.lng && <MiniMap lat={open.lat} lng={open.lng} />}
+      </>}
+    </Drawer>
+  );
+}
+
+/** كارت الخريطة: صورة + بيانات + زرار يفتح العقار. DOM مش HTML نصّي — العناوين جاية من البوابات. */
+function popupNode(o: { img?: string; title: string; lines: string[]; tag?: string; tagColor?: string; cta?: string; onOpen?: () => void }) {
+  const el = (tag: string, css: string, text?: string) => { const n = document.createElement(tag); n.style.cssText = css; if (text) n.textContent = text; return n; };
+  const box = el('div', 'width:240px;direction:rtl;font-family:inherit;cursor:pointer');
+  if (o.img) {
+    const im = el('img', 'width:100%;height:130px;object-fit:cover;border-radius:8px;display:block;margin-bottom:8px') as HTMLImageElement;
+    im.src = o.img; im.alt = ''; im.loading = 'lazy';
+    box.appendChild(im);
+  }
+  if (o.tag) box.appendChild(el('span', `display:inline-block;font-size:11px;padding:1px 8px;border-radius:10px;color:#fff;background:${o.tagColor};margin-bottom:4px`, o.tag));
+  box.appendChild(el('div', 'font-weight:700;font-size:13px;line-height:1.4;margin-bottom:4px', o.title));
+  o.lines.filter(Boolean).forEach((x) => box.appendChild(el('div', 'font-size:12px;color:#555;line-height:1.5', x)));
+  if (o.onOpen) {
+    const btn = el('button', 'margin-top:8px;width:100%;padding:6px;border:0;border-radius:6px;background:#2563EB;color:#fff;font-weight:600;cursor:pointer', o.cta || t('فتح'));
+    box.appendChild(btn);
+    box.addEventListener('click', o.onOpen);
+  }
+  return box;
 }
 
 function MiniMap({ lat, lng }: { lat: number; lng: number }) {
@@ -450,6 +479,8 @@ export function ArchivePage() {
 /* ═══════════════ الخريطة ═══════════════ */
 export function MapPage() {
   const listings = useApi<any>('/api/listings?per_page=2000');
+  const [open, setOpen] = useState<any | null>(null);
+  const [edit, setEdit] = useState<any | null>(null);
   const offplan = useApi<any>('/api/offplan');
   const [show, setShow] = useState<'all' | 'listings' | 'offplan'>('all');
   const [type, setType] = useState<string>();
@@ -458,9 +489,16 @@ export function MapPage() {
   const layer = useRef<L.LayerGroup | null>(null);
   const pts = useMemo(() => {
     const a = (show !== 'offplan' ? (listings.data?.listings || []) : []).filter((l: any) => l.lat && l.lng && (!type || l.listing_type === type))
-      .map((l: any) => ({ lat: l.lat, lng: l.lng, color: l.listing_type === 'sale' ? '#2563EB' : '#9333EA', html: `<b>${l.title}</b><br>${money(l.price)}<br>${[l.location, l.city].filter(Boolean).join('، ')}` }));
+      .map((l: any) => ({
+        lat: l.lat, lng: l.lng, color: l.listing_type === 'sale' ? '#2563EB' : '#9333EA',
+        node: () => popupNode({
+          img: l.images?.[0], title: l.title || t('عقار'), tag: l.listing_type === 'sale' ? t('بيع') : t('إيجار'), tagColor: l.listing_type === 'sale' ? '#2563EB' : '#9333EA',
+          lines: [money(l.price), [PROPERTY_TYPE[l.property_type] || l.property_type, l.bedrooms != null ? `${l.bedrooms} ${t('غرف')}` : '', l.area_sqft ? `${l.area_sqft} sqft` : ''].filter(Boolean).join(' · '), `📍 ${[l.location, l.city].filter(Boolean).join('، ')}`],
+          cta: t('فتح العقار'), onOpen: () => setOpen(l),
+        }),
+      }));
     const b = (show !== 'listings' ? (offplan.data?.projects || []) : []).filter((p: any) => p.lat && p.lng)
-      .map((p: any) => ({ lat: p.lat, lng: p.lng, color: '#F59E0B', html: `<b>${p.name}</b><br>${p.developer || ''}` }));
+      .map((p: any) => ({ lat: p.lat, lng: p.lng, color: '#F59E0B', node: () => popupNode({ img: p.images?.[0], title: p.name, tag: t('مشروع'), tagColor: '#F59E0B', lines: [p.developer || '', [p.location, p.city].filter(Boolean).join('، ')] }) }));
     return [...a, ...b];
   }, [listings.data, offplan.data, show, type]);
   useEffect(() => {
@@ -473,7 +511,7 @@ export function MapPage() {
   useEffect(() => {
     if (!layer.current) return;
     layer.current.clearLayers();
-    pts.forEach((p) => L.circleMarker([p.lat, p.lng], { radius: 8, color: p.color, fillOpacity: 0.8 }).bindPopup(p.html).addTo(layer.current!));
+    pts.forEach((p) => L.circleMarker([p.lat, p.lng], { radius: 8, color: p.color, fillOpacity: 0.8 }).bindPopup(() => p.node(), { maxWidth: 260 }).addTo(layer.current!));
     if (pts.length && map.current) map.current.fitBounds(L.latLngBounds(pts.map((p) => [p.lat, p.lng] as [number, number])), { padding: [30, 30], maxZoom: 14 });
   }, [pts]);
   const total = (listings.data?.listings || []).length + (offplan.data?.projects || []).length;
@@ -485,6 +523,8 @@ export function MapPage() {
       </Space>} />
       <Card styles={{ body: { padding: 0 } }}><div ref={ref} style={{ height: '70vh', borderRadius: 12 }} /></Card>
       <Typography.Text type="secondary">{t('🔵 بيع · 🟣 إيجار · 🟠 مشروع. العقار اللي مالوش إحداثيات مش بيظهر — ضيفها من تعديل العقار.')}</Typography.Text>
+      <ListingDrawer listing={open} onClose={() => setOpen(null)} onEdit={(l) => { setEdit(l); setOpen(null); }} onDeleted={() => { setOpen(null); listings.reload(); }} />
+      <ListingForm value={edit} onClose={() => setEdit(null)} onDone={listings.reload} />
     </>
   );
 }

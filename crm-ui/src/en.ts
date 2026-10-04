@@ -1154,5 +1154,9 @@ export const EN: Record<string, string> = {
  "واتساب Business الرسمي": "Official WhatsApp Business",
  "واتساب QR": "WhatsApp QR",
  "وسطاء من بره الشركة وتقسيم العمولة معاهم": "Outside brokers and splitting commission with them",
- "🔵 بيع · 🟣 إيجار · 🟠 مشروع. العقار اللي مالوش إحداثيات مش بيظهر — ضيفها من تعديل العقار.": "🔵 Sale · 🟣 Rent · 🟠 Project. Properties without coordinates don't show — add them from Edit property."
+ "🔵 بيع · 🟣 إيجار · 🟠 مشروع. العقار اللي مالوش إحداثيات مش بيظهر — ضيفها من تعديل العقار.": "🔵 Sale · 🟣 Rent · 🟠 Project. Properties without coordinates don't show — add them from Edit property.",
+  "فتح العقار": "Open property",
+  "غرف": "beds",
+  "فتح": "Open",
+  "عقار": "Property",
 };
