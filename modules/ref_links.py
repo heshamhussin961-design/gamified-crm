@@ -61,6 +61,8 @@ def code_for(employee_id):
 def my_ref_links():
     code = code_for(request.user_id)
     base = request.host_url.rstrip('/')
+    if base.startswith('http://') and not request.host.startswith(('localhost', '127.')):
+        base = 'https://' + base[7:]          # ورا nginx الطلب بيوصل http — اللينك اللي بيتنشر لازم https
     return success_response({
         'code': code, 'whatsapp': _company_whatsapp() or None,
         'links': [{'platform': k, 'label': ar, 'url': f'{base}/go/{code}-{k}'} for k, (_, ar) in PLATFORMS.items()],
