@@ -1313,6 +1313,14 @@
   "guards": []
  },
  {
+  "rule": "/api/bot/portal-leads/run",
+  "endpoint": "bot_portal_leads_run",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
   "rule": "/api/bot/quality",
   "endpoint": "bot_quality",
   "methods": [
@@ -2557,6 +2565,16 @@
   "endpoint": "register_push_token",
   "methods": [
    "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/me/ref-links",
+  "endpoint": "my_ref_links",
+  "methods": [
+   "GET"
   ],
   "guards": [
    "@require_auth"
@@ -4138,6 +4156,14 @@
  {
   "rule": "/game3d",
   "endpoint": "office_game_3d",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/go/<ref>",
+  "endpoint": "go_whatsapp",
   "methods": [
    "GET"
   ],

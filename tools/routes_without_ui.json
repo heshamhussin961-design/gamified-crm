@@ -87,6 +87,8 @@
   "/api/attendance/history": "تطبيق الموبايل القديم (v1، اتنقل لـ archive/apps/mobile-expo-v1 في ٢٦ سبتمبر ٢٠٢٦) لسه متسطّب على موبايلات الفريق وبيندهه — يتشال لما الكل يحدّث لـ v2",
   "/api/badges": "تطبيق الموبايل القديم (v1، اتنقل لـ archive/apps/mobile-expo-v1 في ٢٦ سبتمبر ٢٠٢٦) لسه متسطّب على موبايلات الفريق وبيندهه — يتشال لما الكل يحدّث لـ v2",
   "/api/store": "تطبيق الموبايل القديم (v1، اتنقل لـ archive/apps/mobile-expo-v1 في ٢٦ سبتمبر ٢٠٢٦) لسه متسطّب على موبايلات الفريق وبيندهه — يتشال لما الكل يحدّث لـ v2",
-  "/api/live": "بيتنده من crm-ui/src/live.ts (واجهة /app) — audit_wiring مابيفحصش crm-ui"
+  "/api/live": "بيتنده من crm-ui/src/live.ts (واجهة /app) — audit_wiring مابيفحصش crm-ui",
+  "/api/bot/portal-leads/run": "كرون (CRON_SECRET) — بيقرا إيميلات البوابات كل ٥ دقايق",
+  "/api/me/ref-links": "بيتنده من crm-ui (حسابي ← لينكاتي) — audit_wiring مابيفحصش crm-ui"
  }
 }

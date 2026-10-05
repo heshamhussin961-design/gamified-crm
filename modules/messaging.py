@@ -2486,6 +2486,13 @@ def wa_gateway_inbound():
     chat_id = _wa_upsert_chat(acc_id, chat_jid, data.get('name'), from_phone,
                               bool(data.get('is_group')))
 
+    # 🎯 عميل جاي من لينك موظف (بايو/كومنت على إنستجرام/تيك توك/سناب…) → الليد باسمه
+    if direction == 'inbound' and not data.get('is_group') and from_phone:
+        with quiet('لينك الموظف'):
+            from modules.ref_links import claim_from_message
+            if claim_from_message(from_phone, body):
+                is_customer = True
+
     def _store_message():
         """
         تخزين الرسالة في **الجدولين**:
@@ -2770,3 +2777,17 @@ def send_sms_notification():
     if not res.get('ok'):
         return error_response(f"فشل الإرسال: {res.get('error')}", 502)
     return success_response(res, 'تم إرسال الرسالة')
+
+
+@bp.route('/api/bot/portal-leads/run', methods=['POST'])
+def bot_portal_leads_run():
+    """ليدز Property Finder / Bayut / Dubizzle من الإيميل → السيستم، وكل عميل لصاحب الإعلان. CRON_SECRET."""
+    denied = _cron_denied()
+    if denied:
+        return denied
+    try:
+        import portal_leads
+        return success_response(portal_leads.poll(db))
+    except Exception as e:
+        logger.warning('ليدز البوابات فشلت', exc_info=True)
+        return error_response(f'خطأ: {e}', 500)

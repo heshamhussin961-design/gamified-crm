@@ -7,6 +7,7 @@ import { CopyOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, LinkOutli
 import dayjs from 'dayjs';
 import { api, STATUS } from '../api';
 import { d, Err, Kpis, money, PageTitle, useAction, useApi } from '../hooks';
+import { useEmployees } from './shared';
 
 const META_STATUS: Record<string, { label: string; color: string }> = {
   ACTIVE: { label: t('شغّالة'), color: 'green' }, PAUSED: { label: t('متوقفة'), color: 'default' },
@@ -159,6 +160,7 @@ function CampaignForm({ value, onClose, onDone }: { value: any | null; onClose: 
   const [form] = Form.useForm();
   const { run, busy } = useAction();
   const projects = useApi<any>(value ? '/api/projects' : null);
+  const emps = useEmployees();
   const isEdit = !!value?.id;
   return (
     <Modal title={isEdit ? t('تعديل الحملة') : t('حملة جديدة')} open={!!value} onCancel={onClose} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy} width={680} destroyOnHidden
@@ -173,6 +175,8 @@ function CampaignForm({ value, onClose, onDone }: { value: any | null; onClose: 
           <Col span={12}><Form.Item name="name" label={t('اسم الحملة')} rules={[{ required: true }]}><Input /></Form.Item></Col>
           <Col span={6}><Form.Item name="platform" label={t('المنصة')}><Select options={Object.entries(PLATFORM).map(([value, label]) => ({ value, label }))} /></Form.Item></Col>
           <Col span={6}><Form.Item name="status" label={t('الحالة')}><Select options={Object.entries(CAMP_STATUS).map(([value, s]) => ({ value, label: s.label }))} /></Form.Item></Col>
+          <Col span={12}><Form.Item name="owner_employee_id" label={t('صاحب الإعلان (الليدز تروحله)')} extra={t('فاضي = تتوزّع على الفريق')}>
+            <Select allowClear showSearch optionFilterProp="label" options={emps.map((e: any) => ({ value: e.id, label: e.full_name }))} /></Form.Item></Col>
           <Col span={12}><Form.Item name="project_id" label={t('تبع أنهي حملة داخلية')}><Select allowClear options={(projects.data?.projects || []).map((p: any) => ({ value: p.id, label: p.name }))} /></Form.Item></Col>
           <Col span={12}><Form.Item name="platform_campaign_id" label={t('رقم الحملة على المنصة')}><Input dir="ltr" /></Form.Item></Col>
           <Col span={6}><Form.Item name="budget" label={t('الميزانية')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>

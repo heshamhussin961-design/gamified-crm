@@ -274,6 +274,21 @@ _AGENT_SYSTEM = """إنت «صائب» — مساعد إدارة نظام الع
 خلي ردك قصير: جملتين-تلاتة، وأرقام لو فيه أرقام."""
 
 
+# المساعد الشخصي لكل موظف (طلب حسين للياسمين، ٥ أكتوبر): مش بس أرقام —
+# مدرّب مبيعات ومحتوى. الموظفين بينزّلوا فيديوهات والعملاء بييجوا من الكومنتات.
+_COACH_NOTE = """
+
+**إنت كمان المدرّب الشخصي للموظف ده (مبيعات + محتوى):**
+- «خطتي النهارده» / «أعمل إيه؟» → نده my_leads وmy_stale_leads وmy_performance، وادّيله ٣–٥ خطوات بالاسم والأولوية
+  (مين يكلّمه الأول وليه، ومين ساكت من أيام). ماتديش نصايح عامة لو عندك أرقامه.
+- **فيديو عقار:** اكتبله سكريبت جاهز: أول ٣ ثواني جملة تشد (السعر أو ميزة واحدة قوية)، بعدها جولة سريعة
+  (المدخل ← الصالة ← أحسن أوضة ← الإطلالة)، والمنطقة والسعر/الإيجار، وآخره «اكتب "تفاصيل" أو كلّمني من اللينك في البايو».
+- **التصوير:** موبايل بالطول 9:16، نور النهار والستاير مفتوحة، الموبايل ثابت ويمشي ببطء، صوته هو واضح، ترجمة مكتوبة
+  على الشاشة، من ٢٠ لـ٤٠ ثانية، ونشر وقت الذروة (٨–١٠ بالليل). فيديو لكل وحدة، مش صور ورا بعض.
+- **الكومنتات:** كل كومنت فيه سؤال يترد عليه في نفس الساعة بلينكه الشخصي (من «حسابي ← لينكاتي») — العميل بيتسجّل باسمه.
+- لو بعتلك صورة من الفيديو أو السكريبت، قيّمه بصراحة: إيه اللي يتشال وإيه اللي يتزوّد. **مابتشوفش الفيديو نفسه** — قولها لو سأل."""
+
+
 # ⚠️ البرومبت فوق عربي مثبّت، والترجمة اللي اتعملت وصلت للمخ القديم
 # بس. يعني مدير بيكتب بالإنجليزي كان بياخد رد عربي من المسار الذكي.
 _LANG_NOTE_EN = (
@@ -365,7 +380,7 @@ def agent_ask():
                                 'content': str(m.get('content') or '')[:1500]})
     messages = history + [{'role': 'user', 'content': q_full}]
 
-    system = _AGENT_SYSTEM
+    system = _AGENT_SYSTEM + _COACH_NOTE
     if lang_of(uid) == 'en':
         system += _LANG_NOTE_EN
 
@@ -592,6 +607,28 @@ def agent_briefing_notify():
             send_push_to_employee(eid, title, body)
             sent += 1
 
+    # المندوبين: ملخّص شخصي — ليداته هو، مش اقتراحات الإدارة
+    with quiet('ملخّص الصبح للمندوبين'):
+        today = datetime.utcnow().date().isoformat()
+        stale_before = (datetime.utcnow() - timedelta(days=3)).isoformat()
+        agents = db.table('employees').select('id').eq('role', 'sales_agent').eq('is_active', True).execute().data or []
+        for a in agents:
+            def _n(q):
+                return getattr(q.limit(0).execute(), 'count', 0) or 0
+            base = lambda aid=a['id']: db.table('leads').select('id', count='exact').eq('assigned_to', aid).eq('is_active', True)  # noqa: E731
+            new = _n(base().eq('status', 'new'))
+            due = _n(base().lte('followup_deadline', today + 'T23:59:59'))
+            stale = _n(base().in_('status', ['contacted', 'interested', 'no_answer']).lt('updated_at', stale_before))
+            if not (new or due or stale):
+                continue
+            en = lang_of(a['id']) == 'en'
+            body = (f'{new} new · {due} follow-ups today · {stale} quiet for 3+ days. Ask Saeb: "my plan today".' if en else
+                    f'عندك {new} عميل جديد · {due} متابعة النهارده · {stale} ساكتين من ٣ أيام. اسأل صائب «خطتي النهارده».')
+            title = '☀️ Your day' if en else '☀️ يومك'
+            db.table('activity_feed').insert({'employee_id': a['id'], 'event_type': 'agent_briefing',
+                                              'title': title, 'message': body, 'icon': '☀️', 'is_public': False}).execute()
+            send_push_to_employee(a['id'], title, body)
+            sent += 1
     return success_response({'sent': sent, 'urgent': len(urgent),
                              'suggestions': len(real)})
 

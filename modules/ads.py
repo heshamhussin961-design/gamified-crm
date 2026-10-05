@@ -224,6 +224,7 @@ def create_ad_campaign():
             'name': body['name'],
             'platform': body['platform'],
             'project_id': body.get('project_id') or None,
+            'owner_employee_id': body.get('owner_employee_id') or None,
             'platform_campaign_id': body.get('platform_campaign_id') or None,
             'status': body.get('status', 'active'),
             'budget': float(body.get('budget') or 0),
@@ -279,9 +280,11 @@ def update_ad_campaign(ad_id):
             'name', 'platform', 'project_id', 'platform_campaign_id',
             'status', 'budget', 'spent', 'currency', 'start_date', 'end_date',
             'target_audience', 'ad_content', 'impressions', 'clicks',
-            'utm_source', 'utm_medium', 'utm_campaign', 'notes',
+            'utm_source', 'utm_medium', 'utm_campaign', 'notes', 'owner_employee_id',
         ]
         updates = {k: body[k] for k in allowed if k in body}
+        if 'owner_employee_id' in updates:
+            updates['owner_employee_id'] = updates['owner_employee_id'] or None
         updates['updated_at'] = datetime.utcnow().isoformat()
         result = db.table('ad_campaigns').update(updates).eq('id', ad_id).execute()
         return success_response(result.data[0] if result.data else {}, 'تم التعديل ✅')
@@ -819,6 +822,9 @@ def _ingest_campaign_leads(campaign, leads_list):
             'utm_campaign': campaign.get('utm_campaign') or item.get('utm_campaign'),
             'imported_from': f"webhook_{campaign['name']}",
         }
+        # حملة ليها صاحب (إعلان الموظف نفسه) → العميل بتاعه هو
+        if campaign.get('owner_employee_id'):
+            row['assigned_to'] = campaign['owner_employee_id']
         # الملاحظات كانت مكتوبة في توثيق الويب هوك ومابتتحفظش.
         if item.get('notes'):
             row['notes'] = item['notes']
@@ -831,7 +837,7 @@ def _ingest_campaign_leads(campaign, leads_list):
         if new_lead and was_created:
             created.append(new_lead)
 
-            if campaign.get('auto_assign'):
+            if campaign.get('auto_assign') and not campaign.get('owner_employee_id'):
                 _auto_assign_lead(new_lead['id'])
 
             fire_webhooks('lead.created', new_lead)

@@ -179,6 +179,23 @@ export function AuditPage() {
 }
 
 /** حسابي: بياناتي وصورتي، أرقامي، مرتبي، مهماتي، ملفي، والباسورد. */
+/** لينكات الموظف لكل منصة: يحطها في البايو أو يرد بيها على الكومنتات — العميل بيتسجّل باسمه. */
+function MyRefLinks() {
+  const { data } = useApi<any>('/api/me/ref-links');
+  if (!data) return null;
+  return (
+    <Card size="small" style={{ marginBottom: 16 }} title={t('لينكاتي على السوشيال ميديا')}
+      extra={<Typography.Text type="secondary">{t('أي عميل يدخل من لينكك بيتسجّل باسمك')}</Typography.Text>}>
+      {!data.whatsapp && <Typography.Paragraph type="warning">{t('واتساب الشركة لسه مش متربط — اللينكات هتشتغل أول ما يتربط.')}</Typography.Paragraph>}
+      <Space direction="vertical" style={{ width: '100%' }}>
+        {(data.links || []).map((l: any) => (
+          <Typography.Text key={l.platform} copyable={{ text: l.url }}><b>{t(l.label)}:</b> <span dir="ltr">{l.url}</span></Typography.Text>
+        ))}
+      </Space>
+    </Card>
+  );
+}
+
 export function MyAccountPage() {
   const { me, reload } = useMe();
   const [days, setDays] = useState(30);
@@ -205,6 +222,7 @@ export function MyAccountPage() {
         extra={<Select value={days} onChange={setDays} style={{ width: 130 }}
           options={[{ value: 7, label: t('آخر أسبوع') }, { value: 30, label: t('آخر شهر') }, { value: 90, label: t('آخر ٣ شهور') }]} />} />
       <Kpis loading={st.loading} items={[[t('رسايل'), s.messages_sent ?? 0], [t('مكالمات'), s.calls_made ?? 0], [t('اجتماعات'), s.meetings_booked ?? 0], [t('صفقات'), s.deals_closed ?? 0]]} />
+      <MyRefLinks />
       <Card size="small" style={{ marginBottom: 16 }}>
         <Space wrap><b>{t('إشعارات على الجهاز ده')}</b>
           <Button loading={busy} onClick={() => run(async () => {
