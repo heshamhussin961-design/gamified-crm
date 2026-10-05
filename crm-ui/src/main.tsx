@@ -3,6 +3,7 @@
 import '@ant-design/v5-patch-for-react-19';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import './csp'; // لازم أول حاجة — قبل أي ستايل يتحط
 import { adoptLegacySession, hasSession } from './api';
 import './styles.css';
 

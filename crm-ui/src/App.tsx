@@ -8,6 +8,7 @@ import { App as AntdApp, ConfigProvider, Empty, Spin, theme } from 'antd';
 import arEG from 'antd/locale/ar_EG';
 import enUS from 'antd/locale/en_US';
 import { dir, isEn } from './i18n';
+import { cspNonce } from './csp';
 import {
   DashboardOutlined, TeamOutlined, MessageOutlined, InboxOutlined, SendOutlined, CodeOutlined, WalletOutlined,
   DollarOutlined, NotificationOutlined, FolderOutlined, WhatsAppOutlined, RobotOutlined, UserOutlined,
@@ -172,6 +173,7 @@ function Shell() {
 
   return (
     <ConfigProvider
+      csp={{ nonce: cspNonce }}
       direction={dir}
       locale={isEn ? enUS : arEG}
       renderEmpty={() => <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('مفيش بيانات لسه')} />}
