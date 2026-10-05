@@ -1773,6 +1773,7 @@ def webhook_url_problem(url: str) -> str | None:
     try:
         u = urllib.parse.urlsplit((url or '').strip())
     except ValueError:
+        logger.info('webhook: لينك مش صالح اترفض')
         return 'اللينك مش صالح'
     if u.scheme != 'https' or not u.hostname:
         return 'لازم يبقى لينك https كامل'
@@ -1781,6 +1782,7 @@ def webhook_url_problem(url: str) -> str | None:
     try:
         infos = socket.getaddrinfo(u.hostname, u.port or 443, proto=socket.IPPROTO_TCP)
     except OSError:
+        logger.info('webhook: دومين مابيتحلّش اترفض: %s', u.hostname)
         return 'الدومين ده مش موجود'
     for info in infos:
         ip = ipaddress.ip_address(info[4][0].split('%')[0])

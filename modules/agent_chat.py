@@ -692,6 +692,7 @@ def agent_act():
             try:
                 fresh = datetime.utcnow() - datetime.fromisoformat(str(last.get('at'))) < timedelta(hours=24)
             except (TypeError, ValueError):
+                logger.warning('تاريخ آخر توزيع مش مفهوم: %r', last.get('at'))
                 fresh = False
             if not items or not fresh:
                 return error_response('مفيش دفعة توزيع في آخر ٢٤ ساعة أتراجع عنها', 400)
