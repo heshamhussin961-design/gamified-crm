@@ -845,6 +845,29 @@ def _ingest_campaign_leads(campaign, leads_list):
     return created
 
 
+def _from_google_ads(body):
+    """فورم إعلانات جوجل (Lead Form webhook) → شكل الليد العادي.
+
+    جوجل بيبعت {user_column_data: [{column_id: FULL_NAME/PHONE_NUMBER/EMAIL/…, string_value}],
+    google_key, is_test, campaign_id, form_id, gcl_id}. أي سؤال إضافي في الفورم بيتحفظ في الملاحظات.
+    """
+    cols = {}
+    extra = []
+    for c in body.get('user_column_data') or []:
+        cid, val = str(c.get('column_id') or '').upper(), str(c.get('string_value') or '').strip()
+        if not val:
+            continue
+        cols[cid] = val
+        if cid not in ('FULL_NAME', 'FIRST_NAME', 'LAST_NAME', 'PHONE_NUMBER', 'EMAIL'):
+            extra.append(f"{c.get('column_name') or cid}: {val}")
+    name = cols.get('FULL_NAME') or ' '.join(x for x in (cols.get('FIRST_NAME'), cols.get('LAST_NAME')) if x)
+    test = bool(body.get('is_test'))
+    notes = ' · '.join(extra + [f"Google Ads campaign {body.get('campaign_id')} / form {body.get('form_id')}"])
+    return {'phone': cols.get('PHONE_NUMBER', ''), 'email': cols.get('EMAIL'),
+            'name': ('[اختبار جوجل] ' if test else '') + (name or 'عميل إعلان جوجل'),
+            'source': 'google', 'notes': notes}
+
+
 @bp.route('/webhook/lead/<campaign_id>', methods=['POST'])
 def generic_webhook_lead(campaign_id):
     """
@@ -868,8 +891,9 @@ def generic_webhook_lead(campaign_id):
     if not _ip_rate_ok('webhook_lead', max_per_min=60):
         return jsonify({'error': 'Too many requests'}), 429
     try:
-        # Auth by webhook key
-        key = request.args.get('key', '')
+        body = request.get_json(force=True, silent=True) or {}
+        # Auth by webhook key — جوجل بيبعت المفتاح جوّه الجسم (google_key) مش في اللينك
+        key = request.args.get('key', '') or (body.get('google_key') if isinstance(body, dict) else '') or ''
         if not key:
             return jsonify({'error': 'Missing key parameter'}), 401
 
@@ -881,7 +905,8 @@ def generic_webhook_lead(campaign_id):
             return jsonify({'error': 'Invalid campaign ID or key'}), 403
 
         campaign = camp.data[0]
-        body = request.get_json(force=True) or {}
+        if isinstance(body, dict) and 'user_column_data' in body:
+            body = _from_google_ads(body)
 
         # قبول ليد واحد أو مصفوفة ليدز
         leads_list = body if isinstance(body, list) else [body]
