@@ -282,6 +282,19 @@ _LANG_NOTE_EN = (
 )
 
 
+_TOOL_LABELS = {
+    'leads_overview': 'بقرا أرقام الليدز…', 'team_performance': 'بشوف أداء الفريق…',
+    'revenue_summary': 'بحسب الأرقام المالية…', 'unanswered_customers': 'بدوّر على عملاء مستنيين رد…',
+    'inventory_overview': 'بقرا المخزون…', 'my_leads': 'بجيب ليدزك…',
+}
+
+
+def _tool_label(name):
+    if str(name).startswith('propose_'):
+        return 'بجهّز الاقتراح…'
+    return _TOOL_LABELS.get(name, 'بجيب البيانات…')
+
+
 @bp.route('/api/agent/ask', methods=['POST'])
 # ⚠️ **مش `check_role` هنا عن قصد.** المندوب بقى يقدر يسأل صائب،
 # والفرق بينه وبين المدير في **الأدوات** مش في الباب: `schemas_for`
@@ -356,94 +369,118 @@ def agent_ask():
     if lang_of(uid) == 'en':
         system += _LANG_NOTE_EN
 
-    tools_used, confirmations = [], []
-    reply = ''
-    _t0 = time.monotonic()
-    _usage, _model, _rounds, _err = {}, None, 0, None
+    def _steps():
+      tools_used, confirmations = [], []
+      reply = ''
+      _t0 = time.monotonic()
+      _usage, _model, _rounds, _err = {}, None, 0, None
+      yield {'status': 'بفكّر…'}
 
-    for _round in range(_MAX_TOOL_ROUNDS):
-        out = ai_client.call_with_tools(messages, schemas, system=system)
-        # ⚠️ محاولة تانية واحدة قبل ما نستسلم.
-        #
-        # أول فشل كان بيرجّع «الموديل مش متاح دلوقتي» على طول.
-        # تعثّر شبكة أو حد معدّل لحظي بيبوّظ التجربة، والمستخدم
-        # اللي جرّب مرة ومارضيش نادرًا بيرجع تاني — وده بالظبط
-        # شكل ميزة بتموت من غير ما حد يبلّغ عن عطل.
-        #
-        # **واحدة بس**: أكتر من كده بيضاعف زمن الانتظار على المستخدم
-        # ويضاعف التكلفة، والفشل المتكرر معناه عطل حقيقي مش تعثّر.
-        if out.get('error'):
-            time.sleep(0.6)
-            out = ai_client.call_with_tools(messages, schemas, system=system)
-        _rounds = _round + 1
-        _model = out.get('model') or _model
-        # التوكنز بتتجمّع عبر اللفّات — اللفّة الواحدة مش المقياس،
-        # السؤال كله هو المقياس.
-        for _k, _v in (out.get('usage') or {}).items():
-            if isinstance(_v, int):
-                _usage[_k] = _usage.get(_k, 0) + _v
-        if out.get('error'):
-            logger.warning('agent_ask: الموديل رجّع خطأ: %s', out['error'])
-            _log_run(employee_id=uid, role=role, question=(q or '')[:500],
-                     reply='', lang=lang_of(uid), model=_model,
-                     rounds=_rounds, tools_used=tools_used,
-                     tool_count=len(tools_used),
-                     latency_ms=int((time.monotonic() - _t0) * 1000),
-                     prompt_tokens=_usage.get('prompt_tokens'),
-                     completion_tokens=_usage.get('completion_tokens'),
-                     total_tokens=_usage.get('total_tokens'),
-                     ok=False, error=str(out['error'])[:300], degraded=True)
-            return success_response({
-                'agent': agent_brain.AGENT_NAME,
-                'reply': 'الموديل مش متاح دلوقتي — جرّب كمان شوية.',
-                'tools_used': tools_used, 'confirmations': [],
-                'degraded': True,
-            })
+      for _round in range(_MAX_TOOL_ROUNDS):
+          out = ai_client.call_with_tools(messages, schemas, system=system)
+          # ⚠️ محاولة تانية واحدة قبل ما نستسلم.
+          #
+          # أول فشل كان بيرجّع «الموديل مش متاح دلوقتي» على طول.
+          # تعثّر شبكة أو حد معدّل لحظي بيبوّظ التجربة، والمستخدم
+          # اللي جرّب مرة ومارضيش نادرًا بيرجع تاني — وده بالظبط
+          # شكل ميزة بتموت من غير ما حد يبلّغ عن عطل.
+          #
+          # **واحدة بس**: أكتر من كده بيضاعف زمن الانتظار على المستخدم
+          # ويضاعف التكلفة، والفشل المتكرر معناه عطل حقيقي مش تعثّر.
+          if out.get('error'):
+              time.sleep(0.6)
+              out = ai_client.call_with_tools(messages, schemas, system=system)
+          _rounds = _round + 1
+          _model = out.get('model') or _model
+          # التوكنز بتتجمّع عبر اللفّات — اللفّة الواحدة مش المقياس،
+          # السؤال كله هو المقياس.
+          for _k, _v in (out.get('usage') or {}).items():
+              if isinstance(_v, int):
+                  _usage[_k] = _usage.get(_k, 0) + _v
+          if out.get('error'):
+              logger.warning('agent_ask: الموديل رجّع خطأ: %s', out['error'])
+              _log_run(employee_id=uid, role=role, question=(q or '')[:500],
+                       reply='', lang=lang_of(uid), model=_model,
+                       rounds=_rounds, tools_used=tools_used,
+                       tool_count=len(tools_used),
+                       latency_ms=int((time.monotonic() - _t0) * 1000),
+                       prompt_tokens=_usage.get('prompt_tokens'),
+                       completion_tokens=_usage.get('completion_tokens'),
+                       total_tokens=_usage.get('total_tokens'),
+                       ok=False, error=str(out['error'])[:300], degraded=True)
+              yield {'done': {
+                  'agent': agent_brain.AGENT_NAME,
+                  'reply': 'الموديل مش متاح دلوقتي — جرّب كمان شوية.',
+                  'tools_used': tools_used, 'confirmations': [],
+                  'degraded': True,
+              }}
+              return
 
-        calls = out.get('tool_calls') or []
-        if not calls:
-            reply = out.get('text') or ''
-            break
+          calls = out.get('tool_calls') or []
+          if not calls:
+              reply = out.get('text') or ''
+              break
 
-        messages.append(out['raw_message'])
-        for c in calls:
-            result = agent_tools.run(c['name'], c['arguments'], role, uid)
-            tools_used.append({'name': c['name'], 'args': c['arguments']})
-            # الاقتراحات بتتجمّع عشان الواجهة تعرضها كزراير
-            with quiet('قراءة اقتراح أداة'):
-                parsed = json.loads(result)
-                if isinstance(parsed, dict) and parsed.get('__needs_confirmation__'):
-                    confirmations.append({k: v for k, v in parsed.items()
-                                          if k != '__needs_confirmation__'})
-            messages.append({'role': 'tool', 'tool_call_id': c['id'],
-                             'content': result})
-    else:
-        # خلصت اللفّات والموديل لسه بينده أدوات
-        reply = ('لفّيت كتير على البيانات ومقدرتش أوصل لإجابة نهائية. '
-                 'جرّب تسأل بشكل أوضح شوية.')
+          messages.append(out['raw_message'])
+          for c in calls:
+              yield {'status': _tool_label(c['name'])}
+              result = agent_tools.run(c['name'], c['arguments'], role, uid)
+              tools_used.append({'name': c['name'], 'args': c['arguments']})
+              # الاقتراحات بتتجمّع عشان الواجهة تعرضها كزراير
+              with quiet('قراءة اقتراح أداة'):
+                  parsed = json.loads(result)
+                  if isinstance(parsed, dict) and parsed.get('__needs_confirmation__'):
+                      confirmations.append({k: v for k, v in parsed.items()
+                                            if k != '__needs_confirmation__'})
+              messages.append({'role': 'tool', 'tool_call_id': c['id'],
+                               'content': result})
+      else:
+          # خلصت اللفّات والموديل لسه بينده أدوات
+          reply = ('لفّيت كتير على البيانات ومقدرتش أوصل لإجابة نهائية. '
+                   'جرّب تسأل بشكل أوضح شوية.')
 
-    if not reply:
-        reply = 'مش لاقي إجابة واضحة للسؤال ده.'
+      if not reply:
+          reply = 'مش لاقي إجابة واضحة للسؤال ده.'
 
-    _save_memory(uid, 'user', q_full)
-    _save_memory(uid, 'assistant', reply, tools_used)
-    _log_run(employee_id=uid, role=role, question=(q or '')[:500],
-             reply=(reply or '')[:500], lang=lang_of(uid), model=_model,
-             rounds=_rounds, tools_used=tools_used,
-             tool_count=len(tools_used),
-             latency_ms=int((time.monotonic() - _t0) * 1000),
-             prompt_tokens=_usage.get('prompt_tokens'),
-             completion_tokens=_usage.get('completion_tokens'),
-             total_tokens=_usage.get('total_tokens'),
-             ok=True, error=_err, degraded=False)
+      _save_memory(uid, 'user', q_full)
+      _save_memory(uid, 'assistant', reply, tools_used)
+      _log_run(employee_id=uid, role=role, question=(q or '')[:500],
+               reply=(reply or '')[:500], lang=lang_of(uid), model=_model,
+               rounds=_rounds, tools_used=tools_used,
+               tool_count=len(tools_used),
+               latency_ms=int((time.monotonic() - _t0) * 1000),
+               prompt_tokens=_usage.get('prompt_tokens'),
+               completion_tokens=_usage.get('completion_tokens'),
+               total_tokens=_usage.get('total_tokens'),
+               ok=True, error=_err, degraded=False)
 
-    return success_response({
-        'agent': agent_brain.AGENT_NAME,
-        'reply': reply,
-        'tools_used': tools_used,
-        'confirmations': confirmations,
-        'attachment_read': bool(attach_text),
-    })
+      yield {'done': {
+          'agent': agent_brain.AGENT_NAME,
+          'reply': reply,
+          'tools_used': tools_used,
+          'confirmations': confirmations,
+          'attachment_read': bool(attach_text),
+      }}
+
+    # ⚠️ تقرير المراجعة (٥ أكتوبر): الرد كان بيستنى ٣–١٠ ثواني من غير أي إشارة،
+    # فالمستخدم بيدوس تاني أو يفتكره واقف. `stream: true` بيبعت الحالة سطر سطر
+    # (NDJSON) مع كل أداة، وفي الآخر نفس الرد بالظبط. من غيرها الرد زي ما كان.
+    if body.get('stream'):
+        from flask import Response, stream_with_context
+
+        def _gen():
+            for ev in _steps():
+                if 'done' in ev:
+                    yield json.dumps({'done': True, 'data': ev['done']}, ensure_ascii=False) + '\n'
+                else:
+                    yield json.dumps(ev, ensure_ascii=False) + '\n'
+        return Response(stream_with_context(_gen()), mimetype='application/x-ndjson',
+                        headers={'X-Accel-Buffering': 'no', 'Cache-Control': 'no-store'})
+    final = None
+    for ev in _steps():
+        if 'done' in ev:
+            final = ev['done']
+    return success_response(final)
 
 
 @bp.route('/api/agent/briefing', methods=['GET'])

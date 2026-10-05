@@ -1,6 +1,6 @@
 import { syncNativePush } from './native';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { api, supabase } from './api';
+import { adoptLegacySession, api, hasSession } from './api';
 
 /**
  * المستخدم الحالي + قواعد الشاشات — نفس `roleAllows` في الواجهة القديمة.
@@ -55,9 +55,8 @@ export function MeProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const reload = useCallback(async () => {
     try {
-      const sb = await supabase();
-      const { data } = await sb.auth.getSession();
-      if (!data.session) { setMe(null); return; }
+      await adoptLegacySession();
+      if (!hasSession()) { setMe(null); return; }
       const r = await api<any>('/api/me');
       setMe({ ...(r.employee || {}), perms: r.perms || {} });
       syncNativePush();
@@ -69,12 +68,8 @@ export function MeProvider({ children }: { children: React.ReactNode }) {
   }, []);
   useEffect(() => {
     reload();
-    let unsub: (() => void) | undefined;
-    supabase().then((sb) => {
-      const { data } = sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN' || ev === 'SIGNED_OUT') reload(); });
-      unsub = () => data.subscription.unsubscribe();
-    }).catch(() => {});
-    return () => unsub?.();
+    // الدخول بيعمل تحميل كامل للصفحة، والخروج بيروح لصفحة الدخول — مفيش حدث محتاج نسمعه
+    return undefined;
   }, [reload]);
   return <Ctx.Provider value={{ me, reload, loading }}>{children}</Ctx.Provider>;
 }

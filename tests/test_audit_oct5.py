@@ -60,3 +60,56 @@ def test_undo_distribution_blocked_when_observing(client, admin_supabase):
 def test_public_health_is_minimal(client):
     body = client.get('/api/health').get_json()
     assert body == {'status': 'online'}
+
+
+def test_agent_ask_stream_sends_status_then_same_answer(client, admin_supabase, monkeypatch):
+    """`stream: true`: سطور حالة مع كل أداة، وفي الآخر نفس الرد اللي المسار العادي بيرجّعه."""
+    import json as _json
+
+    import ai_client
+    step = {'n': 0}
+
+    def two_steps(messages, tools, **kw):
+        step['n'] += 1
+        if step['n'] == 1:
+            return {'text': '', 'error': None,
+                    'tool_calls': [{'id': 'c1', 'name': 'propose_distribute_leads', 'arguments': {}}],
+                    'raw_message': {'role': 'assistant', 'content': None, 'tool_calls': [{
+                        'id': 'c1', 'type': 'function',
+                        'function': {'name': 'propose_distribute_leads', 'arguments': '{}'}}]}}
+        return {'text': 'جاهز', 'tool_calls': [], 'raw_message': None, 'error': None}
+
+    monkeypatch.setenv('OPENAI_API_KEY', 'sk-test')
+    monkeypatch.setattr(ai_client, 'call_with_tools', two_steps)
+    res = client.post('/api/agent/ask', json={'message': 'وزّع', 'stream': True},
+                      headers={'Authorization': 'Bearer t', 'X-Requested-With': 'XMLHttpRequest'})
+    assert res.mimetype == 'application/x-ndjson'
+    lines = [_json.loads(x) for x in res.get_data(as_text=True).splitlines() if x.strip()]
+    assert any('status' in x for x in lines[:-1])
+    assert lines[-1]['done'] is True
+    assert lines[-1]['data']['reply'] == 'جاهز'
+    assert lines[-1]['data']['confirmations'][0]['key'] == 'distribute_batch'
+
+
+def test_single_org_fallback_gives_context_without_auth(monkeypatch):
+    """كرون/ويبهوك على سيرفر بشركة واحدة: مع MULTI_TENANT الاستعلام بياخد الشركة الافتراضية."""
+    import core
+    monkeypatch.setattr(core, 'MULTI_TENANT', True)
+    monkeypatch.setattr(core, 'DEFAULT_ORG_ID', 'org-1')
+    monkeypatch.setattr(core, '_default_ok', True)
+    core.clear_tenant()
+    q = core.db.table('leads')
+    assert isinstance(q, core._ScopedQuery)
+    assert core.get_tenant() == 'org-1'
+    core.clear_tenant()
+
+
+def test_fallback_refused_when_more_than_one_org(monkeypatch):
+    """أكتر من شركة → مفيش افتراضي، والاستعلام من غير سياق بيترفض زي الأول."""
+    import core
+    monkeypatch.setattr(core, 'MULTI_TENANT', True)
+    monkeypatch.setattr(core, 'DEFAULT_ORG_ID', 'org-1')
+    monkeypatch.setattr(core, '_default_ok', False)
+    core.clear_tenant()
+    with pytest.raises(core.TenantContextMissing):
+        core.db.table('leads')

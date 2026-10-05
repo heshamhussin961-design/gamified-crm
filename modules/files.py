@@ -307,7 +307,8 @@ def _client_error_log():
         # أعطال الدخول نفسها بتتبلّغ منه.
         _who = ''
         with quiet():
-            _tok = request.headers.get('Authorization', '').replace('Bearer ', '')
+            from core import request_token
+            _tok = request_token()
             if _tok:
                 _u = _verify_token_cached(_tok)
                 if _u:

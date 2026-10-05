@@ -3,16 +3,11 @@ import { useState } from 'react';
 import { Alert, App, Button, Col, DatePicker, Empty, Form, Input, InputNumber, List, Popconfirm, Progress, Row, Select, Space, Tabs, Typography, Upload } from 'antd';
 import { DeleteOutlined, DownloadOutlined, FileOutlined, UploadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { api, supabase } from '../api';
+import { api, apiUpload } from '../api';
 import { ago, useAction, useApi } from '../hooks';
 
 async function upload(fd: FormData, url = '/api/documents') {
-  const sb = await supabase();
-  const { data } = await sb.auth.getSession();
-  const r = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token}` }, body: fd });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.status === 'error') throw new Error(j.message || t('الرفع فشل'));
-  return j.data ?? j;
+  return apiUpload(url, fd);
 }
 
 const DOC_CAT: Record<string, string> = { contract: t('عقد'), id: t('هوية'), passport: t('جواز'), visa: t('إقامة'), invoice: t('فاتورة'), proposal: t('عرض سعر'), other: t('أخرى') };

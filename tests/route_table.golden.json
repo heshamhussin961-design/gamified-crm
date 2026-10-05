@@ -1108,6 +1108,38 @@
   ]
  },
  {
+  "rule": "/api/auth/adopt",
+  "endpoint": "auth_adopt",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/auth/login",
+  "endpoint": "auth_login",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/auth/logout",
+  "endpoint": "auth_logout",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/auth/mfa",
+  "endpoint": "auth_mfa",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
   "rule": "/api/auth/mfa/challenge",
   "endpoint": "mfa_challenge",
   "methods": [
@@ -1169,6 +1201,14 @@
    "@rate_limit('pw_update', max_per_min=5)",
    "@require_auth"
   ]
+ },
+ {
+  "rule": "/api/auth/refresh",
+  "endpoint": "auth_refresh",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
  },
  {
   "rule": "/api/backup/alert",
@@ -2390,6 +2430,16 @@
   "guards": [
    "@check_role(['admin', 'manager', 'sales_agent'])",
    "@rate_limit('listing_import_url', max_per_min=10)"
+  ]
+ },
+ {
+  "rule": "/api/live",
+  "endpoint": "live_stamps",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
   ]
  },
  {

@@ -33,7 +33,7 @@ export function LeadShow() {
   const list = (r: string) => { invalidate({ resource: r, invalidates: ['list', 'many'] }); goList(r); };
   const emps = useEmployees();
   const { message } = App.useApp();
-  const { data, error, loading, reload } = useApi<any>(id ? `/api/leads/${id}` : null, [], { poll: 45000 });
+  const { data, error, loading, reload } = useApi<any>(id ? `/api/leads/${id}` : null, [], { poll: 45000, live: ['leads', 'notes'] });
   const { run, busy } = useAction();
   const [note, setNote] = useState('');
   const [modal, setModal] = useState<'' | 'call' | 'deal' | 'edit' | 'follow'>('');

@@ -120,6 +120,36 @@ MULTI_TENANT = os.getenv('MULTI_TENANT', '0').strip() in ('1', 'true', 'yes')
 
 TENANT_COLUMN = 'organization_id'   # الاسم الموجود في schema_local.sql
 
+# ⚠️ شركة افتراضية للسيرفر اللي فيه شركة **واحدة** (تفعيل RLS، ٥ أكتوبر ٢٠٢٦).
+#
+# مع MULTI_TENANT=1 أي استعلام من غير سياق شركة كان بيرمي TenantContextMissing —
+# وده صح لما يبقى فيه أكتر من شركة. بس الكرون والويبهوك وبوابة الواتساب والخيوط
+# الخلفية مابيعدّوش على require_auth، فعلى سيرفر بشركة واحدة كانوا هيقفوا كلهم في صمت
+# (أخطر نقطة في WORK_REMAINING §١). DEFAULT_ORG_ID بيدّيهم سياق الشركة الوحيدة.
+#
+# ⛔ متحطوش على سيرفر فيه أكتر من شركة — ساعتها الطلب من غير سياق لازم يترفض.
+# `tenant_default()` بيرفض يرجّعه لو القاعدة فيها أكتر من شركة.
+DEFAULT_ORG_ID = (os.getenv('DEFAULT_ORG_ID') or '').strip()
+_default_ok = None
+
+
+def tenant_default():
+    """الشركة الافتراضية لو آمنة (شركة واحدة بس في القاعدة)، وإلا None."""
+    global _default_ok
+    if not DEFAULT_ORG_ID:
+        return None
+    if _default_ok is None:
+        try:
+            # organizations جدول مشترك (من غير RLS) — العدّ بيشتغل من غير سياق
+            n = len(db_client.db.table('organizations').select('id').limit(2).execute().data or [])
+            _default_ok = n == 1
+            if not _default_ok:
+                logger.critical('DEFAULT_ORG_ID متظبط والقاعدة فيها %s شركة — اتجاهلناه', n)
+        except Exception:
+            logger.warning('مقدرناش نعدّ الشركات — الشركة الافتراضية متوقفة المرة دي', exc_info=True)
+            return None
+    return DEFAULT_ORG_ID if _default_ok else None
+
 # ═══════════════════════════════════════════════════════════════
 #  الحارس: مستحيل تشغّل أكتر من شركة والعزل مقفول
 # ═══════════════════════════════════════════════════════════════
@@ -301,6 +331,12 @@ def _org_for_user(user_id):
         if hit and hit[1] > now_ts:
             return hit[0]
     org = None
+    # مع RLS: جدول الموظفين نفسه محتاج سياق عشان يتقري (البيضة والفرخة) —
+    # على سيرفر بشركة واحدة بندّيله الشركة الافتراضية
+    if MULTI_TENANT and not get_tenant():
+        _d = tenant_default()
+        if _d:
+            set_tenant(_d)
     with contextlib.suppress(Exception):
         res = db_client.db.table('employees').select(
             TENANT_COLUMN).eq('id', user_id).limit(1).execute()
@@ -391,14 +427,25 @@ class _ClientProxy:
         q = self._target().table(name, *a, **k)
         if not MULTI_TENANT or name in GLOBAL_TABLES:
             return q
-        org = get_tenant()
+        org = get_tenant() or self._fallback_org()
         if not org:
             raise TenantContextMissing(
                 f"استعلام على '{name}' من غير سياق شركة"
             )
         return _ScopedQuery(q, org)
 
+    @staticmethod
+    def _fallback_org():
+        """كرون/ويبهوك/خيط خلفي على سيرفر بشركة واحدة → سياقها (والتوكن بتاعها للقاعدة)."""
+        org = tenant_default() if MULTI_TENANT else None
+        if org:
+            set_tenant(org)
+        return org
+
     def rpc(self, *a, **k):
+        # الدوال جوّه القاعدة بتقرا الشركة من الـJWT — لازم يبقى فيه سياق قبل النداء
+        if MULTI_TENANT and not get_tenant():
+            self._fallback_org()
         return self._target().rpc(*a, **k)
 
     def __getattr__(self, name):
@@ -955,11 +1002,19 @@ def mfa_incomplete(token: str, user) -> bool:
 MFA_ENFORCE = (os.getenv('MFA_ENFORCE', '1') or '1').strip().lower() in ('1', 'true', 'yes')
 
 
+def request_token() -> str:
+    """توكن الطلب: Bearer (الواجهة القديمة/التطبيق/الكرون) أو كوكي الجلسة المحمية (واجهة /app)."""
+    h = request.headers.get('Authorization', '')
+    if h:
+        return h.replace('Bearer ', '')
+    return request.cookies.get('__Host-sa_at', '')
+
+
 def require_auth(f):
     """Verifies the JWT token and attaches user to request context (cached)."""
     @wraps(f)
     def decorated(*args, **kwargs):
-        token = request.headers.get('Authorization', '').replace('Bearer ', '')
+        token = request_token()
         if not token:
             return error_response('No token provided', 401)
         result = _verify_token_cached(token)

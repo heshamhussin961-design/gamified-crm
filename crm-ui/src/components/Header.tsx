@@ -74,8 +74,8 @@ function Notifications() {
   const navigate = useNavigate();
   const { show } = useNavigation();
   // «المطلوب النهارده» + موافقات مستنية — بيتحدّث كل ٤٥ ثانية
-  const today = useApi<any>('/api/me/today', [], { poll: 45000 });
-  const wf = useApi<any>(roleAllows(me, 'workflow') ? '/api/workflows?status=pending' : null, [], { poll: 45000 });
+  const today = useApi<any>('/api/me/today', [], { poll: 45000, live: ['leads'] });
+  const wf = useApi<any>(roleAllows(me, 'workflow') ? '/api/workflows?status=pending' : null, [], { poll: 45000, live: ['workflows'] });
   const items = useMemo(() => {
     const td = today.data || {};
     const leads = [...(td.urgent || []).map((l: any) => ({ ...l, _k: 'urgent' })), ...(td.untouched || []).map((l: any) => ({ ...l, _k: 'untouched' })),

@@ -132,7 +132,7 @@ export function Quests() {
 
 /** آخر أحداث الفريق. */
 export function FeedPage() {
-  const { data, error, loading } = useApi<any>('/api/feed?limit=50', [], { poll: POLL });
+  const { data, error, loading } = useApi<any>('/api/feed?limit=50', [], { poll: POLL, live: ['feed'] });
   return (
     <>
       <PageTitle title={t('آخر الأحداث')} />

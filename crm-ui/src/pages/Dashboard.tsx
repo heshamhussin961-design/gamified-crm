@@ -67,7 +67,7 @@ function TodoCard({ todo, title }: { todo: any[]; title: string }) {
 }
 
 function FeedCard() {
-  const feed = useApi<any>('/api/feed?limit=10', [], { poll: POLL });
+  const feed = useApi<any>('/api/feed?limit=10', [], { poll: POLL, live: ['feed'] });
   return (
     <ProCard title={t('آخر النشاط')} headerBordered bodyStyle={{ maxHeight: 420, overflowY: 'auto', paddingBlock: 4 }}>
       <List size="small" dataSource={feed.data?.events || []} locale={{ emptyText: t('لسه مفيش نشاط') }} renderItem={(e: any) => (
@@ -86,10 +86,10 @@ export function DashboardPage() {
 function ManagerDashboard() {
   const { token } = theme.useToken();
   const { me } = useMe();
-  const stats = useApi<any>('/api/admin/dashboard/stats', [], { poll: POLL });
+  const stats = useApi<any>('/api/admin/dashboard/stats', [], { poll: POLL, live: ['leads'] });
   const rep = useApi<any>('/api/reports/section/leads?days=60', [], { poll: POLL * 4 });
   const acc = useApi<any>(me?.perms?.accounts !== false ? '/api/accounts/overview' : null);
-  const today = useApi<any>('/api/me/today', [], { poll: POLL });
+  const today = useApi<any>('/api/me/today', [], { poll: POLL, live: ['leads'] });
   const online = useApi<any>('/api/admin/online-users', [], { poll: POLL });
   const [tab, setTab] = useState<'leads' | 'money'>('leads');
   const lg = Grid.useBreakpoint().lg;
@@ -248,9 +248,9 @@ function ManagerDashboard() {
 
 function AgentDashboard() {
   const { me } = useMe();
-  const sum = useApi<any>('/api/me/summary', [], { poll: POLL });
+  const sum = useApi<any>('/api/me/summary', [], { poll: POLL, live: ['leads'] });
   const st = useApi<any>('/api/me/stats?days=30');
-  const today = useApi<any>('/api/me/today', [], { poll: POLL });
+  const today = useApi<any>('/api/me/today', [], { poll: POLL, live: ['leads'] });
   const s = st.data?.stats || {};
   const todo = [...(today.data?.urgent || []), ...(today.data?.untouched || []), ...(today.data?.stale || [])];
   const daily = Object.entries(s.daily_breakdown || {}).map(([k, v]: any) => ({ day: dayjs(k).format('D/M'), [t('نشاط')]: typeof v === 'number' ? v : (v?.total ?? 0) }));

@@ -1,23 +1,25 @@
 import { t } from './i18n';
 import type { AuthProvider, DataProvider } from '@refinedev/core';
-import { api, supabase } from './api';
+import { adoptLegacySession, api, authLogin, authLogout, hasSession } from './api';
 
 export const authProvider: AuthProvider = {
+  // الدخول نفسه في صفحة الدخول (authLogin + 2FA) — هنا للتوافق مع refine بس
   login: async ({ email, password }) => {
-    const sb = await supabase();
-    const { error } = await sb.auth.signInWithPassword({ email, password });
-    if (error) return { success: false, error: { name: t('فشل الدخول'), message: t('الإيميل أو الباسورد غلط') } };
-    return { success: true, redirectTo: '/' };
+    try {
+      const r = await authLogin(email, password);
+      if (r.mfa_required) return { success: false, error: { name: '2FA', message: t('اكتب كود التحقق') } };
+      return { success: true, redirectTo: '/' };
+    } catch {
+      return { success: false, error: { name: t('فشل الدخول'), message: t('الإيميل أو الباسورد غلط') } };
+    }
   },
   logout: async () => {
-    const sb = await supabase();
-    await sb.auth.signOut();
+    await authLogout();
     return { success: true, redirectTo: '/login' };
   },
   check: async () => {
-    const sb = await supabase();
-    const { data } = await sb.auth.getSession();
-    return data.session ? { authenticated: true } : { authenticated: false, redirectTo: '/login' };
+    await adoptLegacySession();
+    return hasSession() ? { authenticated: true } : { authenticated: false, redirectTo: '/login' };
   },
   getIdentity: async () => {
     try {

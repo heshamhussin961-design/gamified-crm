@@ -5,6 +5,7 @@ import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import 'dayjs/locale/ar';
 import { api } from './api';
+import { type Topic, useLive } from './live';
 import { isNativeApp } from './native';
 import { EXPENSE_CAT, PAY_METHOD, PAY_STATUS, REVENUE_CAT, ROLE, SERVICE, TXN_STATUS, TXN_TYPE } from './labels';
 
@@ -15,8 +16,10 @@ dayjs.locale(isEn ? 'en' : 'ar');
  * GET واحد + إعادة تحميل. `path = null` = استنى.
  * `poll`: تحديث تلقائي كل كذا ms — بس والصفحة ظاهرة، ومن غير ما يمسح اللي معروض
  * (نفس فكرة AUTO_REFRESH_VIEWS في الواجهة القديمة: ٤٥ ثانية).
+ * `live`: مواضيع /api/live — الشاشة بتتحدّث خلال ثواني لما حاجة تتغيّر فعلاً،
+ * والـpoll بيبقى احتياطي أبطأ (×٤) لو /api/live وقع.
  */
-export function useApi<T = any>(path: string | null, deps: unknown[] = [], opts: { poll?: number } = {}) {
+export function useApi<T = any>(path: string | null, deps: unknown[] = [], opts: { poll?: number; live?: Topic[] } = {}) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -34,14 +37,17 @@ export function useApi<T = any>(path: string | null, deps: unknown[] = [], opts:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, ...deps]);
   useEffect(() => { reload(); }, [reload]);
+  const silent = useCallback(async () => {
+    if (!path || document.hidden) return;
+    try { setData(await api<T>(path)); } catch { /* التحديث الصامت مايبوّظش الشاشة */ }
+  }, [path]);
+  useLive(opts.live, silent);
+  const every = opts.poll && opts.live?.length ? opts.poll * 4 : opts.poll;
   useEffect(() => {
-    if (!opts.poll || !path) return;
-    const t = setInterval(async () => {
-      if (document.hidden) return;
-      try { setData(await api<T>(path)); } catch { /* التحديث الصامت مايبوّظش الشاشة */ }
-    }, opts.poll);
+    if (!every || !path) return;
+    const t = setInterval(silent, every);
     return () => clearInterval(t);
-  }, [path, opts.poll]);
+  }, [path, every, silent]);
   return { data, error, loading, reload, setData };
 }
 

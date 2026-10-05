@@ -7,7 +7,7 @@ import { AppstoreOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, LinkO
 import dayjs from 'dayjs';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { api, supabase } from '../api';
+import { api, apiUpload } from '../api';
 import { t } from '../i18n';
 import { ago, d, Err, Kpis, money, PageTitle, POLL, useAction, useApi } from '../hooks';
 import { LISTING_STATUS, OFFPLAN_STATUS, opts, PROPERTY_TYPE } from '../labels';
@@ -19,12 +19,8 @@ async function uploadFile(file: File, category: string, entityType = 'general', 
   const fd = new FormData();
   fd.append('file', file); fd.append('title', file.name); fd.append('category', category); fd.append('entity_type', entityType);
   if (entityId) fd.append('entity_id', entityId);
-  const sb = await supabase();
-  const { data } = await sb.auth.getSession();
-  const r = await fetch('/api/documents', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token}` }, body: fd });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.status === 'error') throw new Error(j.message || t('الرفع فشل'));
-  const doc = j.data?.document || j.data || j;
+  const d = await apiUpload<any>('/api/documents', fd);
+  const doc = d?.document || d;
   return doc.file_url || doc.url || doc.public_url;
 }
 
@@ -230,9 +226,7 @@ export function OwnersPage() {
         <Upload accept=".xlsx,.xls,.csv" showUploadList={false} beforeUpload={(file) => {
           run(async () => {
             const fd = new FormData(); fd.append('file', file);
-            const sb = await supabase(); const { data: s } = await sb.auth.getSession();
-            const r = await fetch('/api/owners/import', { method: 'POST', headers: { Authorization: `Bearer ${s.session?.access_token}` }, body: fd });
-            const j = await r.json().catch(() => ({})); if (!r.ok || j.status === 'error') throw new Error(j.message || t('الاستيراد فشل'));
+            await apiUpload('/api/owners/import', fd);
           }, t('الاستيراد خلص ✅'), reload); return false;
         }}><Button icon={<UploadOutlined />} loading={busy}>{t('استيراد Excel')}</Button></Upload>
         <Button icon={<DownloadOutlined />} href="/api/owners/template">{t('نموذج Excel')}</Button>

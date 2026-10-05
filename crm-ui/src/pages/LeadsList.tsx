@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { List, useTable } from '@refinedev/antd';
 import { useNavigation } from '@refinedev/core';
 import {
@@ -9,9 +9,10 @@ import {
   AppstoreOutlined, DeleteOutlined, DownloadOutlined, FireFilled, PlusOutlined, SearchOutlined, TableOutlined, UploadOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { api, SOURCE, STATUS, supabase } from '../api';
+import { api, apiUpload, SOURCE, STATUS } from '../api';
 import { ago, downloadCsv, POLL, useAction, useApi } from '../hooks';
 import { isManager, useMe } from '../me';
+import { useLive } from '../live';
 import { LeadCreate } from './LeadCreate';
 import { empName, useEmployees } from './shared';
 
@@ -62,12 +63,15 @@ function LeadsTable() {
   const colleagues = useApi<any>(isManager(me) ? null : '/api/partnerships/colleagues');
   const { tableProps, setFilters, filters, tableQuery } = useTable({
     resource: 'leads', pagination: { pageSize: 25 }, filters: { mode: 'server' }, syncWithLocation: true,
-    queryOptions: { refetchInterval: POLL },
+    queryOptions: { refetchInterval: POLL * 4 },
   });
   const val = (f: string) => (filters as any[])?.find((x) => x.field === f)?.value;
   const setF = (field: string, value: unknown) => setFilters([{ field, operator: 'eq', value }], 'merge');
   const rows: any[] = (tableProps.dataSource as any[]) || [];
   const done = () => { setSel([]); tableQuery.refetch(); };
+  // ليد اتغيّر عند أي حد → الجدول يتحدّث خلال ثواني (الـrefetchInterval فوق احتياطي)
+  const refetchLive = useCallback(() => { if (!document.hidden) tableQuery.refetch(); }, [tableQuery]);
+  useLive(['leads'], refetchLive);
   const bulk = (label: string, fn: (id: string) => Promise<unknown>) => run(async () => {
     let ok = 0;
     for (const id of sel) { try { await fn(String(id)); ok++; } catch { /* نكمّل الباقي */ } }
@@ -169,7 +173,7 @@ function LeadsKanban() {
   const { show } = useNavigation();
   const { message } = App.useApp();
   const [q, setQ] = useState('');
-  const a = useApi<any>(`/api/leads?per_page=200${q ? '&search=' + encodeURIComponent(q) : ''}`, [], { poll: POLL });
+  const a = useApi<any>(`/api/leads?per_page=200${q ? '&search=' + encodeURIComponent(q) : ''}`, [], { poll: POLL, live: ['leads'] });
   const [rows, setRows] = useState<any[] | null>(null);
   const list: any[] = rows ?? a.data?.leads ?? [];
   const [drag, setDrag] = useState<string | null>(null);
@@ -224,12 +228,7 @@ function ImportModal({ open, onClose }: { open: boolean; onClose: () => void }) 
       onOk={() => run(async () => {
         const fd = new FormData();
         fd.append('file', file!);
-        const sb = await supabase();
-        const { data } = await sb.auth.getSession();
-        const r = await fetch('/api/leads/import', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token}` }, body: fd });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok || j.status === 'error') throw new Error(j.message || t('الاستيراد فشل'));
-        setRes(j.data || j);
+        setRes(await apiUpload('/api/leads/import', fd));
       }, t('الاستيراد خلص ✅'))}>
       <Typography.Paragraph type="secondary">
         {t('ملف Excel أو CSV فيه عمود للاسم وعمود للموبايل على الأقل. الأرقام المكررة بتتحدّث بدل ما تتضاف مرتين.')}

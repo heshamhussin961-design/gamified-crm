@@ -1,30 +1,65 @@
 import { t } from './i18n';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-// نفس طريقة الواجهة القديمة: الدخول من Supabase (auth بس)، وكل الداتا من
-// Flask بالتوكن. مفاتيح Supabase العامة جاية من /api/config مش مكتوبة هنا.
-let _sb: Promise<SupabaseClient> | null = null;
+/*
+ * الجلسة بقت في Cookie محمية (HttpOnly) بيحطها السيرفر — تقرير المراجعة ٥ أكتوبر.
+ * قبلها التوكن كان في localStorage وأي جافاسكربت على الدومين يقدر يقراه.
+ * دلوقتي الواجهة مابتشوفش التوكن خالص: المتصفح بيبعته لوحده مع كل طلب لنفس الدومين،
+ * و`sa_li` (مش سري) بيقول بس «فيه جلسة» عشان نعرف نفتح الدخول ولا التطبيق.
+ */
+export const hasSession = () => document.cookie.split('; ').some((c) => c === 'sa_li=1');
 
-// وعد واحد مشترك: من غيره كل نداء متزامن كان بيعمل عميل Supabase جديد
-export function supabase(): Promise<SupabaseClient> {
-  _sb ??= makeClient().catch((e) => { _sb = null; throw e; });
-  return _sb;
+// نقلة مرة واحدة للي كان داخل بالطريقة القديمة: الـrefresh token القديم بيتبدّل
+// بجلسة كوكي، وبيتمسح من localStorage — محدش بيتطلب منه يدخل تاني بسبب النقلة.
+const LEGACY = 'alsaeb-crm-ui';
+let _adopt: Promise<void> | null = null;
+export function adoptLegacySession(): Promise<void> {
+  _adopt ??= (async () => {
+    let rt = '';
+    try { rt = JSON.parse(localStorage.getItem(LEGACY) || 'null')?.refresh_token || ''; } catch { /* مفيش */ }
+    try { localStorage.removeItem(LEGACY); } catch { /* مش مهم */ }
+    if (!rt || hasSession()) return;
+    await fetch('/api/auth/adopt', { method: 'POST', credentials: 'same-origin',
+      headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: rt }) }).catch(() => undefined);
+  })();
+  return _adopt;
 }
 
-async function makeClient(): Promise<SupabaseClient> {
-  // النت بيقطع ثواني أحيانًا — من غير إعادة المحاولة الصفحة كلها بتفضل فاضية
-  let cfg: any = null;
-  for (let i = 0; i < 4 && !cfg; i++) {
-    try {
-      const r = await fetch('/api/config');
-      if (r.ok) cfg = await r.json();
-    } catch { /* نحاول تاني */ }
-    if (!cfg) await new Promise((res) => setTimeout(res, 1500 * (i + 1)));
+// تجديد الجلسة (الـaccess بيخلص كل ساعة) — وعد واحد لكل الطلبات اللي رجعت 401 في نفس اللحظة
+let _refresh: Promise<boolean> | null = null;
+function refreshSession(): Promise<boolean> {
+  _refresh ??= fetch('/api/auth/refresh', { method: 'POST', credentials: 'same-origin',
+    headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+    .then((r) => r.ok).catch(() => false).finally(() => { setTimeout(() => { _refresh = null; }, 1000); });
+  return _refresh;
+}
+
+/** fetch بالكوكي + تجديد تلقائي مرة واحدة لو الجلسة خلصت. */
+export async function authFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  await adoptLegacySession();
+  const go = () => fetch(path, { ...init, credentials: 'same-origin',
+    headers: { 'X-Requested-With': 'XMLHttpRequest', ...(init.headers || {}) } });
+  let res = await go();
+  if (res.status === 401 && !path.startsWith('/api/auth/')) {
+    const code = await res.clone().json().then((j) => j.code).catch(() => '');
+    if (code !== 'mfa_required' && (await refreshSession())) res = await go();
   }
-  if (!cfg) throw new ApiError(t('السيرفر مش بيرد — اتأكد من النت وجرّب تاني'), 503);
-  return createClient(cfg.supabase_url, cfg.supabase_anon_key, {
-    auth: { persistSession: true, autoRefreshToken: true, storageKey: 'alsaeb-crm-ui' },
-  });
+  return res;
+}
+
+/** دخول بالإيميل والباسورد → {mfa_required} لو الحساب عليه 2FA. */
+export async function authLogin(email: string, password: string): Promise<{ mfa_required?: boolean }> {
+  return api('/api/auth/login', { method: 'POST', body: { email, password } });
+}
+export async function authMfa(code: string) { return api('/api/auth/mfa', { method: 'POST', body: { code } }); }
+export async function authLogout() { await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined); }
+
+/** رفع ملف (FormData) بنفس الجلسة. */
+export async function apiUpload<T = any>(path: string, fd: FormData): Promise<T> {
+  const r = await authFetch(path, { method: 'POST', body: fd });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.status === 'error') throw new ApiError(j.message || t('الرفع فشل'), r.status);
+  return (j.data ?? j) as T;
 }
 
 export class ApiError extends Error {
@@ -51,17 +86,9 @@ export function api<T = any>(path: string, opts: { method?: string; body?: unkno
 }
 
 async function _api<T = any>(path: string, opts: { method?: string; body?: unknown; raw?: boolean } = {}): Promise<T> {
-  const sb = await supabase();
-  const { data } = await sb.auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) throw new ApiError(t('سجّل دخول الأول'), 401);
-  const res = await fetch(path, {
+  const res = await authFetch(path, {
     method: opts.method || 'GET',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'X-Requested-With': 'XMLHttpRequest',
-      ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    },
+    headers: opts.body !== undefined ? { 'Content-Type': 'application/json' } : {},
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
   });
   const json = await res.json().catch(() => ({}));
@@ -72,6 +99,42 @@ async function _api<T = any>(path: string, opts: { method?: string; body?: unkno
   if (opts.raw) return { httpStatus: res.status, message: json.message, data: json.data ?? json } as T;
   // السيرفر بيرجّع {status, message, data} — الواجهة محتاجة `data` بس
   return (json.data ?? json) as T;
+}
+
+/**
+ * POST بيرجّع سطور NDJSON (زي /api/agent/ask مع stream): كل سطر بيتبعت لـonEvent أول ما يوصل،
+ * والسطر اللي فيه done بيرجع كنتيجة. لو السيرفر رجّع JSON عادي (نسخة قديمة) بيرجع data بتاعه.
+ */
+export async function apiStream<T = any>(path: string, body: unknown, onEvent: (ev: any) => void): Promise<T> {
+  const res = await authFetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok || !(res.headers.get('content-type') || '').includes('ndjson') || !res.body) {
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || json.status === 'error') throw new ApiError(json.message || t('خطأ {0}', res.status), res.status);
+    return (json.data ?? json) as T;
+  }
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  let final: T | null = null;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!line) continue;
+      const ev = JSON.parse(line);
+      if (ev.done) final = ev.data as T; else onEvent(ev);
+    }
+  }
+  if (final === null) throw new ApiError(t('الرد اتقطع — جرّب تاني'), 502);
+  return final;
 }
 
 export const STATUS: Record<string, { label: string; color: string }> = {

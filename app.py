@@ -217,8 +217,9 @@ def reset_tenant_context():
     بيتسجّل **قبل** `csrf_check` عشان يشتغل قبل أي حاجة تانية.
     """
     with contextlib.suppress(Exception):
-        import db_client
-        db_client.db.set_org(None)
+        # الاتنين: توكن القاعدة **وسياق التطبيق** — الأخير كان بيفضل على الخيط
+        from core import clear_tenant
+        clear_tenant()
 
 
 @app.before_request
@@ -995,12 +996,13 @@ from modules.listings import (bp as listings_bp, FEED_TOKEN, generate_pf_xml, sc
 from modules.attendance import (bp as attendance_bp, REQUIRE_GPS_CHECKIN, OFFICE_LAT, OFFICE_LNG, OFFICE_RADIUS_M, haversine_m)  # noqa: E402,F401
 # ⚠️ الأسماء دي مستوردة عن قصد وإن كانت مش كلها مستخدمة هنا:
 # الاختبارات بتوصلها عن طريق `app.<name>` — نفس الاتفاق المتبع مع `core`.
+from modules.auth_session import bp as auth_session_bp  # noqa: E402
 from modules.files import (bp as files_bp, sign_file_url, _file_sig,  # noqa: E402,F401
                           _storage_path, _files_url, _SIGN_TTL, _FILE_SIGN_KEY,
                           _SIGNED_PREFIXES)
 
 for _bp in (accounting_bp, offers_bp, messaging_bp, gamification_bp,
-            agent_chat_bp, system_health_bp, bot_admin_bp, api_docs_bp, files_bp, attendance_bp, listings_bp, ads_bp, profile_bp, admin_tools_bp, leads_bp, reports_bp):
+            agent_chat_bp, system_health_bp, bot_admin_bp, api_docs_bp, files_bp, attendance_bp, listings_bp, ads_bp, profile_bp, admin_tools_bp, leads_bp, reports_bp, auth_session_bp):
     app.register_blueprint(_bp)
 
 
@@ -2870,6 +2872,47 @@ _TODAY_OPEN_STATUSES = ['new', 'contacted', 'interested',
 # بيتطلب أول ما الشاشة تفتح، فمابنجيبش ٥٧ عمود عشان نعرض ٤.
 _TODAY_COLS = ('id, name, phone, status, contact_count, '
                'followup_deadline, updated_at, assigned_at')
+
+
+# ═══════════════════════════════════════════════════════════════════
+#  /api/live — «فيه جديد؟» (تقرير المراجعة ٥ أكتوبر: التحديث كان كل ٤٥ ثانية)
+# ═══════════════════════════════════════════════════════════════════
+#
+#  الواجهة بتسأل هنا كل ٥ ثواني وبتعيد تحميل الشاشة **بس** لو الختم
+#  اتغيّر. الرد صغير جدًا (٣ تواريخ)، ومتخزّن ٣ ثواني في كل worker —
+#  الأختام عامة مش لكل مستخدم، فعشرين تبويب = نفس الاستعلامات.
+#
+#  ليه مش SSE/WebSocket: gunicorn شغّال ٤×٨ = ٣٢ thread بس، واتصال
+#  مفتوح لكل تبويب كان هياكل نصهم ويوقّف باقي النظام. سؤال صغير كل ٥
+#  ثواني أرخص من الشاشات التقيلة اللي كانت بتتحمّل كل ٤٥ ثانية من غير
+#  ما يكون فيه جديد.
+_LIVE_CACHE = {'at': 0.0, 'data': None}
+_LIVE_LOCK = threading.Lock()
+
+
+def _live_stamp(table, col):
+    rows = db.table(table).select(col).order(col, desc=True).limit(1).execute().data or []
+    return rows[0][col] if rows else None
+
+
+@app.route('/api/live', methods=['GET'])
+@require_auth
+def live_stamps():
+    now = time.time()
+    with _LIVE_LOCK:
+        if _LIVE_CACHE['data'] and now - _LIVE_CACHE['at'] < 3:
+            return success_response(_LIVE_CACHE['data'])
+    data = {}
+    for topic, table, col in (('leads', 'leads', 'updated_at'), ('notes', 'lead_notes', 'created_at'),
+                              ('feed', 'activity_feed', 'created_at'), ('workflows', 'workflows', 'updated_at')):
+        try:
+            data[topic] = _live_stamp(table, col)
+        except Exception:
+            logger.warning('/api/live: ختم %s مااتقراش', topic, exc_info=True)
+            data[topic] = None
+    with _LIVE_LOCK:
+        _LIVE_CACHE.update(at=now, data=data)
+    return success_response(data)
 
 
 @app.route('/api/me/today', methods=['GET'])

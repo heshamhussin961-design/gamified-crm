@@ -742,7 +742,8 @@ def followup_sweep():
     authorized = bool(secret) and request.headers.get('X-Cron-Secret', '') == secret
     if not authorized:
         try:
-            auth = request.headers.get('Authorization', '').replace('Bearer ', '')
+            from core import request_token
+            auth = request_token()
             user = supabase.auth.get_user(auth)
             emp = db.table('employees').select('role').eq('id', user.user.id).single().execute()
             authorized = (emp.data or {}).get('role') in ('admin', 'owner')

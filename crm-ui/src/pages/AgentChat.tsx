@@ -4,7 +4,7 @@ import { Alert, Avatar, Button, Card, Input, Space, Tag, Typography } from 'antd
 import { PaperClipOutlined, SendOutlined } from '@ant-design/icons';
 import { Col, Row, Statistic, Switch, Upload } from 'antd';
 import { isAdmin, isManager, useMe } from '../me';
-import { api } from '../api';
+import { api, apiStream } from '../api';
 import { PageTitle, useAction, useApi } from '../hooks';
 
 type Msg = { role: 'user' | 'assistant'; content: string; confirmations?: any[] };
@@ -27,6 +27,7 @@ export function AgentChatPage() {
   const { me } = useMe();
   const tel = useApi<any>(isManager(me) ? '/api/agent/telemetry?days=7' : null);
   const [img, setImg] = useState<{ b64: string; mime: string; name: string } | null>(null);
+  const [phase, setPhase] = useState('');
   const { run, busy } = useAction();
   const box = useRef<HTMLDivElement>(null);
   // بنسكرول جوّه صندوق الشات بس — scrollIntoView كان بيحرّك الصفحة كلها
@@ -39,7 +40,11 @@ export function AgentChatPage() {
     setMsgs((m) => [...m, { role: 'user', content: q }]);
     setText('');
     run(async () => {
-      const r = await api<any>('/api/agent/ask', { method: 'POST', body: { message: q, history, ...(img ? { image: img.b64, mime_type: img.mime } : {}) } });
+      setPhase(t('صائب بيفكر…'));
+      // الحالة بتوصل أول بأول («بقرا أرقام الليدز…») بدل ما الشاشة تفضل ساكتة لحد ما الرد يخلص
+      const r = await apiStream<any>('/api/agent/ask',
+        { message: q, history, stream: true, ...(img ? { image: img.b64, mime_type: img.mime } : {}) },
+        (ev) => { if (ev.status) setPhase(t(ev.status)); }).finally(() => setPhase(''));
       setImg(null);
       setMsgs((m) => [...m, { role: 'assistant', content: r.reply || '…', confirmations: r.confirmations || [] }]);
     });
@@ -84,7 +89,7 @@ export function AgentChatPage() {
             </div>
           </div>
         ))}
-        {busy && <Typography.Text type="secondary">{t('صائب بيفكر…')}</Typography.Text>}
+        {busy && <Typography.Text type="secondary" aria-live="polite">{phase || t('صائب بيفكر…')}</Typography.Text>}
         </div>
       </Card>
       <Space wrap style={{ margin: '12px 0' }}>
