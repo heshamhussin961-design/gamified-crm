@@ -34,7 +34,8 @@ export function AgentChatPage() {
 
   const ask = (q: string) => {
     if (!q.trim()) return;
-    const history = msgs.map(({ role, content }) => ({ role, content }));
+    // السيرفر بياخد آخر ٦ بس — مفيش داعي نبعت المحادثة كلها كل مرة
+    const history = msgs.slice(-6).map(({ role, content }) => ({ role, content }));
     setMsgs((m) => [...m, { role: 'user', content: q }]);
     setText('');
     run(async () => {
@@ -94,6 +95,8 @@ export function AgentChatPage() {
       {img && <Tag closable onClose={() => setImg(null)} style={{ marginBottom: 8 }}>📎 {img.name}</Tag>}
       <Space.Compact style={{ width: '100%' }}>
         <Upload showUploadList={false} accept="image/*,application/pdf" beforeUpload={(f) => {
+          // نفس حد السيرفر (٥ ميجا) — من غيره المتصفح بيقرا ملف ضخم وبعدين السيرفر يرفضه
+          if (f.size > 5 * 1024 * 1024) { window.alert(t('الملف أكبر من ٥ ميجا — صغّره أو ابعت جزء منه')); return false; }
           const r = new FileReader(); r.onload = () => setImg({ b64: String(r.result).split(',')[1], mime: f.type, name: f.name }); r.readAsDataURL(f); return false;
         }}><Button icon={<PaperClipOutlined />} /></Upload>
         <Input.TextArea value={text} onChange={(e) => setText(e.target.value)} autoSize={{ minRows: 1, maxRows: 4 }}

@@ -1750,9 +1750,43 @@ def fire_webhooks(event: str, payload: dict) -> None:
                 if wh.get('secret'):
                     sig = hmac.new(wh['secret'].encode(), body.encode(), hashlib.sha256).hexdigest()
                     headers['X-AlSaeb-Signature'] = f'sha256={sig}'
-                req_lib.post(wh['url'], data=body, headers=headers, timeout=5)
+                # بيتفحص كل مرة مش وقت الإضافة بس — الدومين ممكن يتغيّر يشاور على عنوان داخلي بعدين
+                bad = webhook_url_problem(wh.get('url'))
+                if bad:
+                    logger.warning('webhook اتمنع (%s): %s', bad, str(wh.get('url'))[:120])
+                    continue
+                req_lib.post(wh['url'], data=body, headers=headers, timeout=5, allow_redirects=False)
 
     threading.Thread(target=_fire, daemon=True).start()
+
+
+def webhook_url_problem(url: str) -> str | None:
+    """سبب رفض لينك webhook، أو None لو آمن.
+
+    ⚠️ تقرير المراجعة (٥ أكتوبر ٢٠٢٦): الـwebhook كان بيقبل أي لينك يبدأ بـhttp —
+    يعني ممكن يتوجّه لـ127.0.0.1 أو شبكة الدوكر (postgrest:3000) أو
+    169.254.169.254، والسيرفر نفسه هو اللي يبعت الطلب. دلوقتي: https بس، والدومين
+    لازم يحلّ لعناوين عامة كلها — ومفيش متابعة redirect (ممكن يحوّل لعنوان داخلي).
+    """
+    import ipaddress
+    import socket
+    try:
+        u = urllib.parse.urlsplit((url or '').strip())
+    except ValueError:
+        return 'اللينك مش صالح'
+    if u.scheme != 'https' or not u.hostname:
+        return 'لازم يبقى لينك https كامل'
+    if u.username or u.password:
+        return 'مايتكتبش يوزر وباسورد جوّه اللينك'
+    try:
+        infos = socket.getaddrinfo(u.hostname, u.port or 443, proto=socket.IPPROTO_TCP)
+    except OSError:
+        return 'الدومين ده مش موجود'
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0].split('%')[0])
+        if not ip.is_global or ip.is_multicast:
+            return 'اللينك بيوصل لعنوان داخلي — مش مسموح'
+    return None
 
 
 _ip_rate_bucket: dict[tuple, list] = {}

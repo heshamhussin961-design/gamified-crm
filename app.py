@@ -523,12 +523,8 @@ def add_security_headers(response):
 
 @app.route('/api/health')
 def api_health():
-    return jsonify({
-        'message': 'Welcome to AlSaeb CRM API',
-        'status': 'online',
-        'version': '1.0.1 (Enterprise Build)',
-        'admin_panel': '/admin',
-    })
+    # مختصر عن قصد: المسار عام ومحتاجش يعرّف نسخة ولا مسارات (تقرير المراجعة ٥ أكتوبر)
+    return jsonify({'status': 'online'})
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -955,7 +951,7 @@ from core import (  # noqa: E402
     _invalidate_lock_cache, invalidate_role_cache,
     lang_of, invalidate_lang_cache,  # noqa: F401
     # بنية تحتية مشتركة اتنقلت للنواة كمان
-    send_email, fire_webhooks, send_push_to_employee, _ip_rate_ok, _client_ip,  # noqa: F401
+    send_email, fire_webhooks, webhook_url_problem, send_push_to_employee, _ip_rate_ok, _client_ip,  # noqa: F401
     _my_role, has_permission, require_permission,  # noqa: F401
     deny_private_assign, hidden_lead_owner_ids, invalidate_private_teams,  # noqa: F401
     # الحسابات لصاحب النظام وحده — طلب حسين بعد واقعة ترقية ريم بالغلط
@@ -6329,8 +6325,9 @@ def create_webhook():
         url = (data.get('url') or '').strip()
         events = data.get('events', ['*'])
         secret = data.get('secret', '')
-        if not url or not url.startswith('http'):
-            return error_response('URL غير صالح', 400)
+        bad = webhook_url_problem(url)
+        if bad:
+            return error_response(bad, 400)
         row = db.table('webhooks').insert({
             'url': url,
             'events': events,
@@ -6349,6 +6346,10 @@ def update_webhook(wh_id):
     try:
         data = request.json or {}
         allowed = {k: v for k, v in data.items() if k in ('url', 'events', 'secret', 'is_active')}
+        if 'url' in allowed:
+            bad = webhook_url_problem(allowed['url'])
+            if bad:
+                return error_response(bad, 400)
         row = db.table('webhooks').update(allowed).eq('id', wh_id).execute()
         return success_response(row.data[0] if row.data else {})
     except Exception as e:

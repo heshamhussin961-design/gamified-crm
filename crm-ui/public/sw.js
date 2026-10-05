@@ -10,6 +10,11 @@ self.addEventListener('push', (e) => {
     body: d.body || '', icon: '/app/icon-512.png', badge: '/app/icon-512.png', data: { url: d.url || '/app/' }, dir: 'auto',
   }));
 });
+// المتصفح ساعات بيجدّد الاشتراك لوحده — من غير ده الإشعارات بتقف ومحدش يعرف.
+// بنبلّغ الصفحة المفتوحة تسجّله (هي اللي معاها توكن الدخول).
+self.addEventListener('pushsubscriptionchange', (e) => {
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then((cs) => cs.forEach((c) => c.postMessage({ type: 'push-resubscribe' }))));
+});
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const url = (e.notification.data && e.notification.data.url) || '/app/';

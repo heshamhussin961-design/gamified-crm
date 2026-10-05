@@ -10,6 +10,15 @@ function b64ToBytes(b64: string) {
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 }
 
+// الـservice worker بيطلب إعادة تسجيل لما الاشتراك يتجدّد (pushsubscriptionchange)
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data?.type === 'push-resubscribe' && 'Notification' in window && Notification.permission === 'granted') {
+      enablePush().catch(() => undefined);
+    }
+  });
+}
+
 export async function enablePush(): Promise<'ok' | 'no-key' | 'denied' | 'unsupported'> {
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'unsupported';
   const cfg = await fetch('/api/config').then((r) => r.json()).catch(() => ({}));

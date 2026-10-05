@@ -586,7 +586,7 @@ def agent_act():
         # (`reclaim_leads` و`distribute_batch`) ممنوعة في وضع
         # المراقبة، وباقي الأفعال (تنبيه، تقرير، تدريب) شغّالة عادي —
         # لأنها بتقرا وتنبّه مش بتنقل ليد من حد لحد.
-        if key in ('reclaim_leads', 'distribute_batch') and agent_is_observing():
+        if key in ('reclaim_leads', 'distribute_batch', 'undo_distribution') and agent_is_observing():
             return agent_paused_response()
 
         import lead_watchdog
@@ -668,12 +668,46 @@ def agent_act():
             if not agents:
                 return error_response('مفيش مندوبين نشطين', 400)
             limit = 50 * len(agents)
+            ids = [a['id'] for a in agents]
+            t0 = (datetime.utcnow() - timedelta(seconds=5)).isoformat()
             res = db.rpc('distribute_leads_to_agents',
                          {'p_project_id': None, 'p_limit': limit}).execute()
             n = (res.data or {}).get('leads_assigned', 0)
+            # نسجّل الدفعة (ليد ← مندوب) عشان التراجع يبقى حقيقي مش يدوي
+            with quiet('تسجيل دفعة التوزيع للتراجع'):
+                got = (db.table('leads').select('id, assigned_to').gte('updated_at', t0)
+                       .in_('assigned_to', ids).limit(n + 100).execute().data or [])
+                set_setting('agent_last_distribution', {
+                    'at': datetime.utcnow().isoformat(), 'by': request.user_id,
+                    'items': [[r['id'], r['assigned_to']] for r in got]}, request.user_id)
             agent_brain.invalidate_suggestions_cache()
             return success_response({'assigned': n},
-                                    f'وزّعت {n} ليد على {len(agents)} مندوب ✅')
+                                    f'وزّعت {n} ليد على {len(agents)} مندوب ✅ '
+                                    '(لو فيه غلط: «تراجع عن التوزيع» خلال ٢٤ ساعة)')
+
+        if key == 'undo_distribution':
+            from core import get_setting
+            last = get_setting('agent_last_distribution') or {}
+            items = last.get('items') or []
+            try:
+                fresh = datetime.utcnow() - datetime.fromisoformat(str(last.get('at'))) < timedelta(hours=24)
+            except (TypeError, ValueError):
+                fresh = False
+            if not items or not fresh:
+                return error_response('مفيش دفعة توزيع في آخر ٢٤ ساعة أتراجع عنها', 400)
+            by_agent = {}
+            for lid, aid in items:
+                by_agent.setdefault(aid, []).append(lid)
+            back = 0
+            for aid, lids in by_agent.items():
+                for i in range(0, len(lids), 200):
+                    # بس اللي لسه مع نفس المندوب — لو اتنقل بعدها لحد تاني ماينلمسش
+                    r = db.table('leads').update({'assigned_to': None}).in_(
+                        'id', lids[i:i + 200]).eq('assigned_to', aid).execute()
+                    back += len(r.data or [])
+            set_setting('agent_last_distribution', {}, request.user_id)
+            agent_brain.invalidate_suggestions_cache()
+            return success_response({'undone': back}, f'تمام، رجّعت {back} ليد للبول ↩️')
 
         return error_response(f'مش عارف الاقتراح ده: {key}', 400)
     except Exception as e:

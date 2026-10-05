@@ -567,10 +567,29 @@ def propose_distribute_leads(**_):
     agents = db.table('employees').select('id', count='exact').eq(
         'role', 'sales_agent').eq('is_active', True).limit(0).execute()
     n_agents = getattr(agents, 'count', 0) or 0
+    # ⚠️ تقرير المراجعة (٥ أكتوبر): الكارت كان بيقول «فيه ٩٥٣٨ ليد» فاتفهم إن الضغطة
+    # بتوزّعهم كلهم. التنفيذ أصلاً دفعة محدودة (٥٠ لكل مندوب) — بقينا نقول الرقم
+    # الحقيقي، وبقى فيه تراجع.
+    unassigned = ov.get('unassigned', 0) or 0
+    batch = min(unassigned, 50 * n_agents)
     return _proposal(
-        'distribute_batch', 'توزيع الليدز',
-        f"فيه {ov.get('unassigned', 0)} ليد ملهمش صاحب و{n_agents} مندوب نشط.",
-        'بيغيّر إسناد ليدز كتير مرة واحدة — مفيش تراجع تلقائي.')
+        'distribute_batch', 'توزيع دفعة ليدز',
+        f"هيتوزّع {batch} ليد بس في الدفعة دي (٥٠ لكل مندوب × {n_agents} مندوب) "
+        f"من أصل {unassigned} ملهمش صاحب.",
+        'بيتحفظ مين اتوزّعله إيه — وتقدر تتراجع عن الدفعة كلها خلال ٢٤ ساعة («تراجع عن التوزيع»).')
+
+
+def propose_undo_distribution(**_):
+    """يقترح التراجع عن آخر دفعة توزيع (خلال ٢٤ ساعة)."""
+    from core import get_setting
+    last = get_setting('agent_last_distribution') or {}
+    items = last.get('items') or []
+    if not items:
+        return {'error': 'مفيش دفعة توزيع متسجّلة أتراجع عنها'}
+    return _proposal(
+        'undo_distribution', 'التراجع عن آخر توزيع',
+        f"هيرجّع {len(items)} ليد اتوزّعوا {str(last.get('at', ''))[:16].replace('T', ' ')} للبول (من غير صاحب).",
+        'الليدز اللي المندوب غيّر صاحبها بعد التوزيع مابتتلمسش.')
 
 
 def propose_train_model(**_):
@@ -659,6 +678,7 @@ WRITE_TOOLS = {
     'propose_reclaim_stale': propose_reclaim_stale,
     'propose_notify_unanswered': propose_notify_unanswered,
     'propose_pause_watchdog': propose_pause_watchdog,
+    'propose_undo_distribution': propose_undo_distribution,
 }
 
 ALL_TOOLS = {**READ_TOOLS, **WRITE_TOOLS}
@@ -746,6 +766,9 @@ _SCHEMAS = [
     _fn('propose_distribute_leads',
         'يجهّز اقتراح توزيع الليدز غير الموزّعة على المندوبين. '
         '⚠️ مابينفّذش — بيرجّع اقتراح المستخدم لازم يوافق عليه.'),
+    _fn('propose_undo_distribution',
+        'يتراجع عن آخر دفعة توزيع ليدز (خلال ٢٤ ساعة) — لـ«تراجع عن التوزيع» أو «الغي التوزيع». '
+        '⚠️ مابينفّذش — اقتراح بيحتاج موافقة.'),
     _fn('propose_train_model',
         'يقترح إعادة تدريب موديل تقييم العملاء على بيانات الليدز الحالية. '
         'للسؤال «درّب الموديل» أو «حدّث التقييم».'),

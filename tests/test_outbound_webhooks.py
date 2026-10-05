@@ -67,7 +67,7 @@ def wh(monkeypatch):
 
     posted = []
 
-    def fake_post(url, data=None, headers=None, timeout=None):
+    def fake_post(url, data=None, headers=None, timeout=None, **_k):
         posted.append({'url': url, 'data': data, 'headers': headers or {}})
         return types.SimpleNamespace(ok=True, status_code=200)
 
@@ -82,6 +82,8 @@ def wh(monkeypatch):
             self._target()
 
     monkeypatch.setattr(core.threading, 'Thread', _InlineThread)
+    # الدومينات الوهمية هنا (https://h/1) مابتتحلّش — فحص SSRF له اختباراته في test_audit_oct5
+    monkeypatch.setattr(core, 'webhook_url_problem', lambda _u: None)
 
     def _run(rows, event='deal_closed', payload=None):
         db = _RecordingDB(rows)
@@ -140,3 +142,11 @@ def test_signature_header_when_secret_set(wh):
 def test_no_signature_header_without_secret(wh):
     _, posted = wh([{'url': 'https://h/5', 'secret': '', 'events': ['*']}])
     assert 'X-AlSaeb-Signature' not in posted[0]['headers']
+
+
+def test_blocked_url_is_never_posted(wh, monkeypatch):
+    """لو اللينك بقى بيشاور على عنوان داخلي بعد ما اتضاف — مايتبعتلوش."""
+    import core
+    monkeypatch.setattr(core, 'webhook_url_problem', lambda _u: 'داخلي')
+    _, posted = wh([{'url': 'https://h/1', 'secret': '', 'events': ['*']}])
+    assert posted == []

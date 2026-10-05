@@ -35,7 +35,22 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; raw?: boolean } = {}): Promise<T> {
+// تقرير المراجعة (٥ أكتوبر): /api/me و/api/me/today كانوا بيتطلبوا كذا مرة في نفس الصفحة.
+// أي GET لنفس المسار وهو لسه شغّال → نفس الوعد، من غير طلب تاني للسيرفر.
+const _inflight = new Map<string, Promise<any>>();
+
+export function api<T = any>(path: string, opts: { method?: string; body?: unknown; raw?: boolean } = {}): Promise<T> {
+  const isGet = (opts.method || 'GET') === 'GET' && opts.body === undefined;
+  if (!isGet) return _api<T>(path, opts);
+  const k = `${path}|${opts.raw ? 1 : 0}`;
+  const hit = _inflight.get(k);
+  if (hit) return hit;
+  const p = _api<T>(path, opts).finally(() => _inflight.delete(k));
+  _inflight.set(k, p);
+  return p;
+}
+
+async function _api<T = any>(path: string, opts: { method?: string; body?: unknown; raw?: boolean } = {}): Promise<T> {
   const sb = await supabase();
   const { data } = await sb.auth.getSession();
   const token = data.session?.access_token;
