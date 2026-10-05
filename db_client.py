@@ -53,6 +53,18 @@ _JWT_SECRET = os.getenv('POSTGREST_JWT_SECRET', '').strip()
 # PGRST_DB_ANON_ROLE في docker-compose.yml.
 _PGRST_ROLE = os.getenv('POSTGREST_DB_ROLE', 'alsaeb_api').strip()
 
+# ⚠️ الشركة الافتراضية لسيرفر بشركة **واحدة** (تفعيل RLS، ٥ أكتوبر ٢٠٢٦).
+#
+# مع RLS، طلب لـPostgREST من غير توكن شركة = صفر صفوف. الطلبات الموثّقة بتاخد
+# شركتها، بس الكرون والويبهوك وبوابة الواتساب والخيوط الخلفية مالهمش مستخدم —
+# كانوا هيشتغلوا على قاعدة «فاضية» في صمت. DEFAULT_ORG_ID بيدّي أي خيط مالوش
+# شركة صريحة توكن الشركة الوحيدة.
+#
+# ⛔ أمان سيرفر فيه أكتر من شركة مش معتمد على ده: `core.tenant_mode_is_unsafe()`
+# بيرفض أي طلب لو ظهرت شركة تانية والعزل التطبيقي (MULTI_TENANT) مقفول.
+_DEFAULT_ORG = os.getenv('DEFAULT_ORG_ID', '').strip()
+_TOKEN_TTL = 60
+
 db = None  # initialized lazily or by init_clients()
 
 
@@ -103,12 +115,18 @@ class _LocalDB:
         """
         if not _JWT_SECRET:
             return                      # مفيش سر → مفيش توكن، الوضع القديم
+        self._local.org = org_id
+        self._local.tok_exp = 0         # التوكن بيتعمل وقت الاستعلام (_fresh)
+        org_id = org_id or _DEFAULT_ORG
         if not org_id:
             # ⚠️ مش `auth(None)` — دي بترمي ValueError في postgrest 0.19
             # ("Neither bearer token or basic authentication scheme is
             # provided"). شيل الهيدر مباشرةً هو الطريقة الوحيدة للمسح.
             self._client.session.headers.pop('Authorization', None)
             return
+        self._sign(org_id)
+
+    def _sign(self, org_id):
         token = jwt.encode(
             {
                 'organization_id': str(org_id),
@@ -116,19 +134,30 @@ class _LocalDB:
                 # المجهول، وده شغّال دلوقتي بس بيبقى اعتماد على إعداد
                 # في docker-compose بدل حاجة مكتوبة في الكود.
                 'role': _PGRST_ROLE,
-                'exp': int(time.time()) + 60,   # عمره دقيقة — بيتولّد لكل طلب
+                'exp': int(time.time()) + _TOKEN_TTL,   # عمره دقيقة — بيتجدّد قبل ما يخلص
             },
             _JWT_SECRET,
             algorithm='HS256',
         )
         self._client.auth(token)
+        self._local.tok_exp = time.time() + _TOKEN_TTL - 10
+
+    def _fresh(self):
+        """خيط طويل العمر (كرون/خلفية) كان توكنه هيخلص بعد دقيقة — بنجدّده قبل كل استعلام."""
+        if not _JWT_SECRET:
+            return
+        org = getattr(self._local, 'org', None) or _DEFAULT_ORG
+        if org and time.time() >= getattr(self._local, 'tok_exp', 0):
+            self._sign(org)
 
     def table(self, name: str):
         """Returns a SyncRequestBuilder — same type as supabase.table()."""
+        self._fresh()
         return self._client.from_(name)
 
     def rpc(self, fn_name: str, params: dict | None = None):
         """Returns a SyncFilterRequestBuilder — same type as supabase.rpc()."""
+        self._fresh()
         return self._client.rpc(fn_name, params or {})
 
 

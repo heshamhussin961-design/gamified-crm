@@ -2880,13 +2880,13 @@ _TODAY_COLS = ('id, name, phone, status, contact_count, '
 #
 #  الواجهة بتسأل هنا كل ٥ ثواني وبتعيد تحميل الشاشة **بس** لو الختم
 #  اتغيّر. الرد صغير جدًا (٣ تواريخ)، ومتخزّن ٣ ثواني في كل worker —
-#  الأختام عامة مش لكل مستخدم، فعشرين تبويب = نفس الاستعلامات.
+#  الأختام لكل شركة مش لكل مستخدم، فعشرين تبويب = نفس الاستعلامات.
 #
 #  ليه مش SSE/WebSocket: gunicorn شغّال ٤×٨ = ٣٢ thread بس، واتصال
 #  مفتوح لكل تبويب كان هياكل نصهم ويوقّف باقي النظام. سؤال صغير كل ٥
 #  ثواني أرخص من الشاشات التقيلة اللي كانت بتتحمّل كل ٤٥ ثانية من غير
 #  ما يكون فيه جديد.
-_LIVE_CACHE = {'at': 0.0, 'data': None}
+_LIVE_CACHE = {}          # شركة → (وقت, أختام) — الكاش لكل شركة، مش مشترك بينهم
 _LIVE_LOCK = threading.Lock()
 
 
@@ -2899,9 +2899,12 @@ def _live_stamp(table, col):
 @require_auth
 def live_stamps():
     now = time.time()
+    from core import get_tenant
+    org = get_tenant() or '-'
     with _LIVE_LOCK:
-        if _LIVE_CACHE['data'] and now - _LIVE_CACHE['at'] < 3:
-            return success_response(_LIVE_CACHE['data'])
+        hit = _LIVE_CACHE.get(org)
+        if hit and now - hit[0] < 3:
+            return success_response(hit[1])
     data = {}
     for topic, table, col in (('leads', 'leads', 'updated_at'), ('notes', 'lead_notes', 'created_at'),
                               ('feed', 'activity_feed', 'created_at'), ('workflows', 'workflows', 'updated_at')):
@@ -2911,7 +2914,7 @@ def live_stamps():
             logger.warning('/api/live: ختم %s مااتقراش', topic, exc_info=True)
             data[topic] = None
     with _LIVE_LOCK:
-        _LIVE_CACHE.update(at=now, data=data)
+        _LIVE_CACHE[org] = (now, data)
     return success_response(data)
 
 
