@@ -1269,8 +1269,26 @@
   ]
  },
  {
+  "rule": "/api/billing/tap/checkout",
+  "endpoint": "tap_checkout",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
   "rule": "/api/billing/webhooks/stripe",
   "endpoint": "stripe_webhook",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/billing/webhooks/tap",
+  "endpoint": "tap_webhook",
   "methods": [
    "POST"
   ],
@@ -4128,6 +4146,14 @@
    "@audit_log('reject_workflow', 'workflow')",
    "@check_role(['admin', 'manager'])"
   ]
+ },
+ {
+  "rule": "/billing/return",
+  "endpoint": "billing_return",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
  },
  {
   "rule": "/favicon.ico",

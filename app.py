@@ -1001,12 +1001,13 @@ from modules.attendance import (bp as attendance_bp, REQUIRE_GPS_CHECKIN, OFFICE
 # الاختبارات بتوصلها عن طريق `app.<name>` — نفس الاتفاق المتبع مع `core`.
 from modules.auth_session import bp as auth_session_bp  # noqa: E402
 from modules.ref_links import bp as ref_links_bp  # noqa: E402
+from modules.billing_tap import bp as billing_tap_bp  # noqa: E402
 from modules.files import (bp as files_bp, sign_file_url, _file_sig,  # noqa: E402,F401
                           _storage_path, _files_url, _SIGN_TTL, _FILE_SIGN_KEY,
                           _SIGNED_PREFIXES)
 
 for _bp in (accounting_bp, offers_bp, messaging_bp, gamification_bp,
-            agent_chat_bp, system_health_bp, bot_admin_bp, api_docs_bp, files_bp, attendance_bp, listings_bp, ads_bp, profile_bp, admin_tools_bp, leads_bp, reports_bp, auth_session_bp, ref_links_bp):
+            agent_chat_bp, system_health_bp, bot_admin_bp, api_docs_bp, files_bp, attendance_bp, listings_bp, ads_bp, profile_bp, admin_tools_bp, leads_bp, reports_bp, auth_session_bp, ref_links_bp, billing_tap_bp):
     app.register_blueprint(_bp)
 
 
