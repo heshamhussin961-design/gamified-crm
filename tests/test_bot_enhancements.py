@@ -159,10 +159,14 @@ def test_complaint_escalates_to_management(fake_supabase, monkeypatch):
     """رسالة شكوى خطيرة -> رد تطميني + notify type=manager_escalation (مش توجيه عادي)."""
     fake_supabase.set_table_default('bot_conversations', _conv('khaled'))
     fake_supabase.set_table_default('bot_messages', [])
+    # لازم يكون فيه مدير يستلم الشكوى — الرد «كلّمت الإدارة» بيتقال بس
+    # لو فعلاً فيه حد هيتبلّغ (وإلا بيبقى كدب على عميل زعلان).
+    fake_supabase.set_table_default('employees', [{'id': 'MGR', 'role': 'manager', 'is_active': True}])
     # generate_text should not even be needed; complaint short-circuits before model
     monkeypatch.setattr(bot_agents, 'generate_text', lambda *a, **k: '{"reply":"x"}')
     res = bot_agents.handle_incoming_message(fake_supabase, '201000', 'انتوا نصابين هرفع عليكم قضية')
     assert res['notify'] and res['notify']['type'] == 'manager_escalation'
+    assert res['notify']['employee_id']          # لازم حد فعلاً يتبلّغ
     assert 'الإدارة' in res['reply'] or 'المسؤول' in res['reply']
 
 

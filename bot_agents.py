@@ -700,6 +700,9 @@ def _detect_lang(text: str) -> str:
         return 'ar'
     arabic = sum(1 for c in text if '\u0600' <= c <= '\u06ff')
     latin = sum(1 for c in text if 'a' <= c.lower() <= 'z')
+    # فرانكو/عربيزي: رقم ملزوق بحرف لاتيني (3ayez، 7aga، 2ol) → عربي
+    if arabic == 0 and re.search(r'[a-zA-Z][234579]|[234579][a-zA-Z]', text):
+        return 'ar'
     if arabic == 0 and latin >= 2:
         return 'en'
     return 'ar'
@@ -1584,7 +1587,12 @@ def _has_future_booking(cd: dict) -> bool:
     if not at:
         return False
     try:
-        return datetime.fromisoformat(at) > datetime.now(timezone.utc)
+        dt = datetime.fromisoformat(str(at).replace('Z', '+00:00'))
+        # ⚠️ ميعاد بدون توقيت كان بيرمي TypeError في المقارنة → False →
+        # عميل عنده حجز حقيقي ياخد متابعات. نخليه aware قبل المقارنة.
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt > datetime.now(timezone.utc)
     except (TypeError, ValueError):
         logger.debug('ميعاد محفوظ بشكل غلط: %r', at)
         return False
@@ -1978,17 +1986,20 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
 
     # 3.6 تصعيد المشاكل/الشكاوى الخطيرة للإدارة (أولوية قصوى قبل أي توجيه عادي).
     if _is_complaint(effective_message):
-        reply = ('أنا آسف جداً على اللي حصل، ومتأكد إننا هنحل الموضوع 🙏 '
-                 'كلّمت الإدارة والمسؤولين حالاً، وحد منهم هيتواصل مع حضرتك في أقرب وقت.')
+        # ⚠️ نحدّد المصعّد له **قبل** الرد: الجملة «كلّمت الإدارة» بتتقال
+        # بس لو فعلاً فيه حد هيتبلّغ — وإلا بتبقى كدب على عميل زعلان.
+        _escalate_to = _pick_escalation_target(supabase)
+        if _escalate_to:
+            reply = ('أنا آسف جداً على اللي حصل، ومتأكد إننا هنحل الموضوع 🙏 '
+                     'كلّمت الإدارة والمسؤولين حالاً، وحد منهم هيتواصل مع حضرتك في أقرب وقت.')
+        else:
+            reply = ('أنا آسف جداً على اللي حصل 🙏 سجّلت ملاحظتك كأولوية، '
+                     'وحضرتك هتتواصل معاك أول ما نقدر. ممكن تسيبلي أفضل وقت نكلّمك فيه؟')
         _append_message(supabase, conv['id'], 'bot', current_bot, reply)
         with contextlib.suppress(Exception):
             supabase.table('bot_conversations').update(
                 {'last_message_at': datetime.utcnow().isoformat()}
             ).eq('id', conv['id']).execute()
-        # ⚠️ الشكوى لازم يبقى لها **صاحب**. الرد فوق بيقول للعميل
-        # «كلّمت الإدارة» — فلازم حد فعلاً يتبلّغ، وإلا الجملة دي كدب.
-        # (شوف `_pick_escalation_target`.)
-        _escalate_to = _pick_escalation_target(supabase)
         return {
             'reply': reply,
             'handoff_to': _escalate_to,
@@ -2664,12 +2675,16 @@ def _append_message(supabase, conv_id: str, role: str, bot_name: str | None, con
         }).execute()
 
 
-def _get_history(supabase, conv_id: str, limit: int = 30) -> list:
+def _get_history(supabase, conv_id: str, limit: int = 20) -> list:
+    # ⚠️ أحدث `limit` رسالة، مش أقدمها. `desc=False limit 30` كان بيجيب
+    # أقدم ٣٠ — ففي محادثة طويلة الموديل كان بيشوف بداية الكلام ويفوّت
+    # آخر رسايل العميل. بنجيب تنازلي ونعكس عشان الترتيب الزمني يفضل صح.
+    # و limit=20 عشان يطابق اللي call_bot بيستخدمه فعلاً ([-20:]).
     try:
         r = supabase.table('bot_messages').select('role, content').eq(
             'conversation_id', conv_id
-        ).order('created_at', desc=False).limit(limit).execute()
-        return r.data or []
+        ).order('created_at', desc=True).limit(limit).execute()
+        return list(reversed(r.data or []))
     except Exception:
         logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (bot_agents.py:1153)', exc_info=True)
         return []
@@ -2780,8 +2795,19 @@ def _pick_escalation_target(supabase) -> str | None:
                 return r.data[0]['id']
         except Exception as e:
             logger.warning('البحث عن %s للشكوى فشل: %s', role, e)
-    logger.error('مفيش مدير ولا أدمن ولا مالك ياخد الشكوى — '
-                 'العميل هيستنى رد مش جاي')
+    # ملجأ أخير: أي موظف نشط. شكوى توصل لحد أحسن بكتير من شكوى تتبخّر —
+    # ومن غيره الرد «كلّمت الإدارة» بيبقى كدب.
+    try:
+        r = (supabase.table('employees').select('id, email')
+             .eq('is_active', True).eq('is_locked', False).limit(10).execute())
+        real = [x for x in (r.data or [])
+                if not str(x.get('email') or '').lower().startswith(('e2e-', 'e2e_', 'test-'))]
+        if real:
+            logger.warning('مفيش مدير/أدمن/مالك للشكوى — رجعناها لموظف نشط')
+            return real[0]['id']
+    except Exception as e:
+        logger.warning('الملجأ الأخير للشكوى فشل: %s', e)
+    logger.error('مفيش ولا موظف نشط ياخد الشكوى — العميل هيستنى رد مش جاي')
     return None
 
 

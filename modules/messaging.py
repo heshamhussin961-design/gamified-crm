@@ -369,9 +369,18 @@ def whatsapp_inbound():
                             'type': m.get('type'),
                             'mime_type': m.get('mime_type'),
                         }
-                    bot_result = handle_incoming_message(db, from_phone, text, bot_media, m.get('referral'))
+                    bot_result = handle_incoming_message(
+                        db, from_phone, text, bot_media, m.get('referral'),
+                        has_prior_chat=(not is_new))
                     if bot_result.get('reply'):
-                        whatsapp_client.send_text(from_phone, bot_result['reply'])
+                        # ⚠️ نفحص نتيجة الإرسال — send_text بيرجّع {ok:False}
+                        # من غير استثناء لو مفاتيح ميتا ناقصة. من غير الفحص
+                        # ده الرد بيضيع في صمت والـCRM يفتكر إنه اتبعت.
+                        _r = whatsapp_client.send_text(from_phone, bot_result['reply'])
+                        if not _r.get('ok'):
+                            logger.warning(
+                                'ميتا: رد البوت ماوصلش — %s | لـ%s',
+                                _r.get('reason') or _r.get('error') or 'unknown', from_phone)
                     # send brochure/document if the bot requested it
                     out_media = bot_result.get('media')
                     if out_media and out_media.get('url'):
