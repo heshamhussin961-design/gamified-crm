@@ -180,7 +180,8 @@ SMTP_FROM = os.getenv('SMTP_FROM', SMTP_USER)
 # Browsers block cross-origin custom headers without CORS preflight approval
 CSRF_SAFE_METHODS = {'GET', 'HEAD', 'OPTIONS'}
 CSRF_EXEMPT_PATHS = {'/api/_clientlog', '/api/webhooks/whatsapp', '/webhook/facebook', '/webhook/lead/',
-                     '/api/billing/webhooks/stripe', '/api/health', '/api/wa/gateway/',
+                     '/api/billing/webhooks/stripe', '/api/billing/webhooks/tap',
+                     '/api/health', '/api/wa/gateway/',
                      '/api/keepalive', '/api/admin/cleanup',
                      # المتصفح بيبعت تقرير الـCSP من غير أي هيدرز مننا،
                      # فحارس الـCSRF كان بيرجّع 403 على كل تقرير. الراوت

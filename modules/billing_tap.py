@@ -48,12 +48,18 @@ def tap_checkout():
         amount = float(body.get('amount') or 0)
     except (TypeError, ValueError):
         return error_response('قيمة الدفع غير صحيحة', 400)
-    if amount <= 0:
+    # ⚠️ لمّا يتوصّل زرار الاشتراك: السعر لازم يتحسب في السيرفر من pricing_tiers
+    #    حسب عدد الموظفين — مش من جسم الطلب (عشان العميل مايدفعش أقل).
+    if amount <= 0 or amount > 1_000_000:
         return error_response('قيمة الدفع غير صحيحة', 400)
 
-    base = request.host_url.rstrip('/')
-    if base.startswith('http://') and not request.host.startswith(('localhost', '127.')):
-        base = 'https://' + base[7:]
+    # ⚠️ لازم رابط موثوق مش من هيدر Host (قابل للتزوير → تحويل الدفع/الويبهوك
+    #    لدومين المهاجم). provision بيحط PUBLIC_URL لكل شركة.
+    base = (os.getenv('PUBLIC_URL') or '').rstrip('/')
+    if not base:
+        base = request.host_url.rstrip('/')
+        if base.startswith('http://') and not request.host.startswith(('localhost', '127.')):
+            base = 'https://' + base[7:]
     user = getattr(request, 'user', None)
 
     def _u(obj, name, default=None):
@@ -89,9 +95,10 @@ def tap_webhook():
     """Tap بتنده هنا. مابنثقش في الجسم — بنعيد جلب العملية ونتأكد."""
     payload = request.get_json(silent=True) or {}
     cid = tap_client.webhook_charge_id(payload)
-    if not cid:
-        return error_response('مفيش charge id', 400)
-    chg = tap_client.retrieve_charge(cid)          # المصدر الموثوق
+    # ما بنثقش في الجسم: صيغة صارمة للـid (رفض القمامة بدري) + إعادة الجلب للتأكد
+    if not cid or not re.fullmatch(r'chg_[A-Za-z0-9_]{1,64}', cid):
+        return error_response('charge id غير صالح', 400)
+    chg = tap_client.retrieve_charge(cid)          # المصدر الموثوق (مفتاحنا السري)
     if not chg.get('ok'):
         logger.warning('Tap webhook: ماقدرناش نجيب العملية %s', cid)
         return error_response('تعذّر التأكيد', 502)
