@@ -2289,6 +2289,8 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
                 'body': summary,
                 'whatsapp_number': whatsapp_number,
             }
+            # برق يبعت للموظف (نورا) واتساب على رقمه بالليد المهتم
+            _whatsapp_notify_employee(supabase, handoff_to, summary, whatsapp_number)
         # ═══ عرض ميعاد مع المندوب ═══
         # بعد التحويل مباشرةً، أو لما عميل اتحوّل قبل كده يطلب مكالمة/معاينة.
         # «زميلي هيكلمك» لوحدها وعد من غير وقت — شوف bot_booking.py.
@@ -2687,7 +2689,51 @@ def _build_summary(data: dict) -> str:
     return ' | '.join(parts) if parts else 'لا توجد معلومات'
 
 
+def _handoff_employee(supabase):
+    """الموظف المخصّص لاستلام الليدز المهتمة (HANDOFF_EMPLOYEE_EMAIL).
+    لو متظبط، كل تحويل بيروح له (بغض النظر عن دوره) — زي نورا (مديرة بتقفل)."""
+    email = os.getenv('HANDOFF_EMPLOYEE_EMAIL', '').strip().lower()
+    if not email:
+        return None
+    try:
+        r = supabase.table('employees').select('id').eq('email', email).eq(
+            'is_active', True).eq('is_locked', False).limit(1).execute()
+        if r.data:
+            return r.data[0]['id']
+    except Exception:
+        logger.debug('تعذّر جلب موظف التحويل المخصّص', exc_info=True)
+    return None
+
+
+def _whatsapp_notify_employee(supabase, employee_id, summary, customer_phone):
+    """برق يبعت للموظف (نورا) واتساب على رقمه بالليد المهتم — مش بس إشعار داخلي.
+    بيفشل بصمت-مع-لوج لو مفيش رقم/حساب واتساب (ما يوقفش التحويل)."""
+    if not employee_id:
+        return
+    try:
+        emp = (supabase.table('employees').select('phone, full_name')
+               .eq('id', employee_id).limit(1).execute().data or [])
+        phone = re.sub(r'\D', '', (emp[0].get('phone') if emp else '') or '')
+        if not phone:
+            return
+        acc = (supabase.table('wa_accounts').select('id')
+               .eq('status', 'connected').limit(1).execute().data or [])
+        if not acc:
+            return
+        import wa_gateway
+        msg = (f'🔔 ليد مهتم جديد (فلتره يوسف)\n\n{summary}\n\n'
+               f'📞 رقم العميل: {customer_phone}\n'
+               f'كلّمه وجهّز الاجتماع 🤝')
+        wa_gateway.send_message(acc[0]['id'], phone, msg, reason='handoff_notify')
+    except Exception:
+        logger.warning('تعذّر إبلاغ الموظف على واتساب', exc_info=True)
+
+
 def _pick_available_sales_agent(supabase) -> str | None:
+    # موظف مخصّص (نورا) له الأولوية لو متظبط
+    desig = _handoff_employee(supabase)
+    if desig:
+        return desig
     try:
         # Pick sales agent with fewest active leads (simple round-robin alternative)
         r = supabase.table('employees').select('id, email').eq(
