@@ -9,6 +9,8 @@
 بمفتاحنا السري (المصدر الموثوق). التسجيل idempotent في جدول tap_charges.
 """
 import os
+import re
+from html import escape
 
 from flask import Blueprint, request
 
@@ -105,7 +107,10 @@ def tap_webhook():
 @bp.route('/billing/return', methods=['GET'])
 def billing_return():
     """صفحة رجوع العميل بعد الدفع — بتعرض النتيجة."""
-    cid = request.args.get('tap_id') or request.args.get('charge_id')
+    cid = request.args.get('tap_id') or request.args.get('charge_id') or ''
+    # معرّف Tap حروف وأرقام وشرطة سفلية بس — أي حاجة غير كده نرفضها (ضد XSS)
+    if not re.fullmatch(r'chg_[A-Za-z0-9_]{1,64}', cid):
+        cid = ''
     status = 'UNKNOWN'
     if cid:
         chg = tap_client.retrieve_charge(cid)
@@ -121,5 +126,5 @@ def billing_return():
             f'display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center">'
             f'<div><div style="font-size:48px;margin-bottom:12px">{"✅" if ok else "⏳" if status in ("INITIATED","IN_PROGRESS") else "❌"}</div>'
             f'<h1 style="color:{color};font-size:22px;margin:0 0 8px">{msg}</h1>'
-            f'<p style="color:#94a3b8">رقم العملية: {cid or "—"}</p>'
+            f'<p style="color:#94a3b8">رقم العملية: {escape(cid) if cid else "—"}</p>'
             f'<a href="/admin" style="color:#2563EB">الرجوع للنظام</a></div></body></html>')
