@@ -67,8 +67,26 @@ if [ "$SEED" = 1 ] && [ -f "$TEMPLATE/seed_demo.sql" ]; then
   docker cp "$TEMPLATE/seed_demo.sql" "$SLUG-postgres:/tmp/seed.sql"
   docker exec "$SLUG-postgres" psql -U app -d app -f /tmp/seed.sql >/dev/null 2>&1 || true
 fi
+# صف الشركة الافتراضي (النظام multi-tenant — الموظفين مربوطين بيه)
+ORG_ID=00000000-0000-0000-0000-000000000001
+docker exec "$SLUG-postgres" psql -U app -d app -c \
+  "INSERT INTO organizations (id,name,slug,plan,is_active) VALUES ('$ORG_ID','$DISPLAY','$SLUG','pro',true) ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, slug=EXCLUDED.slug;" >/dev/null 2>&1 \
+  || echo "⚠ ماقدرتش أزرع صف الشركة — اعمله يدوي"
+
 # PostgREST بيكاش السكيما وقت الإقلاع — لازم يعيد قراءتها بعد التحميل
 docker restart "$SLUG-postgrest" >/dev/null 2>&1; sleep 6
+
+# ── 4.5) أول حساب «مالك» للشركة ──
+OWNER_EMAIL="owner@$DOMAIN"
+OWNER_PASS="$(head -c9 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c12)"
+echo "▶ إنشاء حساب المالك..."
+for i in $(seq 1 20); do [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$APP_PORT/api/health 2>/dev/null)" = 200 ] && break; sleep 2; done
+docker cp "$ROOT/bootstrap_owner.py" "$SLUG-crm:/app/bootstrap_owner.py" >/dev/null 2>&1
+if docker exec "$SLUG-crm" python /app/bootstrap_owner.py "$OWNER_EMAIL" "$OWNER_PASS" "$DISPLAY" 2>/tmp/owner.err | grep -q OWNER_OK; then
+  OWNER_DONE=1
+else
+  OWNER_DONE=0; echo "⚠ حساب المالك ما اتعملش — $(tail -1 /tmp/owner.err 2>/dev/null). اعمله يدوي من /admin."
+fi
 
 # ── 5) nginx + TLS ──
 NGINX_AVAIL=/etc/nginx/sites-available/$SLUG.conf
@@ -90,3 +108,9 @@ echo "   الرابط : https://$DOMAIN"
 echo "   البورت : 127.0.0.1:$APP_PORT"
 echo "   المجلد : $DIR"
 echo "   الحالة : $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$APP_PORT/api/health || echo '؟')"
+if [ "${OWNER_DONE:-0}" = 1 ]; then
+  echo ""
+  echo "   🔑 بيانات دخول المالك (غيّر الباسورد بعد أول دخول):"
+  echo "      الإيميل  : $OWNER_EMAIL"
+  echo "      الباسورد : $OWNER_PASS"
+fi
