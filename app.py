@@ -799,7 +799,10 @@ def landing_lead():
 @app.route('/admin')
 def admin_panel():
     """Serve the single-page admin panel."""
-    return render_template('admin.html')
+    # اسم العلامة white-label: كل نسخة شركة بتعرض اسمها (COMPANY_NAME).
+    # الافتراضي "AL SAEB" عشان الإنتاج القائم ما يتغيّرش.
+    brand = os.getenv('COMPANY_NAME') or 'AL SAEB'
+    return render_template('admin.html', brand=brand)
 
 
 @app.route('/agent')

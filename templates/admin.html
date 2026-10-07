@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>AL SAEB CRM — الإدارة</title>
+<title>{{ brand|default('AL SAEB') }} — الإدارة</title>
 <link rel="icon" type="image/png" href="{{ asset('/static/logo.png') }}" />
 <link rel="apple-touch-icon" href="{{ asset('/static/logo.png') }}" />
 <!-- المانيفست مطلوب عشان iOS: الآيفون مابيسمحش بـweb push من المتصفح،
@@ -813,7 +813,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <div class="w-14 h-14 mx-auto mb-4 rounded-xl bg-crm-primary/10 flex items-center justify-center">
         <svg class="w-7 h-7 text-crm-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
       </div>
-      <h1 class="text-2xl font-bold font-heading text-crm-primary">AlSaeb CRM</h1>
+      <h1 class="text-2xl font-bold font-heading text-crm-primary">{{ brand|default('AlSaeb') }} CRM</h1>
       <p class="text-crm-muted text-sm mt-1" data-i18n="admin_panel">لوحة تحكم الأدمن</p>
     </div>
     <form id="login-form" method="post" class="space-y-4">
@@ -851,7 +851,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
       <img src="{{ asset('/static/logo.png') }}" alt="AL SAEB" class="w-10 h-10 rounded-lg object-contain flex-shrink-0"
            style="background: rgba(37,99,235,0.08); padding: 4px; filter: drop-shadow(0 0 8px rgba(37,99,235,0.25));"/>
       <div class="sb-label" style="min-width:0;">
-        <div class="font-bold font-heading" style="color: var(--color-text); font-size: var(--fs-md);">AL SAEB</div>
+        <div class="font-bold font-heading" style="color: var(--color-text); font-size: var(--fs-md);">{{ brand|default('AL SAEB') }}</div>
         <div style="color: var(--color-primary); font-size: 11px; letter-spacing: 0.04em;">CRM Admin</div>
       </div>
     </div>
@@ -2787,7 +2787,7 @@ p,span,div,a,li,td,th{line-height:1.55;}
                  style="background:linear-gradient(135deg,#7c3aed,#2563EB)">🧠</div>
             <div>
               <h2 class="text-2xl font-bold text-crm-primary font-heading">صائب</h2>
-              <div id="agent-sub" class="text-xs text-slate-500">وكيل AL SAEB</div>
+              <div id="agent-sub" class="text-xs text-slate-500">وكيل {{ brand|default('AL SAEB') }}</div>
             </div>
             <!-- ⚠️ شريط القياس — بيتملّى من `/api/agent/telemetry`
                  للأدمن والمدير بس (`renderAgentTelemetry`).
