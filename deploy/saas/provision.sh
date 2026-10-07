@@ -43,6 +43,7 @@ setv POSTGREST_JWT_SECRET "$JWT"; setv FILE_SIGN_KEY "$(rand)"
 setv SECRET_KEY "$(rand)"; setv CRON_SECRET "$(rand)"; setv WA_GATEWAY_SECRET "$(rand)"
 setv FILE_STORAGE_PATH "/app/uploads"; setv FILE_STORAGE_URL "/files"
 setv FLASK_ENV production; setv FLASK_DEBUG 0
+setv LANDING_ROOT_REDIRECT 1   # الدومين لوحده يحوّل على /admin بدل 404
 setv COMPANY_NAME "$DISPLAY"; setv PUBLIC_URL "https://$DOMAIN"
 setv SLUG "$SLUG"; setv APP_PORT "$APP_PORT"
 # المصادقة المشتركة (Supabase) من ملف مشترك لو موجود
