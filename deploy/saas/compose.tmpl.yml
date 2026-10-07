@@ -1,0 +1,80 @@
+# قالب كومبوز لكل شركة. كل نسخة = مشروع معزول (شبكة + فوليوم + كونتينرات باسمها).
+# بتقرا المتغيرات من .env اللي جنبه (SLUG, APP_PORT). الصورة مشتركة (مبنية مرة واحدة).
+# بورت التطبيق بس اللي بيتعرّض على 127.0.0.1 عشان nginx. القاعدة وPostgREST داخليين معزولين.
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ${SLUG}-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_DB: app
+      POSTGRES_PASSWORD: "${LOCAL_PG_PASSWORD}"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d app"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgrest:
+    image: postgrest/postgrest:v12.2.3
+    container_name: ${SLUG}-postgrest
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGRST_DB_URI: "postgres://app:${LOCAL_PG_PASSWORD}@postgres:5432/app"
+      PGRST_DB_SCHEMA: "public"
+      PGRST_DB_ANON_ROLE: "app"
+      PGRST_JWT_SECRET: "${POSTGREST_JWT_SECRET}"
+
+  app:
+    image: barq-crm:latest
+    container_name: ${SLUG}-crm
+    restart: unless-stopped
+    depends_on:
+      - postgrest
+    ports:
+      - "127.0.0.1:${APP_PORT}:5000"
+    env_file:
+      - .env
+    environment:
+      FLASK_ENV: production
+      LOCAL_POSTGREST_URL: "http://postgrest:3000"
+      LOCAL_PG_DSN: "postgres://app:${LOCAL_PG_PASSWORD}@postgres:5432/app"
+      WA_GATEWAY_URL: "http://wa-gateway:8088"
+      FILE_STORAGE_PATH: "/app/uploads"
+    volumes:
+      - ./uploads:/app/uploads
+    labels:
+      - autoheal=true
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:5000/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  wa-gateway:
+    image: barq-wa:latest
+    container_name: ${SLUG}-wa-gateway
+    restart: unless-stopped
+    environment:
+      WA_GATEWAY_SECRET: "${WA_GATEWAY_SECRET}"
+    volumes:
+      - wa-sessions:/app/sessions
+
+  autoheal:
+    image: willfarrell/autoheal:latest
+    container_name: ${SLUG}-autoheal
+    restart: unless-stopped
+    environment:
+      AUTOHEAL_CONTAINER_LABEL: autoheal
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+volumes:
+  pgdata:
+  wa-sessions:
