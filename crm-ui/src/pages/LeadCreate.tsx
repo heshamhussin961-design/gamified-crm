@@ -21,9 +21,9 @@ export function LeadCreate({ open, onClose, onDone }: { open: boolean; onClose: 
       <Form form={form} layout="vertical" initialValues={{ source: 'manual', status: 'new' }}>
         <Form.Item name="name" label={t('الاسم')} rules={[{ required: true, message: t('الاسم مطلوب') }]}><Input /></Form.Item>
         <Form.Item name="phone" label={t('الموبايل (بكود الدولة)')} rules={[{ required: true, message: t('الرقم مطلوب') }]}>
-          <Input dir="ltr" placeholder="+9715xxxxxxxx" />
+          <Input dir="ltr" style={{ direction: 'ltr' }} placeholder="+9715xxxxxxxx" />
         </Form.Item>
-        <Form.Item name="email" label={t('الإيميل')}><Input dir="ltr" /></Form.Item>
+        <Form.Item name="email" label={t('الإيميل')}><Input dir="ltr" style={{ direction: 'ltr' }} /></Form.Item>
         <Form.Item name="source" label={t('المصدر')}><Select options={Object.entries(SOURCE).map(([value, label]) => ({ value, label }))} /></Form.Item>
         <Form.Item name="status" label={t('الحالة')}><Select options={Object.entries(STATUS).map(([value, s]) => ({ value, label: s.label }))} /></Form.Item>
         <Form.Item name="assigned_to" label={t('المسؤول')}><Select allowClear options={emps.map((e) => ({ value: e.id, label: e.full_name }))} /></Form.Item>

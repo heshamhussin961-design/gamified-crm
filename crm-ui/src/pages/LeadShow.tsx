@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useInvalidate, useNavigation, useParsed } from '@refinedev/core';
 import {
   Alert, App, Avatar, Button, Card, Col, DatePicker, Descriptions, Dropdown, Empty, Form, Input, InputNumber, Modal, Popconfirm, Progress,
@@ -23,8 +23,14 @@ const ACTION_LABEL: Record<string, string> = {
   status_change: t('تغيير حالة'), deal_closed: t('صفقة'), meeting_booked: t('اجتماع'), lead_claimed: t('استلام'), lead_transferred: t('تحويل'),
 };
 
+// الصفحة بتفضل مركّبة لما تنقل من ليد لليد (الجرس / البحث): الـkey بيعيد تركيبها
+// عشان الرقم اللي اتكشف وتحليل الذكاء ومسودة الملاحظة مايفضلوش من الليد اللي قبله.
 export function LeadShow() {
   const { id } = useParsed();
+  return <LeadShowInner key={String(id ?? '')} id={id} />;
+}
+
+function LeadShowInner({ id }: { id?: string | number }) {
   const { me } = useMe();
   const { list: goList } = useNavigation();
   const invalidate = useInvalidate();
@@ -203,7 +209,7 @@ export function LeadShow() {
               },
               {
                 key: 'w', label: t('الواتساب ({0})', msgs.length), children: msgs.length ? (
-                  <div style={{ maxHeight: 520, overflowY: 'auto', display: 'grid', gap: 8 }}>
+                  <ChatBox style={{ maxHeight: 520, overflowY: 'auto', display: 'grid', gap: 8 }} last={msgs.length}>
                     {[...msgs].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).map((m) => (
                       <div key={m.id} style={{ display: 'flex', justifyContent: m.direction === 'inbound' ? 'flex-start' : 'flex-end' }}>
                         <div className="chat-bubble" style={{ maxWidth: '75%', padding: '8px 12px', borderRadius: 12, background: m.direction === 'inbound' ? 'var(--bubble-in)' : '#1D4ED8', color: m.direction === 'inbound' ? undefined : '#fff' }}>
@@ -212,7 +218,7 @@ export function LeadShow() {
                         </div>
                       </div>
                     ))}
-                  </div>
+                  </ChatBox>
                 ) : <Empty description={t('مفيش رسايل')} />,
               },
               { key: 'f', label: t('حقول إضافية'), children: <CustomValues leadId={lead.id} /> },
@@ -229,6 +235,13 @@ export function LeadShow() {
       <EditModal open={modal === 'edit'} lead={lead} onClose={() => setModal('')} onDone={reload} />
     </div>
   );
+}
+
+/** صندوق رسايل بيفتح على آخر رسالة، وبينزل لتحت لما رسالة جديدة توصل. */
+function ChatBox({ style, last, children }: { style: React.CSSProperties; last: unknown; children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [last]);
+  return <div ref={box} style={style}>{children}</div>;
 }
 
 function CallModal({ open, leadId, onClose, onDone }: { open: boolean; leadId: string; onClose: () => void; onDone: () => void }) {
@@ -288,15 +301,15 @@ function EditModal({ open, lead, onClose, onDone }: { open: boolean; lead: any; 
       onOk={() => form.validateFields().then((v) => run(() => api(`/api/leads/${lead.id}`, { method: 'PATCH', body: v }), t('اتعدّل ✅'), () => { onDone(); onClose(); }))}>
       <Form form={form} layout="vertical">
         <Form.Item name="name" label={t('الاسم')} rules={[{ required: true }]}><Input /></Form.Item>
-        <Form.Item name="phone" label={t('الموبايل')}><Input dir="ltr" /></Form.Item>
-        <Form.Item name="email" label={t('الإيميل')}><Input dir="ltr" /></Form.Item>
+        <Form.Item name="phone" label={t('الموبايل')}><Input dir="ltr" style={{ direction: 'ltr' }} /></Form.Item>
+        <Form.Item name="email" label={t('الإيميل')}><Input dir="ltr" style={{ direction: 'ltr' }} /></Form.Item>
         <Row gutter={12}>
-          <Col span={12}><Form.Item name="source" label={t('المصدر')}><Select options={Object.entries(SOURCE).map(([value, label]) => ({ value, label }))} /></Form.Item></Col>
-          <Col span={12}><Form.Item name="quality" label={t('الجودة')}><Select allowClear options={[{ value: 'hot', label: t('🔥 ساخن') }, { value: 'warm', label: t('دافي') }, { value: 'cold', label: t('بارد') }]} /></Form.Item></Col>
+          <Col xs={24} sm={12}><Form.Item name="source" label={t('المصدر')}><Select options={Object.entries(SOURCE).map(([value, label]) => ({ value, label }))} /></Form.Item></Col>
+          <Col xs={24} sm={12}><Form.Item name="quality" label={t('الجودة')}><Select allowClear options={[{ value: 'hot', label: t('🔥 ساخن') }, { value: 'warm', label: t('دافي') }, { value: 'cold', label: t('بارد') }]} /></Form.Item></Col>
         </Row>
         <Row gutter={12}>
-          <Col span={12}><Form.Item name="budget" label={t('الميزانية (د.إ)')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={12}><Form.Item name="property_type" label={t('نوع العقار')}><Select allowClear options={Object.entries(PROPERTY_TYPE).map(([value, label]) => ({ value, label }))} /></Form.Item></Col>
+          <Col xs={24} sm={12}><Form.Item name="budget" label={t('الميزانية (د.إ)')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={24} sm={12}><Form.Item name="property_type" label={t('نوع العقار')}><Select allowClear options={Object.entries(PROPERTY_TYPE).map(([value, label]) => ({ value, label }))} /></Form.Item></Col>
           <Col span={8}><Form.Item name="bedrooms" label={t('الغرف')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
           <Col span={16}><Form.Item name="preferred_location" label={t('المنطقة المطلوبة')}><Input /></Form.Item></Col>
           <Col span={12}><Form.Item name="developer" label={t('المطوّر')}><Input /></Form.Item></Col>

@@ -132,7 +132,10 @@ export function StaffReportPage() {
     <>
       <PageTitle title={t('تقييم الموظفين')} sub={t('آخر {0} يوم', data?.window_days ?? 14)} />
       <Err error={error} />
-      {data?.summary && <Alert type="info" showIcon message={data.summary} style={{ marginBottom: 16 }} />}
+      {/* الملخص جاي Markdown من agent_brain.team_verdict: **عريض** وسطور فاضية — نفس طريقة Rich في AgentChat */}
+      {data?.summary && <Alert type="info" showIcon style={{ marginBottom: 16 }} message={<div className="note-text">
+        {String(data.summary).split(/(\*\*[^*]+\*\*)/g).map((p, i) => (p.startsWith('**') ? <b key={i}>{p.slice(2, -2)}</b> : <span key={i}>{p}</span>))}
+      </div>} />}
       <Table rowKey="employee_id" loading={loading} dataSource={data?.employees || []} scroll={{ x: 800 }}
         columns={[
           { title: t('الموظف'), dataIndex: 'name' },

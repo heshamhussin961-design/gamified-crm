@@ -99,10 +99,10 @@ export function Err({ error }: { error?: string }) {
 
 export function Kpis({ items, loading }: { items: [string, React.ReactNode][]; loading?: boolean }) {
   return (
-    <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+    <Row gutter={[12, 12]} className="kpi-row" style={{ marginBottom: 16 }}>
       {items.map(([t, v]) => (
         <Col xs={12} md={Math.max(6, Math.floor(24 / items.length))} key={t}>
-          <Card className="kpi">{loading ? <Skeleton active paragraph={false} /> : <Statistic title={t} value={v as any ?? '—'} />}</Card>
+          <Card size="small" className="kpi">{loading ? <Skeleton active paragraph={false} /> : <Statistic title={t} value={v as any ?? '—'} />}</Card>
         </Col>
       ))}
     </Row>
@@ -113,11 +113,17 @@ export function Kpis({ items, loading }: { items: [string, React.ReactNode][]; l
 export function downloadCsv(name: string, headers: string[], rows: unknown[][]) {
   const esc = (x: unknown) => `"${String(x ?? '').replace(/"/g, '""')}"`;
   const csv = '﻿' + [headers, ...rows].map((r) => r.map(esc).join(',')).join('\n');
+  // جوه الأبلكيشن الـWebView مابيعرفش ينزّل blob: — التطبيق بيستلم الملف ويفتح «مشاركة»
+  if (isNativeApp()) {
+    window.ReactNativeWebView!.postMessage(JSON.stringify({ type: 'download', name: name + '.csv', data: csv }));
+    return;
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   a.download = name + '.csv';
   a.click();
-  URL.revokeObjectURL(a.href);
+  // مش فورًا: سفاري/فايرفوكس ممكن يلغوا التحميل لو اللينك اتشال في نفس اللحظة
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 

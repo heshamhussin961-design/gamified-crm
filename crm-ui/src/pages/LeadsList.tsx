@@ -133,12 +133,12 @@ function LeadsTable() {
           pagination={tableProps.pagination ? { ...(tableProps.pagination as any), size: 'small', simple: true } : false}
           renderItem={(l: any) => (
             <Card size="small" style={{ marginBottom: 8, ...PRIO_STYLE[leadPriority(l) || ''] }} onClick={() => show('leads', l.id)}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                <b>{l.name || '—'} {leadPriority(l) === 'hot' && <FireFilled style={{ color: '#F97316' }} />}</b>
-                <Tag color={STATUS[l.status]?.color}>{STATUS[l.status]?.label || l.status}</Tag>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                <b style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{l.name || '—'} {leadPriority(l) === 'hot' && <FireFilled style={{ color: '#F97316' }} />}</b>
+                <Tag color={STATUS[l.status]?.color} style={{ flexShrink: 0, marginInlineEnd: 0 }}>{STATUS[l.status]?.label || l.status}</Tag>
               </div>
               <div dir="ltr" style={{ textAlign: 'end', opacity: 0.7, fontSize: 13 }}>{l.phone}</div>
-              <div style={{ fontSize: 12, opacity: 0.6 }}>{SOURCE[l.source] || l.source} · {empName(emps, l.assigned_to)} · {ago(l.created_at)}</div>
+              <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>{SOURCE[l.source] || l.source} · {empName(emps, l.assigned_to)} · {ago(l.created_at)}</Typography.Text>
             </Card>
           )} />
       ) : (
@@ -177,17 +177,20 @@ function LeadsKanban() {
   const [rows, setRows] = useState<any[] | null>(null);
   const list: any[] = rows ?? a.data?.leads ?? [];
   const [drag, setDrag] = useState<string | null>(null);
+  // rows = نسخة مؤقتة بس لحد ما الـPATCH يرجع؛ بعدها نرجع لـa.data عشان التحديثات
+  // الحيّة (ليدز جديدة، تغييرات الزملاء) تفضل توصل للبورد.
   const move = async (id: string, status: string) => {
-    const before = list;
     const lead = list.find((l) => l.id === id);
     if (!lead || lead.status === status) return;
     setRows(list.map((l) => (l.id === id ? { ...l, status } : l)));
     try {
       await api(`/api/leads/${id}/status`, { method: 'PATCH', body: { status } });
+      a.setData((d: any) => (d?.leads ? { ...d, leads: d.leads.map((l: any) => (l.id === id ? { ...l, status } : l)) } : d));
       message.success(t('{0} ← {1}', lead.name || t('الليد'), STATUS[status].label));
     } catch (e: any) {
-      setRows(before);
       message.error(e.message);
+    } finally {
+      setRows(null);
     }
   };
   return (
@@ -204,7 +207,7 @@ function LeadsKanban() {
                   onClick={() => show('leads', l.id)} style={PRIO_STYLE[leadPriority(l) || '']}>
                   <div style={{ fontWeight: 600 }}>{l.name || '—'} {leadPriority(l) === 'hot' && <FireFilled style={{ color: '#F97316' }} />}</div>
                   <div dir="ltr" style={{ fontSize: 12, opacity: 0.7, textAlign: 'end' }}>{l.phone}</div>
-                  <div style={{ fontSize: 11, opacity: 0.6, marginTop: 4 }}>{SOURCE[l.source] || l.source} · {ago(l.created_at)}</div>
+                  <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12, marginTop: 4 }}>{SOURCE[l.source] || l.source} · {ago(l.created_at)}</Typography.Text>
                 </Card>
               ))}
               {!col.length && <div className="kanban-empty">{t('اسحب هنا')}</div>}

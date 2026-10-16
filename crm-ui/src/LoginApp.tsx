@@ -10,7 +10,7 @@ export default function LoginApp() {
   return (
     <ConfigProvider direction={dir} locale={isEn ? enUS : arEG} csp={{ nonce: cspNonce }}
       theme={{ algorithm: theme.darkAlgorithm,
-        token: { colorPrimary: '#2563EB', colorBgBase: '#0A0F1F', colorBgContainer: '#0F172A', borderRadius: 10,
+        token: { colorPrimary: '#2563EB', colorBgBase: '#0A0F1F', colorBgContainer: '#0F172A', colorTextPlaceholder: 'rgba(226,232,240,.55)', borderRadius: 10,
           fontFamily: "'IBM Plex Sans Arabic', Tahoma, sans-serif" } }}>
       <AntdApp><LoginPage /></AntdApp>
     </ConfigProvider>

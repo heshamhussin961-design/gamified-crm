@@ -12,7 +12,7 @@ import { t } from '../i18n';
 import { ago, d, Err, Kpis, money, PageTitle, POLL, useAction, useApi } from '../hooks';
 import { LISTING_STATUS, OFFPLAN_STATUS, opts, PROPERTY_TYPE } from '../labels';
 import { isManager, useMe } from '../me';
-import { Documents } from '../components/Records';
+import { Documents, downloadDocument } from '../components/Records';
 import { empName, useEmployees } from './shared';
 
 async function uploadFile(file: File, category: string, entityType = 'general', entityId?: string) {
@@ -42,7 +42,8 @@ export function ListingsPage() {
     <>
       <PageTitle title={t('العقارات')} sub={t('إدارة المخزون: بيع، إيجار، حجز، متابعة')} extra={<Space wrap>
         <Space.Compact>
-          <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder={t('رابط العقار من Property Finder أو Bayut')} style={{ width: 280 }} dir="ltr" />
+          {/* على الموبايل: الخانة + زرار «استيراد» (~100px) + هامش الصفحة لازم يدخلوا في عرض الشاشة */}
+          <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder={t('رابط العقار من Property Finder أو Bayut')} style={{ width: 280, maxWidth: 'calc(100vw - 140px)' }} dir="ltr" />
           <Button icon={<LinkOutlined />} loading={busy} disabled={!url.trim()} onClick={() => run(() => api('/api/listings/import-url', { method: 'POST', body: { url: url.trim() } }), t('العقار اتستورد ✅'), () => { setUrl(''); reload(); })}>{t('استيراد')}</Button>
         </Space.Compact>
         <Button type="primary" icon={<PlusOutlined />} onClick={() => setEdit({})}>{t('عقار جديد')}</Button>
@@ -222,7 +223,7 @@ export function OwnersPage() {
   const count = (id: string) => (listings.data?.listings || []).filter((l: any) => l.owner_id === id).length;
   return (
     <>
-      <PageTitle title={t('الملّاك')} sub={t('ملاك العقارات وربطهم بالوحدات')} extra={<Space>
+      <PageTitle title={t('الملّاك')} sub={t('ملاك العقارات وربطهم بالوحدات')} extra={<Space wrap>
         <Upload accept=".xlsx,.xls,.csv" showUploadList={false} beforeUpload={(file) => {
           run(async () => {
             const fd = new FormData(); fd.append('file', file);
@@ -317,17 +318,17 @@ export function OffplanPage() {
         }), t('اتحفظ ✅'), () => { setEdit(null); reload(); }))}>
         <Form form={form} layout="vertical">
           <Row gutter={12}>
-            <Col span={12}><Form.Item name="name" label={t('اسم المشروع')} rules={[{ required: true }]}><Input /></Form.Item></Col>
-            <Col span={12}><Form.Item name="developer" label={t('المطور')} rules={[{ required: true }]}><Select showSearch options={(devs.data?.developers || []).map((x: any) => ({ value: x.name, label: x.name }))} /></Form.Item></Col>
-            <Col span={8}><Form.Item name="city" label={t('المدينة')}><Input /></Form.Item></Col>
-            <Col span={8}><Form.Item name="location" label={t('المنطقة')}><Input /></Form.Item></Col>
-            <Col span={8}><Form.Item name="status" label={t('الحالة')}><Select options={opts(OFFPLAN_STATUS)} /></Form.Item></Col>
-            <Col span={8}><Form.Item name="price_from" label={t('السعر من')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={8}><Form.Item name="price_to" label={t('السعر لحد')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={8}><Form.Item name="handover_date" label={t('التسليم')}><DatePicker style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={8}><Form.Item name="total_units" label={t('عدد الوحدات')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={8}><Form.Item name="sold_units" label={t('المباع')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={8}><Form.Item name="brochure_url" label={t('رابط البروشور')}><Input dir="ltr" /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="name" label={t('اسم المشروع')} rules={[{ required: true }]}><Input /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="developer" label={t('المطور')} rules={[{ required: true }]}><Select showSearch options={(devs.data?.developers || []).map((x: any) => ({ value: x.name, label: x.name }))} /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name="city" label={t('المدينة')}><Input /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name="location" label={t('المنطقة')}><Input /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name="status" label={t('الحالة')}><Select options={opts(OFFPLAN_STATUS)} /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name="price_from" label={t('السعر من')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name="price_to" label={t('السعر لحد')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name="handover_date" label={t('التسليم')}><DatePicker style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name="total_units" label={t('عدد الوحدات')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name="sold_units" label={t('المباع')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name="brochure_url" label={t('رابط البروشور')}><Input dir="ltr" /></Form.Item></Col>
           </Row>
           <Form.Item name="description" label={t('الوصف')}><Input.TextArea autoSize={{ minRows: 2 }} /></Form.Item>
         </Form>
@@ -414,14 +415,14 @@ export function ExternalSalesPage() {
         onOk={() => form.validateFields().then((v) => run(() => api(edit.id ? `/api/external-sales/${edit.id}` : '/api/external-sales', { method: edit.id ? 'PATCH' : 'POST', body: v }), t('اتحفظ ✅'), () => { setEdit(null); reload(); }))}>
         <Form form={form} layout="vertical">
           <Row gutter={12}>
-            <Col span={12}><Form.Item name="name" label={t('الاسم')} rules={[{ required: true }]}><Input /></Form.Item></Col>
-            <Col span={12}><Form.Item name="phone" label={t('الموبايل')}><Input dir="ltr" /></Form.Item></Col>
-            <Col span={12}><Form.Item name="email" label={t('الإيميل')}><Input dir="ltr" /></Form.Item></Col>
-            <Col span={12}><Form.Item name="nationality" label={t('الجنسية')}><Input /></Form.Item></Col>
-            <Col span={12}><Form.Item name="id_number" label={t('رقم الهوية')}><Input /></Form.Item></Col>
-            <Col span={12}><Form.Item name="company_name" label={t('الشركة')}><Input /></Form.Item></Col>
-            <Col span={12}><Form.Item name="sales_pct" label={t('نسبته %')}><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={12}><Form.Item name="alsaeb_pct" label={t('نسبة الصائب %')}><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="name" label={t('الاسم')} rules={[{ required: true }]}><Input /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="phone" label={t('الموبايل')}><Input dir="ltr" /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="email" label={t('الإيميل')}><Input dir="ltr" /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="nationality" label={t('الجنسية')}><Input /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="id_number" label={t('رقم الهوية')}><Input /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="company_name" label={t('الشركة')}><Input /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="sales_pct" label={t('نسبته %')}><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="alsaeb_pct" label={t('نسبة الصائب %')}><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
           </Row>
           <Form.Item name="company_details" label={t('تفاصيل الشركة')}><Input.TextArea /></Form.Item>
           <Form.Item name="notes" label={t('ملاحظات')}><Input.TextArea /></Form.Item>
@@ -458,9 +459,7 @@ export function ArchivePage() {
           { title: t('اتضاف'), dataIndex: 'uploaded_at', render: ago },
           {
             title: '', width: 90, render: (_, r: any) => <Space size={0}>
-              <Button size="small" type="text" icon={<DownloadOutlined />} onClick={async () => {
-                try { const x = await api<any>(`/api/documents/${r.id}/request-download`, { method: 'POST' }); const u = x.url || x.download_url; if (u) window.open(u, '_blank'); else message.info(x.message || t('الطلب اتبعت للمالك للموافقة')); } catch (e: any) { message.error(e.message); }
-              }} />
+              {(r.file_url || r.download_locked) && <Button size="small" type="text" icon={<DownloadOutlined />} onClick={() => downloadDocument(r, message)} />}
               <Popconfirm title={t('نمسح الملف؟')} okText={t('مسح')} cancelText={t('لأ')} onConfirm={() => run(() => api(`/api/documents/${r.id}`, { method: 'DELETE' }), t('اتمسح'), reload)}>
                 <Button size="small" type="text" danger icon={<DeleteOutlined />} /></Popconfirm>
             </Space>,
@@ -570,7 +569,12 @@ function OfferForm({ open, onClose, onDone }: { open: boolean; onClose: () => vo
   const leads = useApi<any>(open ? '/api/leads?per_page=200' : null);
   const emps = useEmployees();
   const [q, setQ] = useState('');
-  const ls = (listings.data?.listings || []).filter((l: any) => !q || `${l.title} ${l.location}`.toLowerCase().includes(q.toLowerCase()));
+  const all: any[] = listings.data?.listings || [];
+  const ls = all.filter((l: any) => !q || `${l.title} ${l.location}`.toLowerCase().includes(q.toLowerCase())).slice(0, 200);
+  // Checkbox.Group بيرمي القيم اللي مالهاش checkbox ظاهر — فالمختار اللي البحث خبّاه بيفضل موجود بس مستخبي
+  const picked: string[] = Form.useWatch('listing_ids', form) || [];
+  const shown = new Set(ls.map((l: any) => l.id));
+  const kept = all.filter((l: any) => picked.includes(l.id) && !shown.has(l.id));
   return (
     <Modal title={t('عرض عقاري جديد')} open={open} onCancel={onClose} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy} width={760} destroyOnHidden
       onOk={() => form.validateFields().then((v) => run(() => api('/api/offers', {
@@ -578,22 +582,23 @@ function OfferForm({ open, onClose, onDone }: { open: boolean; onClose: () => vo
       }), t('العرض اتعمل ✅'), () => { form.resetFields(); onDone(); onClose(); }))}>
       <Form form={form} layout="vertical" initialValues={{ listing_ids: [], offplan_ids: [] }}>
         <Row gutter={12}>
-          <Col span={12}><Form.Item name="title" label={t('عنوان العرض')} rules={[{ required: true }]}><Input /></Form.Item></Col>
-          <Col span={12}><Form.Item name="lead_id" label={t('العميل (من الليدز)')}><Select allowClear showSearch optionFilterProp="label" options={(leads.data?.leads || []).map((l: any) => ({ value: l.id, label: `${l.name || '—'} · ${l.phone || ''}` }))}
+          <Col xs={24} sm={12}><Form.Item name="title" label={t('عنوان العرض')} rules={[{ required: true }]}><Input /></Form.Item></Col>
+          <Col xs={24} sm={12}><Form.Item name="lead_id" label={t('العميل (من الليدز)')}><Select allowClear showSearch optionFilterProp="label" options={(leads.data?.leads || []).map((l: any) => ({ value: l.id, label: `${l.name || '—'} · ${l.phone || ''}` }))}
             onChange={(id) => { const l = (leads.data?.leads || []).find((x: any) => x.id === id); if (l) form.setFieldsValue({ client_name: l.name, client_phone: l.phone, client_email: l.email }); }} /></Form.Item></Col>
-          <Col span={8}><Form.Item name="client_name" label={t('اسم العميل')}><Input /></Form.Item></Col>
-          <Col span={8}><Form.Item name="client_phone" label={t('موبايل العميل')}><Input dir="ltr" /></Form.Item></Col>
-          <Col span={8}><Form.Item name="client_email" label={t('إيميل العميل')}><Input dir="ltr" /></Form.Item></Col>
-          <Col span={8}><Form.Item name="discount_pct" label={t('خصم %')}><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={8}><Form.Item name="valid_until" label={t('صالح لحد')}><DatePicker style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={8}><Form.Item name="payment_plan" label={t('خطة الدفع')}><Input /></Form.Item></Col>
+          <Col xs={24} sm={12} md={8}><Form.Item name="client_name" label={t('اسم العميل')}><Input /></Form.Item></Col>
+          <Col xs={24} sm={12} md={8}><Form.Item name="client_phone" label={t('موبايل العميل')}><Input dir="ltr" /></Form.Item></Col>
+          <Col xs={24} sm={12} md={8}><Form.Item name="client_email" label={t('إيميل العميل')}><Input dir="ltr" /></Form.Item></Col>
+          <Col xs={24} sm={12} md={8}><Form.Item name="discount_pct" label={t('خصم %')}><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={24} sm={12} md={8}><Form.Item name="valid_until" label={t('صالح لحد')}><DatePicker style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={24} sm={12} md={8}><Form.Item name="payment_plan" label={t('خطة الدفع')}><Input /></Form.Item></Col>
         </Row>
         <Form.Item name="note" label={t('رسالة للعميل')}><Input.TextArea autoSize={{ minRows: 2 }} /></Form.Item>
         <Form.Item label={t('العقارات')}>
           <Input.Search allowClear placeholder={t('دوّر على عقار…')} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 8 }} />
           <Form.Item name="listing_ids" noStyle>
             <Checkbox.Group style={{ display: 'grid', gap: 6, maxHeight: 220, overflowY: 'auto' }}
-              options={ls.slice(0, 200).map((l: any) => ({ value: l.id, label: `${l.title} — ${money(l.price)} · ${l.location || ''}` }))} />
+              options={[...ls.map((l: any) => ({ value: l.id, label: `${l.title} — ${money(l.price)} · ${l.location || ''}` })),
+                ...kept.map((l: any) => ({ value: l.id, label: l.title, style: { display: 'none' } }))]} />
           </Form.Item>
         </Form.Item>
         <Form.Item name="offplan_ids" label={t('مشاريع')}>

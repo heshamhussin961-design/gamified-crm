@@ -1,12 +1,12 @@
 import { t } from '../i18n';
 import { useState } from 'react';
 import {
-  Avatar, Button, Card, Col, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Row, Segmented, Select, Space, Table, Tag, Typography, message,
+  Avatar, Button, Card, Col, DatePicker, Form, Grid, Input, InputNumber, List, Modal, Popconfirm, Row, Segmented, Select, Space, Table, Tag, Typography, message,
 } from 'antd';
 import { CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined, LockOutlined, PlusOutlined, TrophyFilled, UnlockOutlined, UserOutlined } from '@ant-design/icons';
 import { Alert, Descriptions, Drawer, Progress, Switch, Tabs } from 'antd';
 import { PersonalRecord } from '../components/Records';
-import { isAdmin, useMe } from '../me';
+import { isAdmin, isManager, useMe } from '../me';
 import dayjs from 'dayjs';
 import { api } from '../api';
 import { dt, Err, PageTitle, useAction, useApi } from '../hooks';
@@ -108,22 +108,38 @@ export function TargetsPage() {
   const metrics: Record<string, string> = data?.metrics || {};
   const [edit, setEdit] = useState<any | null>(null);
   const [form] = Form.useForm();
+  const mobile = !Grid.useBreakpoint().md;
+  // setFieldsValue بيدمج بس — من غير resetFields أرقام الموظف اللي قبله كانت بتفضل وتتحفظ على اللي بعده
+  const openEdit = (r: any) => { setEdit(r); form.resetFields(); form.setFieldsValue(r.targets || {}); };
+  const cell = (r: any, k: string) => {
+    const tg = Number(r.targets?.[k] || 0), a = Number(r.achieved?.[k] || 0);
+    return tg ? <div style={{ minWidth: 110 }}><div>{a} / {tg}</div><Progress percent={Math.min(100, Math.round((a / tg) * 100))} size="small" showInfo={false} /></div>
+      : <span>{a} <Typography.Text type="secondary">{t('(مفيش تارجت)')}</Typography.Text></span>;
+  };
+  const editBtn = (r: any) => <Button size="small" type="text" icon={<EditOutlined />} onClick={() => openEdit(r)} />;
   return (
     <>
       <PageTitle title={t('التارجت الشهري')} sub={t('المطلوب من كل موظف الشهر ده واللي اتحقق')} />
       <Err error={error} />
+      {mobile ? (
+        // على الموبايل الجدول كان أعرض من الشاشة — كارت لكل موظف زي قايمة الليدز
+        <List loading={loading} dataSource={data?.staff || []} rowKey="id" renderItem={(r: any) => (
+          <Card size="small" style={{ marginBottom: 12 }} title={r.full_name} extra={editBtn(r)}>
+            {Object.entries(metrics).map(([k, label]) => (
+              <div key={k} style={{ marginBottom: 8 }}><Typography.Text type="secondary" style={{ fontSize: 12 }}>{label}</Typography.Text>{cell(r, k)}</div>
+            ))}
+          </Card>
+        )} />
+      ) : (
       <Table rowKey="id" loading={loading} dataSource={data?.staff || []} scroll={{ x: 800 }}
         columns={[
           { title: t('الموظف'), dataIndex: 'full_name' },
           ...Object.entries(metrics).map(([k, label]) => ({
-            title: label, key: k, render: (_: any, r: any) => {
-              const tg = Number(r.targets?.[k] || 0), a = Number(r.achieved?.[k] || 0);
-              return tg ? <div style={{ minWidth: 110 }}><div>{a} / {tg}</div><Progress percent={Math.min(100, Math.round((a / tg) * 100))} size="small" showInfo={false} /></div>
-                : <span>{a} <Typography.Text type="secondary">{t('(مفيش تارجت)')}</Typography.Text></span>;
-            },
+            title: label, key: k, render: (_: any, r: any) => cell(r, k),
           })),
-          { title: '', width: 60, render: (_: any, r: any) => <Button size="small" type="text" icon={<EditOutlined />} onClick={() => { setEdit(r); form.setFieldsValue(r.targets || {}); }} /> },
+          { title: '', width: 60, render: (_: any, r: any) => editBtn(r) },
         ]} />
+      )}
       <Modal title={t('تارجت {0}', edit?.full_name || '')} open={!!edit} onCancel={() => setEdit(null)} okText={t('حفظ')} cancelText={t('إلغاء')}
         onOk={() => form.validateFields().then((v) => run(() => api(`/api/staff/${edit.id}/targets`, { method: 'PUT', body: v }), t('اتحفظ ✅'), () => { setEdit(null); reload(); }))}>
         <Form form={form} layout="vertical">
@@ -183,8 +199,12 @@ export function AttendancePage() {
   const [day, setDay] = useState(dayjs());
   const [month, setMonth] = useState(dayjs());
   const me = useApi<any>('/api/attendance/status');
-  const daily = useApi<any>(tab === 'day' ? `/api/admin/attendance?date=${day.format('YYYY-MM-DD')}` : null);
-  const monthly = useApi<any>(tab === 'month' ? `/api/admin/attendance/monthly?year=${month.year()}&month=${month.month() + 1}` : null);
+  // جدول اليوم والشهر للمدير بس (السيرفر بيرجّع 403 لغيره) — الباقي يشوف سجله هو
+  const { me: user } = useMe();
+  const mgr = isManager(user);
+  const own = useApi<any>(user && !mgr ? '/api/attendance/history?limit=90' : null);
+  const daily = useApi<any>(mgr && tab === 'day' ? `/api/admin/attendance?date=${day.format('YYYY-MM-DD')}` : null);
+  const monthly = useApi<any>(mgr && tab === 'month' ? `/api/admin/attendance/monthly?year=${month.year()}&month=${month.month() + 1}` : null);
   const { run, busy } = useAction();
   const st = me.data?.status;
   const punch = (kind: 'checkin' | 'checkout') => run(async () => {
@@ -194,7 +214,7 @@ export function AttendancePage() {
       method: 'POST',
       body: pos ? { latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy } : {},
     });
-  }, kind === 'checkin' ? t('سجّلت حضور ✅') : t('سجّلت انصراف ✅'), () => { me.reload(); daily.reload(); });
+  }, kind === 'checkin' ? t('سجّلت حضور ✅') : t('سجّلت انصراف ✅'), () => { me.reload(); if (mgr) daily.reload(); else own.reload(); });
   return (
     <>
       <PageTitle title={t('الحضور والانصراف')} extra={<Space>
@@ -202,12 +222,22 @@ export function AttendancePage() {
         {st === 'checked_in' && <Button loading={busy} onClick={() => punch('checkout')}>{t(t('تسجيل انصراف'))}</Button>}
         {st === 'checked_out' && <Tag color="green">{t(t('خلصت يومك ✅'))}</Tag>}
       </Space>} />
+      {!mgr ? (
+        <>
+          <Err error={own.error} />
+          <Table size="small" rowKey="id" loading={own.loading} dataSource={own.data?.history || []}
+            columns={[{ title: t('اليوم'), dataIndex: 'date' }, { title: t('حضور'), dataIndex: 'check_in', render: (v) => (v ? dayjs(v).format('h:mm a') : '—') },
+              { title: t('انصراف'), dataIndex: 'check_out', render: (v) => (v ? dayjs(v).format('h:mm a') : '—') },
+              { title: t('ساعات'), dataIndex: 'total_hours', render: (v) => (v != null ? Number(v).toFixed(1) : '—') }]} />
+        </>
+      ) : <>
       <Space style={{ marginBottom: 12 }} wrap>
         <Segmented value={tab} onChange={(v) => setTab(v as any)} options={[{ value: 'day', label: t('يوم') }, { value: 'month', label: t('الشهر') }]} />
         {tab === 'day' ? <DatePicker value={day} onChange={(v) => v && setDay(v)} allowClear={false} />
           : <DatePicker picker="month" value={month} onChange={(v) => v && setMonth(v)} allowClear={false} />}
       </Space>
       <OfficeGps />
+      <Err error={tab === 'day' ? daily.error : monthly.error} />
       {tab === 'day' ? (
         <Table rowKey="id" loading={daily.loading} dataSource={daily.data?.records || []}
           columns={[
@@ -228,6 +258,7 @@ export function AttendancePage() {
             { title: t('إجمالي الساعات'), dataIndex: 'total_hours', render: (v) => (v != null ? Number(v).toFixed(1) : '—') },
           ]} />
       )}
+      </>}
     </>
   );
 }
@@ -277,7 +308,8 @@ export function LeaderboardPage() {
         options={[{ value: 'daily', label: t('النهارده') }, { value: 'weekly', label: t('الأسبوع') }, { value: 'monthly', label: t('الشهر') }, { value: 'all_time', label: t('كل الوقت') }]} />
       <Table rowKey={(r: any) => `${r.rank}-${r.employee_id}`} loading={loading} dataSource={data?.leaderboard || []} pagination={false}
         columns={[
-          { title: '#', dataIndex: 'rank', width: 60, render: (v) => (v <= 3 ? <TrophyFilled style={{ color: medal[v - 1], fontSize: 18 }} /> : v) },
+          // ترتيب الصف المعروض — رقم السيرفر كان بيقفز من 1 لـ6
+          { title: '#', key: 'rank', width: 60, render: (_v, _r, i) => (i < 3 ? <TrophyFilled style={{ color: medal[i], fontSize: 18 }} /> : i + 1) },
           { title: t('الموظف'), render: (_, r: any) => r.employees?.full_name || '—' },
           { title: t('المستوى'), render: (_, r: any) => r.employees?.level ?? '—' },
           { title: t('النقاط'), dataIndex: 'total_xp' },

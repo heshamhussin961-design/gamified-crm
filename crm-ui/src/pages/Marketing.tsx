@@ -172,22 +172,22 @@ function CampaignForm({ value, onClose, onDone }: { value: any | null; onClose: 
       }), t('اتحفظت ✅'), () => { onDone(); onClose(); }))}>
       <Form form={form} layout="vertical">
         <Row gutter={12}>
-          <Col span={12}><Form.Item name="name" label={t('اسم الحملة')} rules={[{ required: true }]}><Input /></Form.Item></Col>
-          <Col span={6}><Form.Item name="platform" label={t('المنصة')}><Select options={Object.entries(PLATFORM).map(([value, label]) => ({ value, label }))} /></Form.Item></Col>
-          <Col span={6}><Form.Item name="status" label={t('الحالة')}><Select options={Object.entries(CAMP_STATUS).map(([value, s]) => ({ value, label: s.label }))} /></Form.Item></Col>
-          <Col span={12}><Form.Item name="owner_employee_id" label={t('صاحب الإعلان (الليدز تروحله)')} extra={t('فاضي = تتوزّع على الفريق')}>
+          <Col xs={24} sm={12}><Form.Item name="name" label={t('اسم الحملة')} rules={[{ required: true }]}><Input /></Form.Item></Col>
+          <Col xs={12} md={6}><Form.Item name="platform" label={t('المنصة')}><Select options={Object.entries(PLATFORM).map(([value, label]) => ({ value, label }))} /></Form.Item></Col>
+          <Col xs={12} md={6}><Form.Item name="status" label={t('الحالة')}><Select options={Object.entries(CAMP_STATUS).map(([value, s]) => ({ value, label: s.label }))} /></Form.Item></Col>
+          <Col xs={24} sm={12}><Form.Item name="owner_employee_id" label={t('صاحب الإعلان (الليدز تروحله)')} extra={t('فاضي = تتوزّع على الفريق')}>
             <Select allowClear showSearch optionFilterProp="label" options={emps.map((e: any) => ({ value: e.id, label: e.full_name }))} /></Form.Item></Col>
-          <Col span={12}><Form.Item name="project_id" label={t('تبع أنهي حملة داخلية')}><Select allowClear options={(projects.data?.projects || []).map((p: any) => ({ value: p.id, label: p.name }))} /></Form.Item></Col>
-          <Col span={12}><Form.Item name="platform_campaign_id" label={t('رقم الحملة على المنصة')}><Input dir="ltr" /></Form.Item></Col>
-          <Col span={6}><Form.Item name="budget" label={t('الميزانية')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={6}><Form.Item name="spent" label={t('المصروف')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={6}><Form.Item name="impressions" label={t('الظهور')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={6}><Form.Item name="clicks" label={t('الضغطات')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={12}><Form.Item name="start_date" label={t('البداية')}><DatePicker style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={12}><Form.Item name="end_date" label={t('النهاية')}><DatePicker style={{ width: '100%' }} /></Form.Item></Col>
-          <Col span={8}><Form.Item name="utm_source" label="utm_source"><Input dir="ltr" /></Form.Item></Col>
-          <Col span={8}><Form.Item name="utm_medium" label="utm_medium"><Input dir="ltr" /></Form.Item></Col>
-          <Col span={8}><Form.Item name="utm_campaign" label="utm_campaign"><Input dir="ltr" /></Form.Item></Col>
+          <Col xs={24} sm={12}><Form.Item name="project_id" label={t('تبع أنهي حملة داخلية')}><Select allowClear options={(projects.data?.projects || []).map((p: any) => ({ value: p.id, label: p.name }))} /></Form.Item></Col>
+          <Col xs={24} sm={12}><Form.Item name="platform_campaign_id" label={t('رقم الحملة على المنصة')}><Input dir="ltr" /></Form.Item></Col>
+          <Col xs={12} md={6}><Form.Item name="budget" label={t('الميزانية')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={12} md={6}><Form.Item name="spent" label={t('المصروف')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={12} md={6}><Form.Item name="impressions" label={t('الظهور')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={12} md={6}><Form.Item name="clicks" label={t('الضغطات')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={24} sm={12}><Form.Item name="start_date" label={t('البداية')}><DatePicker style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={24} sm={12}><Form.Item name="end_date" label={t('النهاية')}><DatePicker style={{ width: '100%' }} /></Form.Item></Col>
+          <Col xs={24} sm={12} md={8}><Form.Item name="utm_source" label="utm_source"><Input dir="ltr" /></Form.Item></Col>
+          <Col xs={24} sm={12} md={8}><Form.Item name="utm_medium" label="utm_medium"><Input dir="ltr" /></Form.Item></Col>
+          <Col xs={24} sm={12} md={8}><Form.Item name="utm_campaign" label="utm_campaign"><Input dir="ltr" /></Form.Item></Col>
         </Row>
         <Form.Item name="notes" label={t('ملاحظات')}><Input.TextArea autoSize={{ minRows: 2 }} /></Form.Item>
       </Form>

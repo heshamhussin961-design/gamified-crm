@@ -1184,4 +1184,8 @@ export const EN: Record<string, string> = {
   "غرف": "beds",
   "فتح": "Open",
   "عقار": "Property",
+  "ليدز جديدة · {0} يوم": "New leads · {0} days",
+  "صفقات ناجحة · {0} يوم": "Won deals · {0} days",
+  "نشاطك آخر {0} يوم": "Your activity in the last {0} days",
+  "رجوع": "Back",
 };

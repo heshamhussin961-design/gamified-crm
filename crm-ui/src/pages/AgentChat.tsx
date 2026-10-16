@@ -2,10 +2,10 @@ import { t } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Avatar, Button, Card, Input, Space, Tag, Typography } from 'antd';
 import { PaperClipOutlined, SendOutlined } from '@ant-design/icons';
-import { Col, Row, Statistic, Switch, Upload } from 'antd';
+import { Switch, Upload } from 'antd';
 import { isAdmin, isManager, useMe } from '../me';
 import { api, apiStream } from '../api';
-import { PageTitle, useAction, useApi } from '../hooks';
+import { Kpis, PageTitle, useAction, useApi } from '../hooks';
 
 type Msg = { role: 'user' | 'assistant'; content: string; confirmations?: any[] };
 
@@ -59,10 +59,8 @@ export function AgentChatPage() {
             onChange={(on) => run(() => api('/api/agent/mode', { method: 'POST', body: { mode: on ? 'active' : 'observe' } }), on ? t('صائب بقى نشط') : t('صائب في وضع المراقبة'), mode.reload)} />}
         </Space>} />
       {tel.data && (
-        <Row gutter={12} style={{ marginBottom: 12 }}>
-          {[[t('أسئلة الأسبوع'), tel.data.runs], [t('نسبة النجاح'), `${tel.data.success_rate ?? 0}%`], [t('متوسط الرد'), t('{0} ث', ((tel.data.latency_ms?.p50 || 0) / 1000).toFixed(1))], [t('الموديل'), (tel.data.models || []).join(t('، '))]]
-            .map(([t, v]) => <Col xs={12} md={6} key={t as string}><Card size="small"><Statistic title={t} value={v as any} valueStyle={{ fontSize: 18 }} /></Card></Col>)}
-        </Row>
+        // نفس كروت الأرقام (Kpis) اللي في باقي الشاشات
+        <Kpis items={[[t('أسئلة الأسبوع'), tel.data.runs], [t('نسبة النجاح'), `${tel.data.success_rate ?? 0}%`], [t('متوسط الرد'), t('{0} ث', ((tel.data.latency_ms?.p50 || 0) / 1000).toFixed(1))], [t('الموديل'), (tel.data.models || []).join(t('، '))]]} />
       )}
       {brief.data?.suggestions?.map((s: any) => (
         <Alert key={s.key} type="warning" showIcon style={{ marginBottom: 8 }} message={<Rich text={s.text} />} />
@@ -73,7 +71,7 @@ export function AgentChatPage() {
         {msgs.map((m, i) => (
           <div key={i} style={{ display: 'flex', gap: 10, marginBottom: 12, flexDirection: m.role === 'user' ? 'row-reverse' : 'row' }}>
             <Avatar style={{ background: m.role === 'user' ? '#334155' : '#2563EB', flexShrink: 0 }}>{m.role === 'user' ? '👤' : '⚡'}</Avatar>
-            <div style={{ maxWidth: '78%', padding: '10px 14px', borderRadius: 14, background: m.role === 'user' ? '#1E293B' : 'rgba(37,99,235,.15)' }}>
+            <div style={{ maxWidth: '78%', padding: '10px 14px', borderRadius: 14, background: m.role === 'user' ? 'var(--bubble-in)' : 'rgba(37,99,235,.15)' }}>
               <Rich text={m.content} />
               {m.confirmations?.map((c) => (
                 <Card key={c.key} size="small" style={{ marginTop: 8 }} title={c.title || t('إجراء')}>

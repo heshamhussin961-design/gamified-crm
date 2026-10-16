@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Linking, Platform, StatusBar, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Linking, Platform, Share, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import * as Notifications from 'expo-notifications';
@@ -72,6 +72,18 @@ export default function Shell() {
     return false;
   };
 
+  // تصدير CSV: الـWebView مابيعرفش ينزّل blob: — الواجهة بتبعت الملف هنا ويتفتح «مشاركة»
+  // (حفظ على Drive، واتساب، إيميل…). من صفحات السيستم بس.
+  const onMessage = (e) => {
+    let same = false;
+    try { same = new URL(e.nativeEvent.url).origin === ORIGIN; } catch {}
+    if (!same) return;
+    let m = null;
+    try { m = JSON.parse(e.nativeEvent.data); } catch { return; }
+    if (m?.type !== 'download' || typeof m.data !== 'string') return;
+    Share.share({ title: String(m.name || ''), message: m.data.charCodeAt(0) === 0xfeff ? m.data.slice(1) : m.data }).catch(() => {});
+  };
+
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
       <StatusBar barStyle="light-content" backgroundColor={BG} />
@@ -81,6 +93,7 @@ export default function Shell() {
         style={styles.root}
         originWhitelist={['*']}
         onShouldStartLoadWithRequest={onShouldStart}
+        onMessage={onMessage}
         onNavigationStateChange={(s) => { canBack.current = s.canGoBack; }}
         onLoadEnd={pushTokenToWeb}
         startInLoadingState

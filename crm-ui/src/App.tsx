@@ -4,7 +4,7 @@ import { Refine, Authenticated } from '@refinedev/core';
 import { ThemedLayout, ThemedSider, ErrorComponent, useNotificationProvider } from '@refinedev/antd';
 import routerProvider, { CatchAllNavigate, NavigateToResource } from '@refinedev/react-router';
 import { BrowserRouter, Outlet, Route, Routes } from 'react-router';
-import { App as AntdApp, ConfigProvider, Empty, Spin, theme } from 'antd';
+import { App as AntdApp, ConfigProvider, Empty, Grid, Spin, theme } from 'antd';
 import arEG from 'antd/locale/ar_EG';
 import enUS from 'antd/locale/en_US';
 import { dir, isEn } from './i18n';
@@ -155,6 +155,8 @@ const Title = ({ collapsed }: { collapsed: boolean }) => (
 function Shell() {
   const { me } = useMe();
   const { mode } = useThemeMode();
+  // الموبايل: الأزرار والخانات أطول سوا (لمسة أسهل، وزرار البحث على نفس طول الخانة)
+  const mobile = Grid.useBreakpoint().md === false;
   const visible = PAGES.filter((p) => !me || roleAllows(me, ALIAS[p[0]] || p[0]));
   const resources = useMemo(() => {
     const res = ([name, path, label, icon, parent]: Page) => ({
@@ -181,7 +183,8 @@ function Shell() {
         algorithm: mode === 'dark' ? theme.darkAlgorithm : theme.defaultAlgorithm,
         token: {
           colorPrimary: '#2563EB',
-          ...(mode === 'dark' ? { colorBgBase: '#0A0F1F', colorBgContainer: '#0F172A' } : { colorBgLayout: '#F1F5F9' }),
+          ...(mode === 'dark' ? { colorBgBase: '#0A0F1F', colorBgContainer: '#0F172A', colorBgElevated: '#111A2E', colorTextPlaceholder: 'rgba(226,232,240,.55)' } : { colorBgLayout: '#F1F5F9' }),
+          ...(mobile ? { controlHeight: 40 } : {}),
           borderRadius: 10,
           fontFamily: "'IBM Plex Sans Arabic', Tahoma, sans-serif",
         },

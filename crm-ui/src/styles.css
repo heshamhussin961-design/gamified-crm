@@ -1,13 +1,21 @@
 html, body, #root { height: 100%; margin: 0; }
-:root { --bubble-in: #1E293B; --page-bg: #0A0F1F; --hover: rgba(148, 163, 184, .12); }
-:root[data-theme='light'] { --bubble-in: #E2E8F0; --page-bg: #F1F5F9; }
+:root { --bubble-in: #1E293B; --page-bg: #0A0F1F; --hover: rgba(148, 163, 184, .12);
+  --nav-bg: #0F172A; --nav-fg: #94A3B8; --nav-line: rgba(148, 163, 184, .18); }
+:root[data-theme='light'] { --bubble-in: #E2E8F0; --page-bg: #F1F5F9;
+  --nav-bg: #FFFFFF; --nav-fg: #64748B; --nav-line: rgba(15, 23, 42, .1); }
 body { font-family: 'IBM Plex Sans Arabic', Tahoma, sans-serif; background: var(--page-bg); }
 
 .brand-title { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
-.brand-title img { width: 30px; height: 30px; }
-.kpi .ant-statistic-title { font-size: 13px; }
+.brand-title img { width: 30px; height: 30px; border-radius: 8px; }
+/* كروت الأرقام (Kpis) — شكل واحد في كل الشاشات */
+.kpi .ant-statistic .ant-statistic-title { font-size: 12px; }
+.kpi .ant-statistic .ant-statistic-content { font-size: clamp(16px, 5vw, 20px); font-weight: 600; line-height: 1.3; }
+/* الرقم الطويل بيلف ومايتقصّش — على الموبايل كان الـ١ اللي في الأول وعلامة السالب بيختفوا */
+.ant-statistic .ant-statistic-content { overflow-wrap: anywhere; white-space: normal; }
 .chat-bubble { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; }
 .note-text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+/* أرقام/إيميلات/روابط: antd بيحط .ant-input-rtl فوق dir="ltr" — فالرقم كان بيتقلب (971501111201+) */
+[dir=ltr].ant-input, [dir=ltr].ant-input-affix-wrapper .ant-input, .ant-input-number[dir=ltr] input { direction: ltr; }
 
 /* دخول ناعم للصفحة */
 .page-fade { animation: fadeUp .25s ease-out; }
@@ -33,7 +41,18 @@ body { font-family: 'IBM Plex Sans Arabic', Tahoma, sans-serif; background: var(
   .ant-table { font-size: 13px; }
   .ant-card-head { padding: 0 12px; }
   .ant-card-body { padding: 12px; }
-  .ant-btn { min-height: 38px; }
+  .ant-btn { min-height: 40px; }
+  .ant-btn-icon-only { min-width: 40px; }
+  .ant-btn.hdr-btn { min-width: 44px; min-height: 44px; }
+  .ant-typography-copy { padding: 10px; margin-block: -10px; }
+  /* اللي أعرض من الشاشة يتسكرل جوّه مكانه بدل ما يطلع برّه الحافة */
+  .ant-table-wrapper { max-width: 100%; overflow-x: auto; }
+  .ant-space-compact { max-width: 100%; }
+  .ant-space-compact > .ant-input, .ant-space-compact > .ant-input-affix-wrapper { min-width: 0; }
+}
+/* كروت الأرقام عمود واحد على الشاشات الضيقة */
+@media (max-width: 420px) {
+  .kpi-row > .ant-col { flex: 0 0 100%; max-width: 100%; }
 }
 
 /* القايمة ثابتة — اللي بيتحرك بس هو محتوى الصفحة */
@@ -47,12 +66,12 @@ body { font-family: 'IBM Plex Sans Arabic', Tahoma, sans-serif; background: var(
   .bottom-nav {
     display: flex; position: fixed; inset-inline: 0; bottom: 0; z-index: 1000;
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
-    background: var(--ant-color-bg-container, #0F172A); border-top: 1px solid rgba(148, 163, 184, .18);
+    background: var(--nav-bg); border-top: 1px solid var(--nav-line);
     backdrop-filter: blur(10px);
   }
   .bottom-nav button {
     flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 48px;
-    background: none; border: 0; color: #94A3B8; font: inherit; font-size: 11px; cursor: pointer;
+    background: none; border: 0; color: var(--nav-fg); font: inherit; font-size: 12px; cursor: pointer;
   }
   .bottom-nav button .anticon { font-size: 20px; }
   .bottom-nav button.on { color: #3B82F6; }

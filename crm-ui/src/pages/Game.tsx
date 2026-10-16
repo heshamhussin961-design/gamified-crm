@@ -1,9 +1,9 @@
-import { t } from '../i18n';
+import { isEn, t } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import {
-  Avatar, Badge, Button, Card, Col, DatePicker, Empty, Form, Input, InputNumber, List, Popconfirm, Row, Select, Space, Statistic, Tag, Typography,
+  Avatar, Badge, Button, Card, Col, DatePicker, Empty, Form, Grid, Input, InputNumber, List, Popconfirm, Row, Select, Space, Statistic, Tag, Typography,
 } from 'antd';
-import { CheckOutlined, DeleteOutlined, GlobalOutlined, PlusOutlined, SendOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, ArrowRightOutlined, CheckOutlined, DeleteOutlined, GlobalOutlined, PlusOutlined, SendOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { api } from '../api';
 import { ago, Err, PageTitle, POLL, useAction, useApi } from '../hooks';
@@ -139,7 +139,10 @@ export function FeedPage() {
       <Err error={error} />
       <Card>
         <List loading={loading && !data} dataSource={data?.events || []} locale={{ emptyText: t('لسه مفيش أحداث') }} renderItem={(e: any) => (
-          <List.Item><List.Item.Meta avatar={<span style={{ fontSize: 22 }}>{e.icon || '⚡'}</span>} title={e.title} description={<>{e.message} · {ago(e.created_at)}</>} /></List.Item>
+          // الإيموجي بييجي في الأيقونة وأول العنوان كمان — نشيله من العنوان؛ والرسالة الفاضية كانت بتسيب « · » لوحدها
+          <List.Item><List.Item.Meta avatar={<span style={{ fontSize: 22 }}>{e.icon || '⚡'}</span>}
+            title={e.icon && e.title?.startsWith(e.icon) ? e.title.slice(e.icon.length).trim() : e.title}
+            description={[e.message, ago(e.created_at)].filter(Boolean).join(' · ')} /></List.Item>
         )} />
       </Card>
     </>
@@ -155,6 +158,8 @@ export function ChatPage() {
   const [text, setText] = useState('');
   const { run, busy } = useAction();
   const box = useRef<HTMLDivElement>(null);
+  // على الموبايل: القايمة أو المحادثة (زي واتساب) — كانوا فوق بعض والكتابة بتنزل تحت الشاشة
+  const mobile = !Grid.useBreakpoint().md;
   const list: any[] = msgs.data?.messages || [];
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [list.length]);
   const send = () => text.trim() && run(() => api('/api/chat/messages', { method: 'POST', body: { receiver_id: peer.id, content: text.trim() } }), undefined, () => { setText(''); msgs.reload(); convs.reload(); });
@@ -162,7 +167,7 @@ export function ChatPage() {
     <>
       <PageTitle title={t('شات الفريق')} />
       <Row gutter={16}>
-        <Col xs={24} md={8}>
+        {!(mobile && peer) && <Col xs={24} md={8}>
           <Card styles={{ body: { padding: 8, maxHeight: '70vh', overflowY: 'auto' } }}>
             <List dataSource={convs.data?.conversations || []} renderItem={(c: any) => (
               <List.Item onClick={() => setPeer(c)} style={{ cursor: 'pointer', padding: 10, borderRadius: 10, background: peer?.id === c.id ? 'rgba(37,99,235,.15)' : undefined }}>
@@ -172,16 +177,16 @@ export function ChatPage() {
               </List.Item>
             )} />
           </Card>
-        </Col>
-        <Col xs={24} md={16}>
+        </Col>}
+        {!(mobile && !peer) && <Col xs={24} md={16}>
           {!peer ? <Card><Empty description={t('اختار حد تكلّمه')} /></Card> : (
-            <Card title={<Space><Avatar src={peer.avatar_url} style={{ background: peer.avatar_color }}>{peer.full_name?.[0]}</Avatar>{peer.full_name}
+            <Card title={<Space>{mobile && <Button type="text" aria-label={t('رجوع')} icon={isEn ? <ArrowLeftOutlined /> : <ArrowRightOutlined />} onClick={() => setPeer(null)} />}<Avatar src={peer.avatar_url} style={{ background: peer.avatar_color }}>{peer.full_name?.[0]}</Avatar>{peer.full_name}
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>{peer.is_online ? t('أونلاين') : t('آخر ظهور {0}', ago(peer.last_seen_at))}</Typography.Text></Space>}>
-              <div ref={box} style={{ height: '55vh', overflowY: 'auto', display: 'grid', gap: 8, alignContent: 'start', marginBottom: 12 }}>
+              <div ref={box} style={{ height: mobile ? 'max(160px, calc(100dvh - 340px - env(safe-area-inset-bottom)))' : '55vh', overflowY: 'auto', display: 'grid', gap: 8, alignContent: 'start', marginBottom: 12 }}>
                 {list.map((m) => {
                   const mine = m.sender_id === me?.id;
                   return (
-                    <div key={m.id} style={{ display: 'flex', justifyContent: mine ? 'flex-start' : 'flex-end' }}>
+                    <div key={m.id} style={{ display: 'flex', justifyContent: mine ? 'flex-end' : 'flex-start' }}>
                       <div className="chat-bubble" style={{ maxWidth: '75%', padding: '8px 12px', borderRadius: 12, background: mine ? '#1D4ED8' : 'var(--bubble-in)', color: mine ? '#fff' : undefined }}>
                         {m.content}
                         {m.file_url && <div><a href={m.file_url} target="_blank" rel="noreferrer">{t('📎 ملف')}</a></div>}
@@ -198,7 +203,7 @@ export function ChatPage() {
               </Space.Compact>
             </Card>
           )}
-        </Col>
+        </Col>}
       </Row>
     </>
   );

@@ -10,6 +10,17 @@ async function upload(fd: FormData, url = '/api/documents') {
   return apiUpload(url, fd);
 }
 
+/** تنزيل مستند: الرابط الموقّع اللي /api/documents رجّعه (الأونر أو أدمن موافَق عليه) بيتفتح على طول؛
+ *  غير كده طلب موافقة من الأونر، ولو اتوافق عليه السيرفر بيرجّع file_url. */
+export async function downloadDocument(doc: any, message: { info: (s: string) => unknown; error: (s: string) => unknown }) {
+  if (doc.file_url) { window.open(doc.file_url, '_blank'); return; }
+  try {
+    const r = await api<any>(`/api/documents/${doc.id}/request-download`, { method: 'POST', raw: true });
+    if (r.data?.file_url) window.open(r.data.file_url, '_blank');
+    else message.info(r.message || t('الطلب اتبعت للمالك للموافقة'));
+  } catch (e: any) { message.error(e.message); }
+}
+
 const DOC_CAT: Record<string, string> = { contract: t('عقد'), id: t('هوية'), passport: t('جواز'), visa: t('إقامة'), invoice: t('فاتورة'), proposal: t('عرض سعر'), other: t('أخرى') };
 
 /** مستندات مربوطة بليد أو موظف: رفع، تحميل، مسح. */
@@ -38,18 +49,13 @@ export function Documents({ entityType, entityId }: { entityType: string; entity
       <List loading={loading} dataSource={docs} locale={{ emptyText: <Empty description={t('مفيش ملفات')} image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
         renderItem={(d: any) => (
           <List.Item actions={[
-            <Button key="d" type="text" icon={<DownloadOutlined />} onClick={async () => {
-              try {
-                const r = await api<any>(`/api/documents/${d.id}/request-download`, { method: 'POST' });
-                const url = r.url || r.download_url || d.file_url;
-                if (url) window.open(url, '_blank'); else message.info(r.message || t('الطلب اتبعت للمالك للموافقة'));
-              } catch (e: any) { message.error(e.message); }
-            }} />,
+            // السيرفر بيشيل file_url ومبيحطّش download_locked لغير الأونر والأدمن — المسار هيرفضهم، فمنعرضش الزرار
+            (d.file_url || d.download_locked) && <Button key="d" type="text" icon={<DownloadOutlined />} onClick={() => downloadDocument(d, message)} />,
             <Popconfirm key="x" title={t('نمسح الملف؟')} okText={t('مسح')} cancelText={t('لأ')}
               onConfirm={() => run(() => api(`/api/documents/${d.id}`, { method: 'DELETE' }), t('اتمسح'), reload)}>
               <Button type="text" danger icon={<DeleteOutlined />} />
             </Popconfirm>,
-          ]}>
+          ].filter(Boolean)}>
             <List.Item.Meta avatar={<FileOutlined style={{ fontSize: 20 }} />} title={d.title || d.file_name}
               description={`${DOC_CAT[d.category] || d.category || ''} · ${ago(d.created_at)}`} />
           </List.Item>

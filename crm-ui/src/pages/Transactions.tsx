@@ -75,42 +75,42 @@ function TxnForm({ open, onClose, onDone }: { open: boolean; onClose: () => void
       <Form form={form} layout="vertical" initialValues={{ type: 'sale', commission_rate: 2 }}>
         <Tabs items={[
           { key: 'b', label: t('الأساسيات'), forceRender: true, children: <Row gutter={12}>
-            <Col span={8}><Form.Item name="type" label={t('نوع العملية')}><Select options={opts(TXN_TYPE)} /></Form.Item></Col>
-            <Col span={8}><Form.Item name="amount" label={t('المبلغ (د.إ)')} rules={[{ required: true }]}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={8}><Form.Item name="commission_rate" label={t('نسبة العمولة %')}><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={12}><Form.Item name="listing_id" label={t('العقار (من المخزون)')}><Select allowClear showSearch optionFilterProp="label" options={(listings.data?.listings || []).map((l: any) => ({ value: l.id, label: `${l.title} · ${l.reference_number || ''}` }))} /></Form.Item></Col>
-            <Col span={12}><Form.Item name="lead_id" label={t('العميل (من الليدز)')}><Select allowClear showSearch optionFilterProp="label" options={(leads.data?.leads || []).map((l: any) => ({ value: l.id, label: `${l.name || '—'} · ${l.phone || ''}` }))} /></Form.Item></Col>
-            <Col span={12}><Form.Item name="external_sales_id" label={t('سيلز خارجي')}><Select allowClear options={(ext.data?.external_sales || []).map((x: any) => ({ value: x.id, label: x.name }))} /></Form.Item></Col>
-            <Col span={12}><Form.Item name="payment_method" label={t('طريقة الدفع')}><Select allowClear options={opts(PAY_METHOD)} /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name="type" label={t('نوع العملية')}><Select options={opts(TXN_TYPE)} /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name="amount" label={t('المبلغ (د.إ)')} rules={[{ required: true }]}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name="commission_rate" label={t('نسبة العمولة %')}><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="listing_id" label={t('العقار (من المخزون)')}><Select allowClear showSearch optionFilterProp="label" options={(listings.data?.listings || []).map((l: any) => ({ value: l.id, label: `${l.title} · ${l.reference_number || ''}` }))} /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="lead_id" label={t('العميل (من الليدز)')}><Select allowClear showSearch optionFilterProp="label" options={(leads.data?.leads || []).map((l: any) => ({ value: l.id, label: `${l.name || '—'} · ${l.phone || ''}` }))} /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="external_sales_id" label={t('سيلز خارجي')}><Select allowClear options={(ext.data?.external_sales || []).map((x: any) => ({ value: x.id, label: x.name }))} /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="payment_method" label={t('طريقة الدفع')}><Select allowClear options={opts(PAY_METHOD)} /></Form.Item></Col>
             <Col span={24}><Form.Item name="notes" label={t('ملاحظات')}><Input.TextArea autoSize={{ minRows: 2 }} /></Form.Item></Col>
           </Row> },
           { key: 'p', label: t('العقار'), forceRender: true, children: <Row gutter={12}>
-            <Col span={12}><Form.Item name="property_type" label={t('نوع العقار')}><Select allowClear options={opts(P)} /></Form.Item></Col>
-            <Col span={12}><Form.Item name="property_title" label={t('عنوان العقار')}><Input /></Form.Item></Col>
-            <Col span={16}><Form.Item name="property_address" label={t('العنوان')}><Input /></Form.Item></Col>
-            <Col span={8}><Form.Item name="property_emirate" label={t('الإمارة')}><Select allowClear options={['Dubai', 'Abu Dhabi', 'Sharjah', 'Ajman', 'RAK', 'UAQ', 'Fujairah'].map((e) => ({ value: e, label: e }))} /></Form.Item></Col>
-            <Col span={6}><Form.Item name="property_size" label={t('المساحة (قدم²)')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={6}><Form.Item name="property_bedrooms" label={t('غرف نوم')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={6}><Form.Item name="property_bathrooms" label={t('حمامات')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={6}><Form.Item name="property_furnished" label={t('مفروشة')} valuePropName="checked"><Checkbox /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="property_type" label={t('نوع العقار')}><Select allowClear options={opts(P)} /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="property_title" label={t('عنوان العقار')}><Input /></Form.Item></Col>
+            <Col xs={24} sm={12} md={16}><Form.Item name="property_address" label={t('العنوان')}><Input /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name="property_emirate" label={t('الإمارة')}><Select allowClear options={['Dubai', 'Abu Dhabi', 'Sharjah', 'Ajman', 'RAK', 'UAQ', 'Fujairah'].map((e) => ({ value: e, label: e }))} /></Form.Item></Col>
+            <Col xs={12} md={6}><Form.Item name="property_size" label={t('المساحة (قدم²)')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={12} md={6}><Form.Item name="property_bedrooms" label={t('غرف نوم')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={12} md={6}><Form.Item name="property_bathrooms" label={t('حمامات')}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={12} md={6}><Form.Item name="property_furnished" label={t('مفروشة')} valuePropName="checked"><Checkbox /></Form.Item></Col>
           </Row> },
           ...(['party', 'party2'] as const).map((pp, i) => ({ key: pp, label: i ? t('الطرف الثاني') : t('الطرف الأول'), forceRender: true, children: <Row gutter={12}>
-            <Col span={8}><Form.Item name={`${pp}_role`} label={t('الدور')}><Select allowClear options={roles} /></Form.Item></Col>
-            <Col span={16}><Form.Item name={`${pp}_name`} label={t('الاسم')}><Input /></Form.Item></Col>
-            <Col span={8}><Form.Item name={`${pp}_phone`} label={t('الموبايل')}><Input dir="ltr" /></Form.Item></Col>
-            <Col span={8}><Form.Item name={`${pp}_email`} label={t('الإيميل')}><Input dir="ltr" /></Form.Item></Col>
-            <Col span={8}><Form.Item name={`${pp}_nationality`} label={t('الجنسية')}><Input /></Form.Item></Col>
-            <Col span={8}><Form.Item name={`${pp}_id_number`} label={t('رقم الهوية/الجواز')}><Input /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name={`${pp}_role`} label={t('الدور')}><Select allowClear options={roles} /></Form.Item></Col>
+            <Col xs={24} sm={12} md={16}><Form.Item name={`${pp}_name`} label={t('الاسم')}><Input /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name={`${pp}_phone`} label={t('الموبايل')}><Input dir="ltr" /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name={`${pp}_email`} label={t('الإيميل')}><Input dir="ltr" /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name={`${pp}_nationality`} label={t('الجنسية')}><Input /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name={`${pp}_id_number`} label={t('رقم الهوية/الجواز')}><Input /></Form.Item></Col>
           </Row> })),
           { key: 'k', label: t('البروكر'), forceRender: true, children: <Row gutter={12}>
-            <Col span={12}><Form.Item name="broker_company" label={t('اسم شركة البروكر')}><Input /></Form.Item></Col>
-            <Col span={12}><Form.Item name="broker_agent_name" label={t('اسم البروكر')}><Input /></Form.Item></Col>
-            <Col span={8}><Form.Item name="broker_phone" label={t('الموبايل')}><Input dir="ltr" /></Form.Item></Col>
-            <Col span={8}><Form.Item name="broker_email" label={t('الإيميل')}><Input dir="ltr" /></Form.Item></Col>
-            <Col span={8}><Form.Item name="broker_license" label={t('رقم رخصة البروكر (RERA)')}><Input /></Form.Item></Col>
-            <Col span={8}><Form.Item name="broker_commission_split" label={t('تقسيم العمولة %')}><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={8}><Form.Item name="agent_commission_pct" label={t('نسبة الموظف %')}><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={8}><Form.Item name="company_commission_pct" label={t('نسبة الشركة %')}><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="broker_company" label={t('اسم شركة البروكر')}><Input /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="broker_agent_name" label={t('اسم البروكر')}><Input /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name="broker_phone" label={t('الموبايل')}><Input dir="ltr" /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name="broker_email" label={t('الإيميل')}><Input dir="ltr" /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name="broker_license" label={t('رقم رخصة البروكر (RERA)')}><Input /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name="broker_commission_split" label={t('تقسيم العمولة %')}><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name="agent_commission_pct" label={t('نسبة الموظف %')}><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name="company_commission_pct" label={t('نسبة الشركة %')}><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
           </Row> },
         ]} />
       </Form>

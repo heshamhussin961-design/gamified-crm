@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Alert, Button, Card, Col, Descriptions, Drawer, Empty, Image, Input, List, Modal, Popconfirm, Row, Select, Space, Switch, Table, Tabs, Tag, Typography,
 } from 'antd';
@@ -15,6 +15,17 @@ const STATE: Record<string, { label: string; color: string }> = {
   active: { label: t('شغّالة'), color: 'green' }, handed_off: { label: t('اتحوّلت'), color: 'blue' },
   closed: { label: t('قفلت'), color: 'default' }, rejected: { label: t('مش عميل'), color: 'default' },
 };
+
+/** صندوق رسايل بيفتح على آخر رسالة، وبينزل لتحت لما رسالة جديدة توصل.
+ * `inDrawer`: الـDrawer نفسه هو اللي بيسكرول، مش الصندوق. */
+function ChatBox({ style, last, inDrawer, children }: { style: React.CSSProperties; last: unknown; inDrawer?: boolean; children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = inDrawer ? box.current?.closest<HTMLElement>('.ant-drawer-body') : box.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [last, inDrawer]);
+  return <div ref={box} style={style}>{children}</div>;
+}
 
 /** محادثات يوسف مع العملاء على واتساب. */
 export function BotChatsPage() {
@@ -45,7 +56,7 @@ export function BotChatsPage() {
           { title: t('آخر رسالة'), dataIndex: 'last_message_at', render: ago },
         ]} />
       <Drawer open={!!open} onClose={() => setOpen(null)} width={560}
-        title={open ? t('{0} · +{1}', open.customer_name || open.customer_data?.name || t('عميل'), open.whatsapp_number) : ''}
+        title={open ? <>{open.customer_name || open.customer_data?.name || t('عميل')} · <span dir="ltr">+{open.whatsapp_number}</span></> : ''}
         extra={open && <Space>
           <Popconfirm title={t('نبدأ المحادثة من الأول؟')} description={t('البوت هينسى اللي اتقال')} okText={t('أيوه')} cancelText={t('لأ')}
             onConfirm={() => run(() => api(`/api/admin/bot/conversations/${open.id}/reset`, { method: 'POST' }), t('اتصفّرت'), () => { setOpen(null); reload(); })}>
@@ -58,7 +69,7 @@ export function BotChatsPage() {
         </Space>}>
         {open?.handoff_summary && <Alert type="info" message={open.handoff_summary} style={{ marginBottom: 12 }} />}
         {!msgs.loading && !(msgs.data?.messages || []).length ? <Empty description={t('مفيش رسايل محفوظة')} /> : (
-          <div style={{ display: 'grid', gap: 8 }}>
+          <ChatBox inDrawer style={{ display: 'grid', gap: 8 }} last={`${open?.id}:${(msgs.data?.messages || []).length}`}>
             {(msgs.data?.messages || []).map((m: any, i: number) => {
               const bot = m.role !== 'user';
               return (
@@ -71,7 +82,7 @@ export function BotChatsPage() {
                 </div>
               );
             })}
-          </div>
+          </ChatBox>
         )}
         {open && <Button block style={{ marginTop: 16 }} onClick={() => api<any>(`/api/leads?search=${open.whatsapp_number}&per_page=1`)
           .then((r) => (r.leads?.[0] ? show('leads', r.leads[0].id) : null))}>{t('افتح الليد')}</Button>}
@@ -191,14 +202,15 @@ function QrInbox() {
       <Col xs={24} md={8}>
         <List dataSource={list} renderItem={(c: any) => (
           <List.Item style={{ cursor: 'pointer', background: chat?.id === c.id ? 'rgba(37,99,235,.12)' : undefined, borderRadius: 8, padding: 10 }} onClick={() => setChat(c)}>
-            <List.Item.Meta title={c.name || c.phone} description={<span>{c.last_message?.slice(0, 40)} · {ago(c.last_message_at)}</span>} />
+            <List.Item.Meta title={c.name || <span dir="ltr">{c.phone}</span>} description={<span>{c.last_message?.slice(0, 40)} · {ago(c.last_message_at)}</span>} />
           </List.Item>
         )} />
       </Col>
       <Col xs={24} md={16}>
         {!chat ? <Empty description={t('اختار محادثة')} /> : (
-          <Card title={chat.name || chat.phone}>
-            <div style={{ maxHeight: 440, overflowY: 'auto', display: 'grid', gap: 8, marginBottom: 12 }}>
+          <Card title={chat.name || <span dir="ltr">{chat.phone}</span>}>
+            <ChatBox style={{ maxHeight: 440, overflowY: 'auto', display: 'grid', gap: 8, marginBottom: 12 }}
+              last={`${chat.id || chat.chat_id}:${(msgs.data?.messages || []).length}:${(msgs.data?.messages || []).at(-1)?.id ?? ''}`}>
               {(msgs.data?.messages || []).map((m: any) => {
                 const out = m.direction === 'outbound' || m.from_me;
                 return (
@@ -210,7 +222,7 @@ function QrInbox() {
                   </div>
                 );
               })}
-            </div>
+            </ChatBox>
             <Space.Compact style={{ width: '100%' }}>
               <Input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('اكتب رسالة…')} onPressEnter={() => text.trim() && run(() => api('/api/wa/send', {
                 method: 'POST', body: { account_id: chat.account_id, to: chat.phone || chat.chat_jid, text },

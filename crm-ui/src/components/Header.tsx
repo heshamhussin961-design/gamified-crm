@@ -1,7 +1,7 @@
 import { isEn, setLang, t } from '../i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { useLogout, useNavigation } from '@refinedev/core';
-import { Avatar, Badge, Button, Dropdown, Empty, Input, Layout, List, Modal, Popover, Space, Tag, Tooltip, Typography, theme } from 'antd';
+import { Avatar, Badge, Button, Dropdown, Empty, Grid, Input, Layout, List, Modal, Popover, Space, Tag, Tooltip, Typography, theme } from 'antd';
 import {
   BellOutlined, LogoutOutlined, MessageOutlined, MoonOutlined, SearchOutlined, SunOutlined, UserOutlined,
 } from '@ant-design/icons';
@@ -22,6 +22,7 @@ export function Header({ pages }: { pages: NavItem[] }) {
   const { mutate: logout } = useLogout();
   const navigate = useNavigate();
   const [searchOpen, setSearchOpen] = useState(false);
+  const mobile = Grid.useBreakpoint().md === false;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -36,17 +37,20 @@ export function Header({ pages }: { pages: NavItem[] }) {
       background: token.colorBgContainer, borderBottom: `1px solid ${token.colorBorderSecondary}`, padding: '0 16px',
       display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, position: 'sticky', top: 0, zIndex: 10, height: 64,
     }}>
-      <Button onClick={() => setSearchOpen(true)} icon={<SearchOutlined />} style={{ minWidth: 0, flex: '0 1 320px', justifyContent: 'flex-start', opacity: 0.8 }}>
+      {/* على الموبايل أيقونة زي الباقيين — الصندوق الفاضي كان شكله خانة بحث بايظة */}
+      <Button onClick={() => setSearchOpen(true)} icon={<SearchOutlined />} aria-label={t('دوّر على ليد أو صفحة…')}
+        type={mobile ? 'text' : 'default'} className={mobile ? 'hdr-btn' : undefined}
+        style={mobile ? undefined : { minWidth: 0, flex: '0 1 320px', justifyContent: 'flex-start', opacity: 0.8 }}>
         <span className="hide-mobile">{t('دوّر على ليد أو صفحة…')} <Tag style={{ marginInlineStart: 8 }}>Ctrl K</Tag></span>
       </Button>
       <Space size={4}>
-        {roleAllows(me, 'chat') && <Tooltip title={t('شات الفريق')}><Button type="text" icon={<MessageOutlined />} onClick={() => navigate('/chat')} /></Tooltip>}
+        {roleAllows(me, 'chat') && <Tooltip title={t('شات الفريق')}><Button type="text" className="hide-mobile" icon={<MessageOutlined />} onClick={() => navigate('/chat')} /></Tooltip>}
         <Notifications />
         <Tooltip title={isEn ? 'العربية' : 'English'}>
-          <Button type="text" onClick={() => setLang(isEn ? 'ar' : 'en')} style={{ fontWeight: 700 }}>{isEn ? 'ع' : 'EN'}</Button>
+          <Button type="text" className="hdr-btn" onClick={() => setLang(isEn ? 'ar' : 'en')} style={{ fontWeight: 700 }}>{isEn ? 'ع' : 'EN'}</Button>
         </Tooltip>
         <Tooltip title={mode === 'dark' ? t('وضع فاتح') : t('وضع غامق')}>
-          <Button type="text" icon={mode === 'dark' ? <SunOutlined /> : <MoonOutlined />} onClick={toggle} />
+          <Button type="text" className="hdr-btn" icon={mode === 'dark' ? <SunOutlined /> : <MoonOutlined />} onClick={toggle} />
         </Tooltip>
         <Dropdown menu={{
           items: [
@@ -55,7 +59,7 @@ export function Header({ pages }: { pages: NavItem[] }) {
             { key: 'out', icon: <LogoutOutlined />, danger: true, label: t('تسجيل الخروج'), onClick: () => logout() },
           ],
         }}>
-          <Space style={{ cursor: 'pointer', paddingInline: 8 }}>
+          <Space style={{ cursor: 'pointer', paddingInline: 8, minHeight: 44 }}>
             <Avatar src={me?.avatar_url || undefined} style={{ background: me?.avatar_color || token.colorPrimary }}>{(me?.full_name || '?')[0]}</Avatar>
             <div className="hide-mobile" style={{ lineHeight: 1.2 }}>
               <div style={{ fontWeight: 600 }}>{me?.full_name}</div>
@@ -92,8 +96,9 @@ function Notifications() {
   }, [today.data, wf.data, show, navigate]);
 
   return (
-    <Popover trigger="click" placement="bottomLeft" title={t('المطلوب منك')} content={
-      <div style={{ width: 320, maxHeight: 420, overflowY: 'auto' }}>
+    // «bottom» + عرض بحد الشاشة: «bottomLeft» كان بيطلّع نص اللوحة برّه الموبايل
+    <Popover trigger="click" placement="bottom" title={t('المطلوب منك')} content={
+      <div style={{ width: 'min(320px, calc(100vw - 48px))', maxHeight: 420, overflowY: 'auto' }}>
         {!items.length ? <Empty description={t('مفيش حاجة مستنياك 👌')} image={Empty.PRESENTED_IMAGE_SIMPLE} /> : (
           <List size="small" dataSource={items} renderItem={(i) => (
             <List.Item style={{ cursor: 'pointer' }} onClick={i.onClick}>
@@ -104,7 +109,7 @@ function Notifications() {
       </div>
     }>
       <Badge count={items.length} size="small" offset={[-4, 4]}>
-        <Button type="text" icon={<BellOutlined />} />
+        <Button type="text" className="hdr-btn" icon={<BellOutlined />} />
       </Badge>
     </Popover>
   );

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { api } from './api';
+import { api, ApiError } from './api';
 
 /**
  * التحديث شبه اللحظي: سؤال واحد صغير لـ /api/live كل ٥ ثواني (والصفحة ظاهرة بس)،
@@ -11,12 +11,25 @@ export type Topic = 'leads' | 'notes' | 'feed' | 'workflows';
 const subs = new Map<Topic, Set<() => void>>();
 let last: Record<string, string | null> | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
+// ⚠️ ٧ أكتوبر: الجلسة ماتت والسؤال ده فضل شغّال كل ٥ ثواني، وكل مرة بيجرّب
+// /api/auth/refresh — لحد ما السيرفر قفل الدخول نفسه بـ429. على 401 بنوقف خالص؛
+// الدخول بيعمل تحميل كامل للصفحة، فبيرجع يشتغل من أول وجديد.
+let stopped = false;
 const EVERY = 5000;
 
+function stop() {
+  stopped = true;
+  if (timer) clearInterval(timer);
+  timer = null;
+}
+
 async function tick() {
-  if (document.hidden) return;
+  if (stopped || document.hidden) return;
   let now: Record<string, string | null>;
-  try { now = (await api('/api/live')) as Record<string, string | null>; } catch { return; }
+  try { now = (await api('/api/live')) as Record<string, string | null>; } catch (e) {
+    if (e instanceof ApiError && e.status === 401) stop();
+    return;
+  }
   if (last) {
     for (const k of Object.keys(now) as Topic[]) {
       if (now[k] !== last[k]) subs.get(k)?.forEach((fn) => fn());
@@ -26,12 +39,12 @@ async function tick() {
 }
 
 function ensureRunning() {
-  if (timer) return;
+  if (timer || stopped) return;
   timer = setInterval(tick, EVERY);
   tick();
-  // راجع للتبويب بعد غياب → اسأل على طول بدل ما تستنى ٥ ثواني
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 }
+// راجع للتبويب بعد غياب → اسأل على طول بدل ما تستنى ٥ ثواني
+document.addEventListener('visibilitychange', () => { if (timer && !document.hidden) tick(); });
 
 export function subscribe(topics: Topic[], fn: () => void) {
   ensureRunning();

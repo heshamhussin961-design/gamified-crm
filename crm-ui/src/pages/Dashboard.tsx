@@ -6,7 +6,7 @@ import { PageContainer, ProCard, StatisticCard } from '@ant-design/pro-component
 import { useNavigation } from '@refinedev/core';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import dayjs from 'dayjs';
-import { STATUS } from '../api';
+import { SOURCE, STATUS } from '../api';
 import { ago, money, POLL, useApi } from '../hooks';
 import { isManager, useMe } from '../me';
 import { ROLE } from '../labels';
@@ -56,7 +56,7 @@ function TodoCard({ todo, title }: { todo: any[]; title: string }) {
               <Button key="w" size="large" type="text" icon={<MessageOutlined style={{ color: '#22C55E' }} />} href={`https://wa.me/${ph}`} target="_blank" aria-label="WhatsApp" />,
               <Button key="c" size="large" type="text" icon={<PhoneOutlined />} href={`tel:+${ph}`} aria-label={t('اتصال')} />,
             ] : []}>
-              <List.Item.Meta style={{ cursor: 'pointer' }} title={<a onClick={() => show('leads', l.id)}>{l.name || l.phone}</a>}
+              <List.Item.Meta style={{ cursor: 'pointer' }} title={<a onClick={() => show('leads', l.id)}>{l.name || <span dir="ltr">{l.phone}</span>}</a>}
                 description={<Tag color={STATUS[l.status]?.color}>{STATUS[l.status]?.label || l.status}</Tag>} />
             </List.Item>
           );
@@ -112,7 +112,7 @@ function ManagerDashboard() {
       if (d.isAfter(cut)) {
         cur++; if (won) wonCur++;
         if (days[k]) { days[k].l++; if (won) days[k].w++; }
-        const sn = t(row[src] || 'غير محدد'); bySource[sn] = (bySource[sn] || 0) + 1;
+        const sn = SOURCE[row[src]] || t(row[src] || 'غير محدد'); bySource[sn] = (bySource[sn] || 0) + 1;
         if (ai >= 0 && row[ai] && row[ai] !== 'غير مسند') byAgent[row[ai]] = (byAgent[row[ai]] || 0) + 1;
       } else { prev++; if (won) wonPrev++; }
     }
@@ -145,10 +145,10 @@ function ManagerDashboard() {
       }>
       <div style={{ display: 'grid', gap: 16 }}>
         <StatisticCard.Group direction={Grid.useBreakpoint().lg ? 'row' : 'column'}>
-          <StatisticCard loading={!s} statistic={{ title: t('ليدز جديدة · ٣٠ يوم'), value: s?.cur ?? 0, description: <Trend cur={s?.cur} prev={s?.prev} /> }}
+          <StatisticCard loading={!s} statistic={{ title: t('ليدز جديدة · {0} يوم', 30), value: s?.cur ?? 0, description: <Trend cur={s?.cur} prev={s?.prev} /> }}
             chart={s && <Mini data={s.daily} k={t('ليدز')} color="#2563EB" />} />
           <KDiv />
-          <StatisticCard loading={!s} statistic={{ title: t('صفقات ناجحة · ٣٠ يوم'), value: s?.wonCur ?? 0, description: <Trend cur={s?.wonCur} prev={s?.wonPrev} /> }}
+          <StatisticCard loading={!s} statistic={{ title: t('صفقات ناجحة · {0} يوم', 30), value: s?.wonCur ?? 0, description: <Trend cur={s?.wonCur} prev={s?.wonPrev} /> }}
             chart={s && <Mini data={s.daily} k={t('صفقات')} color="#22C55E" />} />
           <KDiv />
           <StatisticCard loading={acc.loading && !acc.data} statistic={{ title: t('إيرادات الشهر'), value: thisM?.revenue != null ? money(thisM.revenue) : '—', description: <Trend cur={thisM?.revenue} prev={lastM?.revenue} /> }} />
@@ -270,7 +270,7 @@ function AgentDashboard() {
         </StatisticCard.Group>
         <ProCard gutter={[16, 16]} wrap ghost>
           <ProCard colSpan={{ xs: 24, lg: 12 }} ghost><TodoCard todo={todo} title={t('اعمل دلوقتي')} /></ProCard>
-          <ProCard colSpan={{ xs: 24, lg: 12 }} title={t('نشاطك آخر ٣٠ يوم')} headerBordered>
+          <ProCard colSpan={{ xs: 24, lg: 12 }} title={t('نشاطك آخر {0} يوم', 30)} headerBordered>
             {!daily.length ? <Empty description={t('لسه مفيش نشاط')} /> : (
               <ResponsiveContainer width="100%" height={300}>
                 <AreaChart data={daily}><XAxis dataKey="day" reversed={!isEn} /><YAxis orientation={isEn ? 'left' : 'right'} allowDecimals={false} /><Tooltip />

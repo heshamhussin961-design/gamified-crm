@@ -25,13 +25,27 @@ export function adoptLegacySession(): Promise<void> {
   return _adopt;
 }
 
-// تجديد الجلسة (الـaccess بيخلص كل ساعة) — وعد واحد لكل الطلبات اللي رجعت 401 في نفس اللحظة
-let _refresh: Promise<boolean> | null = null;
-function refreshSession(): Promise<boolean> {
+// تجديد الجلسة (الـaccess بيخلص كل ساعة) — وعد واحد لكل الطلبات اللي رجعت 401 في نفس اللحظة.
+// بيرجّع كود رد السيرفر (0 = النت وقع).
+let _refresh: Promise<number> | null = null;
+function refreshSession(): Promise<number> {
   _refresh ??= fetch('/api/auth/refresh', { method: 'POST', credentials: 'same-origin',
     headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-    .then((r) => r.ok).catch(() => false).finally(() => { setTimeout(() => { _refresh = null; }, 1000); });
+    .then((r) => r.status).catch(() => 0).finally(() => { setTimeout(() => { _refresh = null; }, 1000); });
   return _refresh;
+}
+
+// ⚠️ ٧ أكتوبر: الجلسة ماتت والـrefresh فضل يتنده كل ٥ ثواني (من live.ts) لحد ما
+// السيرفر قفل /api/auth/ بـ429 — فالموظف ماعرفش يدخل تاني لما حاول. والشاشات
+// كانت بتملى رسايل خطأ من غير ما حد يرجّعه للدخول.
+// دلوقتي: الـrefresh يرجع 401 (السيرفر مسح الكوكيز) → مفيش refresh تاني في الصفحة دي،
+// ونقلة واحدة لصفحة الدخول. النت الواقع أو 429 مش «جلسة ميتة» — مابنطلّعوش.
+let _dead = false;
+export const isSessionDead = () => _dead;
+function sessionDead() {
+  if (_dead) return;
+  _dead = true;
+  window.location.assign(import.meta.env.BASE_URL);
 }
 
 /** fetch بالكوكي + تجديد تلقائي مرة واحدة لو الجلسة خلصت. */
@@ -40,9 +54,13 @@ export async function authFetch(path: string, init: RequestInit = {}): Promise<R
   const go = () => fetch(path, { ...init, credentials: 'same-origin',
     headers: { 'X-Requested-With': 'XMLHttpRequest', ...(init.headers || {}) } });
   let res = await go();
-  if (res.status === 401 && !path.startsWith('/api/auth/')) {
+  if (res.status === 401 && !_dead && !path.startsWith('/api/auth/')) {
     const code = await res.clone().json().then((j) => j.code).catch(() => '');
-    if (code !== 'mfa_required' && (await refreshSession())) res = await go();
+    if (code !== 'mfa_required') {
+      const st = await refreshSession();
+      if (st >= 200 && st < 300) res = await go();
+      else if (st === 401) sessionDead();
+    }
   }
   return res;
 }
