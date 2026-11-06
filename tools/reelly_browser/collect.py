@@ -20,6 +20,11 @@ def save(path,data):
   except PermissionError:
    if attempt==9:raise
    time.sleep(.2)
+
+def verified_complete(file):
+ row=json.loads(file.read_text(encoding='utf8'));sections=row.get('sections') or {}
+ expected={'project','media','points-of-interest','payment_plan','units','units/statistics','buildings/statistics','parkings','partnership-terms','sales-contacts','broker-contacts','developer-news','onboarding-video','marketing-block'}
+ return row.get('complete') and not row.get('errors') and set(sections)==expected and all(sections[k].get('status')==200 for k in ('project','media','points-of-interest'))
 def start(refresh=False):
  global index
  if refresh:
@@ -37,7 +42,7 @@ def start(refresh=False):
    else:raise RuntimeError('Browser account requires owner attention; no login attempted')
   finally:cdp('Page.removeScriptToEvaluateOnNewDocument',session_id=sid,identifier=script)
  if args.start_script:
-  completed=[int(f.stem) for f in (root/'projects').glob('*.json') if json.loads(f.read_text(encoding='utf8')).get('complete')]
+  completed=[int(f.stem) for f in (root/'projects').glob('*.json') if verified_complete(f)]
   evaluate('window.__saebCatalogCompleted='+json.dumps(completed))
   print(json.dumps(evaluate(pathlib.Path(args.start_script).read_text(encoding='utf8'))),flush=True)
  index=evaluate('window.__saebCatalogJob.index');save(root/'index.json',index)
@@ -58,7 +63,7 @@ try:
   if not data['status']['running']:
    print(json.dumps(data['status']),flush=True)
    accessible={int(r['id']) for r in index['results'] if r.get('has_project_access') is True}
-   complete={int(f.stem) for f in (root/'projects').glob('*.json') if json.loads(f.read_text(encoding='utf8')).get('complete')}
+   complete={int(f.stem) for f in (root/'projects').glob('*.json') if verified_complete(f)}
    remaining=len(accessible-complete)
    stop=data['status'].get('stopped') or ''
    if args.start_script and remaining and ((not stop and not data['status'].get('failed')) or (stop.endswith('401') and time.monotonic()-cycle>60)):
