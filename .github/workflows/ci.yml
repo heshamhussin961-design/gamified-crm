@@ -201,6 +201,9 @@ jobs:
         run: node tests_e2e/company-team.cjs
 
   security:
+    permissions:
+      contents: read
+      pull-requests: read
     # منفصلة عن lint-and-test عن قصد: فشل فحص أمني ماينفعش
     # يخفي نتيجة الاختبارات، والعكس.
     runs-on: ubuntu-latest
@@ -260,6 +263,8 @@ jobs:
           #
           # النتيجة في اللوج زي ما هي، والفشل بقى على التسريب بس.
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: false
+          # Private repo token cannot write PR comments; scanning still fails on leaks.
+          GITLEAKS_ENABLE_COMMENTS: false
 
       - name: Project security audit
         run: python tools/audit_security.py

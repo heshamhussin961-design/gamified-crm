@@ -53,7 +53,7 @@ function CompanyAgentChatPage(){
       {me?.role==='owner'&&<><InputNumber aria-label="حد صرف الإيجنتات اليومي بالدولار" min={0} max={50} value={cap} onChange={setCap}/><Button disabled={busy} onClick={async()=>{try{await api('/api/agent/usage/cap',{method:'PUT',body:{cap}});await refresh();}catch(e:any){setError(e.message);}}}>حفظ حد الصرف</Button></>}
     </Space>
     <div role="tablist" aria-label="الإيجنتات" style={{display:'flex',flexWrap:'wrap',gap:8,marginBottom:16}}>
-      {allowed.map(a=><Button key={a[0]} role="tab" aria-selected={persona===a[0]} type={persona===a[0]?'primary':'default'} disabled={busy} onClick={()=>setPersona(a[0])}>{a[3]} {a[1]} · {a[2]}</Button>)}
+      {allowed.map(a=><Button key={a[0]} role="tab" aria-selected={persona===a[0]} type={persona===a[0]?'primary':'default'} disabled={busy} onClick={()=>{if(persona!==a[0]){setLoading(true);setPersona(a[0]);}}}>{a[3]} {a[1]} · {a[2]}</Button>)}
     </div>
     {error&&<Alert type="error" showIcon message={error} action={<Button size="small" onClick={async()=>{try{const r=await recoverPersonaRequest(me?.id || '',persona);const h=await api<any>(`/api/agent/persona-history?persona=${persona}`);setMsgs(h.messages || []);setError(r&&['running','needs_review'].includes(r.status)?'الطلب لسه غير مؤكد؛ لم يتكرر إرساله':r?.response?.error || '');}catch(e:any){setError(e.message);}}}>راجع الطلب السابق</Button>} style={{marginBottom:12}}/>}
     <Card title={`${active[3]} ${active[1]} · ${active[2]}`} styles={{body:{padding:12}}}>
