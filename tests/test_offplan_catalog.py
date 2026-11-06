@@ -54,6 +54,11 @@ def test_unknown_region_remains_unknown_not_guessed_dubai():
  row=snapshot();row['sections']['points-of-interest']['data']['location']['region']=''
  assert catalog.normalize(row)['city'] is None
 
+@pytest.mark.parametrize('original,expected',[('Ras al-Khaimah Emirate','Ras Al Khaimah'),('Umm al-Quwain Emirate','Umm Al Quwain')])
+def test_actual_source_region_spelling_maps_to_the_correct_emirate_filter(original,expected):
+ row=snapshot();row['sections']['points-of-interest']['data']['location']['region']=original
+ assert catalog.normalize(row)['source_region']==expected
+
 def test_capture_timestamp_does_not_invalidate_translation_but_changed_source_does():
  old=snapshot();new=copy.deepcopy(old);new['completed_at']='2026-11-10T00:00:00Z'
  assert catalog.source_hash(new)==catalog.source_hash(old)

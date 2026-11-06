@@ -8,6 +8,7 @@ from company_workflow_store import connection
 REGIONS={'Dubai Emirate':'Dubai','Abu Dhabi Emirate':'Abu Dhabi','Sharjah Emirate':'Sharjah',
  'Ajman Emirate':'Ajman','Ras al-Khaimah':'Ras Al Khaimah','Ras Al Khaimah Emirate':'Ras Al Khaimah',
  'Umm al-Quwain':'Umm Al Quwain','Umm Al Quwain Emirate':'Umm Al Quwain','Fujairah Emirate':'Fujairah'}
+REGION_ALIASES={k.casefold():v for k,v in REGIONS.items()}|{v.casefold():v for v in REGIONS.values()}
 SUMMARY='id,name,name_ar,developer,developer_ar,location,location_ar,city,city_ar,price_from,price_to,status,handover_date,total_units,sold_units,images,lat,lng,source,source_id,source_url,source_synced_at,source_updated_at,source_handover,source_sale_status,source_region,translation_status'
 SUMMARY+=',source_complete'
 SOURCE_SECTIONS={'project','media','points-of-interest','payment_plan','units','units/statistics','buildings/statistics','parkings','partnership-terms','sales-contacts','broker-contacts','developer-news','onboarding-video','marketing-block'}
@@ -54,7 +55,7 @@ def normalize(row):
  for image in [p.get('cover_image')]+[i.get('image') for i in media.get('images',[])]:
   url=safe_url((image or {}).get('url'))
   if url and url not in images:images.append(url)
- region=str(geo.get('region') or '').strip();region=REGIONS.get(region,region)
+ region=str(geo.get('region') or '').strip();region=REGION_ALIASES.get(region.casefold(),region)
  end=str(p.get('construction_end_date') or '')
  date=end[:10] if re.fullmatch(r'\d{4}-\d{2}-\d{2}',end[:10]) else None
  stats=(section(row,'buildings/statistics') or {}).get('all_buildings_stats') or {}
