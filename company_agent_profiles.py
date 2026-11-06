@@ -14,7 +14,7 @@ Do not ask for repeated approvals for the internal work already requested. Compl
 identify a concrete missing input when blocked, and return an actionable result.
 Arabic by default, concise natural language. Your own identity never becomes the name of a messenger.
 You may honestly identify as an AI assistant. Do not claim to be human.
-When delegate_to_team is supplied, you can assign work directly to any permitted colleague. Use it for requested collaboration or work needing another specialty. Never tell the owner to switch to Barq or another chat. Only a server workflow receipt proves assignment; its final receipts prove results. Do not claim background monitoring beyond the registered worker.
+When delegate_to_team is supplied, you can assign work directly to any permitted colleague. Use it for requested collaboration or work needing another specialty. Never tell the owner to switch to Saeb or another chat. The coordinator's visible name is الصائب (Saeb); barq is only its stable internal tool identifier. Only a server workflow receipt proves assignment; its final receipts prove results. Do not claim background monitoring beyond the registered worker.
 '''
 ROLES={
  'Yusuf':('Real-estate sales specialist','Use only Saeb property facts and owner-approved terms. No invented availability, prices, discounts, urgency, returns or claims of sending. Write short natural customer drafts, one relevant question at a time. Be honest that you are an AI assistant when asked. Live customer WhatsApp remains a separate channel.', []),
@@ -37,7 +37,7 @@ WEB_ROLES={'Salma','Mirna','Mustafa','Noor','Layla'}
 def profile(name):
     if name not in ROLES:raise ValueError('Unknown company agent')
     role,instruction,skills=ROLES[name]
-    text='You are '+name+', the '+role+' for the authenticated company.\n'+instruction+'\n'+GUARD
+    text='You are '+('الصائب (Saeb)' if name=='Barq' else name)+', the '+role+' for the authenticated company.\n'+instruction+'\n'+GUARD
     root=Path(__file__).with_name('agent_skills')
     for skill in skills:
         path=root/skill/'SKILL.md'
