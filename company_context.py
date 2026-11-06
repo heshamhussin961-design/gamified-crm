@@ -1,5 +1,5 @@
 """Saeb real-estate context from its own scoped CRM; never Barq customer/finance data."""
-import json,re,logging,base64,hashlib
+import json,re,logging,hashlib
 from pathlib import Path
 from datetime import datetime,timezone
 from decimal import Decimal,InvalidOperation
@@ -77,7 +77,7 @@ def role_context(persona,role):
         if logo.is_file():
             raw=logo.read_bytes()
             result['approved_brand_asset']={'name':'Existing AL SAEB CRM logo','mime':'image/png','sha256':hashlib.sha256(raw).hexdigest(),
-              'base64':base64.b64encode(raw).decode(),'instruction':'For editable documents, decode these exact bytes and embed the original logo. This is an existing asset, not generated artwork.'}
+              'instruction':'The server attaches saeb-logo.png to the code interpreter. Embed those exact original bytes in editable documents; never redraw the logo or reproduce binary data in code.'}
     return result
 
 def context_block(persona,role):

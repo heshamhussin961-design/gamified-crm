@@ -3,6 +3,7 @@ import base64,logging,os,uuid
 from decimal import Decimal,InvalidOperation
 from flask import Blueprint,request
 import core
+from core import check_role,rate_limit,audit_log
 import company_workflow_store as store
 from company_workflows import WorkflowError,AGENTS
 bp=Blueprint('company_agents',__name__)
@@ -53,28 +54,28 @@ def submit(body,chat_origin=None):
       'reply':'التكليف اتسجل؛ تابع النتيجة هنا','cost_usd':float(row.get('cost_usd') or 0),'provider':'openai','completed':row['status']=='succeeded'}
 
 @bp.route('/api/agent/workflows',methods=['POST'])
-@core.check_role(['owner','admin','manager','accountant'])
-@core.rate_limit('company_workflow_create',max_per_min=6)
+@check_role(['owner','admin','manager','accountant'])
+@rate_limit('company_workflow_create',max_per_min=6)
 def create_workflow():
     return safe_action(lambda:core.success_response(submit(request.get_json(silent=True) or {})))
 
 @bp.route('/api/agent/workflows',methods=['GET'])
-@core.check_role(['owner','admin','manager','accountant'])
+@check_role(['owner','admin','manager','accountant'])
 def list_workflows():
     return safe_action(lambda:core.success_response({'workflows':store.listing(*identity())}))
 
 @bp.route('/api/agent/workflows/<uuid:workflow>',methods=['GET'])
-@core.check_role(['owner','admin','manager','accountant'])
+@check_role(['owner','admin','manager','accountant'])
 def get_workflow(workflow):
     return safe_action(lambda:core.success_response(store.get(*identity(),str(workflow))))
 
 @bp.route('/api/agent/workflows/<uuid:workflow>/cancel',methods=['POST'])
-@core.check_role(['owner','admin','manager','accountant'])
+@check_role(['owner','admin','manager','accountant'])
 def cancel_workflow(workflow):
     return safe_action(lambda:core.success_response({'cancelled':store.cancel(*identity(),str(workflow))}))
 
 @bp.route('/api/agent/workflows/readiness',methods=['GET'])
-@core.check_role(['owner','admin','manager','accountant'])
+@check_role(['owner','admin','manager','accountant'])
 def readiness():
     from modules.company_chat import _file_key
     return safe_action(lambda:core.success_response({'provider':'openai','roles':list(AGENTS),'worker':store.worker_status(),
@@ -82,14 +83,14 @@ def readiness():
       'artifact_signing_configured':bool(_file_key()),'operations_enabled':False,'configuration_is_not_connectivity_proof':True}))
 
 @bp.route('/api/agent/usage',methods=['GET'])
-@core.check_role(['owner','admin'])
+@check_role(['owner','admin'])
 def usage():
     import company_agent_runtime as runtime
     return core.success_response({'spent':runtime.spent_today(),'cap':runtime.daily_cap(),'day':runtime.dubai_day(),'estimated':True})
 
 @bp.route('/api/agent/usage/cap',methods=['PUT'])
-@core.check_role(['owner'])
-@core.audit_log('company_agent_cap')
+@check_role(['owner'])
+@audit_log('company_agent_cap')
 def usage_cap():
     def save():
         try:value=Decimal(str((request.get_json(silent=True) or {}).get('cap')))

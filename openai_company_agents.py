@@ -6,6 +6,7 @@ import os
 import threading
 from decimal import Decimal
 from types import SimpleNamespace
+from pathlib import Path
 
 from company_agent_profiles import profile
 
@@ -69,6 +70,15 @@ def _refund(amount):
     if amount>0:
         core.update_setting(company_agent_runtime._today_key(),lambda old:max(0,float(old or 0)-float(amount)),default=0)
 
+def _brand_file(api,name):
+    """Only the repository's own approved asset; no caller-controlled file paths."""
+    if name not in ('Dareen','Mirna'):return None
+    path=Path(__file__).parent/'static/logo.png'
+    if not path.is_file():return None
+    raw=path.read_bytes()
+    if not 0<len(raw)<=2_000_000:raise ValueError('Company logo exceeds the attachment limit')
+    return api.files.create(file=('saeb-logo.png',raw,'image/png'),purpose='user_data').id
+
 
 def run(name,text,timeout=180,session=None,attachments=None,train=False):
     """No automatic POST retries. Ambiguous requests keep the conservative spend reservation."""
@@ -97,6 +107,17 @@ def run(name,text,timeout=180,session=None,attachments=None,train=False):
         from company_workflows import WorkflowError
         raise WorkflowError('التكلفة القصوى للخطوة أكبر من المتبقي للتكليف؛ لم ترسل دعوة مدفوعة',409)
     _reserve(reservation)
+    # Upload trusted brand bytes rather than asking the model to retype base64.
+    # Upload failure happens before the billed response; release that reservation.
+    try:
+        brand_id=_brand_file(api,name) if cfg['code'] else None
+        if brand_id:
+            next(t for t in tools if t['type']=='code_interpreter')['container']['file_ids']=[brand_id]
+            content[0]['text']+='\nSERVER asset: saeb-logo.png is already attached to your code interpreter. Find and embed this original PNG as-is; do not retype binary/base64 data.'
+            session.setdefault('brand_file_ids',[]).append(brand_id)
+    except Exception:
+        _refund(reservation)
+        raise
     _local.meta={'state':'uncertain','reserved_usd':float(reservation),'provider':'openai','model':model}
     params={'model':model,'instructions':cfg['system'],'input':list(session.get('pending_tool_outputs') or [])+[{'role':'user','content':content}],
       'reasoning':{'effort':'low'},'max_output_tokens':output_limit,'max_tool_calls':MAX_TOOLS,

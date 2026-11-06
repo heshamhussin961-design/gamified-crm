@@ -62,6 +62,19 @@ def test_live_company_context_is_saeb_and_contains_no_barq_offers(monkeypatch):
     assert result['product']['industry']=='Real estate brokerage'
     assert '2000' not in str(result) and 'FAB' not in str(result) and 'ADIB' not in str(result)
 
+def test_brand_is_real_uploaded_file_without_base64_prompt(monkeypatch):
+    import openai_company_agents as adapter
+    from pathlib import Path
+    calls=[]
+    api=SimpleNamespace(files=SimpleNamespace(create=lambda **kw:calls.append(kw) or SimpleNamespace(id='file-logo')))
+    assert adapter._brand_file(api,'Dareen')=='file-logo'
+    assert calls[0]['file'][1]==(Path(adapter.__file__).parent/'static/logo.png').read_bytes()
+    assert adapter._brand_file(api,'Salma') is None and len(calls)==1
+    monkeypatch.setattr(core,'get_tenant',lambda:'org')
+    monkeypatch.setattr(core,'get_setting',lambda *args,**kw:{})
+    asset=company_context.role_context('dareen','owner')['approved_brand_asset']
+    assert 'base64' not in asset and 'saeb-logo.png' in asset['instruction']
+
 def test_real_ledger_paginates_and_separates_currency_and_status(monkeypatch):
     rows=[{'id':i,'amount':'0.10','currency':'AED','status':'paid'} for i in range(1001)]
     rows+=[{'id':1001,'amount':'2','currency':'USD','status':'pending'},{'id':1002,'amount':'NaN','currency':'AED'}]
