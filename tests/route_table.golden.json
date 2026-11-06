@@ -1044,7 +1044,9 @@
   "methods": [
    "GET"
   ],
-  "guards": []
+  "guards": [
+   "@check_role(['owner','admin'])"
+  ]
  },
  {
   "rule": "/api/agent/usage/cap",
@@ -1052,7 +1054,10 @@
   "methods": [
    "PUT"
   ],
-  "guards": []
+  "guards": [
+   "@audit_log('company_agent_cap')",
+   "@check_role(['owner'])"
+  ]
  },
  {
   "rule": "/api/agent/workflows",
@@ -1060,7 +1065,10 @@
   "methods": [
    "POST"
   ],
-  "guards": []
+  "guards": [
+   "@check_role(['owner','admin','manager','accountant'])",
+   "@rate_limit('company_workflow_create',max_per_min=6)"
+  ]
  },
  {
   "rule": "/api/agent/workflows",
@@ -1068,7 +1076,9 @@
   "methods": [
    "GET"
   ],
-  "guards": []
+  "guards": [
+   "@check_role(['owner','admin','manager','accountant'])"
+  ]
  },
  {
   "rule": "/api/agent/workflows/<uuid:workflow>",
@@ -1076,7 +1086,9 @@
   "methods": [
    "GET"
   ],
-  "guards": []
+  "guards": [
+   "@check_role(['owner','admin','manager','accountant'])"
+  ]
  },
  {
   "rule": "/api/agent/workflows/<uuid:workflow>/cancel",
@@ -1084,7 +1096,9 @@
   "methods": [
    "POST"
   ],
-  "guards": []
+  "guards": [
+   "@check_role(['owner','admin','manager','accountant'])"
+  ]
  },
  {
   "rule": "/api/agent/workflows/readiness",
@@ -1092,7 +1106,9 @@
   "methods": [
    "GET"
   ],
-  "guards": []
+  "guards": [
+   "@check_role(['owner','admin','manager','accountant'])"
+  ]
  },
  {
   "rule": "/api/ai/coach",
