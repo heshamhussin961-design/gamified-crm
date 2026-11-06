@@ -1,4 +1,4 @@
-"""Resume translated project descriptions under the existing company spending cap."""
+"""Resume catalogue translations under the separate, cumulative owner-approved cap."""
 import argparse,json,pathlib,sys,uuid
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]))
 from app import app
