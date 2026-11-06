@@ -7,7 +7,7 @@ from flask import request
 from company_workflows import AGENTS,WorkflowError
 
 ALIASES={
- 'barq':['برق','المساعد'],'yusuf':['يوسف'],'salma':['سلمى','سلمي','سلمة','سلمٰى'],
+ 'barq':['الصائب','صائب','برق','المساعد'],'yusuf':['يوسف'],'salma':['سلمى','سلمي','سلمة','سلمٰى'],
  'mirna':['ميرنا','مرنة'],'mustafa':['مصطفى','مصطفي'],'mahmoud':['الحاج محمود','محمود'],
  'layla':['ليلى','ليلي'],'dareen':['دارين'],'noor':['نور'],'hana':['هنا','هناء'],'farah':['فرح']}
 
