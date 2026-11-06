@@ -11,6 +11,10 @@ The collector reuses only the site's successful read-only project request inside
 
 ## Import and originals
 
+Hussein subsequently requested 70% image compression instead of expanding storage. Raster images are encoded as WebP at quality 70 without resizing; keep the source bytes if this does not reduce size. Source URL, original SHA/bytes and the actual stored SHA/bytes remain distinct. Animated or oversized images stay unchanged. PDF/document bytes are never recompressed. Identical stored content shares storage through hard links within the same organization. Report measured savings rather than promising a 70% file-size reduction.
+
+If a known optional section returns a source 5xx while every other expected section and all mandatory identity/media/location data are captured, import the project with `source_complete=false` and retain the exact error. Show the missing section to the owner and Salma. This never counts as a complete source sync; access restrictions, lost pagination, unknown failures and missing mandatory data remain rejected.
+
 Transfer the completed snapshot directory through the existing SSH connection to Saeb, without credentials. Run `tools/import_reelly_catalog.py --directory PRIVATE_RUN_DIRECTORY --organization ORG --run-id UUID`. Imports are idempotent by organization/source/source ID. Only source-confirmed `AE` projects are imported. Missing countries/emirates remain unverified rather than being guessed. Existing manual projects and historical records are preserved; disappearance from the source does not delete a project.
 
 `tools/archive_offplan_assets.py --organization ORG --limit 100000` copies public original S3 files into the existing private upload volume, with content length, SHA-256 and MIME checks. It uses a single organization job lock and three download workers. No cross-company files are served. Signed local links replace source links only after a successful copy. Incomplete copies remain clearly labelled. Every three days unchanged URLs are revalidated with ETags. Stop at eight GiB free space or a source access/rate-limit warning; do not fill the production disk or bypass access controls.

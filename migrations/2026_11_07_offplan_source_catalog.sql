@@ -8,6 +8,7 @@ ALTER TABLE offplan_projects ADD COLUMN IF NOT EXISTS source_handover text;
 ALTER TABLE offplan_projects ADD COLUMN IF NOT EXISTS source_sale_status text;
 ALTER TABLE offplan_projects ADD COLUMN IF NOT EXISTS source_country text;
 ALTER TABLE offplan_projects ADD COLUMN IF NOT EXISTS source_region text;
+ALTER TABLE offplan_projects ADD COLUMN IF NOT EXISTS source_complete boolean NOT NULL DEFAULT true;
 ALTER TABLE offplan_projects ADD COLUMN IF NOT EXISTS translation_status text;
 ALTER TABLE offplan_projects ADD COLUMN IF NOT EXISTS name_ar text;
 ALTER TABLE offplan_projects ADD COLUMN IF NOT EXISTS description_ar text;
@@ -53,6 +54,9 @@ CREATE TABLE IF NOT EXISTS offplan_catalog_assets (
  mime text,
  bytes bigint,
  content_sha256 text,
+ source_bytes bigint,
+ source_sha256 text,
+ image_optimized boolean NOT NULL DEFAULT false,
  etag text,
  error text,
  saved_at timestamptz,
@@ -63,6 +67,7 @@ CREATE TABLE IF NOT EXISTS offplan_catalog_assets (
  PRIMARY KEY(organization_id,asset_key)
 );
 ALTER TABLE offplan_catalog_assets ENABLE ROW LEVEL SECURITY;
+CREATE INDEX IF NOT EXISTS offplan_assets_content ON offplan_catalog_assets(organization_id,content_sha256) WHERE status='ready';
 CREATE TABLE IF NOT EXISTS offplan_translation_cache (
  organization_id uuid NOT NULL REFERENCES organizations(id),
  source_hash text NOT NULL,

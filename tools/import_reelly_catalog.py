@@ -18,7 +18,7 @@ def main():
   row=json.loads(path.read_text(encoding='utf8'))
   if row.get('id') not in allowed:continue
   collected.add(row['id'])
-  if not row.get('complete'):result['incomplete'].append(row.get('id'));continue
+  if not row.get('complete'):result['incomplete'].append(row.get('id'))
   geo=((row.get('sections',{}).get('points-of-interest') or {}).get('data') or {}).get('location') or {}
   if not geo.get('country'):result['country_unverified'].append(row.get('id'));continue
   if geo.get('country')!='AE':result['outside_uae'].append(row.get('id'));continue

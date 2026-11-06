@@ -9,6 +9,15 @@ REGIONS={'Dubai Emirate':'Dubai','Abu Dhabi Emirate':'Abu Dhabi','Sharjah Emirat
  'Ajman Emirate':'Ajman','Ras al-Khaimah':'Ras Al Khaimah','Ras Al Khaimah Emirate':'Ras Al Khaimah',
  'Umm al-Quwain':'Umm Al Quwain','Umm Al Quwain Emirate':'Umm Al Quwain','Fujairah Emirate':'Fujairah'}
 SUMMARY='id,name,name_ar,developer,developer_ar,location,location_ar,city,city_ar,price_from,price_to,status,handover_date,total_units,sold_units,images,lat,lng,source,source_id,source_url,source_synced_at,source_updated_at,source_handover,source_sale_status,source_region,translation_status'
+SUMMARY+=',source_complete'
+SOURCE_SECTIONS={'project','media','points-of-interest','payment_plan','units','units/statistics','buildings/statistics','parkings','partnership-terms','sales-contacts','broker-contacts','developer-news','onboarding-video','marketing-block'}
+
+def recoverable_source_gap(row):
+ required={'project','media','points-of-interest'};parts=row.get('sections') or {};errors=row.get('errors') or []
+ missing={e.get('section') for e in errors}
+ return bool(errors and missing<=SOURCE_SECTIONS-required and set(parts)|missing==SOURCE_SECTIONS
+  and all((parts.get(k) or {}).get('status')==200 for k in required)
+  and all(re.fullmatch(r'Project source failed: 5\d\d',str(e.get('error'))) for e in errors))
 
 def safe_url(value):
  if not isinstance(value,str):return None
@@ -32,7 +41,7 @@ def number(value):
 
 def normalize(row):
  p=section(row,'project') or {};geo=(section(row,'points-of-interest') or {}).get('location') or {}
- if not row.get('complete') or row.get('errors'):raise ValueError('Project sections are incomplete')
+ if (not row.get('complete') or row.get('errors')) and not recoverable_source_gap(row):raise ValueError('Project sections are incomplete')
  for part in row.get('sections',{}).values():
   data=part.get('data')
   if isinstance(data,dict) and isinstance(data.get('results'),list):
@@ -58,7 +67,7 @@ def normalize(row):
    price_from=number(p.get('min_price')),price_to=None,status=status,description=p.get('overview') or p.get('short_description'),
    images=Json(images),brochure_url=brochure,payment_plan=Json(section(row,'payment_plan') or {}),amenities=Json(p.get('amenities') or []),
    lat=p.get('latitude'),lng=p.get('longitude'),source='reelly_chrome',source_id=str(p['id']),source_url='https://find.reelly.io/projects/'+str(p['id']),
-   source_synced_at=row['completed_at'],source_updated_at=p.get('modified'),source_country='AE',source_region=region or None)
+   source_synced_at=row['completed_at'],source_updated_at=p.get('modified'),source_country='AE',source_region=region or None,source_complete=bool(row.get('complete') and not row.get('errors')))
 
 def import_project(org,row):
  values=normalize(row); digest=source_hash(row)
@@ -94,9 +103,10 @@ def overview(org):
  with connection() as conn,conn.cursor(cursor_factory=RealDictCursor) as q:
   q.execute('SELECT count(*) total,count(DISTINCT developer) developers,min(source_synced_at) oldest_sync,max(source_synced_at) latest_sync,count(*) FILTER(WHERE translation_status=\'translated\') translated FROM offplan_projects WHERE organization_id=%s AND source=%s',(org,'reelly_chrome'))
   result=dict(q.fetchone())
+  q.execute("SELECT count(*) FROM offplan_projects WHERE organization_id=%s AND source='reelly_chrome' AND source_complete=false",(org,));result['incomplete_source_projects']=q.fetchone()['count']
   q.execute('SELECT coalesce(source_region,\'غير محددة بالمصدر\') name,count(*) count FROM offplan_projects WHERE organization_id=%s AND source=%s GROUP BY source_region ORDER BY count(*) DESC',(org,'reelly_chrome'));result['regions']=[dict(r) for r in q.fetchall()]
   q.execute('SELECT status,started_at,updated_at,summary FROM offplan_sync_runs WHERE organization_id=%s ORDER BY started_at DESC LIMIT 1',(org,));run=q.fetchone();result['sync']=dict(run) if run else None
-  q.execute("SELECT count(*) total,count(*) FILTER(WHERE status='ready') saved,coalesce(sum(bytes),0) bytes,count(*) FILTER(WHERE status='failed') failed FROM offplan_catalog_assets WHERE organization_id=%s",(org,));result['assets']=dict(q.fetchone())
+  q.execute("SELECT count(*) total,count(*) FILTER(WHERE status='ready') saved,coalesce(sum(bytes),0) bytes,coalesce(sum(source_bytes),0) source_bytes,count(*) FILTER(WHERE image_optimized) compressed_images,count(*) FILTER(WHERE status='failed') failed FROM offplan_catalog_assets WHERE organization_id=%s",(org,));result['assets']=dict(q.fetchone())
   q.execute('SELECT approved_usd,spent_and_reserved_usd FROM offplan_translation_budgets WHERE organization_id=%s',(org,));budget=q.fetchone();result['translation_budget']=dict(budget) if budget else {'approved_usd':0,'spent_and_reserved_usd':0}
   q.execute("SELECT count(*) total,count(*) FILTER(WHERE text_status='translated') translated,count(*) FILTER(WHERE text_status IN ('needs_ocr','extraction_review')) needs_review FROM offplan_catalog_assets WHERE organization_id=%s AND mime='application/pdf'",(org,));result['documents']=dict(q.fetchone())
  return result

@@ -112,9 +112,24 @@ def download(org,key,url,etag=None):
    kind=mime_type(head)
    if urlparse(url).hostname=='drive.google.com' and kind!='application/pdf':raise RuntimeError('public_drive_document_unavailable')
    if kind=='application/octet-stream' and b'<html' in head.lower():raise RuntimeError('source_returned_html')
+   original_size=size;original_hash=digest.hexdigest()
+   from offplan_image_storage import compress_image
+   kind,optimized=compress_image(temp,kind)
+   if optimized:
+    size=temp.stat().st_size
+    with temp.open('rb') as image_file:digest=hashlib.file_digest(image_file,'sha256')
+   # Identical documents/images share storage while retaining a separate durable path.
+   with connection() as conn,conn.cursor() as q:
+    q.execute("SELECT asset_key FROM offplan_catalog_assets WHERE organization_id=%s AND status='ready' AND content_sha256=%s AND asset_key<>%s LIMIT 1",(org,digest.hexdigest(),key));same=q.fetchone()
+   linked=temp.with_suffix('.link-part')
+   try:
+    if same and path(org,same[0]).is_file():
+     os.link(path(org,same[0]),linked);temp.unlink();linked.replace(temp)
+   finally:
+    if linked.exists():linked.unlink()
    etag=r.headers.get('etag');temp.replace(dest)
    with connection() as conn,conn.cursor() as q:
-    q.execute("UPDATE offplan_catalog_assets SET status='ready',mime=%s,bytes=%s,original_text=CASE WHEN content_sha256=%s THEN original_text END,arabic_text=CASE WHEN content_sha256=%s THEN arabic_text END,text_status=CASE WHEN content_sha256=%s THEN text_status END,content_sha256=%s,etag=%s,error=NULL,saved_at=now(),checked_at=now() WHERE organization_id=%s AND asset_key=%s",(kind,size,digest.hexdigest(),digest.hexdigest(),digest.hexdigest(),digest.hexdigest(),etag,org,key))
+    q.execute("UPDATE offplan_catalog_assets SET status='ready',mime=%s,bytes=%s,source_bytes=%s,source_sha256=%s,image_optimized=%s,original_text=CASE WHEN content_sha256=%s THEN original_text END,arabic_text=CASE WHEN content_sha256=%s THEN arabic_text END,text_status=CASE WHEN content_sha256=%s THEN text_status END,content_sha256=%s,etag=%s,error=NULL,saved_at=now(),checked_at=now() WHERE organization_id=%s AND asset_key=%s",(kind,size,original_size,original_hash,optimized,digest.hexdigest(),digest.hexdigest(),digest.hexdigest(),digest.hexdigest(),etag,org,key))
    return size
  finally:
   if temp.exists():temp.unlink()

@@ -76,3 +76,25 @@ def test_actual_owner_snapshot_when_supplied(catalogue):
  with connect() as c,c.cursor() as q:
   q.execute('SELECT count(*) FROM developers WHERE organization_id=%s',(org,));assert q.fetchone()[0]==1
   q.execute('SELECT count(*) FROM offplan_catalog_assets WHERE organization_id=%s',(org,));assert q.fetchone()[0]>1
+
+def test_saved_images_record_source_and_compressed_hashes_and_share_identical_storage(catalogue,monkeypatch,tmp_path):
+ import hashlib,io
+ from PIL import Image
+ org,other,connect=catalogue
+ original=io.BytesIO();Image.new('RGB',(320,240),(30,80,170)).save(original,'PNG',compress_level=0);body=original.getvalue()
+ class Response:
+  status_code=200
+  headers={'content-length':str(len(body)),'etag':'fixture-etag'}
+  def __enter__(self):return self
+  def __exit__(self,*args):return False
+  def iter_content(self,*args):yield body
+ monkeypatch.setattr(assets.requests,'get',lambda *args,**kwargs:Response())
+ monkeypatch.setenv('FILE_STORAGE_PATH',str(tmp_path))
+ urls=['https://reelly-backend.s3.amazonaws.com/a.png','https://reelly-backend.s3.amazonaws.com/b.png']
+ with connect() as c,c.cursor() as q:assets.queue(q,org,urls)
+ for url in urls:assets.download(org,assets.asset_key(url),url)
+ with connect() as c,c.cursor() as q:
+  q.execute('SELECT bytes,source_bytes,source_sha256,content_sha256,image_optimized FROM offplan_catalog_assets WHERE organization_id=%s',(org,));rows=q.fetchall()
+ assert len(rows)==2 and all(row[0]<row[1] and row[2]==hashlib.sha256(body).hexdigest() and row[2]!=row[3] and row[4] for row in rows)
+ a,b=(assets.path(org,assets.asset_key(url)) for url in urls)
+ assert a.stat().st_ino==b.stat().st_ino and a.read_bytes()==b.read_bytes()

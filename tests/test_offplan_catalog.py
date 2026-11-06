@@ -5,6 +5,18 @@ import pytest
 import core,offplan_catalog as catalog,offplan_assets as assets,offplan_translation as translation
 from offplan_agent_tools import execute
 
+def test_image_compression_preserves_dimensions_alpha_and_never_expands_file(tmp_path):
+ from PIL import Image
+ from offplan_image_storage import compress_image
+ file=tmp_path/'source.part';image=Image.new('RGBA',(320,240),(40,90,180,120));image.save(file,'PNG',compress_level=0)
+ before=file.stat().st_size;kind,changed=compress_image(file,'image/png')
+ assert changed and kind=='image/webp' and file.stat().st_size<before
+ with Image.open(file) as result:
+  assert result.size==(320,240) and result.getpixel((0,0))[3]==120
+ document=tmp_path/'document.part';document.write_bytes(b'%PDF-exact-original')
+ assert compress_image(document,'application/pdf')==('application/pdf',False)
+ assert document.read_bytes()==b'%PDF-exact-original'
+
 def snapshot():
  return {'id':5,'complete':True,'errors':[],'completed_at':'2026-11-07T00:00:00Z','sections':{
   'project':{'status':200,'data':{'id':5,'name':'Test Tower','developer':{'name':'Test Developer'},'overview':'Two pools and a gym','min_price':1200000,'sale_status':'on_sale','status':'under_construction','construction_end_date':'2029-03-31','cover_image':{'url':'https://reelly-backend.s3.amazonaws.com/test.png'}}},
@@ -23,6 +35,14 @@ def test_normalization_keeps_source_identity_dates_all_photos_and_brochure():
 @pytest.mark.parametrize('change',[{'complete':False},{'errors':[{'section':'media'}]},{'id':99}])
 def test_partial_or_mismatched_snapshot_is_never_imported(change):
  row=snapshot();row.update(change)
+ with pytest.raises(ValueError):catalog.normalize(row)
+
+def test_known_optional_source_outage_keeps_project_but_never_claims_complete():
+ row=snapshot();row['complete']=False
+ for key in catalog.SOURCE_SECTIONS:row['sections'].setdefault(key,{'status':200,'data':{}})
+ row['sections'].pop('buildings/statistics');row['errors']=[{'section':'buildings/statistics','error':'Project source failed: 500'}]
+ assert catalog.normalize(row)['source_complete'] is False
+ row['errors'][0]['error']='Project source failed: 403'
  with pytest.raises(ValueError):catalog.normalize(row)
 
 @pytest.mark.parametrize('country',['US','SA','',None])
