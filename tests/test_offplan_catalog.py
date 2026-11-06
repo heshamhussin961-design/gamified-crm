@@ -17,6 +17,23 @@ def test_image_compression_preserves_dimensions_alpha_and_never_expands_file(tmp
  assert compress_image(document,'application/pdf')==('application/pdf',False)
  assert document.read_bytes()==b'%PDF-exact-original'
 
+def test_brochure_compression_keeps_geometry_and_never_changes_protected_or_signed_pdf(tmp_path):
+ import random
+ from PIL import Image
+ from pypdf import PdfReader,PdfWriter
+ from pypdf.generic import ArrayObject,DictionaryObject,NameObject,TextStringObject
+ from offplan_image_storage import compress_brochure
+ image=Image.frombytes('RGB',(512,512),random.Random(7).randbytes(512*512*3));file=tmp_path/'brochure.part';image.save(file,'PDF',quality=95)
+ original=file.stat().st_size;assert compress_brochure(file) and file.stat().st_size<original
+ assert len(PdfReader(file).pages)==1 and list(PdfReader(file).pages[0].mediabox)==[0,0,512,512]
+ for kind in ('protected','signed'):
+  writer=PdfWriter();writer.add_blank_page(width=100,height=100)
+  if kind=='protected':writer.encrypt('fixture-password')
+  else:
+   field=DictionaryObject({NameObject('/FT'):NameObject('/Sig'),NameObject('/T'):TextStringObject('Signature')})
+   writer._root_object[NameObject('/AcroForm')]=DictionaryObject({NameObject('/Fields'):ArrayObject([writer._add_object(field)])})
+  writer.write(file);before=file.read_bytes();assert not compress_brochure(file) and file.read_bytes()==before
+
 def snapshot():
  return {'id':5,'complete':True,'errors':[],'completed_at':'2026-11-07T00:00:00Z','sections':{
   'project':{'status':200,'data':{'id':5,'name':'Test Tower','developer':{'name':'Test Developer'},'overview':'Two pools and a gym','min_price':1200000,'sale_status':'on_sale','status':'under_construction','construction_end_date':'2029-03-31','cover_image':{'url':'https://reelly-backend.s3.amazonaws.com/test.png'}}},

@@ -11,7 +11,9 @@ The collector reuses only the site's successful read-only project request inside
 
 ## Import and originals
 
-Hussein subsequently requested 70% image compression instead of expanding storage. Raster images are encoded as WebP at quality 70 without resizing; keep the source bytes if this does not reduce size. Source URL, original SHA/bytes and the actual stored SHA/bytes remain distinct. Animated or oversized images stay unchanged. PDF/document bytes are never recompressed. Identical stored content shares storage through hard links within the same organization. Report measured savings rather than promising a 70% file-size reduction.
+Hussein subsequently requested 70% image compression instead of expanding storage. Raster images are encoded as WebP at quality 70 without resizing; keep the source bytes if this does not reduce size. Source URL, original SHA/bytes and the actual stored SHA/bytes remain distinct. Animated or oversized images stay unchanged. Identical stored content shares storage through hard links within the same organization. Report measured savings rather than promising a 70% file-size reduction.
+
+After a real brochure shrank from 12.7MB to 5.6MB with identical text, page count and geometry, Hussein explicitly also approved compression of images inside brochures. Only source-classified brochures qualify. A bounded separate process compresses eligible raster images at quality 70; text, page count and geometry must compare identically before accepting the smaller output. Protected/signed PDFs and non-brochure documents remain byte-for-byte original. Failures retain the original document, never an unverified smaller copy.
 
 If a known optional section returns a source 5xx while every other expected section and all mandatory identity/media/location data are captured, import the project with `source_complete=false` and retain the exact error. Show the missing section to the owner and Salma. This never counts as a complete source sync; access restrictions, lost pagination, unknown failures and missing mandatory data remain rejected.
 

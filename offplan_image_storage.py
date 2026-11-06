@@ -1,6 +1,22 @@
 """Owner-requested image compression; preserve image dimensions and original documents."""
 from PIL import Image,ImageOps
 
+def compress_brochure(file):
+ import json,logging,pathlib,subprocess,sys
+ output=file.with_suffix('.pdf-part')
+ try:
+  script=pathlib.Path(__file__).with_name('tools')/'compress_offplan_pdf.py'
+  run=subprocess.run([sys.executable,str(script),str(file),str(output)],capture_output=True,text=True,timeout=180,check=True)
+  result=json.loads(run.stdout)
+  if result.get('compressed') and output.is_file() and output.stat().st_size<file.stat().st_size:
+   output.replace(file);return True
+  return False
+ except (subprocess.SubprocessError,ValueError):
+  logging.getLogger(__name__).warning('Brochure kept as original because image compression could not be verified')
+  return False
+ finally:
+  if output.exists():output.unlink()
+
 def compress_image(file,kind):
  if kind not in ('image/jpeg','image/png','image/webp'):return kind,False
  output=file.with_suffix('.webp-part')

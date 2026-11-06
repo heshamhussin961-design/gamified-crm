@@ -57,6 +57,8 @@ CREATE TABLE IF NOT EXISTS offplan_catalog_assets (
  source_bytes bigint,
  source_sha256 text,
  image_optimized boolean NOT NULL DEFAULT false,
+ compress_pdf boolean NOT NULL DEFAULT false,
+ pdf_optimized boolean NOT NULL DEFAULT false,
  etag text,
  error text,
  saved_at timestamptz,

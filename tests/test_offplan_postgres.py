@@ -76,6 +76,7 @@ def test_actual_owner_snapshot_when_supplied(catalogue):
  with connect() as c,c.cursor() as q:
   q.execute('SELECT count(*) FROM developers WHERE organization_id=%s',(org,));assert q.fetchone()[0]==1
   q.execute('SELECT count(*) FROM offplan_catalog_assets WHERE organization_id=%s',(org,));assert q.fetchone()[0]>1
+  q.execute('SELECT count(*) FROM offplan_catalog_assets WHERE organization_id=%s AND compress_pdf',(org,));assert q.fetchone()[0]>0
 
 def test_saved_images_record_source_and_compressed_hashes_and_share_identical_storage(catalogue,monkeypatch,tmp_path):
  import hashlib,io
