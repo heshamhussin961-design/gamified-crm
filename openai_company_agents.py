@@ -80,7 +80,7 @@ def _brand_file(api,name):
     return api.files.create(file=('saeb-logo.png',raw,'image/png'),purpose='user_data').id
 
 
-def run(name,text,timeout=180,session=None,attachments=None,train=False):
+def _run_once(name,text,timeout=180,session=None,attachments=None,train=False):
     """No automatic POST retries. Ambiguous requests keep the conservative spend reservation."""
     import company_agent_runtime
     cfg=profile(name);model=cfg['model'];session=session if session is not None else {}
@@ -97,6 +97,10 @@ def run(name,text,timeout=180,session=None,attachments=None,train=False):
     if handoff:
         from company_chat_handoff import tool
         tools.append(tool(session.get('team_allowed_agents') or []))
+    catalog_enabled=name=='Salma' and session.get('enable_catalog') is True and not session.get('response_schema')
+    if catalog_enabled:
+        from offplan_agent_tools import tools as catalogue_tools
+        tools.extend(catalogue_tools())
     # Conservative ceiling: UTF-8 bytes bound text tokens; attachment context is separately budgeted.
     input_bound=len((text+cfg['system']).encode())+len(json.dumps(tools).encode())+len(json.dumps(session.get('pending_tool_outputs') or []).encode())+int(session.get('context_tokens') or 0)
     if attachments:input_bound+=30000
@@ -122,8 +126,8 @@ def run(name,text,timeout=180,session=None,attachments=None,train=False):
     params={'model':model,'instructions':cfg['system'],'input':list(session.get('pending_tool_outputs') or [])+[{'role':'user','content':content}],
       'reasoning':{'effort':'low'},'max_output_tokens':output_limit,'max_tool_calls':MAX_TOOLS,
       'tools':tools,'store':True,'service_tier':'default'}
-    if handoff:params['parallel_tool_calls']=False
-    if session.get('require_web') and cfg['web']:
+    if handoff or catalog_enabled:params['parallel_tool_calls']=False
+    if session.get('require_web') and cfg['web'] and not session.get('prefer_catalog'):
         params['tool_choice']={'type':'web_search'}
     if session.get('provider')=='openai' and session.get('response_id'):
         params['previous_response_id']=session['response_id']
@@ -168,7 +172,18 @@ def run(name,text,timeout=180,session=None,attachments=None,train=False):
                             if source not in sources:sources.append(source)
     reply='\n'.join(texts).strip()
     calls=[x for x in outputs if x.get('type')=='function_call']
-    if calls:
+    catalog_calls=[c for c in calls if c.get('name') in ('search_offplan_catalog','get_offplan_project')]
+    if catalog_calls and len(catalog_calls)==len(calls) and catalog_enabled:
+        from offplan_agent_tools import execute
+        results=[]
+        for call in catalog_calls[:4]:
+            try:result=execute(call['name'],json.loads(call.get('arguments') or '{}'),session)
+            except Exception as exc:
+                logger.warning('Catalogue tool read failed: %s',type(exc).__name__)
+                result={'error':'تعذر قراءة هذا الجزء من الكتالوج','type':type(exc).__name__}
+            results.append({'type':'function_call_output','call_id':call['call_id'],'output':json.dumps(result,ensure_ascii=False,default=str)})
+        session['pending_tool_outputs']=results;session['catalog_continue']=True
+    elif calls:
         results=[];receipt=None
         for index,call in enumerate(calls):
             try:
@@ -186,13 +201,35 @@ def run(name,text,timeout=180,session=None,attachments=None,train=False):
         reply=session['team_receipt']['reply']
     if sources:
         reply+='\n\nالمصادر التي رجع بها البحث:\n'+'\n'.join(x['title']+': '+x['url'] for x in sources[:12])
-    if not reply and state=='ok':state='empty'
+    if not reply and state=='ok' and not session.get('catalog_continue'):state='empty'
     _local.meta={'state':state,'provider':'openai','model':model,'profile_version':cfg['version'],
       'response_id':response.id,'cost_estimated':True,'input_tokens':tin,'output_tokens':tout,
       'sources':sources,'web_calls':web_calls,
       'stop':value.get('status'),'maybe_cut':value.get('status')=='incomplete'}
     company_agent_runtime.add_usage(name,float(usd),tin,tout,model=model,cache_read=cached)
     return reply,float(usd)
+
+
+def run(name,text,timeout=180,session=None,attachments=None,train=False):
+    """Bounded read-only tool rounds; each billed call keeps its normal atomic budget accounting."""
+    session=session if session is not None else {};total=0;original_budget=session.get('request_budget_usd');sources=[];web_calls=0
+    try:
+        for index in range(4):
+            if original_budget is not None:session['request_budget_usd']=str(max(Decimal(0),Decimal(str(original_budget))-Decimal(str(total))))
+            reply,cost=_run_once(name,text if not index else 'Use the catalogue tool result to answer the owner. Report source date and missing data accurately.',timeout,session,attachments if not index else None,train)
+            total+=cost;meta=getattr(_local,'meta',{});sources.extend(meta.get('sources') or []);web_calls+=meta.get('web_calls') or 0
+            if not session.pop('catalog_continue',False):
+                meta.update(sources=sources,web_calls=web_calls);_local.meta=meta
+                return reply,total
+        _local.meta.update(state='incomplete',sources=sources,web_calls=web_calls)
+        return 'البحث يحتاج تضييق النطاق؛ نتائج الكتالوج محفوظة ويمكن تحديد المشروع أو المطور المطلوب',total
+    except Exception as exc:
+        # Earlier successful tool rounds were already billed, even if the next
+        # reservation or provider call fails. The workflow ledger must retain them.
+        exc.provider_completed_cost_usd=total
+        raise
+    finally:
+        if original_budget is not None:session['request_budget_usd']=original_budget
 
 
 def session_files(response_id,seen=()):

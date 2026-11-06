@@ -1,0 +1,78 @@
+"""Real database contracts in an exact disposable schema; never live catalogue rows."""
+import os,uuid,logging
+from pathlib import Path
+from decimal import Decimal
+from contextlib import contextmanager
+from concurrent.futures import ThreadPoolExecutor
+import pytest,psycopg2
+from psycopg2 import sql
+import offplan_catalog as catalog,offplan_translation as translation,offplan_assets as assets
+from tests.test_offplan_catalog import snapshot
+
+pytestmark=pytest.mark.skipif(not os.getenv('COMPANY_WORKFLOW_TEST_DSN'),reason='Requires explicit isolated PostgreSQL test DSN')
+
+@pytest.fixture
+def catalogue(monkeypatch):
+ dsn=os.environ['COMPANY_WORKFLOW_TEST_DSN'];namespace='saeb_offplan_test_'+uuid.uuid4().hex
+ org,other=str(uuid.uuid4()),str(uuid.uuid4());admin=psycopg2.connect(dsn)
+ with admin,admin.cursor() as q:
+  q.execute(sql.SQL('CREATE SCHEMA {}').format(sql.Identifier(namespace)))
+  q.execute(sql.SQL('SET LOCAL search_path TO {},public,pg_catalog').format(sql.Identifier(namespace)))
+  q.execute('CREATE TABLE organizations(id uuid PRIMARY KEY)');q.execute('INSERT INTO organizations VALUES(%s),(%s)',(org,other))
+  q.execute('CREATE TABLE offplan_projects (LIKE public.offplan_projects INCLUDING DEFAULTS INCLUDING CONSTRAINTS INCLUDING INDEXES)')
+  q.execute('CREATE TABLE developers (LIKE public.developers INCLUDING DEFAULTS INCLUDING CONSTRAINTS INCLUDING INDEXES)')
+  q.execute((Path(__file__).parents[1]/'migrations/2026_11_07_offplan_source_catalog.sql').read_text())
+ @contextmanager
+ def connect():
+  conn=psycopg2.connect(dsn,options='-c search_path='+namespace+',pg_catalog')
+  try:
+   with conn:yield conn
+  finally:conn.close()
+ for module in (catalog,translation,assets):monkeypatch.setattr(module,'connection',connect)
+ try:yield org,other,connect
+ finally:
+  assert namespace=='saeb_offplan_test_'+namespace[-32:] and len(namespace)==len('saeb_offplan_test_')+32
+  with admin,admin.cursor() as q:q.execute(sql.SQL('DROP SCHEMA {} CASCADE').format(sql.Identifier(namespace)))
+  admin.close()
+
+def test_import_identity_organization_fence_and_full_pagination(catalogue):
+ org,other,connect=catalogue
+ row=snapshot();row['sections']['project']['data']['developer']['id']=5
+ with connect() as c,c.cursor() as q:
+  q.execute("INSERT INTO developers(id,organization_id,name,default_commission_rate) VALUES(%s,%s,'Test Developer',7.5)",(str(uuid.uuid4()),org))
+ first=catalog.import_project(org,row);repeat=catalog.import_project(org,row)
+ assert first['created'] and not repeat['created'] and first['id']==repeat['id']
+ assert catalog.search(other)['total']==0 and catalog.details(other,first['id']) is None
+ with connect() as c,c.cursor() as q:
+  q.execute('SELECT catalog_source_id,default_commission_rate FROM developers WHERE organization_id=%s',(org,));assert q.fetchall()==[('reelly:5',Decimal('7.5'))]
+  q.execute("INSERT INTO offplan_projects(id,organization_id,name,status) SELECT gen_random_uuid(),%s,'Pagination fixture '||n,'active' FROM generate_series(1,1105) n",(org,))
+ result=catalog.search(org,offset=1100,limit=20)
+ assert result['total']==1106 and len(result['projects'])==6 and not result['has_more']
+
+def test_parallel_budget_reservations_never_exceed_owner_approval(catalogue):
+ org,other,connect=catalogue
+ with connect() as c,c.cursor() as q:q.execute('INSERT INTO offplan_translation_budgets(organization_id,approved_usd) VALUES(%s,.03)',(org,))
+ def attempt(_):
+  try:translation.reserve_budget(org,Decimal('.02'));return True
+  except RuntimeError:
+   logging.getLogger(__name__).debug('Expected concurrent budget refusal')
+   return False
+ with ThreadPoolExecutor(max_workers=3) as pool:results=list(pool.map(attempt,range(3)))
+ assert results.count(True)==1
+ with pytest.raises(RuntimeError):translation.reserve_budget(other,Decimal('.001'))
+ translation.settle_budget(org,Decimal('.02'),Decimal('.003'))
+ with connect() as c,c.cursor() as q:
+  q.execute('SELECT spent_and_reserved_usd FROM offplan_translation_budgets WHERE organization_id=%s',(org,));assert q.fetchone()[0]==Decimal('.003')
+
+def test_actual_owner_snapshot_when_supplied(catalogue):
+ import json
+ if not os.getenv('OFFPLAN_SAMPLE_PATH'):pytest.skip('No owner snapshot supplied')
+ row=json.loads(Path(os.environ['OFFPLAN_SAMPLE_PATH']).read_text())
+ org,other,connect=catalogue
+ first=catalog.import_project(org,row);repeat=catalog.import_project(org,row)
+ assert first['created'] and not repeat['created'] and first['id']==repeat['id']
+ assert catalog.details(other,first['id']) is None
+ assert catalog.overview(org)['total']==1
+ with connect() as c,c.cursor() as q:
+  q.execute('SELECT count(*) FROM developers WHERE organization_id=%s',(org,));assert q.fetchone()[0]==1
+  q.execute('SELECT count(*) FROM offplan_catalog_assets WHERE organization_id=%s',(org,));assert q.fetchone()[0]>1

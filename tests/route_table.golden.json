@@ -2940,6 +2940,44 @@
   ]
  },
  {
+  "rule": "/api/offplan/catalog",
+  "endpoint": "catalogue_search",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['owner','admin','manager','sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/offplan/catalog-assets/<uuid:org>/<key>",
+  "endpoint": "catalogue_asset",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/offplan/catalog/<project_id>",
+  "endpoint": "catalogue_detail",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['owner','admin','manager','sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/offplan/catalog/status",
+  "endpoint": "catalogue_status",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['owner','admin','manager','sales_agent'])"
+  ]
+ },
+ {
   "rule": "/api/openapi.json",
   "endpoint": "openapi_spec",
   "methods": [

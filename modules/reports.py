@@ -293,8 +293,8 @@ def report_section(name):
             summary = [f'عدد العقارات: {len(data)}']
 
         elif name == 'offplan':
-            data = db.table('offplan_projects').select('*').order(
-                'created_at', desc=True).limit(LIM).execute().data or []
+            data = fetch_all(lambda: db.table('offplan_projects').select('*').order(
+                'created_at', desc=True).order('id'))
             headers = ['#', 'المشروع', 'المطور', 'المنطقة', 'المدينة', 'الحالة',
                        'وحدات', 'مباع', 'من سعر', 'لسعر', 'التسليم']
             for i, r in enumerate(data, 1):

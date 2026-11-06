@@ -1,0 +1,113 @@
+import copy,json,uuid
+from datetime import datetime,timezone
+from decimal import Decimal
+import pytest
+import core,offplan_catalog as catalog,offplan_assets as assets,offplan_translation as translation
+from offplan_agent_tools import execute
+
+def snapshot():
+ return {'id':5,'complete':True,'errors':[],'completed_at':'2026-11-07T00:00:00Z','sections':{
+  'project':{'status':200,'data':{'id':5,'name':'Test Tower','developer':{'name':'Test Developer'},'overview':'Two pools and a gym','min_price':1200000,'sale_status':'on_sale','status':'under_construction','construction_end_date':'2029-03-31','cover_image':{'url':'https://reelly-backend.s3.amazonaws.com/test.png'}}},
+  'media':{'status':200,'data':{'images':[{'image':{'url':'https://reelly-backend.s3.amazonaws.com/test.png'}},{'image':{'url':'javascript:alert(1)'}}],'files':[{'file_type':'brochure','file':'https://reelly-backend.s3.amazonaws.com/test.pdf'}]}},
+  'points-of-interest':{'status':200,'data':{'location':{'country':'AE','region':'Dubai Emirate','district':'JVC'}}},
+  'buildings/statistics':{'status':200,'data':{'all_buildings_stats':{'total_units':10,'sold_units':2}}}
+ }}
+
+def test_normalization_keeps_source_identity_dates_all_photos_and_brochure():
+ row=catalog.normalize(snapshot())
+ assert row['name']=='Test Tower' and row['source_id']=='5' and row['source_region']=='Dubai'
+ assert row['price_from']==Decimal(1200000) and row['handover_date']=='2029-03-31'
+ assert row['images'].adapted==['https://reelly-backend.s3.amazonaws.com/test.png']
+ assert row['brochure_url']=='https://reelly-backend.s3.amazonaws.com/test.pdf'
+
+@pytest.mark.parametrize('change',[{'complete':False},{'errors':[{'section':'media'}]},{'id':99}])
+def test_partial_or_mismatched_snapshot_is_never_imported(change):
+ row=snapshot();row.update(change)
+ with pytest.raises(ValueError):catalog.normalize(row)
+
+@pytest.mark.parametrize('country',['US','SA','',None])
+def test_only_verified_uae_projects_enter_catalogue(country):
+ row=snapshot();row['sections']['points-of-interest']['data']['location']['country']=country
+ with pytest.raises(ValueError):catalog.normalize(row)
+
+def test_unknown_region_remains_unknown_not_guessed_dubai():
+ row=snapshot();row['sections']['points-of-interest']['data']['location']['region']=''
+ assert catalog.normalize(row)['city'] is None
+
+def test_capture_timestamp_does_not_invalidate_translation_but_changed_source_does():
+ old=snapshot();new=copy.deepcopy(old);new['completed_at']='2026-11-10T00:00:00Z'
+ assert catalog.source_hash(new)==catalog.source_hash(old)
+ new['sections']['project']['data']['min_price']=1300000
+ assert catalog.source_hash(new)!=catalog.source_hash(old)
+
+def test_file_collection_does_not_fetch_browser_or_private_urls():
+ value={'image':'https://reelly-backend.s3.amazonaws.com/test.jpg','bad':['http://127.0.0.1/file','https://evil.test/a','https://user:pass@reelly-backend.s3.amazonaws.com/a'],'duplicate':'https://reelly-backend.s3.amazonaws.com/test.jpg'}
+ assert assets.source_urls(value)==['https://reelly-backend.s3.amazonaws.com/test.jpg']
+
+def test_asset_signatures_are_tenant_bound_expire_and_cannot_traverse(monkeypatch):
+ monkeypatch.setenv('FILE_SIGN_KEY','test-only-signing-value')
+ monkeypatch.setattr(assets.time,'time',lambda:1000)
+ org=str(uuid.uuid4());key='a'*64;sig=assets.signature(org,key,1100)
+ assert assets.verify_signature(org,key,1100,sig)
+ assert not assets.verify_signature(str(uuid.uuid4()),key,1100,sig)
+ assert not assets.verify_signature(org,key,999,assets.signature(org,key,999))
+ assert not assets.verify_signature(org,key,1100,'bad')
+ with pytest.raises(ValueError):assets.path(org,'../../secret')
+
+def test_read_tool_has_no_cross_company_fallback(monkeypatch):
+ monkeypatch.setattr(core,'get_tenant',lambda:None)
+ with pytest.raises(PermissionError):execute('search_offplan_catalog',{}, {'enable_catalog':True})
+ monkeypatch.setattr(core,'get_tenant',lambda:'org-a')
+ with pytest.raises(PermissionError):execute('search_offplan_catalog',{}, {})
+ calls=[]
+ monkeypatch.setattr(catalog,'search',lambda *args:calls.append(args) or {'projects':[]})
+ execute('search_offplan_catalog',{'query':'Tower','organization':'org-b'},{'enable_catalog':True})
+ assert calls[0][0]=='org-a'
+
+def test_translation_protects_all_numbers_and_refuses_loss():
+ source='Pay 30% on booking and 70% on 2029-03-31. Price AED 1,200,000.'
+ protected,nums=translation.protect(source)
+ answer='ادفع ⟦N0⟧% عند الحجز و⟦N1⟧% بتاريخ ⟦N2⟧. السعر ⟦N3⟧ درهم.'
+ result=translation.restore(answer,nums)
+ assert '30%' in result and '70%' in result and '2029-03-31' in result and '1,200,000' in result
+ with pytest.raises(ValueError):translation.restore(answer.replace('⟦N3⟧',''),nums)
+ with pytest.raises(ValueError):translation.restore(answer+' ⟦N3⟧',nums)
+
+def test_translation_cache_deduplicates_descriptions_without_rewriting_identifiers():
+ value={'name':'Test Tower','overview':'Two pools','developer':{'description':'Two pools'},'email':'office@example.test','id':'unique-123','url':'https://example.test/photo'}
+ words=translation.strings(value)
+ assert set(words.values())=={'Test Tower','Two pools'}
+ changed=translation.translated_payload(value,{translation.digest('Two pools'):'حمامان للسباحة'})
+ assert changed['developer']['description']=='حمامان للسباحة'
+ assert changed['email']==value['email'] and changed['id']==value['id'] and changed['url']==value['url']
+
+def test_catalogue_model_rounds_preserve_total_usage_and_remaining_budget(monkeypatch):
+ import openai_company_agents as adapter
+ calls=[]
+ def once(name,text,timeout,session,attachments,train):
+  calls.append(session.get('request_budget_usd'))
+  adapter._local.meta={'state':'ok','sources':[],'web_calls':0}
+  if len(calls)==1:session['catalog_continue']=True
+  return 'result',0.1
+ monkeypatch.setattr(adapter,'_run_once',once)
+ session={'request_budget_usd':'0.5'}
+ reply,cost=adapter.run('Salma','find',session=session)
+ assert reply=='result' and cost==pytest.approx(.2)
+ assert calls==['0.5','0.4'] and session['request_budget_usd']=='0.5'
+
+def test_previous_catalogue_calls_remain_billable_if_next_call_fails(monkeypatch):
+ import openai_company_agents as adapter
+ calls=[]
+ def once(name,text,timeout,session,attachments,train):
+  calls.append(1)
+  if len(calls)==2:raise TimeoutError('uncertain provider request')
+  session['catalog_continue']=True
+  return 'tool result',.12
+ monkeypatch.setattr(adapter,'_run_once',once)
+ with pytest.raises(TimeoutError) as error:adapter.run('Salma','find',session={'request_budget_usd':'1'})
+ assert error.value.provider_completed_cost_usd==pytest.approx(.12)
+
+def test_iso_timestamps_are_not_sent_for_translation_and_labels_are_separate():
+ payload={'last_updated':'2026-11-01T04:17:02.083048Z','building_name':'Object 1'}
+ assert set(translation.strings(payload).values())=={'Object 1'}
+ assert translation.field_labels(payload)=={'last_updated':'last updated','building_name':'building name'}

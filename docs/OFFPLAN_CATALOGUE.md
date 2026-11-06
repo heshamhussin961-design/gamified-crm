@@ -1,0 +1,32 @@
+# Saeb UAE off-plan catalogue
+
+Owner request: use his already authenticated Chrome account, collect every accessible UAE project and its detailed visible sections, retain originals in Saeb, provide Arabic alongside English, and refresh every three days. No paid Reelly API subscription or copied browser credentials.
+
+## Collection and coverage
+
+`tools/reelly_browser/collect.py --tab OWNER_CHROME_TAB --output PRIVATE_RUN_DIRECTORY`
+requires the existing Codex desktop browser harness Python environment. Use a **new dated directory for each three-day refresh**. Reuse the same directory only to resume an interrupted run. The complete accessible marker manifest is reconciled against project snapshots. A fresh directory is essential: completed files are skipped within a run.
+
+The collector reuses only the site's successful read-only project request inside Chrome. It never exports authentication, changes permissions, purchases an API plan, or logs in. Fourteen observed project sections are paginated and recorded. Authorization/rate-limit errors stop collection; a normal page reload can refresh the owner's existing session. If that requires login, ask the owner to log in. Keep the computer and Chrome available for scheduled collection.
+
+## Import and originals
+
+Transfer the completed snapshot directory through the existing SSH connection to Saeb, without credentials. Run `tools/import_reelly_catalog.py --directory PRIVATE_RUN_DIRECTORY --organization ORG --run-id UUID`. Imports are idempotent by organization/source/source ID. Only source-confirmed `AE` projects are imported. Missing countries/emirates remain unverified rather than being guessed. Existing manual projects and historical records are preserved; disappearance from the source does not delete a project.
+
+`tools/archive_offplan_assets.py --organization ORG --limit 100000` copies public original S3 files into the existing private upload volume, with content length, SHA-256 and MIME checks. It uses a single organization job lock and three download workers. No cross-company files are served. Signed local links replace source links only after a successful copy. Incomplete copies remain clearly labelled. Every three days unchanged URLs are revalidated with ETags. Stop at eight GiB free space or a source access/rate-limit warning; do not fill the production disk or bypass access controls.
+
+External interactive tours remain external experiences. They are not downloadable original photo/PDF files and must not be reported as locally archived applications.
+
+## Translation
+
+Original JSON, photos and PDFs are immutable evidence; Arabic is a separate layer. English strings and field labels are translated with the approved OpenAI model and exact numeric placeholders, preserving dates, prices, IDs and links. Content hashes avoid repeated charges across projects and refreshes. Changed sources invalidate stale translations. Long text is segmented without truncation. Unknown paid outcomes are recorded and never blindly retried.
+
+Hussein approved a separate **cumulative USD20 ceiling on 7 November 2026** for initial catalogue translation. The organization-scoped `offplan_translation_budgets` ledger records `approved_usd` and `spent_and_reserved_usd` under atomic row updates. Default approval is zero. This budget does not reset daily and does not increase the ordinary company-agent cap. Configure only the owner-approved value, record the approval, and stop before exceeding it.
+
+`tools/translate_offplan_catalog.py --organization ORG --limit 10000` translates project metadata first. Optional `--documents` extracts original PDF text in an isolated process and saves a separate Arabic text download; it does not claim to reproduce brochure layout. Scanned pages or parsing failures are explicitly marked for OCR/review, never counted as fully translated. Do not describe the catalogue as fully complete while these checks or file copies are pending.
+
+## Application and Salma
+
+Authenticated search/detail/status endpoints use explicit organization predicates. Large catalogues and nested unit lists are paginated. Salma's search/detail tools read this same catalogue from her original chat, with bounded context and recorded provider cost for every tool round. Project values are snapshots with source/capture timestamps, not guaranteed live inventory or booking availability.
+
+The recurring desktop automation must perform a fresh manifest collection, import, original-file revalidation, changed-text translation within the remaining approved budget, and a coverage report. It must not mark success merely because a collector process exited or a source-link record exists.

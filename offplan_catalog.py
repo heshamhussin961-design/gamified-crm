@@ -1,0 +1,122 @@
+"""Tenant-scoped, provenance-preserving off-plan catalogue, read-only for agents."""
+import hashlib,json,re,uuid,logging
+from decimal import Decimal,InvalidOperation
+from urllib.parse import urlparse
+from psycopg2.extras import Json,RealDictCursor
+from company_workflow_store import connection
+
+REGIONS={'Dubai Emirate':'Dubai','Abu Dhabi Emirate':'Abu Dhabi','Sharjah Emirate':'Sharjah',
+ 'Ajman Emirate':'Ajman','Ras al-Khaimah':'Ras Al Khaimah','Ras Al Khaimah Emirate':'Ras Al Khaimah',
+ 'Umm al-Quwain':'Umm Al Quwain','Umm Al Quwain Emirate':'Umm Al Quwain','Fujairah Emirate':'Fujairah'}
+SUMMARY='id,name,name_ar,developer,developer_ar,location,location_ar,city,city_ar,price_from,price_to,status,handover_date,total_units,sold_units,images,lat,lng,source,source_id,source_url,source_synced_at,source_updated_at,source_handover,source_sale_status,source_region,translation_status'
+
+def safe_url(value):
+ if not isinstance(value,str):return None
+ u=urlparse(value)
+ return value if u.scheme=='https' and u.hostname and not u.username and not u.password else None
+
+def section(row,key):
+ value=row.get('sections',{}).get(key,{})
+ return value.get('data') if value.get('status')==200 else None
+
+def source_hash(row):
+ return hashlib.sha256(json.dumps(row['sections'],sort_keys=True,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
+
+def number(value):
+ if value is None or value=='':return None
+ try:
+  n=Decimal(str(value));return n if n.is_finite() and n>=0 else None
+ except (InvalidOperation,ValueError):
+  logging.getLogger(__name__).debug('Unparseable catalogue numeric field')
+  return None
+
+def normalize(row):
+ p=section(row,'project') or {};geo=(section(row,'points-of-interest') or {}).get('location') or {}
+ if not row.get('complete') or row.get('errors'):raise ValueError('Project sections are incomplete')
+ for part in row.get('sections',{}).values():
+  data=part.get('data')
+  if isinstance(data,dict) and isinstance(data.get('results'),list):
+   items=data['results']
+   if data.get('next') or (data.get('count') is not None and len(items)!=data['count']):raise ValueError('Source pagination is incomplete')
+   if items and all(isinstance(v,dict) and v.get('id') is not None for v in items) and len({str(v['id']) for v in items})!=len(items):raise ValueError('Source pagination contains duplicate identities')
+ if not p.get('id') or int(p['id'])!=int(row.get('id',0)) or not p.get('name'):raise ValueError('Project identity missing')
+ if geo.get('country')!='AE':raise ValueError('Project is not verified as UAE')
+ media=section(row,'media') or {}; images=[]
+ for image in [p.get('cover_image')]+[i.get('image') for i in media.get('images',[])]:
+  url=safe_url((image or {}).get('url'))
+  if url and url not in images:images.append(url)
+ region=str(geo.get('region') or '').strip();region=REGIONS.get(region,region)
+ end=str(p.get('construction_end_date') or '')
+ date=end[:10] if re.fullmatch(r'\d{4}-\d{2}-\d{2}',end[:10]) else None
+ stats=(section(row,'buildings/statistics') or {}).get('all_buildings_stats') or {}
+ sale=p.get('sale_status')
+ status='sold_out' if sale=='sold_out' else 'handed_over' if p.get('status')=='completed' else 'active' if p.get('status')=='under_construction' else 'upcoming'
+ files=media.get('files') or []
+ brochure=next((safe_url(f.get('file') if isinstance(f.get('file'),str) else (f.get('file') or {}).get('url') or f.get('url')) for f in files if 'brochure' in str(f.get('file_type') or f.get('name') or f.get('type') or '').lower()),None)
+ return dict(name=p['name'],developer=(p.get('developer') or {}).get('name'),location=geo.get('district') or p.get('district'),
+   city=region or None,handover_date=date,source_handover=end or None,total_units=stats.get('total_units'),sold_units=stats.get('sold_units'),
+   price_from=number(p.get('min_price')),price_to=None,status=status,description=p.get('overview') or p.get('short_description'),
+   images=Json(images),brochure_url=brochure,payment_plan=Json(section(row,'payment_plan') or {}),amenities=Json(p.get('amenities') or []),
+   lat=p.get('latitude'),lng=p.get('longitude'),source='reelly_chrome',source_id=str(p['id']),source_url='https://find.reelly.io/projects/'+str(p['id']),
+   source_synced_at=row['completed_at'],source_updated_at=p.get('modified'),source_country='AE',source_region=region or None)
+
+def import_project(org,row):
+ values=normalize(row); digest=source_hash(row)
+ with connection() as conn,conn.cursor() as q:
+  q.execute('SELECT pg_advisory_xact_lock(hashtext(%s))',(str(org)+'reelly'+values['source_id'],))
+  developer=(section(row,'project') or {}).get('developer') or {}
+  if developer.get('id') and developer.get('name'):
+   source_id='reelly:'+str(developer['id'])
+   q.execute('SELECT pg_advisory_xact_lock(hashtext(%s))',(str(org)+source_id,))
+   q.execute('SELECT id,catalog_source_id FROM developers WHERE organization_id=%s AND (catalog_source_id=%s OR name=%s) ORDER BY catalog_source_id NULLS LAST LIMIT 1',(org,source_id,developer['name']));existing=q.fetchone()
+   if existing and existing[1] not in (None,source_id):raise ValueError('Developer source identity conflicts with existing record')
+   if existing:
+    q.execute('UPDATE developers SET catalog_source_id=%s,name_ar=CASE WHEN catalog_source_data=%s THEN name_ar END,catalog_source_ar=CASE WHEN catalog_source_data=%s THEN catalog_source_ar END,catalog_source_data=%s,catalog_synced_at=%s WHERE organization_id=%s AND id=%s AND (catalog_synced_at IS NULL OR catalog_synced_at<=%s)',(source_id,Json(developer),Json(developer),Json(developer),row['completed_at'],org,existing[0],row['completed_at']))
+   else:
+    logo=developer.get('logo') or {};logo=safe_url(logo.get('url')) if isinstance(logo,dict) else safe_url(logo)
+    q.execute('INSERT INTO developers(id,organization_id,name,logo_url,description,catalog_source_id,catalog_source_data,catalog_synced_at) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)',(str(uuid.uuid4()),org,developer['name'],logo,developer.get('description'),source_id,Json(developer),row['completed_at']))
+  q.execute('SELECT id FROM offplan_projects WHERE organization_id=%s AND source=%s AND source_id=%s',(org,'reelly_chrome',values['source_id']))
+  old=q.fetchone();pid=old[0] if old else str(uuid.uuid4())
+  if old:
+   q.execute('UPDATE offplan_projects SET '+','.join(k+'=%s' for k in values)+',updated_at=now() WHERE id=%s AND organization_id=%s',list(values.values())+[pid,org])
+  else:
+   q.execute('INSERT INTO offplan_projects(id,organization_id,'+','.join(values)+') VALUES('+','.join(['%s']*(len(values)+2))+')',[pid,org]+list(values.values()))
+  q.execute('''INSERT INTO offplan_source_data(project_id,organization_id,original,source_hash,captured_at)
+   VALUES(%s,%s,%s,%s,%s) ON CONFLICT(project_id) DO UPDATE SET original=excluded.original,
+   source_hash=excluded.source_hash,captured_at=excluded.captured_at WHERE offplan_source_data.organization_id=excluded.organization_id''',
+   (pid,org,Json(row),digest,row['completed_at']))
+  q.execute("UPDATE offplan_projects p SET translation_status=CASE WHEN d.translation_source_hash=d.source_hash THEN 'translated' ELSE 'pending' END,name_ar=CASE WHEN d.translation_source_hash=d.source_hash THEN p.name_ar END,description_ar=CASE WHEN d.translation_source_hash=d.source_hash THEN p.description_ar END,developer_ar=CASE WHEN d.translation_source_hash=d.source_hash THEN p.developer_ar END,location_ar=CASE WHEN d.translation_source_hash=d.source_hash THEN p.location_ar END,city_ar=CASE WHEN d.translation_source_hash=d.source_hash THEN p.city_ar END FROM offplan_source_data d WHERE p.id=d.project_id AND p.id=%s AND p.organization_id=%s",(pid,org))
+  from offplan_assets import queue
+  queue(q,org,row)
+ return {'id':str(pid),'created':not bool(old),'source_id':values['source_id']}
+
+def overview(org):
+ with connection() as conn,conn.cursor(cursor_factory=RealDictCursor) as q:
+  q.execute('SELECT count(*) total,count(DISTINCT developer) developers,min(source_synced_at) oldest_sync,max(source_synced_at) latest_sync,count(*) FILTER(WHERE translation_status=\'translated\') translated FROM offplan_projects WHERE organization_id=%s AND source=%s',(org,'reelly_chrome'))
+  result=dict(q.fetchone())
+  q.execute('SELECT coalesce(source_region,\'غير محددة بالمصدر\') name,count(*) count FROM offplan_projects WHERE organization_id=%s AND source=%s GROUP BY source_region ORDER BY count(*) DESC',(org,'reelly_chrome'));result['regions']=[dict(r) for r in q.fetchall()]
+  q.execute('SELECT status,started_at,updated_at,summary FROM offplan_sync_runs WHERE organization_id=%s ORDER BY started_at DESC LIMIT 1',(org,));run=q.fetchone();result['sync']=dict(run) if run else None
+  q.execute("SELECT count(*) total,count(*) FILTER(WHERE status='ready') saved,coalesce(sum(bytes),0) bytes,count(*) FILTER(WHERE status='failed') failed FROM offplan_catalog_assets WHERE organization_id=%s",(org,));result['assets']=dict(q.fetchone())
+  q.execute('SELECT approved_usd,spent_and_reserved_usd FROM offplan_translation_budgets WHERE organization_id=%s',(org,));budget=q.fetchone();result['translation_budget']=dict(budget) if budget else {'approved_usd':0,'spent_and_reserved_usd':0}
+  q.execute("SELECT count(*) total,count(*) FILTER(WHERE text_status='translated') translated,count(*) FILTER(WHERE text_status IN ('needs_ocr','extraction_review')) needs_review FROM offplan_catalog_assets WHERE organization_id=%s AND mime='application/pdf'",(org,));result['documents']=dict(q.fetchone())
+ return result
+
+def search(org,query='',region='',developer='',max_price=None,offset=0,limit=20):
+ offset=max(0,min(100000,int(offset)));limit=max(1,min(50,int(limit)))
+ where=['organization_id=%s'];params=[org]
+ if query:
+  where.append("(concat_ws(' ',name,name_ar,developer,developer_ar,location,location_ar,city,city_ar,description_ar) ILIKE %s)");params.append('%'+str(query).strip()[:150]+'%')
+ if region:where.append('source_region=%s');params.append(region)
+ if developer:where.append("concat_ws(' ',developer,developer_ar) ILIKE %s");params.append('%'+str(developer)[:100]+'%')
+ if max_price is not None:where.append('price_from<=%s');params.append(number(max_price) or Decimal(0))
+ clause=' AND '.join(where)
+ with connection() as conn,conn.cursor(cursor_factory=RealDictCursor) as q:
+  q.execute('SELECT count(*) count FROM offplan_projects WHERE '+clause,params);count=q.fetchone()['count']
+  q.execute('SELECT '+SUMMARY+' FROM offplan_projects WHERE '+clause+' ORDER BY name,id LIMIT %s OFFSET %s',params+[limit,offset]);rows=[dict(r) for r in q.fetchall()]
+ return {'projects':rows,'total':count,'offset':offset,'has_more':offset+len(rows)<count,'currency':'AED','area_unit':'sqft','coverage':'Source snapshot, not a reservation or guaranteed live availability'}
+
+def details(org,project_id):
+ with connection() as conn,conn.cursor(cursor_factory=RealDictCursor) as q:
+  q.execute('SELECT p.*,d.original,d.arabic,d.arabic_labels,d.source_hash,d.translation_source_hash,d.translation_updated_at FROM offplan_projects p LEFT JOIN offplan_source_data d ON d.project_id=p.id AND d.organization_id=p.organization_id WHERE p.organization_id=%s AND (p.id::text=%s OR (p.source=%s AND p.source_id=%s))',(org,str(project_id),'reelly_chrome',str(project_id)))
+  row=q.fetchone()
+  return dict(row) if row else None

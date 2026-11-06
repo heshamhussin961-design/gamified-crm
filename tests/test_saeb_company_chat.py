@@ -55,6 +55,8 @@ def test_image_reference_is_forwarded_even_without_edit_keyword(chat_api,monkeyp
     assert r.status_code==200 and calls[0]['source']['file']=='aGVsbG8='
 
 def test_live_company_context_is_saeb_and_contains_no_barq_offers(monkeypatch):
+    import offplan_catalog
+    monkeypatch.setattr(offplan_catalog,'overview',lambda org:{'total':0})
     monkeypatch.setattr(core,'get_tenant',lambda:'org')
     monkeypatch.setattr(core,'get_setting',lambda *args,**kw:{})
     result=company_context.role_context('salma','owner')
