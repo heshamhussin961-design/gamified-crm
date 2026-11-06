@@ -80,7 +80,7 @@ def admin_reset_bot_conversation(conv_id):
         with quiet():
             db.table('bot_messages').delete().eq('conversation_id', conv_id).execute()
         db.table('bot_conversations').update({
-            'current_bot': 'khaled',
+            'current_bot': 'yusuf',
             'state': 'active',
             'customer_data': {},
             'handed_off_to': None,

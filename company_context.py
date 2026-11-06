@@ -1,0 +1,84 @@
+"""Saeb real-estate context from its own scoped CRM; never Barq customer/finance data."""
+import json,re,logging,hashlib
+from pathlib import Path
+from datetime import datetime,timezone
+from decimal import Decimal,InvalidOperation
+import core
+
+def redact_credentials(value):
+    if isinstance(value,dict):
+        return {k:redact_credentials(v) for k,v in value.items() if not re.search(r'api.?key|secret|token|password|credential|private.?key|authorization|dsn',str(k),re.I)}
+    if isinstance(value,list):return [redact_credentials(v) for v in value]
+    if isinstance(value,str):
+        value=re.sub(r'\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{16,}\b','[credential removed]',value)
+        return re.sub(r'postgres(?:ql)?://[^\s]+','[connection removed]',value,flags=re.I)
+    return value
+
+def _query(table,columns):
+    org=core.get_tenant()
+    if not org:raise PermissionError('Company context missing')
+    return core.db.table(table).select(columns).eq('organization_id',str(org))
+
+def ledger_summary(table,date):
+    rows=[]
+    for start in range(0,100000,500):
+        page=_query(table,'id,label,category,amount,currency,status,'+date).order(date,desc=True).order('id').range(start,start+499).execute().data
+        if page is None:raise RuntimeError('Ledger data unavailable')
+        rows.extend(page)
+        if len(page)<500:break
+    totals={};invalid=0
+    for row in rows:
+        try:
+            amount=Decimal(str(row.get('amount')))
+            if not amount.is_finite():raise InvalidOperation
+        except (InvalidOperation,ValueError,TypeError):
+            logging.getLogger(__name__).warning('Invalid ledger amount excluded; summary coverage records the omission')
+            invalid+=1;continue
+        key=str(row.get('currency') or 'unknown')+' / '+str(row.get('status') or 'unknown')
+        totals[key]=totals.get(key,Decimal(0))+amount
+    return {'count':len(rows),'complete':len(rows)<100000,'invalid_amounts':invalid,
+      'by_currency_and_status':{k:str(v) for k,v in totals.items()},'latest':rows[:20],
+      'meaning':'Recorded amounts, not reconciled bank cash or proven profit. Unknown currencies stay unknown.'}
+
+def role_context(persona,role):
+    if not core.get_tenant():raise PermissionError('Company context missing')
+    if role not in ('owner','admin','manager','accountant'):raise PermissionError('Company role not authorized')
+    facts={'company':'AL SAEB العقارية','industry':'Real estate brokerage','currency':'AED',
+      'offers':'Use the current Saeb property records and approved terms. No invented price, availability, discount or ROI. Barq website/bot offers do not belong to Saeb.',
+      'whatsapp':'Existing Saeb WhatsApp remains Yusuf only; these internal company agents cannot message customers.',
+      'identity':'Be honest that you are an AI assistant if asked. Never impersonate a human employee.',
+      'product_guide':'CRM /app includes customer records, properties, deals, team and company agent chats. A mobile browser is supported. Do not invent unavailable controls.',
+      'bank_policy':'No bank account, opening balance or reconciliation is supplied to this team. Never substitute accounts from another company.'}
+    profile=core.get_setting('company_agent_profile',{},fresh=True)
+    if isinstance(profile,dict):
+        facts['approved_profile']=redact_credentials({k:v for k,v in profile.items() if k in ('company_name','industry','services','offers','staff_roles','brand','approved_contracts','policies','operating_hours','product_guide')})
+    facts['existing_company_knowledge']=redact_credentials(str(core.get_setting('bot_company_knowledge','',fresh=True) or '')[:8000])
+    result={'source':'Current authenticated Saeb company CRM','at':datetime.now(timezone.utc).isoformat(),'product':facts,
+      'execution_policy':'Internal research, analysis, drafting, actual generated files and recorded team tickets are available. No external sending, payments, publishing, signatures, deletion or permission changes.'}
+    if persona=='mahmoud':
+        if role not in ('owner','admin','accountant'):raise PermissionError('Accounting access denied')
+        result['books']={table:ledger_summary(table,date) for table,date in [('expenses','expense_date'),('revenues','entry_date')]}
+        result['books']['bank_cash']='Unknown: no opening balance and reconciled statement supplied'
+    if role!='accountant' and persona in ('barq','hana','farah','noor','yusuf'):
+        from company_workflow_store import connection
+        with connection() as conn,conn.cursor() as q:
+            q.execute('SELECT status,count(*) FROM leads WHERE organization_id=%s AND is_active=true GROUP BY status',(str(core.get_tenant()),))
+            counts=dict(q.fetchall())
+        result['lead_status_counts']=counts
+        result['projects']=_query('projects','id,name,is_active').order('id').limit(100).execute().data or []
+        result['project_coverage']='Up to 100 existing real-estate projects; no invented progress or deadlines.'
+    if persona in ('barq','mustafa','noor'):
+        from company_workflow_store import worker_status
+        result['team_worker']=worker_status()
+    if persona=='layla':result['legal_reference_status']='No Saeb-approved contract text has been supplied here. Research current primary sources when needed, distinguish drafts from legal approval.'
+    if persona in ('dareen','mirna'):
+        logo=Path(__file__).parent/'static/logo.png'
+        result['brand_rule']='Use the existing Saeb mark unchanged; never use Barq branding or draw a replacement logo.'
+        if logo.is_file():
+            raw=logo.read_bytes()
+            result['approved_brand_asset']={'name':'Existing AL SAEB CRM logo','mime':'image/png','sha256':hashlib.sha256(raw).hexdigest(),
+              'instruction':'The server attaches saeb-logo.png to the code interpreter. Embed those exact original bytes in editable documents; never redraw the logo or reproduce binary data in code.'}
+    return result
+
+def context_block(persona,role):
+    return '\n<company_server_data>\n'+json.dumps(redact_credentials(role_context(persona,role)),ensure_ascii=False,default=str)+'\n</company_server_data>\n'

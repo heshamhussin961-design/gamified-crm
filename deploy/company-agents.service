@@ -1,0 +1,11 @@
+[Unit]
+Description=Saeb internal company agent workflow worker
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker exec -w /app alsaeb-crm python company_workflow_runner.py
+TimeoutStartSec=2400
+Nice=5
+

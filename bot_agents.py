@@ -303,7 +303,8 @@ HUMAN_GUARD = """
 #  ⚠️ التصعيد للإدارة عند الشكوى **مابيتقفلش** مع القفل ده — ده
 #  مش تحويل لشخصية تانية، ده تنبيه لبني آدم حقيقي، وقفله معناه
 #  إن شكوى عميل غاضب تفضل عند البوت لوحدها.
-BOT_SINGLE = (os.getenv('BOT_SINGLE') or '').strip().lower()
+BOT_SINGLE = 'yusuf'
+RETIRED_BOTS = frozenset({'khaled', 'sara'})
 
 
 def _locked_bot():
@@ -311,11 +312,12 @@ def _locked_bot():
     return BOT_SINGLE if BOT_SINGLE in ('khaled', 'yusuf', 'sara') else None
 
 
-BOT_PROFILES = {
+_ARCHIVED_BOT_PROFILES = {
     'khaled': {'name': 'خالد', 'role': 'المدير العام', 'age': 30, 'system': KHALED_SYSTEM},
     'yusuf':  {'name': 'يوسف', 'role': 'مندوب مبيعات', 'age': 25, 'system': YUSUF_SYSTEM},
     'sara':   {'name': 'سارة', 'role': 'أخصائية موارد بشرية', 'age': 27, 'system': SARA_SYSTEM},
 }
+BOT_PROFILES = {'yusuf': _ARCHIVED_BOT_PROFILES['yusuf']}
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -1044,7 +1046,9 @@ def call_bot(bot_name: str, user_message: str, extra_context: str = '',
           - collected (dict|None): البيانات اللي اتجمعت دلوقتي
           - score (int|None): تقييم HR (0-100)
     """
-    profile = BOT_PROFILES.get(bot_name)
+    if bot_name in RETIRED_BOTS and _locked_bot() == 'yusuf':
+        bot_name = 'yusuf'
+    profile = (BOT_PROFILES if _locked_bot() else _ARCHIVED_BOT_PROFILES).get(bot_name)
     if not profile:
         return {'reply': '⚠️ خطأ داخلي', 'route': None}
 
@@ -1752,7 +1756,7 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
                 break
 
     if is_reset:
-        current_bot = 'khaled'
+        current_bot = _locked_bot() or 'khaled'
         # ⚠️ علامات الحارس مابتتمسحش مع «القائمة» — من غيرها الرسالة
         # الجاية بتتحسب محادثة قديمة والبوت يسكت في وش عميل شغّال.
         customer_data = {k: v for k, v in (customer_data or {}).items()
@@ -1760,11 +1764,11 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
         state = 'active'
         with contextlib.suppress(Exception):
             supabase.table('bot_conversations').update({
-                'current_bot': 'khaled',
+                'current_bot': current_bot,
                 'customer_data': customer_data,
                 'state': 'active'
             }).eq('id', conv['id']).execute()
-        conv['current_bot'] = 'khaled'
+        conv['current_bot'] = current_bot
         conv['customer_data'] = customer_data
         conv['state'] = 'active'
 
@@ -1953,7 +1957,7 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     # مراوغة.
     if _is_ai_challenge(effective_message):
         lang = _detect_lang(effective_message)
-        bot_name = BOT_PROFILES.get(current_bot, BOT_PROFILES['khaled'])['name']
+        bot_name = _ARCHIVED_BOT_PROFILES.get(current_bot, BOT_PROFILES['yusuf'])['name']
         # ⚠️ **الاعتراف من أول مرة — مش بعد ما يلح.**
         #
         # الشكل القديم كان: أول سؤال «انت بوت؟» يرد بتوجيه من غير
@@ -2089,6 +2093,8 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     # 4. Call current bot — with chained routing so a handoff between bots
     #    produces a real answer in the SAME turn (no wasted "هحولك" round-trip).
     update_fields = {'last_message_at': datetime.utcnow().isoformat()}
+    if _locked_bot():
+        update_fields['current_bot'] = _locked_bot()
     # Sentiment check
     _sentiment = _detect_sentiment(effective_message)
     _sentiment_ctx = ''

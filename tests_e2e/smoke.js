@@ -133,7 +133,8 @@ const RESET = '\x1b[0m', RED = '\x1b[31m', GREEN = '\x1b[32m', DIM = '\x1b[2m', 
 
   // ─── تسجيل الدخول ───
   await page.addInitScript(() => { try { localStorage.setItem('ob_admin_done', '1'); } catch (e) {} });
-  await page.goto(URL + '/admin', { waitUntil: 'domcontentloaded' });
+  // Nginx redirects /admin to React; old=1 selects the existing legacy surface.
+  await page.goto(URL + '/admin?old=1', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('input[type=email]', { timeout: 30000 });
   await page.fill('input[type=email]', email);
   await page.fill('input[type=password]', pass);

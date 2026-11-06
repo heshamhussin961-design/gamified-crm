@@ -188,5 +188,14 @@
     '📦 مؤرشفة': '📦 Archived',
     'يمسح ذاكرة المحادثة ويبدأ من جديد':
       'Clears the conversation memory and starts fresh',
+    '💼 سجل طلبات التوظيف السابقة': '💼 Previous job applications',
+    'افتح الإيجنتات الـ١١ ومحادثاتهم': 'Open the 11 agents and their chats',
+    'المحادثات القديمة محفوظة؛ التشغيل الحالي ليوسف': 'Previous chats are preserved; Yusuf is the active assistant',
+    'تصفير المحادثة هيمسح كل الرسائل والحالة ويرجّع العميل ليوسف من البداية — تمام؟': 'Resetting clears the conversation and restarts with Yusuf. Continue?',
+    'خالد — سجل قديم': 'Khaled — archived history',
+    'سارة — سجل قديم': 'Sara — archived history',
+    'سجل المحادثات': 'Conversation history',
+    'فريق الصائب': 'Al Saeb team',
+    'مساعد مبيعات واتساب الصائب': 'Al Saeb WhatsApp sales assistant',
   });
 })();

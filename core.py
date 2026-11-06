@@ -832,13 +832,17 @@ _settings_lock = threading.Lock()
 _SETTINGS_TTL = 30
 
 
-def get_setting(key, default=None):
-    """يقرا مفتاح إعدادات (JSONB). بيرجّع default لو مش موجود أو القراءة وقعت."""
+def get_setting(key, default=None, fresh=False):
+    """يقرا مفتاح إعدادات (JSONB). بيرجّع default لو مش موجود أو القراءة وقعت.
+
+    ⚠️ الكاش ٣٠ ثانية **لكل عملية** (gunicorn فيه ٤ workers): كاتب على worker مابيشيلش كاش الباقيين. أي كود بيعمل «اقرا ← عدّل ← اكتب»
+    على قايمة/كائن مشترك **ممنوع** يستخدم القراية المكاشة — استخدم `update_setting` (قراية طازة + compare-and-swap) أو `fresh=True`."""
     now_ts = time.time()
-    with _settings_lock:
-        hit = _settings_cache.get(key)
-        if hit and hit[1] > now_ts:
-            return hit[0]
+    if not fresh:
+        with _settings_lock:
+            hit = _settings_cache.get(key)
+            if hit and hit[1] > now_ts:
+                return hit[0]
     value = default
     try:
         r = db.table('app_settings').select('value').eq('key', key).limit(1).execute()
@@ -2194,3 +2198,37 @@ def _open_leads_count(user_id):
     except Exception as e:
         logger.warning('فشل حساب الليدز المفتوحة لـ%s: %s', user_id, e)
         return -1
+
+
+NO_CHANGE = object()
+
+def update_setting(key, fn, default=None, user_id=None, retries=40):
+    """تعديل ذري لمفتاح إعدادات: قراية طازة (من غير كاش) ← fn(نسخة) ← كتابة **بشرط** إن الصف ماتغيّرش (compare-and-swap على updated_at).
+    لو حد كتب في نفس اللحظة بنعيد من الأول. بيرجّع القيمة الجديدة (أو القديمة لو fn رجّعت NO_CHANGE).
+
+    ده الحل لضياع التحديثات (NEW-W): `get_setting` + `set_setting` على قايمة كانوا بيكتبوا نسخة قديمة من الكاش فوق كتابة worker تاني."""
+    import copy
+    import random
+    for attempt in range(max(1, retries)):
+        r = db.table('app_settings').select('value, updated_at').eq('key', key).limit(1).execute()
+        row = r.data[0] if r.data else None
+        cur = copy.deepcopy(row['value']) if row and row.get('value') is not None else copy.deepcopy(default)
+        new = fn(cur)
+        if new is NO_CHANGE:
+            return cur
+        if new is None:
+            raise ValueError(f'update_setting({key}): القيمة None ممنوعة (app_settings.value NOT NULL) — استخدم {{}} أو NO_CHANGE')
+        now = datetime.utcnow().isoformat()
+        if row is None:
+            ok = bool(db.table('app_settings').upsert({'key': key, 'value': new, 'updated_at': now, 'updated_by': user_id},
+                                                      ignore_duplicates=True).execute().data)
+        else:
+            ok = bool(db.table('app_settings').update({'value': new, 'updated_at': now, 'updated_by': user_id})
+                      .eq('key', key).eq('updated_at', row['updated_at']).execute().data)
+        if ok:
+            with _settings_lock:
+                _settings_cache.pop(key, None)
+            return new
+        # NEW-AG: ٣٠ مُصدِر متزامن على نفس العدّاد كان ٤ منهم بيفشلوا بعد ٨ محاولات — دلوقتي ٤٠ محاولة وانتظار عشوائي بيزيد مع التعارض
+        time.sleep(random.uniform(0, min(0.5, 0.01 * (attempt + 1))))
+    raise RuntimeError(f'update_setting({key}): تعارض متكرر — حاول تاني')

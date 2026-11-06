@@ -28,7 +28,7 @@ const ROLE_ALLOW: Record<string, Set<string> | null> = {
   telesales: new Set(['dashboard', 'my-account', 'leads', 'offers', 'listings', 'owners', 'offplan', 'developers', 'transactions',
     'external-sales', 'map', 'attendance', 'leaderboard',
     'partnerships', 'agent-chat', 'meetings', 'feed', 'game', 'chat']),
-  accountant: new Set(['dashboard', 'my-account', 'accounts', 'transactions', 'attendance', 'chat', 'feed']),
+  accountant: new Set(['dashboard', 'my-account', 'accounts', 'transactions', 'attendance', 'chat', 'feed', 'agent-chat']),
 };
 const OWNER_ONLY = new Set(['activity']);
 const MARKETING = new Set(['ads', 'campaigns']);

@@ -72,7 +72,7 @@ function creds() {
   const setup = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const sp = await setup.newPage();
   await sp.addInitScript(() => { try { localStorage.setItem('ob_admin_done', '1'); } catch (e) {} });
-  await sp.goto(URL + '/admin', { waitUntil: 'domcontentloaded' });
+  await sp.goto(URL + '/admin?old=1', { waitUntil: 'domcontentloaded' });
   await sp.waitForSelector('input[type=email]', { timeout: 30000 });
   await sp.fill('input[type=email]', email);
   await sp.fill('input[type=password]', pass);

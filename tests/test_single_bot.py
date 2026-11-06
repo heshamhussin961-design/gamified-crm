@@ -31,6 +31,7 @@ def unlocked(monkeypatch):
     monkeypatch.delenv('BOT_SINGLE', raising=False)
     import bot_agents
     importlib.reload(bot_agents)
+    monkeypatch.setattr(bot_agents, 'BOT_SINGLE', '')
     return bot_agents
 
 
@@ -65,7 +66,7 @@ def test_routing_still_works_when_unlocked(unlocked):
         'تمام، هوصّلك لزميلتي سارة في الموارد البشرية', 'yusuf') == 'sara'
 
 
-def test_off_by_default(monkeypatch):
+def test_yusuf_only_by_default_after_retirement(monkeypatch):
     """
     من غير الإعداد، النظام بيفضل زي ما هو بالضبط.
 
@@ -77,10 +78,11 @@ def test_off_by_default(monkeypatch):
     monkeypatch.delenv('BOT_SINGLE', raising=False)
     import bot_agents
     importlib.reload(bot_agents)
-    assert bot_agents._locked_bot() is None
+    assert bot_agents._locked_bot() == 'yusuf'
+    assert set(bot_agents.BOT_PROFILES) == {'yusuf'}
 
 
-def test_invalid_value_does_not_lock(monkeypatch):
+def test_invalid_legacy_setting_cannot_restore_retired_agents(monkeypatch):
     """
     `BOT_SINGLE=ahmed` (اسم مش موجود) لازم يتعامل كأنه مقفول —
     **مش** يقفل النظام على بوت مش موجود ويسكّت الواتساب كله.
@@ -88,7 +90,7 @@ def test_invalid_value_does_not_lock(monkeypatch):
     monkeypatch.setenv('BOT_SINGLE', 'ahmed')
     import bot_agents
     importlib.reload(bot_agents)
-    assert bot_agents._locked_bot() is None
+    assert bot_agents._locked_bot() == 'yusuf'
     monkeypatch.delenv('BOT_SINGLE', raising=False)
     importlib.reload(bot_agents)
 

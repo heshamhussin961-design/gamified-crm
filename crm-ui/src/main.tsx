@@ -6,6 +6,11 @@ import { createRoot } from 'react-dom/client';
 import './csp'; // لازم أول حاجة — قبل أي ستايل يتحط
 import { adoptLegacySession, hasSession } from './api';
 import './styles.css';
+import './tokens.css';
+import './glass.css';
+import './glass2.css';
+document.documentElement.classList.add('ui-glass');
+if (navigator.hardwareConcurrency <= 4) document.documentElement.classList.add('glass-lite');
 
 // ─── أعطال المتصفح → /api/_clientlog (نفس شكل static/js/error-reporter.js بتاع /admin) ───
 // من غيره /app كان مابيبعتش ولا خطأ، فـ«صفر أعطال» في /admin/health كان معناه «مفيش حد بيعدّ».

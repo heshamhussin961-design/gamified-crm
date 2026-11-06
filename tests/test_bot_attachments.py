@@ -44,7 +44,7 @@ def test_yusuf_reads_attachment_with_property_prompt(fake_supabase, monkeypatch)
     assert res['reply']
 
 
-def test_sara_still_reads_cv(fake_supabase, monkeypatch):
+def test_archived_sara_still_reads_cv(fake_supabase, monkeypatch, multi_bot):
     seen = {}
     monkeypatch.setattr(bot_agents, '_read_attachment',
                         lambda media, kind='property': seen.setdefault('kind', kind) and '' or 'خبرة ٥ سنين')

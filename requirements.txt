@@ -8,8 +8,8 @@ gunicorn==23.0.0
 
 # --- AI (optional at runtime; lazy-imported) ---
 anthropic==0.40.0
-openai>=2.0.0
-pypdf==6.16.1
+openai>=3.46.0,<4
+pypdf==6.21.4
 
 # --- Billing (optional; lazy-imported when STRIPE_SECRET_KEY is set) ---
 stripe==11.4.1
@@ -27,3 +27,5 @@ psycopg2-binary==2.9.10
 # --- dev / tests ---
 pytest==9.0.3
 ruff==0.7.4
+
+Pillow==13.0.0

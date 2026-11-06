@@ -39,6 +39,17 @@ const ONLY = process.argv[2] || null;
 const CPU = Number(process.env.E2E_CPU || 1);
 const PER_CLICK_MS = Number(process.env.E2E_CLICK_WAIT || 220);
 
+// evaluate() has no default timeout. A frozen handler must fail with its name,
+// not leave the release gate running indefinitely.
+async function bounded(promise, label) {
+  let timer;
+  try {
+    return await Promise.race([promise, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Browser did not finish: ' + label)), 15000);
+    })]);
+  } finally { clearTimeout(timer); }
+}
+
 const RESET = '\x1b[0m', RED = '\x1b[31m', GREEN = '\x1b[32m',
       DIM = '\x1b[2m', BOLD = '\x1b[1m', YELLOW = '\x1b[33m';
 
@@ -88,7 +99,7 @@ function creds() {
 
   // ─── تسجيل الدخول (قبل القفل — محتاج POST حقيقي) ───
   await page.addInitScript(() => { try { localStorage.setItem('ob_admin_done', '1'); } catch (e) {} });
-  await page.goto(URL + '/admin', { waitUntil: 'domcontentloaded' });
+  await page.goto(URL + '/admin?old=1', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('input[type=email]', { timeout: 45000 });
   await page.fill('input[type=email]', email);
   await page.fill('input[type=password]', pass);
@@ -145,14 +156,15 @@ function creds() {
   let totalClicked = 0;
 
   for (const screen of screens) {
-    const ok = await page.evaluate(s => {
+    console.log(DIM + 'Inspecting ' + screen + RESET);
+    const ok = await bounded(page.evaluate(s => {
       try { navigate(s); return true; } catch (e) { return String(e.message || e); }
-    }, screen);
+    }, screen), screen + ' navigation');
     if (ok !== true) { failures.push([screen, '—', 'ما اتفتحتش: ' + ok]); continue; }
     await page.waitForTimeout(2200);
 
     // بصمة كل زرار ظاهر في الشاشة الحالية
-    const targets = await page.evaluate((skip) => {
+    const targets = await bounded(page.evaluate(({skip,screen}) => {
       const view = document.querySelector('.view:not(.hidden)');
       if (!view) return [];
       const out = [];
@@ -165,21 +177,25 @@ function creds() {
         const label = (el.title || el.getAttribute('aria-label') ||
                        el.textContent || '').trim().slice(0, 34);
         if (skip.some(s => label.toLowerCase().includes(s.toLowerCase()))) return;
-        el.setAttribute('data-btnsweep', String(i));
-        out.push({ idx: i, label: label || '(بدون نص)' });
+        // A reused numeric index selected hidden buttons from earlier screens.
+        // Keep each target unique across the whole document.
+        const idx = screen + '-' + i;
+        el.setAttribute('data-btnsweep', idx);
+        out.push({ idx, label: label || '(بدون نص)' });
       });
       return out;
-    }, SKIP_TEXT);
+    }, {skip:SKIP_TEXT,screen}), screen + ' button inventory');
 
     let screenErrors = 0;
     for (const t of targets) {
+      if (screen === 'ads') console.log(DIM + 'ads button: ' + t.idx + ' ' + t.label + RESET);
       errors = [];
       try {
-        await page.evaluate((i) => {
+        await bounded(page.evaluate((i) => {
           const el = document.querySelector('[data-btnsweep="' + i + '"]');
           if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
           if (el) el.click();
-        }, t.idx);
+        }, t.idx), screen + ': ' + t.label);
         totalClicked++;
         await page.waitForTimeout(PER_CLICK_MS);
       } catch (e) {
@@ -187,11 +203,11 @@ function creds() {
       }
 
       // اقفل أي نافذة اتفتحت عشان الزرار اللي بعده يبقى واصل
-      await page.keyboard.press('Escape').catch(() => {});
-      await page.evaluate(() => {
+      await bounded(page.keyboard.press('Escape'), screen + ': ' + t.label + ' Escape cleanup');
+      await bounded(page.evaluate(() => {
         document.querySelectorAll('.modal, [id$="-modal"], .cmdk-backdrop')
           .forEach(m => { try { m.classList.add('hidden'); } catch (e) {} });
-      }).catch(() => {});
+      }), screen + ' modal cleanup');
       await page.waitForTimeout(60);
 
       if (errors.length) {
