@@ -1,0 +1,21 @@
+/* The page stays still; only message history moves, including with the keyboard. */
+.ant-layout:has(> .ant-layout-content .company-chat-page) { overflow: hidden !important; }
+.company-chat-page { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 10px; }
+.company-chat-title > div { margin-bottom: 0 !important; }
+.company-chat-title, .company-chat-status, .company-chat-tabs, .company-chat-agent-select, .company-chat-composer { flex-shrink: 0; }
+.company-chat-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.company-chat-agent-select { display: none; }
+.company-chat-card { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.company-chat-card > .ant-card-head { flex-shrink: 0; min-height: 44px; }
+.company-chat-card > .ant-card-body { padding: 12px; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.company-chat-messages { flex: 1; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; padding: 8px; overscroll-behavior: contain; scrollbar-width: none; }
+.company-chat-messages::-webkit-scrollbar { display: none; }
+.company-chat-messages:focus-visible { outline: 2px solid #60a5fa; outline-offset: -2px; border-radius: 8px; }
+@media (max-width: 767px) {
+  .company-chat-title h3 { font-size: 18px; }
+  .company-chat-title > div { gap: 6px !important; }
+  .company-chat-tabs { display: none; }
+  .company-chat-agent-select { display: block; width: 100%; min-height: 44px; padding: 6px 10px; color: var(--nav-fg); background: var(--nav-bg); border: 1px solid var(--nav-line); border-radius: 12px; font: inherit; }
+  .company-chat-page { gap: 8px; }
+  .company-chat-card > .ant-card-body { padding: 8px; }
+}
