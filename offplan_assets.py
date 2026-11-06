@@ -10,6 +10,15 @@ HOSTS={'reelly-backend.s3.amazonaws.com'}
 MAX_BYTES=512*1024*1024
 MIN_FREE=8*1024**3
 
+def download_url(value):
+ u=urlparse(value)
+ if u.scheme!='https' or u.username or u.password:return None
+ if u.hostname in HOSTS:return value
+ if u.hostname=='drive.google.com':
+  match=re.fullmatch(r'/file/d/([A-Za-z0-9_-]+)/view',u.path)
+  if match:return 'https://drive.usercontent.google.com/download?id='+match[1]+'&export=download'
+ return None
+
 def source_urls(value):
  found=set()
  def walk(v):
@@ -18,8 +27,7 @@ def source_urls(value):
   elif isinstance(v,list):
    for item in v:walk(item)
   elif isinstance(v,str):
-   u=urlparse(v)
-   if u.scheme=='https' and u.hostname in HOSTS and not u.username and not u.password:found.add(v)
+   if download_url(v):found.add(v)
  walk(value);return sorted(found)
 
 def asset_key(url):return hashlib.sha256(url.encode()).hexdigest()
@@ -76,8 +84,8 @@ def mime_type(head):
  return 'application/octet-stream'
 
 def download(org,key,url,etag=None):
- u=urlparse(url)
- if u.scheme!='https' or u.hostname not in HOSTS or u.username or u.password:raise ValueError('Unsupported media host')
+ target=download_url(url)
+ if not target:raise ValueError('Unsupported media host')
  if key!=asset_key(url):raise ValueError('Asset source identity mismatch')
  dest=path(org,key);dest.parent.mkdir(parents=True,exist_ok=True)
  if shutil.disk_usage(dest.parent).free<MIN_FREE:raise RuntimeError('catalogue_storage_low')
@@ -85,7 +93,7 @@ def download(org,key,url,etag=None):
  try:
   headers={'User-Agent':'AL-SAEB authorized catalogue archive'}
   if etag and dest.is_file():headers['If-None-Match']=etag
-  with requests.get(url,stream=True,timeout=(10,60),allow_redirects=False,headers=headers) as r:
+  with requests.get(target,stream=True,timeout=(10,60),allow_redirects=False,headers=headers) as r:
    if r.status_code==304 and dest.is_file():
     with connection() as conn,conn.cursor() as q:q.execute("UPDATE offplan_catalog_assets SET checked_at=now(),error=NULL WHERE organization_id=%s AND asset_key=%s",(org,key))
     return 0
@@ -102,6 +110,7 @@ def download(org,key,url,etag=None):
      digest.update(chunk);out.write(chunk)
    if not size or (expected and size!=expected):raise RuntimeError('incomplete_media_download')
    kind=mime_type(head)
+   if urlparse(url).hostname=='drive.google.com' and kind!='application/pdf':raise RuntimeError('public_drive_document_unavailable')
    if kind=='application/octet-stream' and b'<html' in head.lower():raise RuntimeError('source_returned_html')
    etag=r.headers.get('etag');temp.replace(dest)
    with connection() as conn,conn.cursor() as q:

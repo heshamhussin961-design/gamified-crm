@@ -44,6 +44,13 @@ def test_file_collection_does_not_fetch_browser_or_private_urls():
  value={'image':'https://reelly-backend.s3.amazonaws.com/test.jpg','bad':['http://127.0.0.1/file','https://evil.test/a','https://user:pass@reelly-backend.s3.amazonaws.com/a'],'duplicate':'https://reelly-backend.s3.amazonaws.com/test.jpg'}
  assert assets.source_urls(value)==['https://reelly-backend.s3.amazonaws.com/test.jpg']
 
+def test_shared_pdf_resolves_only_to_public_drive_download_without_credentials():
+ url='https://drive.google.com/file/d/public_report-123/view?usp=sharing'
+ assert assets.source_urls({'report':url})==[url]
+ assert assets.download_url(url)=='https://drive.usercontent.google.com/download?id=public_report-123&export=download'
+ for bad in ['https://drive.google.com/uc?export=download&id=secret','https://drive.google.com.evil.test/file/d/report/view','https://owner:secret@drive.google.com/file/d/report/view']:
+  assert assets.download_url(bad) is None
+
 def test_asset_signatures_are_tenant_bound_expire_and_cannot_traverse(monkeypatch):
  monkeypatch.setenv('FILE_SIGN_KEY','test-only-signing-value')
  monkeypatch.setattr(assets.time,'time',lambda:1000)
@@ -74,9 +81,9 @@ def test_translation_protects_all_numbers_and_refuses_loss():
  with pytest.raises(ValueError):translation.restore(answer+' ⟦N3⟧',nums)
 
 def test_translation_cache_deduplicates_descriptions_without_rewriting_identifiers():
- value={'name':'Test Tower','overview':'Two pools','developer':{'description':'Two pools'},'email':'office@example.test','id':'unique-123','url':'https://example.test/photo'}
+ value={'name':'Test Tower','overview':'Two pools','developer':{'description':'Two pools'},'email':'office@example.test','id':'unique-123','url':'https://example.test/photo','sale_status':'on_sale','type':'penthouse'}
  words=translation.strings(value)
- assert set(words.values())=={'Test Tower','Two pools'}
+ assert set(words.values())=={'Test Tower','Two pools','on_sale','penthouse'}
  changed=translation.translated_payload(value,{translation.digest('Two pools'):'حمامان للسباحة'})
  assert changed['developer']['description']=='حمامان للسباحة'
  assert changed['email']==value['email'] and changed['id']==value['id'] and changed['url']==value['url']

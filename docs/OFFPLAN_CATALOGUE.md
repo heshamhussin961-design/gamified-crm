@@ -15,7 +15,7 @@ Transfer the completed snapshot directory through the existing SSH connection to
 
 `tools/archive_offplan_assets.py --organization ORG --limit 100000` copies public original S3 files into the existing private upload volume, with content length, SHA-256 and MIME checks. It uses a single organization job lock and three download workers. No cross-company files are served. Signed local links replace source links only after a successful copy. Incomplete copies remain clearly labelled. Every three days unchanged URLs are revalidated with ETags. Stop at eight GiB free space or a source access/rate-limit warning; do not fill the production disk or bypass access controls.
 
-External interactive tours remain external experiences. They are not downloadable original photo/PDF files and must not be reported as locally archived applications.
+Public Google Drive file links in the source are also archived when the anonymous download returns an actual PDF. No Google session, cookies, consent flow or redirects are used. Unavailable private/blocked documents remain pending review. External interactive tours remain external experiences; they are not downloadable original photo/PDF files and must not be reported as locally archived applications.
 
 ## Translation
 
