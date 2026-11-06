@@ -88,7 +88,7 @@ function creds() {
 
   // ─── تسجيل الدخول (قبل القفل — محتاج POST حقيقي) ───
   await page.addInitScript(() => { try { localStorage.setItem('ob_admin_done', '1'); } catch (e) {} });
-  await page.goto(URL + '/admin', { waitUntil: 'domcontentloaded' });
+  await page.goto(URL + '/admin?old=1', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('input[type=email]', { timeout: 45000 });
   await page.fill('input[type=email]', email);
   await page.fill('input[type=password]', pass);

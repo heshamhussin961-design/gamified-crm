@@ -83,7 +83,8 @@ def _answer(body,p,org,actor,role):
     if not runtime.budget_ok():raise WorkflowError('وصلنا لسقف صرف المساعد اليوم؛ النتائج السابقة محفوظة',429)
     if image_mode:
         from company_images import generate
-        artifact,cost,note=generate(text,text,actor,1,'new',role,source=body if editing else None)
+        source=body if body.get('file') and str(body.get('mime_type','')).startswith('image/') else None
+        artifact,cost,note=generate(text,text,actor,1,'new',role,source=source)
         return {'reply':'اتعملت الصورة واتحفظت'+note,'image':artifact['url'],'image_url':artifact['url'],'artifacts':[artifact],'cost_usd':float(cost)}
     attachments=[]
     if body.get('file'):

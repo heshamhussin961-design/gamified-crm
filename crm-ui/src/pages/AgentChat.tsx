@@ -74,7 +74,7 @@ function CompanyAgentChatPage(){
       </div>
       <Input.TextArea aria-label="اكتب رسالتك" value={text} maxLength={4000} autoSize={{minRows:2,maxRows:6}} disabled={busy||loading} onChange={e=>setText(e.target.value)} placeholder={`اسأل ${active[1]}…`}/>
       <Space wrap style={{marginTop:10}}>
-        <Button type="primary" icon={<SendOutlined/>} loading={busy} disabled={!text.trim()||loading} onClick={()=>ask()}>إرسال</Button>
+        <Button aria-label="إرسال" type="primary" icon={<SendOutlined/>} loading={busy} disabled={!text.trim()||loading} onClick={()=>ask()}>إرسال</Button>
         <Upload showUploadList={false} accept="image/png,image/jpeg,image/webp,application/pdf" disabled={busy} beforeUpload={f=>{if(f.size>10000000){setError('المرفق أكبر من 10 ميجابايت');return false;}const reader=new FileReader();reader.onload=()=>setFile({name:f.name,mime:f.type,b64:String(reader.result).split(',')[1]});reader.readAsDataURL(f);return false;}}><Button icon={<PaperClipOutlined/>} disabled={busy}>صورة أو PDF</Button></Upload>
         {file&&<Tag closable onClose={()=>setFile(null)}>{file.name}</Tag>}
       </Space>

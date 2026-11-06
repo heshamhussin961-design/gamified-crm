@@ -44,6 +44,16 @@ def test_malformed_upload_rejected_before_paid_image_reservation(monkeypatch):
     with pytest.raises(ValueError):
         company_images.generate('1080x1080','edit','actor',1,'new','owner',source={'file':'not_base64','mime_type':'image/png'})
 
+def test_image_reference_is_forwarded_even_without_edit_keyword(chat_api,monkeypatch):
+    import company_agent_runtime
+    client,_,_,_=chat_api
+    calls=[]
+    monkeypatch.setattr(company_chat,'_file_key',lambda:'test-signing')
+    monkeypatch.setattr(company_agent_runtime,'budget_ok',lambda:True)
+    monkeypatch.setattr(company_images,'generate',lambda *args,**kw:calls.append(kw) or ({'url':'https://example.invalid/test.png'},0,''))
+    r=client.post('/api/agent/persona-chat',headers={'Authorization':'Bearer fake-token'},json={'persona':'dareen','message':'اعملي صورة من المرجع المرفق','request_id':str(uuid.uuid4()),'image_choice':'new','file':'aGVsbG8=','mime_type':'image/png'})
+    assert r.status_code==200 and calls[0]['source']['file']=='aGVsbG8='
+
 def test_live_company_context_is_saeb_and_contains_no_barq_offers(monkeypatch):
     monkeypatch.setattr(core,'get_tenant',lambda:'org')
     monkeypatch.setattr(core,'get_setting',lambda *args,**kw:{})

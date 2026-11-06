@@ -184,6 +184,22 @@ jobs:
           E2E_CHANNEL: chromium
         run: npm run test:pages
 
+  company-ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
+        working-directory: crm-ui
+      - run: npm run build
+        working-directory: crm-ui
+      - run: npx playwright-core install --with-deps chromium
+      - name: Eleven-agent chat, receipts, roles, images and mobile
+        run: node tests_e2e/company-team.cjs
+
   security:
     # منفصلة عن lint-and-test عن قصد: فشل فحص أمني ماينفعش
     # يخفي نتيجة الاختبارات، والعكس.
