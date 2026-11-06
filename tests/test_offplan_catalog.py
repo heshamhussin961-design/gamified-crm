@@ -113,6 +113,13 @@ def test_translation_cache_deduplicates_descriptions_without_rewriting_identifie
  assert changed['developer']['description']=='حمامان للسباحة'
  assert changed['email']==value['email'] and changed['id']==value['id'] and changed['url']==value['url']
 
+def test_unit_reference_and_protected_fields_stay_exact_even_if_text_cached_elsewhere():
+ unit={'name':'VWZ-V1-F36-3602','building_id':134,'layout':{'name':'5 BR Type A'},'email':'office@example.test'}
+ words=translation.strings(unit)
+ assert unit['name'] not in words.values() and unit['layout']['name'] in words.values()
+ changed=translation.translated_payload(unit,{translation.digest(unit['name']):'اسم مترجم',translation.digest(unit['email']):'بريد',translation.digest(unit['layout']['name']):'5 غرف نوع أ'})
+ assert changed['name']==unit['name'] and changed['email']==unit['email'] and changed['layout']['name']=='5 غرف نوع أ'
+
 def test_catalogue_model_rounds_preserve_total_usage_and_remaining_budget(monkeypatch):
  import openai_company_agents as adapter
  calls=[]

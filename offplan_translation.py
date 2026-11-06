@@ -32,7 +32,9 @@ def strings(payload):
  out={}
  def walk(value,key=''):
   if isinstance(value,dict):
-   for k,v in value.items():walk(v,k)
+   for k,v in value.items():
+    if k=='name' and 'building_id' in value and 'layout' in value:continue
+    walk(v,k)
   elif isinstance(value,list):
    for item in value:walk(item,key)
   elif translatable(value,key):out[digest(value)]=value
@@ -106,10 +108,10 @@ def translate_batch(org,wanted):
   q.execute("UPDATE offplan_translation_batches SET status='completed' WHERE organization_id=%s AND batch_key=%s",(org,batch_key))
  return translated,float(cost)
 
-def translated_payload(payload,translations):
- if isinstance(payload,dict):return {k:translated_payload(v,translations) for k,v in payload.items()}
- if isinstance(payload,list):return [translated_payload(v,translations) for v in payload]
- if isinstance(payload,str):return translations.get(digest(payload),payload)
+def translated_payload(payload,translations,key=''):
+ if isinstance(payload,dict):return {k:(v if k=='name' and 'building_id' in payload and 'layout' in payload else translated_payload(v,translations,k)) for k,v in payload.items()}
+ if isinstance(payload,list):return [translated_payload(v,translations,key) for v in payload]
+ if translatable(payload,key):return translations.get(digest(payload),payload)
  return payload
 
 def translate_texts(org,wanted,workers=1):
