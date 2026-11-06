@@ -156,6 +156,7 @@ function creds() {
   let totalClicked = 0;
 
   for (const screen of screens) {
+    console.log(DIM + 'Inspecting ' + screen + RESET);
     const ok = await bounded(page.evaluate(s => {
       try { navigate(s); return true; } catch (e) { return String(e.message || e); }
     }, screen), screen + ' navigation');
@@ -187,6 +188,7 @@ function creds() {
 
     let screenErrors = 0;
     for (const t of targets) {
+      if (screen === 'ads') console.log(DIM + 'ads button: ' + t.idx + ' ' + t.label + RESET);
       errors = [];
       try {
         await bounded(page.evaluate((i) => {
@@ -201,7 +203,7 @@ function creds() {
       }
 
       // اقفل أي نافذة اتفتحت عشان الزرار اللي بعده يبقى واصل
-      await page.keyboard.press('Escape').catch(() => {});
+      await bounded(page.keyboard.press('Escape'), screen + ': ' + t.label + ' Escape cleanup');
       await bounded(page.evaluate(() => {
         document.querySelectorAll('.modal, [id$="-modal"], .cmdk-backdrop')
           .forEach(m => { try { m.classList.add('hidden'); } catch (e) {} });
