@@ -5,6 +5,7 @@ import {
 } from 'antd';
 import { AppstoreOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, LinkOutlined, PlusOutlined, SendOutlined, TableOutlined, UploadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import OffplanCatalog from '../components/OffplanCatalog';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { api, apiUpload } from '../api';
@@ -280,6 +281,12 @@ export function OwnersPage() {
 
 /* ═══════════════ المشاريع (أوف بلان) ═══════════════ */
 export function OffplanPage() {
+  const [manual,setManual]=useState(false);
+  if(!manual)return <OffplanCatalog onManual={()=>setManual(true)}/>;
+  return <><Button onClick={()=>setManual(false)} style={{marginBottom:16}}>العودة لكتالوج المشاريع</Button><ManualOffplanPage/></>;
+}
+
+function ManualOffplanPage() {
   const { me } = useMe();
   const { data, error, loading, reload } = useApi<any>('/api/offplan');
   const devs = useApi<any>('/api/developers');
@@ -364,7 +371,7 @@ export function DevelopersPage() {
   const offplan = useApi<any>('/api/offplan');
   const [q, setQ] = useState('');
   const { run } = useAction();
-  const rows = (data?.developers || []).filter((x: any) => !q || String(x.name).toLowerCase().includes(q.toLowerCase()));
+  const rows = (data?.developers || []).filter((x: any) => !q || `${x.name} ${x.name_ar||''}`.toLowerCase().includes(q.toLowerCase()));
   const projCount = (n: string) => (offplan.data?.projects || []).filter((p: any) => p.developer === n).length;
   return (
     <>
@@ -373,7 +380,7 @@ export function DevelopersPage() {
       <Input.Search allowClear placeholder={t('دوّر باسم المطور')} style={{ width: 260, marginBottom: 12 }} onChange={(e) => setQ(e.target.value)} />
       <Table rowKey="id" loading={loading} dataSource={rows} scroll={{ x: 800 }}
         columns={[
-          { title: t('المطور'), render: (_, r: any) => <Space>{r.logo_url && <img src={r.logo_url} alt="" style={{ width: 28, height: 28, objectFit: 'contain' }} />}<b>{r.name}</b></Space> },
+          { title: t('المطور'), render: (_, r: any) => <Space>{r.logo_url && <img src={r.logo_url} alt="" style={{ width: 28, height: 28, objectFit: 'contain' }} />}<span><b>{r.name_ar||r.name}</b>{r.name_ar&&<div>{r.name}</div>}</span></Space> },
           { title: t('المشاريع'), render: (_, r: any) => projCount(r.name) },
           { title: t('الموبايل'), dataIndex: 'phone', render: (v) => <span dir="ltr">{v || '—'}</span> },
           { title: t('الموقع'), dataIndex: 'website', render: (v) => (v ? <a href={v} target="_blank" rel="noreferrer">{String(v).replace(/^https?:\/\//, '').slice(0, 30)}</a> : '—') },

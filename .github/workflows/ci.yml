@@ -199,6 +199,8 @@ jobs:
       - run: npx playwright-core install --with-deps chromium
       - name: Eleven-agent chat, receipts, roles, images and mobile
         run: node tests_e2e/company-team.cjs
+      - name: Off-plan catalogue pagination, Arabic, originals and mobile
+        run: node tests_e2e/offplan-catalog.cjs
 
   security:
     permissions:

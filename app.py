@@ -989,6 +989,7 @@ from modules.gamification import bp as gamification_bp  # noqa: E402
 from modules.offers import bp as offers_bp  # noqa: E402
 from modules.company_agents import bp as company_agents_bp
 from modules.company_chat import bp as company_chat_bp
+from modules.offplan_catalog import bp as offplan_catalog_bp
 from modules.agent_chat import bp as agent_chat_bp  # noqa: E402
 from modules.system_health import bp as system_health_bp  # noqa: E402
 from modules.bot_admin import bp as bot_admin_bp  # noqa: E402
@@ -1010,7 +1011,7 @@ from modules.files import (bp as files_bp, sign_file_url, _file_sig,  # noqa: E4
                           _SIGNED_PREFIXES)
 
 for _bp in (accounting_bp, offers_bp, messaging_bp, gamification_bp,
-            company_agents_bp, company_chat_bp, agent_chat_bp, system_health_bp, bot_admin_bp, api_docs_bp, files_bp, attendance_bp, listings_bp, ads_bp, profile_bp, admin_tools_bp, leads_bp, reports_bp, auth_session_bp, ref_links_bp, billing_tap_bp):
+            company_agents_bp, company_chat_bp, offplan_catalog_bp, agent_chat_bp, system_health_bp, bot_admin_bp, api_docs_bp, files_bp, attendance_bp, listings_bp, ads_bp, profile_bp, admin_tools_bp, leads_bp, reports_bp, auth_session_bp, ref_links_bp, billing_tap_bp):
     app.register_blueprint(_bp)
 
 
@@ -4966,7 +4967,12 @@ def get_developers():
         search = request.args.get('search', '').strip()
         if search:
             q = q.ilike('name', f'%{search}%')
-        return success_response({'developers': q.execute().data})
+        rows = q.execute().data
+        if any(r.get('catalog_source_id') for r in rows or []):
+            import core
+            from offplan_assets import replace_urls
+            rows, _ = replace_urls(str(core.get_tenant() or core._org_for_user(request.user_id)), rows)
+        return success_response({'developers': rows})
     except Exception:
         return success_response({'developers': []})
 
@@ -4999,15 +5005,24 @@ def set_developer_commission_rate(dev_id):
 @require_auth
 def get_offplan():
     try:
-        q = db.table('offplan_projects').select('*').order('created_at', desc=True)
         status = request.args.get('status')
         search = request.args.get('search', '').strip()
-        if status:
-            q = q.eq('status', status)
-        if search:
-            q = q.or_(or_ilike(('name', 'developer', 'location'), search))
-        data = q.execute()
-        return success_response({'projects': data.data})
+        rows = []
+        while True:
+            q = db.table('offplan_projects').select('*').order('created_at', desc=True).order('id')
+            if status:
+                q = q.eq('status', status)
+            if search:
+                q = q.or_(or_ilike(('name', 'developer', 'location'), search))
+            batch = q.range(len(rows), len(rows) + 999).execute().data or []
+            rows.extend(batch)
+            if len(batch) < 1000:
+                break
+        if any(r.get('source') == 'reelly_chrome' for r in rows):
+            import core
+            from offplan_assets import replace_urls
+            rows, _ = replace_urls(str(core.get_tenant() or core._org_for_user(request.user_id)), rows)
+        return success_response({'projects': rows})
     except Exception:
         return success_response({'projects': []})
 

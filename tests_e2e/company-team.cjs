@@ -44,6 +44,7 @@ const server=http.createServer((req,res)=>{let url=new URL(req.url,'http://local
  fs.mkdirSync(output,{recursive:true});await page.screenshot({path:path.join(output,'desktop.png'),fullPage:true});
  await page.setViewportSize({width:390,height:844});await page.getByRole('combobox',{name:'اختار الإيجنت'}).selectOption('yusuf');await page.getByRole('textbox',{name:'اكتب رسالتك'}).waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('ui-glass')),true);
+ await page.waitForFunction(()=>{const shell=document.querySelector('.company-chat-page').closest('.ant-layout-content').parentElement;return shell.scrollHeight<=innerHeight+2&&document.querySelector('.company-chat-composer').getBoundingClientRect().bottom<=document.querySelector('.bottom-nav').getBoundingClientRect().top;});
  const layout=await page.evaluate(()=>({shell:document.querySelector('.company-chat-page').closest('.ant-layout-content').parentElement.scrollHeight,viewport:innerHeight,composer:document.querySelector('.company-chat-composer').getBoundingClientRect().bottom,nav:document.querySelector('.bottom-nav').getBoundingClientRect().top}));assert(layout.shell<=layout.viewport+2,'Outer chat scroll');assert(layout.composer<=layout.nav,'Composer behind mobile navigation');
  const width=await page.evaluate(()=>({viewport:innerWidth,body:document.body.scrollWidth}));assert(width.body<=width.viewport,'Mobile page overflow');
  await page.screenshot({path:path.join(output,'mobile.png'),fullPage:true});

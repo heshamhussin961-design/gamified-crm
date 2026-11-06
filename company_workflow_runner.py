@@ -245,7 +245,7 @@ def run_job(job,run=provider_call):
                   '\n<server_operation_receipts_snapshot>'+json.dumps(receipts,ensure_ascii=False,default=str)+'</server_operation_receipts_snapshot>')
             if step.get('operation'):
                 text+='\nThis validated operation specification will be registered by the server after this draft, not by your text. '+json.dumps(step['operation'],ensure_ascii=False)+' Explain it as a proposal, never claim execution.'
-            session={'request_budget_usd':str(Decimal(str(job['budget_usd']))-total)}
+            session={'request_budget_usd':str(Decimal(str(job['budget_usd']))-total),'enable_catalog':step['agent']=='salma' and fresh_role!='accountant'}
             social_step=(step.get('operation') or {}).get('kind')=='social_publish'
             if social_step:
                 session['response_schema']=social_draft_schema()
@@ -308,13 +308,18 @@ def run_job(job,run=provider_call):
         if dataset:result['dataset_report']=dataset
         store.finish(job,'succeeded',result=result)
     except WorkflowError as exc:
-        try:store.finish(job,'blocked',error=str(exc),step=current)
+        try:
+            prior=Decimal(str(getattr(exc,'provider_completed_cost_usd',0)))
+            if prior:store.charge(job,current or 'planning',prior)
+            store.finish(job,'blocked',error=str(exc),step=current)
         except WorkflowError:logger.info('Workflow already cancelled or lease changed')
-    except Exception:
+    except Exception as exc:
         logger.exception('Company workflow stopped without blind retry')
         try:
             import openai_company_agents
             uncertain=openai_company_agents.last_run_meta()
+            prior=Decimal(str(getattr(exc,'provider_completed_cost_usd',0)))
+            if prior:store.charge(job,current or 'planning',prior)
             if uncertain.get('state')=='uncertain':
                 store.uncertain_usage(job,current or 'planning',Decimal(str(uncertain.get('reserved_usd') or 0)))
             store.finish(job,'needs_review',error='تعطل التنفيذ؛ النتائج والتكلفة المسجلة محفوظة ولا تعاد الدعوة المدفوعة تلقائيا',step=current)
