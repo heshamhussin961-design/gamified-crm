@@ -14,7 +14,12 @@ def evaluate(code,timeout=45):
  if r.get('exceptionDetails'):raise RuntimeError('Chrome catalogue operation failed')
  return r.get('result',{}).get('value')
 def save(path,data):
- tmp=path.with_suffix(path.suffix+'.tmp');tmp.write_text(json.dumps(data,ensure_ascii=False),encoding='utf8');tmp.replace(path)
+ tmp=path.with_suffix(path.suffix+'.tmp');tmp.write_text(json.dumps(data,ensure_ascii=False),encoding='utf8')
+ for attempt in range(10):
+  try:tmp.replace(path);return
+  except PermissionError:
+   if attempt==9:raise
+   time.sleep(.2)
 def start(refresh=False):
  global index
  if refresh:
