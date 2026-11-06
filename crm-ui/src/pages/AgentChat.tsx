@@ -43,15 +43,18 @@ function CompanyAgentChatPage(){
       const viewport=window.visualViewport;
       const bottom=(viewport?.height || window.innerHeight)+(viewport?.offsetTop || 0);
       const nav=document.querySelector('.bottom-nav')?.getBoundingClientRect();
-      const padding=content?Math.max(12,parseFloat(getComputedStyle(content).paddingBottom)||0):12;
+      let padding=0;let ancestor=element.parentElement;
+      while(ancestor&&ancestor!==shell){const style=getComputedStyle(ancestor);padding+=(parseFloat(style.paddingBottom)||0)+(parseFloat(style.marginBottom)||0);ancestor=ancestor.parentElement;}
+      padding=Math.max(12,padding);
       const end=nav&&nav.height>0?Math.min(bottom-padding,nav.top-12):bottom-padding;
       element.style.height=`${Math.max(180,end-element.getBoundingClientRect().top)}px`;
     };
     const observer=new ResizeObserver(resize);if(shell)observer.observe(shell);
+    const wrapper=element.closest('.page-fade');wrapper?.addEventListener('animationend',resize);
     const nav=document.querySelector('.bottom-nav');if(nav)observer.observe(nav);
     resize();window.addEventListener('resize',resize);
     window.visualViewport?.addEventListener('resize',resize);window.visualViewport?.addEventListener('scroll',resize);
-    return()=>{observer.disconnect();window.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('scroll',resize);};
+    return()=>{observer.disconnect();wrapper?.removeEventListener('animationend',resize);window.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('scroll',resize);};
   },[]);
   async function ask(q=text,choice?:string){
     if(!q.trim()||busy||loading)return;setBusy(true);setError('');
