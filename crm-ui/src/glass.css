@@ -1,0 +1,138 @@
+/* Barq CRM — Glass style (الاتجاه اللي حسين اختاره). طبقة فوق tokens.css/m.css: كل قيمة الزجاج (blur/tint/border/shadow/radius) في المتغيرات دي بس.
+   قواعد الأداء: blur على نقط محدودة (الناف، الكروت الصغيرة/KPI، الشيتس، المودالات) — مفيش blur على الجداول والقوائم الطويلة (tint قوي بدل blur)،
+   ولا blur جوّه blur، وبديل صلب لـprefers-reduced-transparency / prefers-contrast / من غير دعم backdrop-filter. */
+:root {
+  --glass-blur: 16px;
+  --glass-saturate: 1.35;
+  --glass-radius: 20px;
+  --glass-radius-lg: 28px;
+  /* داكن (الافتراضي) */
+  --glass-tint: rgba(18, 28, 52, .58);           /* كروت/ناف */
+  --glass-tint-strong: rgba(13, 21, 40, .86);    /* جداول/قوائم/بيانات كثيفة */
+  --glass-solid: #0F172A;                        /* بديل صلب */
+  --glass-border: rgba(255, 255, 255, .14);
+  --glass-border-top: rgba(255, 255, 255, .26);
+  --glass-shadow: 0 10px 30px rgba(2, 6, 23, .45), inset 0 1px 0 rgba(255, 255, 255, .08);
+  --glass-hover-shadow: 0 16px 40px rgba(2, 6, 23, .55), inset 0 1px 0 rgba(255, 255, 255, .12);
+  --accent: #FF7A45;                             /* برتقالي-أحمر مضبوط: للـgauges والتمييز بس — الأزرار الأساسية فضلت زرقا */
+  --accent-2: #FF4D6D;
+  --accent-text: #FFB089;                        /* نص بلون الأكسنت: 8.4:1 على التينت الداكن */
+  --bg-blob-1: rgba(37, 99, 235, .42);
+  --bg-blob-2: rgba(124, 58, 237, .30);
+  --bg-blob-3: rgba(255, 122, 69, .22);
+}
+:root[data-theme='light'] {
+  --glass-tint: rgba(255, 255, 255, .62);
+  --glass-tint-strong: rgba(255, 255, 255, .92);
+  --glass-solid: #FFFFFF;
+  --glass-border: rgba(255, 255, 255, .85);
+  --glass-border-top: rgba(255, 255, 255, 1);
+  --glass-shadow: 0 10px 30px rgba(30, 58, 138, .12), 0 1px 0 rgba(15, 23, 42, .04);
+  --glass-hover-shadow: 0 16px 40px rgba(30, 58, 138, .20), 0 1px 0 rgba(15, 23, 42, .05);
+  --accent: #EA580C;
+  --accent-2: #E11D48;
+  --accent-text: #C2410C;                        /* 5.2:1 على الأبيض */
+  --bg-blob-1: rgba(96, 165, 250, .55);
+  --bg-blob-2: rgba(167, 139, 250, .38);
+  --bg-blob-3: rgba(251, 146, 60, .30);
+}
+
+/* الخلفية: جراديانت ناعم ثابت (مفيش filter: blur عليها — الجراديانت أصلًا ناعم، فمفيش طبقة تانية غالية) */
+body { background: var(--bg) !important; }
+body::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(60vmax 60vmax at 8% 6%, var(--bg-blob-1), transparent 60%),
+    radial-gradient(55vmax 55vmax at 95% 20%, var(--bg-blob-2), transparent 60%),
+    radial-gradient(50vmax 50vmax at 60% 105%, var(--bg-blob-3), transparent 60%);
+}
+#root, .ant-layout, .ant-layout-content { background: transparent !important; }
+.m-app, .login-wrap { background: transparent !important; }
+
+/* سطح زجاجي (blur) — لنقط محدودة */
+.glass, .ant-layout-sider, .ant-layout-header, .m-top, .m-tabs, .m-sheet, .m-kpi, .login-card, .ant-modal-content, .ant-drawer-content,
+.ant-dropdown-menu, .ant-select-dropdown, .ant-popover-inner, .ant-notification-notice, .ant-card:not(:has(.ant-table, .ant-list, .ant-timeline)), .ant-pro-card:not(:has(.ant-table)) {
+  background: var(--glass-tint) !important;
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  border: 1px solid var(--glass-border) !important;
+  border-top-color: var(--glass-border-top) !important;
+  box-shadow: var(--glass-shadow);
+}
+/* بيانات كثيفة: tint قوي بدل blur */
+.ant-table-wrapper, .ant-card:has(.ant-table, .ant-list, .ant-timeline), .ant-pro-card:has(.ant-table), .m-lead, .m-card, .m-rows, .m-list, .m-tl .item, .m-bubble.bot, .m-field input, .m-field textarea, .m-field select, .m-composer textarea, .m-search label {
+  background: var(--glass-tint-strong) !important;
+  border: 1px solid var(--glass-border) !important;
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.ant-table, .ant-table-thead > tr > th, .ant-table-tbody > tr > td, .ant-table-tbody > tr.ant-table-row:hover > td { background: transparent !important; }
+.ant-table-wrapper { border-radius: var(--glass-radius); overflow: hidden; }
+/* مفيش blur جوّه blur */
+.ant-card .ant-card, .m-sheet .m-kpi, .ant-modal-content .ant-card, .ant-drawer-content .ant-card, .ant-card .ant-pro-card, .ant-pro-card .ant-card { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glass-tint-strong) !important; }
+
+/* زوايا كبيرة */
+.ant-card, .ant-pro-card, .ant-modal-content, .ant-drawer-content, .login-card, .m-kpi, .m-lead, .m-card, .m-rows, .m-list, .m-tl .item, .m-hero + .m-seg { border-radius: var(--glass-radius) !important; }
+.ant-layout-sider { border-radius: 0 var(--glass-radius-lg) var(--glass-radius-lg) 0 !important; }
+:root[dir='rtl'] .ant-layout-sider, html[dir='rtl'] .ant-layout-sider { border-radius: var(--glass-radius-lg) 0 0 var(--glass-radius-lg) !important; }
+.ant-layout-header { border-radius: 0 0 var(--glass-radius) var(--glass-radius) !important; }
+
+/* ناف الموبايل: pill عايمة */
+.m-top { border-radius: 0 0 var(--glass-radius) var(--glass-radius); border-top-width: 0 !important; }
+.m-tabs { margin: 0 12px calc(env(safe-area-inset-bottom) + 10px); padding: 6px; border-radius: 28px; }
+.m-tab { border-radius: 22px; }
+.m-tab[aria-current='page'] { background: rgba(37, 99, 235, .22); }
+:root[data-theme='light'] .m-tab[aria-current='page'] { background: rgba(37, 99, 235, .14); }
+.m-tab[aria-current='page']::before { display: none; }
+.m-actionbar { margin: 0 12px calc(env(safe-area-inset-bottom) + 10px); padding: 8px; border-radius: 26px; border: 1px solid var(--glass-border); background: var(--glass-tint); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate)); box-shadow: var(--glass-shadow); }
+.m-sheet { border-radius: var(--glass-radius-lg) var(--glass-radius-lg) 0 0; }
+.m-seg { background: var(--glass-tint-strong); border: 1px solid var(--glass-border); }
+.m-seg button[aria-selected='true'] { background: var(--glass-tint); }
+
+/* أكسنت مضبوط: gauges/تقدّم/تمييز */
+.ant-progress-bg, .ant-progress-success-bg { background: linear-gradient(90deg, var(--accent), var(--accent-2)) !important; }
+.ant-progress-circle .ant-progress-circle-path { stroke: var(--accent) !important; }
+.m-kpi.accent { background: linear-gradient(135deg, rgba(37, 99, 235, .85), rgba(124, 58, 237, .7)) !important; color: #fff; }
+.m-ring { --p: 0; width: 56px; height: 56px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: var(--text);
+  background: conic-gradient(var(--accent) calc(var(--p) * 1%), var(--glass-border) 0); position: relative; }
+.m-ring::after { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--glass-solid); z-index: 0; }
+.m-ring > span { position: relative; z-index: 1; }
+.m-pill[aria-pressed='true'], .m-pill[aria-selected='true'] { background: linear-gradient(135deg, #2563EB, #4F46E5); border-color: transparent; }
+.m-pill { background: var(--glass-tint-strong); }
+
+/* رفع خفيف عند hover (ماوس فقط + من غير reduced-motion) */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .ant-card, .ant-pro-card, .m-kpi { transition: transform .18s ease, box-shadow .18s ease; }
+  .ant-card:hover, .ant-pro-card:hover { transform: translateY(-2px); box-shadow: var(--glass-hover-shadow); }
+}
+
+/* ═════ بدائل صلبة: أجهزة ضعيفة/تفضيلات المستخدم/من غير دعم ═════ */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root { --glass-tint: var(--glass-solid); --glass-tint-strong: var(--glass-solid); --glass-border: var(--line); --glass-border-top: var(--line); }
+  body::before { display: none; }
+  .glass, .ant-layout-sider, .ant-layout-header, .m-top, .m-tabs, .m-sheet, .m-kpi, .login-card, .ant-modal-content, .ant-drawer-content, .ant-dropdown-menu, .ant-select-dropdown, .ant-popover-inner, .ant-card, .ant-pro-card, .m-actionbar {
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+}
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  :root { --glass-tint: var(--glass-solid); --glass-tint-strong: var(--glass-solid); }
+  body::before { opacity: .5; }
+}
+/* موبايل ضعيف (ذاكرة ≤4GB أو CPU قليل — الـJS بيحط الكلاس ده): blur أصغر وأقل saturation */
+html.low-power { --glass-blur: 8px; --glass-saturate: 1; }
+html.low-power .m-kpi, html.low-power .ant-card { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glass-tint-strong) !important; }
+
+/* تباين على الزجاج (اتقاس على البكسل الحقيقي): وسوم الداكن + نص KPI الأكسنت */
+:root[data-theme='dark'] .ant-tag-blue, :root[data-theme='dark'] .ant-tag-geekblue { color: #BFDBFE; background: rgba(37, 99, 235, .32); border-color: rgba(147, 197, 253, .4); }
+:root[data-theme='dark'] .ant-tag-gold, :root[data-theme='dark'] .ant-tag-orange { color: #FED7AA; background: rgba(234, 88, 12, .30); border-color: rgba(253, 186, 116, .4); }
+:root[data-theme='dark'] .ant-tag-cyan { color: #A5F3FC; background: rgba(8, 145, 178, .30); border-color: rgba(103, 232, 249, .4); }
+:root[data-theme='dark'] .ant-tag-green { color: #BBF7D0; background: rgba(22, 163, 74, .28); border-color: rgba(134, 239, 172, .4); }
+:root[data-theme='dark'] .ant-tag-red { color: #FECACA; background: rgba(220, 38, 38, .30); border-color: rgba(252, 165, 165, .4); }
+:root[data-theme='dark'] .ant-tag-purple { color: #DDD6FE; background: rgba(139, 92, 246, .30); border-color: rgba(196, 181, 253, .4); }
+.m-kpi.accent span, .m-kpi.accent b { color: #fff !important; }
+.m-kpi.accent { background: linear-gradient(135deg, rgba(29, 78, 216, .96), rgba(91, 33, 182, .92)) !important; }
+.ant-badge-count { background: #B91C1C !important; color: #fff !important; box-shadow: 0 0 0 1px var(--glass-border) !important; }
+:root[data-theme='light'] .ant-tag-blue, :root[data-theme='light'] .ant-tag-geekblue { color: #1E3A8A; }
+:root[data-theme='dark'] .ant-tag-blue, :root[data-theme='dark'] .ant-tag-geekblue { color: #DBEAFE; }
+.ant-tag { font-weight: 600; }
+.m-search { background: var(--glass-tint) !important; -webkit-backdrop-filter: blur(var(--glass-blur)); backdrop-filter: blur(var(--glass-blur)); margin: 0 -16px; padding-inline: 16px; border-radius: 0 0 var(--glass-radius) var(--glass-radius); }
+.ant-card .ant-card, .ant-pro-card .ant-pro-card, .ant-card .ant-pro-card, .ant-pro-card .ant-card { border: 0 !important; box-shadow: none !important; }

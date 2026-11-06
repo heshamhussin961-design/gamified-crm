@@ -377,5 +377,8 @@ def multi_bot(monkeypatch):
     import bot_agents
     monkeypatch.delenv('BOT_SINGLE', raising=False)
     importlib.reload(bot_agents)
+    # Historical compatibility tests explicitly exercise archived routing code.
+    # Production now permanently selects Yusuf; an absent env var cannot restore retired agents.
+    monkeypatch.setattr(bot_agents, 'BOT_SINGLE', '')
     yield bot_agents
     importlib.reload(bot_agents)   # رجّع الوضع الحقيقي لباقي الاختبارات

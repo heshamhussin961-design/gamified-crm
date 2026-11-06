@@ -90,6 +90,16 @@
   "/api/store": "تطبيق الموبايل القديم (v1، اتنقل لـ archive/apps/mobile-expo-v1 في ٢٦ سبتمبر ٢٠٢٦) لسه متسطّب على موبايلات الفريق وبيندهه — يتشال لما الكل يحدّث لـ v2",
   "/api/live": "بيتنده من crm-ui/src/live.ts (واجهة /app) — audit_wiring مابيفحصش crm-ui",
   "/api/bot/portal-leads/run": "كرون (CRON_SECRET) — بيقرا إيميلات البوابات كل ٥ دقايق",
-  "/api/me/ref-links": "بيتنده من crm-ui (حسابي ← لينكاتي) — audit_wiring مابيفحصش crm-ui"
+  "/api/me/ref-links": "بيتنده من crm-ui (حسابي ← لينكاتي) — audit_wiring مابيفحصش crm-ui",
+  "/api/agent/persona-chat": "Consumed by crm-ui/src/pages/AgentChat.tsx, personaRequest.ts or components/TeamChatReceipt.tsx; legacy JS wiring scanner does not scan TSX. Covered by team UI/API tests.",
+  "/api/agent/persona-history": "Consumed by crm-ui/src/pages/AgentChat.tsx, personaRequest.ts or components/TeamChatReceipt.tsx; legacy JS wiring scanner does not scan TSX. Covered by team UI/API tests.",
+  "/api/agent/usage": "Consumed by crm-ui/src/pages/AgentChat.tsx, personaRequest.ts or components/TeamChatReceipt.tsx; legacy JS wiring scanner does not scan TSX. Covered by team UI/API tests.",
+  "/api/agent/usage/cap": "Consumed by crm-ui/src/pages/AgentChat.tsx, personaRequest.ts or components/TeamChatReceipt.tsx; legacy JS wiring scanner does not scan TSX. Covered by team UI/API tests.",
+  "/api/agent/workflows": "Consumed by crm-ui/src/pages/AgentChat.tsx, personaRequest.ts or components/TeamChatReceipt.tsx; legacy JS wiring scanner does not scan TSX. Covered by team UI/API tests.",
+  "/api/agent/workflows/<uuid:workflow>": "Consumed by crm-ui/src/pages/AgentChat.tsx, personaRequest.ts or components/TeamChatReceipt.tsx; legacy JS wiring scanner does not scan TSX. Covered by team UI/API tests.",
+  "/api/agent/workflows/<uuid:workflow>/cancel": "Consumed by crm-ui/src/pages/AgentChat.tsx, personaRequest.ts or components/TeamChatReceipt.tsx; legacy JS wiring scanner does not scan TSX. Covered by team UI/API tests.",
+  "/api/agent/workflows/readiness": "Consumed by crm-ui/src/pages/AgentChat.tsx, personaRequest.ts or components/TeamChatReceipt.tsx; legacy JS wiring scanner does not scan TSX. Covered by team UI/API tests.",
+  "/api/agent/chat-requests/<uuid:rid>": "Consumed by crm-ui/src/pages/AgentChat.tsx, personaRequest.ts or components/TeamChatReceipt.tsx; legacy JS wiring scanner does not scan TSX. Covered by team UI/API tests.",
+  "/api/agent/persona-file/<uid>/<name>": "Private signed download links produced by company_chat and rendered in AgentChat/TeamChatReceipt. No fixed client filename; signature and download isolation tests cover the route."
  }
 }

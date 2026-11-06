@@ -1,0 +1,89 @@
+/* Phase 2-UI — design tokens (هوية موحّدة مع barq360.ae: كحلي + أزرق، ذهبي كلمسة). كل زوج لون/خلفية متقاس ≥ 4.5:1 (WCAG AA). */
+:root {
+  --bg: #070D1C; --surface: #0F172A; --surface-2: #162036; --line: rgba(148, 163, 184, .22);
+  --text: #F1F5F9; --text-2: #CBD5E1; --text-3: #A8B5C9;          /* على --surface: 15.9 / 11.6 / 8.1 */
+  --primary: #2563EB; --primary-hover: #1D4ED8; --on-primary: #FFFFFF;   /* زرار: أبيض على #2563EB = 5.17 */
+  --link: #60A5FA;                                                 /* نص/رابط على الداكن: 7.0 (كان #2563EB = 3.75 ✗) */
+  --gold: #FBBF24; --on-gold: #1F1300;
+  --focus: #93C5FD;
+  --st-new: #93C5FD;        --st-new-bg: rgba(37, 99, 235, .26);
+  --st-contacted: #67E8F9;  --st-contacted-bg: rgba(8, 145, 178, .26);
+  --st-interested: #A5B4FC; --st-interested-bg: rgba(99, 102, 241, .28);
+  --st-no_answer: #C4B5FD;  --st-no_answer-bg: rgba(139, 92, 246, .28);
+  --st-not_interested: #F9A8D4; --st-not_interested-bg: rgba(219, 39, 119, .26);
+  --st-meeting_set: #FCD34D; --st-meeting_set-bg: rgba(217, 119, 6, .28);
+  --st-negotiation: #FDBA74; --st-negotiation-bg: rgba(234, 88, 12, .28);
+  --st-closed_won: #86EFAC; --st-closed_won-bg: rgba(22, 163, 74, .26);
+  --st-closed_lost: #FCA5A5; --st-closed_lost-bg: rgba(220, 38, 38, .28);
+  --st-rejected: #CBD5E1;   --st-rejected-bg: rgba(148, 163, 184, .2);
+}
+:root[data-theme='light'] {
+  --bg: #F1F5F9; --surface: #FFFFFF; --surface-2: #F8FAFC; --line: #E2E8F0;
+  --text: #0F172A; --text-2: #334155; --text-3: #52617A;           /* على أبيض: 17.8 / 10.4 / 6.1 (كان #94A3B8 = 2.56 ✗) */
+  --link: #1D4ED8;                                                 /* 6.7 على أبيض */
+  --gold: #92400E; --on-gold: #FFFFFF;                             /* نص ذهبي على أبيض: 7.1 (كان #E6A817 = 2.10 ✗) */
+  --focus: #1D4ED8;
+  --st-new: #1D4ED8;        --st-new-bg: #DBEAFE;
+  --st-contacted: #0E7490;  --st-contacted-bg: #CFFAFE;
+  --st-interested: #4338CA; --st-interested-bg: #E0E7FF;
+  --st-no_answer: #6D28D9;  --st-no_answer-bg: #EDE9FE;
+  --st-not_interested: #9D174D; --st-not_interested-bg: #FCE7F3;
+  --st-meeting_set: #92400E; --st-meeting_set-bg: #FEF3C7;
+  --st-negotiation: #9A3412; --st-negotiation-bg: #FFEDD5;
+  --st-closed_won: #166534; --st-closed_won-bg: #DCFCE7;
+  --st-closed_lost: #991B1B; --st-closed_lost-bg: #FEE2E2;
+  --st-rejected: #334155;   --st-rejected-bg: #E2E8F0;
+}
+
+/* StatusChip: لون + نقطة + نص (مش اللون لوحده) */
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; color: var(--st-rejected); background: var(--st-rejected-bg); }
+.chip::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.chip-new { color: var(--st-new); background: var(--st-new-bg); }
+.chip-contacted { color: var(--st-contacted); background: var(--st-contacted-bg); }
+.chip-interested { color: var(--st-interested); background: var(--st-interested-bg); }
+.chip-no_answer { color: var(--st-no_answer); background: var(--st-no_answer-bg); }
+.chip-not_interested { color: var(--st-not_interested); background: var(--st-not_interested-bg); }
+.chip-meeting_set { color: var(--st-meeting_set); background: var(--st-meeting_set-bg); }
+.chip-negotiation { color: var(--st-negotiation); background: var(--st-negotiation-bg); }
+.chip-closed_won { color: var(--st-closed_won); background: var(--st-closed_won-bg); }
+.chip-closed_lost { color: var(--st-closed_lost); background: var(--st-closed_lost-bg); }
+
+/* نص ثانوي بتباين كافٍ — الـopacity المضمّنة في الشاشات بتتعالج شاشة شاشة */
+.ant-typography.ant-typography-secondary, .ant-typography-secondary { color: var(--text-3) !important; }
+[style*='opacity: 0.6'], [style*='opacity:0.6'] { opacity: .86 !important; }
+[style*='opacity: 0.5'], [style*='opacity:0.5'] { opacity: .82 !important; }
+
+/* focus ظاهر: 2px بتباين ≥ 3:1 */
+:where(button, a, input, select, textarea, [role='button'], [tabindex]):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* الدخول */
+.login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 16px; background: radial-gradient(circle at 30% 20%, rgba(37, 99, 235, .28), transparent 55%), var(--bg); }
+.login-lang { position: fixed; top: 12px; inset-inline-end: 12px; min-width: 44px; min-height: 44px; font-weight: 700; color: var(--text) !important; }
+.login-card { width: 100%; max-width: 400px; border-radius: 16px; }
+
+/* أهداف اللمس 44px على الموبايل */
+@media (max-width: 767px) {
+  .ant-btn, .ant-input, .ant-input-affix-wrapper, .ant-select-selector, .ant-segmented-item, .ant-pagination-item, .ant-pagination-simple .ant-pagination-prev, .ant-pagination-simple .ant-pagination-next { min-height: 44px !important; }
+  .ant-btn-icon-only { min-width: 44px !important; }
+  .ant-select-single:not(.ant-select-customize-input) .ant-select-selector { display: flex; align-items: center; }
+  .ant-segmented-item-label { min-height: 40px; line-height: 40px !important; }
+  .ant-checkbox-inner { width: 22px; height: 22px; }
+  .ant-checkbox-wrapper { min-height: 44px; align-items: center; }
+  .ant-switch { min-width: 44px; min-height: 24px; }
+  .ant-tabs-tab { min-height: 44px; }
+  .bottom-nav button { min-height: 56px; }
+  .ant-layout-header button, .ant-layout-header .ant-avatar { min-width: 44px; min-height: 44px; }
+  h1.ant-typography, .ant-typography h3 { font-size: 20px !important; }
+  .filters-toggle { width: 100%; justify-content: space-between; }
+}
+
+/* وسوم antd الملوّنة: أزواج بتباين ≥ 4.5 (الافتراضي كان 2.75–3.4) */
+:root[data-theme='light'] .ant-tag-gold, :root[data-theme='light'] .ant-tag-orange { color: #92400E; background: #FEF3C7; border-color: #FCD34D; }
+:root[data-theme='light'] .ant-tag-cyan { color: #0E7490; background: #CFFAFE; border-color: #67E8F9; }
+:root[data-theme='light'] .ant-tag-green { color: #166534; background: #DCFCE7; border-color: #86EFAC; }
+:root[data-theme='light'] .ant-tag-red { color: #991B1B; background: #FEE2E2; border-color: #FCA5A5; }
+:root[data-theme='light'] .ant-tag-blue, :root[data-theme='light'] .ant-tag-geekblue { color: #1D4ED8; background: #DBEAFE; border-color: #93C5FD; }
+:root[data-theme='light'] .ant-tag-purple { color: #6D28D9; background: #EDE9FE; border-color: #C4B5FD; }
+/* الداكن: لون «المحدّد» (قايمة/تبويب/رابط) من --link مش من الأزرق الأساسي */
+:root[data-theme='dark'] .ant-menu-item-selected, :root[data-theme='dark'] .ant-menu-submenu-selected > .ant-menu-submenu-title,
+:root[data-theme='dark'] .ant-tabs-tab-active .ant-tabs-tab-btn, :root[data-theme='dark'] .ant-layout a:not(.ant-btn) { color: var(--link) !important; }

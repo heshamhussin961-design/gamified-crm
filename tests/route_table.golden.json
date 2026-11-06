@@ -939,6 +939,16 @@
   ]
  },
  {
+  "rule": "/api/agent/chat-requests/<uuid:rid>",
+  "endpoint": "chat_receipt",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['owner','admin','manager','accountant'])"
+  ]
+ },
+ {
   "rule": "/api/agent/feed",
   "endpoint": "agent_feed",
   "methods": [
@@ -980,6 +990,35 @@
   ]
  },
  {
+  "rule": "/api/agent/persona-chat",
+  "endpoint": "persona_chat",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['owner','admin','manager','accountant'])",
+   "@rate_limit('company_persona_chat',max_per_min=15)"
+  ]
+ },
+ {
+  "rule": "/api/agent/persona-file/<uid>/<name>",
+  "endpoint": "persona_file",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/agent/persona-history",
+  "endpoint": "persona_history",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['owner','admin','manager','accountant'])"
+  ]
+ },
+ {
   "rule": "/api/agent/status",
   "endpoint": "agent_status",
   "methods": [
@@ -998,6 +1037,62 @@
   "guards": [
    "@check_role(['admin', 'manager'])"
   ]
+ },
+ {
+  "rule": "/api/agent/usage",
+  "endpoint": "usage",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/agent/usage/cap",
+  "endpoint": "usage_cap",
+  "methods": [
+   "PUT"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/agent/workflows",
+  "endpoint": "create_workflow",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/agent/workflows",
+  "endpoint": "list_workflows",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/agent/workflows/<uuid:workflow>",
+  "endpoint": "get_workflow",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/agent/workflows/<uuid:workflow>/cancel",
+  "endpoint": "cancel_workflow",
+  "methods": [
+   "POST"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/api/agent/workflows/readiness",
+  "endpoint": "readiness",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
  },
  {
   "rule": "/api/ai/coach",

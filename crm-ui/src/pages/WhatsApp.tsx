@@ -10,7 +10,7 @@ import { api } from '../api';
 import { ago, dt, Err, PageTitle, POLL, useAction, useApi } from '../hooks';
 import { empName, useEmployees } from './shared';
 
-const BOT: Record<string, string> = { yusuf: t('يوسف'), khaled: t('خالد'), sara: t('سارة') };
+const BOT: Record<string, string> = { yusuf: t('يوسف'), khaled: t('خالد — سجل قديم'), sara: t('سارة — سجل قديم') };
 const STATE: Record<string, { label: string; color: string }> = {
   active: { label: t('شغّالة'), color: 'green' }, handed_off: { label: t('اتحوّلت'), color: 'blue' },
   closed: { label: t('قفلت'), color: 'default' }, rejected: { label: t('مش عميل'), color: 'default' },

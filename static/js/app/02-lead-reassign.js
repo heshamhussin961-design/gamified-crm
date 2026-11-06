@@ -1675,7 +1675,7 @@ function toggleSelectAllBotChats() {
 }
 
 async function resetBotChat(id) {
-  if (!confirm('تصفير المحادثة هيمسح كل الرسائل والحالة ويرجّع العميل لخالد من البداية — تمام؟')) return;
+  if (!confirm('تصفير المحادثة هيمسح كل الرسائل والحالة ويرجّع العميل ليوسف من البداية — تمام؟')) return;
   try {
     await api(`/api/admin/bot/conversations/${id}/reset`, { method: 'POST' });
     toast('✅ تم تصفير المحادثة — جاهزة لاختبار جديد');
@@ -1730,9 +1730,9 @@ async function loadBotChats() {
       return;
     }
     const botInfo = {
-      khaled: { name: 'خالد', icon: '👨‍💼', color: '#3B82F6' },
+      khaled: { name: 'خالد — سجل قديم', icon: '👨‍💼', color: '#3B82F6' },
       yusuf:  { name: 'يوسف', icon: '👔', color: '#60a5fa' },
-      sara:   { name: 'سارة', icon: '👩‍💼', color: '#ec4899' },
+      sara:   { name: 'سارة — سجل قديم', icon: '👩‍💼', color: '#ec4899' },
     };
     const stateLabel = {
       active: '🟢 نشطة', handed_off: '🔄 محولة', rejected: '❌ مرفوضة', closed: '⚫ مغلقة'

@@ -1,0 +1,217 @@
+/* Barq CRM — Liquid Glass (v2). فوق glass.css: نفس أسماء المتغيرات، لكن tints شفافة 8–18% (داكن) / 35–55% (فاتح)، blur 28–36px + saturate،
+   خلفية حيّة فيها أجسام واضحة الحواف (أقراص/حلقات) عشان الـblur يبقى باين، حواف بجراديانت، لمعة، حبيبات خفيفة.
+   البيانات الكثيفة (جداول/فورمز) بتاخد tint أغمق/أفتح بس بتحتفظ بالحواف والـblur. بدائل الأداء/التباين في آخر الملف. */
+:root {
+  --glass-blur: 30px;
+  --glass-saturate: 1.7;
+  --glass-bright: 1.06;
+  --glass-radius: 24px;
+  --glass-radius-lg: 30px;
+  --glass-tint: linear-gradient(rgba(255, 255, 255, .10), rgba(255, 255, 255, .10)), rgba(8, 14, 36, .74);
+  --glass-tint-nav: linear-gradient(rgba(255, 255, 255, .06), rgba(255, 255, 255, .06)), rgba(8, 14, 36, .82);
+  --glass-tint-strong: rgba(6, 10, 28, .88);
+  --glass-solid: #0F172A;
+  --glass-border: rgba(255, 255, 255, .22);
+  --glass-border-top: rgba(255, 255, 255, .5);
+  --edge-a: rgba(255, 255, 255, .75);
+  --edge-b: rgba(255, 255, 255, .06);
+  --edge-c: rgba(255, 255, 255, .30);
+  --sheen: rgba(255, 255, 255, .10);
+  --glass-shadow: 0 24px 60px -12px rgba(2, 6, 23, .6), 0 6px 16px rgba(2, 6, 23, .3),
+    inset 0 1px 0 rgba(255, 255, 255, .4), inset 1px 0 0 rgba(255, 255, 255, .12),
+    inset 0 0 22px rgba(255, 255, 255, .07), inset 0 -14px 26px rgba(0, 0, 0, .18);
+  --glass-hover-shadow: 0 30px 70px -12px rgba(2, 6, 23, .7), 0 8px 20px rgba(2, 6, 23, .35),
+    inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 0 26px rgba(255, 255, 255, .1), inset 0 -14px 26px rgba(0, 0, 0, .18);
+  --accent: #FF7A45; --accent-2: #FF3D6E; --accent-text: #FFC4A3;
+  --bg-base: linear-gradient(160deg, #0A1030 0%, #0F1B52 45%, #230F46 100%);
+}
+:root[data-theme='light'] {
+  --glass-tint: rgba(255, 255, 255, .74);
+  --glass-tint-nav: rgba(255, 255, 255, .86);
+  --glass-tint-strong: rgba(255, 255, 255, .92);
+  --text-3: #475569;
+  --glass-solid: #FFFFFF;
+  --glass-border: rgba(255, 255, 255, .8);
+  --glass-border-top: rgba(255, 255, 255, 1);
+  --edge-a: rgba(255, 255, 255, 1);
+  --edge-b: rgba(255, 255, 255, .25);
+  --edge-c: rgba(255, 255, 255, .7);
+  --sheen: rgba(255, 255, 255, .45);
+  --glass-shadow: 0 22px 50px -14px rgba(37, 52, 130, .35), 0 4px 14px rgba(37, 52, 130, .12),
+    inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 0 20px rgba(255, 255, 255, .35), inset 0 -12px 22px rgba(80, 100, 200, .10);
+  --glass-hover-shadow: 0 30px 60px -14px rgba(37, 52, 130, .45), 0 6px 18px rgba(37, 52, 130, .16),
+    inset 0 1px 0 #fff, inset 0 0 24px rgba(255, 255, 255, .45), inset 0 -12px 22px rgba(80, 100, 200, .12);
+  --accent: #EA580C; --accent-2: #E11D48; --accent-text: #B45309;
+  --bg-base: linear-gradient(160deg, #CFE3FF 0%, #E2D8FF 55%, #FFE0CC 100%);
+}
+
+/* ═════ الخلفية الحيّة: توهّجات ناعمة + أقراص/حلقات بحواف واضحة + حبيبات ═════ */
+body { background: var(--bg-base) !important; background-attachment: fixed !important; }
+body::before {
+  background:
+    radial-gradient(circle at 84% 78%, transparent 0 11vmax, rgba(255, 122, 69, .95) 11.1vmax 13vmax, transparent 13.2vmax),
+    radial-gradient(circle at 10% 82%, rgba(79, 70, 229, .95) 0 8vmax, transparent 8.2vmax),
+    radial-gradient(circle at 78% 18%, rgba(37, 99, 235, 1) 0 10vmax, transparent 10.2vmax),
+    radial-gradient(circle at 24% 14%, rgba(109, 70, 230, .9) 0 6vmax, transparent 6.2vmax),
+    radial-gradient(circle at 52% 52%, rgba(14, 165, 233, .8) 0 5vmax, transparent 5.2vmax),
+    radial-gradient(60vmax 60vmax at 5% 5%, rgba(59, 130, 246, .55), transparent 62%),
+    radial-gradient(55vmax 55vmax at 100% 45%, rgba(255, 122, 69, .22), transparent 62%),
+    radial-gradient(60vmax 60vmax at 40% 110%, rgba(99, 60, 220, .45), transparent 62%) !important;
+  }
+:root[data-theme='light'] body::before {
+  background:
+    radial-gradient(circle at 84% 78%, transparent 0 11vmax, rgba(251, 146, 60, .95) 11.1vmax 13vmax, transparent 13.2vmax),
+    radial-gradient(circle at 10% 82%, rgba(244, 114, 182, .9) 0 8vmax, transparent 8.2vmax),
+    radial-gradient(circle at 78% 18%, rgba(96, 165, 250, 1) 0 10vmax, transparent 10.2vmax),
+    radial-gradient(circle at 24% 14%, rgba(167, 139, 250, .95) 0 6vmax, transparent 6.2vmax),
+    radial-gradient(circle at 52% 52%, rgba(103, 232, 249, .9) 0 5vmax, transparent 5.2vmax),
+    radial-gradient(60vmax 60vmax at 5% 5%, rgba(147, 197, 253, .7), transparent 62%),
+    radial-gradient(55vmax 55vmax at 100% 45%, rgba(253, 186, 116, .55), transparent 62%) !important;
+  }
+
+/* ═════ الألواح: شفافة، blur + saturate + brightness ═════ */
+.glass, .ant-layout-sider, .ant-layout-header, .m-top, .m-tabs, .m-sheet, .m-kpi, .login-card, .ant-modal-content, .ant-drawer-content,
+.ant-dropdown-menu, .ant-select-dropdown, .ant-popover-inner, .ant-notification-notice, .m-actionbar,
+.ant-card:not(:has(.ant-table, .ant-list, .ant-timeline)), .ant-pro-card:not(:has(.ant-table)) {
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate)) brightness(var(--glass-bright));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate)) brightness(var(--glass-bright));
+}
+/* كثيف: tint أغمق/أفتح بس بنفس الـblur والحواف */
+.ant-table-wrapper, .ant-card:has(.ant-table, .ant-list, .ant-timeline), .ant-pro-card:has(.ant-table), .m-lead, .m-card, .m-rows, .m-list, .m-tl .item, .m-bubble.bot,
+.m-field input, .m-field textarea, .m-field select, .m-composer textarea, .m-search label {
+  -webkit-backdrop-filter: blur(22px) saturate(var(--glass-saturate)); backdrop-filter: blur(22px) saturate(var(--glass-saturate));
+}
+.m-field input, .m-field textarea, .m-field select, .m-composer textarea, .m-search label { backdrop-filter: none; -webkit-backdrop-filter: none; }
+.ant-card .ant-card, .m-sheet .m-kpi, .ant-modal-content .ant-card, .ant-drawer-content .ant-card, .ant-card .ant-pro-card, .ant-pro-card .ant-card { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* ═════ حافة بجراديانت + لمعة قُطرية + بروز ═════ */
+.glass, .ant-layout-sider, .ant-layout-header, .m-tabs, .m-kpi, .m-actionbar, .login-card, .m-lead, .m-card, .m-rows, .m-list, .m-tl .item,
+.ant-card, .ant-pro-card, .ant-table-wrapper, .ant-modal-content, .ant-drawer-content, .m-sheet { position: relative; isolation: isolate; }
+.ant-modal-content, .ant-drawer-content, .m-sheet { position: relative; }
+.glass::before, .ant-layout-sider::before, .ant-layout-header::before, .m-tabs::before, .m-kpi::before, .m-actionbar::before, .login-card::before, .m-lead::before,
+.m-card::before, .m-rows::before, .m-list::before, .m-tl .item::before, .ant-card::before, .ant-pro-card::before, .ant-table-wrapper::before, .ant-modal-content::before,
+.ant-drawer-content::before, .m-sheet::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.2px; pointer-events: none; z-index: 2;
+  background: linear-gradient(135deg, var(--edge-a), var(--edge-b) 38%, var(--edge-b) 62%, var(--edge-c));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.glass::after, .ant-layout-sider::after, .ant-layout-header::after, .m-tabs::after, .m-kpi::after, .m-actionbar::after, .login-card::after, .m-lead::after,
+.m-card::after, .ant-card::after, .ant-pro-card::after, .ant-table-wrapper::after, .m-sheet::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1;   /* تحت المحتوى (isolation) — اللمعة ما تفتّحش النص */
+  background: linear-gradient(112deg, var(--sheen) 0%, rgba(255, 255, 255, 0) 32%, rgba(255, 255, 255, 0) 70%, rgba(255, 255, 255, .06) 100%);
+  background-size: 200% 100%; background-position: 0 0;
+}
+/* ضوء مبعثر خفيف (specular) في ركن الزجاج */
+.ant-card::after, .m-kpi::after, .login-card::after { background-image: radial-gradient(120% 80% at 0% 0%, var(--sheen), transparent 55%), linear-gradient(112deg, rgba(255,255,255,.08), transparent 40%); }
+
+/* ═════ كبسولات الناف (زي المرجع): سميكة وعايمة ═════ */
+.m-tabs { margin: 0 14px calc(env(safe-area-inset-bottom) + 12px); padding: 8px; border-radius: 999px; --glass-blur: 34px;
+  box-shadow: 0 28px 50px -10px rgba(2, 6, 23, .6), 0 4px 12px rgba(2, 6, 23, .25), inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -10px 18px rgba(0, 0, 0, .16), inset 0 0 20px rgba(255, 255, 255, .1); }
+.m-tab { border-radius: 999px; }
+.m-tab[aria-current='page'] { background: linear-gradient(180deg, rgba(255, 255, 255, .30), rgba(255, 255, 255, .12)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 6px 14px rgba(2, 6, 23, .25); color: var(--text); }
+:root[data-theme='light'] .m-tab[aria-current='page'] { background: linear-gradient(180deg, rgba(255, 255, 255, .95), rgba(255, 255, 255, .55)); box-shadow: inset 0 1px 0 #fff, 0 6px 14px rgba(37, 52, 130, .18); color: #1E3A8A; }
+.m-actionbar { border-radius: 999px; }
+.m-top { margin: 10px 12px 0; border-radius: 999px !important; border: 1px solid var(--glass-border) !important; padding-inline: 14px; }
+.m-sheet { border-radius: 32px 32px 0 0; }
+.ant-layout-header { margin: 12px 12px 0; border-radius: 999px !important; height: 60px; line-height: 60px; }
+.ant-layout-sider { margin: 12px; height: calc(100vh - 24px) !important; border-radius: 30px !important; position: sticky !important; top: 12px; align-self: flex-start; }
+.ant-layout-sider .ant-layout-sider-children { border-radius: inherit; overflow: hidden; }
+.ant-layout-sider .ant-menu { background: transparent !important; border: 0 !important; }
+.ant-layout-sider .ant-menu-item-selected { background: linear-gradient(180deg, rgba(255,255,255,.28), rgba(255,255,255,.10)) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.55); border-radius: 16px; }
+:root[data-theme='light'] .ant-layout-sider .ant-menu-item-selected { background: linear-gradient(180deg, #fff, rgba(255,255,255,.55)) !important; }
+
+/* حافة النص الأساسي على الزجاج الشفاف: ظل خفيف يحافظ على القراءة */
+:root[data-theme='dark'] .ant-card, :root[data-theme='dark'] .m-kpi, :root[data-theme='dark'] .m-hello { text-shadow: 0 1px 2px rgba(2, 6, 23, .35); }
+:root[data-theme='dark'] { --text-3: #C7D2E6; }
+
+/* gauges / حلقات بالأكسنت مع توهّج */
+.ant-progress-circle .ant-progress-circle-path { stroke: var(--accent) !important; filter: drop-shadow(0 0 6px rgba(255, 122, 69, .55)); }
+.ant-progress-bg { box-shadow: 0 0 10px rgba(255, 122, 69, .5); }
+.m-ring { background: conic-gradient(var(--accent) calc(var(--p) * 1%), rgba(255, 255, 255, .18) 0); box-shadow: 0 0 18px rgba(255, 122, 69, .35), inset 0 1px 0 rgba(255, 255, 255, .4); }
+.m-ring::after { background: var(--glass-tint-strong); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+:root[data-theme='dark'] .m-ring::after { background: rgba(15, 23, 42, .8); }
+.m-kpi.accent { background: linear-gradient(135deg, rgba(30, 58, 175, .94), rgba(88, 28, 160, .88)) !important; }
+.m-pill[aria-pressed='true'], .m-pill[aria-selected='true'] { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 6px 14px rgba(37, 99, 235, .4); }
+.ant-btn-primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 8px 18px rgba(37, 99, 235, .4) !important; }
+
+/* حركة: رفع + مسحة لمعة عند hover/press (ماوس فقط + من غير reduced-motion) */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .ant-card:hover, .ant-pro-card:hover, .m-kpi:hover { transform: translateY(-4px) scale(1.005); }
+  .ant-card::after, .m-kpi::after, .ant-table-wrapper::after { transition: background-position .7s ease; }
+  .ant-card:hover::after, .m-kpi:hover::after { background-position: 100% 0; }
+}
+@media (prefers-reduced-motion: no-preference) { .m-lead:active, .m-kpi:active, .m-tab:active { transform: scale(.975); transition: transform .12s ease; } }
+
+/* ═════ بدائل: لازم تفضل الأوضح أولوية ═════ */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root { --glass-tint: var(--glass-solid); --glass-tint-strong: var(--glass-solid); --glass-border: var(--line); --glass-shadow: 0 2px 8px rgba(2, 6, 23, .25); }
+  body::before { display: none; }
+  body { background: var(--bg) !important; }
+  .glass::before, .glass::after, .ant-layout-sider::before, .ant-layout-sider::after, .ant-layout-header::before, .ant-layout-header::after, .m-tabs::before, .m-tabs::after, .m-kpi::before,
+  .m-kpi::after, .m-actionbar::before, .m-actionbar::after, .login-card::before, .login-card::after, .m-lead::before, .m-card::before, .m-card::after, .ant-card::before, .ant-card::after,
+  .ant-pro-card::before, .ant-pro-card::after, .ant-table-wrapper::before, .ant-table-wrapper::after, .m-sheet::before, .m-sheet::after, .m-rows::before, .m-list::before, .m-tl .item::before { display: none; }
+  .ant-layout-sider, .ant-layout-header, .m-top, .m-tabs { margin: 0; border-radius: 0 !important; }
+  * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+}
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  :root { --glass-tint: var(--glass-solid); --glass-tint-strong: var(--glass-solid); }
+}
+html.low-power { --glass-blur: 14px; --glass-saturate: 1.2; --glass-bright: 1; }
+html.low-power .ant-card, html.low-power .m-kpi, html.low-power .m-lead, html.low-power .m-card, html.low-power .ant-table-wrapper { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.low-power .m-kpi::after, html.low-power .ant-card::after, html.low-power .ant-table-wrapper::after { display: none; }
+
+/* حبيبات خفيفة (طبقة منفصلة عشان background-size ما يتكررش على باقي الطبقات) */
+body::after { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 1;
+  background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .07 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>") 0 0 / 180px 180px; }
+:root[data-theme='light'] body::after { background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0.2  0 0 0 .05 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>") 0 0 / 180px 180px; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { body::after { display: none; } }
+
+/* ناف/هيدر/شيتس: tint أوضح للقراءة (AA) بنفس الحواف والـblur */
+.ant-layout-sider, .ant-layout-header, .m-top, .m-tabs, .m-sheet, .m-actionbar, .m-search { background: var(--glass-tint-nav) !important; }
+:root[data-theme='dark'] .ant-layout-sider .ant-menu-item-selected, :root[data-theme='dark'] .m-tab[aria-current='page'] { background: linear-gradient(180deg, rgba(59, 130, 246, .55), rgba(37, 99, 235, .35)) !important; color: #fff !important; }
+:root[data-theme='dark'] .ant-layout-sider .ant-menu-item-selected * { color: #fff !important; }
+:root[data-theme='dark'] .ant-layout-sider .ant-menu-item-selected a, :root[data-theme='dark'] .ant-layout-sider .ant-menu-item-selected a:hover { color: #fff !important; }
+/* عناوين/نصوص الصفحة اللي قاعدة على الخلفية مباشرة: توهّج غامق خفيف بدل لوح */
+:root[data-theme='dark'] .ant-layout-content h1, :root[data-theme='dark'] .ant-layout-content h2, :root[data-theme='dark'] .m-hello h2, :root[data-theme='dark'] .m-section { text-shadow: 0 1px 10px rgba(2, 6, 23, .8), 0 0 2px rgba(2, 6, 23, .9); }
+
+/* ═════ تمرير AA على البكسل (بعد قياس gshots): نص على الخلفية مباشرة ياخد scrim، وألوان الثانوي أغمق/أفتح ═════
+   النص اللي قاعد على الألواح بيستفيد من الـtint الأعلى فوق؛ هنا الباقي: breadcrumb/عناوين الموبايل/تسميات الفورم + روابط السايدبار + ثانوي antd */
+.ant-breadcrumb { display: inline-block; padding: 3px 14px; border-radius: 999px; background: var(--glass-tint-nav); border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.ant-breadcrumb, .ant-breadcrumb a, .ant-breadcrumb li, .ant-breadcrumb-separator, .ant-breadcrumb-link { color: var(--text-2) !important; }
+.ant-breadcrumb li:last-child, .ant-breadcrumb li:last-child a, .ant-breadcrumb li:last-child .ant-breadcrumb-link { color: var(--text) !important; font-weight: 600; }
+.m-hello { margin-top: 10px; background: var(--glass-tint); border: 1px solid var(--glass-border); border-radius: var(--glass-radius); padding: 16px 18px; margin-bottom: 4px;
+  -webkit-backdrop-filter: blur(22px) saturate(var(--glass-saturate)); backdrop-filter: blur(22px) saturate(var(--glass-saturate)); }
+.m-hello p { color: var(--text-2); }
+.m-section, .m-field label { display: inline-block; padding: 3px 12px; border-radius: 999px; background: var(--glass-tint-nav); border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: var(--text-2); }
+.m-lead .meta, .m-card .meta { color: var(--text-2); }
+.m-lead .phone, .m-card .phone { color: var(--text); }
+:root[data-theme='dark'] { --link: #93C5FD; }
+.ant-list-item-meta-description, .ant-statistic-title, .ant-pro-card-title, .ant-tabs-tab:not(.ant-tabs-tab-active) .ant-tabs-tab-btn { color: var(--text-2) !important; }
+.ant-layout-sider .ant-menu-item a, .ant-layout-sider .ant-menu-title-content, .ant-layout-sider .ant-menu-submenu-title { color: var(--text) !important; }
+:root[data-theme='dark'] .ant-layout-sider .ant-menu-item a { color: #E2E8F0 !important; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .ant-breadcrumb, .m-hello, .m-section, .m-field label { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glass-solid); }
+}
+
+/* chips: طبقة tint قوية تحت لون الحالة الشفاف — اللون ما بيتغيّرش لكن الخلفية خلف الشيب بقت ثابتة (مش بتتأثر بالدايرة اللي وراها) */
+.chip { background-image: linear-gradient(var(--glass-tint-strong), var(--glass-tint-strong)); background-blend-mode: normal; }
+.chip-new { background: linear-gradient(var(--st-new-bg), var(--st-new-bg)), linear-gradient(var(--glass-tint-strong), var(--glass-tint-strong)); }
+.chip-contacted { background: linear-gradient(var(--st-contacted-bg), var(--st-contacted-bg)), linear-gradient(var(--glass-tint-strong), var(--glass-tint-strong)); }
+.chip-interested { background: linear-gradient(var(--st-interested-bg), var(--st-interested-bg)), linear-gradient(var(--glass-tint-strong), var(--glass-tint-strong)); }
+.chip-no_answer { background: linear-gradient(var(--st-no_answer-bg), var(--st-no_answer-bg)), linear-gradient(var(--glass-tint-strong), var(--glass-tint-strong)); }
+.chip-not_interested { background: linear-gradient(var(--st-not_interested-bg), var(--st-not_interested-bg)), linear-gradient(var(--glass-tint-strong), var(--glass-tint-strong)); }
+.chip-meeting_set { background: linear-gradient(var(--st-meeting_set-bg), var(--st-meeting_set-bg)), linear-gradient(var(--glass-tint-strong), var(--glass-tint-strong)); }
+.chip-negotiation { background: linear-gradient(var(--st-negotiation-bg), var(--st-negotiation-bg)), linear-gradient(var(--glass-tint-strong), var(--glass-tint-strong)); }
+.chip-closed_won { background: linear-gradient(var(--st-closed_won-bg), var(--st-closed_won-bg)), linear-gradient(var(--glass-tint-strong), var(--glass-tint-strong)); }
+.chip-closed_lost { background: linear-gradient(var(--st-closed_lost-bg), var(--st-closed_lost-bg)), linear-gradient(var(--glass-tint-strong), var(--glass-tint-strong)); }
+/* رأس الصفحة (عنوان + إحصائيات + أزرار) كان قاعد على الخلفية مباشرة: لوح زجاجي */
+.ant-page-header, .ant-pro-page-container .ant-page-header { background: var(--glass-tint) !important; border: 1px solid var(--glass-border); border-radius: var(--glass-radius); margin-bottom: 16px;
+  -webkit-backdrop-filter: blur(22px) saturate(var(--glass-saturate)); backdrop-filter: blur(22px) saturate(var(--glass-saturate)); }
+.ant-page-header .ant-breadcrumb { background: none; border: 0; padding: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .ant-page-header, .ant-pro-page-container .ant-page-header { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glass-solid) !important; } }
+
+/* Keep the right rail stationary in glass mode too. */
+@media (min-width: 768px) { .ant-layout-sider { top: 12px !important; height: calc(100dvh - 24px) !important; } }

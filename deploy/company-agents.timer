@@ -1,0 +1,11 @@
+[Unit]
+Description=Poll the Saeb internal team workflow queue
+
+[Timer]
+OnBootSec=30
+OnUnitInactiveSec=10
+Unit=company-agents.service
+AccuracySec=1
+
+[Install]
+WantedBy=timers.target
