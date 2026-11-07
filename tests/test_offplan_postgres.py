@@ -109,7 +109,9 @@ def test_competing_visual_calls_can_only_reserve_once(catalogue):
  with connect() as c,c.cursor() as q:q.execute('INSERT INTO offplan_translation_budgets(organization_id,approved_usd) VALUES(%s,1)',(org,))
  def attempt(_):
   try:return visual.claim(org,key,{'kind':'test'}) is None
-  except RuntimeError:return False
+  except RuntimeError:
+   logging.getLogger(__name__).debug('Expected duplicate visual receipt refusal')
+   return False
  with ThreadPoolExecutor(max_workers=3) as pool:results=list(pool.map(attempt,range(3)))
  assert results.count(True)==1
  with connect() as c,c.cursor() as q:

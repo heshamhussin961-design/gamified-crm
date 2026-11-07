@@ -30,3 +30,12 @@ def test_cached_visual_page_never_calls_provider_and_tenant_is_fenced(monkeypatc
 def test_original_numbers_labels_and_unreadable_fragments_remain_exact():
  value={'text':'Sizes: 973.57 - 857.13 SQ.FT.\nKITCHEN\nKITCHEN','unreadable':['lower right label']}
  assert visual.decode(json.dumps(value))==value
+
+
+def test_arabic_presence_does_not_accept_fragmented_or_truncated_prose():
+ from offplan_translation import restore
+ for text in ('المطابخ مجهزة بأجهزة ميiele','بيلavista مشروع سكني','ويbridge غاردنز'):
+  with pytest.raises(ValueError,match='mixed-script'):restore(text,[])
+ with pytest.raises(ValueError,match='coverage'):restore('هذا وصف ناقص.',[],original='Full original paragraph about the project. '*20)
+ with pytest.raises(ValueError,match='English'):restore('من المجتمعات السكنية suburban',[])
+ assert restore('تقنية LED والمساحة ⟦N0⟧ متر مربع',['125.50'])=='تقنية LED والمساحة 125.50 متر مربع'
