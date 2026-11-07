@@ -214,4 +214,10 @@ body::after { content: ''; position: fixed; inset: 0; z-index: -1; pointer-event
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .ant-page-header, .ant-pro-page-container .ant-page-header { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glass-solid) !important; } }
 
 /* Keep the right rail stationary in glass mode too. */
-@media (min-width: 768px) { .ant-layout-sider { top: 12px !important; height: calc(100dvh - 24px) !important; } }
+@media (min-width: 768px) {
+  .ant-layout-sider { top: 12px !important; height: calc(100dvh - 24px) !important; overflow: hidden !important; }
+  /* Keep every menu item reachable without the two nested visible scrollbars. */
+  .ant-layout-sider .ant-menu-root { overflow-x: hidden !important; scrollbar-width: none; }
+  .ant-layout-sider .ant-menu-root::-webkit-scrollbar { display: none; }
+  .ant-layout-sider-trigger { position: absolute !important; bottom: 0 !important; width: 100% !important; }
+}

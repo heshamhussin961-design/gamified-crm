@@ -23,6 +23,7 @@ try{
  });
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(base+'/app/offplan');
  await page.getByText('2,103',{exact:true}).waitFor();assert(!(await page.locator('body').innerText()).includes('جاري استكمال الاستيراد والمطابقة'));
+ assert(await page.locator('.ant-layout-sider').evaluate(e=>e.scrollWidth<=e.clientWidth),'Sidebar must not have horizontal overflow');
  await page.getByRole('combobox',{name:'اختيار المطور'}).click();await page.getByText('المطور التجريبي · Test Developer (2097)',{exact:true}).last().click();
  await page.waitForResponse(r=>r.url().includes('developer_id=developer-one'));assert(calls.some(u=>u.includes('developer_id=developer-one')));
  await page.getByRole('button',{name:'فتح تفاصيل برج الاختبار',exact:true}).waitFor();await page.getByRole('button',{name:'فتح تفاصيل برج الاختبار',exact:true}).focus();await page.keyboard.press('Enter');
