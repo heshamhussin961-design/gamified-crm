@@ -64,6 +64,23 @@ def test_parallel_budget_reservations_never_exceed_owner_approval(catalogue):
  with connect() as c,c.cursor() as q:
   q.execute('SELECT spent_and_reserved_usd FROM offplan_translation_budgets WHERE organization_id=%s',(org,));assert q.fetchone()[0]==Decimal('.003')
 
+def test_map_and_exact_developer_filter_include_every_project_and_stay_tenant_bound(catalogue):
+ org,other,connect=catalogue
+ dev=str(uuid.uuid4());other_dev=str(uuid.uuid4())
+ with connect() as c,c.cursor() as q:
+  q.execute("INSERT INTO developers(id,organization_id,name) VALUES(%s,%s,'Example'),(%s,%s,'Example Plus')",(dev,org,other_dev,org))
+  q.execute("INSERT INTO offplan_projects(id,organization_id,name,developer,lat,lng) SELECT gen_random_uuid(),%s,'Map fixture '||n,'Example',25.1,55.2 FROM generate_series(1,2097) n",(org,))
+  q.execute("INSERT INTO offplan_projects(id,organization_id,name,developer) VALUES(gen_random_uuid(),%s,'No coordinates','Example Plus')",(org,))
+ mapped=catalog.map_projects(org)
+ assert mapped['total']==2098 and mapped['mapped']==2097 and mapped['missing_coordinates']==1
+ assert catalog.map_projects(other)['projects']==[]
+ assert catalog.search(org,developer_id=dev)['total']==2097
+ assert catalog.search(other,developer_id=dev)['total']==0
+ assert catalog.search(org,developer_id=other_dev)['total']==1
+ choices=catalog.developer_choices(org)['developers']
+ assert {str(r['id']):r['project_count'] for r in choices}=={dev:2097,other_dev:1}
+ assert catalog.developer_choices(other)['developers']==[]
+
 def test_actual_owner_snapshot_when_supplied(catalogue):
  import json
  if not os.getenv('OFFPLAN_SAMPLE_PATH'):pytest.skip('No owner snapshot supplied')
@@ -77,6 +94,23 @@ def test_actual_owner_snapshot_when_supplied(catalogue):
   q.execute('SELECT count(*) FROM developers WHERE organization_id=%s',(org,));assert q.fetchone()[0]==1
   q.execute('SELECT count(*) FROM offplan_catalog_assets WHERE organization_id=%s',(org,));assert q.fetchone()[0]>1
   q.execute('SELECT count(*) FROM offplan_catalog_assets WHERE organization_id=%s AND compress_pdf',(org,));assert q.fetchone()[0]>0
+
+def test_invalid_translation_keeps_valid_paid_results_and_records_exact_cost(catalogue,monkeypatch):
+ from types import SimpleNamespace
+ import json,core,openai_company_agents
+ org,_,connect=catalogue
+ with connect() as c,c.cursor() as q:q.execute('INSERT INTO offplan_translation_budgets(organization_id,approved_usd) VALUES(%s,.1)',(org,))
+ wanted={translation.digest('Pool'):'Pool',translation.digest('Park'):'Park'}
+ aliases=translation.prepare_batch(wanted)[2]
+ values={alias:'حمام سباحة' if wanted[key]=='Pool' else 'Park' for alias,key in aliases.items()}
+ response=SimpleNamespace(status='completed',id='fixture-response',output_text=json.dumps({'items':values}),usage=SimpleNamespace(input_tokens=10,output_tokens=10))
+ monkeypatch.setattr(core,'get_tenant',lambda:org)
+ monkeypatch.setattr(openai_company_agents,'client',lambda *_:SimpleNamespace(responses=SimpleNamespace(create=lambda **_:response)))
+ with pytest.raises(ValueError,match='validated items were saved'):translation.translate_batch(org,wanted)
+ assert translation.cache(org,wanted)=={translation.digest('Pool'):'حمام سباحة'}
+ with connect() as c,c.cursor() as q:
+  q.execute('SELECT status,cost_usd FROM offplan_translation_batches WHERE organization_id=%s',(org,));assert q.fetchone()==('reviewed_partial',Decimal('.000014'))
+  q.execute('SELECT spent_and_reserved_usd FROM offplan_translation_budgets WHERE organization_id=%s',(org,));assert q.fetchone()[0]==Decimal('.000014')
 
 def test_saved_images_record_source_and_compressed_hashes_and_share_identical_storage(catalogue,monkeypatch,tmp_path):
  import hashlib,io

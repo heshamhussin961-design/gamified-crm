@@ -29,14 +29,22 @@ def archive(org,limit):
    return {'error':error[:100]}
  # A small fixed pool avoids starving live CRM disk/network resources.
  with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-  for start in range(0,len(rows),3):
-   for item in pool.map(run,rows[start:start+3]):
+  remaining=iter(rows)
+  pending={pool.submit(run,row) for row in [next(remaining,None) for _ in range(3)] if row is not None}
+  while pending:
+   done,pending=concurrent.futures.wait(pending,return_when=concurrent.futures.FIRST_COMPLETED)
+   for future in done:
+    item=future.result()
     if item.get('source_stop'):result['source_stop']=True
     if item.get('storage_low'):result['storage_low']=True
     elif 'error' in item:result['failed']+=1
     else:result['saved']+=1;result['bytes']+=item['bytes']
-   if (result['saved']+result['failed'])%30==0:print(json.dumps(result),flush=True)
-   if result['storage_low'] or result['source_stop']:break
+    if (result['saved']+result['failed'])%30==0:print(json.dumps(result),flush=True)
+   # Drain already-started work on a warning; never admit another download.
+   if not (result['storage_low'] or result['source_stop']):
+    for _ in done:
+     row=next(remaining,None)
+     if row is not None:pending.add(pool.submit(run,row))
  print(json.dumps(result),flush=True)
  if result['storage_low'] or result['source_stop']:raise SystemExit(2)
 if __name__=='__main__':main()

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
 import {
   App, Button, Card, Checkbox, Col, DatePicker, Descriptions, Drawer, Empty, Form, Image, Input, InputNumber, List, Modal, Popconfirm, Row, Segmented,
   Select, Space, Table, Tag, Typography, Upload,
@@ -366,22 +367,22 @@ function ManualOffplanPage() {
 
 /* ═══════════════ دليل المطورين ═══════════════ */
 export function DevelopersPage() {
-  const { me } = useMe();
+  const { me } = useMe();const navigate=useNavigate();const [params,setParams]=useSearchParams();
   const { data, error, loading, reload } = useApi<any>('/api/developers');
-  const offplan = useApi<any>('/api/offplan');
+  const offplan = useApi<any>('/api/offplan/catalog/developers');
   const [q, setQ] = useState('');
   const { run } = useAction();
-  const rows = (data?.developers || []).filter((x: any) => !q || `${x.name} ${x.name_ar||''}`.toLowerCase().includes(q.toLowerCase()));
-  const projCount = (n: string) => (offplan.data?.projects || []).filter((p: any) => p.developer === n).length;
+  const rows = (data?.developers || []).filter((x:any)=>(!params.get('developer')||String(x.id)===params.get('developer'))&&(!q||`${x.name} ${x.name_ar||''}`.toLowerCase().includes(q.toLowerCase())));
+  const projCount = (n: string) => (offplan.data?.developers || []).find((p:any)=>p.name===n)?.project_count||0;
   return (
     <>
       <PageTitle title={t('دليل المطورين')} sub={t('{0} مطور', (data?.developers || []).length)} />
-      <Err error={error} />
+      <Err error={error||offplan.error} />{params.get('developer')&&<Button onClick={()=>{setParams({});setQ('');}} style={{marginBottom:12}}>عرض كل المطورين</Button>}
       <Input.Search allowClear placeholder={t('دوّر باسم المطور')} style={{ width: 260, marginBottom: 12 }} onChange={(e) => setQ(e.target.value)} />
       <Table rowKey="id" loading={loading} dataSource={rows} scroll={{ x: 800 }}
         columns={[
           { title: t('المطور'), render: (_, r: any) => <Space>{r.logo_url && <img src={r.logo_url} alt="" style={{ width: 28, height: 28, objectFit: 'contain' }} />}<span><b>{r.name_ar||r.name}</b>{r.name_ar&&<div>{r.name}</div>}</span></Space> },
-          { title: t('المشاريع'), render: (_, r: any) => projCount(r.name) },
+          { title: t('المشاريع'), render: (_, r: any) => <Button type="link" onClick={()=>navigate('/offplan?developer='+encodeURIComponent(r.id))}>عرض {projCount(r.name)} مشروع</Button> },
           { title: t('الموبايل'), dataIndex: 'phone', render: (v) => <span dir="ltr">{v || '—'}</span> },
           { title: t('الموقع'), dataIndex: 'website', render: (v) => (v ? <a href={v} target="_blank" rel="noreferrer">{String(v).replace(/^https?:\/\//, '').slice(0, 30)}</a> : '—') },
           {
@@ -478,55 +479,53 @@ export function ArchivePage() {
 
 /* ═══════════════ الخريطة ═══════════════ */
 export function MapPage() {
-  const listings = useApi<any>('/api/listings?per_page=2000');
-  const [open, setOpen] = useState<any | null>(null);
-  const [edit, setEdit] = useState<any | null>(null);
-  const offplan = useApi<any>('/api/offplan');
-  const [show, setShow] = useState<'all' | 'listings' | 'offplan'>('all');
-  const [type, setType] = useState<string>();
-  const ref = useRef<HTMLDivElement>(null);
-  const map = useRef<L.Map | null>(null);
-  const layer = useRef<L.LayerGroup | null>(null);
-  const pts = useMemo(() => {
-    const a = (show !== 'offplan' ? (listings.data?.listings || []) : []).filter((l: any) => l.lat && l.lng && (!type || l.listing_type === type))
-      .map((l: any) => ({
-        lat: l.lat, lng: l.lng, color: l.listing_type === 'sale' ? '#2563EB' : '#9333EA',
-        node: () => popupNode({
-          img: l.images?.[0], title: l.title || t('عقار'), tag: l.listing_type === 'sale' ? t('بيع') : t('إيجار'), tagColor: l.listing_type === 'sale' ? '#2563EB' : '#9333EA',
-          lines: [money(l.price), [PROPERTY_TYPE[l.property_type] || l.property_type, l.bedrooms != null ? `${l.bedrooms} ${t('غرف')}` : '', l.area_sqft ? `${l.area_sqft} sqft` : ''].filter(Boolean).join(' · '), `📍 ${[l.location, l.city].filter(Boolean).join('، ')}`],
-          cta: t('فتح العقار'), onOpen: () => setOpen(l),
-        }),
-      }));
-    const b = (show !== 'listings' ? (offplan.data?.projects || []) : []).filter((p: any) => p.lat && p.lng)
-      .map((p: any) => ({ lat: p.lat, lng: p.lng, color: '#F59E0B', node: () => popupNode({ img: p.images?.[0], title: p.name, tag: t('مشروع'), tagColor: '#F59E0B', lines: [p.developer || '', [p.location, p.city].filter(Boolean).join('، ')] }) }));
-    return [...a, ...b];
-  }, [listings.data, offplan.data, show, type]);
-  useEffect(() => {
-    if (!ref.current || map.current) return;
-    map.current = L.map(ref.current).setView([25.2, 55.3], 10);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map.current);
-    layer.current = L.layerGroup().addTo(map.current);
-    return () => { map.current?.remove(); map.current = null; };
-  }, []);
-  useEffect(() => {
-    if (!layer.current) return;
-    layer.current.clearLayers();
-    pts.forEach((p) => L.circleMarker([p.lat, p.lng], { radius: 8, color: p.color, fillOpacity: 0.8 }).bindPopup(() => p.node(), { maxWidth: 260 }).addTo(layer.current!));
-    if (pts.length && map.current) map.current.fitBounds(L.latLngBounds(pts.map((p) => [p.lat, p.lng] as [number, number])), { padding: [30, 30], maxZoom: 14 });
-  }, [pts]);
-  const total = (listings.data?.listings || []).length + (offplan.data?.projects || []).length;
-  return (
-    <>
-      <PageTitle title={t('الخريطة')} sub={t('{0} على الخريطة من {1}', pts.length, total)} extra={<Space wrap>
-        <Segmented value={show} onChange={(v) => setShow(v as any)} options={[{ value: 'all', label: t('الكل') }, { value: 'listings', label: t('العقارات') }, { value: 'offplan', label: t('المشاريع') }]} />
-        <Select allowClear placeholder={t('بيع وإيجار')} style={{ width: 130 }} options={[{ value: 'sale', label: t('بيع') }, { value: 'rent', label: t('إيجار') }]} onChange={setType} />
-      </Space>} />
-      <Card styles={{ body: { padding: 0 } }}><div ref={ref} style={{ height: '70vh', borderRadius: 12 }} /></Card>
-      <Typography.Text type="secondary">{t('🔵 بيع · 🟣 إيجار · 🟠 مشروع. العقار اللي مالوش إحداثيات مش بيظهر — ضيفها من تعديل العقار.')}</Typography.Text>
-      <ListingDrawer listing={open} onClose={() => setOpen(null)} onEdit={(l) => { setEdit(l); setOpen(null); }} onDeleted={() => { setOpen(null); listings.reload(); }} />
-      <ListingForm value={edit} onClose={() => setEdit(null)} onDone={listings.reload} />
-    </>
-  );
+  const navigate=useNavigate();const [params]=useSearchParams();
+  const listings=useApi<any>('/api/listings?per_page=2000'),offplan=useApi<any>('/api/offplan/catalog/map');
+  const [open,setOpen]=useState<any|null>(null),[edit,setEdit]=useState<any|null>(null);
+  const [show,setShow]=useState<'all'|'listings'|'offplan'>('all');const [type,setType]=useState<string>();
+  const ref=useRef<HTMLDivElement>(null),map=useRef<L.Map|null>(null),layer=useRef<L.LayerGroup|null>(null);
+  const pts=useMemo(()=>{
+    const a=(show!=='offplan'?(listings.data?.listings||[]):[]).filter((l:any)=>l.lat&&l.lng&&(!type||l.listing_type===type)).map((l:any)=>({lat:Number(l.lat),lng:Number(l.lng),color:l.listing_type==='sale'?'#2563EB':'#9333EA',title:l.title||'عقار',count:1,onOpen:undefined as (()=>void)|undefined,node:()=>popupNode({img:l.images?.[0],title:l.title||'عقار',tag:l.listing_type==='sale'?'بيع':'إيجار',tagColor:'#2563EB',lines:[money(l.price),[l.location,l.city].filter(Boolean).join('، ')],cta:'فتح العقار',onOpen:()=>setOpen(l)})}));
+    const groups=new Map<string,any[]>();
+    for(const p of show!=='listings'?(offplan.data?.projects||[]):[]){const key=Number(p.lat)+':'+Number(p.lng);groups.set(key,[...(groups.get(key)||[]),p]);}
+    const b=[...groups.values()].map(group=>{
+      const p=group[0],onOpen=()=>navigate('/offplan/'+encodeURIComponent(p.id));
+      return {lat:Number(p.lat),lng:Number(p.lng),color:'#F59E0B',count:group.length,title:group.length===1?`فتح مشروع ${p.name_ar||p.name}`:`${group.length} مشاريع في هذا الموقع`,onOpen:group.length===1?onOpen:undefined,node:()=>{
+        const box=document.createElement('div');box.style.maxHeight='300px';box.style.overflowY='auto';
+        for(const project of group)box.appendChild(popupNode({title:project.name_ar||project.name,lines:[project.developer_ar||project.developer||''],cta:'فتح المشروع والوحدات',onOpen:()=>navigate('/offplan/'+encodeURIComponent(project.id))}));
+        return box;
+      }};
+    });return [...a,...b];
+  },[listings.data,offplan.data,show,type,navigate]);
+  useEffect(()=>{
+    if(!ref.current||map.current)return;
+    map.current=L.map(ref.current).setView([25.2,55.3],10);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map.current);
+    layer.current=L.layerGroup().addTo(map.current);
+    return ()=>{map.current?.remove();map.current=null;};
+  },[]);
+  useEffect(()=>{
+    if(!layer.current)return;layer.current.clearLayers();
+    for(const p of pts){
+      const marker=L.circleMarker([p.lat,p.lng],{radius:p.count>1?7:5,weight:1.5,color:'#fff',fillColor:p.color,fillOpacity:.95}).addTo(layer.current);
+      const tip=document.createElement('span');tip.textContent=p.title;marker.bindTooltip(tip);
+      if(p.onOpen)marker.on('click',p.onOpen);else marker.bindPopup(()=>p.node(),{maxWidth:280});
+      const element=marker.getElement();if(element){element.setAttribute('role','button');element.setAttribute('tabindex','0');element.setAttribute('aria-label',p.title);element.setAttribute('data-project-count',String(p.count));element.addEventListener('keydown',e=>{const key=(e as KeyboardEvent).key;if(key==='Enter'||key===' '){e.preventDefault();if(p.onOpen)p.onOpen();else marker.openPopup();}});}
+    }
+    const focus=(offplan.data?.projects||[]).find((p:any)=>String(p.id)===params.get('project'));
+    if(focus&&map.current)map.current.setView([Number(focus.lat),Number(focus.lng)],16);
+    else if(pts.length&&map.current)map.current.fitBounds(L.latLngBounds(pts.map(p=>[p.lat,p.lng] as [number,number])),{padding:[30,30],maxZoom:14});
+  },[pts,params,offplan.data]);
+  const mapped=pts.reduce((sum,p)=>sum+p.count,0),total=(show!=='offplan'?(listings.data?.listings||[]).length:0)+(show!=='listings'?(offplan.data?.total||0):0);
+  return <>
+    <PageTitle title="الخريطة" sub={`${mapped.toLocaleString('ar-AE')} عقار ومشروع ظاهر من ${total.toLocaleString('ar-AE')}`} extra={<Space wrap><Segmented value={show} onChange={v=>setShow(v as any)} options={[{value:'all',label:'الكل'},{value:'listings',label:'العقارات'},{value:'offplan',label:'مشاريع Off-plan'}]}/><Select allowClear placeholder="بيع وإيجار" style={{width:130}} options={[{value:'sale',label:'بيع'},{value:'rent',label:'إيجار'}]} onChange={setType}/></Space>}/>
+    <Err error={offplan.error||listings.error}/>
+    <Card styles={{body:{padding:0}}}><div ref={ref} aria-label="خريطة العقارات وكل مشاريع Off-plan" data-offplan-projects={offplan.data?.mapped||0} style={{height:'72vh',minHeight:420,borderRadius:12}}/></Card>
+    <Typography.Paragraph style={{marginTop:12}}>🔵 بيع · 🟣 إيجار · 🟠 مشروع Off-plan. اضغط دائرة المشروع لفتح صفحته وصوره وملفاته وكل وحداته. المشاريع الموجودة في نفس الموقع تظهر في دائرة واحدة تتيح اختيار كل مشروع.</Typography.Paragraph>
+    {!!offplan.data?.missing_coordinates&&<Typography.Text type="secondary">{offplan.data.missing_coordinates} مشروع لا توجد له إحداثيات؛ يظهر في كتالوج المشاريع.</Typography.Text>}
+    <ListingDrawer listing={open} onClose={()=>setOpen(null)} onEdit={l=>{setEdit(l);setOpen(null);}} onDeleted={()=>{setOpen(null);listings.reload();}}/>
+    <ListingForm value={edit} onClose={()=>setEdit(null)} onDone={listings.reload}/>
+  </>;
 }
 
 /* ═══════════════ العروض ═══════════════ */

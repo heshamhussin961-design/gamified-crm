@@ -1,7 +1,7 @@
 """Private local copies of original Reelly media; no browser credentials needed."""
 import hashlib,hmac,os,re,time,shutil,logging
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlparse,unquote
 import requests
 from psycopg2.extras import RealDictCursor
 from company_workflow_store import connection
@@ -84,6 +84,60 @@ def mime_type(head):
  if head[4:8]==b'ftyp':return 'video/mp4'
  if head.startswith(b'PK\x03\x04'):return 'application/zip'
  return 'application/octet-stream'
+
+def file_manifest(org,source,arabic=None):
+ urls=source_urls(source)
+ if not urls:return []
+ media=source.get('sections',{}).get('media',{}).get('data') or {}
+ names={f.get('file') or f.get('url'):{'name':f.get('name'),'category':f.get('file_type')} for f in (media.get('files') or [])+(media.get('links') or []) if isinstance(f.get('file') or f.get('url'),str)}
+ ar_media=(arabic or {}).get('media') or {}
+ ar_names={f.get('file') or f.get('url'):f.get('name') for f in (ar_media.get('files') or [])+(ar_media.get('links') or []) if isinstance(f.get('file') or f.get('url'),str)}
+ with connection() as conn,conn.cursor(cursor_factory=RealDictCursor) as q:
+  q.execute('SELECT asset_key,source_url,status,mime,bytes,text_status FROM offplan_catalog_assets WHERE organization_id=%s AND source_url=ANY(%s) ORDER BY asset_key',(org,urls));rows=[dict(r) for r in q.fetchall()]
+ for row in rows:
+  row.update(names.get(row['source_url'],{}))
+  row['name_ar']=ar_names.get(row['source_url'])
+  row['name']=row.get('name') or unquote(urlparse(row['source_url']).path.rsplit('/',1)[-1]) or 'ملف المشروع'
+  row['is_image']=str(row.get('mime') or '').startswith('image/') or bool(re.search(r'\.(?:png|jpe?g|webp|gif)$',urlparse(row['source_url']).path,re.I))
+  row['view_url']=signed_url(org,row['asset_key']) if row['status']=='ready' else row['source_url']
+  row['download_url']=signed_url(org,row['asset_key'])+'&download=1'
+  if row['text_status']=='translated':row['arabic_url']=signed_url(org,row['asset_key'])+'&format=arabic'
+ return rows
+
+def stream_source_download(source_url):
+ """A user-initiated attachment download while its local archive copy is pending."""
+ from flask import Response
+ target=download_url(source_url)
+ if not target:raise ValueError('Unsupported media host')
+ response=requests.get(target,stream=True,timeout=(10,60),allow_redirects=False)
+ try:
+  if response.status_code!=200:raise RuntimeError('source_http_'+str(response.status_code))
+  expected=int(response.headers.get('content-length') or 0)
+  if expected>MAX_BYTES:raise ValueError('Document exceeds download limit')
+  chunks=response.iter_content(256*1024);first=next(chunks,b'')
+  kind=mime_type(first[:32])
+  if not first or (kind=='application/octet-stream' and b'<html' in first[:200].lower()):raise ValueError('Source did not return a document')
+  if urlparse(source_url).hostname=='drive.google.com' and kind!='application/pdf':raise ValueError('Public Drive file is unavailable')
+ except Exception:
+  response.close();raise
+ def body():
+  size=len(first)
+  try:
+   yield first
+   for chunk in chunks:
+    size+=len(chunk)
+    if size>MAX_BYTES:raise ValueError('Download exceeded limit')
+    yield chunk
+  finally:response.close()
+ result=Response(body(),content_type=kind)
+ result.call_on_close(response.close)
+ name=Path(unquote(urlparse(source_url).path)).name
+ if kind=='application/pdf' and not name.lower().endswith('.pdf'):name='project-document.pdf'
+ # Headers remain ASCII; downloaded filenames cannot inject headers or paths.
+ name=re.sub(r'[^A-Za-z0-9._-]','_',name)[:120] or 'project-file'
+ result.headers['Content-Disposition']='attachment; filename="'+name+'"'
+ if expected:result.headers['Content-Length']=str(expected)
+ return result
 
 def download(org,key,url,etag=None):
  target=download_url(url)
