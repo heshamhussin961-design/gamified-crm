@@ -1367,7 +1367,7 @@ function renderDevelopers() {
   renderPaged(c, list, d => {
     const nm = (d.name || '').replace(/'/g, "\\'");
     return `
-    <div class="card rounded-xl p-4 flex flex-col" style="cursor:pointer" ${__on('click', () => { viewDeveloperProjects((nm)) })}>
+    <div class="card rounded-xl p-4 flex flex-col" style="cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 250px" ${__on('click', () => { viewDeveloperProjects((nm)) })}>
       <div style="height:64px;display:flex;align-items:center;justify-content:center;background:#fff;border-radius:8px;margin-bottom:10px;padding:6px">
         ${d.logo_url ? `<img loading="lazy" decoding="async" src="${esc(d.logo_url)}" alt="شعار ${esc(d.name)}" style="max-height:52px;max-width:100%;object-fit:contain" ${__on('error', function (event) { this.style.display='none' })}/>` : `<span style="color:#888">${esc(d.name)}</span>`}
       </div>
