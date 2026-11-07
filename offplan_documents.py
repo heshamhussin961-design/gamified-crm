@@ -1,10 +1,24 @@
 """Extract original PDF text in a bounded process and keep its Arabic counterpart."""
-import json,pathlib,subprocess,sys,logging
+import json,pathlib,subprocess,sys,logging,re
 from psycopg2.extras import RealDictCursor
 from psycopg2.extras import Json
 from company_workflow_store import connection
 from offplan_assets import path
 from offplan_translation import digest,translatable,translate_texts
+
+def document_words(original):
+ """Share repeated PDF lines across documents without paying for layout whitespace."""
+ return {digest(text):text for line in original.splitlines()
+         if (text:=' '.join(line.split())) and translatable(text) and not re.fullmatch(r'Page \d+',text)}
+
+def assemble_document(original,translations):
+ lines=[]
+ for line in original.splitlines():
+  text=' '.join(line.split())
+  if re.fullmatch(r'Page \d+',text):lines.append('صفحة '+text[5:])
+  elif translatable(text):lines.append(translations[digest(text)])
+  else:lines.append(line)
+ return '\n'.join(lines)+('\n' if original.endswith('\n') else '')
 
 def translate_document(org,key,ocr=False):
  with connection() as conn,conn.cursor(cursor_factory=RealDictCursor) as q:
@@ -29,8 +43,8 @@ def translate_document(org,key,ocr=False):
   if state=='needs_ocr':return {'asset':key,'cost_usd':0,'needs_ocr':True,'pages_without_text':extracted['pages_without_text']}
   if state=='extraction_review':return {'asset':key,'cost_usd':0,'needs_review':True,'pages':extracted.get('low_confidence_pages')}
  elif row['text_status'] in ('needs_ocr','extraction_review'):return {'asset':key,'cost_usd':0,'needs_review':True,'needs_ocr':row['text_status']=='needs_ocr'}
- if translatable(original):
-  translated,cost=translate_texts(org,{digest(original):original});arabic=translated[digest(original)]
- else:arabic,cost=original,0
+ wanted=document_words(original)
+ if wanted:translated,cost=translate_texts(org,wanted);arabic=assemble_document(original,translated)
+ else:arabic,cost=assemble_document(original,{}),0
  with connection() as conn,conn.cursor() as q:q.execute("UPDATE offplan_catalog_assets SET arabic_text=%s,text_status='translated' WHERE organization_id=%s AND asset_key=%s AND content_sha256=%s",(arabic,org,key,row['content_sha256']))
  return {'asset':key,'cost_usd':cost,'characters':len(original)}

@@ -38,3 +38,13 @@ def test_tsv_reconstructs_lines_without_inventing_numeric_tokens():
     raw='block_num\tpar_num\tline_num\tconf\ttext\n1\t1\t1\t92\tAED\n1\t1\t1\t85\t1,500\n1\t1\t2\t90\tFloor\n1\t1\t2\t90\t18\n'
     text,confidence=pdf.tsv_text(raw)
     assert text=='AED 1,500\nFloor 18' and 85<confidence<95
+
+
+def test_document_translation_reuses_labels_but_preserves_every_line_and_number():
+    from offplan_documents import document_words,assemble_document
+    from offplan_translation import digest
+    original='Page 1\nPrice    AED 1,500\nLiving room\n\nPage 2\nPrice AED 1,500\nLiving room\n205\n'
+    wanted=document_words(original)
+    assert set(wanted.values())=={'Price AED 1,500','Living room'}
+    arabic=assemble_document(original,{digest('Price AED 1,500'):'السعر 1,500 درهم',digest('Living room'):'غرفة المعيشة'})
+    assert arabic=='صفحة 1\nالسعر 1,500 درهم\nغرفة المعيشة\n\nصفحة 2\nالسعر 1,500 درهم\nغرفة المعيشة\n205\n'
