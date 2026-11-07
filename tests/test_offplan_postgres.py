@@ -213,6 +213,36 @@ def test_invalid_translation_keeps_valid_paid_results_and_records_exact_cost(cat
   q.execute('SELECT status,cost_usd FROM offplan_translation_batches WHERE organization_id=%s',(org,));assert q.fetchone()==('reviewed_partial',Decimal('.000014'))
   q.execute('SELECT spent_and_reserved_usd FROM offplan_translation_budgets WHERE organization_id=%s',(org,));assert q.fetchone()[0]==Decimal('.000014')
 
+def test_repeated_drawing_labels_are_cached_without_any_provider_request(catalogue,monkeypatch):
+ org,other,connect=catalogue
+ source=' '.join(['balcony below']*18);key=translation.digest(source)
+ monkeypatch.setattr(translation,'translate_batch',lambda *_:pytest.fail('Exact drawing labels caused a provider request'))
+ translated,cost=translation.translate_texts(org,{key:source})
+ assert translated[key]==' '.join(['شرفة سفلية']*18) and cost==0
+ assert translation.translate_texts(org,{key:source})==(translated,0)
+ assert translation.cache(other,[key])=={}
+ with connect() as c,c.cursor() as q:
+  q.execute('SELECT count(*) FROM offplan_translation_batches');assert q.fetchone()[0]==0
+
+def test_completed_provider_repetition_is_held_with_usage_and_valid_items_preserved(catalogue,monkeypatch):
+ from types import SimpleNamespace
+ import json,core,openai_company_agents
+ org,_,connect=catalogue
+ with connect() as c,c.cursor() as q:q.execute('INSERT INTO offplan_translation_budgets(organization_id,approved_usd) VALUES(%s,.1)',(org,))
+ source=' '.join(['balcony below']*14)+' ELECTRICAL';key=translation.digest(source)
+ wanted={key:source,translation.digest('Pool'):'Pool'}
+ aliases=translation.prepare_batch(wanted)[2]
+ values={alias:' '.join(['شرفة سفلية']*44)+' كهرباء' if k==key else 'مسبح' for alias,k in aliases.items()}
+ response=SimpleNamespace(status='completed',id='fixture-repeat',output_text=json.dumps({'items':values}),usage=SimpleNamespace(input_tokens=10,output_tokens=10))
+ monkeypatch.setattr(core,'get_tenant',lambda:org)
+ monkeypatch.setattr(openai_company_agents,'client',lambda *_:SimpleNamespace(responses=SimpleNamespace(create=lambda **_:response)))
+ with pytest.raises(ValueError,match='validated items were saved'):translation.translate_batch(org,wanted)
+ assert translation.cache(org,wanted)=={translation.digest('Pool'):'مسبح'}
+ with connect() as c,c.cursor() as q:
+  q.execute('SELECT status,error,cost_usd,output FROM offplan_translation_batches WHERE organization_id=%s',(org,));row=q.fetchone()
+  assert row[0]=='reviewed_partial' and 'repeated text' in json.loads(row[1])[key]
+  assert row[2]==Decimal('.000014') and row[3]==response.output_text
+
 def test_saved_images_record_source_and_compressed_hashes_and_share_identical_storage(catalogue,monkeypatch,tmp_path):
  import hashlib,io
  from PIL import Image
