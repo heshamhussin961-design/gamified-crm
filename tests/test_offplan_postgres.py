@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 import pytest,psycopg2
 from psycopg2 import sql
-import offplan_catalog as catalog,offplan_translation as translation,offplan_assets as assets
+import offplan_catalog as catalog,offplan_translation as translation,offplan_assets as assets,offplan_documents as documents
 from tests.test_offplan_catalog import snapshot
 
 pytestmark=pytest.mark.skipif(not os.getenv('COMPANY_WORKFLOW_TEST_DSN'),reason='Requires explicit isolated PostgreSQL test DSN')
@@ -22,13 +22,14 @@ def catalogue(monkeypatch):
   q.execute('CREATE TABLE offplan_projects (LIKE public.offplan_projects INCLUDING DEFAULTS INCLUDING CONSTRAINTS INCLUDING INDEXES)')
   q.execute('CREATE TABLE developers (LIKE public.developers INCLUDING DEFAULTS INCLUDING CONSTRAINTS INCLUDING INDEXES)')
   q.execute((Path(__file__).parents[1]/'migrations/2026_11_07_offplan_source_catalog.sql').read_text())
+  q.execute((Path(__file__).parents[1]/'migrations/2026_11_07_offplan_text_coverage.sql').read_text())
  @contextmanager
  def connect():
   conn=psycopg2.connect(dsn,options='-c search_path='+namespace+',pg_catalog')
   try:
    with conn:yield conn
   finally:conn.close()
- for module in (catalog,translation,assets):monkeypatch.setattr(module,'connection',connect)
+ for module in (catalog,translation,assets,documents):monkeypatch.setattr(module,'connection',connect)
  try:yield org,other,connect
  finally:
   assert namespace=='saeb_offplan_test_'+namespace[-32:] and len(namespace)==len('saeb_offplan_test_')+32
@@ -63,6 +64,26 @@ def test_parallel_budget_reservations_never_exceed_owner_approval(catalogue):
  translation.settle_budget(org,Decimal('.02'),Decimal('.003'))
  with connect() as c,c.cursor() as q:
   q.execute('SELECT spent_and_reserved_usd FROM offplan_translation_budgets WHERE organization_id=%s',(org,));assert q.fetchone()[0]==Decimal('.003')
+
+
+def test_pdf_review_blocks_paid_translation_and_retains_coverage(catalogue,monkeypatch,tmp_path):
+ import json
+ from types import SimpleNamespace
+ org,other,connect=catalogue;key='a'*64;sha='b'*64
+ with connect() as c,c.cursor() as q:
+  q.execute("INSERT INTO offplan_catalog_assets(organization_id,asset_key,source_url,status,mime,content_sha256) VALUES(%s,%s,'https://reelly-backend.s3.amazonaws.com/test.pdf','ready','application/pdf',%s)",(org,key,sha))
+ monkeypatch.setattr(documents,'path',lambda *_:tmp_path/'test.pdf')
+ monkeypatch.setattr(documents,'translate_texts',lambda *_:pytest.fail('Unreviewed OCR made a paid request'))
+ extracted={'text':'Page 1\nPrice AED 1500','pages':2,'pages_without_text':[2],'engine':'fixture'}
+ monkeypatch.setattr(documents.subprocess,'run',lambda *a,**kw:SimpleNamespace(stdout=json.dumps(extracted)))
+ assert documents.translate_document(org,key)['needs_ocr']
+ with connect() as c,c.cursor() as q:
+  q.execute('SELECT original_text,text_status,text_details FROM offplan_catalog_assets WHERE organization_id=%s AND asset_key=%s',(org,key));row=q.fetchone()
+  assert row[0]==extracted['text'] and row[1]=='needs_ocr' and row[2]['pages_without_text']==[2]
+ assert documents.translate_document(org,key)['needs_review']
+ with pytest.raises(ValueError,match='unavailable'):documents.translate_document(other,key)
+ with connect() as c,c.cursor() as q:q.execute("UPDATE offplan_catalog_assets SET text_status='extraction_review' WHERE organization_id=%s AND asset_key=%s",(org,key))
+ assert documents.translate_document(org,key)['needs_review']
 
 def test_map_and_exact_developer_filter_include_every_project_and_stay_tenant_bound(catalogue):
  org,other,connect=catalogue

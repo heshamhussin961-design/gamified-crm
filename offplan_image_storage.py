@@ -2,7 +2,7 @@
 from PIL import Image,ImageOps
 from threading import BoundedSemaphore
 
-_COMPRESSION_SLOTS=BoundedSemaphore(2)
+_COMPRESSION_SLOTS=BoundedSemaphore(1)
 _PDF_SLOT=BoundedSemaphore(1)
 
 def compress_brochure(file):
@@ -27,7 +27,20 @@ def _compress_brochure(file):
 
 def compress_image(file,kind):
  if kind not in ('image/jpeg','image/png','image/webp'):return kind,False
- with _COMPRESSION_SLOTS:return _compress_image(file,kind)
+ # Isolate Pillow/WebP allocations so thousands of large images cannot retain
+ # their peak heaps in the long-running network worker or compete with the CRM.
+ with _COMPRESSION_SLOTS:
+  import json,logging,pathlib,subprocess,sys
+  output=file.with_suffix('.webp-part')
+  try:
+   worker=pathlib.Path(__file__).with_name('tools')/'compress_offplan_image.py'
+   run=subprocess.run([sys.executable,str(worker),str(file),kind],capture_output=True,text=True,timeout=120,check=True)
+   result=json.loads(run.stdout);return result['mime'],result['compressed']
+  except (subprocess.SubprocessError,ValueError):
+   logging.getLogger(__name__).warning('Image kept as original after bounded compression failed')
+   return kind,False
+  finally:
+   if output.exists():output.unlink()
 
 def _compress_image(file,kind):
  if kind not in ('image/jpeg','image/png','image/webp'):return kind,False
