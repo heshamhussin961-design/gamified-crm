@@ -3,11 +3,14 @@ import argparse,csv,io,json,os,pathlib,re,shutil,subprocess,sys,tempfile,logging
 
 GLYPH_CODES=re.compile(r'/gid\d+|\(cid:\d+\)')
 ENCODED_CONTROLS=re.compile(r'[\x00-\x06\x08\x0e-\x1f]')
+UNMAPPED_UNICODE=re.compile(r'[\ue000-\uf8ff\U000f0000-\U000ffffd\U00100000-\U0010fffd\ufffd]')
 
 
 def broken_font(text):
  # BEL is a common bullet marker; tabs/newlines/form-feed are layout, not glyphs.
- return bool(GLYPH_CODES.search(text) or ENCODED_CONTROLS.search(text))
+ # PDF fonts can map ordinary letters to private-use glyphs rather than /gid
+ # or (cid:) strings. Surrounding readable text does not make that word complete.
+ return bool(GLYPH_CODES.search(text) or ENCODED_CONTROLS.search(text) or UNMAPPED_UNICODE.search(text))
 
 
 def extraction_state(result):

@@ -1,4 +1,5 @@
 from pathlib import Path
+import pytest
 from tools import extract_offplan_pdf as pdf
 
 
@@ -88,3 +89,22 @@ def test_high_average_confidence_does_not_verify_floorplan_numbers(monkeypatch):
     assert not result['low_confidence_pages']
     assert result['unverified_ocr_pages']==[1]
     assert pdf.extraction_state(result)=='extraction_review'
+
+
+@pytest.mark.parametrize('glyph',['\ue038','\uf8ff','\U000f0000','\U000ffffd','\U00100000','\U0010fffd','\ufffd'])
+def test_private_font_glyph_inside_readable_prose_cannot_be_called_complete(monkeypatch,glyph):
+    source='Contemp'+glyph+'rary luxury\nPrice AED 1,500'
+    monkeypatch.setattr(pdf,'native_pages',lambda file:([source,'غرفة نوم 205'], 'fixture'))
+    result=pdf.extract(Path('synthetic.pdf'))
+    assert result['pages_without_text']==[1]
+    assert result['unmapped_glyph_pages']==[1]
+    assert source in result['text']
+    assert pdf.extraction_state(result)=='needs_ocr'
+
+
+def test_actual_arabic_ligatures_and_layout_marks_remain_valid_native_text(monkeypatch):
+    source='\u202bغرفة نوم 205\u202c\n\ufefb\n\x07 Living room\n\ufb01nishes'
+    monkeypatch.setattr(pdf,'native_pages',lambda file:([source], 'fixture'))
+    result=pdf.extract(Path('synthetic.pdf'))
+    assert not result['pages_without_text']
+    assert pdf.extraction_state(result)=='extracted'
