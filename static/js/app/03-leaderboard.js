@@ -1536,6 +1536,8 @@ function bhFilter(){
     return true;
   });
   window._offplanShown=shown;
+  const container = $('#offplan-list');
+  if (container) container._pgPage = 1;
   bhRenderCards(shown);
 }
 
@@ -1544,12 +1546,12 @@ function bhRenderCards(projects){
   const total = (window._offplanCache||[]).length;
   if($('#bh-count')) $('#bh-count').textContent = total + ' مشروع';
   if($('#bh-results')) $('#bh-results').textContent = 'عدد النتائج: ' + projects.length;
-  if(!projects.length){ container.innerHTML = '<div class="bh-empty">🏗️ لا توجد مشاريع مطابقة</div>'; return; }
-  container.innerHTML = projects.map((p,idx)=>{
+  // Render only the visible page; hiding thousands of already-created cards still blocks input.
+  renderPaged(container, projects.map((p,idx)=>({p,idx})), ({p,idx})=>{
     const imgs=bhImgs(p); const img=imgs[0]||'';
     return `<div class="bh-card" data-i="${idx}">
       <div class="bh-media">
-        ${img?`<img src="${img}" alt="" ${__on('error', function (event) { this.style.display='none' })}>`:''}
+        ${img?`<img loading="lazy" decoding="async" src="${img}" alt="" ${__on('error', function (event) { this.style.display='none' })}>`:''}
         <span class="bh-ribbon">${BH_STATUS[p.status]||'مشروع'}</span>
         <div class="bh-acts"><span class="bh-act">＋</span><span class="bh-act">♡</span><span class="bh-act">↗</span></div>
         ${p.handover_date?`<span class="bh-handover">${bhQuarter(p.handover_date)}</span>`:''}
@@ -1560,7 +1562,7 @@ function bhRenderCards(projects){
         <div class="bh-price">${p.price_from?'من '+Number(p.price_from).toLocaleString()+' <small>AED</small>':'السعر عند الطلب'}</div>
       </div>
     </div>`;
-  }).join('');
+  }, '<div class="bh-empty">🏗️ لا توجد مشاريع مطابقة</div>');
   container.onclick=function(e){ const c=e.target.closest('.bh-card'); if(c) openOffplanByIndex(+c.dataset.i); };
 }
 

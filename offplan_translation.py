@@ -28,6 +28,7 @@ def translatable(text,key=''):
    and not re.fullmatch(r'\d{4}-\d{2}-\d{2}(?:T[\d:.]+(?:Z|[+-][\d:]+)?)?',text)
    and not re.fullmatch(r'[^\r\n/\\]{1,240}\.(?:png|jpe?g|webp|gif|svg|pdf|mp4|zip|xlsx?|docx?|pptx?)',text,re.I)
    and not re.fullmatch(r'(?:ST(?:D)?[ _-]*(?:x)?\d+[A-Z]?|\d+\s*BR[_-]x\d+[A-Z]?)',text,re.I)
+   and not re.fullmatch(r'(?:(?:TH|PH|V)\d+BR[A-Z0-9_]*|\d+BR[A-Z_][A-Z0-9_]*)',text,re.I)
    and not text.startswith(('data:','/vault/')))
 
 def strings(payload):

@@ -12,6 +12,13 @@ def test_regulatory_identifiers_and_provenance_remain_exact_while_names_translat
  result=translation.translated_payload(payload,{translation.digest('Example Homes'):'إكزامبل هومز'})['dld_legality'][0]
  assert result=={'developer_number':'CN-5128721','match_source':'csv:subset','developer_name':'إكزامبل هومز'}
 
+def test_compact_layout_codes_stay_exact_but_bedroom_descriptions_translate():
+ for code in ('TH4BR','3BRCBR_TypeB','PH3BR_A'):
+  assert not translation.translatable(code)
+  assert translation.translated_payload({'name':code},{translation.digest(code):'اسم'})['name']==code
+ for description in ('3BR','5 BR Type A','Four Bedroom Townhouse'):
+  assert translation.translatable(description)
+
 def test_image_compression_preserves_dimensions_alpha_and_never_expands_file(tmp_path):
  from PIL import Image
  from offplan_image_storage import compress_image

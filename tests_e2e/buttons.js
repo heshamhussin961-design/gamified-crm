@@ -93,6 +93,7 @@ function creds() {
     headless: process.env.E2E_HEADED !== '1',
   });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await require('./candidate-assets.cjs').candidateAssets(ctx, URL);
   const page = await ctx.newPage();
   const cdp = await ctx.newCDPSession(page);
   if (CPU > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU });

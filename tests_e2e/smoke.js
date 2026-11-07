@@ -105,6 +105,7 @@ const RESET = '\x1b[0m', RED = '\x1b[31m', GREEN = '\x1b[32m', DIM = '\x1b[2m', 
     hasTouch: MOBILE,
   });
   const page = await ctx.newPage();
+  const candidateServed = await require('./candidate-assets.cjs').candidateAssets(ctx, URL);
   if (CPU > 1) {
     const cdp = await ctx.newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU });
@@ -144,6 +145,7 @@ const RESET = '\x1b[0m', RED = '\x1b[31m', GREEN = '\x1b[32m', DIM = '\x1b[2m', 
     return v && !v.classList.contains('hidden');
   }, { timeout: 40000 });
   await page.waitForTimeout(4000);
+  if (process.env.E2E_LOCAL_ASSETS === '1' && candidateServed.size !== 2) throw new Error('Candidate JavaScript was not loaded');
 
   const role = await page.evaluate(() => (typeof currentRole === 'function' ? currentRole() : '?'));
   console.log(BOLD + `فحص الواجهة — ${URL} · ${MOBILE ? 'موبايل 390px' : 'ديسكتوب 1440px'} · الدور: ${role}` + RESET);
