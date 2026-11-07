@@ -1,6 +1,17 @@
 import pytest
 import offplan_translation as tr
 
+
+@pytest.mark.parametrize('control',['\x00','\x01','\x08','\x0b','\x0c','\x1f','\x7f'])
+def test_provider_control_characters_are_reviewed_before_database_write(control):
+ with pytest.raises(ValueError,match='invalid control characters'):
+  tr.restore('تشكّلها راحة العيش في المنتجعات و'+control+'الهواء',[])
+
+
+def test_normal_multiline_arabic_formatting_remains_valid():
+ text='مرافق المشروع:\r\n\tمسبح وحديقة\nمساحات رحبة'
+ assert tr.restore(text,[])==text
+
 def test_actual_repeated_balcony_labels_are_not_published_with_invented_copies():
  source=' '.join(['balcony below']*14)+' ELECTRICAL'
  valid=' '.join(['شرفة سفلية']*14)+' كهرباء'

@@ -74,6 +74,9 @@ def repeated_drawing_label(text):
 
 def restore(text,literals,original=None):
  if not isinstance(text,str):raise ValueError('Translation is not text')
+ # Escaped control characters can be valid JSON but invalid database text.
+ # Hold the affected item before INSERT, preserving the other paid results.
+ if re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]',text):raise ValueError('Translation contains invalid control characters')
  tokens=re.findall(r'⟦N(\d+)⟧',text)
  if sorted(map(int,tokens))!=list(range(len(literals))):raise ValueError('Translation changed a numeric placeholder')
  if NUMBER.search(re.sub(r'⟦N\d+⟧','',text)):raise ValueError('Translation introduced an unprotected number')
