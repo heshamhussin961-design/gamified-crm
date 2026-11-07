@@ -1130,7 +1130,7 @@ function lpCard(l, mine){
   const when = mine ? (l.assigned_at ? 'استلمته '+_ofAgo(l.assigned_at) : '')
                     : (l.released_at ? 'رجع للأرشيف '+_ofAgo(l.released_at)
                        : (l.created_at ? 'اتضاف '+_ofAgo(l.created_at) : ''));
-  return `<div class="lp-card ${sel?'sel':''}" style="--lpc:${col};" ${__on('click', () => { lpToggle((l.id),(mine?'true':'false')) })}>
+  return `<div class="lp-card ${sel?'sel':''}" style="--lpc:${col};content-visibility:auto;contain-intrinsic-size:auto 120px;" ${__on('click', () => { lpToggle((l.id),(mine?'true':'false')) })}>
     <div style="font-size:18px;flex-shrink:0;">${sel?'✅':'⬜'}</div>
     <div class="lp-av" style="background:${col};">${esc(init)}</div>
     <div style="flex:1;min-width:0;">

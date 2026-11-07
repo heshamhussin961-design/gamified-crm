@@ -2,7 +2,7 @@
  * Without this, a pull request only tested JavaScript already deployed last week.
  * No API responses, auth, thresholds or checks are overridden. */
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const names=['03-leaderboard.js','04-workflow-approvals.js'];
+const names=['03-leaderboard.js','04-workflow-approvals.js','05-ai-report.js'];
 async function candidateAssets(context,base){
  const served=new Set();
  if(process.env.E2E_LOCAL_ASSETS!=='1')return served;
