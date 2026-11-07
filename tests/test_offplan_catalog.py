@@ -5,6 +5,20 @@ import pytest
 import core,offplan_catalog as catalog,offplan_assets as assets,offplan_translation as translation
 from offplan_agent_tools import execute
 
+def test_regulatory_identifiers_and_provenance_remain_exact_while_names_translate():
+ payload={'dld_legality':[{'developer_number':'CN-5128721','match_source':'csv:subset','developer_name':'Example Homes'}]}
+ wanted=translation.strings(payload)
+ assert wanted=={translation.digest('Example Homes'):'Example Homes'}
+ result=translation.translated_payload(payload,{translation.digest('Example Homes'):'إكزامبل هومز'})['dld_legality'][0]
+ assert result=={'developer_number':'CN-5128721','match_source':'csv:subset','developer_name':'إكزامبل هومز'}
+
+def test_compact_layout_codes_stay_exact_but_bedroom_descriptions_translate():
+ for code in ('TH4BR','3BRCBR_TypeB','PH3BR_A'):
+  assert not translation.translatable(code)
+  assert translation.translated_payload({'name':code},{translation.digest(code):'اسم'})['name']==code
+ for description in ('3BR','5 BR Type A','Four Bedroom Townhouse'):
+  assert translation.translatable(description)
+
 def test_image_compression_preserves_dimensions_alpha_and_never_expands_file(tmp_path):
  from PIL import Image
  from offplan_image_storage import compress_image
@@ -167,3 +181,57 @@ def test_iso_timestamps_are_not_sent_for_translation_and_labels_are_separate():
  payload={'last_updated':'2026-11-01T04:17:02.083048Z','building_name':'Object 1'}
  assert set(translation.strings(payload).values())=={'Object 1'}
  assert translation.field_labels(payload)=={'last_updated':'last updated','building_name':'building name'}
+
+def test_source_filenames_are_preserved_while_real_estate_text_is_translated():
+ for name in ['clipboard_TWn2CAV6lmRx3FwpXixYg.png','809а.png','jA_removed.pdf','1WOOD Brochure.pdf']:
+  assert not translation.translatable(name)
+  assert translation.translated_payload(name,{translation.digest(name):'تغيير غير مطلوب'})==name
+ assert translation.translatable('State-Of-The-Art Fitness Centers')
+
+def test_translation_schema_requires_each_short_identifier_and_restores_original_hashes():
+ wanted={translation.digest('Price 1,200 AED'):'Price 1,200 AED',translation.digest('Fitness center'):'Fitness center'}
+ items,literals,aliases,schema=translation.prepare_batch(wanted)
+ assert [x['id'] for x in items]==['t0','t1']
+ assert translation.prepare_batch(dict(reversed(list(wanted.items()))))==translation.prepare_batch(wanted)
+ assert schema['properties']['items']['required']==['t0','t1']
+ assert schema['properties']['items']['additionalProperties'] is False
+ result={alias:'السعر ⟦N0⟧ درهم' if wanted[key].startswith('Price') else 'مركز لياقة بدنية' for alias,key in aliases.items()}
+ translated=translation.decode_batch(json.dumps({'items':result}),literals,aliases)
+ assert translated=={translation.digest('Fitness center'):'مركز لياقة بدنية',translation.digest('Price 1,200 AED'):'السعر 1,200 درهم'}
+ for invalid in [{'items':{'t0':'السعر ⟦N0⟧ درهم'}},{'items':{'t0':'السعر ⟦N0⟧ درهم','t2':'مركز'}},{'items':{'t0':'السعر ألف درهم','t1':'مركز'}}]:
+  with pytest.raises(ValueError):translation.decode_batch(json.dumps(invalid),literals,aliases)
+
+def test_layout_reference_codes_are_exact_but_bedroom_labels_remain_translatable():
+ for code in ['STD 14','St_x13','1br_x10','3br_x06']:
+  assert not translation.translatable(code)
+ for label in ['1br','2br','St','2 BR Type A','Studio apartment with balcony']:
+  assert translation.translatable(label)
+
+def test_pending_pdf_download_is_an_attachment_and_closes_source(monkeypatch):
+ from app import app
+ class Source:
+  status_code=200
+  headers={'content-length':'14'}
+  closed=False
+  def iter_content(self,*args):yield b'%PDF-document!'
+  def close(self):self.closed=True
+ source=Source();calls=[]
+ monkeypatch.setattr(assets.requests,'get',lambda *args,**kw:calls.append((args,kw)) or source)
+ with app.test_request_context():
+  result=assets.stream_source_download('https://reelly-backend.s3.amazonaws.com/a/brochure.pdf')
+  assert result.headers['Content-Disposition']=='attachment; filename="brochure.pdf"'
+  assert result.get_data()==b'%PDF-document!'
+  result.close()
+ assert source.closed and calls[0][1]['allow_redirects'] is False
+
+@pytest.mark.parametrize('status,length,body',[(403,10,b'%PDF-no'),(200,assets.MAX_BYTES+1,b'%PDF-big'),(200,20,b'<html>Login</html>')])
+def test_pending_download_rejects_access_warning_oversize_and_html(monkeypatch,status,length,body):
+ class Source:
+  status_code=status
+  headers={'content-length':str(length)}
+  closed=False
+  def iter_content(self,*args):yield body
+  def close(self):self.closed=True
+ source=Source();monkeypatch.setattr(assets.requests,'get',lambda *a,**kw:source)
+ with pytest.raises((RuntimeError,ValueError)):assets.stream_source_download('https://reelly-backend.s3.amazonaws.com/file.pdf')
+ assert source.closed

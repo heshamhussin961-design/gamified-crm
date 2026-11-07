@@ -74,6 +74,7 @@ const ListingsPage = lazy(() => import('./pages/RealEstate').then((m) => ({ defa
 const MapPage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.MapPage })));
 const OffersPage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.OffersPage })));
 const OffplanPage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.OffplanPage })));
+const OffplanProjectPage = lazy(() => import('./components/OffplanCatalog').then((m) => ({ default: m.OffplanProjectPage })));
 const OwnersPage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.OwnersPage })));
 
 const AR: Record<string, string> = {
@@ -215,6 +216,7 @@ function Shell() {
             >
               {PAGES.map(([name, path, , , , el]) => (path === '/' ? <Route key={name} index element={el} /> : <Route key={name} path={path} element={el} />))}
               <Route path="/leads/:id" element={<LeadShow />} />
+              <Route path="/offplan/:id" element={<OffplanProjectPage />} />
               <Route path="*" element={<ErrorComponent />} />
             </Route>
             <Route element={<Authenticated key="auth" fallback={<Outlet />}><NavigateToResource resource="dashboard" /></Authenticated>}>

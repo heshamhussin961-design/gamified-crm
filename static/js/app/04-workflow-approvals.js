@@ -1673,8 +1673,8 @@ async function loadLiveAds() {
   box.innerHTML =
     `<div class="text-[11px] text-slate-500 mb-2">${camps.length} حملة · `
     + `${nAct} نشطة · ${camps.length - nAct - nArch} موقوفة`
-    + (nArch ? ` · ${nArch} مؤرشفة` : '') + `</div>`
-    + camps.map(renderLiveAdCard).join('');
+    + (nArch ? ` · ${nArch} مؤرشفة` : '') + `</div><div class="space-y-2" id="ads-live-page"></div>`;
+  renderPaged(document.getElementById('ads-live-page'), camps, renderLiveAdCard, '', 20);
 }
 
 // شريط الإجماليات المجمّعة فوق (كل الحساب، آخر ٣٠ يوم)

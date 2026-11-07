@@ -68,7 +68,7 @@ def normalize(row):
    price_from=number(p.get('min_price')),price_to=None,status=status,description=p.get('overview') or p.get('short_description'),
    images=Json(images),brochure_url=brochure,payment_plan=Json(section(row,'payment_plan') or {}),amenities=Json(p.get('amenities') or []),
    lat=p.get('latitude'),lng=p.get('longitude'),source='reelly_chrome',source_id=str(p['id']),source_url='https://find.reelly.io/projects/'+str(p['id']),
-   source_synced_at=row['completed_at'],source_updated_at=p.get('modified'),source_country='AE',source_region=region or None,source_complete=bool(row.get('complete') and not row.get('errors')))
+   source_synced_at=row['completed_at'],source_updated_at=p.get('modified'),source_country='AE',source_region=region or None,source_sale_status=sale,source_complete=bool(row.get('complete') and not row.get('errors')))
 
 def import_project(org,row):
  values=normalize(row); digest=source_hash(row)
@@ -104,6 +104,8 @@ def overview(org):
  with connection() as conn,conn.cursor(cursor_factory=RealDictCursor) as q:
   q.execute('SELECT count(*) total,count(DISTINCT developer) developers,min(source_synced_at) oldest_sync,max(source_synced_at) latest_sync,count(*) FILTER(WHERE translation_status=\'translated\') translated FROM offplan_projects WHERE organization_id=%s AND source=%s',(org,'reelly_chrome'))
   result=dict(q.fetchone())
+  q.execute('SELECT count(*) FROM offplan_projects WHERE organization_id=%s',(org,));result['all_projects']=q.fetchone()['count']
+  q.execute('SELECT count(*) FROM developers WHERE organization_id=%s',(org,));result['all_developers']=q.fetchone()['count']
   q.execute("SELECT count(*) FROM offplan_projects WHERE organization_id=%s AND source='reelly_chrome' AND source_complete=false",(org,));result['incomplete_source_projects']=q.fetchone()['count']
   q.execute('SELECT coalesce(source_region,\'غير محددة بالمصدر\') name,count(*) count FROM offplan_projects WHERE organization_id=%s AND source=%s GROUP BY source_region ORDER BY count(*) DESC',(org,'reelly_chrome'));result['regions']=[dict(r) for r in q.fetchall()]
   q.execute('SELECT status,started_at,updated_at,summary FROM offplan_sync_runs WHERE organization_id=%s ORDER BY started_at DESC LIMIT 1',(org,));run=q.fetchone();result['sync']=dict(run) if run else None
@@ -112,13 +114,15 @@ def overview(org):
   q.execute("SELECT count(*) total,count(*) FILTER(WHERE text_status='translated') translated,count(*) FILTER(WHERE text_status IN ('needs_ocr','extraction_review')) needs_review FROM offplan_catalog_assets WHERE organization_id=%s AND mime='application/pdf'",(org,));result['documents']=dict(q.fetchone())
  return result
 
-def search(org,query='',region='',developer='',max_price=None,offset=0,limit=20):
+def search(org,query='',region='',developer='',max_price=None,offset=0,limit=20,developer_id=''):
  offset=max(0,min(100000,int(offset)));limit=max(1,min(50,int(limit)))
  where=['organization_id=%s'];params=[org]
  if query:
   where.append("(concat_ws(' ',name,name_ar,developer,developer_ar,location,location_ar,city,city_ar,description_ar) ILIKE %s)");params.append('%'+str(query).strip()[:150]+'%')
  if region:where.append('source_region=%s');params.append(region)
  if developer:where.append("concat_ws(' ',developer,developer_ar) ILIKE %s");params.append('%'+str(developer)[:100]+'%')
+ if developer_id:
+  where.append('developer=(SELECT name FROM developers WHERE organization_id=%s AND id::text=%s)');params.extend([org,str(developer_id)])
  if max_price is not None:where.append('price_from<=%s');params.append(number(max_price) or Decimal(0))
  clause=' AND '.join(where)
  with connection() as conn,conn.cursor(cursor_factory=RealDictCursor) as q:
@@ -128,6 +132,19 @@ def search(org,query='',region='',developer='',max_price=None,offset=0,limit=20)
 
 def details(org,project_id):
  with connection() as conn,conn.cursor(cursor_factory=RealDictCursor) as q:
-  q.execute('SELECT p.*,d.original,d.arabic,d.arabic_labels,d.source_hash,d.translation_source_hash,d.translation_updated_at FROM offplan_projects p LEFT JOIN offplan_source_data d ON d.project_id=p.id AND d.organization_id=p.organization_id WHERE p.organization_id=%s AND (p.id::text=%s OR (p.source=%s AND p.source_id=%s))',(org,str(project_id),'reelly_chrome',str(project_id)))
+  q.execute('SELECT p.*,d.original,d.arabic,d.arabic_labels,d.source_hash,d.translation_source_hash,d.translation_updated_at,(SELECT dev.id FROM developers dev WHERE dev.organization_id=p.organization_id AND dev.name=p.developer ORDER BY dev.catalog_source_id NULLS LAST LIMIT 1) developer_id FROM offplan_projects p LEFT JOIN offplan_source_data d ON d.project_id=p.id AND d.organization_id=p.organization_id WHERE p.organization_id=%s AND (p.id::text=%s OR (p.source=%s AND p.source_id=%s))',(org,str(project_id),'reelly_chrome',str(project_id)))
   row=q.fetchone()
   return dict(row) if row else None
+
+def map_projects(org):
+ """All coordinates in a small payload, without truncating at the REST page limit."""
+ with connection() as conn,conn.cursor(cursor_factory=RealDictCursor) as q:
+  q.execute('SELECT id,name,name_ar,developer,developer_ar,lat,lng,total_units,source FROM offplan_projects WHERE organization_id=%s ORDER BY name,id',(org,))
+  rows=[dict(r) for r in q.fetchall()]
+ valid=[r for r in rows if r['lat'] is not None and r['lng'] is not None and -90<=r['lat']<=90 and -180<=r['lng']<=180]
+ return {'projects':valid,'total':len(rows),'mapped':len(valid),'missing_coordinates':len(rows)-len(valid)}
+
+def developer_choices(org):
+ with connection() as conn,conn.cursor(cursor_factory=RealDictCursor) as q:
+  q.execute('SELECT d.id,d.name,d.name_ar,count(p.id) project_count FROM developers d LEFT JOIN offplan_projects p ON p.organization_id=d.organization_id AND p.developer=d.name WHERE d.organization_id=%s GROUP BY d.id,d.name,d.name_ar ORDER BY d.name,d.id',(org,))
+  return {'developers':[dict(r) for r in q.fetchall()]}

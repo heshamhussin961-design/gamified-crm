@@ -70,6 +70,7 @@ function creds() {
   // بعض الصفحات بتحوّل على /admin من غير جلسة — بنسجّل دخول مرة
   // وناخد الحالة، عشان نقيس الصفحة نفسها مش شاشة الدخول.
   const setup = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await require('./candidate-assets.cjs').candidateAssets(setup, URL);
   const sp = await setup.newPage();
   await sp.addInitScript(() => { try { localStorage.setItem('ob_admin_done', '1'); } catch (e) {} });
   await sp.goto(URL + '/admin?old=1', { waitUntil: 'domcontentloaded' });
@@ -90,6 +91,7 @@ function creds() {
   let bad = 0;
   for (const pg of PAGES) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: state });
+    await require('./candidate-assets.cjs').candidateAssets(ctx, URL);
     const p = await ctx.newPage();
     const errs = [], csp = [];
 

@@ -106,6 +106,8 @@ jobs:
         run: npm run csp:check-handlers
 
   browser:
+    env:
+      E2E_LOCAL_ASSETS: "1"
     # ══════════════════════════════════════════════════════════════
     #  سويتات المتصفح — بتشتغل **بس** لو بيانات الدخول متظبطة
     # ══════════════════════════════════════════════════════════════
@@ -201,6 +203,8 @@ jobs:
         run: node tests_e2e/company-team.cjs
       - name: Off-plan catalogue pagination, Arabic, originals and mobile
         run: node tests_e2e/offplan-catalog.cjs
+      - name: Large legacy project and campaign lists stay paginated
+        run: node tests_e2e/legacy-catalogue-pages.cjs
 
   security:
     permissions:
