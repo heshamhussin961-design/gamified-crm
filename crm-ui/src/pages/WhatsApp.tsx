@@ -5,6 +5,7 @@ import {
 } from 'antd';
 import { DeleteOutlined, LogoutOutlined, PlusOutlined, QrcodeOutlined, ReloadOutlined, SendOutlined } from '@ant-design/icons';
 import { useNavigation } from '@refinedev/core';
+import { Link } from 'react-router';
 import dayjs from 'dayjs';
 import { api } from '../api';
 import { ago, dt, Err, PageTitle, POLL, useAction, useApi } from '../hooks';
@@ -95,9 +96,10 @@ export function BotChatsPage() {
 export function WhatsAppPage() {
   return (
     <>
-      <PageTitle title={t('واتساب')} sub={t('القنوات المتوصّلة بالسيستم')} />
+      <PageTitle title={t('واتساب والبوت')} sub={t('قنوات الصائب ومحادثات يوسف مع العملاء')} extra={<Link to="/agent"><Button>{t('إيجنتات الصائب')}</Button></Link>} />
       <Card><Tabs items={[
         { key: 'official', label: t('الرقم الرسمي'), children: <Official /> },
+        { key: 'bots', label: t('محادثات يوسف والبوتات'), children: <BotChatsPage /> },
         { key: 'qr', label: t('أرقام QR'), children: <QrAccounts /> },
         { key: 'inbox', label: t('صندوق رسايل QR'), children: <QrInbox /> },
       ]} /></Card>
@@ -106,13 +108,19 @@ export function WhatsAppPage() {
 }
 
 function Official() {
-  const acc = useApi<any>('/api/wa/accounts');
+  const state = useApi<any>('/api/wa/channel-status', [], { poll: 30000 });
+  const official = state.data?.official;
   return (
     <>
+      <Err error={state.error} />
+      <Alert showIcon type={official?.state === 'ready' ? 'success' : 'warning'} message={official?.message || t('بنراجع حالة ربط الواتساب…')} style={{ marginBottom: 12 }} />
       <Descriptions column={1} bordered size="small">
-        <Descriptions.Item label={t('واتساب Business الرسمي')}>{t('متوصّل بالسيستم عن طريق Meta — الرسايل بتدخل الليدز لوحدها')}</Descriptions.Item>
-        <Descriptions.Item label={t('أرقام QR')}>{t('{0} رقم متوصّل', (acc.data?.accounts || []).filter((a: any) => a.status === 'connected').length)}</Descriptions.Item>
+        <Descriptions.Item label={t('واتساب Business الرسمي')}>{official?.verified_name || t('لم يتم التحقق من اسم الرقم')}</Descriptions.Item>
+        <Descriptions.Item label={t('ردود يوسف')}>{state.data ? (state.data.bot_enabled ? t('مفعّلة للرسائل الواردة عند اكتمال اتصال الرقم') : t('متوقفة من إعدادات الشركة')) : '—'}</Descriptions.Item>
+        <Descriptions.Item label={t('أرقام QR')}>{state.data ? t('{0} رقم متوصّل', state.data.qr_connected) : '—'}</Descriptions.Item>
       </Descriptions>
+      {!!official?.missing?.length && <Typography.Paragraph style={{ marginTop: 12 }}>{t('المطلوب لإكمال الربط: {0}', official.missing.join('، '))}</Typography.Paragraph>}
+      <Space wrap style={{ marginTop: 12 }}><Button icon={<ReloadOutlined />} loading={state.loading} onClick={state.reload}>{t('تحديث الحالة')}</Button><Link to="/bot-chats"><Button>{t('فتح محادثات البوتات')}</Button></Link></Space>
       <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>{t('إعدادات الرقم نفسه (الاسم، الصورة، القوالب) من Meta Business Manager.')}</Typography.Paragraph>
     </>
   );
@@ -146,7 +154,7 @@ function QrAccounts() {
               onChange={(employee_id) => run(() => api(`/api/wa/accounts/${r.id}/owner`, { method: 'PUT', body: { employee_id: employee_id || null } }), t('اتحدّث'), reload)} />,
           },
           { title: t('البوت'), render: (_, r: any) => <Switch size="small" checked={!!r.bot_enabled} onChange={(enabled) => run(() => api(`/api/wa/accounts/${r.id}/bot`, { method: 'POST', body: { enabled } }), undefined, reload)} /> },
-          { title: t('آخر نشاط'), dataIndex: 'last_seen_at', render: ago },
+          { title: t('آخر نشاط'), dataIndex: 'last_seen', render: ago },
           {
             title: '', render: (_, r: any) => <Space size={0}>
               {r.status !== 'connected' && <Button size="small" type="text" icon={<QrcodeOutlined />} onClick={() => setQrFor(r.id)} title={t(t('امسح QR'))} />}

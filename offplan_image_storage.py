@@ -1,7 +1,15 @@
 """Owner-requested image compression; preserve image dimensions and original documents."""
 from PIL import Image,ImageOps
+from threading import BoundedSemaphore
+
+_COMPRESSION_SLOTS=BoundedSemaphore(2)
+_PDF_SLOT=BoundedSemaphore(1)
 
 def compress_brochure(file):
+ # A brochure subprocess may use 1 GiB. Never start several concurrently.
+ with _PDF_SLOT,_COMPRESSION_SLOTS:return _compress_brochure(file)
+
+def _compress_brochure(file):
  import json,logging,pathlib,subprocess,sys
  output=file.with_suffix('.pdf-part')
  try:
@@ -18,6 +26,10 @@ def compress_brochure(file):
   if output.exists():output.unlink()
 
 def compress_image(file,kind):
+ if kind not in ('image/jpeg','image/png','image/webp'):return kind,False
+ with _COMPRESSION_SLOTS:return _compress_image(file,kind)
+
+def _compress_image(file,kind):
  if kind not in ('image/jpeg','image/png','image/webp'):return kind,False
  output=file.with_suffix('.webp-part')
  try:

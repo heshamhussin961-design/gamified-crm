@@ -28,12 +28,17 @@ const server=http.createServer((req,res)=>{let url=new URL(req.url,'http://local
     if(body.message==='انقطاع اختبار')return route.abort('failed');data=reply;
   } else if(u.pathname==='/api/agent/briefing')data={suggestions:[]};
   else if(u.pathname==='/api/notifications')data={notifications:[],unread:0};
+  else if(u.pathname==='/api/wa/channel-status')data={official:{state:'incomplete',missing:['مفتاح التحقق من رسائل تطبيق ميتا'],message:'ربط واتساب الرسمي غير مكتمل؛ استقبال رسائل العملاء غير جاهز'},qr_connected:0,bot_enabled:true};
+  else if(u.pathname==='/api/admin/bot/conversations')data={conversations:[]};
   else if(u.pathname.includes('unread'))data={unread:0,count:0};
   return route.fulfill({status:200,json:{status:'success',data}});
  });
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  page.setDefaultTimeout(12000);
- await page.goto(base+'/app/agent');await page.getByRole('tab',{name:/دارين/}).waitFor();assert.equal(await page.getByRole('tab').count(),11);
+ await page.goto(base+'/app/whatsapp');await page.getByText('ربط واتساب الرسمي غير مكتمل؛ استقبال رسائل العملاء غير جاهز',{exact:true}).waitFor();
+ await page.getByRole('tab',{name:'محادثات يوسف والبوتات',exact:true}).click();await page.getByText('كل محادثة البوت ردّ فيها على عميل على الواتساب',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'إيجنتات الصائب',exact:true}).click();await page.getByRole('tab',{name:/دارين/}).waitFor();assert.equal(await page.getByRole('tab').count(),11);
+ assert.equal(await page.locator('.ant-menu-submenu-open').filter({hasText:'واتساب والبوت'}).getByRole('link',{name:/إيجنتات الصائب/}).count(),1);
  await page.getByRole('tab',{name:/دارين/}).click();await page.getByRole('textbox',{name:'اكتب رسالتك'}).fill('خلي الحاج محمود يحسب 130 في 4');await page.getByRole('button',{name:'إرسال',exact:true}).click();await page.getByText('نتيجة اختبار محلي: 520',{exact:true}).waitFor();
  await page.reload();await page.getByRole('tab',{name:/دارين/}).click();await page.getByText('نتيجة اختبار محلي: 520',{exact:true}).waitFor();
  assert.equal(posts.length,1);assert.equal(await page.getByRole('tab',{name:/الصائب/}).count(),1);assert.equal(await page.getByRole('tab',{name:/برق/}).count(),0);
