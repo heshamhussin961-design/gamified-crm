@@ -14,7 +14,7 @@ def organization():
 @check_role(['owner','admin','manager','sales_agent'])
 def catalogue_search():
  try:
-  data=catalog.search(organization(),request.args.get('q',''),request.args.get('region',''),request.args.get('developer',''),request.args.get('max_price'),request.args.get('offset',0),request.args.get('limit',24),request.args.get('developer_id',''))
+  data=catalog.search(organization(),request.args.get('q',''),request.args.get('region',''),request.args.get('developer',''),request.args.get('max_price'),request.args.get('offset',0),request.args.get('limit',24),request.args.get('developer_id',''),**{k:request.args.get(k,default) for k,default in [('sale_status',''),('construction_status',''),('date_field','construction_start'),('date_from',''),('date_to',''),('sort_order','desc')]})
   from offplan_assets import replace_urls
   data,_=replace_urls(organization(),data)
   return core.success_response(data)

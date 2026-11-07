@@ -23,6 +23,7 @@ def catalogue(monkeypatch):
   q.execute('CREATE TABLE developers (LIKE public.developers INCLUDING DEFAULTS INCLUDING CONSTRAINTS INCLUDING INDEXES)')
   q.execute((Path(__file__).parents[1]/'migrations/2026_11_07_offplan_source_catalog.sql').read_text())
   q.execute((Path(__file__).parents[1]/'migrations/2026_11_07_offplan_text_coverage.sql').read_text())
+  q.execute((Path(__file__).parents[1]/'migrations/2026_11_07_offplan_construction_filters.sql').read_text())
  @contextmanager
  def connect():
   conn=psycopg2.connect(dsn,options='-c search_path='+namespace+',pg_catalog')
@@ -64,6 +65,33 @@ def test_parallel_budget_reservations_never_exceed_owner_approval(catalogue):
  translation.settle_budget(org,Decimal('.02'),Decimal('.003'))
  with connect() as c,c.cursor() as q:
   q.execute('SELECT spent_and_reserved_usd FROM offplan_translation_budgets WHERE organization_id=%s',(org,));assert q.fetchone()[0]==Decimal('.003')
+
+
+def test_real_construction_sorting_ranges_and_sale_status_are_independent(catalogue):
+ org,other,connect=catalogue
+ entries=[('Future','2028-01-01','2029-01-01','under_construction','on_sale'),('Old','2022-01-01','2024-01-01','completed','on_sale'),('Mid A','2025-01-01','2027-01-01','under_construction','out_of_stock'),('Mid B','2025-01-01','2027-06-01','under_construction','on_sale'),('Missing',None,None,'under_construction','on_sale')]
+ with connect() as c,c.cursor() as q:
+  for name,start,end,state,sale in entries:
+   q.execute('INSERT INTO offplan_projects(id,organization_id,name,source_construction_start,handover_date,source_construction_status,source_sale_status,source_synced_at) VALUES(gen_random_uuid(),%s,%s,%s,%s,%s,%s,%s)',(org,name,start,end,state,sale,'2099-01-01' if name=='Old' else '2020-01-01'))
+ newest=catalog.search(org);oldest=catalog.search(org,sort_order='asc')
+ assert [p['name'] for p in newest['projects']]==['Future','Mid A','Mid B','Old','Missing']
+ assert [p['name'] for p in oldest['projects']]==['Old','Mid A','Mid B','Future','Missing']
+ assert newest['missing_date_count']==1 and newest['projects'][0]['source_construction_start']=='2028-01-01'
+ assert [p['name'] for p in catalog.search(org,date_from='2025-01-01',date_to='2025-01-01')['projects']]==['Mid A','Mid B']
+ assert [p['name'] for p in catalog.search(org,construction_status='under_construction',sale_status='on_sale',date_to='2026-12-31')['projects']]==['Mid B']
+ assert [p['name'] for p in catalog.search(org,date_field='handover',date_from='2024-01-01',date_to='2024-01-01')['projects']]==['Old']
+ assert catalog.search(other,sale_status='on_sale')['total']==0
+ assert catalog.search(org,offset=1,limit=2)['projects']==newest['projects'][1:3]
+
+
+def test_construction_migration_backfills_original_dates_without_guessing(catalogue):
+ org,other,connect=catalogue;row=snapshot();row['sections']['project']['data'].update(construction_start_date='2024-02-29',status='completed')
+ created=catalog.import_project(org,row)
+ with connect() as c,c.cursor() as q:
+  q.execute('UPDATE offplan_projects SET source_construction_start=NULL,source_construction_status=NULL WHERE id=%s',(created['id'],))
+  q.execute((Path(__file__).parents[1]/'migrations/2026_11_07_offplan_construction_filters.sql').read_text())
+ result=catalog.search(org)['projects'][0]
+ assert result['source_construction_start']=='2024-02-29' and result['source_construction_status']=='completed'
 
 
 def test_pdf_review_blocks_paid_translation_and_retains_coverage(catalogue,monkeypatch,tmp_path):

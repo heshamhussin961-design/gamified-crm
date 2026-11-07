@@ -1,6 +1,7 @@
 """Tenant-scoped, provenance-preserving off-plan catalogue, read-only for agents."""
 import hashlib,json,re,uuid,logging
 from decimal import Decimal,InvalidOperation
+from datetime import date as CalendarDate
 from urllib.parse import urlparse
 from psycopg2.extras import Json,RealDictCursor
 from company_workflow_store import connection
@@ -10,7 +11,7 @@ REGIONS={'Dubai Emirate':'Dubai','Abu Dhabi Emirate':'Abu Dhabi','Sharjah Emirat
  'Umm al-Quwain':'Umm Al Quwain','Umm Al Quwain Emirate':'Umm Al Quwain','Fujairah Emirate':'Fujairah'}
 REGION_ALIASES={k.replace('-',' ').casefold():v for k,v in REGIONS.items()}|{v.casefold():v for v in REGIONS.values()}
 SUMMARY='id,name,name_ar,developer,developer_ar,location,location_ar,city,city_ar,price_from,price_to,status,handover_date,total_units,sold_units,images,lat,lng,source,source_id,source_url,source_synced_at,source_updated_at,source_handover,source_sale_status,source_region,translation_status'
-SUMMARY+=',source_complete'
+SUMMARY+=',source_complete,source_construction_start,source_construction_status'
 SOURCE_SECTIONS={'project','media','points-of-interest','payment_plan','units','units/statistics','buildings/statistics','parkings','partnership-terms','sales-contacts','broker-contacts','developer-news','onboarding-video','marketing-block'}
 
 def recoverable_source_gap(row):
@@ -40,6 +41,22 @@ def number(value):
   logging.getLogger(__name__).debug('Unparseable catalogue numeric field')
   return None
 
+
+def source_date(value):
+ """Only actual calendar dates; never substitute source import/update dates."""
+ text=str(value or '')[:10]
+ if not re.fullmatch(r'\d{4}-\d{2}-\d{2}',text):return None
+ try:return CalendarDate.fromisoformat(text).isoformat()
+ except ValueError:
+  logging.getLogger(__name__).debug('Invalid source construction date retained only in the original payload')
+  return None
+
+
+def iso_dates(row):
+ for field in ('source_construction_start','handover_date'):
+  if isinstance(row.get(field),CalendarDate):row[field]=row[field].isoformat()
+ return row
+
 def normalize(row):
  p=section(row,'project') or {};geo=(section(row,'points-of-interest') or {}).get('location') or {}
  if (not row.get('complete') or row.get('errors')) and not recoverable_source_gap(row):raise ValueError('Project sections are incomplete')
@@ -57,14 +74,14 @@ def normalize(row):
   if url and url not in images:images.append(url)
  region=str(geo.get('region') or '').strip();region=REGION_ALIASES.get(region.replace('-',' ').casefold(),region)
  end=str(p.get('construction_end_date') or '')
- date=end[:10] if re.fullmatch(r'\d{4}-\d{2}-\d{2}',end[:10]) else None
+ date=source_date(end)
  stats=(section(row,'buildings/statistics') or {}).get('all_buildings_stats') or {}
  sale=p.get('sale_status')
  status='sold_out' if sale=='sold_out' else 'handed_over' if p.get('status')=='completed' else 'active' if p.get('status')=='under_construction' else 'upcoming'
  files=media.get('files') or []
  brochure=next((safe_url(f.get('file') if isinstance(f.get('file'),str) else (f.get('file') or {}).get('url') or f.get('url')) for f in files if 'brochure' in str(f.get('file_type') or f.get('name') or f.get('type') or '').lower()),None)
  return dict(name=p['name'],developer=(p.get('developer') or {}).get('name'),location=geo.get('district') or p.get('district'),
-   city=region or None,handover_date=date,source_handover=end or None,total_units=stats.get('total_units'),sold_units=stats.get('sold_units'),
+   city=region or None,handover_date=date,source_handover=end or None,source_construction_start=source_date(p.get('construction_start_date')),source_construction_status=p.get('status'),total_units=stats.get('total_units'),sold_units=stats.get('sold_units'),
    price_from=number(p.get('min_price')),price_to=None,status=status,description=p.get('overview') or p.get('short_description'),
    images=Json(images),brochure_url=brochure,payment_plan=Json(section(row,'payment_plan') or {}),amenities=Json(p.get('amenities') or []),
    lat=p.get('latitude'),lng=p.get('longitude'),source='reelly_chrome',source_id=str(p['id']),source_url='https://find.reelly.io/projects/'+str(p['id']),
@@ -112,10 +129,18 @@ def overview(org):
   q.execute("SELECT count(*) total,count(*) FILTER(WHERE status='ready') saved,coalesce(sum(bytes),0) bytes,coalesce(sum(source_bytes),0) source_bytes,count(*) FILTER(WHERE image_optimized) compressed_images,count(*) FILTER(WHERE pdf_optimized) compressed_brochures,count(*) FILTER(WHERE status='failed') failed FROM offplan_catalog_assets WHERE organization_id=%s",(org,));result['assets']=dict(q.fetchone())
   q.execute('SELECT approved_usd,spent_and_reserved_usd FROM offplan_translation_budgets WHERE organization_id=%s',(org,));budget=q.fetchone();result['translation_budget']=dict(budget) if budget else {'approved_usd':0,'spent_and_reserved_usd':0}
   q.execute("SELECT count(*) total,count(*) FILTER(WHERE text_status='translated') translated,count(*) FILTER(WHERE text_status IN ('needs_ocr','extraction_review')) needs_review FROM offplan_catalog_assets WHERE organization_id=%s AND mime='application/pdf'",(org,));result['documents']=dict(q.fetchone())
+  for name,column in (('sale_statuses','source_sale_status'),('construction_statuses','source_construction_status')):
+   q.execute('SELECT '+column+' status,count(*) count FROM offplan_projects WHERE organization_id=%s GROUP BY '+column+' ORDER BY count(*) DESC',(org,));result[name]=[dict(r) for r in q.fetchall()]
  return result
 
-def search(org,query='',region='',developer='',max_price=None,offset=0,limit=20,developer_id=''):
+def search(org,query='',region='',developer='',max_price=None,offset=0,limit=20,developer_id='',sale_status='',construction_status='',date_field='construction_start',date_from='',date_to='',sort_order='desc'):
  offset=max(0,min(100000,int(offset)));limit=max(1,min(50,int(limit)))
+ columns={'construction_start':'source_construction_start','handover':'handover_date'}
+ if date_field not in columns or sort_order not in ('asc','desc'):raise ValueError('Invalid project date sorting')
+ date_column=columns[date_field]
+ for value in (date_from,date_to):
+  if value and (len(value)!=10 or source_date(value)!=value):raise ValueError('Invalid date boundary')
+ if date_from and date_to and date_from>date_to:raise ValueError('Date range is reversed')
  where=['organization_id=%s'];params=[org]
  if query:
   where.append("(concat_ws(' ',name,name_ar,developer,developer_ar,location,location_ar,city,city_ar,description_ar) ILIKE %s)");params.append('%'+str(query).strip()[:150]+'%')
@@ -124,17 +149,22 @@ def search(org,query='',region='',developer='',max_price=None,offset=0,limit=20,
  if developer_id:
   where.append('developer=(SELECT name FROM developers WHERE organization_id=%s AND id::text=%s)');params.extend([org,str(developer_id)])
  if max_price is not None:where.append('price_from<=%s');params.append(number(max_price) or Decimal(0))
+ for column,value in (('source_sale_status',sale_status),('source_construction_status',construction_status)):
+  if value=='__missing__':where.append(column+' IS NULL')
+  elif value:where.append(column+'=%s');params.append(str(value)[:80])
+ if date_from:where.append(date_column+'>=%s');params.append(date_from)
+ if date_to:where.append(date_column+'<=%s');params.append(date_to)
  clause=' AND '.join(where)
  with connection() as conn,conn.cursor(cursor_factory=RealDictCursor) as q:
-  q.execute('SELECT count(*) count FROM offplan_projects WHERE '+clause,params);count=q.fetchone()['count']
-  q.execute('SELECT '+SUMMARY+' FROM offplan_projects WHERE '+clause+' ORDER BY name,id LIMIT %s OFFSET %s',params+[limit,offset]);rows=[dict(r) for r in q.fetchall()]
- return {'projects':rows,'total':count,'offset':offset,'has_more':offset+len(rows)<count,'currency':'AED','area_unit':'sqft','coverage':'Source snapshot, not a reservation or guaranteed live availability'}
+  q.execute('SELECT count(*) count,count(*) FILTER(WHERE '+date_column+' IS NULL) missing_date_count FROM offplan_projects WHERE '+clause,params);counts=q.fetchone();count=counts['count']
+  q.execute('SELECT '+SUMMARY+' FROM offplan_projects WHERE '+clause+' ORDER BY '+date_column+' '+sort_order+' NULLS LAST,name,id LIMIT %s OFFSET %s',params+[limit,offset]);rows=[iso_dates(dict(r)) for r in q.fetchall()]
+ return {'projects':rows,'total':count,'offset':offset,'has_more':offset+len(rows)<count,'date_field':date_field,'sort_order':sort_order,'missing_date_count':counts['missing_date_count'],'currency':'AED','area_unit':'sqft','coverage':'Source snapshot, not a reservation or guaranteed live availability'}
 
 def details(org,project_id):
  with connection() as conn,conn.cursor(cursor_factory=RealDictCursor) as q:
   q.execute('SELECT p.*,d.original,d.arabic,d.arabic_labels,d.source_hash,d.translation_source_hash,d.translation_updated_at,(SELECT dev.id FROM developers dev WHERE dev.organization_id=p.organization_id AND dev.name=p.developer ORDER BY dev.catalog_source_id NULLS LAST LIMIT 1) developer_id FROM offplan_projects p LEFT JOIN offplan_source_data d ON d.project_id=p.id AND d.organization_id=p.organization_id WHERE p.organization_id=%s AND (p.id::text=%s OR (p.source=%s AND p.source_id=%s))',(org,str(project_id),'reelly_chrome',str(project_id)))
   row=q.fetchone()
-  return dict(row) if row else None
+  return iso_dates(dict(row)) if row else None
 
 def map_projects(org):
  """All coordinates in a small payload, without truncating at the REST page limit."""
