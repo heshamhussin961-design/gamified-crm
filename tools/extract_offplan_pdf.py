@@ -1,5 +1,5 @@
 """Bounded local PDF extraction, with optional OCR; no model or network calls."""
-import argparse,csv,io,json,os,pathlib,re,shutil,subprocess,sys,tempfile
+import argparse,csv,io,json,os,pathlib,re,shutil,subprocess,sys,tempfile,logging
 
 def native_pages(file):
  if shutil.which('pdftotext'):
@@ -48,7 +48,9 @@ def extract(file,ocr=False,cache=None):
   page=index+1
   if not ocr:missing.append(page);continue
   try:result=ocr_page(file,page,cache)
-  except (subprocess.SubprocessError,RuntimeError,ValueError):missing.append(page);continue
+  except (subprocess.SubprocessError,RuntimeError,ValueError):
+   logging.getLogger(__name__).warning('PDF page %s OCR could not be completed',page)
+   missing.append(page);continue
   ocr_pages.append(page)
   if result['text'].strip():
    # Native numeric labels must survive OCR, including an incorrectly read digit.
