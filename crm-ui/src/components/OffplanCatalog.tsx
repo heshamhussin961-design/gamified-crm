@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Alert, Button, Card, Col, Collapse, Descriptions, Empty, Image, Input, InputNumber, Pagination, Row, Segmented, Select, Space, Spin, Statistic, Tag, Typography } from 'antd';
 import { useApi, PageTitle, Err } from '../hooks';
@@ -70,8 +70,11 @@ export function OffplanProjectPage() {
 
 export default function OffplanCatalog({onManual}:{onManual:()=>void}) {
  const navigate=useNavigate();const [filterParams,setFilterParams]=useSearchParams();const developer=filterParams.get('developer')||'';
+ const latestFilters=useRef(filterParams);
+ useLayoutEffect(()=>{latestFilters.current=filterParams;},[filterParams]);
  const value=(key:string,fallback='')=>filterParams.get(key)||fallback;
- const update=(key:string,v:string)=>{const next=new URLSearchParams(filterParams);if(v)next.set(key,v);else next.delete(key);if(key!=='page')next.delete('page');setFilterParams(next);};
+ const setFilters=(next:URLSearchParams)=>{latestFilters.current=next;setFilterParams(next);};
+ const update=(key:string,v:string)=>{const next=new URLSearchParams(latestFilters.current);if(v)next.set(key,v);else next.delete(key);if(key!=='page')next.delete('page');setFilters(next);};
  const setOpen=(id:string)=>navigate('/offplan/'+encodeURIComponent(id),{state:{catalogueSearch:filterParams.toString()}});
  const page=Math.max(1,Number(value('page','1'))||1),q=value('q'),region=value('region'),max=value('max_price');
  const dateField=value('date_field','construction_start'),sortOrder=value('sort_order','desc');
@@ -96,7 +99,7 @@ export default function OffplanCatalog({onManual}:{onManual:()=>void}) {
    <Col xs={24} md={12} xl={6}><Select aria-label="ترتيب المشاريع" value={sortOrder} onChange={v=>update('sort_order',v)} options={[{value:'desc',label:'الأحدث أولًا'},{value:'asc',label:'الأقدم أولًا'}]} style={{width:'100%'}}/></Col>
    <Col xs={12} md={6}><label htmlFor="project-date-from">من</label><Input id="project-date-from" aria-label="تاريخ المشروع من" type="date" value={value('date_from')} max={value('date_to')||undefined} onChange={e=>update('date_from',e.target.value)}/></Col>
    <Col xs={12} md={6}><label htmlFor="project-date-to">إلى</label><Input id="project-date-to" aria-label="تاريخ المشروع إلى" type="date" value={value('date_to')} min={value('date_from')||undefined} onChange={e=>update('date_to',e.target.value)}/></Col>
-   <Col xs={24} md={12}><Space wrap style={{marginTop:20}}><Button onClick={()=>{list.reload();status.reload();}}>تحديث العرض</Button><Button onClick={()=>setFilterParams({})}>مسح الفلاتر</Button>{developer&&<Button onClick={()=>navigate('/developers?developer='+encodeURIComponent(developer))}>المطور في الدليل</Button>}</Space></Col>
+   <Col xs={24} md={12}><Space wrap style={{marginTop:20}}><Button onClick={()=>{list.reload();status.reload();}}>تحديث العرض</Button><Button onClick={()=>setFilters(new URLSearchParams())}>مسح الفلاتر</Button>{developer&&<Button onClick={()=>navigate('/developers?developer='+encodeURIComponent(developer))}>المطور في الدليل</Button>}</Space></Col>
   </Row><div style={{marginTop:12}}>{list.data?.total??'—'} مشروع مطابق · الترتيب حسب {dateField==='handover'?'موعد التسليم':'تاريخ بدء البناء'}{list.data?.missing_date_count>0&&` · ${list.data.missing_date_count} مشروع بلا تاريخ محدد يظهر في نهاية النتائج`}</div></Card>
   <Spin spinning={list.loading}><Row gutter={[16,16]}>{rows.map((p:any)=><Col xs={24} sm={12} xl={8} key={p.id}><Card hoverable role="button" tabIndex={0} aria-label={`فتح تفاصيل ${p.name_ar||p.name}`} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setOpen(p.id);}}} onClick={()=>setOpen(p.id)} cover={url(p.images?.[0])?<img loading="lazy" alt={p.name_ar||p.name} src={p.images[0]} style={{height:200,objectFit:'cover'}}/>:undefined}><Typography.Title level={5}>{p.name_ar||p.name}</Typography.Title>{p.name_ar&&<Typography.Text type="secondary">{p.name}</Typography.Text>}<div>{p.developer_ar||p.developer}</div><div>{[p.location_ar||p.location,p.city_ar||REGION_AR[p.city]||p.city].filter(Boolean).join(' · ')}</div><div style={{margin:'10px 0',fontWeight:700}}>{price(p.price_from)}</div><Space wrap><Tag color={p.source_sale_status==='on_sale'?'green':undefined}>{SALE[p.source_sale_status]||p.source_sale_status||'حالة البيع غير محددة'}</Tag><Tag color={p.source_construction_status==='under_construction'?'blue':undefined}>{CONSTRUCTION[p.source_construction_status]||p.source_construction_status||'حالة الإنشاء غير محددة'}</Tag>{p.translation_status!=='translated'&&p.source&&<Tag>الترجمة قيد الإعداد</Tag>}</Space><div style={{marginTop:10}}>بدء البناء: {projectDate(p.source_construction_start)}<br/>موعد التسليم: {projectDate(p.handover_date)}</div><div style={{fontSize:12,opacity:.7,marginTop:8}}>آخر تحديث بالمصدر: {date(p.source_updated_at||p.source_synced_at)}</div></Card></Col>)}</Row>{!list.loading&&!rows.length&&<Empty description="لا توجد مشاريع مطابقة"/>}</Spin>
   <Pagination current={page} pageSize={24} showSizeChanger={false} total={list.data?.total||0} onChange={v=>update('page',String(v))} style={{margin:'24px 0'}} showTotal={n=>`${n} مشروع`}/>
