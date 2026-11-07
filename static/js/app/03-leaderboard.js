@@ -1428,28 +1428,6 @@ function viewDeveloperProjects(name) {
   }, 150);
 }
 
-async function loadOffplan() {
-  const container = $('#offplan-list');
-  container.innerHTML = '<div class="col-span-full text-center text-slate-500/40 py-8">جاري التحميل…</div>';
-  try {
-    const data = await api('/api/offplan');
-    const projects = data.projects || [];
-    window._offplanCache = projects;
-    const devs = [...new Set(projects.map(p => p.developer).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
-    const sel = document.getElementById('offplan-dev-filter');
-    if (sel) {
-      const cur = sel.value;
-      sel.innerHTML = '<option value="">كل المطورين (' + projects.length + ')</option>' +
-        devs.map(dv => {
-          const c = projects.filter(p => p.developer === dv).length;
-          return '<option value="' + dv.replace(/"/g,'&quot;') + '">' + dv + ' (' + c + ')</option>';
-        }).join('');
-      sel.value = cur;
-    }
-    renderOffplanCards();
-  } catch (err) { container.innerHTML = `<div class="col-span-full text-center text-crm-danger">${esc(err.message)}</div>`; }
-}
-
 // ⚠️ **الصور هنا لازم تفضل `loading="lazy"` — متشيلهاش.**
 //
 // الدالة دي بتبني كروت **كل** المشاريع مرة واحدة، و`static/js/pagination.js`
@@ -1495,6 +1473,27 @@ function renderOffplanCards() {
 }
 
 // ===== Off-plan (BeHomes-style) =====
+async function fetchOffplanList(){
+  if(window._offplanListRequest)return window._offplanListRequest;
+  if(window._offplanListResponse && Date.now()-(window._offplanListFetchedAt||0)<30000)return window._offplanListResponse;
+  window._offplanListRequest=api('/api/offplan').then(data=>{
+    window._offplanListResponse=data;window._offplanListFetchedAt=Date.now();return data;
+  }).finally(()=>{window._offplanListRequest=null;});
+  return window._offplanListRequest;
+}
+async function completeOffplanProject(project){
+  if(!project._list_summary)return project;
+  window._offplanDetailRequests=window._offplanDetailRequests||new Map();
+  let pending=window._offplanDetailRequests.get(project.id);
+  if(!pending){
+    pending=api('/api/offplan/'+encodeURIComponent(project.id)).then(data=>{
+      if(!data.project || String(data.project.id)!==String(project.id))throw new Error('تعذر تحميل تفاصيل المشروع');
+      return {...data.project,_list_summary:false};
+    }).finally(()=>window._offplanDetailRequests.delete(project.id));
+    window._offplanDetailRequests.set(project.id,pending);
+  }
+  Object.assign(project,await pending);return project;
+}
 function bhQuarter(d){ if(!d) return '—'; const dt=new Date(d); if(isNaN(dt)) return d; return 'Q'+(Math.floor(dt.getMonth()/3)+1)+' '+dt.getFullYear(); }
 function bhImgs(p){ let a=p.images; if(typeof a==='string'){try{a=JSON.parse(a)}catch(e){a=[]}} return Array.isArray(a)?a.filter(Boolean):[]; }
 function bhArr(v){ if(typeof v==='string'){try{v=JSON.parse(v)}catch(e){return []}} return Array.isArray(v)?v:[]; }
@@ -1505,7 +1504,7 @@ async function loadOffplan(){
   const container = $('#offplan-list');
   container.innerHTML = '<div class="bh-empty">جاري التحميل…</div>';
   try{
-    const data = await api('/api/offplan');
+    const data = await fetchOffplanList();
     const projects = data.projects || [];
     window._offplanCache = projects;
     bhFillFilters(projects);
@@ -1591,7 +1590,8 @@ async function bhInitDetailMap(p){
   L.marker([lat, lng]).addTo(_bhDetailMap).bindPopup('<b>' + esc(p.name || 'المشروع') + '</b>' + (p.location ? '<br>' + esc(p.location) : '')).openPopup();
   setTimeout(() => _bhDetailMap.invalidateSize(), 250);
 }
-function bhShowDetail(p){
+async function bhShowDetail(p){
+  try{p=await completeOffplanProject(p);}catch(error){toast(error.message,'error');return;}
   _bhGal = bhImgs(p); _bhGalIdx = 0;
   const amen = bhArr(p.amenities);
   const rows = [
@@ -1656,11 +1656,12 @@ function showOffplanModal() {
   $('#offplan-form').reset(); $('#offplan-modal').classList.remove('hidden');
 }
 function hideOffplanModal() { $('#offplan-modal').classList.add('hidden'); }
-function editOffplan(key){
+async function editOffplan(key){
   // key ممكن يكون id (string) أو index (number) — ندوّر بالاتنين
   const cache = window._offplanCache || [];
   const p = cache.find(x => String(x.id) === String(key)) || cache[key];
   if(!p) return;
+  try{await completeOffplanProject(p);}catch(error){toast(error.message,'error');return;}
   document.getElementById('op-id').value=p.id;
   window._opEditImages = Array.isArray(p.images)?p.images.slice():[];
   $('#op-name').value=p.name||''; $('#op-developer').value=p.developer||''; $('#op-location').value=p.location||'';
@@ -1675,8 +1676,9 @@ function editOffplan(key){
   const t=document.querySelector('#offplan-modal h3'); if(t) t.textContent='✏️ تعديل المشروع';
   $('#offplan-modal').classList.remove('hidden');
 }
-function openOffplanDetail(i){
+async function openOffplanDetail(i){
   const p=(window._offplanCache||[])[i]; if(!p) return;
+  try{await completeOffplanProject(p);}catch(error){toast(error.message,'error');return;}
   const sl={upcoming:'قادم',active:'نشط',sold_out:'نفد',handed_over:'تم التسليم'};
   const imgs=(p.images&&p.images.length)?`<div style="display:flex;gap:8px;overflow-x:auto;margin-bottom:12px">${p.images.map(u=>`<img loading="lazy" decoding="async" src="${u}" alt="" style="height:160px;border-radius:10px;object-fit:cover" />`).join('')}</div>`:'';
   document.getElementById('offplan-detail-content').innerHTML=`
@@ -1739,6 +1741,7 @@ $('#offplan-form').addEventListener('submit', async (e) => {
     const _opId = document.getElementById('op-id').value;
     if (_opId) { await api('/api/offplan/' + _opId, { method: 'PATCH', body }); toast('✅ تم تعديل المشروع'); }
     else { await api('/api/offplan', { method: 'POST', body }); toast('✅ تم إضافة المشروع'); }
+    window._offplanListFetchedAt=0;
     hideOffplanModal(); $('#offplan-form').reset(); loadOffplan();
   } catch (err) { toast(err.message, 'error'); }
 });

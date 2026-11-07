@@ -325,6 +325,7 @@ async function deleteOffplan(id) {
     text: 'تم حذف المشروع',
     run: async function () {
       try { await api('/api/offplan/'+id, { method: 'DELETE' }); } catch (e) { toast(e.message, 'error'); }
+      window._offplanListFetchedAt=0;
       loadOffplan();
     },
     onUndo: function () { loadOffplan(); },

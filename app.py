@@ -5009,13 +5009,20 @@ def get_offplan():
         search = request.args.get('search', '').strip()
         rows = []
         while True:
-            q = db.table('offplan_projects').select('*').order('created_at', desc=True).order('id')
+            # Lists need one cover and summary fields. Full descriptions, amenity
+            # payloads and payment plans belong to the selected project only.
+            cols = 'id,name,developer,location,city,lat,lng,total_units,sold_units,handover_date,price_from,price_to,status,images,source,created_at'
+            q = db.table('offplan_projects').select(cols).order('created_at', desc=True).order('id')
             if status:
                 q = q.eq('status', status)
             if search:
                 q = q.or_(or_ilike(('name', 'developer', 'location'), search))
             batch = q.range(len(rows), len(rows) + 999).execute().data or []
-            rows.extend(batch)
+            for row in batch:
+                row = {k: v for k, v in row.items() if k in cols.split(',')}
+                row['images'] = (row.get('images') or [])[:1]
+                row['_list_summary'] = True
+                rows.append(row)
             if len(batch) < 1000:
                 break
         if any(r.get('source') == 'reelly_chrome' for r in rows):
@@ -5023,8 +5030,27 @@ def get_offplan():
             from offplan_assets import replace_urls
             rows, _ = replace_urls(str(core.get_tenant() or core._org_for_user(request.user_id)), rows)
         return success_response({'projects': rows})
-    except Exception:
-        return success_response({'projects': []})
+    except Exception as exc:
+        logger.warning('Offplan list unavailable: %s', type(exc).__name__)
+        return error_response('تعذر تحميل المشاريع، حاول مرة أخرى', 500)
+
+
+@app.route('/api/offplan/<project_id>', methods=['GET'])
+@require_auth
+def get_offplan_project(project_id):
+    try:
+        rows = db.table('offplan_projects').select('*').eq('id', project_id).limit(1).execute().data or []
+        if not rows:
+            return error_response('المشروع غير موجود', 404)
+        row = rows[0]
+        if row.get('source') == 'reelly_chrome':
+            import core
+            from offplan_assets import replace_urls
+            row, _ = replace_urls(str(core.get_tenant() or core._org_for_user(request.user_id)), row)
+        return success_response({'project': row})
+    except Exception as exc:
+        logger.warning('Offplan detail unavailable: %s', type(exc).__name__)
+        return error_response('تعذر تحميل تفاصيل المشروع', 500)
 
 
 @app.route('/api/offplan', methods=['POST'])

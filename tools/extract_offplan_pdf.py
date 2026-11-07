@@ -1,6 +1,8 @@
 """Bounded local PDF extraction, with optional OCR; no model or network calls."""
 import argparse,csv,io,json,os,pathlib,re,shutil,subprocess,sys,tempfile,logging
 
+GLYPH_CODES=re.compile(r'/gid\d+|\(cid:\d+\)')
+
 def native_pages(file):
  if shutil.which('pdftotext'):
   result=subprocess.run(['pdftotext','-enc','UTF-8','-layout',str(file),'-'],capture_output=True,text=True,encoding='utf8',timeout=90,check=True)
@@ -42,10 +44,12 @@ def extract(file,ocr=False,cache=None):
  pages,engine=native_pages(file)
  if not pages or len(pages)>2000:raise ValueError('Document page count requires review')
  if sum(map(len,pages))>8000000:raise ValueError('Document text limit requires review')
- missing=[];ocr_pages=[];review=[];no_text=[];numeric_conflicts=[]
+ missing=[];ocr_pages=[];review=[];no_text=[];numeric_conflicts=[];unmapped=[]
  for index,text in enumerate(pages):
-  if re.search(r'[A-Za-z\u0600-\u06ff]',text):continue
+  broken_font=len(GLYPH_CODES.findall(text))>=3
+  if re.search(r'[A-Za-z\u0600-\u06ff]',text) and not broken_font:continue
   page=index+1
+  if broken_font:unmapped.append(page)
   if not ocr:missing.append(page);continue
   try:result=ocr_page(file,page,cache)
   except (subprocess.SubprocessError,RuntimeError,ValueError):
@@ -54,17 +58,19 @@ def extract(file,ocr=False,cache=None):
   ocr_pages.append(page)
   if result['text'].strip():
    # Native numeric labels must survive OCR, including an incorrectly read digit.
-   native_numbers=set(re.findall(r'\d+(?:[.,:/-]\d+)*',text))
+   native_numbers=set(re.findall(r'\d+(?:[.,:/-]\d+)*',GLYPH_CODES.sub('',text)))
    recognized_numbers=set(re.findall(r'\d+(?:[.,:/-]\d+)*',result['text']))
    if native_numbers-recognized_numbers:
     pages[index]=text+'\n'+result['text'];numeric_conflicts.append(page)
    else:pages[index]=result['text']
    if result['confidence'] is None or result['confidence']<65:review.append(page)
-  else:no_text.append(page)
+  else:
+   no_text.append(page)
+   if broken_font:missing.append(page)
  text=''.join('\n\nPage '+str(i+1)+'\n'+value for i,value in enumerate(pages))
  if len(text)>8000000:raise ValueError('Document text limit requires review')
  return {'text':text,'pages':len(pages),'pages_without_text':missing,'ocr_pages':ocr_pages,
-         'low_confidence_pages':review,'numeric_conflict_pages':numeric_conflicts,'no_text_detected_pages':no_text,'engine':engine}
+         'low_confidence_pages':review,'numeric_conflict_pages':numeric_conflicts,'unmapped_glyph_pages':unmapped,'no_text_detected_pages':no_text,'engine':engine}
 
 def main():
  if sys.platform!='win32':

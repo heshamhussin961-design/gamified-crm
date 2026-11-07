@@ -48,3 +48,18 @@ def test_document_translation_reuses_labels_but_preserves_every_line_and_number(
     assert set(wanted.values())=={'Price AED 1,500','Living room'}
     arabic=assemble_document(original,{digest('Price AED 1,500'):'السعر 1,500 درهم',digest('Living room'):'غرفة المعيشة'})
     assert arabic=='صفحة 1\nالسعر 1,500 درهم\nغرفة المعيشة\n\nصفحة 2\nالسعر 1,500 درهم\nغرفة المعيشة\n205\n'
+
+
+def test_unmapped_font_codes_require_ocr_and_are_not_property_numbers(monkeypatch):
+    monkeypatch.setattr(pdf,'native_pages',lambda file:(['/gid00021/gid00035/gid00045\n1,500'], 'fixture'))
+    assert pdf.extract(Path('synthetic.pdf'))['pages_without_text']==[1]
+    monkeypatch.setattr(pdf,'ocr_page',lambda *a:{'text':'Price AED 1,500','confidence':92})
+    result=pdf.extract(Path('synthetic.pdf'),ocr=True)
+    assert result['ocr_pages']==[1] and result['unmapped_glyph_pages']==[1]
+    assert not result['numeric_conflict_pages'] and '/gid' not in result['text']
+
+
+def test_empty_ocr_cannot_mark_broken_font_page_complete(monkeypatch):
+    monkeypatch.setattr(pdf,'native_pages',lambda file:(['(cid:21)(cid:35)(cid:45)'], 'fixture'))
+    monkeypatch.setattr(pdf,'ocr_page',lambda *a:{'text':'','confidence':None})
+    assert pdf.extract(Path('synthetic.pdf'),ocr=True)['pages_without_text']==[1]
