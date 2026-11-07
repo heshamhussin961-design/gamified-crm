@@ -24,7 +24,7 @@ try{
   else if(u.pathname==='/api/offplan/catalog/test-project')data={project};
   return route.fulfill({json:{status:'success',data}});
  });
- const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(base+'/app/offplan');
+ const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.stack||e.message));await page.goto(base+'/app/offplan');
  await page.getByText('2,103',{exact:true}).waitFor();assert(!(await page.locator('body').innerText()).includes('جاري استكمال الاستيراد والمطابقة'));
  assert(calls.some(u=>u.includes('date_field=construction_start')&&u.includes('sort_order=desc')));
  await page.getByRole('combobox',{name:'حالة البيع',exact:true}).click();await page.getByText('متاح للبيع (1153)',{exact:true}).last().click();
@@ -60,6 +60,11 @@ try{
  await page.goto(base+'/app/map-view');await page.locator('[data-offplan-projects="2097"]').waitFor();await page.getByRole('button',{name:'فتح مشروع برج الاختبار',exact:true}).waitFor();
  assert.equal(await page.locator('path[data-project-count]').count(),2096);assert.equal(await page.locator('path[data-project-count]').evaluateAll(nodes=>nodes.reduce((n,e)=>n+Number(e.dataset.projectCount),0)),2097);
  await page.getByRole('button',{name:'فتح مشروع برج الاختبار',exact:true}).focus();await page.keyboard.press('Enter');await page.getByRole('link',{name:'تحميل بروشور PDF',exact:true}).waitFor();
+ for(let i=0;i<3;i++){
+  await page.getByRole('button',{name:'مكان المشروع على الخريطة',exact:true}).click();await page.getByRole('button',{name:'فتح مشروع برج الاختبار',exact:true}).waitFor();
+  await page.locator('.leaflet-control-zoom-in').click();await page.getByRole('button',{name:'فتح مشروع برج الاختبار',exact:true}).focus();await page.keyboard.press('Enter');
+  await page.getByRole('link',{name:'تحميل بروشور PDF',exact:true}).waitFor();
+ }
  const proof=path.resolve(__dirname,'../company-ui-proof');fs.mkdirSync(proof,{recursive:true});await page.screenshot({path:path.join(proof,'offplan-project-desktop.png')});
  await page.setViewportSize({width:390,height:844});await page.waitForFunction(()=>innerWidth===390&&document.body.scrollWidth<=innerWidth);assert.equal(await page.getByRole('dialog').count(),0);await page.screenshot({path:path.join(proof,'offplan-project-mobile.png')});
  await page.goto(base+'/app/offplan?sale_status=on_sale&construction_status=under_construction&date_field=handover&date_from=2027-01-01');await page.getByRole('button',{name:'فتح تفاصيل برج الاختبار',exact:true}).waitFor();await page.waitForFunction(()=>document.body.scrollWidth<=innerWidth);assert.equal(await page.getByLabel('تاريخ المشروع من',{exact:true}).inputValue(),'2027-01-01');await page.screenshot({path:path.join(proof,'offplan-filters-mobile.png')});assert.deepEqual(errors,[]);
