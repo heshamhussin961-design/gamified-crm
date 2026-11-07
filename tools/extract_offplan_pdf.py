@@ -2,6 +2,18 @@
 import argparse,csv,io,json,os,pathlib,re,shutil,subprocess,sys,tempfile,logging
 
 GLYPH_CODES=re.compile(r'/gid\d+|\(cid:\d+\)')
+ENCODED_CONTROLS=re.compile(r'[\x00-\x06\x08\x0e-\x1f]')
+
+
+def broken_font(text):
+ # BEL is a common bullet marker; tabs/newlines/form-feed are layout, not glyphs.
+ return bool(GLYPH_CODES.search(text) or ENCODED_CONTROLS.search(text))
+
+
+def extraction_state(result):
+ if result.get('pages_without_text'):return 'needs_ocr'
+ if any(result.get(key) for key in ('low_confidence_pages','numeric_conflict_pages','unverified_ocr_pages','unreviewed_empty_pages')):return 'extraction_review'
+ return 'extracted'
 
 def native_pages(file):
  if shutil.which('pdftotext'):
@@ -44,12 +56,12 @@ def extract(file,ocr=False,cache=None):
  pages,engine=native_pages(file)
  if not pages or len(pages)>2000:raise ValueError('Document page count requires review')
  if sum(map(len,pages))>8000000:raise ValueError('Document text limit requires review')
- missing=[];ocr_pages=[];review=[];no_text=[];numeric_conflicts=[];unmapped=[]
+ missing=[];ocr_pages=[];review=[];no_text=[];numeric_conflicts=[];unmapped=[];empty_review=[]
  for index,text in enumerate(pages):
-  broken_font=len(GLYPH_CODES.findall(text))>=3
-  if re.search(r'[A-Za-z\u0600-\u06ff]',text) and not broken_font:continue
+  encoded=broken_font(text)
+  if re.search(r'[A-Za-z\u0600-\u06ff]',text) and not encoded:continue
   page=index+1
-  if broken_font:unmapped.append(page)
+  if encoded:unmapped.append(page)
   if not ocr:missing.append(page);continue
   try:result=ocr_page(file,page,cache)
   except (subprocess.SubprocessError,RuntimeError,ValueError):
@@ -66,11 +78,14 @@ def extract(file,ocr=False,cache=None):
    if result['confidence'] is None or result['confidence']<65:review.append(page)
   else:
    no_text.append(page)
-   if broken_font:missing.append(page)
+   # A floor-plan with clearly visible labels can yield zero OCR words. Empty
+   # recognition is not evidence of a blank/photo-only source page.
+   missing.append(page);empty_review.append(page)
  text=''.join('\n\nPage '+str(i+1)+'\n'+value for i,value in enumerate(pages))
  if len(text)>8000000:raise ValueError('Document text limit requires review')
  return {'text':text,'pages':len(pages),'pages_without_text':missing,'ocr_pages':ocr_pages,
-         'low_confidence_pages':review,'numeric_conflict_pages':numeric_conflicts,'unmapped_glyph_pages':unmapped,'no_text_detected_pages':no_text,'engine':engine}
+         'low_confidence_pages':review,'numeric_conflict_pages':numeric_conflicts,'unmapped_glyph_pages':unmapped,'no_text_detected_pages':no_text,
+         'unverified_ocr_pages':ocr_pages,'unreviewed_empty_pages':empty_review,'engine':engine}
 
 def main():
  if sys.platform!='win32':

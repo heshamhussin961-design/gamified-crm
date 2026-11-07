@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 import pytest,psycopg2
 from psycopg2 import sql
-import offplan_catalog as catalog,offplan_translation as translation,offplan_assets as assets,offplan_documents as documents
+import offplan_catalog as catalog,offplan_translation as translation,offplan_assets as assets,offplan_documents as documents,offplan_visual_text as visual
 from tests.test_offplan_catalog import snapshot
 
 pytestmark=pytest.mark.skipif(not os.getenv('COMPANY_WORKFLOW_TEST_DSN'),reason='Requires explicit isolated PostgreSQL test DSN')
@@ -30,7 +30,7 @@ def catalogue(monkeypatch):
   try:
    with conn:yield conn
   finally:conn.close()
- for module in (catalog,translation,assets,documents):monkeypatch.setattr(module,'connection',connect)
+ for module in (catalog,translation,assets,documents,visual):monkeypatch.setattr(module,'connection',connect)
  try:yield org,other,connect
  finally:
   assert namespace=='saeb_offplan_test_'+namespace[-32:] and len(namespace)==len('saeb_offplan_test_')+32
@@ -92,6 +92,58 @@ def test_construction_migration_backfills_original_dates_without_guessing(catalo
   q.execute((Path(__file__).parents[1]/'migrations/2026_11_07_offplan_construction_filters.sql').read_text())
  result=catalog.search(org)['projects'][0]
  assert result['source_construction_start']=='2024-02-29' and result['source_construction_status']=='completed'
+
+
+def test_visual_receipt_and_reservation_are_atomic_and_unknown_cannot_retry(catalogue):
+ org,other,connect=catalogue;key='a'*64
+ with connect() as c,c.cursor() as q:q.execute('INSERT INTO offplan_translation_budgets(organization_id,approved_usd) VALUES(%s,.3)',(org,))
+ assert visual.claim(org,key,{'kind':'test'}) is None
+ with pytest.raises(RuntimeError,match='unresolved'):visual.claim(org,key,{'kind':'test'})
+ with pytest.raises(RuntimeError,match='budget'):visual.claim(org,'b'*64,{'kind':'test'})
+ with pytest.raises(RuntimeError,match='budget'):visual.claim(other,key,{'kind':'test'})
+ with connect() as c,c.cursor() as q:
+  q.execute('SELECT batch_key,status FROM offplan_translation_batches');assert q.fetchall()==[(key,'unknown')]
+  q.execute('SELECT spent_and_reserved_usd FROM offplan_translation_budgets WHERE organization_id=%s',(org,));assert q.fetchone()[0]==Decimal('.2')
+
+
+def test_visual_settlement_is_single_and_success_is_reusable(catalogue):
+ from types import SimpleNamespace
+ org,other,connect=catalogue;key='a'*64
+ with connect() as c,c.cursor() as q:q.execute('INSERT INTO offplan_translation_budgets(organization_id,approved_usd) VALUES(%s,1)',(org,))
+ visual.claim(org,key,{'kind':'test'})
+ response=SimpleNamespace(usage=SimpleNamespace(input_tokens=100,output_tokens=10),id='test-receipt',status='completed',output_text='{"text":"Price 857.13","unreadable":[]}')
+ value,cost=visual.record(org,key,response)
+ assert value['text']=='Price 857.13' and cost==.000032
+ assert visual.claim(org,key,{'kind':'test'})==value
+ with pytest.raises(RuntimeError,match='already settled'):visual.record(org,key,response)
+ with connect() as c,c.cursor() as q:
+  q.execute('SELECT spent_and_reserved_usd FROM offplan_translation_budgets WHERE organization_id=%s',(org,));assert q.fetchone()[0]==Decimal('.000032')
+
+
+def test_incomplete_visual_output_is_kept_and_never_used_as_complete(catalogue):
+ from types import SimpleNamespace
+ org,other,connect=catalogue;key='a'*64
+ with connect() as c,c.cursor() as q:q.execute('INSERT INTO offplan_translation_budgets(organization_id,approved_usd) VALUES(%s,1)',(org,))
+ visual.claim(org,key,{'kind':'test'})
+ response=SimpleNamespace(usage=SimpleNamespace(input_tokens=100,output_tokens=10),id='test-incomplete',status='incomplete',output_text='{"text":"partial')
+ with pytest.raises(RuntimeError,match='Incomplete'):visual.record(org,key,response)
+ with pytest.raises(RuntimeError,match='unresolved'):visual.claim(org,key,{'kind':'test'})
+ with connect() as c,c.cursor() as q:
+  q.execute('SELECT status,error,output FROM offplan_translation_batches WHERE organization_id=%s AND batch_key=%s',(org,key));assert q.fetchone()==('received','provider_incomplete',response.output_text)
+
+
+def test_competing_visual_calls_can_only_reserve_once(catalogue):
+ org,other,connect=catalogue;key='a'*64
+ with connect() as c,c.cursor() as q:q.execute('INSERT INTO offplan_translation_budgets(organization_id,approved_usd) VALUES(%s,1)',(org,))
+ def attempt(_):
+  try:return visual.claim(org,key,{'kind':'test'}) is None
+  except RuntimeError:
+   logging.getLogger(__name__).debug('Expected duplicate visual receipt refusal')
+   return False
+ with ThreadPoolExecutor(max_workers=3) as pool:results=list(pool.map(attempt,range(3)))
+ assert results.count(True)==1
+ with connect() as c,c.cursor() as q:
+  q.execute('SELECT spent_and_reserved_usd FROM offplan_translation_budgets WHERE organization_id=%s',(org,));assert q.fetchone()[0]==Decimal('.2')
 
 
 def test_pdf_review_blocks_paid_translation_and_retains_coverage(catalogue,monkeypatch,tmp_path):

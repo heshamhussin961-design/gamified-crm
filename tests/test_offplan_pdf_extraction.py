@@ -63,3 +63,28 @@ def test_empty_ocr_cannot_mark_broken_font_page_complete(monkeypatch):
     monkeypatch.setattr(pdf,'native_pages',lambda file:(['(cid:21)(cid:35)(cid:45)'], 'fixture'))
     monkeypatch.setattr(pdf,'ocr_page',lambda *a:{'text':'','confidence':None})
     assert pdf.extract(Path('synthetic.pdf'),ocr=True)['pages_without_text']==[1]
+
+
+def test_one_unmapped_glyph_or_encoded_space_requires_recognition(monkeypatch):
+    monkeypatch.setattr(pdf,'native_pages',lambda file:(['Room (cid:123)', 'One\x03Bedroom\x12\x14', '\x07 Living room\nBedroom'], 'fixture'))
+    result=pdf.extract(Path('synthetic.pdf'))
+    assert result['pages_without_text']==[1,2]
+    assert result['unmapped_glyph_pages']==[1,2]
+    assert pdf.extraction_state(result)=='needs_ocr'
+
+
+def test_empty_ocr_on_scanned_floorplan_is_not_certified_photo_only(monkeypatch):
+    monkeypatch.setattr(pdf,'native_pages',lambda file:([''], 'fixture'))
+    monkeypatch.setattr(pdf,'ocr_page',lambda *a:{'text':'','confidence':None})
+    result=pdf.extract(Path('synthetic.pdf'),ocr=True)
+    assert result['unreviewed_empty_pages']==[1]
+    assert pdf.extraction_state(result)=='needs_ocr'
+
+
+def test_high_average_confidence_does_not_verify_floorplan_numbers(monkeypatch):
+    monkeypatch.setattr(pdf,'native_pages',lambda file:([''], 'fixture'))
+    monkeypatch.setattr(pdf,'ocr_page',lambda *a:{'text':'Sizes 973.57 - 85713','confidence':97})
+    result=pdf.extract(Path('synthetic.pdf'),ocr=True)
+    assert not result['low_confidence_pages']
+    assert result['unverified_ocr_pages']==[1]
+    assert pdf.extraction_state(result)=='extraction_review'
