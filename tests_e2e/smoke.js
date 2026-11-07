@@ -152,16 +152,7 @@ const RESET = '\x1b[0m', RED = '\x1b[31m', GREEN = '\x1b[32m', DIM = '\x1b[2m', 
   console.log(DIM + '─'.repeat(74) + RESET);
 
   // عدّاد قفلات الخيط الرئيسي
-  await page.evaluate(() => {
-    window.__stalls = [];
-    let last = performance.now();
-    setInterval(() => {
-      const now = performance.now();
-      const d = now - last - 100;
-      if (d > 250) window.__stalls.push(Math.round(d));
-      last = now;
-    }, 100);
-  });
+  await page.evaluate(require('./stall-probe.cjs').installStallProbe);
 
   // ─── زرع الأعطال (وضع اختبار الاختبار) ───
   if (SELFTEST) {
@@ -210,7 +201,7 @@ const RESET = '\x1b[0m', RED = '\x1b[31m', GREEN = '\x1b[32m', DIM = '\x1b[2m', 
     await page.evaluate(() => { if (typeof navigate === 'function') navigate('dashboard'); });
     await page.waitForTimeout(800);
 
-    await page.evaluate(() => { window.__stalls = []; });
+    await page.evaluate(() => { window.__beginStallProbe(); });
 
     const navOk = await page.evaluate(s => {
       try { navigate(s); return true; } catch (e) { return String(e.message || e); }

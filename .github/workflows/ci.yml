@@ -158,6 +158,10 @@ jobs:
         if: steps.creds.outputs.ready == 'true'
         run: npx playwright-core install --with-deps chromium
 
+      - name: Verify screen measurement isolation
+        if: steps.creds.outputs.ready == 'true'
+        run: node tests_e2e/stall-probe.test.cjs
+
       - name: ٢٧ شاشة — رسم · معالجات حيّة · مفيش فريز
         if: steps.creds.outputs.ready == 'true'
         env:
