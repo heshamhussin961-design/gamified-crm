@@ -50,16 +50,43 @@ def protect(text):
   literals.append(match.group());return '⟦N'+str(len(literals)-1)+'⟧'
  return NUMBER.sub(sub,text),literals
 
+def max_tandem_repeats(text):
+ """Count consecutive repeated word groups, not common words throughout prose."""
+ words=re.findall(r'\w+',text.casefold());longest=1
+ for width in range(1,9):
+  for offset in range(width):
+   previous=None;count=0
+   for start in range(offset,len(words)-width+1,width):
+    group=words[start:start+width]
+    count=count+1 if group==previous else 1;previous=group
+    longest=max(longest,count)
+ return longest
+
+def repeated_drawing_label(text):
+ """Translate only fully recognized repeated labels, preserving every occurrence."""
+ match=re.fullmatch(r'(?P<label>balcony below|open above)(?:\s+(?P=label)){2,}(?:\s+(?P<tail>ELECTRICAL|S\.S\.L|BATH))?',text.strip(),re.I)
+ if not match:return None
+ label=match['label'].casefold();count=len(re.findall(re.escape(label),text,re.I))
+ arabic={'balcony below':'شرفة سفلية','open above':'مفتوح من الأعلى'}[label]
+ tail={'':'','electrical':' كهرباء','s.s.l':' منسوب البلاطة الإنشائية (S.S.L)','bath':' حمام'}[(match['tail'] or '').casefold()]
+ return ' '.join([arabic]*count)+tail
+
 def restore(text,literals,original=None):
  if not isinstance(text,str):raise ValueError('Translation is not text')
  tokens=re.findall(r'⟦N(\d+)⟧',text)
  if sorted(map(int,tokens))!=list(range(len(literals))):raise ValueError('Translation changed a numeric placeholder')
+ if NUMBER.search(re.sub(r'⟦N\d+⟧','',text)):raise ValueError('Translation introduced an unprotected number')
  if not re.search(r'[\u0600-\u06ff]',text):raise ValueError('Translation did not contain Arabic')
  # A response can contain Arabic and still leave a brand half-transliterated
  # (for example Arabic letters glued to "iele") or stop midway through prose.
  if re.search(r'[\u0620-\u064a\u066e-\u06d3][A-Za-z]|[A-Za-z][\u0620-\u064a\u066e-\u06d3]',text):raise ValueError('Translation contains mixed-script word fragments')
  if UNTRANSLATED_PROSE.search(re.sub(r'https?://\S+|/vault/\S+','',text)):raise ValueError('Translation left ordinary prose in English')
  if original and len(original)>180 and len(text)<len(original)*.55:raise ValueError('Translation is unusually short and requires coverage review')
+ if original:
+  if max_tandem_repeats(text)>max(8,max_tandem_repeats(original)+2):raise ValueError('Translation introduced repeated text')
+  protected,_=protect(original)
+  for token in re.findall(r'(⟦N\d+⟧)\s*(?:Mn|million)\b',protected,re.I):
+   if not re.search(re.escape(token)+r'\s*(?:مليون|Mn\b|million\b)',text,re.I):raise ValueError('Translation changed a million unit')
  return re.sub(r'⟦N(\d+)⟧',lambda m:literals[int(m[1])],text)
 
 def cache(org,keys):
@@ -148,7 +175,8 @@ def translate_texts(org,wanted,workers=1):
  labels={}
  for key,text in wanted.items():
   if key in known:continue
-  if text.strip().casefold() in ('st','std','studio'):labels[key]='استوديو'
+  if label:=repeated_drawing_label(text):labels[key]=label
+  elif text.strip().casefold() in ('st','std','studio'):labels[key]='استوديو'
   elif match:=re.fullmatch(r'(\d+)\s*br',text.strip(),re.I):labels[key]=match[1]+' غرفة نوم'
  if labels:
   with connection() as conn,conn.cursor() as q:

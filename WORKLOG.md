@@ -1,4 +1,9 @@
 
+## 2026-11-07 — Retain exact repeated drawing labels and price units
+A recorded PDF translation repeated fourteen balcony labels more than forty times, and a later item looped until the output cap. Preserve the billed receipt and recover its one hundred strings through manual review; do not retry that paid request. Recognized repeated drawing labels now translate locally with exact occurrence counts. Other output is checked for invented tandem repetition, new unprotected numbers, and million-price units changed to another unit.
+
+Validation: full local suite passed; 57 focused catalogue/PDF/regression cases passed. PostgreSQL cases additionally verify zero provider calls and tenant-local caching for deterministic labels, plus retained usage and valid items when a completed response contains repetition. Existing unverified visual OCR remains held; original PDF bytes are untouched. Archive and whole-document Arabic remain in progress.
+
 ## 2026-11-06 — Authorized Saeb eleven-agent/glass migration (in progress)
 Owner reconfirmed migration after Barq. Preserve Saeb real-estate data/history and own integrations. Port the verified OpenAI workflow/chat capabilities and glass appearance; replace active Khaled/Sara. Backup, isolated tests, exact-commit deployment and live verification required. No external sending, login, password or payment changes.
 
