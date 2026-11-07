@@ -72,6 +72,7 @@
   "/api/trades/<trade_id>/respond": "ميزة لعب — محرّك الـ3D بينده جزء منها بس (minigame، npc-chat، garage، stamina/regen). الباقي متبني في السيرفر ومالوش واجهة لسه.",
   "/api/trades/create": "ميزة لعب — محرّك الـ3D بينده جزء منها بس (minigame، npc-chat، garage، stamina/regen). الباقي متبني في السيرفر ومالوش واجهة لسه.",
   "/api/wa/access-log": "بوابة الواتساب وخدماتها — بتتنده من `wa_gateway.py` والبوت، مش من لوحة الأدمن.",
+  "/api/wa/channel-status": "تستهلكها صفحة React crm-ui/src/pages/WhatsApp.tsx لعرض حالة الربط الحقيقية؛ الفاحص القديم يقرأ static/js فقط.",
   "/api/wa/chats/<chat_id>/export": "بوابة الواتساب وخدماتها — بتتنده من `wa_gateway.py` والبوت، مش من لوحة الأدمن.",
   "/api/wa/chats/<chat_id>/messages": "بوابة الواتساب وخدماتها — بتتنده من `wa_gateway.py` والبوت، مش من لوحة الأدمن.",
   "/api/wa/gateway/history": "بوابة الواتساب وخدماتها — بتتنده من `wa_gateway.py` والبوت، مش من لوحة الأدمن.",

@@ -1510,6 +1510,45 @@ def wa_create_account():
         return error_response(str(e), 500)
 
 
+@bp.route('/api/wa/channel-status', methods=['GET'])
+@check_role(['owner', 'admin', 'manager'])
+def wa_channel_status():
+    """Report current prerequisites without treating stored credentials as a connection."""
+    import requests
+    missing = [label for value, label in (
+        (whatsapp_client.PHONE_ID, 'معرّف رقم واتساب الرسمي'),
+        (whatsapp_client.TOKEN, 'رمز الوصول من ميتا'),
+        (WHATSAPP_APP_SECRET, 'مفتاح التحقق من رسائل تطبيق ميتا'),
+        (os.getenv('WHATSAPP_VERIFY_TOKEN') or FB_VERIFY_TOKEN, 'رمز ربط استقبال الرسائل'),
+    ) if not value]
+    official = {'state': 'incomplete', 'missing': missing,
+                'message': 'ربط واتساب الرسمي غير مكتمل؛ استقبال رسائل العملاء غير جاهز'}
+    if not missing:
+        try:
+            response = requests.get(
+                whatsapp_client.API_URL + '/' + whatsapp_client.PHONE_ID,
+                params={'fields': 'verified_name,display_phone_number,quality_rating'},
+                headers={'Authorization': 'Bearer ' + whatsapp_client.TOKEN}, timeout=5)
+            value = response.json()
+            if response.ok and value.get('id'):
+                official.update(state='configured', verified_name=value.get('verified_name'),
+                                message='ميتا تقبل بيانات الرقم؛ اكتمال الاستقبال والرد يتأكد برسالة اختبار واردة')
+            else:
+                official.update(state='provider_error', error_code=(value.get('error') or {}).get('code'),
+                                message='ميتا رفضت التحقق من الرقم؛ بيانات الربط تحتاج مراجعة')
+        except (requests.RequestException, ValueError):
+            logger.warning('WhatsApp channel status could not verify provider response')
+            official.update(state='unknown', message='تعذّر التحقق من ميتا الآن؛ حالة الاتصال غير مؤكدة')
+    try:
+        accounts = db.table('wa_accounts').select('status,bot_enabled').execute().data or []
+    except Exception:
+        logger.exception('WhatsApp channel status could not read linked accounts')
+        return error_response('تعذّر قراءة حالة حسابات واتساب', 503)
+    return success_response({'official': official,
+        'qr_connected': sum(a.get('status') == 'connected' for a in accounts),
+        'bot_enabled': os.getenv('WA_BOT_ENABLED', '0').lower() in ('1', 'true', 'yes', 'on')})
+
+
 @bp.route('/api/wa/accounts', methods=['GET'])
 @check_role(['admin', 'manager'])
 def wa_list_accounts():

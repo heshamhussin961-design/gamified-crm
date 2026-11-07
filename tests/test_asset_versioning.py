@@ -165,7 +165,9 @@ def test_stamp_follows_a_file_that_is_not_the_first_one(monkeypatch):
 
     def fake(p):
         if os.path.abspath(p) == os.path.abspath(target):
-            return real(p) + 5000
+            # A worktree can retain this file's timestamp from an older checkout.
+            # Simulate an edit after the current build, not after that old timestamp.
+            return max(real(p), int(before)) + 5000
         return real(p)
 
     monkeypatch.setattr(app_module.os.path, 'getmtime', fake)
