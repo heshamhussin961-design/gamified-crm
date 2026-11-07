@@ -86,7 +86,7 @@ def restore(text,literals,original=None):
   if max_tandem_repeats(text)>max(8,max_tandem_repeats(original)+2):raise ValueError('Translation introduced repeated text')
   protected,_=protect(original)
   for token in re.findall(r'(⟦N\d+⟧)\s*(?:Mn|million)\b',protected,re.I):
-   if not re.search(re.escape(token)+r'\s*(?:مليون|Mn\b|million\b)',text,re.I):raise ValueError('Translation changed a million unit')
+   if not re.search(re.escape(token)+r'\s*(?:مليون|ملايين|Mn\b|millions?\b)',text,re.I):raise ValueError('Translation changed a million unit')
  return re.sub(r'⟦N(\d+)⟧',lambda m:literals[int(m[1])],text)
 
 def cache(org,keys):

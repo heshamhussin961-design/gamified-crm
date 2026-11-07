@@ -35,6 +35,7 @@ def test_million_price_unit_cannot_become_square_metres():
  nums=tr.protect(source)[1]
  good='⟦N0⟧ غرف نوم ⟦N1⟧ ⟦N2⟧ ⟦N3⟧ ⟦N4⟧ مليون'
  assert '4.6 مليون' in tr.restore(good,nums,source)
+ assert '4.6 ملايين' in tr.restore(good.replace('مليون','ملايين'),nums,source)
  with pytest.raises(ValueError,match='million unit'):tr.restore(good.replace('مليون','م²'),nums,source)
  with pytest.raises(ValueError,match='unprotected number'):tr.restore(good+' وخصم 10%',nums,source)
 
