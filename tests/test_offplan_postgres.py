@@ -224,6 +224,31 @@ def test_repeated_drawing_labels_are_cached_without_any_provider_request(catalog
  with connect() as c,c.cursor() as q:
   q.execute('SELECT count(*) FROM offplan_translation_batches');assert q.fetchone()[0]==0
 
+
+def test_json_escaped_nul_holds_only_bad_item_without_rolling_back_paid_batch(catalogue,monkeypatch):
+ from types import SimpleNamespace
+ import json,core,openai_company_agents
+ org,_,connect=catalogue
+ with connect() as c,c.cursor() as q:q.execute('INSERT INTO offplan_translation_budgets(organization_id,approved_usd) VALUES(%s,.1)',(org,))
+ source='shaped by the comfort of resort living and the';key=translation.digest(source)
+ wanted={key:source,translation.digest('Pool'):'Pool'}
+ aliases=translation.prepare_batch(wanted)[2]
+ values={alias:'تشكّلها راحة العيش في المنتجعات و\x00الهواء' if k==key else 'مسبح' for alias,k in aliases.items()}
+ response=SimpleNamespace(status='completed',id='fixture-nul',output_text=json.dumps({'items':values}),usage=SimpleNamespace(input_tokens=10,output_tokens=10))
+ calls=[]
+ def create(**kwargs):calls.append(kwargs);return response
+ monkeypatch.setattr(core,'get_tenant',lambda:org)
+ monkeypatch.setattr(openai_company_agents,'client',lambda *_:SimpleNamespace(responses=SimpleNamespace(create=create)))
+ with pytest.raises(ValueError,match='validated items were saved'):translation.translate_batch(org,wanted)
+ assert translation.cache(org,wanted)=={translation.digest('Pool'):'مسبح'}
+ with connect() as c,c.cursor() as q:
+  q.execute('SELECT status,error,cost_usd,output FROM offplan_translation_batches WHERE organization_id=%s',(org,));row=q.fetchone()
+  assert row[0]=='reviewed_partial' and 'invalid control characters' in json.loads(row[1])[key]
+  assert row[2]==Decimal('.000014') and row[3]==response.output_text
+  q.execute('SELECT spent_and_reserved_usd FROM offplan_translation_budgets WHERE organization_id=%s',(org,));assert q.fetchone()[0]==Decimal('.000014')
+ with pytest.raises(RuntimeError,match='recorded attempt'):translation.translate_batch(org,wanted)
+ assert len(calls)==1
+
 def test_completed_provider_repetition_is_held_with_usage_and_valid_items_preserved(catalogue,monkeypatch):
  from types import SimpleNamespace
  import json,core,openai_company_agents
