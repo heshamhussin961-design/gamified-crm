@@ -93,7 +93,7 @@ def file_manifest(org,source,arabic=None):
  ar_media=(arabic or {}).get('media') or {}
  ar_names={f.get('file') or f.get('url'):f.get('name') for f in (ar_media.get('files') or [])+(ar_media.get('links') or []) if isinstance(f.get('file') or f.get('url'),str)}
  with connection() as conn,conn.cursor(cursor_factory=RealDictCursor) as q:
-  q.execute('SELECT asset_key,source_url,status,mime,bytes,text_status FROM offplan_catalog_assets WHERE organization_id=%s AND source_url=ANY(%s) ORDER BY asset_key',(org,urls));rows=[dict(r) for r in q.fetchall()]
+  q.execute('SELECT asset_key,source_url,status,mime,bytes,text_status,text_details FROM offplan_catalog_assets WHERE organization_id=%s AND source_url=ANY(%s) ORDER BY asset_key',(org,urls));rows=[dict(r) for r in q.fetchall()]
  for row in rows:
   row.update(names.get(row['source_url'],{}))
   row['name_ar']=ar_names.get(row['source_url'])
@@ -190,7 +190,7 @@ def download(org,key,url,etag=None):
     if linked.exists():linked.unlink()
    etag=r.headers.get('etag');temp.replace(dest)
    with connection() as conn,conn.cursor() as q:
-    q.execute("UPDATE offplan_catalog_assets SET status='ready',mime=%s,bytes=%s,source_bytes=%s,source_sha256=%s,image_optimized=%s,pdf_optimized=%s,original_text=CASE WHEN content_sha256=%s THEN original_text END,arabic_text=CASE WHEN content_sha256=%s THEN arabic_text END,text_status=CASE WHEN content_sha256=%s THEN text_status END,content_sha256=%s,etag=%s,error=NULL,saved_at=now(),checked_at=now() WHERE organization_id=%s AND asset_key=%s",(kind,size,original_size,original_hash,optimized,pdf_optimized,digest.hexdigest(),digest.hexdigest(),digest.hexdigest(),digest.hexdigest(),etag,org,key))
+    q.execute("UPDATE offplan_catalog_assets SET status='ready',mime=%s,bytes=%s,source_bytes=%s,source_sha256=%s,image_optimized=%s,pdf_optimized=%s,original_text=CASE WHEN content_sha256=%s THEN original_text END,arabic_text=CASE WHEN content_sha256=%s THEN arabic_text END,text_status=CASE WHEN content_sha256=%s THEN text_status END,text_details=CASE WHEN content_sha256=%s THEN text_details ELSE '{}'::jsonb END,content_sha256=%s,etag=%s,error=NULL,saved_at=now(),checked_at=now() WHERE organization_id=%s AND asset_key=%s",(kind,size,original_size,original_hash,optimized,pdf_optimized,digest.hexdigest(),digest.hexdigest(),digest.hexdigest(),digest.hexdigest(),digest.hexdigest(),etag,org,key))
    return size
  finally:
   if temp.exists():temp.unlink()
