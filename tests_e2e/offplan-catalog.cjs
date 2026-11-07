@@ -7,7 +7,9 @@ const server=http.createServer((req,res)=>{const u=new URL(req.url,'http://local
 try{
  const context=await browser.newContext({viewport:{width:1440,height:1000},serviceWorkers:'block'});await context.addCookies([{name:'sa_li',value:'1',url:base}]);const calls=[];
  const project={id:'test-project',name:'Test Tower',name_ar:'برج الاختبار',developer:'Test Developer',developer_ar:'المطور التجريبي',location:'JVC',location_ar:'قرية جميرا',city:'Dubai',source_region:'Dubai',source:'reelly_chrome',translation_status:'translated',price_from:1200000,source_handover:'2029-03-31',source_sale_status:'on_sale',source_synced_at:'2026-11-07T00:00:00Z',source_updated_at:'2026-11-06T00:00:00Z',description:'Two pools',description_ar:'حمامان للسباحة',source_hash:'same',translation_source_hash:'same',original:{sections:{project:{status:200,data:{name:'Test Tower',extra_field:'Two pools'}},units:{status:200,data:Array.from({length:25},(_,i)=>({number:i+1}))}}},arabic:{project:{name:'برج الاختبار',extra_field:'حمامان للسباحة'},units:Array.from({length:25},(_,i)=>({number:i+1}))},arabic_labels:{extra_field:'تفصيل إضافي'},local_archive:{total:4,local:4,pending:0}};
- project.developer_id='developer-one';project.images=['/api/offplan/catalog-assets/org/photo'];project.download_files=[{asset_key:'doc',category:'brochure',name:'Test Tower brochure',status:'pending',view_url:'/api/offplan/catalog-assets/org/doc',download_url:'/api/offplan/catalog-assets/org/doc?download=1',is_image:false},{asset_key:'photo',name:'Project image',status:'ready',view_url:project.images[0],source_url:project.images[0],download_url:project.images[0]+'?download=1',is_image:true}];
+ project.description_ar='##### الحقائق العامة عن المشروع\n\nحمامان للسباحة';
+ for(const units of [project.original.sections.units.data,project.arabic.units])Object.assign(units[0],{size:6540,layout:{metadata:{size:61342,width:2064,height:1693,mime:'image/webp'}}});
+ project.developer_id='developer-one';project.images=['/api/offplan/catalog-assets/org/photo'];project.download_files=[{asset_key:'doc',category:'brochure',name:'Test Tower brochure',name_ar:'ترجمة قديمة لاسم الملف',text_status:'needs_ocr',arabic_url:'/old-arabic-text',status:'pending',view_url:'/api/offplan/catalog-assets/org/doc',download_url:'/api/offplan/catalog-assets/org/doc?download=1',is_image:false},{asset_key:'photo',name:'Project image',status:'ready',view_url:project.images[0],source_url:project.images[0],download_url:project.images[0]+'?download=1',is_image:true}];
  const developers=[{id:'developer-one',name:'Test Developer',name_ar:'المطور التجريبي',project_count:2097},{id:'developer-two',name:'Other Developer',project_count:0}];
  project.source_construction_start='2025-03-01';project.source_construction_status='under_construction';project.handover_date='2029-03-31';
  const mapProjects=Array.from({length:2097},(_,i)=>({id:i===0?project.id:'map-'+i,name:i===0?project.name:'Project '+i,name_ar:i===0?project.name_ar:'مشروع '+i,lat:25+(i===2?1:i)*.0001,lng:55+(i===2?1:i)*.0001}));
@@ -22,7 +24,7 @@ try{
   else if(u.pathname==='/api/offplan/catalog/test-project')data={project};
   return route.fulfill({json:{status:'success',data}});
  });
- const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(base+'/app/offplan');
+ const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.stack||e.message));await page.goto(base+'/app/offplan');
  await page.getByText('2,103',{exact:true}).waitFor();assert(!(await page.locator('body').innerText()).includes('جاري استكمال الاستيراد والمطابقة'));
  assert(calls.some(u=>u.includes('date_field=construction_start')&&u.includes('sort_order=desc')));
  await page.getByRole('combobox',{name:'حالة البيع',exact:true}).click();await page.getByText('متاح للبيع (1153)',{exact:true}).last().click();
@@ -40,6 +42,13 @@ try{
  await page.getByRole('button',{name:'فتح تفاصيل برج الاختبار',exact:true}).waitFor();await page.getByRole('button',{name:'فتح تفاصيل برج الاختبار',exact:true}).focus();await page.keyboard.press('Enter');
  await page.getByText('المطور التجريبي',{exact:true}).last().waitFor();await page.getByText('نسخ محفوظة على الصائب: 4 من 4 صورة وملف',{exact:true}).waitFor();
  assert(page.url().endsWith('/app/offplan/test-project'));assert.equal(await page.getByRole('dialog').count(),0);
+ await page.getByRole('heading',{name:'الحقائق العامة عن المشروع',exact:true}).waitFor();
+ await page.getByText('المستندات بلغتها الأصلية؛ الإنجليزي إنجليزي والعربي عربي.',{exact:true}).waitFor();
+ await page.getByText('Test Tower brochure',{exact:true}).waitFor();
+ assert.equal(await page.locator('#project-documents a[href="/old-arabic-text"]').count(),0);
+ assert(!(await page.locator('#project-documents').innerText()).includes('قبل ترجمته'));
+ assert(!(await page.locator('body').innerText()).includes('نصوص المستندات المترجمة'));
+ for(const [label,expected] of [['المساحة بالقدم المربع','6540'],['حجم الملف بالبايت','61342'],['العرض بالبكسل','2064'],['الارتفاع بالبكسل','1693']])assert((await page.getByText(label,{exact:true}).locator('xpath=ancestor::tr[1]').innerText()).includes(expected),label+' must retain its correct unit');
  await page.getByRole('button',{name:'العودة للمشاريع',exact:true}).click();await page.getByRole('button',{name:'فتح تفاصيل برج الاختبار',exact:true}).waitFor();assert(page.url().includes('date_from=2024-01-01'));await page.getByRole('button',{name:'فتح تفاصيل برج الاختبار',exact:true}).click();
  const download=page.waitForEvent('download');await page.getByRole('link',{name:'تحميل بروشور PDF',exact:true}).click();assert.equal((await download).suggestedFilename(),'brochure.pdf');
  await page.reload();await page.getByRole('link',{name:'تحميل بروشور PDF',exact:true}).waitFor();
@@ -51,6 +60,11 @@ try{
  await page.goto(base+'/app/map-view');await page.locator('[data-offplan-projects="2097"]').waitFor();await page.getByRole('button',{name:'فتح مشروع برج الاختبار',exact:true}).waitFor();
  assert.equal(await page.locator('path[data-project-count]').count(),2096);assert.equal(await page.locator('path[data-project-count]').evaluateAll(nodes=>nodes.reduce((n,e)=>n+Number(e.dataset.projectCount),0)),2097);
  await page.getByRole('button',{name:'فتح مشروع برج الاختبار',exact:true}).focus();await page.keyboard.press('Enter');await page.getByRole('link',{name:'تحميل بروشور PDF',exact:true}).waitFor();
+ for(let i=0;i<3;i++){
+  await page.getByRole('button',{name:'مكان المشروع على الخريطة',exact:true}).click();await page.getByRole('button',{name:'فتح مشروع برج الاختبار',exact:true}).waitFor();
+  await page.locator('.leaflet-control-zoom-in').click();await page.getByRole('button',{name:'فتح مشروع برج الاختبار',exact:true}).focus();await page.keyboard.press('Enter');
+  await page.getByRole('link',{name:'تحميل بروشور PDF',exact:true}).waitFor();
+ }
  const proof=path.resolve(__dirname,'../company-ui-proof');fs.mkdirSync(proof,{recursive:true});await page.screenshot({path:path.join(proof,'offplan-project-desktop.png')});
  await page.setViewportSize({width:390,height:844});await page.waitForFunction(()=>innerWidth===390&&document.body.scrollWidth<=innerWidth);assert.equal(await page.getByRole('dialog').count(),0);await page.screenshot({path:path.join(proof,'offplan-project-mobile.png')});
  await page.goto(base+'/app/offplan?sale_status=on_sale&construction_status=under_construction&date_field=handover&date_from=2027-01-01');await page.getByRole('button',{name:'فتح تفاصيل برج الاختبار',exact:true}).waitFor();await page.waitForFunction(()=>document.body.scrollWidth<=innerWidth);assert.equal(await page.getByLabel('تاريخ المشروع من',{exact:true}).inputValue(),'2027-01-01');await page.screenshot({path:path.join(proof,'offplan-filters-mobile.png')});assert.deepEqual(errors,[]);

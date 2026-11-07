@@ -29,7 +29,7 @@ Original JSON, photos and PDFs are immutable evidence; Arabic is a separate laye
 
 Hussein approved a separate **cumulative USD20 ceiling on 7 November 2026** for initial catalogue translation. The organization-scoped `offplan_translation_budgets` ledger records `approved_usd` and `spent_and_reserved_usd` under atomic row updates. Default approval is zero. This budget does not reset daily and does not increase the ordinary company-agent cap. Configure only the owner-approved value, record the approval, and stop before exceeding it.
 
-`tools/translate_offplan_catalog.py --organization ORG --limit 10000` translates project metadata first. Optional `--documents` extracts original PDF text in an isolated process and saves a separate Arabic text download; it does not claim to reproduce brochure layout. Scanned pages or parsing failures are explicitly marked for OCR/review, never counted as fully translated. Do not describe the catalogue as fully complete while these checks or file copies are pending.
+`tools/translate_offplan_catalog.py --organization ORG --limit 10000` translates project metadata only. On 7 November 2026 Hussein explicitly cancelled document translation to avoid further token spend: English documents stay English, Arabic documents stay Arabic. Do not use `--documents`, resume old document translation pipelines, or transcribe scanned pages for translation. Existing translations and cost records are retained, but document translation coverage is no longer a completion requirement. Original-language PDFs remain directly viewable and downloadable. File-copy and source-coverage checks still apply.
 
 ## Application and Salma
 

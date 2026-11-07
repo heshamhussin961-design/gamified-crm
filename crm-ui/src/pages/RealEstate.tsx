@@ -158,7 +158,7 @@ function MiniMap({ lat, lng }: { lat: number; lng: number }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ref.current) return;
-    const m = L.map(ref.current).setView([lat, lng], 15);
+    const m = L.map(ref.current, { zoomAnimation: false }).setView([lat, lng], 15);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(m);
     L.circleMarker([lat, lng], { radius: 9, color: '#2563EB' }).addTo(m);
     return () => { m.remove(); };
@@ -499,10 +499,11 @@ export function MapPage() {
   },[listings.data,offplan.data,show,type,navigate]);
   useEffect(()=>{
     if(!ref.current||map.current)return;
-    map.current=L.map(ref.current).setView([25.2,55.3],10);
+    // Routes can close during zoom; Leaflet's zoom timer outlives remove().
+    map.current=L.map(ref.current,{zoomAnimation:false}).setView([25.2,55.3],10);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map.current);
     layer.current=L.layerGroup().addTo(map.current);
-    return ()=>{map.current?.remove();map.current=null;};
+    return ()=>{map.current?.remove();map.current=null;layer.current=null;};
   },[]);
   useEffect(()=>{
     if(!layer.current)return;layer.current.clearLayers();
