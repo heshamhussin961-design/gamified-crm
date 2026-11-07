@@ -5,6 +5,13 @@ import pytest
 import core,offplan_catalog as catalog,offplan_assets as assets,offplan_translation as translation
 from offplan_agent_tools import execute
 
+def test_regulatory_identifiers_and_provenance_remain_exact_while_names_translate():
+ payload={'dld_legality':[{'developer_number':'CN-5128721','match_source':'csv:subset','developer_name':'Example Homes'}]}
+ wanted=translation.strings(payload)
+ assert wanted=={translation.digest('Example Homes'):'Example Homes'}
+ result=translation.translated_payload(payload,{translation.digest('Example Homes'):'إكزامبل هومز'})['dld_legality'][0]
+ assert result=={'developer_number':'CN-5128721','match_source':'csv:subset','developer_name':'إكزامبل هومز'}
+
 def test_image_compression_preserves_dimensions_alpha_and_never_expands_file(tmp_path):
  from PIL import Image
  from offplan_image_storage import compress_image
