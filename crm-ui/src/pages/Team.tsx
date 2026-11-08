@@ -9,7 +9,7 @@ import { PersonalRecord } from '../components/Records';
 import { isAdmin, isManager, useMe } from '../me';
 import dayjs from 'dayjs';
 import { api } from '../api';
-import { dt, Err, PageTitle, useAction, useApi } from '../hooks';
+import { dateText, dt, Err, PageTitle, useAction, useApi } from '../hooks';
 import { ROLE, ROLE_OPTIONS } from '../labels';
 import { useEmployees } from './shared';
 
@@ -92,8 +92,8 @@ function EmployeeProfile({ emp, onClose, onDone }: { emp: any | null; onClose: (
         { key: 'p', label: t('الملف الشخصي'), children: <PersonalRecord type="employee" id={emp.id} /> },
         {
           key: 'a', label: t('سجل الحضور'), children: <Table size="small" rowKey="id" loading={hist.loading} dataSource={hist.data?.history || []}
-            columns={[{ title: t('اليوم'), dataIndex: 'date' }, { title: t('حضور'), dataIndex: 'check_in', render: (v) => (v ? dayjs(v).format('h:mm a') : '—') },
-              { title: t('انصراف'), dataIndex: 'check_out', render: (v) => (v ? dayjs(v).format('h:mm a') : '—') },
+            columns={[{ title: t('اليوم'), dataIndex: 'date' }, { title: t('حضور'), dataIndex: 'check_in', render: (v) => (v ? dateText(v, 'h:mm a') : '—') },
+              { title: t('انصراف'), dataIndex: 'check_out', render: (v) => (v ? dateText(v, 'h:mm a') : '—') },
               { title: t('ساعات'), dataIndex: 'total_hours', render: (v) => (v != null ? Number(v).toFixed(1) : '—') }]} />,
         },
       ]} />}
@@ -226,8 +226,8 @@ export function AttendancePage() {
         <>
           <Err error={own.error} />
           <Table size="small" rowKey="id" loading={own.loading} dataSource={own.data?.history || []}
-            columns={[{ title: t('اليوم'), dataIndex: 'date' }, { title: t('حضور'), dataIndex: 'check_in', render: (v) => (v ? dayjs(v).format('h:mm a') : '—') },
-              { title: t('انصراف'), dataIndex: 'check_out', render: (v) => (v ? dayjs(v).format('h:mm a') : '—') },
+            columns={[{ title: t('اليوم'), dataIndex: 'date' }, { title: t('حضور'), dataIndex: 'check_in', render: (v) => (v ? dateText(v, 'h:mm a') : '—') },
+              { title: t('انصراف'), dataIndex: 'check_out', render: (v) => (v ? dateText(v, 'h:mm a') : '—') },
               { title: t('ساعات'), dataIndex: 'total_hours', render: (v) => (v != null ? Number(v).toFixed(1) : '—') }]} />
         </>
       ) : <>
@@ -242,8 +242,8 @@ export function AttendancePage() {
         <Table rowKey="id" loading={daily.loading} dataSource={daily.data?.records || []}
           columns={[
             { title: t('الموظف'), render: (_, r: any) => r.employees?.full_name || '—' },
-            { title: t('الحضور'), dataIndex: 'check_in', render: (v) => (v ? dayjs(v).format('h:mm a') : '—') },
-            { title: t('الانصراف'), dataIndex: 'check_out', render: (v) => (v ? dayjs(v).format('h:mm a') : '—') },
+            { title: t('الحضور'), dataIndex: 'check_in', render: (v) => (v ? dateText(v, 'h:mm a') : '—') },
+            { title: t('الانصراف'), dataIndex: 'check_out', render: (v) => (v ? dateText(v, 'h:mm a') : '—') },
             { title: t('الساعات'), dataIndex: 'total_hours', render: (v) => (v != null ? Number(v).toFixed(1) : '—') },
             { title: 'GPS', dataIndex: 'gps_verified', render: (v) => (v ? <CheckOutlined /> : <CloseOutlined style={{ opacity: 0.4 }} />) },
           ]} />

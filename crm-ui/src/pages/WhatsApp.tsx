@@ -6,9 +6,8 @@ import {
 import { DeleteOutlined, LogoutOutlined, PlusOutlined, QrcodeOutlined, ReloadOutlined, SendOutlined } from '@ant-design/icons';
 import { useNavigation } from '@refinedev/core';
 import { Link } from 'react-router';
-import dayjs from 'dayjs';
 import { api } from '../api';
-import { ago, dt, Err, PageTitle, POLL, useAction, useApi } from '../hooks';
+import { dateText, ago, dt, Err, PageTitle, POLL, useAction, useApi } from '../hooks';
 import { empName, useEmployees } from './shared';
 
 const BOT: Record<string, string> = { yusuf: t('يوسف'), khaled: t('خالد — سجل قديم'), sara: t('سارة — سجل قديم') };
@@ -225,7 +224,7 @@ function QrInbox() {
                   <div key={m.id} style={{ display: 'flex', justifyContent: out ? 'flex-end' : 'flex-start' }}>
                     <div className="chat-bubble" style={{ maxWidth: '75%', padding: '8px 12px', borderRadius: 12, background: out ? '#15803D' : 'var(--bubble-in)', color: out ? '#fff' : undefined }}>
                       {m.body || `(${m.type})`}
-                      <div style={{ fontSize: 11, opacity: 0.6 }}>{m.ts ? dayjs(m.ts).format('h:mm a · D MMM') : ''}</div>
+                      <div style={{ fontSize: 11, opacity: 0.6 }}>{m.ts ? dateText(m.ts, 'h:mm a · D MMM') : ''}</div>
                     </div>
                   </div>
                 );

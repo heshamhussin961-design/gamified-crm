@@ -77,9 +77,11 @@ export const POLL = 45000;
 
 export const money = (v: unknown) =>
   v == null || v === '' ? '—' : `${Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${t('د.إ')}`;
-export const dt = (v?: string) => (v ? dayjs(v).format('D MMM YYYY — h:mm a') : '—');
-export const d = (v?: string) => (v ? dayjs(v).format('D MMM YYYY') : '—');
-// اللغة صريحة: pro-components بيقلب لغة dayjs العامة لصيني
+// Pin each displayed value: lazy-loaded pro-components can change Day.js's global locale.
+export const dateText = (v: string | undefined, format: string) =>
+  v ? dayjs(v).locale(isEn ? 'en' : 'ar').format(format) : '—';
+export const dt = (v?: string) => dateText(v, 'D MMM YYYY — h:mm a');
+export const d = (v?: string) => dateText(v, 'D MMM YYYY');
 export const ago = (v?: string) => (v ? dayjs(v).locale(isEn ? 'en' : 'ar').fromNow() : '—');
 
 export function PageTitle({ title, sub, extra }: { title: string; sub?: string; extra?: React.ReactNode }) {
