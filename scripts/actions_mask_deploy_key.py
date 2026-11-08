@@ -6,7 +6,7 @@ import sys
 
 
 def export(encoded,environment_file,emit=print):
-    value=base64.b64decode(encoded,validate=True).decode('utf-8')
+    value=base64.b64decode(''.join(encoded.split()),validate=True).decode('utf-8')
     if not value.strip() or '\x00' in value:raise ValueError('Invalid deployment material')
     # GitHub's workflow command protocol requires escaping multiline values.
     escaped=value.replace('%','%25').replace('\r','%0D').replace('\n','%0A')

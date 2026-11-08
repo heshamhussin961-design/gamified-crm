@@ -9,7 +9,8 @@ def test_registers_multiline_mask_before_export(tmp_path):
         assert not path.exists()
         events.append(message)
         assert kwargs['flush']
-    export(base64.b64encode(value.encode()).decode(),path,emit)
+    encoded=base64.b64encode(value.encode()).decode()
+    export(encoded[:8]+'\n'+encoded[8:]+'\n',path,emit)
     assert events==['::add-mask::fixture%25first%0D%0Afixture-second%0A']
     written=path.read_text()
     assert written.startswith('SSH_KEY<<DEPLOY_')
