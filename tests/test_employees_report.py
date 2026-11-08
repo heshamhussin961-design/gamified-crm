@@ -7,6 +7,24 @@
 """
 
 import agent_brain as ab
+import re
+import pytest
+
+
+@pytest.mark.parametrize('changes', [dict(open_leads=0), dict(evaluated=False), dict(counted=0), dict(days_below=8), dict(days_below=4), dict(outcomes={'answered':1,'no_answer':4}), dict(outcomes={'answered':4})])
+def test_english_employee_assessment_keeps_all_generated_prose_english(changes):
+    result=_v(language='en',**changes)
+    assert result and not re.search('[\u0600-\u06ff]',result)
+
+
+def test_english_team_summary_preserves_names_without_translating_records():
+    rows=[{'name':'Jane','open_leads':0,'actions_counted':0,'evaluated':False}]*3
+    rows+=[{'name':'Sam','open_leads':10,'actions_counted':0,'evaluated':True},
+           {'name':'Ali','open_leads':10,'actions_counted':5,'evaluated':True}]
+    result=ab.team_verdict(rows,1,language='en')
+    assert all(s in result for s in ('allocation','Sam','Ali'))
+    assert not re.search('[\u0600-\u06ff]',result)
+    assert ab.team_verdict([],1,language='en')=='No active sales agents.'
 
 
 def _v(**kw):

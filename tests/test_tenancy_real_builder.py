@@ -8,6 +8,30 @@ from postgrest import SyncPostgrestClient
 import core
 
 
+@pytest.mark.parametrize('terminal', [None, 'single', 'maybe_single'])
+def test_nulls_last_ordering_preserves_sealed_company_and_other_filters(terminal):
+    seen=[]
+    def respond(request):
+        seen.append(request)
+        return httpx.Response(200,json={'id':'test'} if terminal else [])
+    client=SyncPostgrestClient('https://database.example.test')
+    client.session.close()
+    client.session=httpx.Client(base_url='https://database.example.test',transport=httpx.MockTransport(respond))
+    try:
+        query=core._ScopedQuery(client.from_('leads'),'company-a').select('*').eq('id','test').order('created_at',desc=True)
+        if terminal:query=getattr(query,terminal)()
+        query.params=query.params.remove('order').add('order','created_at.desc.nullslast')
+        with pytest.raises(ValueError):
+            query.params=query.params.remove('organization_id').add('organization_id','eq.company-b')
+        with pytest.raises(ValueError):
+            query.params=query.params.remove('id')
+        query.execute()
+        assert seen[0].url.params['order']=='created_at.desc.nullslast'
+        assert seen[0].url.params.get_list('organization_id')==['eq.company-a']
+        assert seen[0].url.params['id']=='eq.test'
+    finally:client.session.close()
+
+
 @pytest.mark.parametrize('operation', ['insert', 'upsert'])
 @pytest.mark.parametrize('keyword', [False, True])
 def test_insert_builder_executes_with_stamped_company(operation, keyword):

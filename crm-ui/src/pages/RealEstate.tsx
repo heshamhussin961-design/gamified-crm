@@ -10,7 +10,7 @@ import OffplanCatalog from '../components/OffplanCatalog';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { api, apiUpload } from '../api';
-import { t } from '../i18n';
+import { isEn, t } from '../i18n';
 import { ago, d, Err, Kpis, money, PageTitle, POLL, useAction, useApi } from '../hooks';
 import { LISTING_STATUS, OFFPLAN_STATUS, opts, PROPERTY_TYPE } from '../labels';
 import { isManager, useMe } from '../me';
@@ -73,7 +73,7 @@ export function ListingsPage() {
                   <Tag color={LISTING_STATUS[l.status]?.color}>{LISTING_STATUS[l.status]?.label || l.status}</Tag>
                 </Space>
                 <Typography.Text strong ellipsis>{l.title}</Typography.Text>
-                <Typography.Text type="secondary" ellipsis>📍 {[l.location, l.city].filter(Boolean).join('، ') || '—'}</Typography.Text>
+                <Typography.Text type="secondary" ellipsis>📍 {[l.location, l.city].filter(Boolean).join(t("، ")) || '—'}</Typography.Text>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <b>{money(l.price)}</b>
                   <span style={{ fontSize: 12, opacity: 0.7 }}>{PROPERTY_TYPE[l.property_type] || l.property_type} · {l.bedrooms ?? '—'} 🛏️</span>
@@ -86,7 +86,7 @@ export function ListingsPage() {
         <Table rowKey="id" loading={loading && !data} dataSource={rows} scroll={{ x: 900 }} onRow={(r: any) => ({ onClick: () => setOpen(r), style: { cursor: 'pointer' } })}
           columns={[
             { title: t('العقار'), dataIndex: 'title' }, { title: t('النوع'), render: (_, r: any) => `${PROPERTY_TYPE[r.property_type] || r.property_type || '—'} · ${r.listing_type === 'sale' ? t('بيع') : t('إيجار')}` },
-            { title: t('المكان'), render: (_, r: any) => [r.location, r.city].filter(Boolean).join('، ') },
+            { title: t('المكان'), render: (_, r: any) => [r.location, r.city].filter(Boolean).join(t("، ")) },
             { title: t('السعر'), dataIndex: 'price', render: money }, { title: t('الغرف'), dataIndex: 'bedrooms' },
             { title: t('الحالة'), dataIndex: 'status', render: (v) => <Tag color={LISTING_STATUS[v]?.color}>{LISTING_STATUS[v]?.label || v}</Tag> },
             { title: t('المرجع'), dataIndex: 'reference_number' },
@@ -120,7 +120,7 @@ function ListingDrawer({ listing: open, onClose, onEdit, onDeleted }: { listing:
           <Descriptions.Item label={t('الحمامات')}>{open.bathrooms ?? '—'}</Descriptions.Item>
           <Descriptions.Item label={t('المساحة')}>{open.area_sqft ? `${open.area_sqft} sqft` : '—'}</Descriptions.Item>
           <Descriptions.Item label={t('الدور')}>{open.floor_number ?? '—'}</Descriptions.Item>
-          <Descriptions.Item label={t('المكان')} span={2}>{[open.building_name, open.location, open.district, open.city].filter(Boolean).join('، ') || '—'}</Descriptions.Item>
+          <Descriptions.Item label={t('المكان')} span={2}>{[open.building_name, open.location, open.district, open.city].filter(Boolean).join(t("، ")) || '—'}</Descriptions.Item>
           <Descriptions.Item label={t('المالك')}>{open.owners?.name || '—'}</Descriptions.Item>
           <Descriptions.Item label={t('الموظف')}>{open.agents?.full_name || '—'}</Descriptions.Item>
           <Descriptions.Item label={t('رقم التصريح')}>{open.permit_number || '—'}</Descriptions.Item>
@@ -284,7 +284,7 @@ export function OwnersPage() {
 export function OffplanPage() {
   const [manual,setManual]=useState(false);
   if(!manual)return <OffplanCatalog onManual={()=>setManual(true)}/>;
-  return <><Button onClick={()=>setManual(false)} style={{marginBottom:16}}>العودة لكتالوج المشاريع</Button><ManualOffplanPage/></>;
+  return <><Button onClick={()=>setManual(false)} style={{marginBottom:16}}>{t("العودة لكتالوج المشاريع")}</Button><ManualOffplanPage/></>;
 }
 
 function ManualOffplanPage() {
@@ -351,7 +351,7 @@ function ManualOffplanPage() {
           <Descriptions column={2} bordered size="small">
             <Descriptions.Item label={t('المطور')}>{open.developer}</Descriptions.Item>
             <Descriptions.Item label={t('الحالة')}>{OFFPLAN_STATUS[open.status]?.label}</Descriptions.Item>
-            <Descriptions.Item label={t('المكان')} span={2}>{[open.location, open.city].filter(Boolean).join('، ')}</Descriptions.Item>
+            <Descriptions.Item label={t('المكان')} span={2}>{[open.location, open.city].filter(Boolean).join(t("، "))}</Descriptions.Item>
             <Descriptions.Item label={t('السعر')}>{open.price_from ? `${money(open.price_from)}${open.price_to ? ' – ' + money(open.price_to) : ''}` : '—'}</Descriptions.Item>
             <Descriptions.Item label={t('التسليم')}>{d(open.handover_date)}</Descriptions.Item>
             <Descriptions.Item label={t('الوحدات')}>{t('{0} وحدة — {1} مباعة', open.total_units || 0, open.sold_units || 0)}</Descriptions.Item>
@@ -377,12 +377,12 @@ export function DevelopersPage() {
   return (
     <>
       <PageTitle title={t('دليل المطورين')} sub={t('{0} مطور', (data?.developers || []).length)} />
-      <Err error={error||offplan.error} />{params.get('developer')&&<Button onClick={()=>{setParams({});setQ('');}} style={{marginBottom:12}}>عرض كل المطورين</Button>}
+      <Err error={error||offplan.error} />{params.get('developer')&&<Button onClick={()=>{setParams({});setQ('');}} style={{marginBottom:12}}>{t("عرض كل المطورين")}</Button>}
       <Input.Search allowClear placeholder={t('دوّر باسم المطور')} style={{ width: 260, marginBottom: 12 }} onChange={(e) => setQ(e.target.value)} />
       <Table rowKey="id" loading={loading} dataSource={rows} scroll={{ x: 800 }}
         columns={[
-          { title: t('المطور'), render: (_, r: any) => <Space>{r.logo_url && <img src={r.logo_url} alt="" style={{ width: 28, height: 28, objectFit: 'contain' }} />}<span><b>{r.name_ar||r.name}</b>{r.name_ar&&<div>{r.name}</div>}</span></Space> },
-          { title: t('المشاريع'), render: (_, r: any) => <Button type="link" onClick={()=>navigate('/offplan?developer='+encodeURIComponent(r.id))}>عرض {projCount(r.name)} مشروع</Button> },
+          { title: t('المطور'), render: (_, r: any) => <Space>{r.logo_url && <img src={r.logo_url} alt="" style={{ width: 28, height: 28, objectFit: 'contain' }} />}<span><b>{(isEn?r.name:r.name_ar||r.name)}</b>{!isEn&&r.name_ar&&<div>{r.name}</div>}</span></Space> },
+          { title: t('المشاريع'), render: (_, r: any) => <Button type="link" onClick={()=>navigate('/offplan?developer='+encodeURIComponent(r.id))}>{t("عرض")}{' '}{projCount(r.name)} {' '}{t("مشروع")}</Button> },
           { title: t('الموبايل'), dataIndex: 'phone', render: (v) => <span dir="ltr">{v || '—'}</span> },
           { title: t('الموقع'), dataIndex: 'website', render: (v) => (v ? <a href={v} target="_blank" rel="noreferrer">{String(v).replace(/^https?:\/\//, '').slice(0, 30)}</a> : '—') },
           {
@@ -485,14 +485,14 @@ export function MapPage() {
   const [show,setShow]=useState<'all'|'listings'|'offplan'>('all');const [type,setType]=useState<string>();
   const ref=useRef<HTMLDivElement>(null),map=useRef<L.Map|null>(null),layer=useRef<L.LayerGroup|null>(null);
   const pts=useMemo(()=>{
-    const a=(show!=='offplan'?(listings.data?.listings||[]):[]).filter((l:any)=>l.lat&&l.lng&&(!type||l.listing_type===type)).map((l:any)=>({lat:Number(l.lat),lng:Number(l.lng),color:l.listing_type==='sale'?'#2563EB':'#9333EA',title:l.title||'عقار',count:1,onOpen:undefined as (()=>void)|undefined,node:()=>popupNode({img:l.images?.[0],title:l.title||'عقار',tag:l.listing_type==='sale'?'بيع':'إيجار',tagColor:'#2563EB',lines:[money(l.price),[l.location,l.city].filter(Boolean).join('، ')],cta:'فتح العقار',onOpen:()=>setOpen(l)})}));
+    const a=(show!=='offplan'?(listings.data?.listings||[]):[]).filter((l:any)=>l.lat&&l.lng&&(!type||l.listing_type===type)).map((l:any)=>({lat:Number(l.lat),lng:Number(l.lng),color:l.listing_type==='sale'?'#2563EB':'#9333EA',title:l.title||t("عقار"),count:1,onOpen:undefined as (()=>void)|undefined,node:()=>popupNode({img:l.images?.[0],title:l.title||t("عقار"),tag:l.listing_type==='sale'?t("بيع"):t("إيجار"),tagColor:'#2563EB',lines:[money(l.price),[l.location,l.city].filter(Boolean).join(t("، "))],cta:t("فتح العقار"),onOpen:()=>setOpen(l)})}));
     const groups=new Map<string,any[]>();
     for(const p of show!=='listings'?(offplan.data?.projects||[]):[]){const key=Number(p.lat)+':'+Number(p.lng);groups.set(key,[...(groups.get(key)||[]),p]);}
     const b=[...groups.values()].map(group=>{
       const p=group[0],onOpen=()=>navigate('/offplan/'+encodeURIComponent(p.id));
-      return {lat:Number(p.lat),lng:Number(p.lng),color:'#F59E0B',count:group.length,title:group.length===1?`فتح مشروع ${p.name_ar||p.name}`:`${group.length} مشاريع في هذا الموقع`,onOpen:group.length===1?onOpen:undefined,node:()=>{
+      return {lat:Number(p.lat),lng:Number(p.lng),color:'#F59E0B',count:group.length,title:group.length===1?t("فتح مشروع {0}", (isEn?p.name:p.name_ar||p.name)):t("{0} مشاريع في هذا الموقع", group.length),onOpen:group.length===1?onOpen:undefined,node:()=>{
         const box=document.createElement('div');box.style.maxHeight='300px';box.style.overflowY='auto';
-        for(const project of group)box.appendChild(popupNode({title:project.name_ar||project.name,lines:[project.developer_ar||project.developer||''],cta:'فتح المشروع والوحدات',onOpen:()=>navigate('/offplan/'+encodeURIComponent(project.id))}));
+        for(const project of group)box.appendChild(popupNode({title:(isEn?project.name:project.name_ar||project.name),lines:[(isEn?project.developer:project.developer_ar||project.developer)||''],cta:t("فتح المشروع والوحدات"),onOpen:()=>navigate('/offplan/'+encodeURIComponent(project.id))}));
         return box;
       }};
     });return [...a,...b];
@@ -519,11 +519,11 @@ export function MapPage() {
   },[pts,params,offplan.data]);
   const mapped=pts.reduce((sum,p)=>sum+p.count,0),total=(show!=='offplan'?(listings.data?.listings||[]).length:0)+(show!=='listings'?(offplan.data?.total||0):0);
   return <>
-    <PageTitle title="الخريطة" sub={`${mapped.toLocaleString('ar-AE')} عقار ومشروع ظاهر من ${total.toLocaleString('ar-AE')}`} extra={<Space wrap><Segmented value={show} onChange={v=>setShow(v as any)} options={[{value:'all',label:'الكل'},{value:'listings',label:'العقارات'},{value:'offplan',label:'مشاريع Off-plan'}]}/><Select allowClear placeholder="بيع وإيجار" style={{width:130}} options={[{value:'sale',label:'بيع'},{value:'rent',label:'إيجار'}]} onChange={setType}/></Space>}/>
+    <PageTitle title={t("الخريطة")} sub={t("{0} عقار ومشروع ظاهر من {1}", mapped.toLocaleString(isEn?'en-AE':'ar-AE'), total.toLocaleString(isEn?'en-AE':'ar-AE'))} extra={<Space wrap><Segmented value={show} onChange={v=>setShow(v as any)} options={[{value:'all',label:t("الكل")},{value:'listings',label:t("العقارات")},{value:'offplan',label:t("مشاريع Off-plan")}]}/><Select allowClear placeholder={t("بيع وإيجار")} style={{width:130}} options={[{value:'sale',label:t("بيع")},{value:'rent',label:t("إيجار")}]} onChange={setType}/></Space>}/>
     <Err error={offplan.error||listings.error}/>
-    <Card styles={{body:{padding:0}}}><div ref={ref} aria-label="خريطة العقارات وكل مشاريع Off-plan" data-offplan-projects={offplan.data?.mapped||0} style={{height:'72vh',minHeight:420,borderRadius:12}}/></Card>
-    <Typography.Paragraph style={{marginTop:12}}>🔵 بيع · 🟣 إيجار · 🟠 مشروع Off-plan. اضغط دائرة المشروع لفتح صفحته وصوره وملفاته وكل وحداته. المشاريع الموجودة في نفس الموقع تظهر في دائرة واحدة تتيح اختيار كل مشروع.</Typography.Paragraph>
-    {!!offplan.data?.missing_coordinates&&<Typography.Text type="secondary">{offplan.data.missing_coordinates} مشروع لا توجد له إحداثيات؛ يظهر في كتالوج المشاريع.</Typography.Text>}
+    <Card styles={{body:{padding:0}}}><div ref={ref} aria-label={t("خريطة العقارات وكل مشاريع Off-plan")} data-offplan-projects={offplan.data?.mapped||0} style={{height:'72vh',minHeight:420,borderRadius:12}}/></Card>
+    <Typography.Paragraph style={{marginTop:12}}>{t("🔵 بيع · 🟣 إيجار · 🟠 مشروع Off-plan. اضغط دائرة المشروع لفتح صفحته وصوره وملفاته وكل وحداته. المشاريع الموجودة في نفس الموقع تظهر في دائرة واحدة تتيح اختيار كل مشروع.")}</Typography.Paragraph>
+    {!!offplan.data?.missing_coordinates&&<Typography.Text type="secondary">{offplan.data.missing_coordinates} {' '}{t("مشروع لا توجد له إحداثيات؛ يظهر في كتالوج المشاريع.")}</Typography.Text>}
     <ListingDrawer listing={open} onClose={()=>setOpen(null)} onEdit={l=>{setEdit(l);setOpen(null);}} onDeleted={()=>{setOpen(null);listings.reload();}}/>
     <ListingForm value={edit} onClose={()=>setEdit(null)} onDone={listings.reload}/>
   </>;

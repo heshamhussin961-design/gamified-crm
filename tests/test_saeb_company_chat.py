@@ -37,6 +37,22 @@ def test_direct_handoff_preserves_workflow_in_original_chat(chat_api,monkeypatch
     assert r.status_code==200 and saved[0]['workflow_id']=='receipt'
     assert calls[0][0]=='yusuf' and calls[0][1]['targets']==['dareen']
 
+
+@pytest.mark.parametrize('language,expected', [('en','en'),('ar','ar'),('zh','ar')])
+def test_chat_language_reaches_model_without_persisting_between_requests(chat_api,monkeypatch,language,expected):
+    import company_agent_runtime as runtime
+    client,_,settings,_=chat_api
+    seen=[]
+    monkeypatch.setattr(company_chat,'_file_key',lambda:'test-signing')
+    monkeypatch.setattr(company_chat,'_agent_files',lambda *a,**kw:('',None,{}))
+    monkeypatch.setattr(company_context,'context_block',lambda *a:'')
+    monkeypatch.setattr(runtime,'budget_ok',lambda:True)
+    monkeypatch.setattr(runtime,'last_run_meta',lambda:{'state':'ok'})
+    monkeypatch.setattr(runtime,'run',lambda *a,**kw:seen.append(kw['session']['ui_language']) or ('Hello',0))
+    response=client.post('/api/agent/persona-chat',headers={'Authorization':'Bearer fake-token'},json={'persona':'noor','message':'Explain your role','language':language,'request_id':str(uuid.uuid4())})
+    assert response.status_code==200 and seen==[expected]
+    assert all('ui_language' not in value for value in settings.values() if isinstance(value,dict))
+
 def test_malformed_upload_rejected_before_paid_image_reservation(monkeypatch):
     import openai_company_agents
     monkeypatch.setattr(openai_company_agents,'_reserve',lambda *args:pytest.fail('Bad image reserved money'))

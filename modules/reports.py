@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 
 from flask import (
     Blueprint,  # noqa: F401
+    has_request_context,
     request,
 )
 
@@ -89,6 +90,9 @@ def _ar(v, table=None):
     k = str(v)
     for t in ([table] if table else [_RPT_STATUS, _RPT_SOURCE, _RPT_QUALITY, _RPT_MISC]):
         if t and k in t:
+            if has_request_context() and request.accept_languages.best_match(['ar', 'en']) == 'en':
+                return {'rent_exp': 'Rent', 'bank': 'Bank transfer', 'facebook_lead_ad': 'Facebook lead ad',
+                        'sales_agent': 'Sales agent', 'propertyfinder': 'Property Finder'}.get(k, k.replace('_', ' ').capitalize())
             return t[k]
     return k
 
@@ -134,6 +138,7 @@ def report_section(name):
         return error_response('تقرير مش معروف', 404)
     try:
         days = min(max(int(request.args.get('days', 90)), 1), 3650)
+        english = request.accept_languages.best_match(['ar', 'en']) == 'en'
         cutoff = (datetime.utcnow() - timedelta(days=days)).isoformat()
         LIM = 5000
 
@@ -189,7 +194,7 @@ def report_section(name):
                              _ar(r.get('quality'), _RPT_QUALITY),
                              r.get('lead_score') or 0, r.get('budget') or '—',
                              r.get('property_type') or '—', r.get('preferred_location') or '—',
-                             emp.get(r.get('assigned_to')) or 'غير مسند',
+                             emp.get(r.get('assigned_to')) or ('Unassigned' if english else 'غير مسند'),
                              r.get('contact_count') or 0, fmt_d(r.get('created_at'))])
             won = sum(1 for r in data if r.get('status') == 'closed_won')
             untouched = sum(1 for r in data if not (r.get('contact_count') or 0))
@@ -207,7 +212,7 @@ def report_section(name):
                 {'title': 'حسب الجودة', 'headers': ['الجودة', 'عدد'],
                  'rows': _breakdown(data, lambda r: _ar(r.get('quality'), _RPT_QUALITY))},
                 {'title': 'حسب الموظف', 'headers': ['الموظف', 'عدد'],
-                 'rows': _breakdown(data, lambda r: emp.get(r.get('assigned_to')) or 'غير مسند')},
+                 'rows': _breakdown(data, lambda r: emp.get(r.get('assigned_to')) or ('Unassigned' if english else 'غير مسند'))},
                 {'title': 'حسب الشهر', 'headers': ['الشهر', 'عدد'],
                  'rows': _breakdown(data, lambda r: str(r.get('created_at') or '')[:7])},
             ]
@@ -377,10 +382,10 @@ def report_section(name):
             headers = ['#', 'التاريخ', 'الطرف', 'البوت', 'الرسالة', 'احتياطي؟', 'تحويل؟']
             for i, r in enumerate(data, 1):
                 rows.append([i, str(r.get('created_at') or '')[:16],
-                             'عميل' if r.get('role') == 'user' else 'بوت',
+                             (('Customer' if english else 'عميل') if r.get('role') == 'user' else ('Bot' if english else 'بوت')),
                              r.get('bot_name') or '—', (r.get('content') or '')[:300],
-                             'نعم' if r.get('is_fallback') else 'لا',
-                             'نعم' if r.get('handoff') else 'لا'])
+                             (('Yes' if english else 'نعم') if r.get('is_fallback') else ('No' if english else 'لا')),
+                             (('Yes' if english else 'نعم') if r.get('handoff') else ('No' if english else 'لا'))])
             summary = [f'عدد الرسائل: {len(data)}']
 
         return success_response({

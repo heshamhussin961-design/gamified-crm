@@ -387,6 +387,21 @@ class _ScopedQuery:
             return wrapped
         return result
 
+    @property
+    def params(self):
+        return object.__getattribute__(self, '_q').params
+
+    @params.setter
+    def params(self, value):
+        # Support explicit null placement without allowing a caller to replace
+        # company or other filters, including already sealed single() queries.
+        q = object.__getattribute__(self, '_q')
+        def unchanged(p):
+            return [(k, v) for k, v in p.multi_items() if k != 'order']
+        if unchanged(q.params) != unchanged(value):
+            raise ValueError('Only query ordering may be replaced')
+        q.params = value
+
     def __getattr__(self, name):
         q = object.__getattribute__(self, '_q')
         org = object.__getattribute__(self, '_org')

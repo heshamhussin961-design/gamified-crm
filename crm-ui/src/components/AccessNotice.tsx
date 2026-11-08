@@ -1,3 +1,4 @@
+import { systemText, t } from '../i18n';
 import { useEffect, useState } from 'react';
 import { Alert } from 'antd';
 import { api } from '../api';
@@ -11,5 +12,5 @@ export function AccessNotice() {
     const timer = window.setInterval(refresh, 60000);
     return () => { alive = false; window.clearInterval(timer); };
   }, []);
-  return access?.read_only ? <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={access.reason || 'النظام متاح للعرض فقط'} description="تقدر تعرض بياناتك وتنزّل ملفاتك. التعديل وتنفيذ المساعدين يرجعوا بعد تفعيل الاشتراك من مسؤول النظام." /> : null;
+  return access?.read_only ? <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={systemText(access.reason) || t("النظام متاح للعرض فقط")} description={t("تقدر تعرض بياناتك وتنزّل ملفاتك. التعديل وتنفيذ المساعدين يرجعوا بعد تفعيل الاشتراك من مسؤول النظام.")} /> : null;
 }

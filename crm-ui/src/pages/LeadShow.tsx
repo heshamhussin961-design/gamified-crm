@@ -9,9 +9,8 @@ import {
   ArrowRightOutlined, BulbOutlined, CalendarOutlined, CheckCircleOutlined, DeleteOutlined, EditOutlined, InboxOutlined, MoreOutlined,
   PhoneOutlined, PushpinFilled, PushpinOutlined, ShareAltOutlined, WhatsAppOutlined,
 } from '@ant-design/icons';
-import dayjs from 'dayjs';
 import { api, SOURCE, STATUS } from '../api';
-import { ago, dt, money, useAction, useApi } from '../hooks';
+import { dateText, ago, dt, money, useAction, useApi } from '../hooks';
 import { isManager, useMe } from '../me';
 import { Documents, PersonalRecord } from '../components/Records';
 import { leadPriority } from './LeadsList';
@@ -214,7 +213,7 @@ function LeadShowInner({ id }: { id?: string | number }) {
                       <div key={m.id} style={{ display: 'flex', justifyContent: m.direction === 'inbound' ? 'flex-start' : 'flex-end' }}>
                         <div className="chat-bubble" style={{ maxWidth: '75%', padding: '8px 12px', borderRadius: 12, background: m.direction === 'inbound' ? 'var(--bubble-in)' : '#1D4ED8', color: m.direction === 'inbound' ? undefined : '#fff' }}>
                           {m.message_text || t('({0})', m.message_type || t('رسالة'))}
-                          <div style={{ fontSize: 11, opacity: 0.6, marginTop: 4 }}>{dayjs(m.created_at).format('h:mm a · D MMM')}</div>
+                          <div style={{ fontSize: 11, opacity: 0.6, marginTop: 4 }}>{dateText(m.created_at, 'h:mm a · D MMM')}</div>
                         </div>
                       </div>
                     ))}

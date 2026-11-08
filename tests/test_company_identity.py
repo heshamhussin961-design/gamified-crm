@@ -19,6 +19,15 @@ def test_new_company_has_no_legacy_brand_fallback(independent):
     assert identity.public_origin() == 'https://independent.example.test'
 
 
+def test_independent_company_english_identity_is_its_own(independent, monkeypatch):
+    assert identity.public_identity()['company_name_en'] == 'Independent Test Properties'
+    assert identity.public_identity()['coordinator_name_en'] == 'Team coordinator'
+    monkeypatch.setenv('COMPANY_NAME_EN', 'Own English Brand')
+    monkeypatch.setenv('COMPANY_COORDINATOR_NAME_EN', 'Own Coordinator')
+    assert identity.public_identity()['company_name_en'] == 'Own English Brand'
+    assert identity.public_identity()['coordinator_name_en'] == 'Own Coordinator'
+
+
 def test_new_company_missing_origin_fails_instead_of_linking_saeb(independent, monkeypatch):
     monkeypatch.delenv('PUBLIC_URL')
     with pytest.raises(ValueError):

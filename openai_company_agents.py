@@ -86,7 +86,11 @@ def _brand_file(api,name):
 def _run_once(name,text,timeout=180,session=None,attachments=None,train=False):
     """No automatic POST retries. Ambiguous requests keep the conservative spend reservation."""
     import company_agent_runtime
-    cfg=profile(name);model=cfg['model'];session=session if session is not None else {}
+    cfg=dict(profile(name));model=cfg['model'];session=session if session is not None else {}
+    if session.get('ui_language')=='en':
+        from company_identity import public_identity
+        english_name=public_identity()['company_name_en']
+        cfg['system']+=f'\nInterface language: English. Write your response entirely in English, overriding the default Arabic style, unless the user explicitly requests another language. The company English display name is {english_name}; use that name without Arabic suffixes. Preserve user-supplied names, quoted content and original documents.'
     if session.get('uncertain'):raise RuntimeError('طلب سابق غير مؤكد؛ راجع نتيجته قبل بدء جلسة جديدة')
     if model!='gpt-6-astra':
         raise RuntimeError('الموديل يحتاج أسعار ودعم أدوات متحققين قبل تفعيله')
@@ -100,6 +104,10 @@ def _run_once(name,text,timeout=180,session=None,attachments=None,train=False):
     if handoff:
         from company_chat_handoff import tool
         tools.append(tool(session.get('team_allowed_agents') or []))
+    account_form=bool(session.get('enable_account_form')) and not session.get('response_schema')
+    if account_form:
+        from company_chat_actions import tool as account_tool
+        tools.append(account_tool())
     catalog_enabled=name=='Salma' and session.get('enable_catalog') is True and not session.get('response_schema')
     if catalog_enabled:
         from offplan_agent_tools import tools as catalogue_tools
@@ -130,7 +138,7 @@ def _run_once(name,text,timeout=180,session=None,attachments=None,train=False):
     params={'model':model,'instructions':cfg['system'],'input':list(session.get('pending_tool_outputs') or [])+[{'role':'user','content':content}],
       'reasoning':{'effort':'low'},'max_output_tokens':output_limit,'max_tool_calls':MAX_TOOLS,
       'tools':tools,'store':True,'service_tier':'default'}
-    if handoff or catalog_enabled:params['parallel_tool_calls']=False
+    if handoff or catalog_enabled or account_form:params['parallel_tool_calls']=False
     if session.get('require_web') and cfg['web'] and not session.get('prefer_catalog'):
         params['tool_choice']={'type':'web_search'}
     if session.get('provider')=='openai' and session.get('response_id'):
@@ -145,6 +153,7 @@ def _run_once(name,text,timeout=180,session=None,attachments=None,train=False):
     value=response.model_dump() if hasattr(response,'model_dump') else dict(response)
     session.pop('pending_tool_outputs',None)
     session.pop('team_receipt',None)
+    session.pop('action_receipt',None)
     usage=value.get('usage') or {}
     tin=int(usage.get('input_tokens') or 0);tout=int(usage.get('output_tokens') or 0)
     details=usage.get('input_tokens_details') or {};cached=int(details.get('cached_tokens') or 0)
@@ -177,7 +186,17 @@ def _run_once(name,text,timeout=180,session=None,attachments=None,train=False):
     reply='\n'.join(texts).strip()
     calls=[x for x in outputs if x.get('type')=='function_call']
     catalog_calls=[c for c in calls if c.get('name') in ('search_offplan_catalog','get_offplan_project')]
-    if catalog_calls and len(catalog_calls)==len(calls) and catalog_enabled:
+    if len(calls)==1 and calls[0].get('name')=='prepare_employee_account' and account_form:
+        from company_chat_actions import from_tool
+        try:
+            receipt=from_tool(session,json.loads(calls[0].get('arguments') or '{}'))
+        except Exception as exc:
+            logger.warning('Account form unavailable: %s',type(exc).__name__)
+            receipt={'reply':'تعذر فتح نموذج إنشاء الحساب؛ لم ينشأ أي حساب'}
+        session['action_receipt']=receipt
+        session['pending_tool_outputs']=[{'type':'function_call_output','call_id':calls[0]['call_id'],'output':json.dumps(receipt,ensure_ascii=False)}]
+        reply=receipt['reply']
+    elif catalog_calls and len(catalog_calls)==len(calls) and catalog_enabled:
         from offplan_agent_tools import execute
         results=[]
         for call in catalog_calls[:4]:

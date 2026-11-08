@@ -46,8 +46,8 @@ export function Header({ pages }: { pages: NavItem[] }) {
       <Space size={4}>
         {roleAllows(me, 'chat') && <Tooltip title={t('شات الفريق')}><Button type="text" className="hide-mobile" icon={<MessageOutlined />} onClick={() => navigate('/chat')} /></Tooltip>}
         <Notifications />
-        <Tooltip title={isEn ? 'العربية' : 'English'}>
-          <Button type="text" className="hdr-btn" onClick={() => setLang(isEn ? 'ar' : 'en')} style={{ fontWeight: 700 }}>{isEn ? 'ع' : 'EN'}</Button>
+        <Tooltip title={isEn ? t("العربية") : 'English'}>
+          <Button type="text" className="hdr-btn" onClick={() => setLang(isEn ? 'ar' : 'en')} style={{ fontWeight: 700 }}>{isEn ? t("ع") : 'EN'}</Button>
         </Tooltip>
         <Tooltip title={mode === 'dark' ? t('وضع فاتح') : t('وضع غامق')}>
           <Button type="text" className="hdr-btn" icon={mode === 'dark' ? <SunOutlined /> : <MoonOutlined />} onClick={toggle} />

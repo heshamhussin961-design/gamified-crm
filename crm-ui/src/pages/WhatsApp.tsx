@@ -1,4 +1,4 @@
-import { t } from '../i18n';
+import { systemText, t } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import {
   Alert, Button, Card, Col, Descriptions, Drawer, Empty, Image, Input, List, Modal, Popconfirm, Row, Select, Space, Switch, Table, Tabs, Tag, Typography,
@@ -6,9 +6,8 @@ import {
 import { DeleteOutlined, LogoutOutlined, PlusOutlined, QrcodeOutlined, ReloadOutlined, SendOutlined } from '@ant-design/icons';
 import { useNavigation } from '@refinedev/core';
 import { Link } from 'react-router';
-import dayjs from 'dayjs';
 import { api } from '../api';
-import { ago, dt, Err, PageTitle, POLL, useAction, useApi } from '../hooks';
+import { dateText, ago, dt, Err, PageTitle, POLL, useAction, useApi } from '../hooks';
 import { empName, useEmployees } from './shared';
 
 const BOT: Record<string, string> = { yusuf: t('يوسف'), khaled: t('خالد — سجل قديم'), sara: t('سارة — سجل قديم') };
@@ -113,13 +112,13 @@ function Official() {
   return (
     <>
       <Err error={state.error} />
-      <Alert showIcon type={official?.state === 'ready' ? 'success' : 'warning'} message={official?.message || t('بنراجع حالة ربط الواتساب…')} style={{ marginBottom: 12 }} />
+      <Alert showIcon type={official?.state === 'ready' ? 'success' : 'warning'} message={systemText(official?.message) || t('بنراجع حالة ربط الواتساب…')} style={{ marginBottom: 12 }} />
       <Descriptions column={1} bordered size="small">
         <Descriptions.Item label={t('واتساب Business الرسمي')}>{official?.verified_name || t('لم يتم التحقق من اسم الرقم')}</Descriptions.Item>
         <Descriptions.Item label={t('ردود يوسف')}>{state.data ? (state.data.bot_enabled ? t('مفعّلة للرسائل الواردة عند اكتمال اتصال الرقم') : t('متوقفة من إعدادات الشركة')) : '—'}</Descriptions.Item>
         <Descriptions.Item label={t('أرقام QR')}>{state.data ? t('{0} رقم متوصّل', state.data.qr_connected) : '—'}</Descriptions.Item>
       </Descriptions>
-      {!!official?.missing?.length && <Typography.Paragraph style={{ marginTop: 12 }}>{t('المطلوب لإكمال الربط: {0}', official.missing.join('، '))}</Typography.Paragraph>}
+      {!!official?.missing?.length && <Typography.Paragraph style={{ marginTop: 12 }}>{t('المطلوب لإكمال الربط: {0}', official.missing.map(systemText).join(t("، ")))}</Typography.Paragraph>}
       <Space wrap style={{ marginTop: 12 }}><Button icon={<ReloadOutlined />} loading={state.loading} onClick={state.reload}>{t('تحديث الحالة')}</Button><Link to="/bot-chats"><Button>{t('فتح محادثات البوتات')}</Button></Link></Space>
       <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>{t('إعدادات الرقم نفسه (الاسم، الصورة، القوالب) من Meta Business Manager.')}</Typography.Paragraph>
     </>
@@ -225,7 +224,7 @@ function QrInbox() {
                   <div key={m.id} style={{ display: 'flex', justifyContent: out ? 'flex-end' : 'flex-start' }}>
                     <div className="chat-bubble" style={{ maxWidth: '75%', padding: '8px 12px', borderRadius: 12, background: out ? '#15803D' : 'var(--bubble-in)', color: out ? '#fff' : undefined }}>
                       {m.body || `(${m.type})`}
-                      <div style={{ fontSize: 11, opacity: 0.6 }}>{m.ts ? dayjs(m.ts).format('h:mm a · D MMM') : ''}</div>
+                      <div style={{ fontSize: 11, opacity: 0.6 }}>{m.ts ? dateText(m.ts, 'h:mm a · D MMM') : ''}</div>
                     </div>
                   </div>
                 );

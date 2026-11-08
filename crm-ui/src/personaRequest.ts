@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import {api} from './api';
 
 export async function recoverPersonaRequest(actor:string,persona:string) {
@@ -18,7 +19,7 @@ export async function personaRequest(actor:string,body:Record<string,any>) {
   const fingerprint=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
   const key=`persona-request:${actor}:${body.persona}`;
   const old=JSON.parse(sessionStorage.getItem(key) || 'null');
-  if(old&&old.fingerprint!==fingerprint)throw new Error('طلبك السابق لم تتأكد نتيجته؛ أعد نفس الطلب أولًا لمنع تكرار التنفيذ');
+  if(old&&old.fingerprint!==fingerprint)throw new Error(t("طلبك السابق لم تتأكد نتيجته؛ أعد نفس الطلب أولًا لمنع تكرار التنفيذ"));
   const pending=old || {fingerprint,request_id:crypto.randomUUID()};
   sessionStorage.setItem(key,JSON.stringify(pending));
   try {

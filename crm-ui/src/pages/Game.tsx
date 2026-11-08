@@ -6,7 +6,7 @@ import {
 import { ArrowLeftOutlined, ArrowRightOutlined, CheckOutlined, DeleteOutlined, GlobalOutlined, PlusOutlined, SendOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { api } from '../api';
-import { ago, Err, PageTitle, POLL, useAction, useApi } from '../hooks';
+import { dateText, ago, Err, PageTitle, POLL, useAction, useApi } from '../hooks';
 import { isManager, useMe } from '../me';
 import { ROLE } from '../labels';
 
@@ -88,7 +88,7 @@ function Seasons({ list, onDone }: { list: any[]; onDone: () => void }) {
   return (
     <Card title={t('📅 المواسم (منافسات بتاريخ)')}>
       <List size="small" dataSource={list} locale={{ emptyText: t('مفيش مواسم') }} renderItem={(s: any) => (
-        <List.Item><List.Item.Meta title={s.name} description={t('لحد {0}', dayjs(s.ends_at).format('D MMM YYYY'))} />{s.is_active && <Tag color="green">{t('شغّال')}</Tag>}</List.Item>
+        <List.Item><List.Item.Meta title={s.name} description={t('لحد {0}', dateText(s.ends_at, 'D MMM YYYY'))} />{s.is_active && <Tag color="green">{t('شغّال')}</Tag>}</List.Item>
       )} />
       {isManager(me) && (
         <Form form={form} layout="inline" style={{ marginTop: 12, gap: 8 }}
@@ -123,7 +123,7 @@ export function Quests() {
             <Button type="text" danger icon={<DeleteOutlined />} />
           </Popconfirm>,
         ]}>
-          <List.Item.Meta title={q.title} description={q.due_at ? t('لحد {0}', dayjs(q.due_at).format('D MMM')) : undefined} />
+          <List.Item.Meta title={q.title} description={q.due_at ? t('لحد {0}', dateText(q.due_at, 'D MMM')) : undefined} />
         </List.Item>
       )} />
     </Card>
@@ -190,7 +190,7 @@ export function ChatPage() {
                       <div className="chat-bubble" style={{ maxWidth: '75%', padding: '8px 12px', borderRadius: 12, background: mine ? '#1D4ED8' : 'var(--bubble-in)', color: mine ? '#fff' : undefined }}>
                         {m.content}
                         {m.file_url && <div><a href={m.file_url} target="_blank" rel="noreferrer">{t('📎 ملف')}</a></div>}
-                        <div style={{ fontSize: 11, opacity: 0.6, marginTop: 2 }}>{dayjs(m.created_at).format('h:mm a')}{mine && m.read_at ? t(' · اتقرت') : ''}</div>
+                        <div style={{ fontSize: 11, opacity: 0.6, marginTop: 2 }}>{dateText(m.created_at, 'h:mm a')}{mine && m.read_at ? t(' · اتقرت') : ''}</div>
                       </div>
                     </div>
                   );
