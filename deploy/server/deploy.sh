@@ -31,7 +31,7 @@ git merge --ff-only "$EXPECTED"
 test "$(git rev-parse HEAD)" = "$EXPECTED"
 
 # Build the React UI before restarting anything. The server needs no Node install.
-test "$(df -Pk /var/www/alsaeb-app | awk 'NR==2 {print $4}')" -gt 8388608
+python3 deploy/server/check_build_space.py /var/www/alsaeb-app
 UI_IMAGE="alsaeb-ui:$EXPECTED"
 UI_CONTAINER="alsaeb-ui-export-$$"
 UI_STAGE=$(mktemp -d /root/alsaeb-ui-release.XXXXXX)
