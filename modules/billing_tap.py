@@ -15,6 +15,7 @@ from flask import Blueprint, request
 
 import tap_client
 import rental_billing as rental
+import rental_access
 import core
 from core import (db, error_response, logger, quiet, 
                   success_response, check_role)
@@ -34,11 +35,28 @@ def rental_settings():
         org = _organization()
         return success_response({'plans': rental.plans(org, request.user_id),
             'can_manage': rental.operator(request.user_id), 'gateway_ready': tap_client.enabled(),
-            'subscription': rental.subscription(org)})
+            'subscription': rental.subscription(org),'access':rental_access.status(org)})
     except rental.RentalError as exc: return error_response(str(exc), exc.status)
     except Exception:
         logger.exception('Rental settings unavailable')
         return error_response('تعذر قراءة إعدادات الاشتراك', 503)
+
+
+@bp.route('/api/access',methods=['GET'])
+@core.require_auth
+def installation_access_status():
+    try:return success_response(rental_access.status(_organization()))
+    except Exception:return error_response('تعذر تأكيد حالة الاشتراك',503)
+
+
+@bp.route('/api/billing/rental/access',methods=['PUT'])
+@check_role(['owner'])
+def installation_access_save():
+    try:return success_response(rental_access.save(_organization(),request.user_id,request.get_json(silent=True)))
+    except rental.RentalError as exc:return error_response(str(exc),exc.status)
+    except Exception:
+        logger.exception('Installation entitlement update failed')
+        return error_response('تعذر حفظ حالة الترخيص؛ حدّث الصفحة قبل المحاولة',503)
 
 
 @bp.route('/api/billing/rental/plans', methods=['POST'])

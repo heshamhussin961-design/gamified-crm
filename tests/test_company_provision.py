@@ -12,7 +12,7 @@ def test_company_stack_has_no_shared_auth_data_or_host_control():
     stack = service_stack("sha256:" + "a" * 64, PurePosixPath("/candidate"), PurePosixPath("/ui"))
     assert stack["networks"]["default"]["internal"] is True
     services = stack["services"]
-    assert set(services) == {"postgres", "auth", "postgrest", "app", "edge"}
+    assert set(services) == {"postgres", "auth", "postgrest", "app", "edge", "worker"}
     assert services["edge"]["ports"] == ["127.0.0.1:${APP_PORT}:443"]
     assert services['edge']['networks']==['default','ingress']
     assert all('networks' not in service for name,service in services.items() if name!='edge')

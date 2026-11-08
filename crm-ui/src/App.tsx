@@ -1,4 +1,5 @@
 import { companyBrand } from './companyBrand';
+import { AccessNotice } from './components/AccessNotice';
 import { t } from './i18n';
 import { lazy, Suspense, useMemo } from 'react';
 import { Refine, Authenticated } from '@refinedev/core';
@@ -211,7 +212,7 @@ function Shell() {
                   <ThemedLayout Title={Title}
                     Header={() => <Header pages={visible.map(([name, path, label]) => ({ name, path, label }))} />}
                     Sider={(p) => <ThemedSider {...p} Title={Title} render={({ items }) => <>{items}</>} />}>
-                    <div className="page-fade"><Suspense fallback={<div style={{ padding: 48, textAlign: 'center' }}><Spin /></div>}><Outlet /></Suspense></div>
+                    <div className="page-fade"><AccessNotice /><Suspense fallback={<div style={{ padding: 48, textAlign: 'center' }}><Spin /></div>}><Outlet /></Suspense></div>
                     <BottomNav pages={visible.map(([name, path]) => ({ name, path }))} />
                   </ThemedLayout>
                 </Authenticated>

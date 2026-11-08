@@ -48,6 +48,14 @@
   "guards": []
  },
  {
+  "rule": "/api/access",
+  "endpoint": "installation_access_status",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
   "rule": "/api/accounting/summary",
   "endpoint": "accounting_summary",
   "methods": [
@@ -1374,6 +1382,16 @@
   "endpoint": "rental_settings",
   "methods": [
    "GET"
+  ],
+  "guards": [
+   "@check_role(['owner'])"
+  ]
+ },
+ {
+  "rule": "/api/billing/rental/access",
+  "endpoint": "installation_access_save",
+  "methods": [
+   "PUT"
   ],
   "guards": [
    "@check_role(['owner'])"

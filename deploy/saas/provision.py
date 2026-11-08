@@ -185,6 +185,13 @@ def service_stack(image, source, ui):
                     str(ui) + ":/usr/share/nginx/html/app:ro",
                 ],
             },
+            "worker": {
+                **limits,"image":image,"mem_limit":"512m","env_file":["app.env"],
+                "depends_on":{"app":{"condition":"service_healthy"}},
+                "volumes":[str(source)+":/app:ro","./uploads:/app/uploads"],
+                "command":["python","company_worker_service.py"],
+                "healthcheck":{"test":["CMD","python","-c","import company_workflow_store as s;raise SystemExit(0 if s.worker_status()['available'] else 1)"],"interval":"15s","timeout":"5s","retries":4},
+            },
         },
         "networks": {"default": {"internal": True}, "ingress": {}},
         "volumes": {"pgdata": {}},
@@ -247,6 +254,7 @@ def provision(args):
         "COMPANY_COORDINATOR_NAME": "منسق الفريق",
         "DEFAULT_ORG_ID": org,
         "MULTI_TENANT": "1",
+        "CRM_LICENSE_REQUIRED": "1",
         "FLASK_ENV": "production",
         "FLASK_DEBUG": "0",
         "LOCAL_POSTGREST_URL": "http://postgrest:3000",
@@ -322,6 +330,7 @@ def provision(args):
         "slug": args.slug,
         "company_name": args.name,
         "owner_email": args.owner_email,
+        "license_mode": args.license_mode,
         "organization_id": org,
         "status": "creating",
         "phase": "database",
@@ -413,6 +422,8 @@ def launch(args, directory, values, state):
             compose + ["exec", "-T", "app", "python", "scripts/migrate.py"],
             cwd=directory,
         )
+        run('Initialize company entitlement',compose+['exec','-T','app','python','-m','deploy.saas.initialize_access'],cwd=directory,
+            input=json.dumps({'mode':state.get('license_mode','evaluation'),'created_at':state['created_at']}))
         checkpoint("owner")
         password = secrets.token_urlsafe(24)
         # Preserve the new credential if Auth succeeds but the employee write fails.
@@ -478,4 +489,5 @@ if __name__ == "__main__":
     parser.add_argument("--ui", type=Path, required=True)
     parser.add_argument("--bundle", type=Path, required=True)
     parser.add_argument("--app-image", required=True)
+    parser.add_argument('--license-mode',choices=['evaluation','owned','rental'],default='evaluation')
     provision(parser.parse_args())

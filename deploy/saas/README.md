@@ -27,7 +27,8 @@ python3 deploy/saas/provision.py sample-co "Sample Company" \
 ```
 
 The root defaults to `/srv/crm-tenants`. The HTTPS listener binds to loopback
-only and uses a private test certificate. Use an SSH tunnel for browser testing.
+only and uses a private test certificate. Run the browser on the host, or use an
+SSH tunnel only when the host's existing access policy permits forwarding.
 Public self-registration is disabled. The synthetic owner credential is written
 only to `owner-access.json` with mode 0600, never printed. Secrets also remain in
 0600 files. A failed installation keeps a status receipt and its data for
@@ -43,3 +44,32 @@ license mode, backup/restore proof and a completed acceptance report.
 The company name and coordinator are configurable. A new company without its
 own logo displays no logo; the legacy installation's logo is never substituted.
 English documents remain in their original language.
+
+## Sale, rental and evaluation
+
+New private instances default to a one-day **evaluation**, with no charge.
+`--license-mode owned` creates a purchased installation; `--license-mode rental`
+requires an active verified subscription before writes are allowed. Existing
+legacy companies are not silently enrolled or suspended by this release.
+
+The operator identity allowlist `CRM_RENTAL_OPERATOR_IDS` controls both prices
+and license changes. Being a company owner does not grant platform-operator
+rights. The rental settings page lets the operator change mode, evaluation end
+and suspension with optimistic version checks and an audit event. No prices are
+seeded. Expiry/suspension stops authenticated writes and new paid agent calls;
+read/export and renewal endpoints remain available. Verified renewal changes
+access immediately without restarting the application. This is service access
+control, not tamper-proof licensing against a purchaser with server root access.
+
+Each installation runs its own internal worker. It reports a heartbeat but does
+not claim paid work until its own provider key is configured. The private
+acceptance network blocks provider egress; public activation must explicitly
+configure authorized outbound connectivity. No third-party messaging is tested
+or enabled by provisioning.
+
+Use `python3 -m deploy.saas.resume <instance-directory> --source ... --ui ...
+--bundle ...` from the reviewed source directory only for a failed pre-owner
+setup. It preserves the instance's keys and database; a verified restored schema
+is not restored again. Once owner creation starts, stop and inspect the recorded
+credential and Auth/employee state. Never reset/adopt an existing identity to
+force a bootstrap retry.

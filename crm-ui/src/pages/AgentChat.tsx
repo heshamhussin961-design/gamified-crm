@@ -72,7 +72,7 @@ function CompanyAgentChatPage(){
     <div className="company-chat-title"><PageTitle title={`فريق ${companyBrand.company_name} — المساعد`} extra={<Button onClick={()=>setSettingsOpen(true)}>الإعدادات وسجل التكليفات</Button>}/></div>
     <Space wrap className="company-chat-status">
       <Tag color={health?.worker?.available?'green':'gold'}>{health?.worker?.available?'عامل الفريق متصل':'بنراجع اتصال عامل الفريق'}</Tag>
-      <Tag>ChatGPT · OpenAI</Tag>
+      <Tag color={health?.openai_configured?'green':'gold'}>{health?.openai_configured?'ChatGPT · OpenAI':'المساعدون في انتظار تفعيل خدمة الذكاء الاصطناعي'}</Tag>
     </Space>
     <div className="company-chat-tabs" role="tablist" aria-label="الإيجنتات">
       {allowed.map(a=><Button key={a[0]} role="tab" aria-selected={persona===a[0]} type={persona===a[0]?'primary':'default'} disabled={busy} onClick={()=>{if(persona!==a[0]){setLoading(true);setPersona(a[0]);}}}>{a[3]} {a[1]} · {a[2]}</Button>)}

@@ -56,6 +56,9 @@ def _content(text,attachments):
 
 def _reserve(amount):
     import core,company_agent_runtime
+    from rental_access import enforced,status
+    if enforced() and not status(core.get_tenant() or os.getenv('DEFAULT_ORG_ID'))['active']:
+        raise RuntimeError('اشتراك الشركة لا يسمح بتنفيذ جديد؛ البيانات السابقة محفوظة')
     cap=company_agent_runtime.daily_cap()
     def reserve(old):
         total=Decimal(str(old or 0))+amount

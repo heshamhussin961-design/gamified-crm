@@ -1074,6 +1074,10 @@ def require_auth(f):
             return resp
         request.user_id = result[0]
         request.user = result[1]
+        from rental_access import write_block
+        access_block=write_block(get_tenant() or os.getenv('DEFAULT_ORG_ID'),request.path,request.method)
+        if access_block:
+            return jsonify({'status':'error','code':access_block['code'],'message':access_block['message']}),access_block['status']
         denied = _private_lead_guard(result[0])
         if denied:
             return denied
