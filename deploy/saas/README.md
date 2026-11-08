@@ -73,3 +73,36 @@ setup. It preserves the instance's keys and database; a verified restored schema
 is not restored again. Once owner creation starts, stop and inspect the recorded
 credential and Auth/employee state. Never reset/adopt an existing identity to
 force a bootstrap retry.
+
+## Consistent local snapshot and recovery
+
+Run `python3 -m deploy.saas.snapshot backup /srv/crm-tenants/sample-co
+/srv/crm-snapshots/sample-co-YYYYMMDD` from the reviewed source directory.
+The destination must not exist and must be outside the installation. Writers,
+Auth and the private listener pause briefly while the database, role settings,
+files, release source/UI and private configuration are captured. Services resume
+even if capture fails. Space checks, restrictive permissions and a full checksum
+manifest are mandatory. The snapshot contains credentials: keep the directory
+private and use separately configured encrypted storage for offsite copies.
+
+Recover with `python3 -m deploy.saas.snapshot recover /srv/crm-snapshots/sample-co-YYYYMMDD
+/srv/crm-tenants/sample-co-recovery --port 18112`. Only a new target is allowed;
+the original database and files are not overwritten. It uses the saved immutable
+app image, which must still be available locally. It restores the same company's
+identity and signing keys, not a new customer. Verify actual login, record counts,
+private-file hashes and worker health before switching customer traffic. A local
+snapshot and a completed restore test do not replace an offsite backup.
+
+## Customer handover
+
+- Record company name, owner, domain, chosen sale/rental mode and operator-set
+  price/seat limit. Give the owner their private credential outside public logs.
+- Configure the company's own provider keys and permitted egress, email sender,
+  payment account and optional WhatsApp number; never reuse another customer's
+  integrations. Run real integration acceptance only after that setup.
+- Use public DNS and trusted HTTPS before external handover; the private test
+  certificate and loopback address are only for acceptance.
+- Configure encrypted offsite backup storage and a periodic restore drill, plus
+  health/expiry alerts. Validate disk capacity before importing a catalogue.
+- Keep customer data empty by default. Catalogue data, pictures and brochures
+  require an authorized source for the customer's intended use.

@@ -10,6 +10,7 @@ import datetime
 import hashlib
 import hmac
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -412,8 +413,8 @@ def launch(args, directory, values, state):
                 with urlopen(state['private_url']+'/api/config',context=context,timeout=4) as response:
                     healthy=json.load(response).get('branding',{}).get('company_name')==args.name
                 if healthy:break
-            except (OSError,ValueError):
-                pass
+            except (OSError,ValueError) as exc:
+                logging.getLogger(__name__).debug('Waiting for private HTTPS health (%s)',type(exc).__name__)
             time.sleep(2)
         else:raise RuntimeError('Private HTTPS company identity check failed')
         checkpoint("migrations")

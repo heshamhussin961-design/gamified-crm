@@ -1,10 +1,12 @@
 """Server-controlled installation entitlement. Expiry preserves read/export access."""
 from datetime import datetime, timezone
 import os
+import logging
 
 from psycopg2.extras import RealDictCursor
 from company_workflow_store import connection
 from rental_billing import RentalError, event, operator
+logger=logging.getLogger(__name__)
 
 
 def enforced():
@@ -72,7 +74,8 @@ def write_block(org,path,method):
     if not enforced() or method in ('GET','HEAD','OPTIONS') or path.startswith('/api/billing/'):
         return None
     try:access=status(org)
-    except Exception:
+    except Exception as exc:
+        logger.error('Rental access lookup unavailable (%s)',type(exc).__name__)
         return {'status':503,'code':'rental_status_unavailable','message':'تعذر تأكيد حالة الاشتراك؛ لم تنفذ أي تعديلات'}
     if access['active']:return None
     return {'status':402,'code':'rental_read_only','message':access['reason']}

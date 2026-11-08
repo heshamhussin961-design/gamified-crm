@@ -39,6 +39,7 @@ def main():
         })
         user_id = res.user.id
     except Exception as ce:
+        log.warning('Owner Auth creation rejected (%s)',type(ce).__name__)
         print('Owner creation rejected; existing accounts were not changed ('+type(ce).__name__+')', file=sys.stderr)
         sys.exit(1)
 
@@ -58,9 +59,11 @@ def main():
                 'id': user_id, 'email': email, 'full_name': full_name, 'role': 'owner',
             }).execute()
         except Exception:
+            log.warning('Required owner fields rejected; confirming persistence before compensation')
             try:
                 persisted=db.table('employees').select('id').eq('id',user_id).maybe_single().execute().data
             except Exception:
+                log.error('Owner persistence outcome unavailable; preserving identity')
                 print('Owner persistence is uncertain; new identity preserved for review',file=sys.stderr)
                 sys.exit(1)
             if persisted and str(persisted.get('id'))==str(user_id):
@@ -69,6 +72,7 @@ def main():
             # Only the identity created above, never an existing identity.
             try:supabase.auth.admin.delete_user(user_id)
             except Exception:
+                log.error('Cleanup of newly created owner identity failed')
                 print('New owner Auth identity requires cleanup; no existing account was changed',file=sys.stderr)
                 sys.exit(1)
             print('Owner employee write failed; freshly created Auth identity removed',file=sys.stderr)
