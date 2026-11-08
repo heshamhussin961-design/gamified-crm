@@ -8,19 +8,48 @@
 الأمان: مابنثقش في جسم الويبهوك — بناخد الـcharge id ونعيد جلبه من Tap
 بمفتاحنا السري (المصدر الموثوق). التسجيل idempotent في جدول tap_charges.
 """
-import os
 import re
 from html import escape
 
 from flask import Blueprint, request
 
 import tap_client
-from core import (db, error_response, logger, quiet, require_auth,
-                  success_response)
+import rental_billing as rental
+import core
+from core import (db, error_response, logger, quiet, 
+                  success_response, check_role)
 
 bp = Blueprint('billing_tap', __name__)
 
-_CURRENCY = os.getenv('BILLING_CURRENCY', 'AED')
+def _organization():
+    org = core.get_tenant() or core._org_for_user(request.user_id)
+    if not org: raise rental.RentalError('الشركة غير محددة', 403)
+    return str(org)
+
+
+@bp.route('/api/billing/rental', methods=['GET'])
+@check_role(['owner'])
+def rental_settings():
+    try:
+        org = _organization()
+        return success_response({'plans': rental.plans(org, request.user_id),
+            'can_manage': rental.operator(request.user_id), 'gateway_ready': tap_client.enabled(),
+            'subscription': rental.subscription(org)})
+    except rental.RentalError as exc: return error_response(str(exc), exc.status)
+    except Exception:
+        logger.exception('Rental settings unavailable')
+        return error_response('تعذر قراءة إعدادات الاشتراك', 503)
+
+
+@bp.route('/api/billing/rental/plans', methods=['POST'])
+@bp.route('/api/billing/rental/plans/<uuid:plan_id>', methods=['PUT'])
+@check_role(['owner'])
+def rental_plan_save(plan_id=None):
+    try: return success_response(rental.save_plan(_organization(), request.user_id, request.get_json(silent=True), plan_id))
+    except rental.RentalError as exc: return error_response(str(exc), exc.status)
+    except Exception:
+        logger.exception('Rental plan save failed')
+        return error_response('تعذر حفظ الخطة؛ حدّث الصفحة قبل المحاولة', 503)
 
 
 def _record_charge(charge_id, status, amount, currency, metadata):
@@ -38,56 +67,21 @@ def _record_charge(charge_id, status, amount, currency, metadata):
 
 
 @bp.route('/api/billing/tap/checkout', methods=['POST'])
-@require_auth
+@check_role(['owner'])
 def tap_checkout():
-    """ينشئ عملية دفع ويرجّع لينك الدفع. body: {amount, description?, purpose?}."""
-    if not tap_client.enabled():
-        return error_response('بوابة الدفع مش متظبطة (TAP_SECRET_KEY)', 503)
-    body = request.get_json(silent=True) or {}
-    try:
-        amount = float(body.get('amount') or 0)
-    except (TypeError, ValueError):
-        return error_response('قيمة الدفع غير صحيحة', 400)
-    # ⚠️ لمّا يتوصّل زرار الاشتراك: السعر لازم يتحسب في السيرفر من pricing_tiers
-    #    حسب عدد الموظفين — مش من جسم الطلب (عشان العميل مايدفعش أقل).
-    if amount <= 0 or amount > 1_000_000:
-        return error_response('قيمة الدفع غير صحيحة', 400)
-
-    # ⚠️ لازم رابط موثوق مش من هيدر Host (قابل للتزوير → تحويل الدفع/الويبهوك
-    #    لدومين المهاجم). provision بيحط PUBLIC_URL لكل شركة.
-    base = (os.getenv('PUBLIC_URL') or '').rstrip('/')
-    if not base:
-        base = request.host_url.rstrip('/')
-        if base.startswith('http://') and not request.host.startswith(('localhost', '127.')):
-            base = 'https://' + base[7:]
+    """Price comes only from the operator's active plan, never from the browser."""
     user = getattr(request, 'user', None)
-
-    def _u(obj, name, default=None):
-        if obj is None:
-            return default
-        if isinstance(obj, dict):
-            return obj.get(name, default)
-        return getattr(obj, name, default)
-
-    meta_u = _u(user, 'user_metadata') or {}
-    full_name = (meta_u.get('full_name') if isinstance(meta_u, dict) else None) or 'عميل'
-    email = _u(user, 'email') or 'billing@barq360.ae'
-    customer = {'first_name': str(full_name)[:40], 'email': email}
-    meta = {'purpose': body.get('purpose') or 'subscription',
-            'user_id': getattr(request, 'user_id', None)}
-
-    res = tap_client.create_charge(
-        amount=amount, currency=body.get('currency') or _CURRENCY,
-        customer=customer, redirect_url=f'{base}/billing/return',
-        post_url=f'{base}/api/billing/webhooks/tap',
-        description=body.get('description') or 'اشتراك برق', metadata=meta)
-    if not res.get('ok'):
-        logger.error('Tap checkout فشل: %s', res.get('error'))
-        return error_response('ماقدرناش نبدأ الدفع — حاول تاني', 502)
-    with quiet('تسجيل عملية مبدئية'):
-        _record_charge(res['id'], res.get('status') or 'INITIATED', amount,
-                       body.get('currency') or _CURRENCY, meta)
-    return success_response({'url': res['url'], 'charge_id': res['id']}, 'اتفتح الدفع')
+    email = user.get('email') if isinstance(user, dict) else getattr(user, 'email', None)
+    if not email: return error_response('الحساب محتاج بريد مؤكد قبل الدفع', 409)
+    try:
+        row = rental.checkout(_organization(), request.user_id, request.get_json(silent=True),
+                              {'first_name': 'Customer', 'email': email}, tap_client)
+        return success_response({'url': row.get('checkout_url'), 'charge_id': row.get('provider_charge'),
+                                 'order_id': str(row['id']), 'state': row['state']})
+    except rental.RentalError as exc: return error_response(str(exc), exc.status)
+    except Exception:
+        logger.exception('Rental checkout failed')
+        return error_response('تعذر تأكيد طلب الدفع؛ لا تكرره قبل مراجعة حالته', 503)
 
 
 @bp.route('/api/billing/webhooks/tap', methods=['POST'])
@@ -102,6 +96,10 @@ def tap_webhook():
     if not chg.get('ok'):
         logger.warning('Tap webhook: ماقدرناش نجيب العملية %s', cid)
         return error_response('تعذّر التأكيد', 502)
+    if chg.get('id') != cid: return error_response('مرجع الدفع لا يطابق رد البوابة', 409)
+    if (chg.get('metadata') or {}).get('purpose') == 'crm_rental':
+        try: return success_response(rental.apply_receipt(chg))
+        except rental.RentalError as exc: return error_response(str(exc), exc.status)
     newly_paid = _record_charge(cid, chg['status'], chg.get('amount'),
                                 chg.get('currency'), chg.get('metadata'))
     if newly_paid:
@@ -123,6 +121,13 @@ def billing_return():
         chg = tap_client.retrieve_charge(cid)
         if chg.get('ok'):
             status = chg['status']
+            if (chg.get('metadata') or {}).get('purpose') == 'crm_rental':
+                try:
+                    if chg.get('id') != cid: raise rental.RentalError('مرجع الدفع غير مطابق')
+                    rental.apply_receipt(chg)
+                except rental.RentalError:
+                    logger.warning('Rental payment needs reconciliation: %s', cid)
+                    status = 'REVIEW_REQUIRED'
     ok = status == 'CAPTURED'
     msg = '✅ تم الدفع بنجاح' if ok else ('⏳ الدفع قيد المعالجة' if status in ('INITIATED', 'IN_PROGRESS') else '❌ لم يكتمل الدفع')
     color = '#16a34a' if ok else ('#d97706' if not ok and status != 'UNKNOWN' else '#dc2626')

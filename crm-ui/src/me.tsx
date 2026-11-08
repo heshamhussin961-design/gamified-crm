@@ -30,7 +30,7 @@ const ROLE_ALLOW: Record<string, Set<string> | null> = {
     'partnerships', 'agent-chat', 'meetings', 'feed', 'game', 'chat']),
   accountant: new Set(['dashboard', 'my-account', 'accounts', 'transactions', 'attendance', 'chat', 'feed', 'agent-chat']),
 };
-const OWNER_ONLY = new Set(['activity']);
+const OWNER_ONLY = new Set(['activity', 'rental-settings']);
 const MARKETING = new Set(['ads', 'campaigns']);
 
 export function roleAllows(me: Me | null, view: string) {
