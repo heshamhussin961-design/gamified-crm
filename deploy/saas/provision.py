@@ -22,7 +22,9 @@ import uuid
 
 
 AUTH_IMAGE = "supabase/gotrue:v2.197.0@sha256:1736a63078f5922b198c4cbe50f80ab9a2d3b54fe8b7b6cfb2e9dc5dbbc12c6b"
-EDGE_IMAGE = "nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236"
+EDGE_IMAGE = (
+    "nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236"
+)
 
 
 def token(secret, role):
@@ -302,8 +304,8 @@ def provision(args):
  client_max_body_size 20m;
  location = / { return 302 /app/; }
  location /app/ { root /usr/share/nginx/html; try_files $uri $uri/ /app/index.html; }
- location /auth/v1/ { proxy_pass http://auth:9999/; proxy_set_header Host $host; }
- location / { proxy_pass http://app:5000; proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto https; }
+ location /auth/v1/ { proxy_pass http://auth:9999/; proxy_set_header Host $http_host; }
+ location / { proxy_pass http://app:5000; proxy_set_header Host $http_host; proxy_set_header X-Forwarded-Proto https; }
 }
 """
     write_private(directory / "nginx.conf", nginx)
@@ -316,6 +318,7 @@ def provision(args):
     state = {
         "slug": args.slug,
         "company_name": args.name,
+        "owner_email": args.owner_email,
         "organization_id": org,
         "status": "creating",
         "phase": "database",
@@ -326,6 +329,10 @@ def provision(args):
         "external_providers_configured": False,
         "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     }
+    launch(args, directory, values, state)
+
+
+def launch(args, directory, values, state):
     status_path = directory / "status.json"
 
     def checkpoint(phase):
@@ -337,38 +344,39 @@ def provision(args):
     try:
         checkpoint("database")
         run("Create private database", compose + ["up", "-d", "--wait", "postgres"], cwd=directory)
-        params = {
-            "slug": args.slug,
-            "company_name": args.name,
-            "org_id": org,
-            "db_password": values["DB_PASSWORD"],
-            "auth_db_password": values["AUTH_DB_PASSWORD"],
-            "rest_db_password": values["REST_DB_PASSWORD"],
-        }
-        initialized = run(
-            "Initialize verified empty schema",
-            [
-                "docker",
-                "run",
-                "--rm",
-                "-i",
-                "--user",
-                "0:0",
-                "--network",
-                args.slug + "_default",
-                "--env-file",
-                str(directory / "bootstrap.env"),
-                "-v",
-                str(args.source.resolve()) + ":/app:ro",
-                "-v",
-                str(args.bundle.resolve()) + ":/bundle:ro",
-                args.app_image,
-                "python",
-                "deploy/saas/initialize_company.py",
-            ],
-            input=json.dumps(params),
-        )
-        state["schema_receipt"] = json.loads(initialized)
+        if not state.get("schema_receipt"):
+            params = {
+                "slug": args.slug,
+                "company_name": args.name,
+                "org_id": org,
+                "db_password": values["DB_PASSWORD"],
+                "auth_db_password": values["AUTH_DB_PASSWORD"],
+                "rest_db_password": values["REST_DB_PASSWORD"],
+            }
+            initialized = run(
+                "Initialize verified empty schema",
+                [
+                    "docker",
+                    "run",
+                    "--rm",
+                    "-i",
+                    "--user",
+                    "0:0",
+                    "--network",
+                    args.slug + "_default",
+                    "--env-file",
+                    str(directory / "bootstrap.env"),
+                    "-v",
+                    str(args.source.resolve()) + ":/app:ro",
+                    "-v",
+                    str(args.bundle.resolve()) + ":/bundle:ro",
+                    args.app_image,
+                    "python",
+                    "deploy/saas/initialize_company.py",
+                ],
+                input=json.dumps(params),
+            )
+            state["schema_receipt"] = json.loads(initialized)
         checkpoint("services")
         run("Start isolated services", compose + ["up", "-d"], cwd=directory, timeout=360)
         app_id = run("Locate company app", compose + ["ps", "-q", "app"], cwd=directory).strip()

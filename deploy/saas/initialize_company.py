@@ -54,6 +54,8 @@ def initialize(config, bundle, source, connection):
         q.execute("SET ROLE tenant_owner")
         q.execute(script)
         q.execute("RESET ROLE")
+        # pg_dump deliberately clears search_path; restore it before seeding.
+        q.execute("SET search_path=public")
         for extension, namespace in manifest["extensions"]:
             if extension != "pgcrypto" or namespace != "public":
                 raise ValueError("Unreviewed extension in schema bundle")
