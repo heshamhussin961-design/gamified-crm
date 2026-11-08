@@ -165,3 +165,13 @@ def subscription(org):
  with connection() as c,c.cursor(cursor_factory=RealDictCursor) as q:
   q.execute('SELECT *,ends_at>now() active FROM crm_rental_subscriptions WHERE organization_id=%s',(org,));row=q.fetchone()
   return dict(row) if row else None
+
+
+def assert_new_seat(org):
+ """Early user-friendly check; the database trigger remains the race-safe guard."""
+ if not org:raise RentalError('الشركة غير محددة',403)
+ with connection() as c,c.cursor() as q:
+  q.execute('SELECT seats FROM crm_rental_subscriptions WHERE organization_id=%s',(org,));row=q.fetchone()
+  if not row:return
+  q.execute('SELECT count(*) FROM employees WHERE organization_id=%s AND coalesce(is_active,true)=true',(org,))
+  if q.fetchone()[0]>=row[0]:raise RentalError('وصلت لعدد الحسابات المتاح في الاشتراك؛ لم يتم إنشاء حساب دخول جديد',409)

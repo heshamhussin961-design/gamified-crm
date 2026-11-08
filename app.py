@@ -2033,18 +2033,14 @@ def create_employee():
     if role not in ROLE_GRANTS.get(_my_role() or '', set()):
         return error_response(f'صلاحيتك ماتسمحش تنشئ حساب بدور «{role}»', 403)
 
-    # ── Seats limit check (Disabled to allow adding more employees) ──
-    # with quiet():
-    #     org = db.table('organizations').select('seats_limit').limit(1).execute()
-    #     if org.data:
-    #         seats_limit = org.data[0].get('seats_limit') or 0
-    #         if seats_limit > 0:
-    #             current_count = db.table('employees').select('id', count='exact') \
-    #                 .eq('is_active', True).execute().count or 0
-    #             if current_count >= seats_limit:
-    #                 return error_response(
-    #                     f'وصلت للحد الأقصى من الموظفين ({seats_limit}). رقّي خطتك لإضافة المزيد.', 403
-    #                 )
+    if os.getenv('CRM_LICENSE_REQUIRED')=='1':
+        import core
+        from rental_billing import assert_new_seat,RentalError
+        try:assert_new_seat(core.get_tenant() or os.getenv('DEFAULT_ORG_ID'))
+        except RentalError as exc:return error_response(str(exc),exc.status)
+        except Exception:
+            logger.exception('Unable to verify seat limit before account creation')
+            return error_response('تعذر تأكيد حد الحسابات؛ لم ينشأ حساب جديد',503)
 
     # Creation must never take over an existing identity, including another tenant.
     user_id = None
@@ -2092,7 +2088,20 @@ def create_employee():
                 **({'phone': full_emp['phone']} if 'phone' in full_emp else {}),
             }).execute()
         except Exception as ie2:
-            return error_response(f'اتعمل حساب الدخول بس فشل حفظ بيانات الموظف: {ie2}', 500)
+            try:
+                persisted=db.table('employees').select('*').eq('id',user_id).maybe_single().execute().data
+            except Exception:
+                logger.exception('New employee persistence outcome is uncertain; identity preserved')
+                return error_response('نتيجة حفظ الموظف غير مؤكدة؛ يحتاج مسؤول النظام مراجعتها قبل إعادة المحاولة',503)
+            if persisted and str(persisted.get('id'))==str(user_id):
+                return success_response(persisted,'تم إنشاء الموظف بنجاح',201)
+            # Compensate only this freshly created identity; never adopt/delete a preexisting one.
+            try:supabase.auth.admin.delete_user(user_id)
+            except Exception:
+                logger.exception('New employee identity needs cleanup after failed persistence')
+                return error_response('تعذر إكمال الحساب؛ يحتاج مسؤول النظام مراجعة حساب الدخول الجديد',503)
+            logger.warning('New employee row rejected; new Auth identity removed (%s)',type(ie2).__name__)
+            return error_response('تعذر حفظ الموظف؛ لم يترك حساب دخول غير مكتمل',409)
     return success_response(result.data[0] if result.data else full_emp, 'تم إنشاء الموظف بنجاح ✅', 201)
 
 

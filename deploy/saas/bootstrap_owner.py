@@ -52,10 +52,27 @@ def main():
     try:
         db.table('employees').insert(emp).execute()
     except Exception as e:
-        log.warning('upsert الموظف الكامل فشل (%s) — بنجرّب الحد الأدنى', e)
-        db.table('employees').insert({
-            'id': user_id, 'email': email, 'full_name': full_name, 'role': 'owner',
-        }).execute()
+        log.warning('Full owner insert failed (%s); trying required fields', type(e).__name__)
+        try:
+            db.table('employees').insert({
+                'id': user_id, 'email': email, 'full_name': full_name, 'role': 'owner',
+            }).execute()
+        except Exception:
+            try:
+                persisted=db.table('employees').select('id').eq('id',user_id).maybe_single().execute().data
+            except Exception:
+                print('Owner persistence is uncertain; new identity preserved for review',file=sys.stderr)
+                sys.exit(1)
+            if persisted and str(persisted.get('id'))==str(user_id):
+                print(f'OWNER_OK {email}')
+                return
+            # Only the identity created above, never an existing identity.
+            try:supabase.auth.admin.delete_user(user_id)
+            except Exception:
+                print('New owner Auth identity requires cleanup; no existing account was changed',file=sys.stderr)
+                sys.exit(1)
+            print('Owner employee write failed; freshly created Auth identity removed',file=sys.stderr)
+            sys.exit(1)
 
     print(f"OWNER_OK {email}")
 
