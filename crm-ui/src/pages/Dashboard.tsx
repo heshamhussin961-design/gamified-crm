@@ -98,7 +98,7 @@ function ManagerDashboard() {
     const r = rep.data;
     if (!r) return null;
     const H = r.headers || [];
-    const di = H.indexOf('التاريخ'), si = H.indexOf('الحالة'), src = H.indexOf('المصدر'), ai = H.indexOf('الموظف');
+    const di = H.indexOf(t("التاريخ")), si = H.indexOf(t("الحالة")), src = H.indexOf(t("المصدر")), ai = H.indexOf(t("الموظف"));
     const cut = dayjs().subtract(30, 'day');
     const days: Record<string, { l: number; w: number }> = {};
     for (let i = 29; i >= 0; i--) days[dayjs().subtract(i, 'day').format('YYYY-MM-DD')] = { l: 0, w: 0 };
@@ -107,13 +107,13 @@ function ManagerDashboard() {
     const t0 = dayjs().format('YYYY-MM-DD'), y0 = dayjs().subtract(1, 'day').format('YYYY-MM-DD');
     for (const row of r.rows || []) {
       const k = String(row[di]).slice(0, 10), d = dayjs(k);
-      const won = row[si] === 'صفقة ناجحة' || row[si] === 'فاز';
+      const won = row[si] === t("صفقة ناجحة") || row[si] === t("فاز");
       if (k === t0) todayN++; if (k === y0) yestN++;
       if (d.isAfter(cut)) {
         cur++; if (won) wonCur++;
         if (days[k]) { days[k].l++; if (won) days[k].w++; }
-        const sn = SOURCE[row[src]] || t(row[src] || 'غير محدد'); bySource[sn] = (bySource[sn] || 0) + 1;
-        if (ai >= 0 && row[ai] && row[ai] !== 'غير مسند') byAgent[row[ai]] = (byAgent[row[ai]] || 0) + 1;
+        const sn = SOURCE[row[src]] || t(row[src] || t("غير محدد")); bySource[sn] = (bySource[sn] || 0) + 1;
+        if (ai >= 0 && row[ai] && row[ai] !== t("غير مسند")) byAgent[row[ai]] = (byAgent[row[ai]] || 0) + 1;
       } else { prev++; if (won) wonPrev++; }
     }
     const daily = Object.entries(days).map(([k, v]) => ({ day: dayjs(k).format('D/M'), [t('ليدز')]: v.l, [t('صفقات')]: v.w }));

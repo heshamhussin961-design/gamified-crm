@@ -1,4 +1,5 @@
 import { EN } from './en';
+import { SERVER_EN } from './serverMessages';
 import { companyLabel } from './companyBrand';
 
 /**
@@ -19,6 +20,13 @@ export const dir: 'rtl' | 'ltr' = isEn ? 'ltr' : 'rtl';
 export function t(s: string, ...args: unknown[]): string {
   const base = companyLabel(isEn ? (EN[s] ?? s) : s);
   return args.length ? base.replace(/\{(\d+)\}/g, (_, i) => String(args[Number(i)] ?? '')) : base;
+}
+
+/** Translate application responses only; never call on names, documents or user messages. */
+export function systemText(s?: string): string {
+  if (!s || !isEn) return s || '';
+  if (EN[s] || SERVER_EN[s]) return companyLabel(EN[s] || SERVER_EN[s]);
+  return s;
 }
 
 export function setLang(l: Lang) {

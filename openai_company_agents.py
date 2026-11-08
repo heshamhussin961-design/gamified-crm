@@ -86,7 +86,9 @@ def _brand_file(api,name):
 def _run_once(name,text,timeout=180,session=None,attachments=None,train=False):
     """No automatic POST retries. Ambiguous requests keep the conservative spend reservation."""
     import company_agent_runtime
-    cfg=profile(name);model=cfg['model'];session=session if session is not None else {}
+    cfg=dict(profile(name));model=cfg['model'];session=session if session is not None else {}
+    if session.get('ui_language')=='en':
+        cfg['system']+='\nInterface language: English. Write your response in English, overriding the default Arabic style, unless the user explicitly requests another language. Preserve original names, quoted content and documents.'
     if session.get('uncertain'):raise RuntimeError('طلب سابق غير مؤكد؛ راجع نتيجته قبل بدء جلسة جديدة')
     if model!='gpt-6-astra':
         raise RuntimeError('الموديل يحتاج أسعار ودعم أدوات متحققين قبل تفعيله')

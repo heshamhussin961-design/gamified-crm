@@ -1,5 +1,6 @@
 /** Public identity is loaded before importing screens or rendering company content. */
-export const companyBrand = { company_name: 'CRM', coordinator_name: 'منسق الفريق', logo_url: '' };
+const english = (() => { try { return localStorage.getItem('barq-lang') === 'en'; } catch { return false; } })();
+export const companyBrand = { company_name: 'CRM', coordinator_name: english ? 'Team coordinator' : 'منسق الفريق', logo_url: '' };
 
 export async function loadCompanyBrand() {
   try {
@@ -7,8 +8,10 @@ export async function loadCompanyBrand() {
     if (!response.ok) throw new Error('Company identity unavailable');
     const value = (await response.json()).branding;
     if (value && typeof value.company_name === 'string' && value.company_name.trim()) {
-      companyBrand.company_name = value.company_name.slice(0, 160);
-      companyBrand.coordinator_name = typeof value.coordinator_name === 'string' ? value.coordinator_name.slice(0, 80) : 'منسق الفريق';
+      const name = english && value.company_name_en ? value.company_name_en : value.company_name;
+      const coordinator = english && value.coordinator_name_en ? value.coordinator_name_en : value.coordinator_name;
+      companyBrand.company_name = String(name).slice(0, 160);
+      companyBrand.coordinator_name = typeof coordinator === 'string' ? coordinator.slice(0, 80) : (english ? 'Team coordinator' : 'منسق الفريق');
       companyBrand.logo_url = value.logo_url === '/api/company/brand-logo' ? value.logo_url : '';
     }
   } catch { /* Keep neutral branding; never borrow another company's identity. */ }

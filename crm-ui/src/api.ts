@@ -1,4 +1,4 @@
-import { t } from './i18n';
+import { lang, systemText, t } from './i18n';
 
 /*
  * الجلسة بقت في Cookie محمية (HttpOnly) بيحطها السيرفر — تقرير المراجعة ٥ أكتوبر.
@@ -52,7 +52,7 @@ function sessionDead() {
 export async function authFetch(path: string, init: RequestInit = {}): Promise<Response> {
   await adoptLegacySession();
   const go = () => fetch(path, { ...init, credentials: 'same-origin',
-    headers: { 'X-Requested-With': 'XMLHttpRequest', ...(init.headers || {}) } });
+    headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept-Language': lang, ...(init.headers || {}) } });
   let res = await go();
   if (res.status === 401 && !_dead && !path.startsWith('/api/auth/')) {
     const code = await res.clone().json().then((j) => j.code).catch(() => '');
@@ -83,7 +83,7 @@ export async function apiUpload<T = any>(path: string, fd: FormData): Promise<T>
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
-    super(message);
+    super(systemText(message));
     this.status = status;
   }
 }
@@ -114,7 +114,7 @@ async function _api<T = any>(path: string, opts: { method?: string; body?: unkno
     throw new ApiError(json.message || t('خطأ {0}', res.status), res.status);
   }
   // `raw`: كود الرد والرسالة كمان (إضافة ليد مكرر بترجع 200 مش 201 — لازم نفرّق)
-  if (opts.raw) return { httpStatus: res.status, message: json.message, data: json.data ?? json } as T;
+  if (opts.raw) return { httpStatus: res.status, message: systemText(json.message), data: json.data ?? json } as T;
   // السيرفر بيرجّع {status, message, data} — الواجهة محتاجة `data` بس
   return (json.data ?? json) as T;
 }

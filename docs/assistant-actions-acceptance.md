@@ -21,6 +21,13 @@ Acceptance criteria:
 - Every origin/target pair remains supported by the persisted team workflow, with
   permission boundaries, task dependencies and artifact receipts preserved.
 - Publish the verified source/UI/migration together and verify the exact live release.
+- Arabic/English interface selection applies to catalogue, maps, agent/account forms,
+  subscription settings, branding, system responses and date/time labels. Date rendering
+  must survive a lazy-loaded dependency changing Day.js's global locale to Chinese.
+- A build-time check rejects missing English labels, changed placeholders and raw
+  Arabic interface literals. Original customer records and document languages are preserved.
+- English chat requests carry an explicit English response style without changing
+  specialist permissions, saved history or paid-call retry behavior.
 
 This change does not authorize arbitrary model-selected endpoints, password resets,
 external messaging, payments, publishing, or activation of the owner's deferred services.

@@ -44,6 +44,20 @@ def test_missing_key_never_reserves_money(monkeypatch):
     monkeypatch.setattr(adapter,'_reserve',lambda amount:pytest.fail('Missing key reserved money'))
     with pytest.raises(RuntimeError):adapter.run('Barq','hello')
 
+
+@pytest.mark.parametrize('name', [name.title() for name in AGENTS])
+def test_english_chat_overrides_default_style_without_mutating_profile(monkeypatch,name):
+    config=fake_profile(name);calls=[]
+    def create(**kwargs):
+        calls.append(kwargs)
+        raise TimeoutError('synthetic provider stop')
+    monkeypatch.setattr(adapter,'profile',lambda _:config)
+    monkeypatch.setattr(adapter,'client',lambda _:SimpleNamespace(responses=SimpleNamespace(create=create)))
+    monkeypatch.setattr(adapter,'_reserve',lambda _:None)
+    with pytest.raises(TimeoutError):adapter.run(name,'Explain your role',session={'ui_language':'en'})
+    assert 'Write your response in English' in calls[0]['instructions']
+    assert config['system']=='safe'
+
 def test_timeout_is_not_retried_or_fallen_back(monkeypatch):
     calls=[];reservations=[];session={}
     def create(**kwargs):calls.append(kwargs);raise TimeoutError('unknown')

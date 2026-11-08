@@ -17,7 +17,10 @@ def public_identity():
     legacy = legacy_installation()
     name = os.getenv('COMPANY_NAME', '').strip() or 'الصائب'
     coordinator = os.getenv('COMPANY_COORDINATOR_NAME', '').strip() or ('الصائب' if legacy else 'منسق الفريق')
+    name_en = os.getenv('COMPANY_NAME_EN', '').strip() or ('AL SAEB' if legacy else name)
+    coordinator_en = os.getenv('COMPANY_COORDINATOR_NAME_EN', '').strip() or ('Saeb' if legacy else 'Team coordinator')
     return {'company_name': name[:160], 'coordinator_name': coordinator[:80],
+            'company_name_en': name_en[:160], 'coordinator_name_en': coordinator_en[:80],
             'industry': os.getenv('COMPANY_INDUSTRY', '').strip() or 'Real estate brokerage',
             'currency': os.getenv('COMPANY_CURRENCY', '').strip() or 'AED',
             'logo_url': '/api/company/brand-logo' if brand_file() else None}

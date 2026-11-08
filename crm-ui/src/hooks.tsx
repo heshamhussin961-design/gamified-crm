@@ -2,16 +2,12 @@ import { companyBrand } from './companyBrand';
 import { isEn, t } from './i18n';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, App, Card, Col, Row, Skeleton, Statistic, Typography } from 'antd';
-import dayjs from 'dayjs';
-import relativeTime from 'dayjs/plugin/relativeTime';
-import 'dayjs/locale/ar';
 import { api } from './api';
 import { type Topic, useLive } from './live';
 import { isNativeApp } from './native';
 import { EXPENSE_CAT, PAY_METHOD, PAY_STATUS, REVENUE_CAT, ROLE, SERVICE, TXN_STATUS, TXN_TYPE } from './labels';
 
-dayjs.extend(relativeTime);
-dayjs.locale(isEn ? 'en' : 'ar');
+export { dateText, dt, d, ago } from './dates';
 
 /**
  * GET واحد + إعادة تحميل. `path = null` = استنى.
@@ -77,12 +73,6 @@ export const POLL = 45000;
 
 export const money = (v: unknown) =>
   v == null || v === '' ? '—' : `${Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${t('د.إ')}`;
-// Pin each displayed value: lazy-loaded pro-components can change Day.js's global locale.
-export const dateText = (v: string | undefined, format: string) =>
-  v ? dayjs(v).locale(isEn ? 'en' : 'ar').format(format) : '—';
-export const dt = (v?: string) => dateText(v, 'D MMM YYYY — h:mm a');
-export const d = (v?: string) => dateText(v, 'D MMM YYYY');
-export const ago = (v?: string) => (v ? dayjs(v).locale(isEn ? 'en' : 'ar').fromNow() : '—');
 
 export function PageTitle({ title, sub, extra }: { title: string; sub?: string; extra?: React.ReactNode }) {
   return (

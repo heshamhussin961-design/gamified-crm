@@ -102,7 +102,7 @@ def _answer(body,p,org,actor,role):
             if not raw or len(raw)>10000000:raise ValueError()
         except (ValueError,TypeError):raise WorkflowError('المرفق غير صالح أو أكبر من 10 ميجابايت',400) from None
         attachments=[{'type':'document' if mime=='application/pdf' else 'image','source':{'type':'base64','media_type':mime,'data':body['file']}}]
-    session.update(enable_team_handoff=True,team_allowed_agents=sorted(allowed_agents(role)),chat_persona=p,chat_request_id=body['request_id'],enable_account_form=bool(core.ROLE_GRANTS.get(role)),enable_catalog=p=='salma' and role!='accountant')
+    session.update(enable_team_handoff=True,team_allowed_agents=sorted(allowed_agents(role)),chat_persona=p,chat_request_id=body['request_id'],enable_account_form=bool(core.ROLE_GRANTS.get(role)),enable_catalog=p=='salma' and role!='accountant',ui_language='en' if body.get('language')=='en' else 'ar')
     session['prefer_catalog']=bool(p=='salma' and re.search(r'مشروع|مشاريع|عقار|وحدات|شقق|فيلا|مطو[رّ]|أوف.?بلان|اوف.?بلان|off.?plan|catalog|propert|project',text,re.I))
     if p=='salma' and re.search(r'ابحث|إبحث|بحثي|دور|دوّر|research|search|look\s+up',text,re.I):session['require_web']=True
     try:
@@ -121,7 +121,7 @@ def _answer(body,p,org,actor,role):
         if not reply.strip():raise WorkflowError('المساعد رجع رد فارغ؛ لم ندعِ اكتمال المهمة',409)
         return {'reply':reply,'image':image,'cost_usd':cost,'provider':'openai'}
     finally:
-        for field in ('enable_team_handoff','team_allowed_agents','chat_persona','chat_request_id','enable_account_form','require_web','enable_catalog','prefer_catalog'):session.pop(field,None)
+        for field in ('enable_team_handoff','team_allowed_agents','chat_persona','chat_request_id','enable_account_form','require_web','enable_catalog','prefer_catalog','ui_language'):session.pop(field,None)
         core.set_setting(key,session)
 
 @bp.route('/api/agent/persona-chat',methods=['POST'])
