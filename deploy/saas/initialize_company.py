@@ -35,7 +35,7 @@ def initialize(config, bundle, source, connection):
         q.execute("SELECT count(*) FROM pg_tables WHERE schemaname IN ('public','app','auth')")
         if q.fetchone()[0]:
             raise ValueError("Database is not empty; existing companies are never overwritten")
-        for role in ("alsaeb_api", "anon", "authenticated", "service_role"):
+        for role in ("alsaeb_api", "anon", "authenticated", "service_role", "postgres"):
             q.execute(sql.SQL("CREATE ROLE {} NOLOGIN").format(sql.Identifier(role)))
         for role, password in [
             ("tenant_owner", config["db_password"]),

@@ -333,6 +333,8 @@ def provision(args):
 
 
 def launch(args, directory, values, state):
+    # Nested writable mount needs its empty mountpoint before /app becomes read-only.
+    (args.source / 'uploads').mkdir(exist_ok=True)
     status_path = directory / "status.json"
 
     def checkpoint(phase):
