@@ -1148,7 +1148,8 @@ def employees_report():
                 name=e.get('full_name') or 'موظف',
                 open_leads=open_leads, counted=counted, per_day=counted / days,
                 days_below=days_below, evaluated=evaluated,
-                outcomes=outcomes, target=target),
+                outcomes=outcomes, target=target,
+                language=request.accept_languages.best_match(['ar', 'en']) or 'ar'),
         })
 
     rows.sort(key=lambda r: (-r['open_leads'], -r['actions_counted']))
@@ -1158,7 +1159,7 @@ def employees_report():
         'min_leads_to_evaluate': sales_targets.MIN_LEADS_TO_EVALUATE,
         'enforcing': sales_targets.ENFORCE,
         'employees': rows,
-        'summary': agent_brain.team_verdict(rows, target),
+        'summary': agent_brain.team_verdict(rows, target, language=request.accept_languages.best_match(['ar', 'en']) or 'ar'),
     })
 
 

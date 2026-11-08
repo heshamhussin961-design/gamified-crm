@@ -88,7 +88,9 @@ def _run_once(name,text,timeout=180,session=None,attachments=None,train=False):
     import company_agent_runtime
     cfg=dict(profile(name));model=cfg['model'];session=session if session is not None else {}
     if session.get('ui_language')=='en':
-        cfg['system']+='\nInterface language: English. Write your response in English, overriding the default Arabic style, unless the user explicitly requests another language. Preserve original names, quoted content and documents.'
+        from company_identity import public_identity
+        english_name=public_identity()['company_name_en']
+        cfg['system']+=f'\nInterface language: English. Write your response entirely in English, overriding the default Arabic style, unless the user explicitly requests another language. The company English display name is {english_name}; use that name without Arabic suffixes. Preserve user-supplied names, quoted content and original documents.'
     if session.get('uncertain'):raise RuntimeError('طلب سابق غير مؤكد؛ راجع نتيجته قبل بدء جلسة جديدة')
     if model!='gpt-6-astra':
         raise RuntimeError('الموديل يحتاج أسعار ودعم أدوات متحققين قبل تفعيله')

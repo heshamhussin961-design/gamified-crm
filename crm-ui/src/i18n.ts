@@ -26,6 +26,13 @@ export function t(s: string, ...args: unknown[]): string {
 export function systemText(s?: string): string {
   if (!s || !isEn) return s || '';
   if (EN[s] || SERVER_EN[s]) return companyLabel(EN[s] || SERVER_EN[s]);
+  // Report counters contain a translated label and a numeric value, never prose.
+  const counter = s.match(/^([^:]+):\s*([\d,.% -]+)(?:\s*(\u062f\.\u0625))?$/);
+  if (counter && (EN[counter[1]] || SERVER_EN[counter[1]])) {
+    return `${EN[counter[1]] || SERVER_EN[counter[1]]}: ${counter[2].trim()}${counter[3] ? ' AED' : ''}`;
+  }
+  const error = s.match(/^\u062e\u0637\u0623:\s*(.*)$/);
+  if (error) return `Error: ${systemText(error[1])}`;
   return s;
 }
 

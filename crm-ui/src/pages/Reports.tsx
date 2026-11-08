@@ -1,5 +1,5 @@
 import { FilePdfOutlined } from '@ant-design/icons';
-import { t } from '../i18n';
+import { t, systemText } from '../i18n';
 import { useState } from 'react';
 import { Alert, Button, Card, Col, Descriptions, Drawer, Empty, List, Progress, Row, Segmented, Select, Space, Table, Tag, Typography } from 'antd';
 import { DownloadOutlined, EyeOutlined } from '@ant-design/icons';
@@ -91,7 +91,10 @@ export function ReportsCenterPage() {
   const [days, setDays] = useState(90);
   const [view, setView] = useState<any | null>(null);
   const { run, busy } = useAction();
-  const fetchSec = (key: string) => api<any>(`/api/reports/section/${key}?days=${days}`);
+  const fetchSec = async (key: string) => {
+    const r = await api<any>(`/api/reports/section/${key}?days=${days}`);
+    return { ...r, label: systemText(r.label), headers: (r.headers || []).map(systemText), summary: (r.summary || []).map(systemText) };
+  };
   return (
     <>
       <PageTitle title={t('مركز التقارير')} sub={t('البيانات بتيجي كاملة من السيرفر، مش الصفحة المعروضة بس')}
@@ -101,14 +104,14 @@ export function ReportsCenterPage() {
       <List grid={{ gutter: 16, xs: 1, md: 2, lg: 3 }} dataSource={sec.data?.sections || []} loading={sec.loading}
         renderItem={(s: any) => (
           <List.Item>
-            <Card title={s.label} actions={[
+            <Card title={systemText(s.label)} actions={[
               <Button key="v" type="text" icon={<EyeOutlined />} loading={busy} onClick={() => run(async () => setView(await fetchSec(s.key)))}>{t('معاينة')}</Button>,
               <Button key="d" type="text" icon={<DownloadOutlined />} loading={busy}
-                onClick={() => run(async () => { const r = await fetchSec(s.key); downloadCsv(`${s.label}-${days}d`, r.headers, r.rows); }, t('اتحمّل'))}>CSV</Button>,
+                onClick={() => run(async () => { const r = await fetchSec(s.key); downloadCsv(`${r.label}-${days}d`, r.headers, r.rows); }, t('اتحمّل'))}>CSV</Button>,
               <Button key="p" type="text" icon={<FilePdfOutlined />} loading={busy}
                 onClick={() => run(async () => {
                   const r = await fetchSec(s.key);
-                  downloadPdf(`${s.label}`, t('آخر {0} يوم', days), r.headers || [], r.rows || [], r.summary || []);
+                  downloadPdf(r.label, t('آخر {0} يوم', days), r.headers || [], r.rows || [], r.summary || []);
                 })}>PDF</Button>,
             ]} />
           </List.Item>

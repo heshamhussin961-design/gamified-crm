@@ -1,4 +1,4 @@
-import { t } from '../i18n';
+import { t, systemText } from '../i18n';
 import { useState } from 'react';
 import {
   Avatar, Button, Card, Col, DatePicker, Form, Grid, Input, InputNumber, List, Modal, Popconfirm, Row, Segmented, Select, Space, Table, Tag, Typography, message,
@@ -105,7 +105,7 @@ function EmployeeProfile({ emp, onClose, onDone }: { emp: any | null; onClose: (
 export function TargetsPage() {
   const { data, error, loading, reload } = useApi<any>('/api/staff/targets');
   const { run } = useAction();
-  const metrics: Record<string, string> = data?.metrics || {};
+  const metrics: Record<string, string> = Object.fromEntries(Object.entries(data?.metrics || {}).map(([k, v]) => [k, systemText(String(v))]));
   const [edit, setEdit] = useState<any | null>(null);
   const [form] = Form.useForm();
   const mobile = !Grid.useBreakpoint().md;

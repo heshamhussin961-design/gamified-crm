@@ -1071,8 +1071,27 @@ def answer(db, question, role='sales_agent', has_llm=False, lang='ar'):
 #  بين اتهام عادل واتهام ظالم.
 
 def employee_verdict(name, open_leads, counted, per_day, days_below,
-                     evaluated, outcomes, target):
+                     evaluated, outcomes, target, language='ar'):
     """سطر أو اتنين عن الموظف — من الأرقام بس."""
+    if language == 'en':
+        if open_leads == 0:
+            return 'No leads assigned. This reflects missing work allocation, not poor performance.'
+        if not evaluated:
+            return f'Only {open_leads} leads assigned: too few for a meaningful assessment. Allocate work first.'
+        if counted == 0:
+            return f'{open_leads} leads assigned, with zero counted activities in two weeks. Follow up with this employee.'
+        if days_below >= 7:
+            return f'Inconsistent activity: {counted} activities, with no activity in the last {days_below} working days.'
+        if days_below >= 3:
+            return f'{counted} activities in two weeks ({per_day:.1f}/day), but {days_below} consecutive inactive days. Follow up.'
+        total_calls = sum(outcomes.values())
+        extra = ''
+        if total_calls >= 3:
+            rate = round(outcomes.get('answered', 0) / total_calls * 100)
+            extra = f' Call answer rate: {rate}%.'
+            if rate < 40:
+                extra += ' Review call timing.'
+        return f'Active: {counted} activities in two weeks ({per_day:.1f}/day), above the threshold.{extra}'
     # مفيش شغل أصلاً
     if open_leads == 0:
         return ('مالوش ولا ليد واحد. ده مش تقصير منه — ده شغل '
@@ -1108,7 +1127,7 @@ def employee_verdict(name, open_leads, counted, per_day, days_below,
             f'فوق الحد.{extra}')
 
 
-def team_verdict(rows, target):
+def team_verdict(rows, target, language='ar'):
     """
     خلاصة عن الفريق كله — بتقول أكبر مشكلة، مش بتعدّد أرقام.
 
@@ -1117,13 +1136,25 @@ def team_verdict(rows, target):
     الغلط.
     """
     if not rows:
-        return 'مفيش مندوبين نشطين.'
+        return 'No active sales agents.' if language == 'en' else 'مفيش مندوبين نشطين.'
 
     no_leads = [r for r in rows if r['open_leads'] == 0]
     under = [r for r in rows if 0 < r['open_leads'] < 5]
     idle = [r for r in rows if r['evaluated'] and r['actions_counted'] == 0]
     working = [r for r in rows if r['actions_counted'] > 0]
     total_leads = sum(r['open_leads'] for r in rows)
+
+    if language == 'en':
+        lines = [f'**Team:** {len(rows)} agents, {total_leads} assigned leads, threshold {target} activities/day.']
+        if len(no_leads) + len(under) > len(rows) / 2:
+            lines.append(f'⚠️ **Work allocation is the main issue.** {len(no_leads)} agents have no leads and {len(under)} have fewer than five. More than half the team needs work; activity thresholds cannot fix that.')
+        if idle:
+            names = ', '.join(r['name'] for r in idle[:4])
+            lines.append(f'🔴 Assigned work with no counted activity: {names}.')
+        if working:
+            best = max(working, key=lambda r: r['actions_counted'])
+            lines.append(f'🟢 Most active: {best["name"]} ({best["actions_counted"]} activities).')
+        return '\n\n'.join(lines)
 
     lines = [f'**الفريق:** {len(rows)} مندوب، {total_leads} ليد موزّعة، '
              f'الحد {target} حركة/يوم.']

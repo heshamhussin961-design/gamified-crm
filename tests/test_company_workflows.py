@@ -55,7 +55,8 @@ def test_english_chat_overrides_default_style_without_mutating_profile(monkeypat
     monkeypatch.setattr(adapter,'client',lambda _:SimpleNamespace(responses=SimpleNamespace(create=create)))
     monkeypatch.setattr(adapter,'_reserve',lambda _:None)
     with pytest.raises(TimeoutError):adapter.run(name,'Explain your role',session={'ui_language':'en'})
-    assert 'Write your response in English' in calls[0]['instructions']
+    assert 'Write your response entirely in English' in calls[0]['instructions']
+    assert 'without Arabic suffixes' in calls[0]['instructions']
     assert config['system']=='safe'
 
 def test_timeout_is_not_retried_or_fallen_back(monkeypatch):
