@@ -35,7 +35,7 @@ export function RentalSettingsPage() {
     <Modal title={editing ? 'تعديل الخطة' : 'خطة جديدة'} open={editing !== undefined} onCancel={() => setEditing(undefined)} okText="حفظ" cancelText="إلغاء" confirmLoading={busy}
       onOk={() => form.validateFields().then(values => run(() => api(editing ? `/api/billing/rental/plans/${editing.id}` : '/api/billing/rental/plans', {
         method: editing ? 'PUT' : 'POST', body: { ...values, version: editing?.version },
-      }), 'تم حفظ الخطة', () => { setEditing(undefined); reload(); }))}>
+      }), 'تم حفظ الخطة', () => { setEditing(undefined); reload(); })).catch(() => undefined)}>
       <Form form={form} layout="vertical">
         <Form.Item name="name" label="اسم الخطة" rules={[{ required: true, whitespace: true, max: 100, message: 'اكتب اسم الخطة حتى 100 حرف' }]}><Input maxLength={100} /></Form.Item>
         <Form.Item name="amount" label="السعر — أنت اللي تحدده" dependencies={['active']} rules={[({ getFieldValue }) => ({ validator(_, value) { return getFieldValue('active') && !(Number(value) > 0) ? Promise.reject(new Error('حدد السعر قبل تفعيل الخطة')) : Promise.resolve(); } })]}><InputNumber min={0.01} max={1000000} precision={2} placeholder="اكتب السعر" style={{ width: '100%' }} /></Form.Item>
