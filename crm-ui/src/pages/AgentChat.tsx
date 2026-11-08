@@ -7,12 +7,13 @@ import {useMe} from '../me';
 import {PageTitle} from '../hooks';
 import {AgentMessageText} from '../components/AgentMessageText';
 import {TeamChatReceipt} from '../components/TeamChatReceipt';
+import {ChatAccountAction,type ChatAction} from '../components/ChatAccountAction';
 import {personaRequest,recoverPersonaRequest} from '../personaRequest';
 import {LegacyAgentChatPage} from './LegacyAgentChat';
 import './CompanyAgentChat.css';
 
 const agents=[['barq',companyBrand.coordinator_name,'تنسيق الفريق','⚡'],['yusuf','يوسف','المبيعات','💬'],['salma','سلمى','بحث الشركات','🔎'],['mirna','ميرنا','التسويق','📣'],['mustafa','مصطفى','الأمان','🛡️'],['mahmoud','الحاج محمود','الحسابات','🧮'],['layla','ليلى','العقود','⚖️'],['dareen','دارين','التصميم','🎨'],['noor','نور','الدعم','🎧'],['hana','هنا','التحليل','📊'],['farah','فرح','المشاريع','📋']];
-type Msg={role:string;content:string;workflow_id?:string;image?:string;image_url?:string;choices?:string[];q?:string;cost_usd?:number};
+type Msg={role:string;content:string;workflow_id?:string;image?:string;image_url?:string;choices?:string[];q?:string;cost_usd?:number;action?:ChatAction};
 
 export function AgentChatPage(){
   const {me}=useMe();
@@ -59,11 +60,12 @@ function CompanyAgentChatPage(){
   },[]);
   async function ask(q=text,choice?:string){
     if(!q.trim()||busy||loading)return;setBusy(true);setError('');
-    const body={persona,message:q.trim(),...(choice?{image_choice:choice}:{}),...(file?{file:file.b64,mime_type:file.mime}:{})};
+    const safeQuestion=q.trim().replace(/(?:باس\s*و[رو]د|باسورد|باسوورد|كلم[ةه]\s*(?:ال)?(?:سر|مرور)|pass(?:word|wd|code)|\bpwd\b)[\s\S]*/i,'[بيانات الدخول مخفية؛ تُكتب في الخانة المخصصة]');
+    const body={persona,message:safeQuestion,...(choice?{image_choice:choice}:{}),...(file?{file:file.b64,mime_type:file.mime}:{})};
     try {
       const r=await personaRequest(me?.id || '',body);
       const history=await api<any>(`/api/agent/persona-history?persona=${persona}`);
-      setMsgs(history.messages || [...msgs,{role:'user',content:q},{role:'assistant',content:r.reply,...r}]);setText('');if(!r.choices?.length)setFile(null);
+      setMsgs(history.messages || [...msgs,{role:'user',content:safeQuestion},{role:'assistant',content:r.reply,...r}]);setText('');if(!r.choices?.length)setFile(null);
       await refresh();
     }catch(e:any){setError(e.message || 'تعذر إكمال الطلب؛ النتيجة غير مؤكدة');}
     finally{setBusy(false);}
@@ -90,6 +92,7 @@ function CompanyAgentChatPage(){
             {(m.image_url||m.image)&&<a href={m.image_url||m.image} target="_blank" rel="noopener noreferrer"><img src={m.image_url||m.image} alt="الصورة التي أنشأها المساعد" style={{maxWidth:'100%',maxHeight:500,borderRadius:12,marginTop:10}}/></a>}
             {m.choices&&<Space wrap style={{marginTop:8}}>{m.choices.map(c=><Button key={c} disabled={busy} onClick={()=>ask(m.q || text,c)}>{c==='new'?'توليد صورة جديدة':'صورة محفوظة'}</Button>)}</Space>}
             {m.workflow_id&&<TeamChatReceipt id={m.workflow_id}/>}
+            {m.action&&<ChatAccountAction action={m.action} onBusy={setBusy} onCompleted={async()=>{const h=await api<any>(`/api/agent/persona-history?persona=${persona}`);setMsgs(h.messages || []);}}/>}
             {Boolean(m.cost_usd)&&<Typography.Text type="secondary">التكلفة التقديرية {Number(m.cost_usd).toFixed(3)}$</Typography.Text>}
           </div>
         </div>)}
@@ -98,6 +101,7 @@ function CompanyAgentChatPage(){
       <div className="company-chat-composer"><Input.TextArea aria-label="اكتب رسالتك" value={text} maxLength={4000} autoSize={{minRows:2,maxRows:4}} disabled={busy||loading} onChange={e=>setText(e.target.value)} placeholder={`اسأل ${active[1]}…`}/>
       <Space wrap style={{marginTop:8}}>
         <Button aria-label="إرسال" type="primary" icon={<SendOutlined/>} loading={busy} disabled={!text.trim()||loading} onClick={()=>ask()}>إرسال</Button>
+        {['owner','admin','manager'].includes(me?.role || '')&&<Button disabled={busy||loading} onClick={()=>ask('افتح نموذج إنشاء حساب موظف')}>إنشاء حساب موظف</Button>}
         <Upload showUploadList={false} accept="image/png,image/jpeg,image/webp,application/pdf" disabled={busy} beforeUpload={f=>{if(f.size>10000000){setError('المرفق أكبر من 10 ميجابايت');return false;}const reader=new FileReader();reader.onload=()=>setFile({name:f.name,mime:f.type,b64:String(reader.result).split(',')[1]});reader.readAsDataURL(f);return false;}}><Button icon={<PaperClipOutlined/>} disabled={busy}>صورة أو PDF</Button></Upload>
         {file&&<Tag closable onClose={()=>setFile(null)}>{file.name}</Tag>}
       </Space>

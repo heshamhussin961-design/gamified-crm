@@ -2009,7 +2009,11 @@ def list_employees():
 @audit_log('employee_create', target_type='employee')
 def create_employee():
     """إنشاء موظف جديد (auth user + employee record)"""
-    data = request.json or {}
+    return create_employee_record(request.json or {})
+
+
+def create_employee_record(data):
+    """Shared account creation for authenticated admin and company-chat entry points."""
     email = (data.get('email') or '').strip().lower()
     password = data.get('password') or ''
     full_name = (data.get('full_name') or '').strip()

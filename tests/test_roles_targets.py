@@ -220,7 +220,8 @@ def test_create_and_update_use_the_same_role_table():
     import inspect
 
     import app
-    for fn in (app.create_employee, app.update_employee):
+    assert 'create_employee_record' in inspect.getsource(app.create_employee)
+    for fn in (app.create_employee_record, app.update_employee):
         src = inspect.getsource(fn)
         assert 'ROLE_GRANTS' in src, f'{fn.__name__} مش بيستخدم جدول المنح'
         assert 'VALID_ROLES' in src, f'{fn.__name__} مش بيستخدم قايمة الأدوار'
@@ -231,7 +232,7 @@ def test_every_role_has_a_default_title():
     import inspect
 
     import app
-    src = server_fn('create_employee')
+    src = server_fn('create_employee_record')
     for role in core.VALID_ROLES:
         assert f"'{role}'" in src, f'مفيش مسمى افتراضي للدور {role}'
 

@@ -60,7 +60,12 @@ def _answer(body,p,org,actor,role):
     from company_chat_handoff import explicit_targets,dispatch,existing
     from company_context import context_block
     from company_workflow_runner import allowed_agents
+    import company_chat_actions as actions
     text=str(body.get('message') or '').strip()
+    if actions.account_intent(text):
+        return actions.prepare(org,actor,p,body['request_id'],actions.defaults_from_text(text))
+    if body.get('_credentials_removed'):
+        return {'reply':'بيانات الدخول اتشالت من الرسالة. لإنشاء حساب جديد، اطلب إنشاء حساب موظف واكتب الباسورد في الخانة المخصصة داخل المحادثة.','cost_usd':0}
     prior=existing(p,body['request_id'])
     if prior:return prior
     key='company_chat_session_'+org+'_'+actor+'_'+p
@@ -97,11 +102,13 @@ def _answer(body,p,org,actor,role):
             if not raw or len(raw)>10000000:raise ValueError()
         except (ValueError,TypeError):raise WorkflowError('المرفق غير صالح أو أكبر من 10 ميجابايت',400) from None
         attachments=[{'type':'document' if mime=='application/pdf' else 'image','source':{'type':'base64','media_type':mime,'data':body['file']}}]
-    session.update(enable_team_handoff=True,team_allowed_agents=sorted(allowed_agents(role)),chat_persona=p,enable_catalog=p=='salma' and role!='accountant')
+    session.update(enable_team_handoff=True,team_allowed_agents=sorted(allowed_agents(role)),chat_persona=p,chat_request_id=body['request_id'],enable_account_form=bool(core.ROLE_GRANTS.get(role)),enable_catalog=p=='salma' and role!='accountant')
     session['prefer_catalog']=bool(p=='salma' and re.search(r'مشروع|مشاريع|عقار|وحدات|شقق|فيلا|مطو[رّ]|أوف.?بلان|اوف.?بلان|off.?plan|catalog|propert|project',text,re.I))
     if p=='salma' and re.search(r'ابحث|إبحث|بحثي|دور|دوّر|research|search|look\s+up',text,re.I):session['require_web']=True
     try:
         reply,cost=runtime.run(MANAGED_NAMES[p],text+context_block(p,role),session=session,attachments=attachments,train=False)
+        action_receipt=session.pop('action_receipt',None)
+        if action_receipt:return {**action_receipt,'cost_usd':cost}
         receipt=session.pop('team_receipt',None)
         if receipt:
             draft=receipt.pop('team_draft',None)
@@ -114,7 +121,7 @@ def _answer(body,p,org,actor,role):
         if not reply.strip():raise WorkflowError('المساعد رجع رد فارغ؛ لم ندعِ اكتمال المهمة',409)
         return {'reply':reply,'image':image,'cost_usd':cost,'provider':'openai'}
     finally:
-        for field in ('enable_team_handoff','team_allowed_agents','chat_persona','require_web','enable_catalog','prefer_catalog'):session.pop(field,None)
+        for field in ('enable_team_handoff','team_allowed_agents','chat_persona','chat_request_id','enable_account_form','require_web','enable_catalog','prefer_catalog'):session.pop(field,None)
         core.set_setting(key,session)
 
 @bp.route('/api/agent/persona-chat',methods=['POST'])
@@ -126,6 +133,9 @@ def persona_chat():
     import company_chat_store as store
     body=request.get_json(silent=True) or {}
     if not isinstance(body,dict):return error_response('محتوى الطلب غير صالح',400)
+    from company_chat_actions import clean_question
+    original=str(body.get('message') or '').strip()
+    body={**body,'message':clean_question(original),'_credentials_removed':clean_question(original)!=original}
     p=str(body.get('persona') or '')
     try:
         org,actor,role=_identity(p)
@@ -154,6 +164,24 @@ def persona_chat():
     except Exception:
         logger.exception('Company chat unavailable')
         return error_response('تعذر إكمال الطلب؛ راجع سجل المحادثة قبل تكراره',503)
+
+
+@bp.route('/api/agent/chat-actions/<uuid:action_id>',methods=['GET'])
+@check_role(['owner','admin','manager'])
+def get_chat_action(action_id):
+    from modules.company_agents import safe_action,identity
+    from company_chat_actions import get
+    return safe_action(lambda:success_response(get(*identity(),str(action_id))))
+
+
+@bp.route('/api/agent/chat-actions/<uuid:action_id>',methods=['POST'])
+@check_role(['owner','admin','manager'])
+@rate_limit('company_chat_action',max_per_min=6)
+@core.audit_log('assistant_employee_create',target_type='employee')
+def execute_chat_action(action_id):
+    from modules.company_agents import safe_action,identity
+    from company_chat_actions import execute
+    return safe_action(lambda:success_response(execute(*identity(),str(action_id),request.get_json(silent=True))))
 
 def _wants_image(q):
     """طلب صورة صريح بس: فعل طلب + كلمة صورة، ومن غير نفي ولا «نصي فقط».
