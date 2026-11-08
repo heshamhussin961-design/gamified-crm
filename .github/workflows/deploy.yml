@@ -18,13 +18,13 @@ jobs:
       github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - name: فك تشفير المفتاح
-        run: |
-          {
-            echo "SSH_KEY<<__EOF__"
-            echo "${{ secrets.SERVER_SSH_KEY_B64 }}" | base64 -d
-            echo "__EOF__"
-          } >> "$GITHUB_ENV"
+        env:
+          DEPLOY_KEY_B64: ${{ secrets.SERVER_SSH_KEY_B64 }}
+        run: python3 scripts/actions_mask_deploy_key.py
 
       - name: نشر على السيرفر
         uses: appleboy/ssh-action@v1.0.3
