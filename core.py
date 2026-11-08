@@ -360,12 +360,13 @@ class _ScopedQuery:
     يغيّره (شوف اختبار test_explicit_org_id_cannot_be_overridden).
     """
 
-    __slots__ = ('_q', '_org', '_write')
+    __slots__ = ('_q', '_org', '_write', '_filtered')
 
     def __init__(self, q, org_id):
         object.__setattr__(self, '_q', q)
         object.__setattr__(self, '_org', org_id)
         object.__setattr__(self, '_write', None)
+        object.__setattr__(self, '_filtered', False)
 
     def _wrap(self, result):
         """
@@ -382,6 +383,7 @@ class _ScopedQuery:
         if hasattr(result, 'execute'):
             wrapped = _ScopedQuery(result, object.__getattribute__(self, '_org'))
             object.__setattr__(wrapped, '_write', object.__getattribute__(self, '_write'))
+            object.__setattr__(wrapped, '_filtered', object.__getattribute__(self, '_filtered'))
             return wrapped
         return result
 
@@ -401,9 +403,14 @@ class _ScopedQuery:
             # نتجاهل أي محاولة لتمرير organization_id يدويًا — السياق هو المرجع
             if name == 'eq' and a and a[0] == TENANT_COLUMN:
                 return self
+            if name in ('single', 'maybe_single'):
+                # These terminal builders also lack eq(); seal the company filter first.
+                q.eq(TENANT_COLUMN, org)
             wrapped = self._wrap(attr(*a, **k))
             if name in ('insert', 'upsert') and isinstance(wrapped, _ScopedQuery):
                 object.__setattr__(wrapped, '_write', name)
+            if name in ('single', 'maybe_single') and isinstance(wrapped, _ScopedQuery):
+                object.__setattr__(wrapped, '_filtered', True)
             return wrapped
 
         return call
@@ -411,7 +418,7 @@ class _ScopedQuery:
     def execute(self, *a, **k):
         q = object.__getattribute__(self, '_q')
         org = object.__getattribute__(self, '_org')
-        if object.__getattribute__(self, '_write') in ('insert', 'upsert'):
+        if object.__getattribute__(self, '_write') in ('insert', 'upsert') or object.__getattribute__(self, '_filtered'):
             # postgrest-py insert builders have no eq(); payload is already stamped.
             # RLS rejects upsert conflicts against another organization's row.
             return q.execute(*a, **k)

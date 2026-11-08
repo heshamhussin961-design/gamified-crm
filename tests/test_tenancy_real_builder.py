@@ -43,3 +43,21 @@ def test_update_cannot_move_record_to_another_company():
         assert seen[0].url.params['organization_id']=='eq.company-a'
         assert seen[0].url.params['id']=='eq.test'
     finally:client.session.close()
+
+
+@pytest.mark.parametrize('terminal', ['single', 'maybe_single'])
+def test_single_record_builder_is_scoped_before_terminal_conversion(terminal):
+    seen=[]
+    def respond(request):
+        seen.append(request)
+        return httpx.Response(200,json={'id':'test','organization_id':'company-a'})
+    client=SyncPostgrestClient('https://database.example.test')
+    client.session.close()
+    client.session=httpx.Client(base_url='https://database.example.test',transport=httpx.MockTransport(respond))
+    try:
+        query=core._ScopedQuery(client.from_('employees'),'company-a').select('*').eq('id','test').eq('organization_id','company-b')
+        result=getattr(query,terminal)().execute()
+        assert result.data['id']=='test'
+        assert seen[0].url.params['organization_id']=='eq.company-a'
+        assert seen[0].url.params['id']=='eq.test'
+    finally:client.session.close()
