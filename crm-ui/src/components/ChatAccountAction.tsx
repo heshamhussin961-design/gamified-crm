@@ -33,7 +33,7 @@ export function ChatAccountAction({action,onCompleted,onBusy}:{action:ChatAction
     {current.status==='succeeded'?<Alert type="success" showIcon message="تم إنشاء الحساب فعليًا" description={<Space direction="vertical"><span>{current.result?.employee?.full_name}</span><span dir="ltr">{current.result?.employee?.email}</span><span>{roles[current.result?.employee?.role] || current.result?.employee?.role}</span><a href="/app/team">عرض الموظفين</a></Space>}/>:
     current.status==='failed'?<Alert type="error" showIcon message={current.result?.message || 'لم يكتمل إنشاء الحساب'} description="اطلب نموذج حساب جديد لو محتاج تصحح البيانات. الحسابات الموجودة لم تتغير."/>:
     pending||uncertain?<Alert type="warning" showIcon message={current.result?.message || 'نتيجة الطلب لسه غير مؤكدة؛ لم يتكرر إنشاء الحساب'} action={<Button disabled={busy} onClick={()=>refresh().catch(e=>setError(e.message))}>راجع النتيجة</Button>}/>:
-    <Form form={form} layout="vertical" onFinish={execute} disabled={busy||loading||Boolean(error)} initialValues={{role:'sales_agent',...action.defaults}}>
+    <Form name={`chat-account-${action.id}`} form={form} layout="vertical" onFinish={execute} disabled={busy||loading||Boolean(error)} initialValues={{role:'sales_agent',...action.defaults}}>
       <Form.Item name="full_name" label="اسم الموظف" rules={[{required:true,max:150}]}><Input autoComplete="off"/></Form.Item>
       <Form.Item name="email" label="إيميل الدخول" rules={[{required:true,type:'email',max:254}]}><Input dir="ltr" autoComplete="off"/></Form.Item>
       <Form.Item name="role" label="الصلاحية" rules={[{required:true}]}><Select options={(current.roles || []).map(value=>({value,label:roles[value] || value}))}/></Form.Item>
