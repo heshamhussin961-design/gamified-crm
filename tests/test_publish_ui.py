@@ -2,6 +2,8 @@
 from pathlib import Path
 import importlib.util
 import pytest
+import hashlib
+import json
 
 spec = importlib.util.spec_from_file_location('publish_ui', Path(__file__).parents[1] / 'deploy/server/publish_ui.py')
 module = importlib.util.module_from_spec(spec)
@@ -47,3 +49,39 @@ def test_public_verification_failure_restores_old_index(tmp_path, monkeypatch):
         module.publish(source, live, 'a' * 40, 'https://example.invalid/app/')
     assert (live / 'index.html').read_text() == 'old index'
     assert not (live / 'release.json').exists()
+
+
+def runtime_fixture(tmp_path):
+    source,live=fixture(tmp_path)
+    (source/'index.html').write_text('<title>CRM</title><link rel="icon" href="/api/company/brand-logo"><script src="/app/assets/new.js"></script>')
+    (source/'assets/new.js').write_text('fetch("/api/config"); branding.company_name; branding.coordinator_name;')
+    manifest={'format':'runtime-company-branding-v1','index_sha256':hashlib.sha256((source/'index.html').read_bytes()).hexdigest(),
+              'assets':{'assets/new.js':hashlib.sha256((source/'assets/new.js').read_bytes()).hexdigest()}}
+    (source/'company-ui.json').write_text(json.dumps(manifest));return source,live
+
+
+def test_runtime_company_ui_publishes_without_legacy_logo(tmp_path):
+    source,live=runtime_fixture(tmp_path);(source/'logo.png').unlink()
+    assert module.publish(source,live,'a'*40)['identity_mode']=='runtime-company-branding-v1'
+
+
+@pytest.mark.parametrize('broken',['manifest','asset','identity'])
+def test_runtime_identity_or_asset_failure_preserves_old_ui(tmp_path,monkeypatch,broken):
+    import io
+    source,live=runtime_fixture(tmp_path)
+    if broken=='manifest':(source/'company-ui.json').unlink()
+    if broken=='asset':(source/'assets/new.js').write_text('stale or wrong application')
+    monkeypatch.setattr(module.urllib.request,'urlopen',lambda *a,**k:io.BytesIO(b'{"branding":{}}'))
+    with pytest.raises(ValueError):module.publish(source,live,'a'*40,'https://example.invalid/app/')
+    assert (live/'index.html').read_text()=='old index'
+
+
+def test_runtime_public_verification_matches_backend_identity_and_entry(tmp_path,monkeypatch):
+    import io
+    source,live=runtime_fixture(tmp_path)
+    def response(request,**kwargs):
+        url=request if isinstance(request,str) else request.full_url
+        if url.endswith('/api/config'):return io.BytesIO(json.dumps({'branding':{'company_name':'A new company','coordinator_name':'Coordinator','logo_url':None}}).encode())
+        return io.BytesIO((source/'index.html').read_bytes())
+    monkeypatch.setattr(module.urllib.request,'urlopen',response)
+    assert module.publish(source,live,'a'*40,'https://example.invalid/app/')['identity_mode']=='runtime-company-branding-v1'

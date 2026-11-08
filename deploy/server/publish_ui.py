@@ -8,6 +8,34 @@ import re
 import shutil
 import time
 import urllib.request
+from urllib.parse import urljoin
+
+
+def validate_identity(source,index,assets,public_url):
+    if '<title>الصائب CRM</title>' in index:
+        if not (source/'logo.png').is_file():raise ValueError('Company logo is missing')
+        return 'legacy-company'
+    manifest_path=source/'company-ui.json'
+    if '<title>CRM</title>' not in index or '/api/company/brand-logo' not in index or not manifest_path.is_file():
+        raise ValueError('Wrong company UI or missing runtime identity manifest')
+    manifest=json.loads(manifest_path.read_text())
+    if manifest.get('format')!='runtime-company-branding-v1' or manifest.get('index_sha256')!=hashlib.sha256(index.encode()).hexdigest():
+        raise ValueError('Runtime identity entry checksum failed')
+    expected=manifest.get('assets')
+    actual={p.relative_to(source).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in (source/'assets').rglob('*') if p.is_file()}
+    if not actual or expected!=actual or any(a.removeprefix('/app/') not in actual for a in assets):
+        raise ValueError('Runtime UI assets do not match the identity manifest')
+    javascript=''.join((source/name).read_text(encoding='utf-8') for name in actual if name.endswith('.js'))
+    if any(field not in javascript for field in ('/api/config','company_name','coordinator_name')):
+        raise ValueError('Runtime company identity bootstrap is missing')
+    if public_url:
+        with urllib.request.urlopen(urljoin(public_url,'/api/config'),timeout=30) as response:
+            identity=json.load(response).get('branding',{})
+        if not isinstance(identity.get('company_name'),str) or not identity['company_name'].strip() or not identity.get('coordinator_name'):
+            raise ValueError('Deployment company identity is unavailable')
+        if identity.get('logo_url') not in (None,'/api/company/brand-logo'):
+            raise ValueError('Deployment logo does not use the company identity endpoint')
+    return 'runtime-company-branding-v1'
 
 
 def publish(source, destination, revision, public_url=None):
@@ -25,10 +53,7 @@ def publish(source, destination, revision, public_url=None):
         path = (source / asset.removeprefix('/app/')).resolve()
         if source not in path.parents or not path.is_file():
             raise ValueError('UI entry references a missing asset')
-    if '<title>الصائب CRM</title>' not in index:
-        raise ValueError('Wrong company UI')
-    if not (source / 'logo.png').is_file():
-        raise ValueError('Company logo is missing')
+    identity_mode=validate_identity(source,index,assets,public_url)
     destination.mkdir(parents=True, exist_ok=True)
     old_index = destination / 'index.html'
     previous = old_index.read_bytes() if old_index.exists() else None
@@ -59,7 +84,7 @@ def publish(source, destination, revision, public_url=None):
             temporary.write_bytes(previous)
             os.replace(temporary, old_index)
         raise
-    receipt = {'commit': revision, 'index_sha256': hashlib.sha256(index.encode()).hexdigest()}
+    receipt = {'commit': revision, 'index_sha256': hashlib.sha256(index.encode()).hexdigest(),'identity_mode':identity_mode}
     (destination / 'release.json').write_text(json.dumps(receipt), encoding='utf-8')
     return receipt
 
