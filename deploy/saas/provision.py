@@ -352,6 +352,8 @@ def provision(args):
                 "run",
                 "--rm",
                 "-i",
+                "--user",
+                "0:0",
                 "--network",
                 args.slug + "_default",
                 "--env-file",
