@@ -52,6 +52,9 @@ BACKUP_UPLOADS_DAY="$(env_get BACKUP_UPLOADS_DAY 1)"   # الاتنين
 BACKUP_PING_URL="$(env_get BACKUP_PING_URL)"
 
 mkdir -p "$BACKUP_DIR"
+# Avoid concurrent manual/cron runs changing a shared backup destination.
+exec 9>"$BACKUP_DIR/backup.lock"
+flock -n 9 || { echo "Backup already running"; exit 1; }
 FAILED=0
 
 log() { echo "$LOG_TAG $*"; }
@@ -89,9 +92,8 @@ else
 fi
 
 # ═══ ٢. الملفات المرفوعة ═══
-# ⚠️ الملفات ٥٢٥ ميجا. نسخة يومية × ١٤ يوم = ٧ جيجا على القرص،
-# وأغلبها نُسخ متطابقة — الصور والمستندات مابتتغيّرش كل يوم زي
-# قاعدة البيانات. فبناخدها **مرة في الأسبوع** بس.
+# Files can exceed local free space. Transfer incrementally to the configured
+# remote; retain replaced versions and verify content, without staging a tar.
 UP_SRC="$FILE_STORAGE_PATH_HOST"
 TODAY_DOW="$(date +%u)"   # 1=الاتنين … 7=الأحد
 if [ "$TODAY_DOW" != "$BACKUP_UPLOADS_DAY" ] && [ "${FORCE_UPLOADS:-0}" != "1" ]; then
@@ -99,14 +101,23 @@ if [ "$TODAY_DOW" != "$BACKUP_UPLOADS_DAY" ] && [ "${FORCE_UPLOADS:-0}" != "1" ]
   UP_SRC=""
 fi
 if [ -n "$UP_SRC" ] && [ -d "$UP_SRC" ]; then
-  UP_FILE="$BACKUP_DIR/uploads_$STAMP.tar.gz"
-  if tar -czf "$UP_FILE" -C "$(dirname "$UP_SRC")" "$(basename "$UP_SRC")" 2>/dev/null; then
-    log "✅ الملفات: $(du -h "$UP_FILE" | cut -f1)"
+  if [ -n "$BACKUP_REMOTE" ] && command -v rclone >/dev/null 2>&1; then
+    FILE_ARGS=()
+    [ "$(env_get BACKUP_REMOTE_ENCRYPTED 1)" = 1 ] || FILE_ARGS+=(--unencrypted)
+    if python3 "$APP_DIR/scripts/backup_files.py" --source "$UP_SRC" --remote "$BACKUP_REMOTE" \
+       --state "$BACKUP_DIR/files_status.json" "${FILE_ARGS[@]}"; then
+      log "✅ الملفات محفوظة خارج السيرفر ومحتواها متحقق منه"
+    else
+      notify_failure "فشل نسخ الملفات أو التحقق منها؛ النسخ السابقة محفوظة"
+      FAILED=1
+    fi
   else
-    log "⚠️ فشل ضغط الملفات المرفوعة"
+    notify_failure "تعذر نسخ الملفات: التخزين الخارجي غير جاهز؛ لم ننشئ أرشيفًا يملأ القرص"
+    FAILED=1
   fi
 elif [ -n "$UP_SRC" ]; then
-  log "⚠️ مجلد الملفات مش موجود: $UP_SRC"
+  notify_failure "مجلد الملفات غير موجود"
+  FAILED=1
 fi
 
 # ═══ ٣. الرفع الخارجي ═══

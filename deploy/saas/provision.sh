@@ -5,6 +5,7 @@
 # بيعمل: مجلد معزول + كومبوز + .env بسيكرتس فريدة + يرفع الستاك + يحمّل السكيما
 #        + nginx + TLS + يسجّل في السجل المركزي. كله idempotent (مابيكسرش لو اتعاد).
 set -euo pipefail
+umask 077
 
 ROOT=/srv/_provision
 TEMPLATE=/srv/_template
@@ -46,7 +47,7 @@ setv FLASK_ENV production; setv FLASK_DEBUG 0
 setv LANDING_ROOT_REDIRECT 1   # الدومين لوحده يحوّل على /admin بدل 404
 setv COMPANY_NAME "$DISPLAY"; setv PUBLIC_URL "https://$DOMAIN"
 setv SLUG "$SLUG"; setv APP_PORT "$APP_PORT"
-# المصادقة المشتركة (Supabase) من ملف مشترك لو موجود
+# Shared Auth is supported; bootstrap must never adopt/reset an existing identity.
 [ -f "$ROOT/shared.env" ] && while IFS='=' read -r k v; do [ -n "$k" ] && setv "$k" "$v"; done < <(grep -E '^(SUPABASE_URL|SUPABASE_ANON_KEY|SUPABASE_SERVICE_KEY|OPENAI_API_KEY)=' "$ROOT/shared.env")
 
 # ── 2) كومبوز النسخة ──
@@ -62,30 +63,37 @@ for i in $(seq 1 30); do docker exec "$SLUG-postgres" pg_isready -U app -d app >
 # دور stub اللي الـGRANTs بتشاور عليه (مش مستخدم فعليًا — كل نسخة معزولة وبتشتغل بدور app)
 docker exec "$SLUG-postgres" psql -U app -d app -c "DO \$\$ BEGIN CREATE ROLE alsaeb_api; EXCEPTION WHEN duplicate_object THEN NULL; END \$\$;" >/dev/null 2>&1 || true
 docker cp "$ROOT/golden-schema.sql" "$SLUG-postgres:/tmp/schema.sql"
-docker exec "$SLUG-postgres" psql -U app -d app -f /tmp/schema.sql >/dev/null 2>&1 || echo "⚠ السكيما رجّعت تحذيرات (طبيعي)"
+docker exec "$SLUG-postgres" psql -U app -d app -v ON_ERROR_STOP=1 -f /tmp/schema.sql >/dev/null \
+  || die "فشل تجهيز قاعدة الشركة؛ النسخة لم تُسجّل كجاهزة"
 if [ "$SEED" = 1 ] && [ -f "$TEMPLATE/seed_demo.sql" ]; then
   docker cp "$TEMPLATE/seed_demo.sql" "$SLUG-postgres:/tmp/seed.sql"
-  docker exec "$SLUG-postgres" psql -U app -d app -f /tmp/seed.sql >/dev/null 2>&1 || true
+  docker exec "$SLUG-postgres" psql -U app -d app -v ON_ERROR_STOP=1 -f /tmp/seed.sql >/dev/null \
+    || die "فشل تجهيز بيانات التجربة"
 fi
 # صف الشركة الافتراضي (النظام multi-tenant — الموظفين مربوطين بيه)
 ORG_ID=00000000-0000-0000-0000-000000000001
-docker exec "$SLUG-postgres" psql -U app -d app -c \
-  "INSERT INTO organizations (id,name,slug,plan,is_active) VALUES ('$ORG_ID','$DISPLAY','$SLUG','pro',true) ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, slug=EXCLUDED.slug;" >/dev/null 2>&1 \
-  || echo "⚠ ماقدرتش أزرع صف الشركة — اعمله يدوي"
+docker exec -i "$SLUG-postgres" psql -U app -d app -v ON_ERROR_STOP=1 \
+  --set=org="$ORG_ID" --set=display="$DISPLAY" --set=slug="$SLUG" >/dev/null <<'SQL'
+INSERT INTO organizations (id,name,slug,plan,is_active)
+VALUES (:'org',:'display',:'slug','pro',true)
+ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name,slug=EXCLUDED.slug;
+SQL
 
 # PostgREST بيكاش السكيما وقت الإقلاع — لازم يعيد قراءتها بعد التحميل
 docker restart "$SLUG-postgrest" >/dev/null 2>&1; sleep 6
 
 # ── 4.5) أول حساب «مالك» للشركة ──
 OWNER_EMAIL="owner@$DOMAIN"
-OWNER_PASS="$(head -c9 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c12)"
+OWNER_PASS="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
 echo "▶ إنشاء حساب المالك..."
 for i in $(seq 1 20); do [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$APP_PORT/api/health 2>/dev/null)" = 200 ] && break; sleep 2; done
 docker cp "$ROOT/bootstrap_owner.py" "$SLUG-crm:/app/bootstrap_owner.py" >/dev/null 2>&1
-if docker exec "$SLUG-crm" python /app/bootstrap_owner.py "$OWNER_EMAIL" "$OWNER_PASS" "$DISPLAY" 2>/tmp/owner.err | grep -q OWNER_OK; then
+if printf '%s\n' "$OWNER_PASS" | docker exec -i "$SLUG-crm" python /app/bootstrap_owner.py "$OWNER_EMAIL" --password-stdin "$DISPLAY" | grep -q OWNER_OK; then
   OWNER_DONE=1
+  printf 'email=%s\npassword=%s\n' "$OWNER_EMAIL" "$OWNER_PASS" > "$DIR/owner-access.txt"
+  chmod 600 "$DIR/owner-access.txt"
 else
-  OWNER_DONE=0; echo "⚠ حساب المالك ما اتعملش — $(tail -1 /tmp/owner.err 2>/dev/null). اعمله يدوي من /admin."
+  die "لم يتم إنشاء حساب جديد؛ الحسابات الموجودة لم تتغير. النسخة ليست جاهزة"
 fi
 
 # ── 5) nginx + TLS ──
@@ -110,7 +118,5 @@ echo "   المجلد : $DIR"
 echo "   الحالة : $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$APP_PORT/api/health || echo '؟')"
 if [ "${OWNER_DONE:-0}" = 1 ]; then
   echo ""
-  echo "   🔑 بيانات دخول المالك (غيّر الباسورد بعد أول دخول):"
-  echo "      الإيميل  : $OWNER_EMAIL"
-  echo "      الباسورد : $OWNER_PASS"
+  echo "   بيانات الوصول محفوظة بملف خاص بالمسؤول: $DIR/owner-access.txt"
 fi

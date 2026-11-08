@@ -2031,7 +2031,7 @@ def create_employee():
     #                     f'وصلت للحد الأقصى من الموظفين ({seats_limit}). رقّي خطتك لإضافة المزيد.', 403
     #                 )
 
-    # ── 1) حساب الدخول في Supabase Auth (مع التعامل مع إيميل موجود) ──
+    # Creation must never take over an existing identity, including another tenant.
     user_id = None
     try:
         auth_res = supabase.auth.admin.create_user({
@@ -2044,23 +2044,10 @@ def create_employee():
     except Exception as ce:
         ce_msg = str(ce).lower()
         if 'already' in ce_msg or 'exists' in ce_msg or 'registered' in ce_msg:
-            # الإيميل موجود في نظام الدخول — نجيب الـ id ونكمّل بدل ما نفشل
-            try:
-                lst = supabase.auth.admin.list_users()
-                users = lst if isinstance(lst, list) else (getattr(lst, 'users', None) or [])
-                for u in users:
-                    if (getattr(u, 'email', '') or '').lower() == email:
-                        user_id = u.id
-                        break
-            except Exception:
-                logger.debug('عطل مكتوم في app.py:3445', exc_info=True)
-            if user_id:
-                with quiet():
-                    supabase.auth.admin.update_user_by_id(user_id, {'password': password})
-            else:
-                return error_response('الإيميل مسجّل في نظام الدخول — جرّب إيميل مختلف', 409)
+            return error_response('الإيميل مسجّل بالفعل؛ لم يتغير الحساب أو الباسورد. استخدم إدارة الحساب الموجود أو إيميل مختلف', 409)
         else:
-            return error_response(f'فشل إنشاء حساب الدخول: {ce}', 500)
+            logger.warning('Account creation failed: %s', type(ce).__name__)
+            return error_response('تعذّر إنشاء حساب الدخول؛ لم يتم تعديل أي حساب موجود', 502)
 
     # ── 2) حفظ بيانات الموظف (مع fallback لو في عمود ناقص) ──
     # المسمى الافتراضي حسب الدور — «موظف مبيعات» لمحاسب غلط،
@@ -2077,14 +2064,17 @@ def create_employee():
         'total_deals': 0, 'total_leads': 0, 'avatar_color': '#00e5ff',
         'stamina': 100, 'max_stamina': 100, 'status': 'working',
     }
+    if data.get('phone'):
+        full_emp['phone'] = str(data['phone']).strip()[:40]
     try:
-        result = db.table('employees').upsert(full_emp).execute()
+        result = db.table('employees').insert(full_emp).execute()
     except Exception as ie:
         with quiet():
             app.logger.warning(f'employee upsert full failed: {ie} — retry minimal')
         try:
-            result = db.table('employees').upsert({
+            result = db.table('employees').insert({
                 'id': user_id, 'email': email, 'full_name': full_name, 'role': role,
+                **({'phone': full_emp['phone']} if 'phone' in full_emp else {}),
             }).execute()
         except Exception as ie2:
             return error_response(f'اتعمل حساب الدخول بس فشل حفظ بيانات الموظف: {ie2}', 500)
