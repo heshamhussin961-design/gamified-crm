@@ -881,7 +881,9 @@ def company_brand_logo():
     path = brand_file()
     if path is None:
         return Response(status=404)
-    return send_file(str(path), mimetype='image/png', max_age=300)
+    # Preserve the original logo bytes; the legacy .png file contains JPEG data.
+    with path.open('rb') as stream:jpeg=stream.read(3)==b'\xff\xd8\xff'
+    return send_file(str(path), mimetype='image/jpeg' if jpeg else 'image/png', max_age=300)
 
 
 # ⚠️ كان كل تقرير CSP بيفتح `threading.Thread` **جديد** لوحده لتسجيله.

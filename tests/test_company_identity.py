@@ -61,6 +61,13 @@ def test_public_config_does_not_expose_credentials(client, independent):
     assert 'service_key' not in json.dumps(response.json).lower()
 
 
+def test_original_jpeg_logo_is_served_without_reencoding(client,monkeypatch,tmp_path):
+    path=tmp_path/'logo.png';original=b'\xff\xd8\xff'+b'original logo bytes';path.write_bytes(original)
+    monkeypatch.setattr(identity,'brand_file',lambda:path)
+    response=client.get('/api/company/brand-logo')
+    assert response.status_code==200 and response.mimetype=='image/jpeg' and response.data==original
+
+
 def test_workflow_planner_and_handoff_use_new_coordinator(independent, monkeypatch):
     from company_workflows import planner_prompt, AGENTS
     from company_chat_handoff import explicit_targets
