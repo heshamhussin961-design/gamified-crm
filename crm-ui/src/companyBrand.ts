@@ -17,6 +17,7 @@ export async function loadCompanyBrand() {
 
 /** Applied to application labels only, never to customer records or chat messages. */
 export function companyLabel(value: string) {
-  return value.replace(/AL SAEB|AlSaeb|Al Saeb|الصائب/g, () => companyBrand.company_name)
-    .replace(/Saeb|صائب/g, () => companyBrand.coordinator_name);
+  // One pass: configured names must never be reprocessed as legacy labels.
+  return value.replace(/AL SAEB|AlSaeb|Al Saeb|الصائب|Saeb|صائب/g,
+    match => match === 'Saeb' || match === 'صائب' ? companyBrand.coordinator_name : companyBrand.company_name);
 }

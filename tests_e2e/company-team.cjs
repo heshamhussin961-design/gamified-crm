@@ -12,8 +12,9 @@ const server=http.createServer((req,res)=>{let url=new URL(req.url,'http://local
  const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:process.platform==='win32'?{channel:'chrome'}:{})});
  try {const context=await browser.newContext({viewport:{width:1440,height:1000},serviceWorkers:'block'});await context.addCookies([{name:'sa_li',value:'1',url:base}]);
  await context.route('**/*',async route=>{const req=route.request(),u=new URL(req.url());if(u.origin!==base)return route.abort();if(!u.pathname.startsWith('/api/'))return route.continue();let data={};
+  if(u.pathname==='/api/config')return route.fulfill({json:{branding:{company_name:'الصائب',coordinator_name:'الصائب',logo_url:null}}});
   if(u.pathname==='/api/me')data={employee:{id:'00000000-0000-4000-8000-000000000009',full_name:'اختبار محلي',role,email:'fixture@example.invalid'},perms:{accounts:true,marketing:true}};
-  else if(u.pathname==='/api/agent/workflows/readiness')data={worker:{available:true},roles:[],provider:'openai'};
+  else if(u.pathname==='/api/agent/workflows/readiness')data={worker:{available:true},roles:[],provider:'openai',openai_configured:true};
   else if(u.pathname==='/api/agent/workflows')data={workflows:[]};
   else if(u.pathname.startsWith('/api/agent/workflows/'))data={status:'succeeded',cost_usd:.02,budget_usd:1.25,result:{summary:'نتيجة اختبار محلي: 520'},steps:[{step_key:'calculate',agent:'mahmoud',title:'الحساب',status:'succeeded',output:{reply:'130 × 4 = 520'}}]};
   else if(u.pathname==='/api/agent/usage')data={spent:.02,cap:1,estimated:true};

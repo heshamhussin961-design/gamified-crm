@@ -18,7 +18,7 @@ import rental_billing as rental
 import rental_access
 import core
 from core import (db, error_response, logger, quiet, 
-                  success_response, check_role)
+                  success_response, check_role, require_auth)
 
 bp = Blueprint('billing_tap', __name__)
 
@@ -43,7 +43,7 @@ def rental_settings():
 
 
 @bp.route('/api/access',methods=['GET'])
-@core.require_auth
+@require_auth
 def installation_access_status():
     try:return success_response(rental_access.status(_organization()))
     except Exception:return error_response('تعذر تأكيد حالة الاشتراك',503)
