@@ -14,6 +14,8 @@ def test_company_stack_has_no_shared_auth_data_or_host_control():
     services = stack["services"]
     assert set(services) == {"postgres", "auth", "postgrest", "app", "edge"}
     assert services["edge"]["ports"] == ["127.0.0.1:${APP_PORT}:443"]
+    assert services['edge']['networks']==['default','ingress']
+    assert all('networks' not in service for name,service in services.items() if name!='edge')
     assert all("ports" not in service for name, service in services.items() if name != "edge")
     assert services["auth"]["environment"]["GOTRUE_DISABLE_SIGNUP"] == "true"
     assert services["auth"]["environment"]["GOTRUE_DB_DATABASE_URL"].startswith(

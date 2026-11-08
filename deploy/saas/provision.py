@@ -16,8 +16,10 @@ import re
 import secrets
 import shutil
 import socket
+import ssl
 import subprocess
 import time
+from urllib.request import urlopen
 import uuid
 
 
@@ -176,6 +178,7 @@ def service_stack(image, source, ui):
                 "mem_limit": "96m",
                 "depends_on": ["app", "auth"],
                 "ports": ["127.0.0.1:${APP_PORT}:443"],
+                "networks": ["default", "ingress"],
                 "volumes": [
                     "./nginx.conf:/etc/nginx/conf.d/default.conf:ro",
                     "./tls:/etc/nginx/tls:ro",
@@ -183,7 +186,7 @@ def service_stack(image, source, ui):
                 ],
             },
         },
-        "networks": {"default": {"internal": True}},
+        "networks": {"default": {"internal": True}, "ingress": {}},
         "volumes": {"pgdata": {}},
     }
 
@@ -392,6 +395,18 @@ def launch(args, directory, values, state):
             time.sleep(2)
         else:
             raise RuntimeError("Company application health did not pass")
+        # An internal-only Docker network suppresses host port publishing. Verify
+        # the actual user-facing TLS listener, not merely container-local health.
+        context=ssl.create_default_context(cafile=str(directory/'tls/cert.pem'))
+        for _attempt in range(20):
+            try:
+                with urlopen(state['private_url']+'/api/config',context=context,timeout=4) as response:
+                    healthy=json.load(response).get('branding',{}).get('company_name')==args.name
+                if healthy:break
+            except (OSError,ValueError):
+                pass
+            time.sleep(2)
+        else:raise RuntimeError('Private HTTPS company identity check failed')
         checkpoint("migrations")
         run(
             "Apply later migrations",
