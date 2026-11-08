@@ -17,7 +17,7 @@ try{
   if(u.pathname==='/api/offplan/catalog-assets/org/doc')return route.fulfill({body:'%PDF-1.7 fixture',contentType:'application/pdf',headers:u.searchParams.has('download')?{'Content-Disposition':'attachment; filename="brochure.pdf"'}:{}});
   if(u.pathname==='/api/offplan/catalog-assets/org/photo')return route.fulfill({body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3ioAAAAASUVORK5CYII=','base64'),contentType:'image/png'});
   if(u.pathname==='/api/config')return route.fulfill({json:{branding:{company_name:'Fixture Realty',coordinator_name:'Team coordinator',logo_url:null}}});
-  if(u.pathname==='/api/me')data={employee:{id:'local-owner',full_name:'اختبار محلي',role:'owner'},perms:{accounts:true,marketing:true}};
+  if(u.pathname==='/api/me')data={employee:{id:'local-owner',full_name:'Fixture Owner',role:'owner'},perms:{accounts:true,marketing:true}};
   else if(u.pathname==='/api/offplan/catalog/status')data={total:2097,all_projects:2103,developers:453,all_developers:453,translated:2097,latest_sync:project.source_synced_at,sync:{status:'partial'},assets:{saved:4,total:4},translation_budget:{approved_usd:20,spent_and_reserved_usd:1},sale_statuses:[{status:'on_sale',count:1153},{status:'out_of_stock',count:882}],construction_statuses:[{status:'under_construction',count:1547},{status:'completed',count:550}]};
   else if(u.pathname==='/api/offplan/catalog/developers'||u.pathname==='/api/developers')data={developers};
   else if(u.pathname==='/api/offplan/catalog/map')data={projects:mapProjects,total:2097,mapped:2097,missing_coordinates:0};
@@ -53,7 +53,7 @@ try{
  await page.getByRole('button',{name:'العودة للمشاريع',exact:true}).click();await page.getByRole('button',{name:'فتح تفاصيل برج الاختبار',exact:true}).waitFor();assert(page.url().includes('date_from=2024-01-01'));await page.getByRole('button',{name:'فتح تفاصيل برج الاختبار',exact:true}).click();
  const download=page.waitForEvent('download');await page.getByRole('link',{name:'تحميل بروشور PDF',exact:true}).click();assert.equal((await download).suggestedFilename(),'brochure.pdf');
  await page.reload();await page.getByRole('link',{name:'تحميل بروشور PDF',exact:true}).waitFor();
- await page.getByText('English original',{exact:true}).click();await page.getByText('Two pools',{exact:true}).waitFor();await page.getByText('العربية',{exact:true}).click();
+ await page.getByText('الأصل الإنجليزي',{exact:true}).click();await page.getByText('Two pools',{exact:true}).waitFor();await page.getByText('العربية',{exact:true}).click();
  await page.getByText('تفاصيل المشروع',{exact:true}).click();await page.getByText('تفصيل إضافي',{exact:true}).waitFor();
  assert.equal(await page.locator('#project-units .ant-card').count(),12);
  await page.getByRole('button',{name:'المطور التجريبي',exact:true}).click();await page.getByRole('button',{name:'عرض 2097 مشروع',exact:true}).click();await page.getByRole('button',{name:'فتح تفاصيل برج الاختبار',exact:true}).waitFor();
@@ -69,5 +69,11 @@ try{
  const proof=path.resolve(__dirname,'../company-ui-proof');fs.mkdirSync(proof,{recursive:true});await page.screenshot({path:path.join(proof,'offplan-project-desktop.png')});
  await page.setViewportSize({width:390,height:844});await page.waitForFunction(()=>innerWidth===390&&document.body.scrollWidth<=innerWidth);assert.equal(await page.getByRole('dialog').count(),0);await page.screenshot({path:path.join(proof,'offplan-project-mobile.png')});
  await page.goto(base+'/app/offplan?sale_status=on_sale&construction_status=under_construction&date_field=handover&date_from=2027-01-01');await page.getByRole('button',{name:'فتح تفاصيل برج الاختبار',exact:true}).waitFor();await page.waitForFunction(()=>document.body.scrollWidth<=innerWidth);assert.equal(await page.getByLabel('تاريخ المشروع من',{exact:true}).inputValue(),'2027-01-01');await page.screenshot({path:path.join(proof,'offplan-filters-mobile.png')});assert.deepEqual(errors,[]);
- console.log(JSON.stringify({fixture_only:true,all_2097_paginatable:true,all_map_projects:true,coincident_projects_preserved:true,developer_filter_and_directory:true,standalone_page_reload:true,pdf_download:true,arabic_and_english:true,unknown_labels_arabic:true,nested_units_paginatable:true,physical_copy_status:true,keyboard_open:true,mobile:true,page_errors:errors}));
+ await page.evaluate(()=>localStorage.setItem('barq-lang','en'));await page.goto(base+'/app/offplan/test-project');
+ await page.getByRole('link',{name:'Download PDF brochure',exact:true}).waitFor();
+ await page.getByText('Two pools',{exact:true}).waitFor();
+ const englishText=await page.locator('body').innerText();
+ assert(!/[\u0600-\u06ff\u3400-\u9fff]/.test(englishText),'English project page contains other-language UI: '+englishText.split('\n').filter(s=>/[\u0600-\u06ff\u3400-\u9fff]/.test(s)).join(' | '));
+ assert.deepEqual(errors,[]);
+ console.log(JSON.stringify({fixture_only:true,all_2097_paginatable:true,all_map_projects:true,coincident_projects_preserved:true,developer_filter_and_directory:true,standalone_page_reload:true,pdf_download:true,arabic_and_english:true,english_interface_no_arabic_or_chinese:true,unknown_labels_arabic:true,nested_units_paginatable:true,physical_copy_status:true,keyboard_open:true,mobile:true,page_errors:errors}));
 }finally{await browser.close();server.close();}})().catch(e=>{console.error(e);server.close();process.exitCode=1;});
