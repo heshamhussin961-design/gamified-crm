@@ -85,6 +85,20 @@ def run(label, args, *, cwd=None, input=None, timeout=180):
     return result.stdout
 
 
+def retain_image(image):
+    """Keep a named reference when another application's latest tag is replaced."""
+    if not re.fullmatch(r"sha256:[a-f0-9]{64}", image):
+        raise ValueError("Use an immutable local application image ID")
+    actual = run("Verify retained application image", ["docker", "image", "inspect", "--format", "{{.Id}}", image]).strip()
+    if actual != image:
+        raise ValueError("Application image identity does not match")
+    tag = "crm-template-retained:" + image.removeprefix("sha256:")
+    run("Retain company application image", ["docker", "tag", image, tag])
+    if run("Verify company image reference", ["docker", "image", "inspect", "--format", "{{.Id}}", tag]).strip() != image:
+        raise ValueError("Retained application image identity does not match")
+    return tag
+
+
 def service_stack(image, source, ui):
     limits = {
         "restart": "unless-stopped",
@@ -229,6 +243,7 @@ def provision(args):
         raise ValueError("Insufficient free space for isolated acceptance instance")
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", args.port))
+    retain_image(args.app_image)
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     directory.mkdir(mode=0o700)
     org = str(uuid.uuid4())

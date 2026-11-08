@@ -16,7 +16,7 @@ import socket
 import subprocess
 import tarfile
 
-from deploy.saas.provision import run,service_stack
+from deploy.saas.provision import run,service_stack,retain_image
 
 CONFIG_FILES=('.env','app.env','bootstrap.env','owner-access.json','nginx.conf','status.json','compose.json','tls/key.pem','tls/cert.pem')
 
@@ -49,6 +49,7 @@ def backup(instance,destination):
     instance,state,config=state_of(instance);destination=Path(destination).resolve()
     if destination.exists() or destination.is_relative_to(instance):
         raise ValueError('Backup requires a new directory outside the installation')
+    retained_image=retain_image(state['app_image'])
     if any(p.is_symlink() for p in (instance/'uploads').rglob('*')):
         raise ValueError('Upload symlinks need review before backup')
     bytes_needed=sum(p.stat().st_size for p in (instance/'uploads').rglob('*') if p.is_file())
@@ -57,7 +58,7 @@ def backup(instance,destination):
     if shutil.disk_usage(destination.parent).free<bytes_needed+db_size*2+1024**3:
         raise ValueError('Not enough space for a complete local snapshot and reserve')
     destination.mkdir(mode=0o700)
-    receipt={'complete':False,'organization_id':state['organization_id'],'source_commit':state.get('candidate_commit'),'started_at':datetime.now(timezone.utc).isoformat(),'offsite':False}
+    receipt={'complete':False,'organization_id':state['organization_id'],'source_commit':state.get('candidate_commit'),'retained_image':retained_image,'started_at':datetime.now(timezone.utc).isoformat(),'offsite':False}
     def save():(destination/'receipt.json').write_text(json.dumps(receipt,indent=2))
     save()
     paused=['edge','app','worker','auth','postgrest']
@@ -100,6 +101,8 @@ def recover(snapshot,target,port):
     if target.exists():raise ValueError('Recovery never overwrites an existing installation')
     slug=target.name
     if not re.fullmatch(r'[a-z][a-z0-9-]{2,30}',slug) or not 1024<=port<=65535:raise ValueError('Invalid recovery target or port')
+    saved_state=json.loads((snapshot/'configuration/status.json').read_text())
+    retain_image(saved_state['app_image'])
     if shutil.disk_usage(target.parent).free<receipt['uploads_bytes']+receipt['database_bytes']*2+1024**3:raise ValueError('Insufficient recovery disk space')
     with socket.socket() as probe:probe.bind(('127.0.0.1',port))
     target.mkdir(mode=0o700)

@@ -29,6 +29,12 @@ python3 deploy/saas/provision.py sample-co "Sample Company" \
 The root defaults to `/srv/crm-tenants`. The HTTPS listener binds to loopback
 only and uses a private test certificate. Run the browser on the host, or use an
 SSH tunnel only when the host's existing access policy permits forwarding.
+The installer retains the immutable application image under a digest-specific
+`crm-template-retained` tag. Keep these tags while an installation or snapshot
+uses them; replacing the source application's `latest` image must not remove
+another company's runtime. Backup and recovery verify and retain that image
+before pausing services or creating a recovery target. A missing image stops the
+operation visibly; it is never replaced with an unverified `latest` image.
 Public self-registration is disabled. The synthetic owner credential is written
 only to `owner-access.json` with mode 0600, never printed. Secrets also remain in
 0600 files. A failed installation keeps a status receipt and its data for
