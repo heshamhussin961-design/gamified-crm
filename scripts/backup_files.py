@@ -30,11 +30,11 @@ def backup(source,remote,state,*,encrypted=True,run=subprocess.run):
         temp.write_text(json.dumps(record,indent=2),encoding='utf-8')
         temp.replace(state)
     save()
-    common=['--checkers','4','--stats','60s','--stats-one-line','--log-level','NOTICE',
+    common=['--checkers','8','--stats','60s','--stats-one-line','--stats-log-level','NOTICE','--log-level','NOTICE',
             '--exclude','/_system/backup_status.json']
     try:
         run(['rclone','copy',str(source),record['destination'],'--backup-dir',record['history'],
-             '--transfers','2','--buffer-size','4M',*common],check=True)
+             '--transfers','16','--buffer-size','1M','--b2-chunk-size','8M',*common],check=True)
         record['phase']='verify';save()
         command=['rclone','cryptcheck' if encrypted else 'check',str(source),record['destination'],'--one-way',*common]
         if not encrypted:command.append('--download')
