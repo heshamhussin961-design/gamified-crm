@@ -119,7 +119,9 @@ def service_stack(image, source, ui):
                 },
                 "volumes": ["pgdata:/var/lib/postgresql/data"],
                 "healthcheck": {
-                    "test": ["CMD-SHELL", "pg_isready -U bootstrap -d tenant"],
+                    # The entrypoint's temporary bootstrap server accepts Unix
+                    # sockets before initialization finishes, but not TCP.
+                    "test": ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "bootstrap", "-d", "postgres"],
                     "interval": "2s",
                     "timeout": "3s",
                     "retries": 30,

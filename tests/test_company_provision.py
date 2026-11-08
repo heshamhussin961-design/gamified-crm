@@ -42,6 +42,13 @@ def test_company_auth_tokens_are_rejected_by_other_company_secret():
         jwt.decode(signed, "b" * 64, algorithms=["HS256"])
 
 
+def test_database_health_waits_for_tcp_after_temporary_bootstrap_server():
+    stack=service_stack('sha256:'+'a'*64,PurePosixPath('/candidate'),PurePosixPath('/ui'))
+    command=stack['services']['postgres']['healthcheck']['test']
+    assert command[0]=='CMD' and command[command.index('-h')+1]=='127.0.0.1'
+    assert command[command.index('-d')+1]=='postgres'
+
+
 def test_provision_never_overwrites_existing_secret_file(tmp_path):
     target = tmp_path / "app.env"
     write_private(target, "original")
