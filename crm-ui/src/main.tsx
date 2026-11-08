@@ -5,6 +5,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import './csp'; // لازم أول حاجة — قبل أي ستايل يتحط
 import { adoptLegacySession, hasSession } from './api';
+import { loadCompanyBrand } from './companyBrand';
 import './styles.css';
 import './tokens.css';
 import './glass.css';
@@ -63,6 +64,7 @@ window.addEventListener('vite:preloadError', (e) => {
 // لو مفيش جلسة → صفحة الدخول لوحدها (antd بس)، والتطبيق بيتحمّل بعد الدخول.
 // اللي كان داخل بالطريقة القديمة بتتنقل جلسته الأول، فمابيشوفش صفحة الدخول.
 (async () => {
+  await loadCompanyBrand();
   await adoptLegacySession();
   const Root = hasSession()
     ? (await import('./App')).default

@@ -168,7 +168,7 @@ def run_job(job,run=provider_call):
         reply,cost,meta=run('Barq',text,plan_session)
         store.charge(job,'planning',cost);total+=cost
         if meta.get('state') not in (None,'ok') or not reply:
-            raise WorkflowError('تعذر تأكيد اكتمال تخطيط الصائب؛ لم يبدأ تنفيذ التخصصات',409)
+            raise WorkflowError('تعذر تأكيد اكتمال تخطيط منسق الفريق؛ لم يبدأ تنفيذ التخصصات',409)
         plan=parse_plan(reply,roles)
         if origin and not set(origin['targets'])<={s['agent'] for s in plan['steps']}:
             raise WorkflowError('الخطة لم تتضمن الزملاء المطلوبين؛ لم يبدأ تنفيذ ناقص',409)

@@ -1,54 +1,45 @@
-# برق — نظام تجهيز الشركات (SaaS Provisioning)
+# Dedicated company installation
 
-يعمل لكل شركة **نسخة معزولة بالكامل** من برق (قاعدة بيانات + PostgREST + تطبيق +
-واتساب + autoheal) في شبكة وفوليوم وسيكرتس خاصين بيها — على سيرفر «عامل» (worker).
-شركة واحدة = أمر واحد = ~دقيقة.
+The canonical entry point is `provision.py` (`provision.sh` delegates to it).
+The old shared-auth/shared-key installer is retired. Existing installations are
+not changed by this command. `fleet.sh` and the old templates are legacy tools;
+do not use them to create new companies.
 
-## المعمارية
-- **عامل (worker):** سيرفر بيستضيف نسخ الشركات. أول عامل: `169.58.206.199`.
-  كل نسخة مشروع docker-compose مستقل (`COMPOSE_PROJECT_NAME=<slug>`) ببورت تطبيق فريد
-  على `127.0.0.1` وnginx بيوجّه `<slug>.barq360.ae` ليه.
-- **صورة مشتركة:** `barq-crm:latest` + `barq-wa:latest` مبنيين مرة واحدة على العامل.
-- **عزل حقيقي:** كل شركة قاعدتها وشبكتها وملفاتها منفصلة فيزيائيًا. مفيش shared DB.
-- **brain (اختياري):** `fleet.sh` بيشغّل التجهيز على أي عامل عن بُعد عبر SSH.
+Each company gets a separate PostgreSQL database, Auth service, PostgREST role,
+upload directory, signing keys, company identity and private Docker network.
+No customers, employees, catalogues, payment settings, provider keys, channel
+sessions or company logos are copied from the source installation.
 
-## متطلّب لمرة واحدة
-سجل DNS **wildcard**:  `*.barq360.ae  A  <IP العامل>`
-بعد كده أي `<slug>.barq360.ae` بيشتغل فورًا، وTLS بيتفعّل تلقائي في `provision.sh`.
+## Private acceptance installation
 
-## على العامل (`/srv/_provision/`)
-| ملف | وظيفة |
-|---|---|
-| `provision.sh <slug> "الاسم" [--seed] [--no-tls]` | شركة جديدة كاملة (+ صف الشركة + حساب مالك جاهز للدخول، بيطبع بياناته) |
-| `bootstrap_owner.py <email> <pass> "الاسم"` | إنشاء حساب مالك (بيشتغل جوه الكونتينر؛ provision بينده عليه) |
-| `deprovision.sh <slug> [--no-backup]` | مسح شركة (بباكب أوتوماتيك) |
-| `list.sh` | عرض شركات العامل + حالتها الحية |
-| `worker-watchdog.sh` | مراقبة كل نسخ العامل (كرون كل ٥ د) → إنذار ديسكورد |
-| `golden-schema.sql` | السكيما الكاملة (٩٨ جدول، من الإنتاج) |
-| `compose.tmpl.yml` · `nginx.tmpl.conf` · `shared.env` | قوالب |
-| `instances.tsv` | سجل الشركات (slug · اسم · دومين · بورت · تاريخ) |
+Run on a Linux Docker host using an immutable, locally available app image and
+reviewed source/UI directories. A schema-only SQL bundle must include a manifest
+with its SHA-256, exact source commit, applied migration checksums and extension
+list. Initialization refuses a nonempty database or an existing instance path.
+It restores the verified schema and migration ledger, then applies later
+migrations normally. It never blindly marks an unknown schema as migrated.
 
-## أمثلة
-```bash
-# على العامل:
-cd /srv/_provision && ./provision.sh yasmin "الياسمين للعقارات"
-./list.sh
-./deprovision.sh yasmin
-
-# من الـbrain (fleet):
-fleet.sh new worker1 acme "Acme Properties"
-fleet.sh list
+```sh
+python3 deploy/saas/provision.py sample-co "Sample Company" \
+  --owner-email owner@sample.example.test --port 18110 \
+  --source /srv/release/source --ui /srv/release/ui \
+  --bundle /srv/release/schema --app-image sha256:<immutable-image-id>
 ```
 
-## تجهيز عامل جديد
-1. ركّب: docker, docker compose, nginx, certbot, rsync.
-2. انسخ `/srv/_template` (كود القالب) + ابنِ `barq-crm:latest` و`barq-wa:latest`.
-3. انسخ `/srv/_provision/` (السكريبتات + golden-schema + القوالب + shared.env).
-4. حط webhook ديسكورد في `/opt/barq-watchdog/webhook.txt` + كرون `worker-watchdog.sh`.
-5. ضيف العامل في `/opt/barq-fleet/workers.tsv` على الـbrain.
+The root defaults to `/srv/crm-tenants`. The HTTPS listener binds to loopback
+only and uses a private test certificate. Use an SSH tunnel for browser testing.
+Public self-registration is disabled. The synthetic owner credential is written
+only to `owner-access.json` with mode 0600, never printed. Secrets also remain in
+0600 files. A failed installation keeps a status receipt and its data for
+inspection; it never reports success or overwrites another company.
 
-## دروس اتعلمناها (مهمة)
-- مجلد `uploads` لازم يكون مملوك `1000:1000` (المستخدم `app` جوه الكونتينر) — السكريبت بيعملها.
-- `schema_local.sql` **ناقصة جداول** اتضافت بالإيد على الإنتاج — عشان كده بنستخدم
-  `golden-schema.sql` (نسخة كاملة من الإنتاج) مش هي.
-- PostgREST بيكاش السكيما وقت الإقلاع — لازم يتعمله restart بعد تحميل السكيما.
+Paid providers and WhatsApp are intentionally unconfigured. Agent spending
+starts at zero until the operator configures the company's own provider and
+approved budget. A healthy private instance is not evidence of a completed live
+payment, email, WhatsApp, or paid-model test. Public commercial activation needs
+a proper domain/TLS certificate, reviewed channel/provider configuration,
+license mode, backup/restore proof and a completed acceptance report.
+
+The company name and coordinator are configurable. A new company without its
+own logo displays no logo; the legacy installation's logo is never substituted.
+English documents remain in their original language.

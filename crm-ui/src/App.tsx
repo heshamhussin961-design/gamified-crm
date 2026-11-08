@@ -1,3 +1,4 @@
+import { companyBrand } from './companyBrand';
 import { t } from './i18n';
 import { lazy, Suspense, useMemo } from 'react';
 import { Refine, Authenticated } from '@refinedev/core';
@@ -150,7 +151,7 @@ const ALIAS: Record<string, string> = { targets: 'team' };
 
 const Title = ({ collapsed }: { collapsed: boolean }) => (
   <div className="brand-title">
-    <img src={`${import.meta.env.BASE_URL}logo.png`} alt="" />
+    {companyBrand.logo_url && <img src={companyBrand.logo_url} alt="" />}
     {!collapsed && <span>{t('الصائب CRM')}</span>}
   </div>
 );

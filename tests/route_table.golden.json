@@ -1630,6 +1630,14 @@
   ]
  },
  {
+  "rule": "/api/company/brand-logo",
+  "endpoint": "company_brand_logo",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
   "rule": "/api/competitions",
   "endpoint": "create_competition",
   "methods": [

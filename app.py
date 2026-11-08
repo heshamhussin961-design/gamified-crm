@@ -29,6 +29,7 @@ from flask import (
     redirect,
     render_template,
     request,
+    send_file,
     send_from_directory,
 )
 from flask_cors import CORS
@@ -123,9 +124,12 @@ class _APIVersionMiddleware:
 app.wsgi_app = _APIVersionMiddleware(app.wsgi_app)
 CURRENT_API_VERSION = '1'
 
-ALLOWED_ORIGINS = [
+from company_identity import legacy_installation, public_origin
+
+ALLOWED_ORIGINS = ([
     'https://al-saeb-crm.online',
     'https://www.al-saeb-crm.online',
+] if legacy_installation() else [public_origin()]) + [
     'http://localhost:5000',
     'http://127.0.0.1:5000',
     'https://localhost',        # تطبيق الأندرويد (Capacitor WebView)
@@ -862,11 +866,22 @@ def public_config():
     Public config لاستخدام الـ client-side Supabase SDK.
     الـ anon key آمن للـ browser (بيحترم RLS policies).
     """
+    from company_identity import public_identity
     return jsonify({
-        'supabase_url':      os.getenv('SUPABASE_URL'),
+        'branding': public_identity(),
+        'supabase_url':      os.getenv('SUPABASE_PUBLIC_URL') or os.getenv('SUPABASE_URL'),
         'supabase_anon_key': os.getenv('SUPABASE_ANON_KEY'),
         'vapid_public_key':  os.getenv('VAPID_PUBLIC_KEY', ''),
     })
+
+
+@app.route('/api/company/brand-logo')
+def company_brand_logo():
+    from company_identity import brand_file
+    path = brand_file()
+    if path is None:
+        return Response(status=404)
+    return send_file(str(path), mimetype='image/png', max_age=300)
 
 
 # ⚠️ كان كل تقرير CSP بيفتح `threading.Thread` **جديد** لوحده لتسجيله.
