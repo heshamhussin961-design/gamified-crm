@@ -1370,6 +1370,36 @@
   ]
  },
  {
+  "rule": "/api/billing/rental",
+  "endpoint": "rental_settings",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['owner'])"
+  ]
+ },
+ {
+  "rule": "/api/billing/rental/plans",
+  "endpoint": "rental_plan_save",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['owner'])"
+  ]
+ },
+ {
+  "rule": "/api/billing/rental/plans/<uuid:plan_id>",
+  "endpoint": "rental_plan_save",
+  "methods": [
+   "PUT"
+  ],
+  "guards": [
+   "@check_role(['owner'])"
+  ]
+ },
+ {
   "rule": "/api/billing/subscription",
   "endpoint": "get_subscription",
   "methods": [
@@ -1386,7 +1416,7 @@
    "POST"
   ],
   "guards": [
-   "@require_auth"
+   "@check_role(['owner'])"
   ]
  },
  {
@@ -2931,6 +2961,16 @@
  },
  {
   "rule": "/api/offplan/<project_id>",
+  "endpoint": "get_offplan_project",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/offplan/<project_id>",
   "endpoint": "update_offplan",
   "methods": [
    "PATCH"
@@ -2960,6 +3000,26 @@
  {
   "rule": "/api/offplan/catalog/<project_id>",
   "endpoint": "catalogue_detail",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['owner','admin','manager','sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/offplan/catalog/developers",
+  "endpoint": "catalogue_developers",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['owner','admin','manager','sales_agent'])"
+  ]
+ },
+ {
+  "rule": "/api/offplan/catalog/map",
+  "endpoint": "catalogue_map",
   "methods": [
    "GET"
   ],
@@ -4057,6 +4117,16 @@
   "guards": [
    "@audit_log('wa_account_reconnect', 'wa_account')",
    "@check_role(['admin'])"
+  ]
+ },
+ {
+  "rule": "/api/wa/channel-status",
+  "endpoint": "wa_channel_status",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['owner', 'admin', 'manager'])"
   ]
  },
  {

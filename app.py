@@ -4261,14 +4261,16 @@ def billing_checkout():
         stripe.api_key = stripe_key
         data = request.json or {}
         plan = data.get('plan', 'pro')
-        price_lookup = {'pro': os.getenv('STRIPE_PRICE_PRO', 'price_pro'),
-                        'enterprise': os.getenv('STRIPE_PRICE_ENTERPRISE', 'price_enterprise')}
+        price_lookup = {'pro': os.getenv('STRIPE_PRICE_PRO'),
+                        'enterprise': os.getenv('STRIPE_PRICE_ENTERPRISE')}
+        if plan not in price_lookup or not price_lookup[plan]:
+            return error_response('الخطة غير مهيأة من مسؤول النظام', 400)
         emp = db.table('employees').select('organization_id, email').eq(
             'id', request.user_id).single().execute()
         org_id = (emp.data or {}).get('organization_id', request.user_id)
         session = stripe.checkout.Session.create(
             mode='subscription',
-            line_items=[{'price': price_lookup.get(plan, plan), 'quantity': 1}],
+            line_items=[{'price': price_lookup[plan], 'quantity': 1}],
             success_url=request.host_url + 'admin?billing=success',
             cancel_url=request.host_url + 'admin?billing=cancel',
             metadata={'organization_id': org_id},

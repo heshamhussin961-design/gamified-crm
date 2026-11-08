@@ -57,6 +57,7 @@ const ReportsCenterPage = lazy(() => import('./pages/Reports').then((m) => ({ de
 const StaffReportPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.StaffReportPage })));
 const WeeklyReportPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.WeeklyReportPage })));
 const AgentChatPage = lazy(() => import('./pages/AgentChat').then((m) => ({ default: m.AgentChatPage })));
+const RentalSettingsPage = lazy(() => import('./pages/RentalSettings').then((m) => ({ default: m.RentalSettingsPage })));
 const AuditPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.AuditPage })));
 const ClientVersionsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.ClientVersionsPage })));
 const CustomFieldsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.CustomFieldsPage })));
@@ -124,6 +125,7 @@ const PAGES: Page[] = [
   ['ai-report', '/ai', t('تقييم AI'), <BulbOutlined />, 'sec-reports', <AiReportPage />],
   ['solutions', '/departments', t('الأقسام'), <AppstoreOutlined />, 'sec-reports', <SolutionsPage />],
   ['activity', '/activity', t('سجل النشاط'), <HistoryOutlined />, 'sec-reports', <ActivityPage />],
+  ['rental-settings', '/rental-settings', t('أسعار واشتراكات النظام'), <DollarOutlined />, 'sec-settings', <RentalSettingsPage />],
   ['customfields', '/custom-fields', t('حقول مخصصة'), <SlidersOutlined />, 'sec-settings', <CustomFieldsPage />],
   ['webhooks', '/webhooks', t('وصلات الربط'), <LinkOutlined />, 'sec-settings', <WebhooksPage />],
   ['database', '/database', t('قاعدة البيانات'), <DatabaseOutlined />, 'sec-settings', <DatabasePage />],
