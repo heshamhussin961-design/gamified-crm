@@ -17,6 +17,9 @@ def spent_today(day=None,fresh=True):
     return float(core.get_setting(_today_key(day),0,fresh=fresh) or 0)
 
 def budget_ok():
+    from rental_access import enforced,status
+    if enforced() and not status(core.get_tenant() or os.getenv('DEFAULT_ORG_ID'))['active']:
+        return False
     return spent_today()<daily_cap()
 
 def _add_spend(amount):

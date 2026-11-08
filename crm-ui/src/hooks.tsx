@@ -1,3 +1,4 @@
+import { companyBrand } from './companyBrand';
 import { isEn, t } from './i18n';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, App, Card, Col, Row, Skeleton, Statistic, Typography } from 'antd';
@@ -246,7 +247,7 @@ export function downloadPdf(title: string, sub: string, headers: string[], rows:
     : '';
 
   const today = new Date().toLocaleDateString(dateLoc, { year: 'numeric', month: 'long', day: 'numeric' });
-  const brand = 'AL SAEB';
+  const brand = companyBrand.company_name;
   const html = `<!doctype html><html lang="${isEn ? 'en' : 'ar'}" dir="${isEn ? 'ltr' : 'rtl'}"><head><meta charset="utf-8"><title>${e(title)} — ${e(brand)}</title><style>
     :root { --ink:#0F172A; --navy:#0B1B3A; --acc:#D4AF37; --line:#E2E8F0; --soft:#F8FAFC; --mu:#64748B;
             --good:#059669; --goodb:#ECFDF5; --wait:#B45309; --waitb:#FFFBEB; --bad:#B91C1C; --badb:#FEF2F2; }

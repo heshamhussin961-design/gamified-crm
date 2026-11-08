@@ -270,6 +270,7 @@ def test_completed_provider_repetition_is_held_with_usage_and_valid_items_preser
 
 def test_saved_images_record_source_and_compressed_hashes_and_share_identical_storage(catalogue,monkeypatch,tmp_path):
  import hashlib,io
+ from types import SimpleNamespace
  from PIL import Image
  org,other,connect=catalogue
  original=io.BytesIO();Image.new('RGB',(320,240),(30,80,170)).save(original,'PNG',compress_level=0);body=original.getvalue()
@@ -281,6 +282,9 @@ def test_saved_images_record_source_and_compressed_hashes_and_share_identical_st
   def iter_content(self,*args):yield body
  monkeypatch.setattr(assets.requests,'get',lambda *args,**kwargs:Response())
  monkeypatch.setenv('FILE_STORAGE_PATH',str(tmp_path))
+ # This small compression fixture is independent of the host's free disk.
+ # The production reserve remains unchanged and has a separate refusal test.
+ monkeypatch.setattr(assets.shutil,'disk_usage',lambda _:SimpleNamespace(free=assets.MIN_FREE+1024**2))
  urls=['https://reelly-backend.s3.amazonaws.com/a.png','https://reelly-backend.s3.amazonaws.com/b.png']
  with connect() as c,c.cursor() as q:assets.queue(q,org,urls)
  for url in urls:assets.download(org,assets.asset_key(url),url)

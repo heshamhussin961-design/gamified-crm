@@ -16,6 +16,7 @@ try{
  await context.route('**/*',route=>{const u=new URL(route.request().url());if(u.origin!==base)return route.abort();if(!u.pathname.startsWith('/api/'))return route.continue();calls.push(u.pathname+u.search);let data={};
   if(u.pathname==='/api/offplan/catalog-assets/org/doc')return route.fulfill({body:'%PDF-1.7 fixture',contentType:'application/pdf',headers:u.searchParams.has('download')?{'Content-Disposition':'attachment; filename="brochure.pdf"'}:{}});
   if(u.pathname==='/api/offplan/catalog-assets/org/photo')return route.fulfill({body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3ioAAAAASUVORK5CYII=','base64'),contentType:'image/png'});
+  if(u.pathname==='/api/config')return route.fulfill({json:{branding:{company_name:'Fixture Realty',coordinator_name:'Team coordinator',logo_url:null}}});
   if(u.pathname==='/api/me')data={employee:{id:'local-owner',full_name:'اختبار محلي',role:'owner'},perms:{accounts:true,marketing:true}};
   else if(u.pathname==='/api/offplan/catalog/status')data={total:2097,all_projects:2103,developers:453,all_developers:453,translated:2097,latest_sync:project.source_synced_at,sync:{status:'partial'},assets:{saved:4,total:4},translation_budget:{approved_usd:20,spent_and_reserved_usd:1},sale_statuses:[{status:'on_sale',count:1153},{status:'out_of_stock',count:882}],construction_statuses:[{status:'under_construction',count:1547},{status:'completed',count:550}]};
   else if(u.pathname==='/api/offplan/catalog/developers'||u.pathname==='/api/developers')data={developers};
@@ -40,7 +41,7 @@ try{
  await page.getByRole('combobox',{name:'اختيار المطور'}).click();await page.getByText('المطور التجريبي · Test Developer (2097)',{exact:true}).last().click();
  await page.waitForResponse(r=>r.url().includes('developer_id=developer-one'));assert(calls.some(u=>u.includes('developer_id=developer-one')));
  await page.getByRole('button',{name:'فتح تفاصيل برج الاختبار',exact:true}).waitFor();await page.getByRole('button',{name:'فتح تفاصيل برج الاختبار',exact:true}).focus();await page.keyboard.press('Enter');
- await page.getByText('المطور التجريبي',{exact:true}).last().waitFor();await page.getByText('نسخ محفوظة على الصائب: 4 من 4 صورة وملف',{exact:true}).waitFor();
+ await page.getByText('المطور التجريبي',{exact:true}).last().waitFor();await page.getByText('نسخ محفوظة على النظام: 4 من 4 صورة وملف',{exact:true}).waitFor();assert.equal(await page.title(),'Fixture Realty CRM');
  assert(page.url().endsWith('/app/offplan/test-project'));assert.equal(await page.getByRole('dialog').count(),0);
  await page.getByRole('heading',{name:'الحقائق العامة عن المشروع',exact:true}).waitFor();
  await page.getByText('المستندات بلغتها الأصلية؛ الإنجليزي إنجليزي والعربي عربي.',{exact:true}).waitFor();

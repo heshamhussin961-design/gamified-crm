@@ -360,12 +360,13 @@ class _ScopedQuery:
     يغيّره (شوف اختبار test_explicit_org_id_cannot_be_overridden).
     """
 
-    __slots__ = ('_q', '_org', '_write')
+    __slots__ = ('_q', '_org', '_write', '_filtered')
 
     def __init__(self, q, org_id):
         object.__setattr__(self, '_q', q)
         object.__setattr__(self, '_org', org_id)
         object.__setattr__(self, '_write', None)
+        object.__setattr__(self, '_filtered', False)
 
     def _wrap(self, result):
         """
@@ -380,7 +381,10 @@ class _ScopedQuery:
             return self
         # الباني بيتعرف بإن عنده execute — الردود النهائية مالهاش
         if hasattr(result, 'execute'):
-            return _ScopedQuery(result, object.__getattribute__(self, '_org'))
+            wrapped = _ScopedQuery(result, object.__getattribute__(self, '_org'))
+            object.__setattr__(wrapped, '_write', object.__getattribute__(self, '_write'))
+            object.__setattr__(wrapped, '_filtered', object.__getattribute__(self, '_filtered'))
+            return wrapped
         return result
 
     def __getattr__(self, name):
@@ -392,18 +396,32 @@ class _ScopedQuery:
 
         def call(*a, **k):
             # الكتابة بتتختم بالشركة قبل ما تروح للقاعدة
-            if name in ('insert', 'upsert') and a:
+            if name in ('insert', 'upsert', 'update') and a:
                 a = (_stamp(a[0], org),) + a[1:]
+            elif name in ('insert', 'upsert', 'update') and 'json' in k:
+                k = {**k, 'json': _stamp(k['json'], org)}
             # نتجاهل أي محاولة لتمرير organization_id يدويًا — السياق هو المرجع
             if name == 'eq' and a and a[0] == TENANT_COLUMN:
                 return self
-            return self._wrap(attr(*a, **k))
+            if name in ('single', 'maybe_single'):
+                # These terminal builders also lack eq(); seal the company filter first.
+                q.eq(TENANT_COLUMN, org)
+            wrapped = self._wrap(attr(*a, **k))
+            if name in ('insert', 'upsert') and isinstance(wrapped, _ScopedQuery):
+                object.__setattr__(wrapped, '_write', name)
+            if name in ('single', 'maybe_single') and isinstance(wrapped, _ScopedQuery):
+                object.__setattr__(wrapped, '_filtered', True)
+            return wrapped
 
         return call
 
     def execute(self, *a, **k):
         q = object.__getattribute__(self, '_q')
         org = object.__getattribute__(self, '_org')
+        if object.__getattribute__(self, '_write') in ('insert', 'upsert') or object.__getattribute__(self, '_filtered'):
+            # postgrest-py insert builders have no eq(); payload is already stamped.
+            # RLS rejects upsert conflicts against another organization's row.
+            return q.execute(*a, **k)
         return q.eq(TENANT_COLUMN, org).execute(*a, **k)
 
 
@@ -1056,6 +1074,10 @@ def require_auth(f):
             return resp
         request.user_id = result[0]
         request.user = result[1]
+        from rental_access import write_block
+        access_block=write_block(get_tenant() or os.getenv('DEFAULT_ORG_ID'),request.path,request.method)
+        if access_block:
+            return jsonify({'status':'error','code':access_block['code'],'message':access_block['message']}),access_block['status']
         denied = _private_lead_guard(result[0])
         if denied:
             return denied

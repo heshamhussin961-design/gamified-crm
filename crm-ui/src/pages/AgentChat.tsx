@@ -1,3 +1,4 @@
+import { companyBrand } from '../companyBrand';
 import {useEffect,useRef,useState} from 'react';
 import {Alert,Avatar,Button,Card,Drawer,Input,InputNumber,Select,Space,Tag,Typography,Upload} from 'antd';
 import {PaperClipOutlined,SendOutlined} from '@ant-design/icons';
@@ -10,7 +11,7 @@ import {personaRequest,recoverPersonaRequest} from '../personaRequest';
 import {LegacyAgentChatPage} from './LegacyAgentChat';
 import './CompanyAgentChat.css';
 
-const agents=[['barq','الصائب','تنسيق الفريق','⚡'],['yusuf','يوسف','المبيعات','💬'],['salma','سلمى','بحث الشركات','🔎'],['mirna','ميرنا','التسويق','📣'],['mustafa','مصطفى','الأمان','🛡️'],['mahmoud','الحاج محمود','الحسابات','🧮'],['layla','ليلى','العقود','⚖️'],['dareen','دارين','التصميم','🎨'],['noor','نور','الدعم','🎧'],['hana','هنا','التحليل','📊'],['farah','فرح','المشاريع','📋']];
+const agents=[['barq',companyBrand.coordinator_name,'تنسيق الفريق','⚡'],['yusuf','يوسف','المبيعات','💬'],['salma','سلمى','بحث الشركات','🔎'],['mirna','ميرنا','التسويق','📣'],['mustafa','مصطفى','الأمان','🛡️'],['mahmoud','الحاج محمود','الحسابات','🧮'],['layla','ليلى','العقود','⚖️'],['dareen','دارين','التصميم','🎨'],['noor','نور','الدعم','🎧'],['hana','هنا','التحليل','📊'],['farah','فرح','المشاريع','📋']];
 type Msg={role:string;content:string;workflow_id?:string;image?:string;image_url?:string;choices?:string[];q?:string;cost_usd?:number};
 
 export function AgentChatPage(){
@@ -68,10 +69,10 @@ function CompanyAgentChatPage(){
     finally{setBusy(false);}
   }
   return <div ref={page} className="company-chat-page">
-    <div className="company-chat-title"><PageTitle title="فريق الصائب — المساعد" extra={<Button onClick={()=>setSettingsOpen(true)}>الإعدادات وسجل التكليفات</Button>}/></div>
+    <div className="company-chat-title"><PageTitle title={`فريق ${companyBrand.company_name} — المساعد`} extra={<Button onClick={()=>setSettingsOpen(true)}>الإعدادات وسجل التكليفات</Button>}/></div>
     <Space wrap className="company-chat-status">
       <Tag color={health?.worker?.available?'green':'gold'}>{health?.worker?.available?'عامل الفريق متصل':'بنراجع اتصال عامل الفريق'}</Tag>
-      <Tag>ChatGPT · OpenAI</Tag>
+      <Tag color={health?.openai_configured?'green':'gold'}>{health?.openai_configured?'ChatGPT · OpenAI':'المساعدون في انتظار تفعيل خدمة الذكاء الاصطناعي'}</Tag>
     </Space>
     <div className="company-chat-tabs" role="tablist" aria-label="الإيجنتات">
       {allowed.map(a=><Button key={a[0]} role="tab" aria-selected={persona===a[0]} type={persona===a[0]?'primary':'default'} disabled={busy} onClick={()=>{if(persona!==a[0]){setLoading(true);setPersona(a[0]);}}}>{a[3]} {a[1]} · {a[2]}</Button>)}

@@ -5,6 +5,7 @@ import re
 import uuid
 from flask import request
 from company_workflows import AGENTS,WorkflowError
+from company_identity import public_identity, legacy_installation
 
 ALIASES={
  'barq':['الصائب','صائب','برق','المساعد'],'yusuf':['يوسف'],'salma':['سلمى','سلمي','سلمة','سلمٰى'],
@@ -24,6 +25,8 @@ def explicit_targets(text):
     verbs=r'(?:خلي|خلّي|خلى|قول(?:ي)?\s+ل|كلم(?:ي)?|اطلب(?:ي)?\s+من|استعين(?:ي)?\s+ب|تواصل(?:ي)?\s+مع)'
     found=[]
     for key,names in ALIASES.items():
+        if key=='barq':
+            names=[public_identity()['coordinator_name'],'منسق الفريق','المساعد']+(names if legacy_installation() else [])
         if re.search(verbs+r'\s*'+r'(?:'+ '|'.join(map(re.escape,names+[key]))+r')(?!\w)',text,re.I):found.append(key)
     return found
 

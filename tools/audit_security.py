@@ -64,6 +64,7 @@ PUBLIC_OK = re.compile(
     r'privacy|skills|api/app/version|offer/|api/health|api/public/|'
     # ⚠️ التلاتة دول عامّين **بقصد**، ومكتوب السبب في `app.py` جنب كل
     # واحد. من غيرهم هنا الأداة بتفضل تصرخ عليهم كل تشغيلة.
+    r'api/company/brand-logo$|'  # Public login/header PNG, restricted to this company's configured branding directory.
     r'api/build|'        # رقم النسخة بس — مش بيانات (app.py:607)
     r'landing|pricing|'  # صفحات تسويقية، مطفية أصلاً (app.py:815)
     r'api/csp-report'    # المتصفح بيبعت من غير هيدرز مننا (app.py:933)

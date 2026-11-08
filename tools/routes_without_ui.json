@@ -102,6 +102,9 @@
   "/api/agent/workflows/readiness": "Consumed by crm-ui/src/pages/AgentChat.tsx, personaRequest.ts or components/TeamChatReceipt.tsx; legacy JS wiring scanner does not scan TSX. Covered by team UI/API tests.",
   "/api/agent/chat-requests/<uuid:rid>": "Consumed by crm-ui/src/pages/AgentChat.tsx, personaRequest.ts or components/TeamChatReceipt.tsx; legacy JS wiring scanner does not scan TSX. Covered by team UI/API tests.",
   "/api/agent/persona-file/<uid>/<name>": "Private signed download links produced by company_chat and rendered in AgentChat/TeamChatReceipt. No fixed client filename; signature and download isolation tests cover the route.",
+  "/api/access": "Connected in crm-ui/src/components/AccessNotice.tsx; legacy wiring scanner does not scan React sources. Private-company HTTP expiry and browser acceptance cover it.",
+  "/api/billing/rental/access": "Connected in crm-ui/src/pages/RentalSettings.tsx; operator-only license management. Legacy scanner does not scan TSX.",
+  "/api/company/brand-logo": "Selected through /api/config by crm-ui/src/companyBrand.ts and rendered in App/Login; dynamic configured image URL, with per-company logo isolation tests.",
   "/api/billing/rental": "Connected in crm-ui/src/pages/RentalSettings.tsx; legacy wiring scanner does not scan React sources.",
   "/api/billing/rental/plans": "Connected in crm-ui/src/pages/RentalSettings.tsx; legacy wiring scanner does not scan React sources.",
   "/api/billing/rental/plans/<uuid:plan_id>": "Connected in crm-ui/src/pages/RentalSettings.tsx; legacy wiring scanner does not scan React sources."

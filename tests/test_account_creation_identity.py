@@ -60,3 +60,44 @@ def test_bootstrap_duplicate_identity_exits_without_any_adoption(monkeypatch):
     admin.list_users.assert_not_called()
     admin.update_user_by_id.assert_not_called()
     database.table.assert_not_called()
+
+
+def test_failed_new_employee_persistence_removes_only_new_auth_identity(client,monkeypatch):
+    import app
+    admin=SimpleNamespace(create_user=Mock(return_value=SimpleNamespace(user=SimpleNamespace(id='fresh-user'))),delete_user=Mock())
+    table=Mock();table.insert.return_value.execute.side_effect=RuntimeError('rental_seat_limit')
+    table.select.return_value.eq.return_value.maybe_single.return_value.execute.return_value=SimpleNamespace(data=None)
+    monkeypatch.setattr(app,'supabase',SimpleNamespace(auth=SimpleNamespace(admin=admin)))
+    monkeypatch.setattr(app,'db',SimpleNamespace(table=Mock(return_value=table)))
+    monkeypatch.setattr(app,'_my_role',lambda:'owner')
+    with app.app.test_request_context(json={'email':'new@example.test','password':'x'*12,'full_name':'Test'}):
+        response,status=inspect.unwrap(app.create_employee)()
+    assert status==409
+    admin.delete_user.assert_called_once_with('fresh-user')
+
+
+def test_lost_write_ack_does_not_remove_successfully_created_employee(client,monkeypatch):
+    import app
+    admin=SimpleNamespace(create_user=Mock(return_value=SimpleNamespace(user=SimpleNamespace(id='fresh-user'))),delete_user=Mock())
+    table=Mock();table.insert.return_value.execute.side_effect=RuntimeError('lost write acknowledgement')
+    table.select.return_value.eq.return_value.maybe_single.return_value.execute.return_value=SimpleNamespace(data={'id':'fresh-user','full_name':'Test'})
+    monkeypatch.setattr(app,'supabase',SimpleNamespace(auth=SimpleNamespace(admin=admin)))
+    monkeypatch.setattr(app,'db',SimpleNamespace(table=Mock(return_value=table)))
+    monkeypatch.setattr(app,'_my_role',lambda:'owner')
+    with app.app.test_request_context(json={'email':'new@example.test','password':'x'*12,'full_name':'Test'}):
+        response,status=inspect.unwrap(app.create_employee)()
+    assert status==201
+    admin.delete_user.assert_not_called()
+
+
+def test_full_subscription_rejects_before_creating_auth(client,monkeypatch):
+    import app,rental_billing
+    admin=SimpleNamespace(create_user=Mock())
+    monkeypatch.setenv('CRM_LICENSE_REQUIRED','1')
+    monkeypatch.setattr(rental_billing,'assert_new_seat',Mock(side_effect=rental_billing.RentalError('seat limit',409)))
+    monkeypatch.setattr(app,'supabase',SimpleNamespace(auth=SimpleNamespace(admin=admin)))
+    monkeypatch.setattr(app,'_my_role',lambda:'owner')
+    with app.app.test_request_context(json={'email':'new@example.test','password':'x'*12,'full_name':'Test'}):
+        response,status=inspect.unwrap(app.create_employee)()
+    assert status==409
+    admin.create_user.assert_not_called()

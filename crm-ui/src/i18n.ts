@@ -1,4 +1,5 @@
 import { EN } from './en';
+import { companyLabel } from './companyBrand';
 
 /**
  * عربي/إنجليزي. العربي هو الأصل: `t('نص')` بيرجّع النص نفسه بالعربي، والترجمة
@@ -16,7 +17,7 @@ export const isEn = lang === 'en';
 export const dir: 'rtl' | 'ltr' = isEn ? 'ltr' : 'rtl';
 
 export function t(s: string, ...args: unknown[]): string {
-  const base = isEn ? (EN[s] ?? s) : s;
+  const base = companyLabel(isEn ? (EN[s] ?? s) : s);
   return args.length ? base.replace(/\{(\d+)\}/g, (_, i) => String(args[Number(i)] ?? '')) : base;
 }
 

@@ -17,7 +17,8 @@ def _file_key():
     # Existing dedicated file signing secret, purpose-separated by _file_sig.
     return (os.getenv('PERSONA_FILE_SECRET') or os.getenv('FILE_SIGN_KEY') or '').strip()
 def _public_base():
-    return 'https://al-saeb-crm.online'
+    from company_identity import public_origin
+    return public_origin()
 
 def _identity(persona):
     from modules.company_agents import identity

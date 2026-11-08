@@ -1,3 +1,4 @@
+import { companyBrand } from '../companyBrand';
 import { t } from '../i18n';
 import { useState } from 'react';
 import { Alert, Button, Card, Form, Input, Typography } from 'antd';
@@ -37,7 +38,7 @@ export function LoginPage() {
       background: 'radial-gradient(circle at 30% 20%, #1E3A8A55, transparent 50%), #0A0F1F' }}>
       <Card style={{ width: '100%', maxWidth: 380 }}>
         <div style={{ textAlign: 'center', marginBottom: 24 }}>
-          <img src={`${import.meta.env.BASE_URL}logo.png`} alt={t('الصائب')} style={{ width: 64, height: 64, borderRadius: 14 }} />
+          {companyBrand.logo_url && <img src={companyBrand.logo_url} alt={companyBrand.company_name} style={{ width: 64, height: 64, borderRadius: 14 }} />}
           <Typography.Title level={1} style={{ margin: '12px 0 4px', fontSize: 24 }}>{t('الصائب CRM')}</Typography.Title>
           <Typography.Text type="secondary">
             {step === 'code' ? t('اكتب الكود اللي في تطبيق التحقق') : t('سجّل دخولك عشان تكمّل')}

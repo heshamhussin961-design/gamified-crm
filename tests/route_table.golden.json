@@ -48,6 +48,16 @@
   "guards": []
  },
  {
+  "rule": "/api/access",
+  "endpoint": "installation_access_status",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
   "rule": "/api/accounting/summary",
   "endpoint": "accounting_summary",
   "methods": [
@@ -1380,6 +1390,16 @@
   ]
  },
  {
+  "rule": "/api/billing/rental/access",
+  "endpoint": "installation_access_save",
+  "methods": [
+   "PUT"
+  ],
+  "guards": [
+   "@check_role(['owner'])"
+  ]
+ },
+ {
   "rule": "/api/billing/rental/plans",
   "endpoint": "rental_plan_save",
   "methods": [
@@ -1628,6 +1648,14 @@
    "@rate_limit('chat_voice', max_per_min=20)",
    "@require_auth"
   ]
+ },
+ {
+  "rule": "/api/company/brand-logo",
+  "endpoint": "company_brand_logo",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
  },
  {
   "rule": "/api/competitions",
