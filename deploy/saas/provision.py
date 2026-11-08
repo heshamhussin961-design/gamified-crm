@@ -348,7 +348,7 @@ def launch(args, directory, values, state):
             params = {
                 "slug": args.slug,
                 "company_name": args.name,
-                "org_id": org,
+                "org_id": state['organization_id'],
                 "db_password": values["DB_PASSWORD"],
                 "auth_db_password": values["AUTH_DB_PASSWORD"],
                 "rest_db_password": values["REST_DB_PASSWORD"],
