@@ -400,6 +400,9 @@ def launch(args, directory, values, state):
         )
         checkpoint("owner")
         password = secrets.token_urlsafe(24)
+        # Preserve the new credential if Auth succeeds but the employee write fails.
+        # Resume never resets/adopts an existing account to work around that failure.
+        write_private(directory / "owner-access.json", json.dumps({"email": args.owner_email, "password": password}))
         # The auth service may still be applying its own first-run migrations.
         for _attempt in range(40):
             ready = run(
@@ -439,10 +442,6 @@ def launch(args, directory, values, state):
         )
         if "OWNER_OK" not in result:
             raise RuntimeError("New company owner not confirmed")
-        write_private(
-            directory / "owner-access.json",
-            json.dumps({"email": args.owner_email, "password": password}),
-        )
         state["status"] = "ready_private_acceptance"
         checkpoint("ready")
     except Exception as exc:
