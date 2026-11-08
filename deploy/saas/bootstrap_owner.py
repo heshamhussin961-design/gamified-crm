@@ -3,10 +3,10 @@
 
 بيشتغل جوه كونتينر الشركة (عنده supabase + db من بيئته).
 بيعمل مستخدم Supabase Auth + صف في employees بدور owner.
-idempotent: لو الإيميل موجود بيحدّث الباسورد ويكمّل.
+Existing identities are rejected; bootstrap never resets or adopts an account.
 
 الاستخدام (جوه الكونتينر):
-    python /app/bootstrap_owner.py <email> <password> "<الاسم الكامل>"
+    python /app/bootstrap_owner.py <email> --password-stdin "<الاسم الكامل>"
 """
 import logging
 import sys
@@ -20,9 +20,15 @@ log = logging.getLogger('bootstrap_owner')
 
 def main():
     if len(sys.argv) < 4:
-        print("الاستخدام: bootstrap_owner.py <email> <password> '<الاسم>'", file=sys.stderr)
+        print("Usage: bootstrap_owner.py <email> --password-stdin '<name>'", file=sys.stderr)
         sys.exit(2)
-    email, password, full_name = sys.argv[1].strip().lower(), sys.argv[2], sys.argv[3]
+    if sys.argv[2] != '--password-stdin':
+        print('Password must be supplied through stdin, not command arguments', file=sys.stderr)
+        sys.exit(2)
+    email, password, full_name = sys.argv[1].strip().lower(), sys.stdin.readline().rstrip('\r\n'), sys.argv[3]
+    if not email or len(password) < 12 or not full_name.strip():
+        print('Invalid new-owner fields', file=sys.stderr)
+        sys.exit(2)
 
     # ── 1) حساب الدخول في Supabase (مع التعامل مع إيميل موجود) ──
     user_id = None
@@ -33,19 +39,8 @@ def main():
         })
         user_id = res.user.id
     except Exception as ce:
-        m = str(ce).lower()
-        if any(k in m for k in ('already', 'exists', 'registered')):
-            lst = supabase.auth.admin.list_users()
-            users = lst if isinstance(lst, list) else (getattr(lst, 'users', None) or [])
-            for u in users:
-                if (getattr(u, 'email', '') or '').lower() == email:
-                    user_id = u.id
-                    break
-            if user_id:
-                supabase.auth.admin.update_user_by_id(user_id, {'password': password})
-        if not user_id:
-            print(f"فشل إنشاء حساب الدخول: {ce}", file=sys.stderr)
-            sys.exit(1)
+        print('Owner creation rejected; existing accounts were not changed ('+type(ce).__name__+')', file=sys.stderr)
+        sys.exit(1)
 
     # ── 2) صف الموظف (مالك) ──
     emp = {
@@ -55,10 +50,10 @@ def main():
         'stamina': 100, 'max_stamina': 100, 'status': 'working',
     }
     try:
-        db.table('employees').upsert(emp).execute()
+        db.table('employees').insert(emp).execute()
     except Exception as e:
         log.warning('upsert الموظف الكامل فشل (%s) — بنجرّب الحد الأدنى', e)
-        db.table('employees').upsert({
+        db.table('employees').insert({
             'id': user_id, 'email': email, 'full_name': full_name, 'role': 'owner',
         }).execute()
 
