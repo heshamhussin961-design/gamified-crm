@@ -198,12 +198,19 @@ def _run_once(name,text,timeout=180,session=None,attachments=None,train=False):
         reply=receipt['reply']
     elif catalog_calls and len(catalog_calls)==len(calls) and catalog_enabled:
         from offplan_agent_tools import execute
+        from company_evidence import catalogue_read_receipt
         results=[]
+        catalogue_reads=[]
         for call in catalog_calls[:4]:
-            try:result=execute(call['name'],json.loads(call.get('arguments') or '{}'),session)
+            arguments={}
+            try:
+                arguments=json.loads(call.get('arguments') or '{}')
+                if not isinstance(arguments,dict):raise ValueError('Catalogue arguments must be an object')
+                result=execute(call['name'],arguments,session)
             except Exception as exc:
                 logger.warning('Catalogue tool read failed: %s',type(exc).__name__)
                 result={'error':'تعذر قراءة هذا الجزء من الكتالوج','type':type(exc).__name__}
+            catalogue_reads.append(catalogue_read_receipt(call['name'],arguments if isinstance(arguments,dict) else {},result))
             results.append({'type':'function_call_output','call_id':call['call_id'],'output':json.dumps(result,ensure_ascii=False,default=str)})
         session['pending_tool_outputs']=results;session['catalog_continue']=True
     elif calls:
@@ -229,22 +236,25 @@ def _run_once(name,text,timeout=180,session=None,attachments=None,train=False):
       'response_id':response.id,'cost_estimated':True,'input_tokens':tin,'output_tokens':tout,
       'sources':sources,'web_calls':web_calls,
       'stop':value.get('status'),'maybe_cut':value.get('status')=='incomplete'}
+    if catalog_calls and len(catalog_calls)==len(calls) and catalog_enabled:
+        _local.meta['catalogue_reads']=catalogue_reads
     company_agent_runtime.add_usage(name,float(usd),tin,tout,model=model,cache_read=cached)
     return reply,float(usd)
 
 
 def run(name,text,timeout=180,session=None,attachments=None,train=False):
     """Bounded read-only tool rounds; each billed call keeps its normal atomic budget accounting."""
-    session=session if session is not None else {};total=0;original_budget=session.get('request_budget_usd');sources=[];web_calls=0
+    session=session if session is not None else {};total=0;original_budget=session.get('request_budget_usd');sources=[];web_calls=0;catalogue_reads=[]
     try:
         for index in range(4):
             if original_budget is not None:session['request_budget_usd']=str(max(Decimal(0),Decimal(str(original_budget))-Decimal(str(total))))
             reply,cost=_run_once(name,text if not index else 'Use the catalogue tool result to answer the owner. Report source date and missing data accurately.',timeout,session,attachments if not index else None,train)
             total+=cost;meta=getattr(_local,'meta',{});sources.extend(meta.get('sources') or []);web_calls+=meta.get('web_calls') or 0
+            catalogue_reads.extend(meta.get('catalogue_reads') or [])
             if not session.pop('catalog_continue',False):
-                meta.update(sources=sources,web_calls=web_calls);_local.meta=meta
+                meta.update(sources=sources,web_calls=web_calls,catalogue_reads=catalogue_reads);_local.meta=meta
                 return reply,total
-        _local.meta.update(state='incomplete',sources=sources,web_calls=web_calls)
+        _local.meta.update(state='incomplete',sources=sources,web_calls=web_calls,catalogue_reads=catalogue_reads)
         return 'البحث يحتاج تضييق النطاق؛ نتائج الكتالوج محفوظة ويمكن تحديد المشروع أو المطور المطلوب',total
     except Exception as exc:
         # Earlier successful tool rounds were already billed, even if the next

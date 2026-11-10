@@ -96,6 +96,10 @@ def test_eleven_roles_handoff_results_through_durable_worker(ledger,monkeypatch)
         if name=='Noor':
             assert session['response_schema']['required']==['title','description']
             return json.dumps({'title':'Exact support title','description':'Response within 24 hours, not resolution.'}),Decimal('.01'),{'state':'ok'}
+        if name=='Salma':
+            return 'Verified result from Salma',Decimal('.01'),{'state':'ok','response_id':'resp_private',
+                'catalogue_reads':[{'facts':{'source_id':'4191','handover_date':'2027-10-31'},
+                'source_excerpt':'expected_completion_date: 2026-12-15','status':'read'}]}
         return 'Verified result from '+name,Decimal('.01'),{'state':'ok'}
     monkeypatch.setattr(runner,'context_block',lambda persona,role:'Synthetic company context')
     monkeypatch.setattr(runner.company_agent_runtime,'budget_ok',lambda:True)
@@ -112,6 +116,11 @@ def test_eleven_roles_handoff_results_through_durable_worker(ledger,monkeypatch)
     assert 'تم فتح التذكرة الداخلية' in result['result']['outputs']['noor']['reply']
     assert 'Exact support title' in calls[-1][1]
     assert result['result']['external_actions_executed'] is False
+    assert '2027-10-31' in calls[-1][1] and '2026-12-15' in calls[-1][1]
+    assert 'resp_private' not in calls[-1][1] and '"cost_usd"' not in calls[-1][1]
+    receipt=result['result']['outputs']['salma']['provider_receipt']
+    assert receipt['response_id']=='resp_private' and receipt['timezone']=='Asia/Dubai'
+    assert receipt['observed_at_local'].endswith('+04:00')
 
 def test_final_coordinator_receives_post_transfer_file_confirmation(ledger,monkeypatch):
     import json

@@ -24,6 +24,13 @@ def clean_question(text):
 
 def account_intent(text):
     text = re.sub('[\u064b-\u065f\u0670]', '', text or '')
+    # Quoted examples and explicit prohibitions are not an instruction to open a form.
+    text = re.sub(r'''«[^»]*»|“[^”]*”|"[^"\n]*"|'[^'\n]*' '''.strip(), '', text)
+    if re.search(r'اشرح\s+معن[ىي]|ما\s+معن[ىي]|explain\s+(?:the\s+)?phrase|what\s+does.*mean', text, re.I):
+        return False
+    negative = r"(?:بدون|بلا|دون|لا|ممنوع|ما\s+تعملش|متعملش|ماتعملش|ما\s+تفتحش|متفتحش|ماتفتحش|مش\s+عايز|without|do\s+not|don['’]?t|never)"
+    if re.search(r'(?<!\w)'+negative+r'\b[^\n،,;.!?؟]{0,80}(?:حساب|موظف|account|user|employee)',text,re.I):
+        return False
     if re.search(r'حساب\s*(?:بنكي|بنكى|بنك|عمولة|العمولة|مصروف|الأرباح|الارباح)|bank\s+account', text, re.I):
         return False
     return bool(re.search(r'(?:اعمل|اعملي|يعمل|تعمل|إنش|انش|أضف|اضف|ضيف|افتح|create|add|open).{0,55}(?:حساب|موظف|account|user|employee)', text, re.I))

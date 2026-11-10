@@ -4,6 +4,7 @@ from datetime import datetime,timezone
 from decimal import Decimal,InvalidOperation
 import core
 from company_identity import public_identity,brand_file,brand_attachment_name,legacy_installation
+from company_evidence import observation_time
 
 def redact_credentials(value):
     if isinstance(value,dict):
@@ -57,6 +58,8 @@ def role_context(persona,role):
     facts['existing_company_knowledge']=redact_credentials(str(core.get_setting('bot_company_knowledge','',fresh=True) or '')[:8000])
     result={'source':'Current authenticated company CRM','at':datetime.now(timezone.utc).isoformat(),'product':facts,
       'execution_policy':'Internal research, analysis, drafting, actual generated files and recorded team tickets are available. No external sending, payments, publishing, signatures, deletion or permission changes.'}
+    result['company_clock']=observation_time()
+    result['date_policy']='Company work dates use Asia/Dubai (UTC+04:00). Convert UTC receipt times to Dubai before comparing calendar days. Preserve the original timezone of source dates and distinguish source publication/capture times from execution time.'
     if persona=='mahmoud':
         if role not in ('owner','admin','accountant'):raise PermissionError('Accounting access denied')
         result['books']={table:ledger_summary(table,date) for table,date in [('expenses','expense_date'),('revenues','entry_date')]}
