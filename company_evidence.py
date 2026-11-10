@@ -77,3 +77,14 @@ def dependency_context(outputs):
         entry['provider_receipt'] = receipt
         result[key] = entry
     return result
+
+
+def dependency_keys(step,steps):
+    """Include earlier source receipts behind a colleague's direct deliverable."""
+    by_id={item['id']:item for item in steps}
+    found=set();pending=list(step['depends_on'])
+    while pending:
+        key=pending.pop()
+        if key in found:continue
+        found.add(key);pending.extend(by_id[key]['depends_on'])
+    return [item['id'] for item in steps if item['id'] in found]

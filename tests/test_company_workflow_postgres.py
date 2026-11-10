@@ -87,7 +87,7 @@ def test_eleven_roles_handoff_results_through_durable_worker(ledger,monkeypatch)
     org,actor,_,_,_=ledger
     keys=[key for key in AGENTS if key!='barq']
     steps=[{'id':key,'agent':key,'title':key,'instruction':'Return grounded internal result for '+key,
-      'depends_on':keys[:index],'deliverable':'ticket' if key=='noor' else 'text'} for index,key in enumerate(keys)]
+      'depends_on':keys[max(0,index-1):index],'deliverable':'ticket' if key=='noor' else 'text'} for index,key in enumerate(keys)]
     steps.append({'id':'final','agent':'barq','title':'Review','instruction':'Verify all team results','depends_on':keys,'deliverable':'text'})
     calls=[]
     def provider(name,text,session,attachments=None):
@@ -117,6 +117,9 @@ def test_eleven_roles_handoff_results_through_durable_worker(ledger,monkeypatch)
     assert 'Exact support title' in calls[-1][1]
     assert result['result']['external_actions_executed'] is False
     assert '2027-10-31' in calls[-1][1] and '2026-12-15' in calls[-1][1]
+    farah_text=next(text for name,text in calls if name=='Farah')
+    assert '2027-10-31' in farah_text and 'Verified result from Yusuf' in farah_text
+    assert 'enforced task budget is 0.8 USD' in farah_text
     assert 'resp_private' not in calls[-1][1] and '"cost_usd"' not in calls[-1][1]
     receipt=result['result']['outputs']['salma']['provider_receipt']
     assert receipt['response_id']=='resp_private' and receipt['timezone']=='Asia/Dubai'

@@ -13,7 +13,7 @@ import core
 import company_workflow_store as store
 from company_workflows import AGENTS,MANAGED_NAMES,WorkflowError,parse_plan,planner_prompt,plan_schema
 from company_context import context_block
-from company_evidence import dependency_context, observation_time
+from company_evidence import dependency_context, dependency_keys, observation_time
 
 logger=logging.getLogger(__name__)
 
@@ -187,7 +187,7 @@ def run_job(job,run=provider_call):
                 if step['agent'] not in allowed_agents(fresh_role):
                     raise WorkflowError('صلاحية تخصص المهمة تغيرت؛ التنفيذ متوقف',403)
             store.start_step(job,current)
-            deps={key:outputs[key] for key in step['depends_on']}
+            deps={key:outputs[key] for key in dependency_keys(step,plan['steps'])}
             data=json.dumps(dependency_context(deps),ensure_ascii=False,default=str)
             if len(data)>100000:
                 raise WorkflowError('تسليمات الزملاء أكبر من حد السياق؛ يلزم تقسيم التكليف دون إسقاط الأدلة',409)
@@ -224,6 +224,11 @@ def run_job(job,run=provider_call):
               'Neither is a webpage publication date. Use company_clock for the current local calendar date. '
               'Keep customer drafts free of internal costs and execution commentary. Technical receipts remain in the ledger; '
               'give the owner concise results, working file links and actual unresolved requirements.')
+            text+=('\nSERVER workflow control: the enforced task budget is '+str(job['budget_usd'])+' USD. '
+              'The recorded estimated cost before this step is '+str(total)+' USD, excluding this response. '
+              'These are server budget controls, not a bank invoice. The ledger records the final cost after your response. '
+              'Do not claim the task cap is unverified or require a separate cost report to complete a non-financial deliverable. '
+              'Do not append costs or missing-cost commentary to customer drafts or an owner summary unless the owner asks for a cost report.')
             if step['deliverable']=='image':
                 text+=('\nWrite a concise visual design brief for the server image generator, using the reviewed colleague content. '
                   'The configured server generator runs immediately AFTER your response. You do not need an image tool. '

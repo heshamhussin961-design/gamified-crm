@@ -6,7 +6,7 @@ from decimal import Decimal
 
 import pytest
 
-from company_evidence import catalogue_read_receipt, dependency_context, observation_time
+from company_evidence import catalogue_read_receipt, dependency_context, dependency_keys, observation_time
 from company_chat_actions import account_intent
 
 
@@ -103,6 +103,12 @@ def test_dependency_view_keeps_evidence_without_mutating_private_ledger():
     assert original == before
     assert view['salma']['provider_receipt']['catalogue_reads'] == original['salma']['provider_receipt']['catalogue_reads']
     assert 'resp_private' not in json.dumps(view) and 'cost_usd' not in view['salma']
+
+
+def test_transitive_evidence_includes_source_but_not_unrelated_work():
+    steps=[{'id':'source','depends_on':[]},{'id':'unrelated','depends_on':[]},
+           {'id':'draft','depends_on':['source']},{'id':'review','depends_on':['draft']}]
+    assert dependency_keys(steps[-1],steps)==['source','draft']
 
 
 def test_actual_tool_receipts_survive_all_adapter_rounds(monkeypatch):
