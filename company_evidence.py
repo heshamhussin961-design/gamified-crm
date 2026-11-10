@@ -42,7 +42,9 @@ def catalogue_read_receipt(tool, arguments, result):
                        source_complete=result.get('source_complete'), missing_sections=result.get('missing_sections') or [])
         excerpt=json.dumps(result.get('data'),ensure_ascii=False,default=str)
         receipt.update(source_excerpt=excerpt[:3000], excerpt_truncated=len(excerpt)>3000)
-    return receipt
+    # PostgreSQL numeric/date values must remain lossless and JSON-safe in the
+    # durable workflow ledger, not just in the model-facing tool response.
+    return json.loads(json.dumps(receipt,ensure_ascii=False,default=str))
 
 
 def dependency_context(outputs):

@@ -2,6 +2,7 @@
 import copy
 import json
 from datetime import datetime, timezone
+from decimal import Decimal
 
 import pytest
 
@@ -67,6 +68,20 @@ def test_large_source_excerpt_is_explicitly_partial_and_search_is_bounded():
 def test_missing_source_cannot_be_misreported_as_success():
     receipt = catalogue_read_receipt('get_offplan_project', {}, {'found': False})
     assert receipt['status'] == 'unavailable' and 'facts' not in receipt
+
+
+def test_database_prices_and_dates_are_lossless_in_durable_receipts():
+    instant=datetime(2026,11,10,18,22,tzinfo=timezone.utc)
+    receipt=catalogue_read_receipt('get_offplan_project',{}, {
+        'catalogue_facts':{'price_from':Decimal('1200000.25'),'handover_date':instant.date()},
+        'captured_at':instant,'data':{'min_price':Decimal('1200000.25')}})
+    durable=json.loads(json.dumps(receipt))
+    assert durable['facts']['price_from']=='1200000.25'
+    assert durable['facts']['handover_date']=='2026-11-10'
+    assert durable['captured_at']=='2026-11-10 18:22:00+00:00'
+    search=catalogue_read_receipt('search_offplan_catalog',{}, {'projects':[
+        {'id':'test','price_from':Decimal('1200000.25'),'source_synced_at':instant}]})
+    assert json.loads(json.dumps(search))['projects'][0]['price_from']=='1200000.25'
 
 
 def test_dependency_view_keeps_evidence_without_mutating_private_ledger():
