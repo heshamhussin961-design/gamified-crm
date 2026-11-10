@@ -119,7 +119,8 @@ def test_eleven_roles_handoff_results_through_durable_worker(ledger,monkeypatch)
     assert '2027-10-31' in calls[-1][1] and '2026-12-15' in calls[-1][1]
     farah_text=next(text for name,text in calls if name=='Farah')
     assert '2027-10-31' in farah_text and 'Verified result from Yusuf' in farah_text
-    assert 'enforced task budget is 0.8 USD' in farah_text
+    import re
+    assert Decimal(re.search(r'enforced task budget is ([0-9.]+) USD',farah_text).group(1))==Decimal('.8')
     assert 'resp_private' not in calls[-1][1] and '"cost_usd"' not in calls[-1][1]
     receipt=result['result']['outputs']['salma']['provider_receipt']
     assert receipt['response_id']=='resp_private' and receipt['timezone']=='Asia/Dubai'
