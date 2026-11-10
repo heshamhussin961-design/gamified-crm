@@ -225,10 +225,11 @@ def run_job(job,run=provider_call):
               'Keep customer drafts free of internal costs and execution commentary. Technical receipts remain in the ledger; '
               'give the owner concise results, working file links and actual unresolved requirements.')
             text+=('\nSERVER workflow control: the enforced task budget is '+str(job['budget_usd'])+' USD. '
-              'The recorded estimated cost before this step is '+str(total)+' USD, excluding this response. '
-              'These are server budget controls, not a bank invoice. The ledger records the final cost after your response. '
+              'The server checks this limit before every provider call and owns cost accounting. '
               'Do not claim the task cap is unverified or require a separate cost report to complete a non-financial deliverable. '
-              'Do not append costs or missing-cost commentary to customer drafts or an owner summary unless the owner asks for a cost report.')
+              'A spending ceiling in the owner request is a control, NOT a request for a cost report. '
+              'For non-financial deliverables, omit ALL model-cost commentary, including missing-cost or final-cost disclaimers. '
+              'Customer drafts and results summaries must contain only the requested deliverables and their actual content blockers.')
             if step['deliverable']=='image':
                 text+=('\nWrite a concise visual design brief for the server image generator, using the reviewed colleague content. '
                   'The configured server generator runs immediately AFTER your response. You do not need an image tool. '
