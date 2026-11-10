@@ -65,6 +65,15 @@ def test_large_source_excerpt_is_explicitly_partial_and_search_is_bounded():
     assert 'private_extra' not in json.dumps(receipt)
 
 
+def test_dates_after_long_descriptions_remain_labelled_source_evidence():
+    receipt=catalogue_read_receipt('get_offplan_project',{}, {'data':{
+        'overview':'x'*5000,'dld':{'expected_completion_date':'2026-12-15'},'handover':'2027-10-31'}})
+    assert receipt['excerpt_truncated'] and '2026-12-15' not in receipt['source_excerpt']
+    assert receipt['source_date_fields']==[
+        {'field_path':'/dld/expected_completion_date','value':'2026-12-15'},
+        {'field_path':'/handover','value':'2027-10-31'}]
+
+
 def test_missing_source_cannot_be_misreported_as_success():
     receipt = catalogue_read_receipt('get_offplan_project', {}, {'found': False})
     assert receipt['status'] == 'unavailable' and 'facts' not in receipt
