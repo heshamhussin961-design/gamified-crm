@@ -23,4 +23,10 @@
 .project-map-marker__dot { display:grid; place-items:center; width:24px; height:24px; background:#080b12; border:3px solid #ffd000; border-radius:50%; box-shadow:0 1px 3px #0007; color:#fff; position:relative; }
 .project-map-marker__dot svg { width:13px; height:13px; }
 .project-map-marker__count { position:absolute; right:-8px; top:-8px; min-width:15px; border-radius:9px; background:#fff; color:#111; font:700 10px Arial; text-align:center; }
+@media (prefers-reduced-motion:no-preference) {
+  .project-map-popup .leaflet-popup-content-wrapper { animation:project-preview-in 180ms ease-out; transform-origin:50% 100%; }
+  .project-map-marker__dot { transition:transform 140ms ease-out; }
+  .project-map-marker:hover .project-map-marker__dot,.project-map-marker:focus-visible .project-map-marker__dot { transform:scale(1.12); }
+}
+@keyframes project-preview-in { from { opacity:0; transform:translateY(7px) scale(.97); } to { opacity:1; transform:translateY(0) scale(1); } }
 @media(max-width:480px) { .leaflet-container .project-map-card__link { grid-template-columns:100px minmax(0,1fr); gap:10px; }.project-map-card__price{font-size:16px} }

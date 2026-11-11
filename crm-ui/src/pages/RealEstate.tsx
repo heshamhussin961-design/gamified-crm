@@ -8,6 +8,7 @@ import { AppstoreOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, LinkO
 import dayjs from 'dayjs';
 import OffplanCatalog from '../components/OffplanCatalog';
 import { projectMapCard } from '../components/ProjectMapCard';
+import { bindProjectMapPreview } from '../components/ProjectMapPreview';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { api, apiUpload } from '../api';
@@ -498,31 +499,39 @@ export function MapPage() {
     if(!ref.current||map.current)return;
     // Routes can close during zoom; Leaflet's zoom timer outlives remove().
     map.current=L.map(ref.current,{zoomAnimation:false}).setView([25.2,55.3],10);
+    // Leaflet restores window scroll on focus, but our layout scrolls inside a
+    // panel. Focus before its mouse handler so a touch tap stays on its marker.
+    const container=ref.current;
+    const focusMap=(event:MouseEvent)=>{if(event.button===0)container.focus({preventScroll:true});};
+    container.addEventListener('mousedown',focusMap,true);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map.current);
     layer.current=L.layerGroup().addTo(map.current);
-    return ()=>{map.current?.remove();map.current=null;layer.current=null;};
+    return ()=>{container.removeEventListener('mousedown',focusMap,true);map.current?.remove();map.current=null;layer.current=null;};
   },[]);
   useEffect(()=>{
     if(!layer.current)return;layer.current.clearLayers();
+    const previews:(()=>void)[]=[];
     for(const p of pts){
       const isProject='projects' in p;
       const icon=L.divIcon({className:'project-map-marker',iconSize:[32,32],iconAnchor:[16,16],popupAnchor:[0,-14],html:'<span class="project-map-marker__dot"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M4 14V2h8v12M2 14h12M6 4h1m2 0h1M6 7h1m2 0h1M6 10h1m2 0h1M7 14v-2h2v2"/></svg>'+(p.count>1?'<span class="project-map-marker__count">'+p.count+'</span>':'')+'</span>'});
-      const marker=isProject?L.marker([p.lat,p.lng],{icon,title:p.title,keyboard:true}).addTo(layer.current):L.circleMarker([p.lat,p.lng],{radius:7,weight:1.5,color:'#fff',fillColor:p.color,fillOpacity:.95}).addTo(layer.current);
-      const tip=document.createElement('span');tip.textContent=p.title;marker.bindTooltip(tip);
+      const marker=isProject?L.marker([p.lat,p.lng],{icon,keyboard:true}).addTo(layer.current):L.circleMarker([p.lat,p.lng],{radius:7,weight:1.5,color:'#fff',fillColor:p.color,fillOpacity:.95}).addTo(layer.current);
+      if(!isProject){const tip=document.createElement('span');tip.textContent=p.title;marker.bindTooltip(tip);}
       marker.bindPopup(()=>p.node(),{maxWidth:320,minWidth:240,className:isProject?'project-map-popup':'',autoPanPadding:[22,22]});
       marker.on('popupopen',()=>{const close=marker.getPopup()?.getElement()?.querySelector('.leaflet-popup-close-button');close?.setAttribute('aria-label',t('إغلاق'));close?.setAttribute('title',t('إغلاق'));});
       const element=marker.getElement();if(element){element.setAttribute('role','button');element.setAttribute('tabindex','0');element.setAttribute('aria-label',p.title);element.setAttribute('data-project-count',String(p.count));if(isProject)element.setAttribute('data-project-ids',p.projects.map((x:any)=>x.id).join(','));element.addEventListener('keydown',e=>{const key=(e as KeyboardEvent).key;if(key==='Enter'||key===' '){e.preventDefault();marker.openPopup();}});}
+      if(isProject&&ref.current)previews.push(bindProjectMapPreview(marker as L.Marker,ref.current));
     }
     const focus=(offplan.data?.projects||[]).find((p:any)=>String(p.id)===params.get('project'));
     if(focus&&map.current)map.current.setView([Number(focus.lat),Number(focus.lng)],16);
     else if(pts.length&&map.current)map.current.fitBounds(L.latLngBounds(pts.map(p=>[p.lat,p.lng] as [number,number])),{padding:[30,30],maxZoom:14});
+    return ()=>previews.forEach(dispose=>dispose());
   },[pts,params,offplan.data]);
   const mapped=pts.reduce((sum,p)=>sum+p.count,0),total=(show!=='offplan'?(listings.data?.listings||[]).length:0)+(show!=='listings'?(offplan.data?.total||0):0);
   return <>
     <PageTitle title={t("الخريطة")} sub={t("{0} عقار ومشروع ظاهر من {1}", mapped.toLocaleString(isEn?'en-AE':'ar-AE'), total.toLocaleString(isEn?'en-AE':'ar-AE'))} extra={<Space wrap><Segmented value={show} onChange={v=>setShow(v as any)} options={[{value:'all',label:t("الكل")},{value:'listings',label:t("العقارات")},{value:'offplan',label:t("مشاريع Off-plan")}]}/><Select allowClear placeholder={t("بيع وإيجار")} style={{width:130}} options={[{value:'sale',label:t("بيع")},{value:'rent',label:t("إيجار")}]} onChange={setType}/></Space>}/>
     <Err error={offplan.error||listings.error}/>
     <Card styles={{body:{padding:0}}}><div ref={ref} aria-label={t("خريطة العقارات وكل مشاريع Off-plan")} data-offplan-projects={offplan.data?.mapped||0} style={{height:'72vh',minHeight:420,borderRadius:12}}/></Card>
-    <Typography.Paragraph style={{marginTop:12}}>{t("اضغط نقطة المشروع لعرض صورته وسعره وموعد تسليمه، ثم اضغط الكارت لفتح التفاصيل. الأسهم تتيح تصفح المشاريع المشتركة في نفس الموقع.")}</Typography.Paragraph>
+    <Typography.Paragraph style={{marginTop:12}}>{t("مرّر المؤشر فوق نقطة المشروع، أو المسها على الموبايل، لعرض صورته وسعره وموعد تسليمه. اضغط الكارت لفتح التفاصيل، واستخدم الأسهم لتصفح المشاريع في نفس الموقع.")}</Typography.Paragraph>
     {!!offplan.data?.missing_coordinates&&<Typography.Text type="secondary">{offplan.data.missing_coordinates} {' '}{t("مشروع لا توجد له إحداثيات؛ يظهر في كتالوج المشاريع.")}</Typography.Text>}
     <ListingDrawer listing={open} onClose={()=>setOpen(null)} onEdit={l=>{setEdit(l);setOpen(null);}} onDeleted={()=>{setOpen(null);listings.reload();}}/>
     <ListingForm value={edit} onClose={()=>setEdit(null)} onDone={listings.reload}/>
