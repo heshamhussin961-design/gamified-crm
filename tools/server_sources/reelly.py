@@ -31,6 +31,23 @@ def verified_capture(row):
     return bool(complete or optional_gap)
 
 
+def retain_network_retry(root, failed):
+    """Only transient fetch failures get two durable retries, never access errors."""
+    file = root / 'network-retry-state.json'
+    attempts = json.loads(file.read_text()) if file.exists() else {}
+    rows = [json.loads((root / 'projects' / f'{int(pid)}.json').read_text()) for pid in sorted(failed)]
+    if not rows or any(not row.get('errors') or
+                       any(e.get('error') != 'Failed to fetch' for e in row['errors']) or
+                       attempts.get(str(row['id']), 0) >= 2 for row in rows):
+        return False
+    history = root / 'network-error-history'; history.mkdir(exist_ok=True)
+    for row in rows:
+        key = str(row['id']); attempts[key] = attempts.get(key, 0) + 1
+        save(history / f'{key}-{attempts[key]}.json', row)
+    save(file, attempts)
+    return True
+
+
 def collect(browser, root, probe=False):
     page = source_page(browser, 'find.reelly.io', 'https://find.reelly.io/projects/2390')
     guard(page, 'find.reelly.io')
@@ -104,7 +121,12 @@ def collect(browser, root, probe=False):
             if not accessible - captured:
                 return {'source_count': len(ids), 'accessible_count': len(accessible),
                         'captured': len(accessible & captured), 'provider_calls': 0}
-            if set(data['status'].get('failed') or []) - captured:
+            failed = set(data['status'].get('failed') or []) - captured
+            if failed and retain_network_retry(root, failed):
+                print(json.dumps({'network_retry_projects': sorted(failed), 'backoff_seconds': 30}), flush=True)
+                page.wait_for_timeout(30000)
+                continue
+            if failed:
                 raise SourceUnavailable('reelly_required_section_missing')
     finally:
         # Stop own in-page reader before detaching, without inspecting auth.
