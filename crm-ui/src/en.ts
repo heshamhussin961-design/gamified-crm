@@ -1693,4 +1693,5 @@ export const EN: Record<string, string> = {
  "المشروع التالي": "Next project",
  "عرض ملخص مشروع {0}": "Preview project {0}",
  "اضغط نقطة المشروع لعرض صورته وسعره وموعد تسليمه، ثم اضغط الكارت لفتح التفاصيل. الأسهم تتيح تصفح المشاريع المشتركة في نفس الموقع.": "Select a project marker to preview its photo, price and handover, then select the card for full details. Use the arrows to browse projects sharing the same location.",
+ "مرّر المؤشر فوق نقطة المشروع، أو المسها على الموبايل، لعرض صورته وسعره وموعد تسليمه. اضغط الكارت لفتح التفاصيل، واستخدم الأسهم لتصفح المشاريع في نفس الموقع.": "Hover over a project marker, or tap it on mobile, to preview its photo, price and handover. Select the card for full details, and use the arrows to browse projects sharing the same location.",
 };
