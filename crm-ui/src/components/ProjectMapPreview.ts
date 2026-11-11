@@ -1,7 +1,7 @@
 import type { Marker } from 'leaflet';
 
 /** Keep the hover card reachable across the small gap above its marker. */
-export function bindProjectMapPreview(marker: Marker, container: HTMLElement) {
+export function bindProjectMapPreview(marker: Marker, container: HTMLElement, canPreview = () => true) {
   const element = marker.getElement();
   if (!element) return () => {};
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -18,9 +18,9 @@ export function bindProjectMapPreview(marker: Marker, container: HTMLElement) {
   const pointerDown = (event: PointerEvent) => { touchFocus = event.pointerType === 'touch'; };
   const enter = (event: PointerEvent) => {
     touchFocus = event.pointerType === 'touch';
-    if (!touchFocus && !event.buttons) open();
+    if (!touchFocus && !event.buttons && canPreview()) open();
   };
-  const focus = () => { if (!touchFocus && !restoringFocus && element.matches(':focus-visible')) open(); };
+  const focus = () => { if (!touchFocus && !restoringFocus && canPreview() && element.matches(':focus-visible')) open(); };
   const keyboard = () => { touchFocus = false; };
   const move = (event: PointerEvent) => {
     if (event.pointerType === 'touch') return;

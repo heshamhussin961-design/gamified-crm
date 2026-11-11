@@ -1,3 +1,6 @@
+.ant-card.project-map-shell,.ant-card.project-map-shell:hover { transform:none; }
+.project-map-shell .leaflet-container { overscroll-behavior:contain; }
+@media (prefers-reduced-motion:reduce) { .project-map-shell .leaflet-zoom-animated { transition:none!important; } }
 .project-map-popup .leaflet-popup-content-wrapper { background:#fff; color:#17191f; border-radius:10px; padding:0; box-shadow:0 8px 30px #11182730; }
 .project-map-popup .leaflet-popup-content { margin:0; width:320px!important; max-width:calc(100vw - 76px); }
 .project-map-popup .leaflet-popup-tip { background:#fff; }
