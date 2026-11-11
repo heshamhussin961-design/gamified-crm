@@ -87,10 +87,36 @@ def command(args, log, timeout):
     if code:
         # Detailed output stays in the private server log; UI gets an actionable code.
         content = log.read_text(errors='replace')[-6000:]
-        reasons = ('storage_low', 'source_access_warning', 'reelly_owner_login',
-                   'reelly_source_access_paused', 'dubai_owner_login_required',
-                   'dubai_source_layout_changed', 'dari_export_count_mismatch')
-        raise RuntimeError(next((r for r in reasons if r in content), 'source_step_failed'))
+        raise RuntimeError(failure_reason(content))
+
+
+def failure_reason(content):
+    reasons = ('storage_low', 'source_access_warning', 'reelly_owner_login',
+               'reelly_source_access_paused', 'dubai_owner_login_required',
+               'dubai_source_layout_changed', 'dari_export_count_mismatch')
+    for line in reversed(content.splitlines()):
+        values = []
+        try:
+            value = json.loads(line)
+        except ValueError:
+            value = None
+        if isinstance(value, dict):
+            if value.get('storage_low') is True:
+                return 'storage_low'
+            if value.get('source_stop') is True:
+                return 'source_access_warning'
+            values = [value.get(k) for k in ('error', 'reason')]
+        elif match := re.match(r'^(?:[\w.]*Error|[\w.]*Exception|[\w.]*SourceUnavailable):\s*(.+)$', line):
+            values = [match[1]]
+        for value in values:
+            if isinstance(value, str):
+                if value in ('source_http_401', 'source_http_403', 'source_http_429'):
+                    return 'source_access_warning'
+                if reason := next((r for r in reasons if r in value), None):
+                    return reason
+    # Progress records routinely contain "storage_low": false. Their field
+    # names are not evidence of a disk or source warning.
+    return 'source_step_failed'
 
 
 def app_command(script, *args, seconds=600):
