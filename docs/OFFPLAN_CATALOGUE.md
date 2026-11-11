@@ -7,7 +7,7 @@ Owner request: use his already authenticated Chrome account, collect every acces
 `tools/reelly_browser/collect.py --tab OWNER_CHROME_TAB --output PRIVATE_RUN_DIRECTORY`
 requires the existing Codex desktop browser harness Python environment. Use a **new dated directory for each daily refresh**. Reuse the same directory only to resume an interrupted run. The complete accessible marker manifest is reconciled against project snapshots. A fresh directory is essential: completed files are skipped within a run.
 
-The collector reuses only the site's successful read-only project request inside Chrome. It never exports authentication, changes permissions, purchases an API plan, or logs in. Fourteen observed project sections are paginated and recorded. Authorization/rate-limit errors stop collection; a normal page reload can refresh the owner's existing session. If that requires login, ask the owner to log in. Keep the computer and Chrome available for scheduled collection.
+The current server collector uses the website's existing regular API client for allowlisted catalogue GET requests. The website handles its own normal existing-session renewal. The collector does not inspect cookies, tokens, browser storage or request headers, and does not implement login or token refresh. Terminal authorization/rate-limit errors still stop collection. Fourteen observed project sections are paginated and recorded. If the source requires a fresh login, the owner signs in on the server. The owner's computer is not a dependency.
 
 ## Import and originals
 
@@ -35,4 +35,4 @@ Hussein approved a separate **cumulative USD20 ceiling on 7 November 2026** for 
 
 Authenticated search/detail/status endpoints use explicit organization predicates. Large catalogues and nested unit lists are paginated. Salma's search/detail tools read this same catalogue from her original chat, with bounded context and recorded provider cost for every tool round. Project values are snapshots with source/capture timestamps, not guaranteed live inventory or booking availability.
 
-The recurring desktop automation must perform a fresh manifest collection, import, original-file revalidation, changed-text translation within the remaining approved budget, and a coverage report. It must not mark success merely because a collector process exited or a source-link record exists.
+The server supervisor performs a fresh manifest collection, import, original-file revalidation, changed-text translation within the remaining approved budget, and a coverage report every 24 hours. Old desktop automations stay paused to prevent duplicates. It must not mark success merely because a collector process exited or a source-link record exists. See `docs/MARKET_DAILY_REFRESH.md` for server units and operational controls.

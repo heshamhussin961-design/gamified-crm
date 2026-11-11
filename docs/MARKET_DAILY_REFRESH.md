@@ -65,18 +65,23 @@ Optional source 5xx gaps remain recorded as incomplete; required sections cannot
 be silently lost. No automatic login or challenge bypass is attempted.
 
 Healthy collection batches drain after 60 seconds, then navigate the normal
-project page again before starting the next batch. This replaces the previous
-330-second request reuse, which could outlive the site's short request lifetime.
-Completed snapshots survive each page renewal. An actual 401/403/429 still stops
-the attempt immediately; page renewal is not an error retry or a new login.
+project page again before starting the next batch. Completed snapshots survive
+each page renewal. A terminal 401/403/429 stops the attempt immediately; page
+renewal is not an error retry or a new login. The earlier snapshot-based reader
+and its three-second settling workaround were insufficient for sessions that
+expired during a batch and are superseded by the native client below.
 
-Before each batch, wait for ordinary catalogue page requests to settle for
-three seconds. An early successful project response can precede the website's
-own session restoration. A native page access error invalidates that candidate;
-only a later successful project response from the website can make it ready.
-The collector never performs login or session refresh itself. Its own index,
-probe and project access failures all stop the attempt, including failures
-before a job object exists.
+On 12 November, an ordinary page diagnostic confirmed `Signature has expired`:
+the source's own client renewed the existing session and returned the same
+project successfully. The server now uses `saeb-reelly-native.js` instead of a
+captured-request replay. It finds the regular `api` export in the loaded public
+application bundle and delegates only allowlisted GETs to that client. Public
+code is fetched with cookies omitted; credentials, storage and headers are not
+read or exported. No auth helper or admin client is invoked. Session renewal is
+the website's existing behavior, not a collector retry loop. A final
+401/403/429 still stops. An unknown bundle/client layout fails closed and needs
+review. The older snapshot hook remains only for legacy desktop evidence; the
+desktop automation stays paused.
 
 Imports preserve manual projects/history. Existing archiving keeps image
 quality70/full dimensions and verifies brochure image compression against
