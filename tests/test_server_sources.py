@@ -52,6 +52,20 @@ def test_capture_path_cannot_escape_or_reuse_another_source():
     with pytest.raises(ValueError): runner.capture_path({'capture': '/srv/saeb-browser/captures/reelly-20261111T050000Z'}, 'dari')
 
 
+def test_interrupted_job_retains_capture_and_import_identity_before_work(monkeypatch, tmp_path):
+    monkeypatch.setattr(runner, 'ROOT', tmp_path.resolve())
+    monkeypatch.setattr(runner, 'now', lambda: at('2026-11-11T05:00:00'))
+    record = {}
+    runner.prepare_attempt('reelly', record)
+    persisted = json.loads(json.dumps(record))
+    assert persisted['capture'].endswith('reelly-20261111T050000Z')
+    assert persisted['run_id'] and persisted['status'] == 'running'
+    monkeypatch.setattr(runner, 'now', lambda: at('2026-11-12T05:00:00'))
+    runner.prepare_attempt('reelly', persisted)
+    assert persisted['capture'] == record['capture']
+    assert persisted['run_id'] == record['run_id']
+
+
 def test_optional_source_gap_is_not_an_access_bypass():
     row = {'complete': True, 'errors': [], 'sections': {k: {'status': 200} for k in reelly.SECTIONS}}
     assert reelly.verified_capture(row)

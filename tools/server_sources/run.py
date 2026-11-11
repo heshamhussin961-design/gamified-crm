@@ -109,6 +109,15 @@ def capture_path(record, source):
     return ROOT / 'captures' / (source + '-' + now().strftime('%Y%m%dT%H%M%SZ'))
 
 
+def prepare_attempt(source, record):
+    # Persist these before starting a child process: a machine/service restart
+    # must resume the same capture and import identity, not start a second job.
+    record['capture'] = str(capture_path(record, source))
+    if source == 'reelly':
+        record.setdefault('run_id', str(uuid.uuid4()))
+    record.update(status='running', last_attempt=now().isoformat(), reason=None)
+
+
 def copy_into_app(capture):
     files = list(capture.rglob('*'))
     if len(files) > 20000 or any(p.is_symlink() for p in files):
@@ -213,7 +222,7 @@ def main():
             record = state.setdefault(source, {})
             if not args.force and not due(source, record, now()):
                 continue
-            record.update(status='running', last_attempt=now().isoformat(), reason=None)
+            prepare_attempt(source, record)
             logs = STATE / 'logs' / (source + '-' + now().strftime('%Y%m%dT%H%M%SZ'))
             logs.mkdir(parents=True)
             save(file, state); publish(state)
