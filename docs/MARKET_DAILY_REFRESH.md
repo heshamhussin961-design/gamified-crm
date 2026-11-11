@@ -1,7 +1,7 @@
 # Salma source refresh on the Saeb server
 
 Owner instruction, 11 November 2026: daily market collection and the existing
-three-day off-plan collection must run on the server because the desktop is not
+24-hour off-plan collection must run on the server because the desktop is not
 always available. The old Codex desktop automations are paused. They must never
 run a duplicate browser collection.
 
@@ -16,7 +16,7 @@ not a dependency of the collector.
 
 `saeb-source-refresh.timer` checks every fifteen minutes. The supervisor's Dubai
 clock gate starts daily market collection at or after 09:00. Reelly is due after
-three days since the previous successful run, during the same daytime gate.
+24 hours since the previous successful run, including overnight.
 Persistent scheduling catches up after restart. One source attempt per Dubai
 day prevents repeated access errors. Supervisor, browser and company database
 locks prevent duplicate work. Disabled sources require review before enabling.

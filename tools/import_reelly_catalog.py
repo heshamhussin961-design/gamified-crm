@@ -12,7 +12,7 @@ def main():
  index=json.loads((root/'index.json').read_text(encoding='utf8'));status=json.loads((root/'status.json').read_text(encoding='utf8'))
  if index.get('next') or len(index.get('results',[]))!=index.get('count'):raise ValueError('Incomplete source manifest')
  allowed={int(r['id']) for r in index['results'] if r.get('has_project_access') is True}
- result={'source_count':index['count'],'accessible_count':len(allowed),'imported':0,'added':0,'updated':0,'incomplete':[],'outside_uae':[],'country_unverified':[],'failed':[],'schedule':'Every 3 days using the '+args.executor+' browser','source_stopped':status.get('stopped')}
+ result={'source_count':index['count'],'accessible_count':len(allowed),'imported':0,'added':0,'updated':0,'incomplete':[],'outside_uae':[],'country_unverified':[],'failed':[],'schedule':'Every 24 hours using the '+args.executor+' browser','source_stopped':status.get('stopped')}
  collected=set()
  for path in sorted((root/'projects').glob('*.json')):
   row=json.loads(path.read_text(encoding='utf8'))

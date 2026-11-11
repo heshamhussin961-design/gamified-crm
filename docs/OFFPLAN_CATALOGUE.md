@@ -1,11 +1,11 @@
 # Saeb UAE off-plan catalogue
 
-Owner request: use his already authenticated Chrome account, collect every accessible UAE project and its detailed visible sections, retain originals in Saeb, provide Arabic alongside English, and refresh every three days. No paid Reelly API subscription or copied browser credentials.
+Owner request: use his already authenticated Chrome account, collect every accessible UAE project and its detailed visible sections, retain originals in Saeb, provide Arabic alongside English, and refresh every 24 hours. No paid Reelly API subscription or copied browser credentials.
 
 ## Collection and coverage
 
 `tools/reelly_browser/collect.py --tab OWNER_CHROME_TAB --output PRIVATE_RUN_DIRECTORY`
-requires the existing Codex desktop browser harness Python environment. Use a **new dated directory for each three-day refresh**. Reuse the same directory only to resume an interrupted run. The complete accessible marker manifest is reconciled against project snapshots. A fresh directory is essential: completed files are skipped within a run.
+requires the existing Codex desktop browser harness Python environment. Use a **new dated directory for each daily refresh**. Reuse the same directory only to resume an interrupted run. The complete accessible marker manifest is reconciled against project snapshots. A fresh directory is essential: completed files are skipped within a run.
 
 The collector reuses only the site's successful read-only project request inside Chrome. It never exports authentication, changes permissions, purchases an API plan, or logs in. Fourteen observed project sections are paginated and recorded. Authorization/rate-limit errors stop collection; a normal page reload can refresh the owner's existing session. If that requires login, ask the owner to log in. Keep the computer and Chrome available for scheduled collection.
 
@@ -19,7 +19,7 @@ If a known optional section returns a source 5xx while every other expected sect
 
 Transfer the completed snapshot directory through the existing SSH connection to Saeb, without credentials. Run `tools/import_reelly_catalog.py --directory PRIVATE_RUN_DIRECTORY --organization ORG --run-id UUID`. Imports are idempotent by organization/source/source ID. Only source-confirmed `AE` projects are imported. Missing countries/emirates remain unverified rather than being guessed. Existing manual projects and historical records are preserved; disappearance from the source does not delete a project.
 
-`tools/archive_offplan_assets.py --organization ORG --limit 100000` copies public original S3 files into the existing private upload volume, with content length, SHA-256 and MIME checks. It uses a single organization job lock and three download workers. No cross-company files are served. Signed local links replace source links only after a successful copy. Incomplete copies remain clearly labelled. Every three days unchanged URLs are revalidated with ETags. Stop at eight GiB free space or a source access/rate-limit warning; do not fill the production disk or bypass access controls.
+`tools/archive_offplan_assets.py --organization ORG --limit 100000` copies public original S3 files into the existing private upload volume, with content length, SHA-256 and MIME checks. It uses a single organization job lock and three download workers. No cross-company files are served. Signed local links replace source links only after a successful copy. Incomplete copies remain clearly labelled. Every 24 hours unchanged URLs are revalidated with ETags. Stop at eight GiB free space or a source access/rate-limit warning; do not fill the production disk or bypass access controls.
 
 Public Google Drive file links in the source are also archived when the anonymous download returns an actual PDF. No Google session, cookies, consent flow or redirects are used. Unavailable private/blocked documents remain pending review. External interactive tours remain external experiences; they are not downloadable original photo/PDF files and must not be reported as locally archived applications.
 

@@ -17,7 +17,7 @@ def main():
 def archive(org,limit,workers=3):
  if not 1<=workers<=12:raise ValueError('Download workers must be between 1 and 12')
  with connection() as conn,conn.cursor() as q:
-  q.execute("SELECT asset_key,source_url,etag FROM offplan_catalog_assets WHERE organization_id=%s AND (status='pending' OR coalesce(checked_at,saved_at,to_timestamp(0))<now()-interval '3 days') ORDER BY CASE WHEN status='pending' THEN 0 ELSE 1 END,asset_key LIMIT %s",(org,max(1,min(limit,100000))));rows=q.fetchall()
+  q.execute("SELECT asset_key,source_url,etag FROM offplan_catalog_assets WHERE organization_id=%s AND (status='pending' OR coalesce(checked_at,saved_at,to_timestamp(0))<now()-interval '24 hours') ORDER BY CASE WHEN status='pending' THEN 0 ELSE 1 END,asset_key LIMIT %s",(org,max(1,min(limit,100000))));rows=q.fetchall()
  result={'queued':len(rows),'saved':0,'failed':0,'bytes':0,'storage_low':False,'source_stop':False}
  def run(row):
   try:return {'bytes':download(org,*row)}
