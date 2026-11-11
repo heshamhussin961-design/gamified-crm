@@ -136,6 +136,12 @@ def collect(browser, root, probe=False):
                 continue
             if failed:
                 raise SourceUnavailable('reelly_required_section_missing')
+    except Exception as exc:
+        # Index/probe requests can fail before the in-page job exists. They
+        # require the same access stop as a failure inside a project batch.
+        if re.search(r'Source access paused: (401|403|429)', str(exc)):
+            raise SourceUnavailable('reelly_source_access_paused') from exc
+        raise
     finally:
         # Stop own in-page reader before detaching, without inspecting auth.
         try:

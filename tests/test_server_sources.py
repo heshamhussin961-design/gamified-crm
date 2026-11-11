@@ -138,6 +138,36 @@ class Page:
     def inner_text(self, **kwargs): return self.text
 
 
+def test_native_page_startup_settles_without_retrying_collector_access_errors():
+    import subprocess
+    subprocess.run(['node', str(ROOT / 'tests/reelly_reader_lifecycle.cjs'),
+                    str(ROOT / 'tools/reelly_browser/saeb-reelly-hook.js')], check=True)
+
+
+@pytest.mark.parametrize('code', [401, 403, 429])
+def test_index_access_failure_is_actionable_before_job_exists(monkeypatch, tmp_path, code):
+    from types import SimpleNamespace
+    class CDP:
+        def send(self, *a): return {'identifier': 'hook'}
+        def detach(self): pass
+    class BrowserPage:
+        url = 'https://find.reelly.io/projects/2390'
+        context = SimpleNamespace(new_cdp_session=lambda _: CDP())
+        visits = 0
+        def goto(self, *a, **k): self.visits += 1
+        def wait_for_function(self, *a, **k): pass
+        def evaluate(self, expression, value=None):
+            if 'Open an authenticated accessible project page first' in expression:
+                raise RuntimeError(f'Page.evaluate: Error: Source access paused: {code}')
+    page = BrowserPage()
+    monkeypatch.setattr(reelly, 'source_page', lambda *a: page)
+    monkeypatch.setattr(reelly, 'guard', lambda *a: None)
+    monkeypatch.setattr(reelly, 'space', lambda *a: None)
+    with pytest.raises(SourceUnavailable, match='reelly_source_access_paused'):
+        reelly.collect(None, tmp_path)
+    assert page.visits == 1
+
+
 @pytest.mark.parametrize('body', ['Performing security verification', 'Verifying you are human', 'Too many requests', 'Access denied'])
 def test_source_challenge_stops_collection(body):
     with pytest.raises(SourceUnavailable, match='source_access_warning'):
