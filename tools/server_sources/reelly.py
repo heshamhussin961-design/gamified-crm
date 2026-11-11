@@ -8,7 +8,6 @@ import json
 from pathlib import Path
 import re
 import signal
-import time
 
 from common import SourceUnavailable, browser_lock, guard, output_folder, save, source_page, space
 
@@ -17,9 +16,6 @@ SECTIONS = {'project', 'media', 'points-of-interest', 'payment_plan', 'units',
             'sales-contacts', 'broker-contacts', 'developer-news', 'onboarding-video',
             'marketing-block'}
 REQUIRED = {'project', 'media', 'points-of-interest'}
-# The site's successful request is only reused for a short batch. Renew through
-# the ordinary page while access is healthy, never in response to 401/403/429.
-PAGE_BATCH_SECONDS = 60
 
 
 def verified_capture(row):
@@ -66,7 +62,10 @@ def collect(browser, root, probe=False):
     try:
         while True:
             space(root, 30 * 1024 ** 2)
-            page.goto('https://find.reelly.io/projects/2390', wait_until='domcontentloaded', timeout=60000)
+            navigation = page.goto('https://find.reelly.io/projects/2390', wait_until='domcontentloaded', timeout=60000)
+            if navigation and navigation.status in (401, 403, 429):
+                raise SourceUnavailable('source_access_warning')
+            guard(page, 'find.reelly.io')
             try:
                 page.wait_for_function('window.__saebCatalogReader?.ready() || window.__saebCatalogReader?.status().failure', timeout=45000)
             except Exception as exc:
@@ -98,24 +97,19 @@ def collect(browser, root, probe=False):
             if index.get('next') or len(ids) != index['count'] or len(set(ids)) != len(ids):
                 raise SourceUnavailable('reelly_incomplete_index')
             save(root / 'index.json', index)
-            cycle = time.monotonic()
-            draining = False
             while True:
                 guard(page, 'find.reelly.io')
                 space(root, 10 * 1024 ** 2)
-                if not draining and time.monotonic() - cycle >= PAGE_BATCH_SECONDS:
-                    page.evaluate('window.__saebCatalogJob.stop_after_current=true')
-                    draining = True
                 data = page.evaluate('''()=>{const j=window.__saebCatalogJob;return {
                     rows:j.queue.splice(0,20),status:{running:j.running,done:j.done,total:j.total,
                     requests:j.requests,failed:j.failed,stopped:j.stopped,started:j.started,
-                    finished_at:j.finished_at}}}''')
+                    finished_at:j.finished_at,queued:j.queue.length}}}''')
                 for row in data['rows']:
                     if not isinstance(row.get('id'), int) or row['id'] not in ids:
                         raise SourceUnavailable('reelly_unexpected_identity')
                     save(folder / f"{row['id']}.json", row)
                 save(root / 'status.json', data['status'])
-                if not data['status']['running']:
+                if not data['status']['running'] and not data['status'].get('queued', 0):
                     break
                 page.wait_for_timeout(2000)
             if data['status'].get('stopped'):
@@ -128,9 +122,6 @@ def collect(browser, root, probe=False):
             if not accessible - captured:
                 return {'source_count': len(ids), 'accessible_count': len(accessible),
                         'captured': len(accessible & captured), 'provider_calls': 0}
-            if draining and not data['status'].get('failed'):
-                print(json.dumps({'ordinary_page_refresh': True, 'captured': len(accessible & captured),
-                                  'remaining': len(accessible - captured)}), flush=True)
             failed = set(data['status'].get('failed') or []) - captured
             if failed and retain_network_retry(root, failed):
                 print(json.dumps({'network_retry_projects': sorted(failed), 'backoff_seconds': 30}), flush=True)

@@ -64,12 +64,14 @@ project/media/location reads were verified. A probe is not a fresh full import.
 Optional source 5xx gaps remain recorded as incomplete; required sections cannot
 be silently lost. No automatic login or challenge bypass is attempted.
 
-Healthy collection batches drain after 60 seconds, then navigate the normal
-project page again before starting the next batch. Completed snapshots survive
-each page renewal. A terminal 401/403/429 stops the attempt immediately; page
-renewal is not an error retry or a new login. The earlier snapshot-based reader
-and its three-second settling workaround were insufficient for sessions that
-expired during a batch and are superseded by the native client below.
+The native session collects on one ordinary project page for the whole run;
+it no longer reloads the document every minute. Completed snapshots are saved
+continuously and the final in-page queue is fully drained before import. A
+terminal 401/403/429 stops the attempt immediately. The earlier snapshot-based
+reader, periodic navigation and three-second settling workaround are superseded
+by the native client below. A Vercel Security Checkpoint is an access warning,
+not a parser error: preserve the run and wait for legitimate owner/provider
+verification; do not retry it or alter browser identity/network to evade it.
 
 On 12 November, an ordinary page diagnostic confirmed `Signature has expired`:
 the source's own client renewed the existing session and returned the same
