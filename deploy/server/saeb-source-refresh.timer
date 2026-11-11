@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Salma daily market and three-day catalogue refresh
+
+[Timer]
+OnCalendar=*-*-* *:00/15:00
+Persistent=true
+RandomizedDelaySec=30
+Unit=saeb-source-refresh.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,99 @@
+"""Scheduling, source evidence and filesystem guards for the server collector."""
+import importlib.util
+import json
+from pathlib import Path
+import sys
+from datetime import datetime, timezone
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools/server_sources'))
+from common import SourceUnavailable, guard
+import reelly
+
+spec = importlib.util.spec_from_file_location('saeb_server_supervisor', ROOT / 'tools/server_sources/run.py')
+runner = importlib.util.module_from_spec(spec); spec.loader.exec_module(runner)
+
+
+def at(value):
+    return datetime.fromisoformat(value).replace(tzinfo=timezone.utc)
+
+
+def test_daily_schedule_uses_dubai_and_does_not_retry_failed_access_continuously():
+    assert not runner.due('dari', {}, at('2026-11-12T04:59:00'))
+    assert runner.due('dari', {}, at('2026-11-12T05:00:00'))
+    assert not runner.due('dari', {'last_attempt': '2026-11-12T05:00:00+00:00'}, at('2026-11-12T05:15:00'))
+    assert runner.due('dari', {'last_attempt': '2026-11-11T05:00:00+00:00'}, at('2026-11-12T05:00:00'))
+    assert not runner.due('dxbinteract', {'enabled': False}, at('2026-11-12T05:00:00'))
+
+
+def test_three_day_catalogue_interval_survives_restart():
+    state = {'last_success': '2026-11-10T05:00:00+00:00'}
+    assert not runner.due('reelly', state, at('2026-11-13T04:59:00'))
+    assert runner.due('reelly', state, at('2026-11-13T05:00:00'))
+
+
+def test_status_has_no_local_paths_or_process_details():
+    state = {'dari': {'status': 'completed', 'last_success': '2026-11-11T08:00:00+00:00',
+                      'capture': '/private/server/path', 'run_id': 'private-run'}}
+    result = runner.public_state(state)
+    assert result['executor'] == 'server' and result['agent'] == 'salma'
+    assert 'private' not in json.dumps(result)
+
+
+def test_capture_path_cannot_escape_or_reuse_another_source():
+    with pytest.raises(ValueError): runner.capture_path({'capture': '/root'}, 'dari')
+    with pytest.raises(ValueError): runner.capture_path({'capture': '/srv/saeb-browser/captures/../../root'}, 'dari')
+    with pytest.raises(ValueError): runner.capture_path({'capture': '/srv/saeb-browser/captures/reelly-20261111T050000Z'}, 'dari')
+
+
+def test_optional_source_gap_is_not_an_access_bypass():
+    row = {'complete': True, 'errors': [], 'sections': {k: {'status': 200} for k in reelly.SECTIONS}}
+    assert reelly.verified_capture(row)
+    row['complete'] = False; row['sections'].pop('parkings')
+    row['errors'] = [{'section': 'parkings', 'error': 'Project source failed: 500'}]
+    assert reelly.verified_capture(row) and row['complete'] is False
+    for code in (401, 403, 429):
+        row['errors'][0]['error'] = f'Source access paused: {code}'
+        assert not reelly.verified_capture(row)
+
+
+class Page:
+    url = 'https://dxbinteract.com/'
+    def __init__(self, text): self.text = text
+    def locator(self, selector): return self
+    def inner_text(self, **kwargs): return self.text
+
+
+@pytest.mark.parametrize('body', ['Performing security verification', 'Verifying you are human', 'Too many requests', 'Access denied'])
+def test_source_challenge_stops_collection(body):
+    with pytest.raises(SourceUnavailable, match='source_access_warning'):
+        guard(Page(body), 'dxbinteract.com')
+
+
+def test_container_worker_has_its_own_timeout_and_never_translates_documents():
+    args = runner.app_command('tools/translate_offplan_catalog.py', '--limit', '1', seconds=60)
+    assert args[3:9] == ['timeout', '-s', 'TERM', '-k', '30', '60']
+    source = (ROOT / 'tools/server_sources/run.py').read_text()
+    assert "'--documents'" not in source and "'--ocr'" not in source
+
+
+def test_market_manifest_accepts_independent_source_but_rejects_duplicates(tmp_path, monkeypatch):
+    from tools.refresh_market_data import load_manifest
+    import market_data
+    from datetime import timedelta
+    content = b'official-export'
+    (tmp_path / 'dari.csv').write_bytes(content)
+    monkeypatch.setattr(market_data, 'parse_dari', lambda _: [{'sale_date': '2026-11-10'}])
+    item = {'source': 'dari', 'file': 'dari.csv', 'sha256': market_data.checksum(content),
+            'captured_at': (datetime.now(timezone.utc)-timedelta(minutes=1)).isoformat(),
+            'source_total': 1, 'coverage': 'full_export'}
+    manifest = tmp_path / 'manifest.json'
+    manifest.write_text(json.dumps({'sources': [item]}))
+    assert len(load_manifest(manifest)) == 1
+    manifest.write_text(json.dumps({'sources': [item, item]}))
+    with pytest.raises(ValueError): load_manifest(manifest)
+    item['file'] = '../outside.csv'
+    manifest.write_text(json.dumps({'sources': [item]}))
+    with pytest.raises(ValueError): load_manifest(manifest)

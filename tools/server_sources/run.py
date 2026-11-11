@@ -1,0 +1,215 @@
+"""Server-only Salma refresh supervisor. No desktop dependency or source API purchase."""
+import argparse
+from datetime import datetime, timedelta, timezone
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import subprocess
+import uuid
+from zoneinfo import ZoneInfo
+
+ORG = '00000000-0000-0000-0000-000000000001'
+ROOT = Path('/srv/saeb-browser')
+CODE = ROOT / 'code/tools/server_sources'
+STATE = Path('/var/lib/saeb-source-refresh')
+SOURCES = ('dari', 'dxbinteract', 'reelly')
+RESERVE = 8 * 1024 ** 3
+
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+def save(path, value):
+    temp = path.with_suffix('.tmp')
+    temp.write_text(json.dumps(value, ensure_ascii=False, default=str), encoding='utf8')
+    temp.replace(path)
+
+
+def due(source, state, instant):
+    if state.get('enabled') is False:
+        return False
+    local = instant.astimezone(ZoneInfo('Asia/Dubai'))
+    if local.hour < 9:
+        return False
+    attempt = state.get('last_attempt')
+    # A broken session/layout is reported, not hammered every fifteen minutes.
+    if attempt and datetime.fromisoformat(attempt).astimezone(ZoneInfo('Asia/Dubai')).date() == local.date():
+        return False
+    success = state.get('last_success')
+    if not success:
+        return True
+    previous = datetime.fromisoformat(success)
+    if source == 'reelly':
+        return instant - previous >= timedelta(days=3)
+    return previous.astimezone(ZoneInfo('Asia/Dubai')).date() < local.date()
+
+
+def public_state(state):
+    return {'enabled': True, 'executor': 'server', 'agent': 'salma',
+            'timezone': 'Asia/Dubai', 'market_time': '09:00', 'offplan_interval_days': 3,
+            'sources': {key: {k: v for k, v in value.items() if k in
+                        ('enabled', 'status', 'last_attempt', 'last_success', 'finished_at', 'reason', 'receipt', 'warnings')}
+                        for key, value in state.items() if key in SOURCES}}
+
+
+def publish(state):
+    # stdin contains only scoped status JSON, never a credential or shell code.
+    program = """import json,sys
+from app import app
+import core
+with app.app_context():
+ core.set_tenant('00000000-0000-0000-0000-000000000001')
+ core.set_setting('source_refresh_server:00000000-0000-0000-0000-000000000001',json.loads(sys.stdin.read()))
+"""
+    subprocess.run(['docker', 'exec', '-i', 'alsaeb-crm', 'python', '-c', program],
+                   input=json.dumps(public_state(state)), text=True, check=True,
+                   stdout=subprocess.DEVNULL, timeout=60)
+
+
+def command(args, log, timeout):
+    with log.open('ab') as stream:
+        process = subprocess.Popen(args, stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            code = process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            os.killpg(process.pid, signal.SIGTERM)
+            try:
+                process.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                print('Timed-out collector did not exit after TERM; stopping its process group', flush=True)
+                os.killpg(process.pid, signal.SIGKILL); process.wait()
+            raise RuntimeError('step_timeout') from exc
+    if code:
+        # Detailed output stays in the private server log; UI gets an actionable code.
+        content = log.read_text(errors='replace')[-6000:]
+        reasons = ('storage_low', 'source_access_warning', 'reelly_owner_login',
+                   'reelly_source_access_paused', 'dubai_owner_login_required',
+                   'dubai_source_layout_changed', 'dari_export_count_mismatch')
+        raise RuntimeError(next((r for r in reasons if r in content), 'source_step_failed'))
+
+
+def app_command(script, *args, seconds=600):
+    # The in-container timeout stops the actual worker too, not just docker exec.
+    return ['docker', 'exec', 'alsaeb-crm', 'timeout', '-s', 'TERM', '-k', '30',
+            str(seconds), 'python', script, *args]
+
+
+def capture_path(record, source):
+    current = record.get('capture')
+    if current:
+        path = Path(current).resolve()
+        if path.parent != ROOT / 'captures' or not re.fullmatch(re.escape(source)+r'-[0-9TZ-]+', path.name):
+            raise ValueError('Invalid stored capture path')
+        return path
+    return ROOT / 'captures' / (source + '-' + now().strftime('%Y%m%dT%H%M%SZ'))
+
+
+def copy_into_app(capture):
+    files = list(capture.rglob('*'))
+    if len(files) > 20000 or any(p.is_symlink() for p in files):
+        raise ValueError('Unexpected capture tree')
+    if any(p.is_file() and (p.suffix not in ('.json', '.csv') or p.stat().st_size > 50 * 1024**2) for p in files):
+        raise ValueError('Unexpected capture file')
+    size = sum(p.stat().st_size for p in files if p.is_file())
+    if shutil.disk_usage('/').free < RESERVE + size * 12:
+        raise RuntimeError('storage_low')
+    target = '/tmp/saeb-source-refresh/' + capture.name
+    subprocess.run(['docker', 'exec', 'alsaeb-crm', 'mkdir', '-p', target], check=True, timeout=30)
+    subprocess.run(['docker', 'cp', str(capture) + '/.', 'alsaeb-crm:' + target], check=True, timeout=180)
+    return target
+
+
+def remove_app_copy(target):
+    program = """import pathlib,shutil,sys
+p=pathlib.Path(sys.argv[1]).resolve()
+assert p.parent==pathlib.Path('/tmp/saeb-source-refresh') and p.name
+shutil.rmtree(p)
+"""
+    subprocess.run(['docker', 'exec', 'alsaeb-crm', 'python', '-c', program, target], check=True, timeout=60)
+
+
+def refresh(source, record, logs):
+    capture = capture_path(record, source)
+    record['capture'] = str(capture)
+    captured = capture / ('capture-receipt.json' if source == 'reelly' else 'manifest.json')
+    # Resume a fully captured source at import, or a partial Reelly tree at its
+    # unfinished projects. Never reset an unknown paid translation attempt.
+    if not captured.is_file():
+        args = ['runuser', '-u', 'saeb-browser', '--', str(ROOT / 'venv/bin/python'),
+                str(CODE / ('reelly.py' if source == 'reelly' else 'market.py')), '--output', str(capture)]
+        if source != 'reelly':
+            args += ['--source', source]
+        command(args, logs / 'capture.log', 6 * 3600 if source == 'reelly' else 1200)
+    target = copy_into_app(capture)
+    try:
+        if source != 'reelly':
+            options = ['--manifest', target + '/manifest.json', '--organization', ORG]
+            command(app_command('tools/refresh_market_data.py', *options, seconds=120), logs / 'validate.log', 180)
+            command(app_command('tools/refresh_market_data.py', *options, '--apply', seconds=540), logs / 'import.log', 600)
+            receipt = json.loads(captured.read_text())['sources'][0]
+            record['receipt'] = {k: receipt[k] for k in ('source_total', 'coverage', 'captured_at', 'sha256')}
+        else:
+            run_id = record.setdefault('run_id', str(uuid.uuid4()))
+            command(app_command('tools/import_reelly_catalog.py',
+                     '--directory', target, '--organization', ORG, '--run-id', run_id, '--executor', 'server', seconds=1740),
+                    logs / 'import.log', 1800)
+            record['receipt'] = json.loads(captured.read_text())
+            record['warnings'] = []
+            # Metadata only; existing durable cumulative USD20 ledger, no POST
+            # retry and no PDF/HTML brochure/OCR pipeline flags.
+            for phase, args, limit in (
+                ('assets', ['--organization', ORG, '--limit', '100000', '--workers', '3'], 8 * 3600),
+                ('translation', ['--organization', ORG, '--limit', '10000'], 3 * 3600),
+            ):
+                script = 'tools/archive_offplan_assets.py' if phase == 'assets' else 'tools/translate_offplan_catalog.py'
+                try:
+                    command(app_command(script, *args, seconds=limit-60), logs / (phase + '.log'), limit)
+                except RuntimeError as exc:
+                    record['warnings'].append(phase + ':' + str(exc))
+                    print(json.dumps({'phase': phase, 'requires_review': str(exc)}), flush=True)
+    finally:
+        remove_app_copy(target)
+
+
+def main():
+    parser = argparse.ArgumentParser(); parser.add_argument('--source', choices=SOURCES)
+    parser.add_argument('--force', action='store_true'); args = parser.parse_args()
+    if os.getuid() != 0:
+        raise PermissionError('Supervisor requires the existing CRM service administrator')
+    os.umask(0o077); STATE.mkdir(parents=True, exist_ok=True)
+    import fcntl
+    with (STATE / 'run.lock').open('a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print('Another server refresh owns the lock'); return
+        file = STATE / 'state.json'
+        state = json.loads(file.read_text()) if file.exists() else {}
+        for source in (args.source,) if args.source else SOURCES:
+            record = state.setdefault(source, {})
+            if not args.force and not due(source, record, now()):
+                continue
+            record.update(status='running', last_attempt=now().isoformat(), reason=None)
+            logs = STATE / 'logs' / (source + '-' + now().strftime('%Y%m%dT%H%M%SZ'))
+            logs.mkdir(parents=True)
+            save(file, state); publish(state)
+            try:
+                if shutil.disk_usage('/').free < RESERVE + 60 * 1024 ** 2:
+                    raise RuntimeError('storage_low')
+                refresh(source, record, logs)
+            except Exception as exc:
+                record.update(status='needs_attention', reason=str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__)
+                print(json.dumps({'source': source, 'status': record['status'], 'reason': record['reason']}), flush=True)
+            else:
+                record.update(status='completed_with_gaps' if record.get('warnings') else 'completed', last_success=now().isoformat())
+                record.pop('capture', None); record.pop('run_id', None)
+            record['finished_at'] = now().isoformat()
+            save(file, state); publish(state)
+
+
+if __name__ == '__main__':
+    main()

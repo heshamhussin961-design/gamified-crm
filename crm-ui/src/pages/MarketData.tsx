@@ -5,6 +5,7 @@ import dayjs from 'dayjs';
 import { isEn, t } from '../i18n';
 import { Err, PageTitle, useApi, money, downloadCsv } from '../hooks';
 import { api } from '../api';
+import { SourceRefreshStatus } from '../components/SourceRefreshStatus';
 
 const values: Record<string, string> = {
   'Dubai': t('دبي'), 'Abu Dhabi': t('أبوظبي'), 'ready': t('جاهز'), 'off-plan': t('على المخطط'),
@@ -63,7 +64,7 @@ export function MarketDataPage() {
   return <>
     <PageTitle title={t('السوق وحركات البيع')} sub={t('بيانات DXBinteract وداري المحفوظة داخل الشركة')} extra={<Button onClick={reload}>{t('تحديث العرض')}</Button>} />
     <Err error={source.error || result.error || options.error} />
-    {source.data?.refresh?.enabled && <Alert type="info" showIcon style={{ marginBottom: 16 }} message={t('سلمى — تحديث يومي الساعة ٩ صباحًا بتوقيت دبي')} description={t('التحديث يجمع بيانات جديدة من كروم على جهازك. يلزم أن يكون الكمبيوتر وكروم متاحين والحساب مفتوحًا. وقت الحفظ والتغطية ظاهران لكل مصدر أدناه.')} />}
+    <SourceRefreshStatus value={source.data?.server_refresh} sources={['dari', 'dxbinteract']} />
     {source.data?.last_refresh && <Typography.Paragraph>{t('آخر محاولة تحديث')}: {captured(source.data.last_refresh.finished_at || source.data.last_refresh.started_at)} — {source.data.last_refresh.status === 'completed' ? t('اكتمل تحديث البيانات') : source.data.last_refresh.status === 'running' ? t('التحديث جارٍ') : t('تعذر التحديث؛ البيانات السابقة محفوظة')}</Typography.Paragraph>}
     <Alert type="info" showIcon style={{ marginBottom: 16 }} message={t('أرقام السوق تخص السجلات المحفوظة والفلاتر المختارة')} description={t('هذه بيانات سوق من المصادر، وليست صفقات أو إيرادات الصائب. تاريخ الحفظ لا يعني أن الأسعار أو الوحدات متاحة الآن. تحديث العرض يقرأ آخر نسخة محفوظة ولا يجمع بيانات جديدة من المصدر.')} />
     <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>{(source.data?.sources || []).map((s: any) => <Col xs={24} lg={12} key={s.key}>

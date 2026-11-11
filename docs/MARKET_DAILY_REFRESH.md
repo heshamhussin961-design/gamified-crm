@@ -1,33 +1,85 @@
-# Salma daily market refresh
+# Salma source refresh on the Saeb server
 
-Owner explicitly requested daily refresh on 11 November 2026. Schedule: 09:00 Asia/Dubai, via the Codex local heartbeat on the owner's computer and existing Chrome. The cloud CRM cannot control a powered-off computer. This is the collection mechanism for Salma's market knowledge, not a claim that the language model independently has browser access. No paid model call is required to collect, validate or import data. Salma's normal chat reads the saved results and preserves source evidence in colleague handoffs.
+Owner instruction, 11 November 2026: daily market collection and the existing
+three-day off-plan collection must run on the server because the desktop is not
+always available. The old Codex desktop automations are paused. They must never
+run a duplicate browser collection.
 
-## Before a run
+## Execution
 
-Read HANDOFF.md and current Saeb rules, verify deployed release contains this file, and inspect whether another browser collection/import is active. Do not overlap Reelly catalogue collection or another market update in the shared Chrome. Use a new dated private folder under `%LOCALAPPDATA%/CodexTaskData/SaebMarketData/`; resume an unfinished folder rather than repeating successful imports. Record failed/access-blocked attempts honestly. Do not reset any budget ledger. The separate Reelly update remains every three days.
+`saeb-source-browser.service` runs dedicated sandboxed Chromium as non-root
+`saeb-browser`. Playwright attaches over loopback CDP. Its profile was created on
+Saeb; the owner signs in manually. Desktop profiles, cookies, headers, passwords
+and session storage are never read or imported. The browser persists its own
+normal login. noVNC is a temporary owner control window over a local SSH tunnel,
+not a dependency of the collector.
 
-## Source capture through the owner's Chrome
+`saeb-source-refresh.timer` checks every fifteen minutes. The supervisor's Dubai
+clock gate starts daily market collection at or after 09:00. Reelly is due after
+three days since the previous successful run, during the same daytime gate.
+Persistent scheduling catches up after restart. One source attempt per Dubai
+day prevents repeated access errors. Supervisor, browser and company database
+locks prevent duplicate work. Disabled sources require review before enabling.
 
-Use browser-use browser_exec and ordinary visible controls. Never read/copy credentials, cookies, hidden session fields, authorization headers or browser-profile storage. Stop for login, CAPTCHA, access or rate-limit warnings; notify the owner if their intervention is needed. Do not buy subscriptions. Retain source originals unchanged and do not translate documents.
+Organization: `00000000-0000-0000-0000-000000000001`, verified against the Saeb
+owner before activation. Collection requires no model call or paid source API.
+Salma reads the saved company catalogue and passes source evidence to colleagues.
 
-1. DARI: reuse the tab at `https://www.dari.ae/adrec/MarketDetails.html`. Use the visible Recent Sales Export control, record the source's displayed row count and capture time, and retain the official fourteen-column CSV. The initial capture was 127,220 rows through 9 November. Do not hard-code that count for later captures.
-2. DXBinteract: reuse the owner's tab, select the whole Dubai region, Sales, all property/status/seller categories, and the previous completed Dubai calendar day. Complete both date-range selections and Apply, then wait for the table and total to update (the label changes before the rows). Read only the visible `#report_table_soldhistory tbody tr` cells, five per row. Paginate via visible numbered links and Next Set, using normal CDP mouse clicks. Keep a per-page receipt and verify every row belongs to the selected day. If pagination ends below the displayed total, mark `visible_sample`; never forge completeness or bypass the limit. Initial observation: 300 accessible rows from a displayed 376 on 10 November, across 24 pages. No assumption that future limits/counts are identical.
-3. Save Dubai JSON with `rows` (five visible cell strings), `captured_at`, `source_url`, and `scope` containing selected date/region/source total. Keep all duplicate-looking rows; sources provide no stable transaction IDs. Do not use clipped PDF names to silently fill gaps. Empty/error results must not replace an existing source snapshot.
+## Source receipts
 
-## Validate and apply
+Each job creates a dated directory under `/srv/saeb-browser/captures`; unfinished
+jobs resume their directory. Successful captures are not repeated just because
+import failed. Original CSV/JSON receipts are retained. Only the bounded import
+copy inside the app is removed afterward. Private state/logs are under
+`/var/lib/saeb-source-refresh`; `source_refresh_server:<organization>` publishes
+source-specific attempts, successes and failures, without private file paths.
 
-Write `manifest.json` beside the original CSV and JSON:
+DARI uses the visible Recent Sales Export button and records the selected date
+scope and displayed total. Its official fourteen-column CSV is validated before
+import. The server export on 11 November had 127,264 rows, matching the source.
+Full export means that source's selected range, not the entire UAE market.
+The page closes after capture to release its large in-memory table.
 
-```json
-{"sources":[{"source":"dari","file":"recent_sales.csv","sha256":"actual_sha256","captured_at":"actual_timezone_timestamp","source_total":127220,"coverage":"full_export"},{"source":"dxbinteract","file":"dubai.json","sha256":"actual_sha256","captured_at":"actual_timezone_timestamp","source_total":376,"coverage":"visible_sample"}]}
-```
+Dubai's saved record is a visible sample: 300 rows of 376 displayed for
+10 November. Server onboarding returned a Cloudflare security challenge (403).
+**DXBinteract server collection is disabled and not yet verified.** Do not mark
+it refreshed, copy desktop sessions, bypass a challenge, switch IPs to evade it,
+or buy an API subscription. The owner can complete a normal security check if
+offered. Then finish and verify Dubai/date UI selection and visible pagination
+on the server. Preserve partial coverage when pagination ends below the count.
+No clipped PDF names, invented transactions, or hidden session extraction.
 
-Values above are examples from the first capture, never substitutes for observed receipts. Reconcile all rows, dates, source scope and value sums. Transfer only these public source files/manifest to a dated private directory on Saeb (169.58.27.253), verify checksums, and run the deployed `tools/refresh_market_data.py --manifest PATH --organization 00000000-0000-0000-0000-000000000001` first without `--apply`. Confirm the Saeb owner/domain, recoverable backup, no active refresh, and enough disk capacity for the import plus the eight-GiB reserve. Then run with `--apply` inside the app environment, using existing server credentials without printing them.
+`tools/refresh_market_data.py` validates one or both independent source receipts:
+sibling paths, checksums, count, timezone, single-day Dubai scope and disk reserve.
+Unchanged source content is idempotent. DARI uses its latest full snapshot;
+Dubai retains captured day history without double-counting recaptures. Failed
+collection/import leaves the previous source available.
 
-The importer is idempotent by file checksum and serialized per company. It records `market_refresh_last_run:<organization>` with agent Salma, timestamps, per-source receipts and zero provider calls. DARI uses its latest full snapshot. Dubai keeps each captured sale day and replaces only that day's prior snapshot in active totals; older snapshots remain preserved. Never combine overlapping multi-day Dubai exports. Unchanged files do not create another snapshot. Failed partial imports are visible and safely resume by checksum; do not erase source history to claim success.
+## Reelly, files and cost
 
-Verify the actual source counts/sums and `/app/market-data` after import, including source coverage, capture dates, daily history and Salma's company-scoped read tool. A local scheduling attempt is not proof of refreshed data: only saved source receipts establish success. If collection cannot run, retain the previous data and report the real reason. Keep full receipts private; notify the owner of completion, a source gap change or required action.
+The server adapter reuses the reviewed `tools/reelly_browser` JavaScript inside
+the account's ordinary browser. Fourteen sections, pacing and pagination checks
+remain; 401/403/429 stop the job. The account's 2,096 accessible identities and
+project/media/location reads were verified. A probe is not a fresh full import.
+Optional source 5xx gaps remain recorded as incomplete; required sections cannot
+be silently lost. No automatic login or challenge bypass is attempted.
 
-## Scheduling and status
+Imports preserve manual projects/history. Existing archiving keeps image
+quality70/full dimensions and verifies brochure image compression against
+text/pages/geometry; signed/protected files remain unchanged. Documents retain
+their language. No `--documents`, `--ocr` or document-translation pipeline is
+invoked. Changed metadata alone uses the existing cumulative USD20 ledger;
+unknown paid outcomes stay blocked and budgets never reset. Archive/translation
+failures are reported separately without preventing future fresh source capture.
 
-The Codex automation is the scheduler. `market_refresh_schedule:<organization>` only describes the verified automation; it must not be enabled before automation creation succeeds. Record its returned ID, timezone and run time. The page describes the desktop/Chrome dependency explicitly. Do not invent a server timer or an API integration. Use the Automations tool to change scheduling, not raw scheduler-file edits.
+## Operation
+
+Check the two systemd units, private state/logs and CRM source status. Chromium
+has a 2.5-GiB memory ceiling and 2.1-GiB pressure threshold. Leave eight GiB free
+plus working space. Storage pressure pauses refresh and preserves existing
+data; never remove customer assets or snapshots to hide it.
+
+Bounded process groups and in-container timeouts stop actual workers, not just
+their SSH clients. A timeout does not prove that a paid request was not made;
+review its durable receipt. Stop the timer before maintenance and retain the
+profile/receipts. No messages, publishing, subscriptions or payment changes.

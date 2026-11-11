@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Alert, Button, Card, Col, Collapse, Descriptions, Empty, Image, Input, InputNumber, Pagination, Row, Segmented, Select, Space, Spin, Statistic, Tag, Typography } from 'antd';
 import { useApi, PageTitle, Err } from '../hooks';
+import { SourceRefreshStatus } from './SourceRefreshStatus';
 
 const REGIONS = ['Dubai', 'Abu Dhabi', 'Sharjah', 'Ajman', 'Ras Al Khaimah', 'Umm Al Quwain', 'Fujairah'];
 const REGION_AR: Record<string,string> = {'Dubai':t("دبي"),'Abu Dhabi':t("أبوظبي"),'Sharjah':t("الشارقة"),'Ajman':t("عجمان"),'Ras Al Khaimah':t("رأس الخيمة"),'Umm Al Quwain':t("أم القيوين"),'Fujairah':t("الفجيرة")};
@@ -95,6 +96,7 @@ export default function OffplanCatalog({onManual}:{onManual:()=>void}) {
  return <>
   <PageTitle title={t("مشاريع الإمارات على الخريطة")} sub={t("كل المشاريع المحفوظة في النظام — صور وتفاصيل وملفات ومصدر كل معلومة")} extra={<Button onClick={onManual}>{t("إدارة المشاريع اليدوية")}</Button>}/>
   <Err error={list.error||status.error}/>
+  <SourceRefreshStatus value={s?.server_refresh} sources={['reelly']} />
   {s&&<Card style={{marginBottom:16}}><Row gutter={16}><Col xs={12} md={6}><Statistic title={t("إجمالي المشاريع")} value={s.all_projects??s.total}/></Col><Col xs={12} md={6}><Statistic title={t("إجمالي المطورين")} value={s.all_developers??s.developers}/></Col><Col xs={12} md={6}><Statistic title={t("تفاصيلها مترجمة للعربية")} value={s.translated}/></Col><Col xs={12} md={6}><Typography.Text>{t("آخر حفظ ناجح")}<br/>{date(s.latest_sync)}</Typography.Text></Col></Row><div style={{marginTop:12}}>{t("التحديث كل ٣ أيام ·")}{' '}{s.total} {' '}{t("مشروع من المصدر")}{Number(s.all_projects)>Number(s.total)?t(" و{0} مشاريع مضافة يدويًا", Number(s.all_projects)-Number(s.total)):''}</div><div>{t("نسخ الصور والملفات المحفوظة:")}{' '}{s.assets?.saved||0} {' '}{t("من")}{' '}{s.assets?.total||0} {' '}{t("· الصور المضغوطة:")}{' '}{s.assets?.compressed_images||0} {' '}{t("· البروشورات المضغوطة:")}{' '}{s.assets?.compressed_brochures||0} {' '}{t("· المستندات المحفوظة بلغتها الأصلية:")}{' '}{s.documents?.total||0}</div><div>{t("ميزانية الترجمة المستقلة:")}{' '}{Number(s.translation_budget?.spent_and_reserved_usd||0).toFixed(3)}{t("$ مستخدم أو محجوز من")}{' '}{Number(s.translation_budget?.approved_usd||0).toFixed(2)}$</div></Card>}
   {s?.incomplete_source_projects>0&&<Alert type="warning" showIcon style={{marginBottom:16}} message={t("{0} مشروع به أقسام غير متاحة بسبب عطل بالمصدر؛ التفاصيل المتاحة محفوظة والجزء الناقص موضح داخل المشروع", s.incomplete_source_projects)}/>}
   <Card size="small" style={{marginBottom:16}}><Row gutter={[12,12]}>
