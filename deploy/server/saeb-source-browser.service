@@ -1,0 +1,30 @@
+[Unit]
+Description=Saeb dedicated source browser (owner-authenticated server profile)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=saeb-browser
+Group=saeb-browser
+WorkingDirectory=/srv/saeb-browser
+Environment=DISPLAY=:95
+Environment=HOME=/srv/saeb-browser/data
+Environment=XDG_RUNTIME_DIR=/srv/saeb-browser/runtime
+Environment=PLAYWRIGHT_BROWSERS_PATH=/srv/saeb-browser/browsers
+ExecStart=/srv/saeb-browser/venv/bin/python /srv/saeb-browser/browser.py
+Restart=on-failure
+RestartSec=30
+KillMode=control-group
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/srv/saeb-browser/data /srv/saeb-browser/runtime /srv/saeb-browser/captures
+MemoryHigh=2100M
+MemoryMax=2560M
+CPUQuota=150%
+TasksMax=512
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

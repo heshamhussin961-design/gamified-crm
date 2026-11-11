@@ -20,7 +20,7 @@ Imports are atomic, organization-scoped and idempotent by original file checksum
 
 Authenticated owners, admins, managers, sales agents and telesales can read their own company's snapshots. Accountants cannot use these property-market routes. Private rows are never shared across companies. Salma's `search_market_sales` uses the same tenant and catalogue permission gates and returns bounded rows, original source coverage and dates. The server records these facts in colleague handoff evidence.
 
-Refresh in the page reloads saved data; it does **not** contact the source. On 11 November the owner separately authorized daily source refresh through the available desktop Chrome. See MARKET_DAILY_REFRESH.md for the local schedule, dependencies and verified importer. This is not a continuous API connection. English and Arabic interface labels are provided; original project/location names and documents remain unaltered.
+Refresh in the page reloads saved data; it does **not** contact the source. On 11 November the owner required daily source refresh on the server, independent of his PC. See MARKET_DAILY_REFRESH.md for scheduling, source-specific access limitations and the verified importer. This is not a paid source API connection. English and Arabic interface labels are provided; original project/location names and documents remain unaltered.
 
 ## Verification and rollback
 

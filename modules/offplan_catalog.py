@@ -24,7 +24,10 @@ def catalogue_search():
 @bp.route('/api/offplan/catalog/status',methods=['GET'])
 @check_role(['owner','admin','manager','sales_agent'])
 def catalogue_status():
- try:return core.success_response(catalog.overview(organization()))
+ try:
+  org=organization();result=catalog.overview(org)
+  result['server_refresh']=core.get_setting('source_refresh_server:'+org,None,fresh=True)
+  return core.success_response(result)
  except Exception:return core.error_response('تعذر قراءة حالة تحديث المشاريع',503)
 
 @bp.route('/api/offplan/catalog/map',methods=['GET'])

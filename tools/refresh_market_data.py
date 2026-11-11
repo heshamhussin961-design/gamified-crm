@@ -1,7 +1,7 @@
 """Apply a verified daily browser capture; Salma reads the refreshed market ledger.
 
 No browser credentials, provider calls, subscriptions or background process here.
-The owner-authorized local automation supplies source exports and the manifest.
+The server browser supplies source exports and the manifest.
 """
 import argparse,json,sys,uuid,shutil
 from datetime import datetime,timezone
@@ -13,8 +13,9 @@ import market_data as market
 def load_manifest(filename):
     path=Path(filename).resolve();manifest=json.loads(path.read_text(encoding='utf-8-sig'))
     prepared=[]
-    if {r['source'] for r in manifest['sources']}!={'dari','dxbinteract'} or len(manifest['sources'])!=2:
-        raise ValueError('A daily capture requires both source receipts')
+    sources=[r['source'] for r in manifest['sources']]
+    if not sources or len(set(sources))!=len(sources) or not set(sources)<={'dari','dxbinteract'}:
+        raise ValueError('A capture requires unique known source receipts')
     for item in manifest['sources']:
         file=(path.parent/item['file']).resolve()
         if file.parent!=path.parent or not file.is_file():raise ValueError('Source file must be alongside the manifest')
@@ -34,7 +35,7 @@ def load_manifest(filename):
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--manifest',required=True);parser.add_argument('--organization',required=True);parser.add_argument('--apply',action='store_true')
     args=parser.parse_args();org=str(uuid.UUID(args.organization));prepared=load_manifest(args.manifest)
-    result={'agent':'salma','execution':'owner Chrome automation','started_at':datetime.now(timezone.utc).isoformat(),'status':'preview','sources':[{'source':i['source'],'rows':len(r),'source_total':i['source_total'],'coverage':i['coverage'],'sha256':d} for i,r,d in prepared],'provider_calls':0}
+    result={'agent':'salma','execution':'server browser','started_at':datetime.now(timezone.utc).isoformat(),'status':'preview','sources':[{'source':i['source'],'rows':len(r),'source_total':i['source_total'],'coverage':i['coverage'],'sha256':d} for i,r,d in prepared],'provider_calls':0}
     if args.apply:
         required=sum((Path(args.manifest).resolve().parent/i['file']).stat().st_size for i,_,_ in prepared)*12
         if shutil.disk_usage(Path(args.manifest).resolve().parent).free<=8*1024**3+required:
