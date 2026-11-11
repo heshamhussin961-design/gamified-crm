@@ -38,7 +38,8 @@ export function MarketDataPage() {
   const [detail, setDetail] = useState<any>(null);
   const source = useApi<any>('/api/market-data/status');
   const options = useApi<any>('/api/market-data/choices');
-  const result = useSales('/api/market-data/sales?' + params.toString());
+  const query = new URLSearchParams(params); query.set('limit', '25');
+  const result = useSales('/api/market-data/sales?' + query.toString());
   const update = (key: string, value: unknown) => { const next = new URLSearchParams(params); next.delete('offset'); value == null || value === '' ? next.delete(key) : next.set(key, String(value)); setParams(next); };
   const totals = result.data?.totals;
   const rows = result.data?.rows || [];
@@ -53,6 +54,7 @@ export function MarketDataPage() {
         {s.snapshot ? <>
           <Tag color={s.snapshot.coverage === 'full_export' ? 'green' : 'gold'}>{s.snapshot.coverage === 'full_export' ? t('تصدير المصدر كامل لهذه النسخة') : t('عينة من النتائج الظاهرة بالمصدر')}</Tag>
           <Statistic title={t('حركات محفوظة')} value={s.snapshot.record_count} />
+          {s.snapshot.source_total != null && <div>{t('عدد النتائج في المصدر لهذه الفترة')}: {numeric(s.snapshot.source_total)}</div>}
           <Typography.Paragraph style={{ marginTop: 8, marginBottom: 0 }}>{t('آخر حفظ بتوقيت دبي')}: {captured(s.snapshot.captured_at)}</Typography.Paragraph>
           <div>{t('فترة الحركات')}: <bdi>{s.snapshot.summary?.date_from} — {s.snapshot.summary?.date_to}</bdi></div>
           {s.snapshot.coverage !== 'full_export' && <Typography.Text type="warning">{t('التغطية جزئية؛ لا تمثل كل معاملات دبي أو إجمالي السوق.')}</Typography.Text>}
@@ -98,6 +100,7 @@ export function MarketDataPage() {
       ]} /><Alert style={{ marginTop: 16 }} type="info" message={t('البحث في الكتالوج بالاسم لا يثبت تطابق المشروع؛ راجع المطور والموقع.')} />
       <Button style={{ marginTop: 16 }} disabled={!detail.project} onClick={() => navigate('/offplan?q=' + encodeURIComponent(detail.project))}>{t('ابحث عن المشروع في كتالوج الشركة')}</Button>
       {detail.source === 'dxbinteract' && <Typography.Paragraph style={{ marginTop: 16 }}>{t('مساحات دبي محولة من القدم المربع كما يعرضها المصدر؛ قد تكون مقربة أو تقديرية.')}</Typography.Paragraph>}
+      {detail.original?.visible_cells && <Typography.Paragraph style={{ whiteSpace: 'pre-wrap', marginTop: 16 }} dir="ltr">{detail.original.visible_cells.join('\n\n')}</Typography.Paragraph>}
       </>}
     </Drawer>
   </>;

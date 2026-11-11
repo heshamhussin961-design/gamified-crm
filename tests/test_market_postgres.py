@@ -42,6 +42,8 @@ def test_import_is_atomic_idempotent_and_company_scoped(db):
     assert market.search(org,{})['totals']['total']==2 and market.search(other,{})['totals']['total']==0
     assert market.search(org,{'date_from':'2026-11-10'})['totals']['total']==0
     assert market.search(org,{'offset':1,'limit':1})['rows'][0]['row_no']==2
+    trend=market.search(org,{})['trend']
+    assert len(trend)==1 and trend[0]['month']=='2026-11' and trend[0]['volume']==2
     assert market.choices(org)['project']==['Gardenia Bay'] and market.choices(other)['project']==[]
     assert market.status(other)['sources'][0]['snapshot'] is None
     rows[0]['price_aed']=-1

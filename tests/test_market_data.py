@@ -48,6 +48,13 @@ def test_filter_injection_tenant_and_actual_sale_date_constraints():
     with pytest.raises(ValueError):m.filters(org,{'date_from':'2027-01-01','date_to':'2026-01-01'})
 
 
+def test_dxb_plot_without_construction_status_is_not_lost_or_classified():
+    cells=['Hayat, Dubai South\nPlotNo.','AED\n1,000,000\nAED 200 /sqft','5,000 sqft','10, Nov 2026\nDeveloper','History']
+    row=m.parse_dxb({'rows':[cells]})[0]
+    assert row['property_type']=='plot' and row['sale_type']=='' and row['sequence']==''
+    assert row['original']['seller_category']=='developer'
+
+
 def test_full_export_needs_matching_source_total():
     args=dict(org='00000000-0000-0000-0000-000000000001',source='dari',rows=m.parse_dari(dari_csv()),captured_at='2026-01-01T00:00:00+00:00',digest='a'*64,coverage='full_export')
     with pytest.raises(ValueError,match='count'):m.import_snapshot(**args,source_total=3)

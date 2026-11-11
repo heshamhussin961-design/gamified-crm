@@ -6,6 +6,8 @@ export const EN: Record<string, string> = {
  "تصدير المصدر كامل لهذه النسخة": "Complete source export for this snapshot",
  "عينة من النتائج الظاهرة بالمصدر": "Sample of visible source results",
  "حركات محفوظة": "Saved transactions",
+ "عدد النتائج في المصدر لهذه الفترة": "Source result count for this period",
+ "قيم البحث غير صالحة": "Invalid search filters",
  "آخر حفظ بتوقيت دبي": "Captured at (Dubai time)",
  "فترة الحركات": "Transaction period",
  "التغطية جزئية؛ لا تمثل كل معاملات دبي أو إجمالي السوق.": "Coverage is partial; this is not all Dubai transactions or the whole market.",

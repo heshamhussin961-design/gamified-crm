@@ -72,11 +72,14 @@ def parse_dxb(snapshot):
         rate = re.search(r'AED\s*([\d,]+(?:\.\d+)?)\s*/sqft', pricing)
         day = re.search(r'(\d{1,2},\s*[A-Za-z]{3}\s+\d{4})', when)
         beds = re.search(r'(\d+\s*Beds?|Studio)', specs, re.I)
-        if not price or not day or not kind: raise ValueError('Incomplete DXBinteract sale')
+        # Land rows omit construction status. Preserve that absence instead of
+        # discarding a valid sale or inventing a ready/off-plan classification.
+        unclassified_plot = detail.lower() == 'plot'
+        if not price or not day or (not kind and not unclassified_plot): raise ValueError('Incomplete DXBinteract sale')
         area = number(sqft[1]) * Decimal('0.09290304') if sqft else None
         rows.append(dict(sale_date=datetime.strptime(day[1], '%d, %b %Y').date().isoformat(), project=text(project), district=text(district),
-            community='', asset_class='', property_type=kind[2].lower(), layout=beds[1].lower() if beds else '',
-            sale_type='off-plan' if kind[1].lower() in ('offplan','off-plan') else 'ready', sequence='',
+            community='', asset_class='', property_type=kind[2].lower() if kind else 'plot', layout=beds[1].lower() if beds else '',
+            sale_type=('off-plan' if kind[1].lower() in ('offplan','off-plan') else 'ready') if kind else '', sequence='',
             price_aed=number(price[1]), area_sqm=area, plot_sqm=None, rate_sqm=number(rate[1])/Decimal('0.09290304') if rate else None,
             share=None, original={'visible_cells': cells, 'seller_category': 'developer' if 'Developer' in when else 'individual' if 'Individual' in when else None,
                 'source_area_unit': 'sqft', 'area_note': 'Displayed rounded source area; * denotes source estimate. Seller category does not establish primary/resale sequence.'}))
@@ -161,7 +164,7 @@ def search(org, args):
         totals = dict(q.fetchone())
         q.execute('SELECT s.*,m.source,m.captured_at,m.source_url,m.coverage'+base+' ORDER BY s.sale_date '+direction+',m.source,s.row_no LIMIT %s OFFSET %s',params+[limit,offset])
         rows = [dict(r) for r in q.fetchall()]
-        q.execute("SELECT to_char(sale_date,'YYYY-MM') month,count(*) volume,sum(price_aed) value_aed"+base+" GROUP BY 1 ORDER BY 1 DESC LIMIT 36",params)
+        q.execute("SELECT to_char(sale_date,'YYYY-MM') AS month,count(*) volume,sum(price_aed) value_aed"+base+" GROUP BY 1 ORDER BY 1 DESC LIMIT 36",params)
         trend = [dict(r) for r in q.fetchall()][::-1]
     return {'rows':rows,'totals':totals,'trend':trend,'offset':offset,'limit':limit,'has_more':offset+len(rows)<totals['total'],
         'warning':'Saved source observations only. Full export covers its source filter, not all real estate. Partial Dubai samples are not whole-market statistics. No transaction IDs in source exports; distinct-looking duplicates are retained.'}
