@@ -6,7 +6,7 @@ Wants=network-online.target saeb-source-browser.service
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/python3 /srv/saeb-browser/code/tools/server_sources/run.py
-TimeoutStartSec=16h
+TimeoutStartSec=20h
 Nice=10
 IOSchedulingClass=best-effort
 IOSchedulingPriority=7
