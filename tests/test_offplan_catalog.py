@@ -149,7 +149,20 @@ def test_unit_reference_and_protected_fields_stay_exact_even_if_text_cached_else
  words=translation.strings(unit)
  assert unit['name'] not in words.values() and unit['layout']['name'] in words.values()
  changed=translation.translated_payload(unit,{translation.digest(unit['name']):'اسم مترجم',translation.digest(unit['email']):'بريد',translation.digest(unit['layout']['name']):'5 غرف نوع أ'})
- assert changed['name']==unit['name'] and changed['email']==unit['email'] and changed['layout']['name']=='5 غرف نوع أ'
+ assert changed['name']==unit['name'] and changed['email']==unit['email'] and changed['layout']['name']=='5 غرف نوم — النوع A'
+
+
+def test_descriptive_unit_names_translate_but_reference_codes_remain_exact():
+ from offplan_unit_labels import unit_caption
+ assert unit_caption('2 BR Typical Unit') == '2 غرف نوم — وحدة نموذجية'
+ assert unit_caption('Retail - 04') == 'وحدة تجارية 04'
+ for code in ('VWZ-V1-F36-3602','B-103','ES Golf Verge B-1-105','TH_2361'):
+  assert unit_caption(code) is None
+ row={'name':'Studio Typical Unit','building_id':10,'layout':{'name':'2 BR Type A'}}
+ assert 'Studio Typical Unit' in translation.strings(row).values()
+ translated=translation.translated_payload(row,{})
+ assert translated['name']=='استوديو — وحدة نموذجية'
+ assert translated['layout']['name']=='2 غرف نوم — النوع A'
 
 def test_catalogue_model_rounds_preserve_total_usage_and_remaining_budget(monkeypatch):
  import openai_company_agents as adapter

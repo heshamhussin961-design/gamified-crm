@@ -169,8 +169,8 @@ def details(org,project_id):
 def map_projects(org):
  """All coordinates in a small payload, without truncating at the REST page limit."""
  with connection() as conn,conn.cursor(cursor_factory=RealDictCursor) as q:
-  q.execute('SELECT id,name,name_ar,developer,developer_ar,lat,lng,total_units,source FROM offplan_projects WHERE organization_id=%s ORDER BY name,id',(org,))
-  rows=[dict(r) for r in q.fetchall()]
+  q.execute("SELECT id,name,name_ar,developer,developer_ar,lat,lng,total_units,source,price_from,source_sale_status,source_construction_status,handover_date,source_handover,images->>0 cover_image FROM offplan_projects WHERE organization_id=%s ORDER BY name,id",(org,))
+  rows=[iso_dates(dict(r)) for r in q.fetchall()]
  valid=[r for r in rows if r['lat'] is not None and r['lng'] is not None and -90<=r['lat']<=90 and -180<=r['lng']<=180]
  return {'projects':valid,'total':len(rows),'mapped':len(valid),'missing_coordinates':len(rows)-len(valid)}
 

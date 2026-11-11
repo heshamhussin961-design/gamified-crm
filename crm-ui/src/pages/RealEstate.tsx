@@ -7,6 +7,7 @@ import {
 import { AppstoreOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, LinkOutlined, PlusOutlined, SendOutlined, TableOutlined, UploadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import OffplanCatalog from '../components/OffplanCatalog';
+import { projectMapCard } from '../components/ProjectMapCard';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { api, apiUpload } from '../api';
@@ -482,21 +483,17 @@ export function MapPage() {
   const navigate=useNavigate();const [params]=useSearchParams();
   const listings=useApi<any>('/api/listings?per_page=2000'),offplan=useApi<any>('/api/offplan/catalog/map');
   const [open,setOpen]=useState<any|null>(null),[edit,setEdit]=useState<any|null>(null);
-  const [show,setShow]=useState<'all'|'listings'|'offplan'>('all');const [type,setType]=useState<string>();
+  const [show,setShow]=useState<'all'|'listings'|'offplan'>('offplan');const [type,setType]=useState<string>();
   const ref=useRef<HTMLDivElement>(null),map=useRef<L.Map|null>(null),layer=useRef<L.LayerGroup|null>(null);
   const pts=useMemo(()=>{
     const a=(show!=='offplan'?(listings.data?.listings||[]):[]).filter((l:any)=>l.lat&&l.lng&&(!type||l.listing_type===type)).map((l:any)=>({lat:Number(l.lat),lng:Number(l.lng),color:l.listing_type==='sale'?'#2563EB':'#9333EA',title:l.title||t("عقار"),count:1,onOpen:undefined as (()=>void)|undefined,node:()=>popupNode({img:l.images?.[0],title:l.title||t("عقار"),tag:l.listing_type==='sale'?t("بيع"):t("إيجار"),tagColor:'#2563EB',lines:[money(l.price),[l.location,l.city].filter(Boolean).join(t("، "))],cta:t("فتح العقار"),onOpen:()=>setOpen(l)})}));
     const groups=new Map<string,any[]>();
     for(const p of show!=='listings'?(offplan.data?.projects||[]):[]){const key=Number(p.lat)+':'+Number(p.lng);groups.set(key,[...(groups.get(key)||[]),p]);}
     const b=[...groups.values()].map(group=>{
-      const p=group[0],onOpen=()=>navigate('/offplan/'+encodeURIComponent(p.id));
-      return {lat:Number(p.lat),lng:Number(p.lng),color:'#F59E0B',count:group.length,title:group.length===1?t("فتح مشروع {0}", (isEn?p.name:p.name_ar||p.name)):t("{0} مشاريع في هذا الموقع", group.length),onOpen:group.length===1?onOpen:undefined,node:()=>{
-        const box=document.createElement('div');box.style.maxHeight='300px';box.style.overflowY='auto';
-        for(const project of group)box.appendChild(popupNode({title:(isEn?project.name:project.name_ar||project.name),lines:[(isEn?project.developer:project.developer_ar||project.developer)||''],cta:t("فتح المشروع والوحدات"),onOpen:()=>navigate('/offplan/'+encodeURIComponent(project.id))}));
-        return box;
-      }};
+      const p=group[0];
+      return {lat:Number(p.lat),lng:Number(p.lng),color:'#F59E0B',count:group.length,projects:group,title:group.length===1?t("عرض ملخص مشروع {0}", (isEn?p.name:p.name_ar||p.name)):t("{0} مشاريع في هذا الموقع", group.length),node:()=>projectMapCard(group,id=>navigate('/offplan/'+encodeURIComponent(id)),params.get('project')||undefined)};
     });return [...a,...b];
-  },[listings.data,offplan.data,show,type,navigate]);
+  },[listings.data,offplan.data,show,type,navigate,params]);
   useEffect(()=>{
     if(!ref.current||map.current)return;
     // Routes can close during zoom; Leaflet's zoom timer outlives remove().
@@ -508,10 +505,13 @@ export function MapPage() {
   useEffect(()=>{
     if(!layer.current)return;layer.current.clearLayers();
     for(const p of pts){
-      const marker=L.circleMarker([p.lat,p.lng],{radius:p.count>1?7:5,weight:1.5,color:'#fff',fillColor:p.color,fillOpacity:.95}).addTo(layer.current);
+      const isProject='projects' in p;
+      const icon=L.divIcon({className:'project-map-marker',iconSize:[32,32],iconAnchor:[16,16],popupAnchor:[0,-14],html:'<span class="project-map-marker__dot"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M4 14V2h8v12M2 14h12M6 4h1m2 0h1M6 7h1m2 0h1M6 10h1m2 0h1M7 14v-2h2v2"/></svg>'+(p.count>1?'<span class="project-map-marker__count">'+p.count+'</span>':'')+'</span>'});
+      const marker=isProject?L.marker([p.lat,p.lng],{icon,title:p.title,keyboard:true}).addTo(layer.current):L.circleMarker([p.lat,p.lng],{radius:7,weight:1.5,color:'#fff',fillColor:p.color,fillOpacity:.95}).addTo(layer.current);
       const tip=document.createElement('span');tip.textContent=p.title;marker.bindTooltip(tip);
-      if(p.onOpen)marker.on('click',p.onOpen);else marker.bindPopup(()=>p.node(),{maxWidth:280});
-      const element=marker.getElement();if(element){element.setAttribute('role','button');element.setAttribute('tabindex','0');element.setAttribute('aria-label',p.title);element.setAttribute('data-project-count',String(p.count));element.addEventListener('keydown',e=>{const key=(e as KeyboardEvent).key;if(key==='Enter'||key===' '){e.preventDefault();if(p.onOpen)p.onOpen();else marker.openPopup();}});}
+      marker.bindPopup(()=>p.node(),{maxWidth:320,minWidth:240,className:isProject?'project-map-popup':'',autoPanPadding:[22,22]});
+      marker.on('popupopen',()=>{const close=marker.getPopup()?.getElement()?.querySelector('.leaflet-popup-close-button');close?.setAttribute('aria-label',t('إغلاق'));close?.setAttribute('title',t('إغلاق'));});
+      const element=marker.getElement();if(element){element.setAttribute('role','button');element.setAttribute('tabindex','0');element.setAttribute('aria-label',p.title);element.setAttribute('data-project-count',String(p.count));if(isProject)element.setAttribute('data-project-ids',p.projects.map((x:any)=>x.id).join(','));element.addEventListener('keydown',e=>{const key=(e as KeyboardEvent).key;if(key==='Enter'||key===' '){e.preventDefault();marker.openPopup();}});}
     }
     const focus=(offplan.data?.projects||[]).find((p:any)=>String(p.id)===params.get('project'));
     if(focus&&map.current)map.current.setView([Number(focus.lat),Number(focus.lng)],16);
@@ -522,7 +522,7 @@ export function MapPage() {
     <PageTitle title={t("الخريطة")} sub={t("{0} عقار ومشروع ظاهر من {1}", mapped.toLocaleString(isEn?'en-AE':'ar-AE'), total.toLocaleString(isEn?'en-AE':'ar-AE'))} extra={<Space wrap><Segmented value={show} onChange={v=>setShow(v as any)} options={[{value:'all',label:t("الكل")},{value:'listings',label:t("العقارات")},{value:'offplan',label:t("مشاريع Off-plan")}]}/><Select allowClear placeholder={t("بيع وإيجار")} style={{width:130}} options={[{value:'sale',label:t("بيع")},{value:'rent',label:t("إيجار")}]} onChange={setType}/></Space>}/>
     <Err error={offplan.error||listings.error}/>
     <Card styles={{body:{padding:0}}}><div ref={ref} aria-label={t("خريطة العقارات وكل مشاريع Off-plan")} data-offplan-projects={offplan.data?.mapped||0} style={{height:'72vh',minHeight:420,borderRadius:12}}/></Card>
-    <Typography.Paragraph style={{marginTop:12}}>{t("🔵 بيع · 🟣 إيجار · 🟠 مشروع Off-plan. اضغط دائرة المشروع لفتح صفحته وصوره وملفاته وكل وحداته. المشاريع الموجودة في نفس الموقع تظهر في دائرة واحدة تتيح اختيار كل مشروع.")}</Typography.Paragraph>
+    <Typography.Paragraph style={{marginTop:12}}>{t("اضغط نقطة المشروع لعرض صورته وسعره وموعد تسليمه، ثم اضغط الكارت لفتح التفاصيل. الأسهم تتيح تصفح المشاريع المشتركة في نفس الموقع.")}</Typography.Paragraph>
     {!!offplan.data?.missing_coordinates&&<Typography.Text type="secondary">{offplan.data.missing_coordinates} {' '}{t("مشروع لا توجد له إحداثيات؛ يظهر في كتالوج المشاريع.")}</Typography.Text>}
     <ListingDrawer listing={open} onClose={()=>setOpen(null)} onEdit={l=>{setEdit(l);setOpen(null);}} onDeleted={()=>{setOpen(null);listings.reload();}}/>
     <ListingForm value={edit} onClose={()=>setEdit(null)} onDone={listings.reload}/>
