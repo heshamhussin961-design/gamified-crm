@@ -1135,6 +1135,8 @@ export const EN: Record<string, string> = {
  "الحجم": "Size",
  "الحمامات": "Bathrooms",
  "الخريطة": "Map",
+ "تكبير الخريطة": "Zoom in",
+ "تصغير الخريطة": "Zoom out",
  "السعر": "Price",
  "السعر (د.إ)": "Price (AED)",
  "السعر لحد": "Price to",
