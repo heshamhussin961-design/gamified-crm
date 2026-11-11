@@ -70,6 +70,14 @@ project page again before starting the next batch. This replaces the previous
 Completed snapshots survive each page renewal. An actual 401/403/429 still stops
 the attempt immediately; page renewal is not an error retry or a new login.
 
+Before each batch, wait for ordinary catalogue page requests to settle for
+three seconds. An early successful project response can precede the website's
+own session restoration. A native page access error invalidates that candidate;
+only a later successful project response from the website can make it ready.
+The collector never performs login or session refresh itself. Its own index,
+probe and project access failures all stop the attempt, including failures
+before a job object exists.
+
 Imports preserve manual projects/history. Existing archiving keeps image
 quality70/full dimensions and verifies brochure image compression against
 text/pages/geometry; signed/protected files remain unchanged. Documents retain
