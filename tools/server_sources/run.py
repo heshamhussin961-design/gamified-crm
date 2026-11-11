@@ -120,6 +120,25 @@ def copy_into_app(capture):
     target = '/tmp/saeb-source-refresh/' + capture.name
     subprocess.run(['docker', 'exec', 'alsaeb-crm', 'mkdir', '-p', target], check=True, timeout=30)
     subprocess.run(['docker', 'cp', str(capture) + '/.', 'alsaeb-crm:' + target], check=True, timeout=180)
+    # docker cp creates root-owned files, while the CRM intentionally runs as
+    # an unprivileged user. Keep captures private and assign only this bounded
+    # temporary copy to the actual container identity.
+    identity = json.loads(subprocess.check_output(
+        ['docker', 'exec', 'alsaeb-crm', 'python', '-c',
+         'import json,os;print(json.dumps([os.getuid(),os.getgid()]))'], timeout=30))
+    if len(identity) != 2 or any(type(v) is not int or v < 1 for v in identity):
+        raise ValueError('CRM must run with an unprivileged identity')
+    ownership = """import os,pathlib,sys
+p=pathlib.Path(sys.argv[1])
+assert p.parent==pathlib.Path('/tmp/saeb-source-refresh') and not p.is_symlink()
+files=[p,*p.rglob('*')]
+assert all(not f.is_symlink() and (f.is_file() or f.is_dir()) for f in files)
+for f in files:
+ os.chown(f,int(sys.argv[2]),int(sys.argv[3]))
+ f.chmod(0o700 if f.is_dir() else 0o600)
+"""
+    subprocess.run(['docker', 'exec', '-u', '0', 'alsaeb-crm', 'python', '-c',
+                    ownership, target, *map(str, identity)], check=True, timeout=60)
     return target
 
 

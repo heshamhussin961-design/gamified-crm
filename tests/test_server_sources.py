@@ -97,3 +97,19 @@ def test_market_manifest_accepts_independent_source_but_rejects_duplicates(tmp_p
     item['file'] = '../outside.csv'
     manifest.write_text(json.dumps({'sources': [item]}))
     with pytest.raises(ValueError): load_manifest(manifest)
+
+
+def test_private_capture_is_assigned_to_container_user_before_import(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    (tmp_path / 'manifest.json').write_text('{}')
+    calls = []
+    monkeypatch.setattr(runner.shutil, 'disk_usage', lambda _: SimpleNamespace(free=20*1024**3))
+    monkeypatch.setattr(runner.subprocess, 'run', lambda args, **kwargs: calls.append(args))
+    monkeypatch.setattr(runner.subprocess, 'check_output', lambda *a, **k: b'[1000, 1000]')
+    target = runner.copy_into_app(tmp_path)
+    assert calls[1][:2] == ['docker', 'cp']
+    assert calls[2][:5] == ['docker', 'exec', '-u', '0', 'alsaeb-crm']
+    assert calls[2][-3:] == [target, '1000', '1000']
+    monkeypatch.setattr(runner.subprocess, 'check_output', lambda *a, **k: b'[0, 0]')
+    with pytest.raises(ValueError, match='unprivileged'):
+        runner.copy_into_app(tmp_path)
