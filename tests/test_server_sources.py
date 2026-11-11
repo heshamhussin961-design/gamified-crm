@@ -256,6 +256,19 @@ def test_importer_without_a_valid_receipt_is_not_success(tmp_path):
         runner.import_coverage(file)
 
 
+@pytest.mark.parametrize(('content', 'expected'), [
+    ('{"storage_low":false,"source_stop":false}\nKeyboardInterrupt', 'source_step_failed'),
+    ('{"storage_low":true,"source_stop":false}', 'storage_low'),
+    ('{"storage_low":false,"source_stop":true}', 'source_access_warning'),
+    ('{"storage_low":false}\nRuntimeError: catalogue_storage_low_or_size_limit', 'storage_low'),
+    ('common.SourceUnavailable: reelly_source_access_paused', 'reelly_source_access_paused'),
+    ('{"error":"source_http_429"}', 'source_access_warning'),
+    ('{"reason":"dubai_owner_login_required"}', 'dubai_owner_login_required'),
+])
+def test_failure_reason_requires_an_actual_warning_not_a_false_progress_flag(content, expected):
+    assert runner.failure_reason(content) == expected
+
+
 def test_market_manifest_accepts_independent_source_but_rejects_duplicates(tmp_path, monkeypatch):
     from tools.refresh_market_data import load_manifest
     import market_data
