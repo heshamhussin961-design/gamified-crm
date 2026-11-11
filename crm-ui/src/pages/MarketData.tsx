@@ -15,19 +15,19 @@ const values: Record<string, string> = {
   'commercial': t('تجاري'), 'agricultural': t('زراعي'), 'unclassified': t('غير مصنف'), 'studio': t('استوديو'),
 };
 const sourceTypesArabic: Record<string, string> = {
-  'plot': 'أرض', 'townhouse': 'تاون هاوس', 'shop': 'محل تجاري',
-  'clinic / hospital': 'عيادة / مستشفى', 'cooling utility': 'مرفق تبريد', 'factory': 'مصنع',
-  'hotel / resort / serviced apartments': 'فندق / منتجع / شقق فندقية', 'mall / market / retail center': 'مركز تجاري / سوق',
-  'mosque': 'مسجد', 'office complex': 'مجمع مكاتب', 'petrol station': 'محطة وقود', 'park': 'حديقة',
-  'parking': 'مواقف سيارات', 'residential complex': 'مجمع سكني', 'residential complex (staff accommodation)': 'مجمع سكني للموظفين',
-  'school': 'مدرسة', 'workshop': 'ورشة', 'other commercial plot': 'أرض تجارية أخرى', 'other industrial plot': 'أرض صناعية أخرى',
-  'other mixed-use plot': 'أرض متعددة الاستخدامات أخرى', 'other plot': 'أرض أخرى', 'other public plot': 'أرض مرافق عامة أخرى',
-  'other recreational plot': 'أرض ترفيهية أخرى', 'other residential plot': 'أرض سكنية أخرى', 'other temporary plot': 'أرض استخدام مؤقت أخرى',
+  'plot': t('أرض'), 'townhouse': t('تاون هاوس'), 'shop': t('محل تجاري'),
+  'clinic / hospital': t('عيادة / مستشفى'), 'cooling utility': t('مرفق تبريد'), 'factory': t('مصنع'),
+  'hotel / resort / serviced apartments': t('فندق / منتجع / شقق فندقية'), 'mall / market / retail center': t('مركز تجاري / سوق'),
+  'mosque': t('مسجد'), 'office complex': t('مجمع مكاتب'), 'petrol station': t('محطة وقود'), 'park': t('حديقة'),
+  'parking': t('مواقف سيارات'), 'residential complex': t('مجمع سكني'), 'residential complex (staff accommodation)': t('مجمع سكني للموظفين'),
+  'school': t('مدرسة'), 'workshop': t('ورشة'), 'other commercial plot': t('أرض تجارية أخرى'), 'other industrial plot': t('أرض صناعية أخرى'),
+  'other mixed-use plot': t('أرض متعددة الاستخدامات أخرى'), 'other plot': t('أرض أخرى'), 'other public plot': t('أرض مرافق عامة أخرى'),
+  'other recreational plot': t('أرض ترفيهية أخرى'), 'other residential plot': t('أرض سكنية أخرى'), 'other temporary plot': t('أرض استخدام مؤقت أخرى'),
 };
 const label = (v: string): string => {
   if (!isEn && sourceTypesArabic[v]) return sourceTypesArabic[v];
-  if (!isEn && v?.startsWith('plot for ')) return 'أرض مخصصة لـ' + label(v.slice(9));
-  if (!isEn && /^\d+ beds?$/.test(v || '')) return v.split(' ')[0] + ' غرف نوم';
+  if (!isEn && v?.startsWith('plot for ')) return t('أرض مخصصة لـ{0}', label(v.slice(9)));
+  if (!isEn && /^\d+ beds?$/.test(v || '')) return t('{0} غرف نوم', v.split(' ')[0]);
   return values[v] || v || '—';
 };
 const sourceName = (v: string) => v === 'dari' ? 'DARI / ADREC' : 'DXBinteract';
