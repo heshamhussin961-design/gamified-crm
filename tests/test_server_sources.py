@@ -144,6 +144,37 @@ def test_native_page_startup_settles_without_retrying_collector_access_errors():
                     str(ROOT / 'tools/reelly_browser/saeb-reelly-hook.js')], check=True)
 
 
+def test_native_client_gets_current_site_session_without_credentials_or_unscoped_calls():
+    import subprocess
+    subprocess.run(['node', str(ROOT / 'tests/reelly_native_client.cjs'),
+                    str(ROOT / 'tools/reelly_browser/saeb-reelly-native.js')], check=True)
+
+
+def test_server_uses_native_adapter_and_stops_if_source_client_layout_changes(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    installed = []
+    class CDP:
+        def send(self, method, params=None):
+            if method == 'Page.addScriptToEvaluateOnNewDocument': installed.append(params['source'])
+            return {'identifier': 'native-hook'}
+        def detach(self): pass
+    class BrowserPage:
+        url = 'https://find.reelly.io/projects/2390'
+        context = SimpleNamespace(new_cdp_session=lambda _: CDP())
+        def goto(self, *a, **k): pass
+        def wait_for_function(self, *a, **k): pass
+        def evaluate(self, expression, value=None):
+            if expression == 'window.__saebCatalogReader.status().failure': return 'reelly_native_client_unavailable'
+            if '__saebCatalogReader?.stop()' in expression: return None
+            raise AssertionError('No source read may occur after native client layout failure')
+    monkeypatch.setattr(reelly, 'source_page', lambda *a: BrowserPage())
+    monkeypatch.setattr(reelly, 'guard', lambda *a: None)
+    monkeypatch.setattr(reelly, 'space', lambda *a: None)
+    with pytest.raises(SourceUnavailable, match='reelly_native_client_unavailable'):
+        reelly.collect(None, tmp_path)
+    assert installed == [(ROOT / 'tools/reelly_browser/saeb-reelly-native.js').read_text(encoding='utf8')]
+
+
 @pytest.mark.parametrize('code', [401, 403, 429])
 def test_index_access_failure_is_actionable_before_job_exists(monkeypatch, tmp_path, code):
     from types import SimpleNamespace

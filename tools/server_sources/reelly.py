@@ -57,7 +57,7 @@ def collect(browser, root, probe=False):
     if '/auth/' in page.url:
         raise SourceUnavailable('reelly_owner_login_required')
     scripts = Path(__file__).resolve().parents[1] / 'reelly_browser'
-    hook = (scripts / 'saeb-reelly-hook.js').read_text(encoding='utf8')
+    hook = (scripts / 'saeb-reelly-native.js').read_text(encoding='utf8')
     start_script = (scripts / 'saeb-reelly-collect.js').read_text(encoding='utf8')
     folder = root / 'projects'; folder.mkdir(exist_ok=True)
     cdp = page.context.new_cdp_session(page)
@@ -68,9 +68,11 @@ def collect(browser, root, probe=False):
             space(root, 30 * 1024 ** 2)
             page.goto('https://find.reelly.io/projects/2390', wait_until='domcontentloaded', timeout=60000)
             try:
-                page.wait_for_function('window.__saebCatalogReader?.ready()', timeout=45000)
+                page.wait_for_function('window.__saebCatalogReader?.ready() || window.__saebCatalogReader?.status().failure', timeout=45000)
             except Exception as exc:
                 raise SourceUnavailable('reelly_owner_login_or_source_unavailable') from exc
+            if page.evaluate('window.__saebCatalogReader.status().failure'):
+                raise SourceUnavailable('reelly_native_client_unavailable')
             if probe:
                 index = page.evaluate("async()=> (await window.__saebCatalogReader.read('/api/internal/projects/markers?limit=all')).data")
                 ids = [r['id'] for r in index['results']]
