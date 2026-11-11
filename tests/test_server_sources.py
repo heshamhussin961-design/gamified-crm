@@ -91,6 +91,46 @@ def test_network_recovery_retains_evidence_and_is_bounded(tmp_path):
         assert not reelly.retain_network_retry(tmp_path, {code})
 
 
+@pytest.mark.parametrize('access_stop', [None, 'Source access paused: 401', 'Source access paused: 403', 'Source access paused: 429'])
+def test_short_healthy_batches_renew_normally_but_access_errors_stop(monkeypatch, tmp_path, access_stop):
+    from types import SimpleNamespace
+    class CDP:
+        def send(self, method, *args): return {'identifier': 'test-hook'}
+        def detach(self): pass
+    class BrowserPage:
+        url = 'https://find.reelly.io/projects/2390'
+        context = SimpleNamespace(new_cdp_session=lambda _: CDP())
+        visits = 0
+        renewals = 0
+        completed = []
+        def goto(self, *a, **k): self.visits += 1
+        def wait_for_function(self, *a, **k): pass
+        def wait_for_timeout(self, *a): pass
+        def evaluate(self, expression, value=None):
+            if expression == '(ids)=>window.__saebCatalogCompleted=ids': self.completed = value
+            if expression == 'window.__saebCatalogJob.index':
+                return {'count': 2, 'results': [{'id': n, 'has_project_access': True} for n in (1, 2)]}
+            if expression == 'window.__saebCatalogJob.stop_after_current=true': self.renewals += 1
+            if 'rows:j.queue.splice' in expression:
+                n = self.visits
+                assert n not in self.completed, 'Completed projects must not be recollected after renewal'
+                row = {'id': n, 'complete': True, 'errors': [], 'sections': {k: {'status': 200} for k in reelly.SECTIONS}}
+                return {'rows': [row], 'status': {'running': False, 'failed': [], 'stopped': access_stop}}
+    page = BrowserPage()
+    monkeypatch.setattr(reelly, 'source_page', lambda *a: page)
+    monkeypatch.setattr(reelly, 'guard', lambda *a: None)
+    monkeypatch.setattr(reelly, 'space', lambda *a: None)
+    times = iter([0, 61, 100, 161])
+    monkeypatch.setattr(reelly.time, 'monotonic', lambda: next(times))
+    if access_stop:
+        with pytest.raises(SourceUnavailable, match='reelly_source_access_paused'): reelly.collect(None, tmp_path)
+        assert page.visits == 1, 'Access errors must never trigger another page load in the attempt'
+    else:
+        assert reelly.collect(None, tmp_path)['captured'] == 2
+        assert page.visits == 2 and page.completed == [1]
+    assert page.renewals == page.visits, 'Drain healthy batches before the old request reuse window'
+
+
 class Page:
     url = 'https://dxbinteract.com/'
     def __init__(self, text): self.text = text
