@@ -231,6 +231,31 @@ def test_container_worker_has_its_own_timeout_and_never_translates_documents():
     assert "'--documents'" not in source and "'--ocr'" not in source
 
 
+@pytest.mark.parametrize('gap', [False, True])
+def test_import_receipt_distinguishes_saved_source_gaps(tmp_path, gap):
+    file = tmp_path / 'import.log'
+    summary = {'complete': not gap, 'collected': 3, 'imported': 3, 'incomplete': [9] if gap else [], 'missing': []}
+    file.write_text('Importer started\n' + json.dumps(summary) + '\n')
+    result = runner.import_coverage(file)
+    assert result == {'source_complete': not gap, 'source_sections_missing': int(gap), 'collected': 3, 'imported': 3}
+
+
+@pytest.mark.parametrize('failure', ['missing', 'failed', 'country_unverified', 'source_stopped'])
+def test_import_receipt_cannot_mark_uncollected_or_unverified_projects_as_success(tmp_path, failure):
+    file = tmp_path / 'import.log'
+    summary = {'complete': False, 'collected': 2, 'imported': 2, 'incomplete': [9], 'missing': []}
+    summary[failure] = [17] if failure != 'source_stopped' else 'Source access paused: 401'
+    file.write_text(json.dumps(summary))
+    with pytest.raises(RuntimeError, match='reelly_import_incomplete'):
+        runner.import_coverage(file)
+
+
+def test_importer_without_a_valid_receipt_is_not_success(tmp_path):
+    file = tmp_path / 'import.log'; file.write_text('Unexpected output\n{}\n')
+    with pytest.raises(RuntimeError, match='reelly_import_receipt_missing'):
+        runner.import_coverage(file)
+
+
 def test_market_manifest_accepts_independent_source_but_rejects_duplicates(tmp_path, monkeypatch):
     from tools.refresh_market_data import load_manifest
     import market_data
