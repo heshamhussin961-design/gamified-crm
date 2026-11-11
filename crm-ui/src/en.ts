@@ -2,6 +2,7 @@ export const EN: Record<string, string> = {
  "مجدول": "Scheduled",
  "لم يكتمل تحديث من السيرفر بعد": "No server refresh has completed yet",
  "تم تحديث البيانات؛ ملفات أو ترجمة تحتاج مراجعة": "Data refreshed; files or translations need review",
+ "تم التحديث؛ بعض التفاصيل غير متاحة لدى المصدر": "Refreshed; some details are unavailable from the source",
  "التحديث متوقف ويحتاج مراجعة": "Refresh paused; review needed",
  "المساحة المتاحة لا تكفي لتحديث آمن": "Insufficient space for a safe refresh",
  "يحتاج تسجيل الدخول في متصفح السيرفر": "Sign in using the server browser",
