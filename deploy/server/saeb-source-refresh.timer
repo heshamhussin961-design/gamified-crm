@@ -1,5 +1,5 @@
 [Unit]
-Description=Check Salma daily market and three-day catalogue refresh
+Description=Check Salma daily market and 24-hour catalogue refresh
 
 [Timer]
 OnCalendar=*-*-* *:00/15:00

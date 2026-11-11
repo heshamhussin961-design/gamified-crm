@@ -33,7 +33,7 @@ def due(source, state, instant):
     if state.get('enabled') is False:
         return False
     local = instant.astimezone(ZoneInfo('Asia/Dubai'))
-    if local.hour < 9:
+    if source != 'reelly' and local.hour < 9:
         return False
     attempt = state.get('last_attempt')
     # A broken session/layout is reported, not hammered every fifteen minutes.
@@ -44,13 +44,14 @@ def due(source, state, instant):
         return True
     previous = datetime.fromisoformat(success)
     if source == 'reelly':
-        return instant - previous >= timedelta(days=3)
+        return instant - previous >= timedelta(hours=24)
     return previous.astimezone(ZoneInfo('Asia/Dubai')).date() < local.date()
 
 
 def public_state(state):
     return {'enabled': True, 'executor': 'server', 'agent': 'salma',
-            'timezone': 'Asia/Dubai', 'market_time': '09:00', 'offplan_interval_days': 3,
+            'timezone': 'Asia/Dubai', 'market_time': '09:00', 'offplan_interval_days': 1,
+            'offplan_interval_hours': 24,
             'sources': {key: {k: v for k, v in value.items() if k in
                         ('enabled', 'status', 'last_attempt', 'last_success', 'finished_at', 'reason', 'receipt', 'warnings')}
                         for key, value in state.items() if key in SOURCES}}

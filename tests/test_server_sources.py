@@ -28,10 +28,14 @@ def test_daily_schedule_uses_dubai_and_does_not_retry_failed_access_continuously
     assert not runner.due('dxbinteract', {'enabled': False}, at('2026-11-12T05:00:00'))
 
 
-def test_three_day_catalogue_interval_survives_restart():
+def test_daily_catalogue_interval_survives_restart_and_runs_overnight():
     state = {'last_success': '2026-11-10T05:00:00+00:00'}
-    assert not runner.due('reelly', state, at('2026-11-13T04:59:00'))
-    assert runner.due('reelly', state, at('2026-11-13T05:00:00'))
+    assert not runner.due('reelly', state, at('2026-11-11T04:59:59'))
+    assert runner.due('reelly', state, at('2026-11-11T05:00:00'))
+    overnight = {'last_success': '2026-11-10T00:00:00+00:00'}
+    assert runner.due('reelly', overnight, at('2026-11-11T00:00:00'))
+    assert not runner.due('dari', overnight, at('2026-11-11T00:00:00'))
+    assert runner.public_state({})['offplan_interval_hours'] == 24
 
 
 def test_status_has_no_local_paths_or_process_details():
