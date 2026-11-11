@@ -46,6 +46,13 @@ def test_status_has_no_local_paths_or_process_details():
     assert 'private' not in json.dumps(result)
 
 
+@pytest.mark.parametrize('success', ['2026-11-11T03:00:00+00:00', '2026-11-09T23:00:00+00:00'])
+def test_daily_source_start_does_not_drift_with_archive_duration_or_retry_early(success):
+    state = {'last_attempt': '2026-11-10T23:00:00+00:00', 'last_success': success}
+    assert not runner.due('reelly', state, at('2026-11-11T22:59:59'))
+    assert runner.due('reelly', state, at('2026-11-11T23:00:00'))
+
+
 def test_capture_path_cannot_escape_or_reuse_another_source():
     with pytest.raises(ValueError): runner.capture_path({'capture': '/root'}, 'dari')
     with pytest.raises(ValueError): runner.capture_path({'capture': '/srv/saeb-browser/captures/../../root'}, 'dari')

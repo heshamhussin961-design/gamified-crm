@@ -36,6 +36,12 @@ def due(source, state, instant):
     if source != 'reelly' and local.hour < 9:
         return False
     attempt = state.get('last_attempt')
+    if source == 'reelly':
+        # Anchor the daily cadence to the start, so a long archive review does
+        # not push tomorrow's start back by its whole duration. The run lock
+        # still prevents overlapping cycles, and failed access waits 24 hours.
+        previous = attempt or state.get('last_success')
+        return not previous or instant - datetime.fromisoformat(previous) >= timedelta(hours=24)
     # A broken session/layout is reported, not hammered every fifteen minutes.
     if attempt and datetime.fromisoformat(attempt).astimezone(ZoneInfo('Asia/Dubai')).date() == local.date():
         return False
@@ -43,8 +49,6 @@ def due(source, state, instant):
     if not success:
         return True
     previous = datetime.fromisoformat(success)
-    if source == 'reelly':
-        return instant - previous >= timedelta(hours=24)
     return previous.astimezone(ZoneInfo('Asia/Dubai')).date() < local.date()
 
 
