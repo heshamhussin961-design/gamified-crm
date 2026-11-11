@@ -77,6 +77,20 @@ def test_optional_source_gap_is_not_an_access_bypass():
         assert not reelly.verified_capture(row)
 
 
+def test_network_recovery_retains_evidence_and_is_bounded(tmp_path):
+    projects = tmp_path / 'projects'; projects.mkdir()
+    row = {'id': 12, 'errors': [{'section': 'media', 'error': 'Failed to fetch'}]}
+    (projects / '12.json').write_text(json.dumps(row))
+    assert reelly.retain_network_retry(tmp_path, {12})
+    assert reelly.retain_network_retry(tmp_path, {12})
+    assert not reelly.retain_network_retry(tmp_path, {12})
+    assert json.loads((tmp_path / 'network-error-history/12-1.json').read_text()) == row
+    for code in (401, 403, 429):
+        row['id'] = code; row['errors'][0]['error'] = f'Source access paused: {code}'
+        (projects / f'{code}.json').write_text(json.dumps(row))
+        assert not reelly.retain_network_retry(tmp_path, {code})
+
+
 class Page:
     url = 'https://dxbinteract.com/'
     def __init__(self, text): self.text = text
