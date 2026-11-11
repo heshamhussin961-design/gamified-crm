@@ -95,6 +95,10 @@ def import_snapshot(org, source, rows, *, captured_at, digest, source_total=None
     if stamp.tzinfo is None or stamp > datetime.now(timezone.utc): raise ValueError('Invalid capture timestamp')
     if not re.fullmatch('[0-9a-f]{64}', digest): raise ValueError('Missing content checksum')
     if not rows or len(rows) > MAX_ROWS: raise ValueError('Invalid row count')
+    if source == 'dxbinteract':
+        days={r['sale_date'] for r in rows}
+        if len(days)!=1: raise ValueError('Dubai captures must cover a single sale date')
+        day=next(iter(days));summary={**(summary or {}),'date_from':day,'date_to':day}
     if source_total is not None and (source_total < len(rows) or (coverage == 'full_export' and source_total != len(rows))): raise ValueError('Source count does not match export')
     if coverage == 'full_export' and source_total is None: raise ValueError('Full export requires verified source count')
     identity = str(uuid.uuid4())
@@ -112,19 +116,22 @@ def import_snapshot(org, source, rows, *, captured_at, digest, source_total=None
 
 
 LATEST = 'SELECT DISTINCT ON (source) * FROM market_snapshots WHERE organization_id=%s ORDER BY source,captured_at DESC,imported_at DESC,id'
+ACTIVE = "SELECT id FROM (SELECT id,row_number() OVER (PARTITION BY source,CASE WHEN source='dxbinteract' THEN summary->>'date_from' ELSE '' END ORDER BY captured_at DESC,imported_at DESC,id) AS rank FROM market_snapshots WHERE organization_id=%s) chosen WHERE rank=1"
 
 
 def status(org):
     with connection() as conn, conn.cursor(cursor_factory=RealDictCursor) as q:
         q.execute(LATEST, (str(uuid.UUID(str(org))),))
         snapshots = {r['source']:dict(r) for r in q.fetchall()}
-    return {'sources':[dict(key=k,**v,snapshot=snapshots.get(k)) for k,v in SOURCES.items()]}
+        q.execute('SELECT m.source,count(*) AS total FROM market_sales s JOIN market_snapshots m ON m.id=s.snapshot_id AND m.organization_id=s.organization_id WHERE s.organization_id=%s AND s.snapshot_id IN ('+ACTIVE+') GROUP BY m.source',(str(org),str(org)))
+        totals={r['source']:r['total'] for r in q.fetchall()}
+    return {'sources':[dict(key=k,**v,snapshot=snapshots.get(k),stored_rows=totals.get(k,0)) for k,v in SOURCES.items()]}
 
 
 def filters(org, args):
     """Bound parameters only; dates are transaction dates, never import times."""
     org = str(uuid.UUID(str(org)))
-    clauses = ['s.organization_id=%s','s.snapshot_id IN (SELECT id FROM ('+LATEST+') latest)']
+    clauses = ['s.organization_id=%s','s.snapshot_id IN ('+ACTIVE+')']
     params = [org,org]
     for field in ('emirate','project','district','property_type','sale_type','sequence'):
         value = text(args.get(field))

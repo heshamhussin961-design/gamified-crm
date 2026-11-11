@@ -109,9 +109,12 @@ def _run_once(name,text,timeout=180,session=None,attachments=None,train=False):
         from company_chat_actions import tool as account_tool
         tools.append(account_tool())
     catalog_enabled=name=='Salma' and session.get('enable_catalog') is True and not session.get('response_schema')
+    catalog_names=set()
     if catalog_enabled:
         from offplan_agent_tools import tools as catalogue_tools
-        tools.extend(catalogue_tools())
+        registered_catalogue_tools=catalogue_tools()
+        tools.extend(registered_catalogue_tools)
+        catalog_names={tool['name'] for tool in registered_catalogue_tools}
     # Conservative ceiling: UTF-8 bytes bound text tokens; attachment context is separately budgeted.
     input_bound=len((text+cfg['system']).encode())+len(json.dumps(tools).encode())+len(json.dumps(session.get('pending_tool_outputs') or []).encode())+int(session.get('context_tokens') or 0)
     if attachments:input_bound+=30000
@@ -185,7 +188,7 @@ def _run_once(name,text,timeout=180,session=None,attachments=None,train=False):
                             if source not in sources:sources.append(source)
     reply='\n'.join(texts).strip()
     calls=[x for x in outputs if x.get('type')=='function_call']
-    catalog_calls=[c for c in calls if c.get('name') in ('search_offplan_catalog','get_offplan_project')]
+    catalog_calls=[c for c in calls if c.get('name') in catalog_names]
     if len(calls)==1 and calls[0].get('name')=='prepare_employee_account' and account_form:
         from company_chat_actions import from_tool
         try:

@@ -17,7 +17,11 @@ def organization():
 @bp.route('/api/market-data/status',methods=['GET'])
 @core.check_role(ROLES)
 def market_status():
-    try: return core.success_response(market_data.json_safe(market_data.status(organization())))
+    try:
+        org=organization();result=market_data.status(org)
+        result['refresh']=core.get_setting('market_refresh_schedule:'+org,None,fresh=True)
+        result['last_refresh']=core.get_setting('market_refresh_last_run:'+org,None,fresh=True)
+        return core.success_response(market_data.json_safe(result))
     except Exception:
         logging.getLogger(__name__).exception('Market status unavailable')
         return core.error_response('تعذر قراءة بيانات السوق',503)
