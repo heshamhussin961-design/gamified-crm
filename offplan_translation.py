@@ -3,6 +3,7 @@ import hashlib,json,re,textwrap,logging
 from decimal import Decimal
 from psycopg2.extras import Json,RealDictCursor
 from company_workflow_store import connection
+from offplan_unit_labels import unit_caption
 
 MODEL='gpt-5.6-luna'
 INPUT_RATE=Decimal('0.0000002')
@@ -38,7 +39,7 @@ def strings(payload):
  def walk(value,key=''):
   if isinstance(value,dict):
    for k,v in value.items():
-    if k=='name' and 'building_id' in value and 'layout' in value:continue
+    if k=='name' and 'building_id' in value and 'layout' in value and unit_caption(v) is None:continue
     walk(v,k)
   elif isinstance(value,list):
    for item in value:walk(item,key)
@@ -168,9 +169,9 @@ def translate_batch(org,wanted):
  return translated,float(cost)
 
 def translated_payload(payload,translations,key=''):
- if isinstance(payload,dict):return {k:(v if k=='name' and 'building_id' in payload and 'layout' in payload else translated_payload(v,translations,k)) for k,v in payload.items()}
+ if isinstance(payload,dict):return {k:(v if k=='name' and 'building_id' in payload and 'layout' in payload and unit_caption(v) is None else translated_payload(v,translations,k)) for k,v in payload.items()}
  if isinstance(payload,list):return [translated_payload(v,translations,key) for v in payload]
- if translatable(payload,key):return translations.get(digest(payload),payload)
+ if translatable(payload,key):return unit_caption(payload) or translations.get(digest(payload),payload)
  return payload
 
 def translate_texts(org,wanted,workers=1):
@@ -178,6 +179,9 @@ def translate_texts(org,wanted,workers=1):
  known=cache(org,wanted)
  labels={}
  for key,text in wanted.items():
+  if label:=unit_caption(text):
+   labels[key]=label
+   continue
   if key in known:continue
   if label:=repeated_drawing_label(text):labels[key]=label
   elif text.strip().casefold() in ('st','std','studio'):labels[key]='استوديو'

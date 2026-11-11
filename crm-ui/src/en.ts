@@ -1686,4 +1686,11 @@ export const EN: Record<string, string> = {
  "وصلنا لسقف صرف المساعد اليوم؛ النتائج السابقة محفوظة": "The daily assistant spending limit has been reached. Previous results are saved.",
  "التخصص غير متاح لصلاحيات حسابك": "Your account does not have access to this specialist.",
  "الأصل الإنجليزي": "English original",
+ "موعد التسليم غير محدد": "Handover not specified",
+ "الربع {0} {1}": "Q{0} {1}",
+ "المشروع السابق": "Previous project",
+ "إغلاق": "Close",
+ "المشروع التالي": "Next project",
+ "عرض ملخص مشروع {0}": "Preview project {0}",
+ "اضغط نقطة المشروع لعرض صورته وسعره وموعد تسليمه، ثم اضغط الكارت لفتح التفاصيل. الأسهم تتيح تصفح المشاريع المشتركة في نفس الموقع.": "Select a project marker to preview its photo, price and handover, then select the card for full details. Use the arrows to browse projects sharing the same location.",
 };

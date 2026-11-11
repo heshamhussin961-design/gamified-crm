@@ -33,7 +33,10 @@ def catalogue_status():
 @bp.route('/api/offplan/catalog/map',methods=['GET'])
 @check_role(['owner','admin','manager','sales_agent'])
 def catalogue_map():
- try:return core.success_response(catalog.map_projects(organization()))
+ try:
+  from offplan_assets import replace_urls
+  data,_=replace_urls(organization(),catalog.map_projects(organization()))
+  return core.success_response(data)
  except Exception:return core.error_response('تعذر قراءة مواقع المشاريع',503)
 
 @bp.route('/api/offplan/catalog/developers',methods=['GET'])

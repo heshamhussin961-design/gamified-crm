@@ -172,8 +172,13 @@ def test_map_and_exact_developer_filter_include_every_project_and_stay_tenant_bo
   q.execute("INSERT INTO developers(id,organization_id,name) VALUES(%s,%s,'Example'),(%s,%s,'Example Plus')",(dev,org,other_dev,org))
   q.execute("INSERT INTO offplan_projects(id,organization_id,name,developer,lat,lng) SELECT gen_random_uuid(),%s,'Map fixture '||n,'Example',25.1,55.2 FROM generate_series(1,2097) n",(org,))
   q.execute("INSERT INTO offplan_projects(id,organization_id,name,developer) VALUES(gen_random_uuid(),%s,'No coordinates','Example Plus')",(org,))
+  q.execute("UPDATE offplan_projects SET price_from=1360000,handover_date='2029-07-01',source_sale_status='on_sale',images='[\"https://example.test/cover.jpg\",\"https://example.test/second.jpg\"]'::jsonb WHERE organization_id=%s AND lat IS NOT NULL",(org,))
  mapped=catalog.map_projects(org)
  assert mapped['total']==2098 and mapped['mapped']==2097 and mapped['missing_coordinates']==1
+ assert mapped['projects'][0]['cover_image']=='https://example.test/cover.jpg'
+ assert mapped['projects'][0]['handover_date']=='2029-07-01'
+ assert mapped['projects'][0]['price_from']==1360000
+ assert 'images' not in mapped['projects'][0]
  assert catalog.map_projects(other)['projects']==[]
  assert catalog.search(org,developer_id=dev)['total']==2097
  assert catalog.search(other,developer_id=dev)['total']==0
