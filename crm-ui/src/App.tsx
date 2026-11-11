@@ -77,6 +77,7 @@ const ListingsPage = lazy(() => import('./pages/RealEstate').then((m) => ({ defa
 const MapPage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.MapPage })));
 const OffersPage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.OffersPage })));
 const OffplanPage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.OffplanPage })));
+const MarketDataPage = lazy(() => import('./pages/MarketData').then((m) => ({ default: m.MarketDataPage })));
 const OffplanProjectPage = lazy(() => import('./components/OffplanCatalog').then((m) => ({ default: m.OffplanProjectPage })));
 const OwnersPage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.OwnersPage })));
 
@@ -96,6 +97,7 @@ const PAGES: Page[] = [
   ['listings', '/listings', t('العقارات'), <HomeOutlined />, 'sec-props', <ListingsPage />],
   ['owners', '/owners', t('الملّاك'), <UsergroupAddOutlined />, 'sec-props', <OwnersPage />],
   ['offplan', '/offplan', t('المشاريع'), <ApartmentOutlined />, 'sec-props', <OffplanPage />],
+  ['market-data', '/market-data', t('السوق وحركات البيع'), <BarChartOutlined />, 'sec-props', <MarketDataPage />],
   ['developers', '/developers', t('دليل المطورين'), <BankOutlined />, 'sec-props', <DevelopersPage />],
   ['external-sales', '/external-sales', t('سيلز خارجي'), <ShopOutlined />, 'sec-props', <ExternalSalesPage />],
   ['map', '/map-view', t('الخريطة'), <EnvironmentOutlined />, 'sec-props', <MapPage />],

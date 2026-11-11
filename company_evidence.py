@@ -47,7 +47,11 @@ def catalogue_read_receipt(tool, arguments, result):
     if result.get('error') or result.get('found') is False:
         return {**receipt, 'status': 'unavailable'}
     receipt['status'] = 'read'
-    if tool == 'search_offplan_catalog':
+    if tool == 'search_market_sales':
+        receipt.update(meaning='Server-recorded read of company-scoped market snapshots. Saved rows only, not company revenue or whole-market totals.',
+                       filters=arguments, totals=result.get('totals'),rows=result.get('rows'),sources=result.get('sources'),
+                       warning=result.get('warning'),crm_url=result.get('crm_url'))
+    elif tool == 'search_offplan_catalog':
         rows = result.get('projects') or []
         receipt.update(query=str(arguments.get('query') or '')[:200],
                        projects=[{**project_facts(row), 'crm_url': row.get('crm_url')} for row in rows[:5]],

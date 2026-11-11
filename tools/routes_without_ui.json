@@ -108,6 +108,9 @@
   "/api/company/brand-logo": "Selected through /api/config by crm-ui/src/companyBrand.ts and rendered in App/Login; dynamic configured image URL, with per-company logo isolation tests.",
   "/api/billing/rental": "Connected in crm-ui/src/pages/RentalSettings.tsx; legacy wiring scanner does not scan React sources.",
   "/api/billing/rental/plans": "Connected in crm-ui/src/pages/RentalSettings.tsx; legacy wiring scanner does not scan React sources.",
-  "/api/billing/rental/plans/<uuid:plan_id>": "Connected in crm-ui/src/pages/RentalSettings.tsx; legacy wiring scanner does not scan React sources."
+  "/api/billing/rental/plans/<uuid:plan_id>": "Connected in crm-ui/src/pages/RentalSettings.tsx; legacy wiring scanner does not scan React sources.",
+  "/api/market-data/status": "Connected in crm-ui/src/pages/MarketData.tsx; legacy wiring scanner does not scan React sources.",
+  "/api/market-data/sales": "Connected in crm-ui/src/pages/MarketData.tsx; legacy wiring scanner does not scan React sources.",
+  "/api/market-data/choices": "Connected in crm-ui/src/pages/MarketData.tsx; legacy wiring scanner does not scan React sources."
  }
 }
