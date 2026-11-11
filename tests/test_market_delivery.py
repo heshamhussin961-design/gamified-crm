@@ -53,3 +53,21 @@ def test_accountant_role_cannot_read_property_market(client,fake_supabase,monkey
     fake_supabase.set_table_default('employees',{'id':'test-user-id','role':'accountant'})
     monkeypatch.setattr(market,'status',lambda *a:pytest.fail('Forbidden read'))
     assert client.get('/api/market-data/status',headers={'Authorization':'Bearer test-token'}).status_code==403
+
+
+def test_provider_market_call_dispatches_and_returns_evidence_not_team_error(monkeypatch):
+    import json
+    from tests.test_company_chat_handoff import setup_adapter,response
+    first=response([{'type':'function_call','name':'search_market_sales','call_id':'market-call','arguments':json.dumps({'source':'dxbinteract'})}])
+    second=response([{'type':'message','content':[{'type':'output_text','text':'300 saved of 376 source transactions'}]}])
+    adapter,calls=setup_adapter(monkeypatch,[first,second]);reads=[]
+    def execute(name,args,session):
+        reads.append((name,args))
+        return {'totals':{'total':300},'rows':[],'sources':[{'snapshot':{'source_total':376,'coverage':'visible_sample'}}]}
+    monkeypatch.setattr(tools,'execute',execute)
+    session={'enable_catalog':True,'request_budget_usd':'2'}
+    reply,cost=adapter.run('Salma','Read saved market sales',session=session)
+    assert reply=='300 saved of 376 source transactions' and len(reads)==1 and len(calls)==2
+    assert calls[1]['input'][0]['call_id']=='market-call'
+    assert adapter._local.meta['catalogue_reads'][0]['totals']['total']==300
+    assert 'team_receipt' not in session

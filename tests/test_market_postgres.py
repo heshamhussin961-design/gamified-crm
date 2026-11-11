@@ -59,3 +59,14 @@ def test_latest_snapshot_replaces_aggregate_without_destroying_history(db):
     assert market.search(org,{})['totals']['total']==1
     with c() as con,con.cursor() as q:
         q.execute('SELECT count(*) FROM market_sales');assert q.fetchone()[0]==3
+
+
+def test_daily_dubai_preserves_previous_days_and_replaces_same_day(db):
+    org,other,c=db;rows=market.parse_dari(dari_csv())
+    for day,digest,count,captured in [('2026-11-09','a',2,'2026-01-01'),('2026-11-10','b',2,'2026-01-02'),('2026-11-10','c',1,'2026-01-03')]:
+        items=[{**r,'sale_date':day} for r in rows[:count]]
+        market.import_snapshot(org,'dxbinteract',items,captured_at=captured+'T00:00:00+00:00',digest=digest*64,source_total=2)
+    assert market.search(org,{})['totals']['total']==3
+    assert market.search(org,{'date_from':'2026-11-10'})['totals']['total']==1
+    assert market.status(org)['sources'][1]['stored_rows']==3
+    assert market.search(other,{})['totals']['total']==0

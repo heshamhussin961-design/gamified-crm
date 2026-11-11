@@ -14,7 +14,22 @@ const values: Record<string, string> = {
   'duplex': t('دوبلكس'), 'penthouse': t('بنتهاوس'), 'other': t('أخرى'), 'residential': t('سكني'),
   'commercial': t('تجاري'), 'agricultural': t('زراعي'), 'unclassified': t('غير مصنف'), 'studio': t('استوديو'),
 };
-const label = (v: string) => values[v] || v || '—';
+const sourceTypesArabic: Record<string, string> = {
+  'plot': 'أرض', 'townhouse': 'تاون هاوس', 'shop': 'محل تجاري',
+  'clinic / hospital': 'عيادة / مستشفى', 'cooling utility': 'مرفق تبريد', 'factory': 'مصنع',
+  'hotel / resort / serviced apartments': 'فندق / منتجع / شقق فندقية', 'mall / market / retail center': 'مركز تجاري / سوق',
+  'mosque': 'مسجد', 'office complex': 'مجمع مكاتب', 'petrol station': 'محطة وقود', 'park': 'حديقة',
+  'parking': 'مواقف سيارات', 'residential complex': 'مجمع سكني', 'residential complex (staff accommodation)': 'مجمع سكني للموظفين',
+  'school': 'مدرسة', 'workshop': 'ورشة', 'other commercial plot': 'أرض تجارية أخرى', 'other industrial plot': 'أرض صناعية أخرى',
+  'other mixed-use plot': 'أرض متعددة الاستخدامات أخرى', 'other plot': 'أرض أخرى', 'other public plot': 'أرض مرافق عامة أخرى',
+  'other recreational plot': 'أرض ترفيهية أخرى', 'other residential plot': 'أرض سكنية أخرى', 'other temporary plot': 'أرض استخدام مؤقت أخرى',
+};
+const label = (v: string): string => {
+  if (!isEn && sourceTypesArabic[v]) return sourceTypesArabic[v];
+  if (!isEn && v?.startsWith('plot for ')) return 'أرض مخصصة لـ' + label(v.slice(9));
+  if (!isEn && /^\d+ beds?$/.test(v || '')) return v.split(' ')[0] + ' غرف نوم';
+  return values[v] || v || '—';
+};
 const sourceName = (v: string) => v === 'dari' ? 'DARI / ADREC' : 'DXBinteract';
 const captured = (v: string) => v ? new Date(v).toLocaleString(isEn ? 'en-AE' : 'ar-AE', { timeZone: 'Asia/Dubai' }) : '—';
 const numeric = (v: unknown) => v == null ? '—' : Number(v).toLocaleString(isEn ? 'en-AE' : 'ar-AE', { maximumFractionDigits: 2 });
@@ -48,12 +63,15 @@ export function MarketDataPage() {
   return <>
     <PageTitle title={t('السوق وحركات البيع')} sub={t('بيانات DXBinteract وداري المحفوظة داخل الشركة')} extra={<Button onClick={reload}>{t('تحديث العرض')}</Button>} />
     <Err error={source.error || result.error || options.error} />
+    {source.data?.refresh?.enabled && <Alert type="info" showIcon style={{ marginBottom: 16 }} message={t('سلمى — تحديث يومي الساعة ٩ صباحًا بتوقيت دبي')} description={t('التحديث يجمع بيانات جديدة من كروم على جهازك. يلزم أن يكون الكمبيوتر وكروم متاحين والحساب مفتوحًا. وقت الحفظ والتغطية ظاهران لكل مصدر أدناه.')} />}
+    {source.data?.last_refresh && <Typography.Paragraph>{t('آخر محاولة تحديث')}: {captured(source.data.last_refresh.finished_at || source.data.last_refresh.started_at)} — {source.data.last_refresh.status === 'completed' ? t('اكتمل تحديث البيانات') : source.data.last_refresh.status === 'running' ? t('التحديث جارٍ') : t('تعذر التحديث؛ البيانات السابقة محفوظة')}</Typography.Paragraph>}
     <Alert type="info" showIcon style={{ marginBottom: 16 }} message={t('أرقام السوق تخص السجلات المحفوظة والفلاتر المختارة')} description={t('هذه بيانات سوق من المصادر، وليست صفقات أو إيرادات الصائب. تاريخ الحفظ لا يعني أن الأسعار أو الوحدات متاحة الآن. تحديث العرض يقرأ آخر نسخة محفوظة ولا يجمع بيانات جديدة من المصدر.')} />
     <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>{(source.data?.sources || []).map((s: any) => <Col xs={24} lg={12} key={s.key}>
       <Card title={s.name} extra={<a href={s.url} target="_blank" rel="noopener noreferrer">{t('فتح المصدر')}</a>}>
         {s.snapshot ? <>
           <Tag color={s.snapshot.coverage === 'full_export' ? 'green' : 'gold'}>{s.snapshot.coverage === 'full_export' ? t('تصدير المصدر كامل لهذه النسخة') : t('عينة من النتائج الظاهرة بالمصدر')}</Tag>
-          <Statistic title={t('حركات محفوظة')} value={s.snapshot.record_count} />
+          <Statistic title={t('حركات محفوظة')} value={s.stored_rows ?? s.snapshot.record_count} />
+          <div>{t('حركات آخر نسخة محفوظة')}: {numeric(s.snapshot.record_count)}</div>
           {s.snapshot.source_total != null && <div>{t('عدد النتائج في المصدر لهذه الفترة')}: {numeric(s.snapshot.source_total)}</div>}
           <Typography.Paragraph style={{ marginTop: 8, marginBottom: 0 }}>{t('آخر حفظ بتوقيت دبي')}: {captured(s.snapshot.captured_at)}</Typography.Paragraph>
           <div>{t('فترة الحركات')}: <bdi>{s.snapshot.summary?.date_from} — {s.snapshot.summary?.date_to}</bdi></div>
