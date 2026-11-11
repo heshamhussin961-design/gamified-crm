@@ -161,6 +161,25 @@ shutil.rmtree(p)
     subprocess.run(['docker', 'exec', 'alsaeb-crm', 'python', '-c', program, target], check=True, timeout=60)
 
 
+def import_coverage(log):
+    """An exited importer is not proof that every source section was available."""
+    for line in reversed(log.read_text(encoding='utf8').splitlines()):
+        try:
+            value = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(value, dict) or not {'complete', 'collected', 'imported', 'incomplete', 'missing'} <= value.keys():
+            continue
+        if value.get('failed') or value.get('missing') or value.get('country_unverified') or value.get('source_stopped'):
+            raise RuntimeError('reelly_import_incomplete')
+        gaps = value['incomplete']
+        if not isinstance(gaps, list) or (value['complete'] is not True and not gaps):
+            raise RuntimeError('reelly_import_incomplete')
+        return {'source_complete': value['complete'] is True, 'source_sections_missing': len(gaps),
+                'imported': value['imported'], 'collected': value['collected']}
+    raise RuntimeError('reelly_import_receipt_missing')
+
+
 def refresh(source, record, logs):
     capture = capture_path(record, source)
     record['capture'] = str(capture)
@@ -187,7 +206,9 @@ def refresh(source, record, logs):
                      '--directory', target, '--organization', ORG, '--run-id', run_id, '--executor', 'server', seconds=1740),
                     logs / 'import.log', 1800)
             record['receipt'] = json.loads(captured.read_text())
-            record['warnings'] = []
+            coverage = import_coverage(logs / 'import.log')
+            record['receipt'].update(coverage)
+            record['warnings'] = [] if coverage['source_complete'] else ['source:incomplete_sections']
             # Metadata only; existing durable cumulative USD20 ledger, no POST
             # retry and no PDF/HTML brochure/OCR pipeline flags.
             for phase, args, limit in (
