@@ -92,7 +92,7 @@ def test_network_recovery_retains_evidence_and_is_bounded(tmp_path):
 
 
 @pytest.mark.parametrize('access_stop', [None, 'Source access paused: 401', 'Source access paused: 403', 'Source access paused: 429'])
-def test_short_healthy_batches_renew_normally_but_access_errors_stop(monkeypatch, tmp_path, access_stop):
+def test_native_session_streams_saved_projects_without_page_reloads_or_access_retries(monkeypatch, tmp_path, access_stop):
     from types import SimpleNamespace
     class CDP:
         def send(self, method, *args): return {'identifier': 'test-hook'}
@@ -103,6 +103,7 @@ def test_short_healthy_batches_renew_normally_but_access_errors_stop(monkeypatch
         visits = 0
         renewals = 0
         completed = []
+        batches = 0
         def goto(self, *a, **k): self.visits += 1
         def wait_for_function(self, *a, **k): pass
         def wait_for_timeout(self, *a): pass
@@ -112,23 +113,22 @@ def test_short_healthy_batches_renew_normally_but_access_errors_stop(monkeypatch
                 return {'count': 2, 'results': [{'id': n, 'has_project_access': True} for n in (1, 2)]}
             if expression == 'window.__saebCatalogJob.stop_after_current=true': self.renewals += 1
             if 'rows:j.queue.splice' in expression:
-                n = self.visits
+                self.batches += 1
+                n = self.batches
                 assert n not in self.completed, 'Completed projects must not be recollected after renewal'
                 row = {'id': n, 'complete': True, 'errors': [], 'sections': {k: {'status': 200} for k in reelly.SECTIONS}}
-                return {'rows': [row], 'status': {'running': False, 'failed': [], 'stopped': access_stop}}
+                return {'rows': [row], 'status': {'running': False, 'queued': 1 if n == 1 and not access_stop else 0, 'failed': [], 'stopped': access_stop}}
     page = BrowserPage()
     monkeypatch.setattr(reelly, 'source_page', lambda *a: page)
     monkeypatch.setattr(reelly, 'guard', lambda *a: None)
     monkeypatch.setattr(reelly, 'space', lambda *a: None)
-    times = iter([0, 61, 100, 161])
-    monkeypatch.setattr(reelly.time, 'monotonic', lambda: next(times))
     if access_stop:
         with pytest.raises(SourceUnavailable, match='reelly_source_access_paused'): reelly.collect(None, tmp_path)
         assert page.visits == 1, 'Access errors must never trigger another page load in the attempt'
     else:
         assert reelly.collect(None, tmp_path)['captured'] == 2
-        assert page.visits == 2 and page.completed == [1]
-    assert page.renewals == page.visits, 'Drain healthy batches before the old request reuse window'
+        assert page.visits == 1 and page.batches == 2, 'Drain the final queue without reloading the source page'
+    assert page.renewals == 0, 'Native session renewal does not require navigation'
 
 
 class Page:
@@ -175,6 +175,25 @@ def test_server_uses_native_adapter_and_stops_if_source_client_layout_changes(mo
     assert installed == [(ROOT / 'tools/reelly_browser/saeb-reelly-native.js').read_text(encoding='utf8')]
 
 
+@pytest.mark.parametrize('status', [401, 403, 429])
+def test_document_access_warning_stops_before_native_client_discovery(monkeypatch, tmp_path, status):
+    from types import SimpleNamespace
+    class CDP:
+        def send(self, *a): return {'identifier': 'hook'}
+        def detach(self): pass
+    class BrowserPage:
+        url = 'https://find.reelly.io/projects/2390'
+        context = SimpleNamespace(new_cdp_session=lambda _: CDP())
+        def goto(self, *a, **k): return SimpleNamespace(status=status)
+        def wait_for_function(self, *a, **k): raise AssertionError('Access checkpoint must not start discovery')
+        def evaluate(self, expression, value=None): assert '__saebCatalogReader?.stop()' in expression
+    monkeypatch.setattr(reelly, 'source_page', lambda *a: BrowserPage())
+    monkeypatch.setattr(reelly, 'guard', lambda *a: None)
+    monkeypatch.setattr(reelly, 'space', lambda *a: None)
+    with pytest.raises(SourceUnavailable, match='source_access_warning'):
+        reelly.collect(None, tmp_path)
+
+
 @pytest.mark.parametrize('code', [401, 403, 429])
 def test_index_access_failure_is_actionable_before_job_exists(monkeypatch, tmp_path, code):
     from types import SimpleNamespace
@@ -199,7 +218,7 @@ def test_index_access_failure_is_actionable_before_job_exists(monkeypatch, tmp_p
     assert page.visits == 1
 
 
-@pytest.mark.parametrize('body', ['Performing security verification', 'Verifying you are human', 'Too many requests', 'Access denied'])
+@pytest.mark.parametrize('body', ['Performing security verification', 'Verifying you are human', 'Too many requests', 'Access denied', 'Vercel Security Checkpoint', 'Failed to verify your browser'])
 def test_source_challenge_stops_collection(body):
     with pytest.raises(SourceUnavailable, match='source_access_warning'):
         guard(Page(body), 'dxbinteract.com')

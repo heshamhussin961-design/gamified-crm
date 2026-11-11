@@ -65,7 +65,7 @@ def guard(page, host):
     if urlsplit(page.url).hostname != host:
         raise SourceUnavailable('source_navigation_changed')
     body = page.locator('body').inner_text(timeout=20000)
-    if re.search(r'verify you are human|verifying you are human|too many requests|access denied|checking your browser|performing security verification|security service to protect against malicious bots', body, re.I):
+    if re.search(r'verify you are human|verifying you are human|too many requests|access denied|checking your browser|performing security verification|security service to protect against malicious bots|vercel security checkpoint|failed to verify your browser', body, re.I):
         raise SourceUnavailable('source_access_warning')
     return body
 
