@@ -64,6 +64,12 @@ project/media/location reads were verified. A probe is not a fresh full import.
 Optional source 5xx gaps remain recorded as incomplete; required sections cannot
 be silently lost. No automatic login or challenge bypass is attempted.
 
+Healthy collection batches drain after 60 seconds, then navigate the normal
+project page again before starting the next batch. This replaces the previous
+330-second request reuse, which could outlive the site's short request lifetime.
+Completed snapshots survive each page renewal. An actual 401/403/429 still stops
+the attempt immediately; page renewal is not an error retry or a new login.
+
 Imports preserve manual projects/history. Existing archiving keeps image
 quality70/full dimensions and verifies brochure image compression against
 text/pages/geometry; signed/protected files remain unchanged. Documents retain

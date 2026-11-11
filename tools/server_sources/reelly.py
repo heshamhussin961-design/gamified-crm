@@ -17,6 +17,9 @@ SECTIONS = {'project', 'media', 'points-of-interest', 'payment_plan', 'units',
             'sales-contacts', 'broker-contacts', 'developer-news', 'onboarding-video',
             'marketing-block'}
 REQUIRED = {'project', 'media', 'points-of-interest'}
+# The site's successful request is only reused for a short batch. Renew through
+# the ordinary page while access is healthy, never in response to 401/403/429.
+PAGE_BATCH_SECONDS = 60
 
 
 def verified_capture(row):
@@ -94,11 +97,13 @@ def collect(browser, root, probe=False):
                 raise SourceUnavailable('reelly_incomplete_index')
             save(root / 'index.json', index)
             cycle = time.monotonic()
+            draining = False
             while True:
                 guard(page, 'find.reelly.io')
                 space(root, 10 * 1024 ** 2)
-                if time.monotonic() - cycle > 330:
+                if not draining and time.monotonic() - cycle >= PAGE_BATCH_SECONDS:
                     page.evaluate('window.__saebCatalogJob.stop_after_current=true')
+                    draining = True
                 data = page.evaluate('''()=>{const j=window.__saebCatalogJob;return {
                     rows:j.queue.splice(0,20),status:{running:j.running,done:j.done,total:j.total,
                     requests:j.requests,failed:j.failed,stopped:j.stopped,started:j.started,
@@ -121,6 +126,9 @@ def collect(browser, root, probe=False):
             if not accessible - captured:
                 return {'source_count': len(ids), 'accessible_count': len(accessible),
                         'captured': len(accessible & captured), 'provider_calls': 0}
+            if draining and not data['status'].get('failed'):
+                print(json.dumps({'ordinary_page_refresh': True, 'captured': len(accessible & captured),
+                                  'remaining': len(accessible - captured)}), flush=True)
             failed = set(data['status'].get('failed') or []) - captured
             if failed and retain_network_retry(root, failed):
                 print(json.dumps({'network_retry_projects': sorted(failed), 'backoff_seconds': 30}), flush=True)
