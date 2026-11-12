@@ -30,6 +30,7 @@ const PORT = process.env.PORT || 8088;
 const FLASK_URL = (process.env.FLASK_URL || 'http://localhost:5000').replace(/\/$/, '');
 const SECRET = process.env.WA_GATEWAY_SECRET || '';
 const SESS_DIR = process.env.WA_SESSIONS_DIR || path.join(__dirname, 'sessions');
+const SYNC_HISTORY = ['1', 'true', 'yes', 'on'].includes((process.env.WA_SYNC_HISTORY || '1').toLowerCase());
 
 const logger = pino({ level: process.env.LOG_LEVEL || 'warn' });
 const sessions = {}; // accountId -> { sock, qr, status, phone, historySynced }
@@ -287,7 +288,7 @@ async function startSession(accountId) {
     auth: state,
     logger,
     printQRInTerminal: false,
-    syncFullHistory: true,
+    syncFullHistory: SYNC_HISTORY,
     markOnlineOnConnect: false,
   });
 
@@ -336,6 +337,7 @@ async function startSession(accountId) {
 
   // First full-history sync → ship chats + numbers to Flask for analysis
   sock.ev.on('messaging-history.set', async ({ chats, contacts, messages }) => {
+    if (!SYNC_HISTORY) return;
     if (sess.historySynced) return;
     sess.historySynced = true;
     const byJid = {};

@@ -1419,6 +1419,8 @@ def _wa_refresh_analysis(account_id, chat_id, chat_jid, min_gap_min=10):
     على كل واحدة تكلفة من غير فايدة: الملخّص مابيتغيّرش بين
     «تمام» و«اوك».
     """
+    if os.getenv('WA_AUTO_ANALYZE', '1').lower() not in ('1', 'true', 'yes', 'on'):
+        return False
     if not chat_id:
         return False
     try:
@@ -1459,6 +1461,8 @@ def datetime_now_iso():
 
 def _wa_analyze_chats(account_id, chats):
     """Run AI analysis over a batch of chats and store summary/score on wa_chats."""
+    if os.getenv('WA_AUTO_ANALYZE', '1').lower() not in ('1', 'true', 'yes', 'on'):
+        return
     for ch in chats or []:
         try:
             res = ai_client.analyze_chat(ch.get('name'), ch.get('phone'), ch.get('messages') or [])
