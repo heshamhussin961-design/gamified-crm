@@ -230,3 +230,21 @@ def test_budget_reservation_rejection_has_no_transport_and_keeps_inbound(channel
     assert query('SELECT error_code FROM wa_inbound_jobs') == [('daily_budget_limit',)]
     assert [c[0] for c in calls] == ['model']
     assert query('SELECT count(*) FROM whatsapp_messages')[0][0] == 1
+
+
+def test_customer_catalogue_capability_and_partial_round_cost_are_preserved(channel, monkeypatch):
+    org, _, event, query = channel
+    def reject_after_read(session):
+        assert session['enable_catalog'] is True
+        assert session['catalog_audience'] == 'customer'
+        assert not session.get('enable_team_handoff') and not session.get('enable_account_form')
+        error = RuntimeError('سقف صرف المساعد الحالي لا يكفي لهذا الطلب')
+        error.provider_completed_cost_usd = 0.025
+        raise error
+    calls = providers(monkeypatch, callback=reject_after_read)
+    incoming.ingest(org, event)
+    assert incoming.process_one(org)
+    assert incoming.process_one(org) is False
+    state, reason, cost = query('SELECT status,error_code,cost_usd FROM wa_inbound_jobs')[0]
+    assert state == 'failed' and reason == 'daily_budget_limit' and float(cost) == 0.025
+    assert [c[0] for c in calls] == ['model']
