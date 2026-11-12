@@ -31,9 +31,18 @@ const FLASK_URL = (process.env.FLASK_URL || 'http://localhost:5000').replace(/\/
 const SECRET = process.env.WA_GATEWAY_SECRET || '';
 const SESS_DIR = process.env.WA_SESSIONS_DIR || path.join(__dirname, 'sessions');
 const SYNC_HISTORY = ['1', 'true', 'yes', 'on'].includes((process.env.WA_SYNC_HISTORY || '1').toLowerCase());
+const MEDIA_DIR = process.env.WA_MEDIA_DIR || path.join(__dirname, 'temp_media');
 
 const logger = pino({ level: process.env.LOG_LEVEL || 'warn' });
 const sessions = {}; // accountId -> { sock, qr, status, phone, historySynced }
+const durableInbound = process.env.WA_DURABLE_INBOUND === '1';
+let inboundOutbox;
+if (durableInbound) {
+  inboundOutbox = require('./inbound-outbox').createOutbox(path.join(MEDIA_DIR, 'events'),
+    async payload => axios.post(`${FLASK_URL}/api/wa/gateway/inbound`, payload,
+      { headers: { 'X-Gateway-Secret': SECRET }, timeout: 12000 }));
+  setInterval(() => inboundOutbox.flush().catch(() => logger.warn('CRM inbound delivery pending')), 10000).unref();
+}
 
 // ─────────────────────────────────────────────────────────────
 //  السر مطلوب — الخدمة مابتقومش من غيره
@@ -100,7 +109,7 @@ app.use((req, res, next) => {
 // الجيتواي، فالسحب فاشل أصلاً. لما نصلّح B8، `bot_agents.py`
 // (السطرين 664 و686) لازم يبعت `X-Gateway-Secret` مع
 // `requests.get` وإلا هياخد 401 من الحارس ده.
-app.use('/media', express.static(path.join(__dirname, 'temp_media')));
+app.use('/media', express.static(MEDIA_DIR));
 
 // ─────────────────────────────────────────────────────────────
 //  التحقق من شكل معرّف الحساب
@@ -128,6 +137,10 @@ app.param('id', (req, res, next, id) => {
 // ── helpers ──────────────────────────────────────────────────────────
 async function flask(pathname, payload) {
   try {
+    if (inboundOutbox && pathname === '/api/wa/gateway/inbound') {
+      await inboundOutbox.enqueue(payload);
+      return;
+    }
     await axios.post(`${FLASK_URL}${pathname}`, payload, {
       headers: { 'X-Gateway-Secret': SECRET },
       timeout: 12000,
@@ -438,7 +451,7 @@ async function startSession(accountId) {
             else if (mtype === 'video') ext = 'mp4';
             
             const filename = `${m.key.id}.${ext}`;
-            const tempDir = path.join(__dirname, 'temp_media');
+            const tempDir = MEDIA_DIR;
             if (!fs.existsSync(tempDir)) {
               fs.mkdirSync(tempDir, { recursive: true });
             }
@@ -477,6 +490,7 @@ async function startSession(accountId) {
         media_url: mediaUrl,
         is_group: isGroup,
         wa_msg_id: m.key && m.key.id,
+        timestamp: Number(m.messageTimestamp) || null,
         // null في أغلب الرسايل — بتتملّى بس في أول رسالة من إعلان
         ad_referral: adReferral(m),
       });

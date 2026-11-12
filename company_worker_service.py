@@ -18,6 +18,9 @@ def main():
     while not stop.is_set():
         try:
             store.worker_tick()
+            if os.getenv('WA_INBOUND_ONLY_ACCOUNT_ID'):
+                from wa_inbound_only import process_one
+                process_one(os.getenv('DEFAULT_ORG_ID'))
             # Keep readiness truthful without attempting paid calls before configuration.
             if os.getenv('OPENAI_API_KEY') and status(os.getenv('DEFAULT_ORG_ID'))['active']:
                 job=store.claim()

@@ -1945,6 +1945,23 @@ def wa_send_message():
     text = (data.get('text') or '').strip()
     if not account_id or not to or not text:
         return error_response('account_id و to و text مطلوبين', 400)
+    dedicated = os.getenv('WA_INBOUND_ONLY_ACCOUNT_ID', '').strip()
+    if dedicated:
+        if account_id != dedicated:
+            return error_response('This number is not configured for this company', 400)
+        # Keep the canonical LID chat when the UI submits its resolved phone.
+        known = db.table('wa_chats').select('chat_jid,phone,name').eq('account_id', dedicated).eq('phone', str(to).split('@')[0].lstrip('+')).limit(1).execute().data or []
+        chat = known[0] if known else {}
+        jid = chat.get('chat_jid') or (str(to) if '@' in str(to) else str(to).lstrip('+') + '@s.whatsapp.net')
+        res = wa_gateway.send_message(account_id, jid, text, reason='manual')
+        if not res.get('ok') or not res.get('message_id'):
+            return error_response('WhatsApp did not confirm sending; do not repeat automatically', 503)
+        from wa_inbound_only import ingest
+        import time
+        ingest(os.getenv('DEFAULT_ORG_ID'), {'account_id': account_id, 'chat_jid': jid,
+            'from': chat.get('phone') or str(to).split('@')[0], 'name': chat.get('name'),
+            'body': text, 'direction': 'outbound', 'wa_msg_id': res['message_id'], 'timestamp': time.time()})
+        return success_response(res)
     # إرسال يدوي — موظف ضاغط زرار، مش رسالة آلية
     res = wa_gateway.send_message(account_id, to, text, reason='manual')
     # ✋ موظف رد بنفسه من شاشة الـCRM → البوت يسكت في الشات ده، زي
@@ -2490,6 +2507,14 @@ def wa_gateway_inbound():
     if not _verify_gateway_secret():
         return error_response('unauthorized', 401)
     data = request.json or {}
+    # Dedicated new installations have a durable, metered inbound-only worker.
+    # Return before every legacy qualification, escalation or analysis path.
+    if os.getenv('WA_INBOUND_ONLY_ACCOUNT_ID', '').strip():
+        from wa_inbound_only import ingest
+        try:
+            return success_response(ingest(os.getenv('DEFAULT_ORG_ID'), data))
+        except ValueError as error:
+            return error_response(str(error), 400)
     acc_id = data.get('account_id')
     chat_jid = data.get('chat_jid')
     from_phone = (data.get('from') or '').lstrip('+')
