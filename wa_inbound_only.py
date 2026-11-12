@@ -145,6 +145,12 @@ def process_one(org):
         q.execute('SELECT pg_try_advisory_lock(hashtext(%s)) AS acquired', (str(org) + ':wa-worker:' + account,))
         if not q.fetchone()['acquired']:
             return False
+        # A temporary reconnect is not a reason to discard an already recorded
+        # inbound request. Keep it queued, bounded by the 24-hour expiry below.
+        q.execute('SELECT status FROM wa_accounts WHERE organization_id=%s AND id=%s', (org, account))
+        current = q.fetchone()
+        if not current or current['status'] != 'connected':
+            return False
         q.execute("UPDATE wa_inbound_jobs SET status='needs_review',error_code='interrupted_boundary' WHERE organization_id=%s AND account_id=%s AND status IN ('generating','generated','sending') AND updated_at<now()-interval '10 minutes'", (org, account))
         q.execute("SELECT * FROM wa_inbound_jobs WHERE organization_id=%s AND account_id=%s AND status='queued' ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED", (org, account))
         job = q.fetchone()
@@ -177,9 +183,9 @@ def process_one(org):
             reply, cost = runtime.run('Yusuf', prompt, timeout=90, session=session)
             if runtime.last_run_meta().get('state') != 'ok' or not reply.strip():
                 raise RuntimeError('empty_or_incomplete_model_response')
-        except Exception:
+        except Exception as error:
             code = 'provider_outcome_unknown' if session.get('uncertain') else 'generation_failed'
-            if not session.get('uncertain') and not runtime.budget_ok():
+            if not session.get('uncertain') and ('سقف صرف المساعد' in str(error) or not runtime.budget_ok()):
                 code = 'daily_budget_limit'
             _state(q, job, 'needs_review' if session.get('uncertain') else 'failed', code)
             conn.commit()

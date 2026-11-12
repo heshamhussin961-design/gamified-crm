@@ -205,3 +205,28 @@ def test_media_reference_and_original_body_survive_in_both_crm_views(channel):
     incoming.ingest(org, {**event, 'type': 'document', 'media_url': '/media/valid.pdf'})
     assert query('SELECT media_url FROM wa_messages') == [('/api/wa/media/valid.pdf',)]
     assert query('SELECT media_url FROM whatsapp_messages') == [('/api/wa/media/valid.pdf',)]
+
+
+def test_reconnect_retains_fresh_inbound_until_connected(channel, monkeypatch):
+    org, _, event, query = channel
+    calls = providers(monkeypatch)
+    incoming.ingest(org, event)
+    query("UPDATE wa_accounts SET status='disconnected'")
+    assert incoming.process_one(org) is False
+    assert query('SELECT status FROM wa_inbound_jobs') == [('queued',)]
+    assert calls == []
+    query("UPDATE wa_accounts SET status='connected'")
+    incoming.process_one(org)
+    assert [c[0] for c in calls] == ['model', 'send']
+
+
+def test_budget_reservation_rejection_has_no_transport_and_keeps_inbound(channel, monkeypatch):
+    org, _, event, query = channel
+    def reject(session):
+        raise RuntimeError('سقف صرف المساعد الحالي لا يكفي لهذا الطلب')
+    calls = providers(monkeypatch, callback=reject)
+    incoming.ingest(org, event)
+    incoming.process_one(org)
+    assert query('SELECT error_code FROM wa_inbound_jobs') == [('daily_budget_limit',)]
+    assert [c[0] for c in calls] == ['model']
+    assert query('SELECT count(*) FROM whatsapp_messages')[0][0] == 1
