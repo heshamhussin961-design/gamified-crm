@@ -8,7 +8,8 @@ export function SourceRefreshStatus({ value, sources }: { value: any; sources: s
   const status = (v: string, warnings: string[] = []) => v === 'completed' ? t('اكتمل تحديث البيانات') : v === 'running' ? t('التحديث جارٍ') : v === 'scheduled' ? t('مجدول') : v === 'completed_with_gaps' ? warnings.length > 0 && warnings.every(w => w === 'source:incomplete_sections') ? t('تم التحديث؛ بعض التفاصيل غير متاحة لدى المصدر') : t('تم تحديث البيانات؛ ملفات أو ترجمة تحتاج مراجعة') : t('التحديث متوقف ويحتاج مراجعة');
   const reason = (v: string) => v?.includes('storage_low') ? t('المساحة المتاحة لا تكفي لتحديث آمن') : v?.includes('login') ? t('يحتاج تسجيل الدخول في متصفح السيرفر') : v?.includes('access') ? t('المصدر يطلب فحص أمان أو السماح بالوصول') : t('راجع نتيجة آخر محاولة تحديث');
   return <Alert style={{ marginBottom: 16 }} type="info" showIcon message={t('سلمى — تحديث تلقائي من السيرفر')} description={<>
-    <div>{sources.includes('reelly') ? t('تحديث الأوفبلان كل ٢٤ ساعة، حتى وجهازك مغلق.') : t('تحديث السوق يوميًا الساعة ٩ صباحًا بتوقيت دبي، حتى وجهازك مغلق.')}</div>
+    <div>{value.catalogue_mirror ? t('مزامنة يومية للكتالوج الساعة ١٢ ظهرًا بتوقيت دبي، حتى وجهازك مغلق.') : sources.includes('reelly') ? t('تحديث الأوفبلان كل ٢٤ ساعة، حتى وجهازك مغلق.') : t('تحديث السوق يوميًا الساعة ٩ صباحًا بتوقيت دبي، حتى وجهازك مغلق.')}</div>
+    {value.catalogue_mirror && value.mirror_completed_at && <div>{t('آخر مزامنة لهذه النسخة')}: {date(value.mirror_completed_at)}</div>}
     {sources.map(key => { const item = value.sources?.[key]; if (!item) return null; return <div key={key} style={{ marginTop: 8 }}>
       <Space wrap><b>{names[key]}</b><Tag color={item.status === 'completed' ? 'green' : item.status === 'running' ? 'blue' : 'gold'}>{status(item.status, item.warnings)}</Tag></Space>
       <div>{t('آخر حفظ ناجح')}: {date(item.last_success)}</div>

@@ -10,6 +10,8 @@ export const EN: Record<string, string> = {
  "راجع نتيجة آخر محاولة تحديث": "Review the last refresh attempt",
  "سلمى — تحديث تلقائي من السيرفر": "Salma — automatic server refresh",
  "تحديث الأوفبلان كل ٢٤ ساعة، حتى وجهازك مغلق.": "Off-plan refresh every 24 hours, even when your computer is off.",
+ "مزامنة يومية للكتالوج الساعة ١٢ ظهرًا بتوقيت دبي، حتى وجهازك مغلق.": "Daily catalogue sync at 12 PM Dubai time, even when your computer is off.",
+ "آخر مزامنة لهذه النسخة": "Last sync to this installation",
  "تحديث السوق يوميًا الساعة ٩ صباحًا بتوقيت دبي، حتى وجهازك مغلق.": "Market refresh daily at 9 AM Dubai time, even when your computer is off.",
  "عيادة / مستشفى": "Clinic / hospital",
  "مرفق تبريد": "Cooling utility",
