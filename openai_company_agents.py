@@ -108,10 +108,13 @@ def _run_once(name,text,timeout=180,session=None,attachments=None,train=False):
     if account_form:
         from company_chat_actions import tool as account_tool
         tools.append(account_tool())
-    catalog_enabled=name=='Salma' and session.get('enable_catalog') is True and not session.get('response_schema')
+    catalog_enabled=name in ('Salma','Yusuf') and session.get('enable_catalog') is True and not session.get('response_schema')
     catalog_names=set()
     if catalog_enabled:
-        from offplan_agent_tools import tools as catalogue_tools
+        if name=='Yusuf':
+            from yusuf_catalog_tools import tools as catalogue_tools
+        else:
+            from offplan_agent_tools import tools as catalogue_tools
         registered_catalogue_tools=catalogue_tools()
         tools.extend(registered_catalogue_tools)
         catalog_names={tool['name'] for tool in registered_catalogue_tools}
@@ -200,7 +203,10 @@ def _run_once(name,text,timeout=180,session=None,attachments=None,train=False):
         session['pending_tool_outputs']=[{'type':'function_call_output','call_id':calls[0]['call_id'],'output':json.dumps(receipt,ensure_ascii=False)}]
         reply=receipt['reply']
     elif catalog_calls and len(catalog_calls)==len(calls) and catalog_enabled:
-        from offplan_agent_tools import execute
+        if name=='Yusuf':
+            from yusuf_catalog_tools import execute
+        else:
+            from offplan_agent_tools import execute
         from company_evidence import catalogue_read_receipt
         results=[]
         catalogue_reads=[]
@@ -251,7 +257,9 @@ def run(name,text,timeout=180,session=None,attachments=None,train=False):
     try:
         for index in range(4):
             if original_budget is not None:session['request_budget_usd']=str(max(Decimal(0),Decimal(str(original_budget))-Decimal(str(total))))
-            reply,cost=_run_once(name,text if not index else 'Use the catalogue tool result to answer the owner. Report source date and missing data accurately.',timeout,session,attachments if not index else None,train)
+            followup=('Use the saved catalogue result to answer the WhatsApp customer concisely in their language. No internal links or metadata. Preserve prices and dates, distinguish source snapshot from confirmed availability.'
+                      if session.get('catalog_audience')=='customer' else 'Use the catalogue tool result to answer the owner. Report source date and missing data accurately.')
+            reply,cost=_run_once(name,text if not index else followup,timeout,session,attachments if not index else None,train)
             total+=cost;meta=getattr(_local,'meta',{});sources.extend(meta.get('sources') or []);web_calls+=meta.get('web_calls') or 0
             catalogue_reads.extend(meta.get('catalogue_reads') or [])
             if not session.pop('catalog_continue',False):
