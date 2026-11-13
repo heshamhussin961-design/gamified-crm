@@ -62,6 +62,9 @@ def _answer(body,p,org,actor,role):
     from company_workflow_runner import allowed_agents
     import company_chat_actions as actions
     text=str(body.get('message') or '').strip()
+    import company_contracts
+    if company_contracts.enabled(org) and company_contracts.intent(text):
+        return company_contracts.prepare(org,actor,p,body['request_id'],body.get('language','ar'))
     if actions.account_intent(text):
         return actions.prepare(org,actor,p,body['request_id'],actions.defaults_from_text(text))
     if body.get('_credentials_removed'):

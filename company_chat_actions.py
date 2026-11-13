@@ -56,6 +56,9 @@ def _roles(role):
 
 
 def _public(row, role):
+    import company_contracts
+    if row.get('kind') == company_contracts.KIND:
+        return company_contracts.public(row, role)
     return {key: row.get(key) for key in ('id', 'persona', 'kind', 'defaults', 'status', 'result')} | {'roles': _roles(role)}
 
 
@@ -103,6 +106,9 @@ def validated_payload(payload, role):
 
 
 def execute(org, actor, action_id, payload):
+    import company_contracts
+    if get(org, actor, action_id)['kind'] == company_contracts.KIND:
+        return company_contracts.execute(org, actor, action_id, payload)
     # Commit the one-shot marker BEFORE Auth. Unknown outcomes never auto-retry.
     with connection() as conn, conn.cursor(cursor_factory=RealDictCursor) as q:
         role = actor_role(q, org, actor)

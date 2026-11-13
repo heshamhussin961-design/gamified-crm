@@ -427,6 +427,11 @@ def _auto_assign_lead(lead_id):
     جاي من ويبهوك أو واتساب كان بيتعيّن لحد — و`except: pass` كان
     بيبلع السكات. دي كانت السبب الأساسي لتكوّم الليدز بلا أصحاب.
     """
+    import core
+    import lead_batches
+    if lead_batches.enabled(core.get_tenant()):
+        lead_batches.tick(core.get_tenant())
+        return
     try:
         # بناخد كذا مرشّح مش واحد، عشان لو الأول موقوف (تحت الحد
         # اليومي) نعدّي للي بعده. لو أخدنا واحد بس وطلع موقوف، الليد

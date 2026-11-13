@@ -9,6 +9,7 @@ import {PageTitle} from '../hooks';
 import {AgentMessageText} from '../components/AgentMessageText';
 import {TeamChatReceipt} from '../components/TeamChatReceipt';
 import {ChatAccountAction,type ChatAction} from '../components/ChatAccountAction';
+import {ChatContractAction} from '../components/ChatContractAction';
 import {personaRequest,recoverPersonaRequest} from '../personaRequest';
 import {LegacyAgentChatPage} from './LegacyAgentChat';
 import './CompanyAgentChat.css';
@@ -93,7 +94,7 @@ function CompanyAgentChatPage(){
             {(m.image_url||m.image)&&<a href={m.image_url||m.image} target="_blank" rel="noopener noreferrer"><img src={m.image_url||m.image} alt={t("الصورة التي أنشأها المساعد")} style={{maxWidth:'100%',maxHeight:500,borderRadius:12,marginTop:10}}/></a>}
             {m.choices&&<Space wrap style={{marginTop:8}}>{m.choices.map(c=><Button key={c} disabled={busy} onClick={()=>ask(m.q || text,c)}>{c==='new'?t("توليد صورة جديدة"):t("صورة محفوظة")}</Button>)}</Space>}
             {m.workflow_id&&<TeamChatReceipt id={m.workflow_id}/>}
-            {m.action&&<ChatAccountAction action={m.action} onBusy={setBusy} onCompleted={async()=>{const h=await api<any>(`/api/agent/persona-history?persona=${persona}`);setMsgs(h.messages || []);}}/>}
+            {m.action&&(()=>{const Action=m.action.kind==='employee_contract_drafts'?ChatContractAction:ChatAccountAction;return <Action action={m.action} onBusy={setBusy} onCompleted={async()=>{const h=await api<any>(`/api/agent/persona-history?persona=${persona}`);setMsgs(h.messages || []);}}/>;})()}
             {Boolean(m.cost_usd)&&<Typography.Text type="secondary">{t("التكلفة التقديرية")}{' '}{Number(m.cost_usd).toFixed(3)}$</Typography.Text>}
           </div>
         </div>)}
@@ -103,6 +104,7 @@ function CompanyAgentChatPage(){
       <Space wrap style={{marginTop:8}}>
         <Button aria-label={t("إرسال")} type="primary" icon={<SendOutlined/>} loading={busy} disabled={!text.trim()||loading} onClick={()=>ask()}>{t("إرسال")}</Button>
         {['owner','admin','manager'].includes(me?.role || '')&&<Button disabled={busy||loading} onClick={()=>ask(t("افتح نموذج إنشاء حساب موظف"))}>{t("إنشاء حساب موظف")}</Button>}
+        {me?.role==='owner'&&<Button disabled={busy||loading} onClick={()=>ask(t('اعمل عقود للموظفين'))}>{t('عقود الموظفين')}</Button>}
         <Upload showUploadList={false} accept="image/png,image/jpeg,image/webp,application/pdf" disabled={busy} beforeUpload={f=>{if(f.size>10000000){setError(t("المرفق أكبر من 10 ميجابايت"));return false;}const reader=new FileReader();reader.onload=()=>setFile({name:f.name,mime:f.type,b64:String(reader.result).split(',')[1]});reader.readAsDataURL(f);return false;}}><Button icon={<PaperClipOutlined/>} disabled={busy}>{t("صورة أو PDF")}</Button></Upload>
         {file&&<Tag closable onClose={()=>setFile(null)}>{file.name}</Tag>}
       </Space>

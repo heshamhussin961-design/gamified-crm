@@ -47,7 +47,21 @@ from core import (
 )
 from lead_upsert import upsert_lead
 
+
+def _batch_overview():
+    from modules.company_agents import identity
+    import lead_batches
+    org, actor = identity()
+    return success_response(lead_batches.overview(org, actor, request.args.get('employee_id')))
+
 bp = Blueprint('leads', __name__)
+
+
+@bp.route('/api/lead-batches', methods=['GET'])
+@require_auth
+def lead_batch_overview():
+    from modules.company_agents import safe_action
+    return safe_action(_batch_overview)
 
 _VIEW_DEDUPE_MIN = 30
 
@@ -133,6 +147,13 @@ def get_leads():
             query = query.eq('status', status)
         # ── التبويبات: نشط / صفقة / مخزن ──
         group = request.args.get('group')
+        import core
+        import lead_batches
+        if group in ('batch', 'batch_followups') and lead_batches.enabled(core.get_tenant()):
+            ids = lead_batches.queue_ids(core.get_tenant(), request.user_id, assigned_to, followups=group == 'batch_followups')
+            query = query.in_('work_batch_id', ids or ['00000000-0000-0000-0000-000000000000'])
+            if group == 'batch_followups':
+                query = query.not_.in_('status', ['closed_won', 'closed_lost', 'rejected'])
         if group == 'active':
             query = query.not_.in_('status', ['closed_won', 'closed_lost', 'rejected'])
         elif group == 'deal':
@@ -1644,6 +1665,13 @@ def bulk_assign_leads():
     هنا بنستخدم الـ Stored Procedure اللي عملناه في Postgres.
     """
     try:
+        import core
+        import lead_batches
+        if lead_batches.enabled(core.get_tenant()):
+            if (request.json or {}).get('project_id'):
+                return error_response('دفعات الـ٥٠ تعطي الأولوية للإعلانات الجديدة على مستوى الشركة', 409)
+            result = lead_batches.tick(core.get_tenant())
+            return success_response(result, 'تم تحديث دفعات الليدز')
         data = request.json or {}
         project_id = data.get('project_id')
         limit = int(data.get('limit', 1000))  # الافتراضي توزيع 1000 ليد
