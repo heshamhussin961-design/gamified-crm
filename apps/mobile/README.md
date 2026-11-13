@@ -29,4 +29,8 @@ Use `--freeze-credentials --non-interactive`, without `--auto-submit`. If an exi
 
 Native binary compilation and an Android/iOS device run, existing staff login/MFA, server permission checks for at least two staff roles, a consenting test lead write, image picker, signed document download, session refresh and sign-out. Then store screenshots, declarations and owner approval for submission. Passing JS export or the sample-data browser preview is not evidence that these steps passed.
 
-The old `lib/` helpers and Arabic legacy build instructions are retained for history but are not imported by `index.ts`. Push registration and the former background tracking/WebView behavior are not enabled in this app.
+The old `lib/` helpers and Arabic legacy build instructions are retained for history but are not imported by `index.ts`. Optional native push registration, a notification inbox and a self-test are enabled. Background location tracking and WebView behavior are not enabled.
+
+## Store review account
+
+The owner prepares an authenticated review identity at `/app/mobile-review-setup` and personally sets its password. This is not an employee and cannot receive CRM leads. The server stores sample leads, notes, profile and review device tokens in the separate `mobile_review_accounts` table; default-deny middleware and a second auth guard prevent access to production customer/employee APIs. Public developer catalogue data remains available. All review changes stay in the separate workspace. No demo login or credential ships in the binary.

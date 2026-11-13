@@ -1057,6 +1057,11 @@ def require_auth(f):
         result = _verify_token_cached(token)
         if not result:
             return error_response('انتهت صلاحية الجلسة — سجل دخول مرة تانية', 401)
+        # A review identity has no employee row. Fail closed even if a new route
+        # accidentally bypasses the isolated review request middleware.
+        from mobile_review import is_review_user
+        if is_review_user(result[1]):
+            return error_response('Isolated review access only', 403)
         # ⚠️ الترتيب هنا مهم. الشركة لازم تتحدد **قبل** أي استعلام
         # بيعدّي من البروكسي، وإلا بيرمي TenantContextMissing.
         # `_is_user_locked` بيستعلم عن employees، فلو اتنادى الأول

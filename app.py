@@ -239,6 +239,12 @@ def csrf_check():
         return jsonify({'status': 'error', 'message': 'CSRF check failed'}), 403
 
 
+# Store reviewers authenticate normally but never reach CRM customer handlers.
+from mobile_review import bp as mobile_review_bp, guard as mobile_review_guard
+app.register_blueprint(mobile_review_bp)
+app.before_request(mobile_review_guard)
+
+
 # ==================== Asset Versioning ====================
 #
 # ⚠️ الـ`?v=` كان **بالإيد**: `v=1, v=2, v=3, v=5, v=hc1, v=emp1` —
