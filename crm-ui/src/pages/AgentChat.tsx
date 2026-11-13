@@ -100,7 +100,9 @@ function CompanyAgentChatPage(){
         </div>)}
         {busy&&<p aria-live="polite">{active[1]} {' '}{t("شغال على طلبك…")}</p>}
       </div>
-      <div className="company-chat-composer"><Input.TextArea aria-label={t("اكتب رسالتك")} value={text} maxLength={4000} autoSize={{minRows:2,maxRows:4}} disabled={busy||loading} onChange={e=>setText(e.target.value)} placeholder={t("اسأل {0}…", active[1])}/>
+      <div className="company-chat-composer"><Input.TextArea aria-label={t("اكتب رسالتك")} value={text} maxLength={4000} autoSize={{minRows:2,maxRows:4}} disabled={busy||loading} onChange={e=>setText(e.target.value)}
+        onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();if(!e.repeat)void ask();}}}
+        placeholder={t("اسأل {0}…", active[1])}/>
       <Space wrap style={{marginTop:8}}>
         <Button aria-label={t("إرسال")} type="primary" icon={<SendOutlined/>} loading={busy} disabled={!text.trim()||loading} onClick={()=>ask()}>{t("إرسال")}</Button>
         {['owner','admin','manager'].includes(me?.role || '')&&<Button disabled={busy||loading} onClick={()=>ask(t("افتح نموذج إنشاء حساب موظف"))}>{t("إنشاء حساب موظف")}</Button>}
