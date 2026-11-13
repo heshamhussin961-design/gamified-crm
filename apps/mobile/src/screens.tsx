@@ -8,6 +8,7 @@ import {
   Modal,
   Linking,
   Image,
+  Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
@@ -43,6 +44,8 @@ import {
   colors,
   s,
 } from "./ui";
+import { displayProjectValue, projectFieldLabel } from "./projectDetails";
+import { usePush } from "./push";
 const GAP = <View style={{ height: 14 }} />;
 function Busy() {
   return <ActivityIndicator style={{ padding: 30 }} color={colors.blue} />;
@@ -346,7 +349,10 @@ export function Leads({
         renderItem={({ item }) => (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={tr("فتح ليد ", "Open lead ") + item.name}
+            accessibilityLabel={
+              tr("فتح ليد ", "Open lead ") +
+              (item.name || item.phone || tr("بدون اسم", "Unnamed lead"))
+            }
             onPress={() => onOpen(item.id)}
           >
             <Card>
@@ -367,7 +373,7 @@ export function Leads({
                 </View>
                 <View style={{ flex: 1 }}>
                   <Label style={{ fontWeight: "700", fontSize: 17 }}>
-                    {item.name || tr("بدون اسم", "Unnamed lead")}
+                    {item.name || item.phone || tr("بدون اسم", "Unnamed lead")}
                   </Label>
                   <Label style={s.muted}>
                     {item.preferred_location || "—"}
@@ -476,7 +482,7 @@ export function LeadDetail({ id, back }: { id: string; back: () => void }) {
           >
             <Card>
               <Label style={{ fontSize: 25, fontWeight: "800" }}>
-                {lead.name}
+                {lead.name || lead.phone || tr("بدون اسم", "Unnamed lead")}
               </Label>
               <Label style={s.muted}>{lead.preferred_location || "—"}</Label>
               <RowView style={{ justifyContent: "space-between" }}>
@@ -863,30 +869,15 @@ export function Projects({ onOpen }: { onOpen: (id: string) => void }) {
     </View>
   );
 }
-const fieldLabels: Record<string, [string, string]> = {
-  description: ["الوصف", "Description"],
-  name: ["الاسم", "Name"],
-  overview: ["نظرة عامة", "Overview"],
-  payment_plan: ["خطة السداد", "Payment plan"],
-  steps: ["الأقساط", "Instalments"],
-  percentage: ["النسبة", "Percentage"],
-  amount: ["المبلغ", "Amount"],
-  date: ["التاريخ", "Date"],
-  bedrooms: ["غرف النوم", "Bedrooms"],
-  price: ["السعر", "Price"],
-  size: ["المساحة", "Area"],
-  unit_type: ["نوع الوحدة", "Unit type"],
-  type: ["النوع", "Type"],
-  status: ["الحالة", "Status"],
-  amenities: ["المرافق", "Amenities"],
-  floors: ["الطوابق", "Floors"],
-  total_units: ["الوحدات", "Units"],
-  label: ["البيان", "Label"],
-  title: ["العنوان", "Title"],
-  value: ["القيمة", "Value"],
-  text: ["التفاصيل", "Details"],
-};
-function DetailValue({ value, depth = 0 }: { value: any; depth?: number }) {
+function DetailValue({
+  value,
+  depth = 0,
+  labels = {},
+}: {
+  value: any;
+  depth?: number;
+  labels?: Record<string, string>;
+}) {
   const { language } = useSession();
   const [limit, setLimit] = useState(15);
   if (value == null || value === "") return null;
@@ -909,20 +900,7 @@ function DetailValue({ value, depth = 0 }: { value: any; depth?: number }) {
   if (depth > 6) return null;
   const entries = Array.isArray(value)
     ? value.map((v: any, i: number) => [String(i + 1), v])
-    : Object.entries(value).filter(
-        ([k]) =>
-          ![
-            "id",
-            "uuid",
-            "file",
-            "url",
-            "image",
-            "images",
-            "logo",
-            "cover_image",
-            "source_url",
-          ].includes(k),
-      );
+    : Object.entries(value);
   return (
     <View style={{ gap: 14 }}>
       {entries.slice(0, limit).map(([key, v]: any) => (
@@ -937,11 +915,10 @@ function DetailValue({ value, depth = 0 }: { value: any; depth?: number }) {
         >
           {!Array.isArray(value) && (
             <Label style={{ fontSize: 12, color: colors.muted }}>
-              {fieldLabels[key]?.[language === "ar" ? 0 : 1] ||
-                String(key).replace(/_/g, " ")}
+              {projectFieldLabel(key, language, labels)}
             </Label>
           )}
-          <DetailValue value={v} depth={depth + 1} />
+          <DetailValue value={v} depth={depth + 1} labels={labels} />
         </View>
       ))}
       {entries.length > limit && (
@@ -1124,8 +1101,13 @@ export function ProjectDetail({ id, back }: { id: string; back: () => void }) {
                 </View>
               ) : (
                 <Card>
-                  {projectSection(p, section, language) ? (
-                    <DetailValue value={projectSection(p, section, language)} />
+                  {displayProjectValue(projectSection(p, section, language)) ? (
+                    <DetailValue
+                      value={displayProjectValue(
+                        projectSection(p, section, language),
+                      )}
+                      labels={p.arabic_labels || {}}
+                    />
                   ) : (
                     <StateMessage
                       empty={tr(
@@ -1147,6 +1129,7 @@ export function ProjectDetail({ id, back }: { id: string; back: () => void }) {
 export function Profile() {
   const { language, setLanguage, employee, setEmployee, logout } = useSession();
   const tr = (a: string, e: string) => text(language, a, e);
+  const push = usePush();
   const [name, setName] = useState(employee?.full_name || ""),
     [phone, setPhone] = useState(employee?.phone || ""),
     [busy, setBusy] = useState(false),
@@ -1267,6 +1250,77 @@ export function Profile() {
             {tr("اتحفظت التعديلات", "Changes saved")}
           </Label>
         )}
+      </Card>
+      <Card>
+        <Label style={s.section}>
+          {tr("إشعارات الموبايل", "Mobile notifications")}
+        </Label>
+        <Label>
+          {
+            {
+              ready: tr(
+                "الجهاز مسجل لاستقبال تحويل الليد والتنبيهات",
+                "This device is registered for lead assignments and work alerts",
+              ),
+              permission: tr(
+                "فعّل الإشعارات عشان يوصلك الشغل والتطبيق مقفول",
+                "Enable notifications for updates while the app is closed",
+              ),
+              denied: tr(
+                "الإشعارات مقفولة من إعدادات الموبايل",
+                "Notifications are disabled in your phone settings",
+              ),
+              error: tr(
+                "تعذر تأكيد ربط الإشعارات جرب مرة تانية",
+                "Could not confirm notification registration. Please retry.",
+              ),
+              unsupported: tr(
+                "اختبار الإشعارات متاح في التطبيق المثبت على الموبايل",
+                "Push notifications can be tested in the installed mobile app",
+              ),
+            }[push.status]
+          }
+        </Label>
+        {push.status !== "unsupported" && (
+          <Button
+            busy={push.busy}
+            label={tr("تفعيل / تحديث الربط", "Enable / refresh notifications")}
+            onPress={() => void push.enable()}
+          />
+        )}
+        {push.status === "denied" && Platform.OS !== "web" && (
+          <Button
+            secondary
+            label={tr("فتح إعدادات الموبايل", "Open phone settings")}
+            onPress={() => void Linking.openSettings().catch(setError)}
+          />
+        )}
+        {push.status === "ready" && (
+          <Button
+            secondary
+            busy={push.busy}
+            label={tr(
+              "إرسال إشعار اختبار لهذا الموبايل",
+              "Send a test to this phone",
+            )}
+            onPress={() => void push.test()}
+          />
+        )}
+        {push.received ? (
+          <Label style={{ color: colors.green }}>
+            {tr(
+              "إشعار الاختبار وصل للتطبيق",
+              "Test notification received by the app",
+            )}
+          </Label>
+        ) : push.accepted ? (
+          <Label>
+            {tr(
+              "مزود الإشعارات قبل الطلب افتح الإشعار لتأكيد الوصول",
+              "The provider accepted the request. Open the notification to confirm receipt.",
+            )}
+          </Label>
+        ) : null}
       </Card>
       <Button
         secondary

@@ -17,9 +17,7 @@
     "android": {
       "package": "com.alsaeb.crm",
       "googleServicesFile": "./google-services.json",
-      "permissions": [
-        "android.permission.INTERNET"
-      ],
+      "permissions": ["android.permission.INTERNET"],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.ACCESS_FINE_LOCATION",
@@ -27,6 +25,7 @@
       ]
     },
     "plugins": [
+      ["expo-notifications", { "defaultChannel": "alsaeb_leads" }],
       "expo-secure-store",
       "expo-asset",
       [

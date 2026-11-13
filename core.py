@@ -2054,8 +2054,9 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
                 # مسجّلة) بتفضل على Firebase — فمحدش بيقف عن استقبال
                 # الإشعارات لحد ما يحدّث التطبيق.
                 res = firebase_client.send_push(
-                    device_token=row['token'], title=title, body=body,
-                    data={'url': url})
+                    device_token=row['token'], title='Al Saeb',
+                    body='Open Al Saeb to view your work update.' if lang_of(employee_id) == 'en' else 'افتح تطبيق الصائب لعرض تفاصيل تحديث الشغل',
+                    data={'url': url, 'employee_id': str(employee_id)})
                 # توكن ميت = امسحه. من غير ده الجدول بيتملا توكنات
                 # لأجهزة اتشالت أو نسخ تطبيق قديمة، والسيرفر بيفضل
                 # يحاول يبعتلها كل ساعة للأبد ويملا اللوج أخطاء.
@@ -2070,7 +2071,9 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
                     with contextlib.suppress(Exception):
                         db.table('device_tokens').delete().eq(
                             'token', row['token']).execute()
-                    logger.info('اتمسح توكن ميت: %s…', row['token'][:10])
+                    logger.info('Removed an expired mobile notification token')
+                elif not res.get('ok'):
+                    logger.warning('Mobile notification was not accepted by provider')
         except Exception:
             logger.debug('عطل مكتوم في core.py:774', exc_info=True)
 

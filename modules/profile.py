@@ -140,18 +140,63 @@ def set_my_language():
 @bp.route('/api/me/push-token', methods=['POST'])
 @require_auth
 def register_push_token():
-    body = request.get_json() or {}
-    tok = (body.get('token') or '').strip()
-    if not tok:
-        return error_response('token required', 400)
+    body = request.get_json(silent=True) or {}
+    tok = body.get('token')
+    if not isinstance(tok, str) or not 10 <= len(tok) <= 4096 or re.search(r'\s', tok):
+        return error_response('invalid token', 400)
     plat = body.get('platform', 'android')
-    with quiet():
+    if plat not in ('android', 'ios'):
+        return error_response('invalid platform', 400)
+    try:
         existing = db.table('device_tokens').select('id').eq('token', tok).execute()
         if existing.data:
             db.table('device_tokens').update({'employee_id': request.user_id, 'platform': plat, 'updated_at': datetime.utcnow().isoformat()}).eq('token', tok).execute()
         else:
             db.table('device_tokens').insert({'employee_id': request.user_id, 'token': tok, 'platform': plat}).execute()
+    except Exception:
+        logger.warning('Mobile device registration failed', exc_info=True)
+        return error_response('Device registration failed', 503)
     return success_response({'ok': True}, 'تم تسجيل الجهاز')
+
+
+@bp.route('/api/me/push-token', methods=['DELETE'])
+@require_auth
+def unregister_push_token():
+    tok = (request.get_json(silent=True) or {}).get('token')
+    if not isinstance(tok, str) or not 10 <= len(tok) <= 4096:
+        return error_response('invalid token', 400)
+    try:
+        db.table('device_tokens').delete().eq('employee_id', request.user_id).eq('token', tok).execute()
+        db.table('push_subscriptions').delete().eq('employee_id', request.user_id).eq('device_token', tok).execute()
+        return success_response({'ok': True})
+    except Exception:
+        logger.warning('Mobile device unsubscribe failed', exc_info=True)
+        return error_response('Device unsubscribe failed', 503)
+
+
+@bp.route('/api/me/push-test', methods=['POST'])
+@require_auth
+@rate_limit('mobile_push_test', max_per_min=3)
+def test_my_push():
+    """One selected device owned by the caller; accepted is not delivered."""
+    tok = (request.get_json(silent=True) or {}).get('token')
+    if not isinstance(tok, str) or not 10 <= len(tok) <= 4096:
+        return error_response('invalid token', 400)
+    try:
+        owned = db.table('device_tokens').select('id').eq('employee_id', request.user_id).eq('token', tok).limit(1).execute()
+        if not owned.data:
+            return error_response('Device not registered to this account', 403)
+        import firebase_client
+        from core import lang_of
+        english = lang_of(request.user_id) == 'en'
+        result = firebase_client.send_push(tok, 'Al Saeb',
+            'Notifications are connected. Tap to open your inbox.' if english else 'إشعارات الصائب متصلة اضغط لفتح إشعاراتك',
+            {'url': '/notifications', 'employee_id': request.user_id, 'kind': 'self_test'})
+        return success_response({'accepted': bool(result.get('ok')), 'delivery_confirmed': False,
+                                 'provider_status': 'accepted' if result.get('ok') else 'failed'})
+    except Exception:
+        logger.warning('Mobile self-test failed', exc_info=True)
+        return error_response('Push test could not be confirmed', 503)
 
 
 @bp.route('/api/me/profile', methods=['PATCH'])

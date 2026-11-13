@@ -2,6 +2,7 @@ node_modules/
 .expo/
 dist/
 dist-demo/
+dist-review/
 android/
 ios/
 .env*

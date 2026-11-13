@@ -21,6 +21,7 @@ import {
 } from "./auth";
 import { makeClient } from "./client";
 import { demoApi, demoEmployee } from "./demo";
+import { detachDevice } from "./pushDevice";
 let sessionExpired: (() => void) | undefined;
 const liveApi = makeClient({
   fetch: (...a) => fetch(...a),
@@ -54,6 +55,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const setLanguage = (language: Language) => {
     updateLanguage(language);
     if (!DEMO) void writeLanguage(language).catch(() => {});
+    if (!DEMO && employee)
+      void api("/api/me/language", { lang: language }).catch(setError);
   };
   useEffect(() => {
     if (!DEMO)
@@ -148,7 +151,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   };
   const logout = async () => {
     ++epoch.current;
-    if (!DEMO) await signOut();
+    // Revoke this device before ending its authenticated session. A failure is
+    // visible, so the user can retry instead of silently leaving it subscribed.
+    if (!DEMO) {
+      await detachDevice(api);
+      await signOut();
+    }
     setEmployee(null);
     setFactor(false);
     setError(undefined);

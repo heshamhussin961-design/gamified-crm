@@ -85,6 +85,9 @@ def _advance(q, org, employee):
         q.execute('INSERT INTO lead_work_batch_items(organization_id,batch_id,lead_id) VALUES(%s,%s,%s)', (org, bid, lead['id']))
     if leads:
         q.execute('UPDATE employees SET last_lead_assigned_at=now() WHERE organization_id=%s AND id=%s', (org, employee))
+        q.execute('''INSERT INTO activity_feed(organization_id,employee_id,event_type,title,message,icon,is_public,metadata)
+          VALUES(%s,%s,'lead_batch_assigned',%s,%s,'📋',false,jsonb_build_object('batch_id',%s::text,'count',%s))''',
+          (org, employee, '📋 دفعة ليدز جديدة', str(len(leads)) + ' ليد جاهز للتواصل', str(bid), len(leads)))
     return len(leads)
 
 
@@ -98,6 +101,7 @@ def tick(org=None):
     # legacy agent_mode: that also controls unrelated external operations.
     if os.getenv('LEAD_BATCHES_PAUSED') == '1':
         return {'enabled': True, 'assigned': 0, 'paused': True}
+    notifications = []
     with connection() as conn, conn.cursor(cursor_factory=RealDictCursor) as q:
         _lock(q, org)
         q.execute("SELECT id FROM employees WHERE organization_id=%s AND is_active AND NOT coalesce(is_locked,false) AND role::text='sales_agent' ORDER BY last_lead_assigned_at NULLS FIRST,id", (org,))
@@ -106,8 +110,18 @@ def tick(org=None):
         for agent in agents:
             if sales_targets.ENFORCE and sales_targets.is_on_hold(db_client.db, str(agent['id'])):
                 continue
-            assigned += _advance(q, org, agent['id'])
+            count = _advance(q, org, agent['id'])
+            assigned += count
+            if count:
+                notifications.append((str(agent['id']), count))
         q.execute('INSERT INTO lead_batch_runtime(organization_id) VALUES(%s) ON CONFLICT(organization_id) DO UPDATE SET last_success_at=now()', (org,))
+    # Commit assignments and their inbox event before notifying the device.
+    import core
+    for employee, count in notifications:
+        try:
+            core.send_push_to_employee(employee, '📋 دفعة ليدز جديدة', str(count) + ' ليد جاهز للتواصل', '/notifications')
+        except Exception:
+            core.logger.warning('Batch assigned; push scheduling failed', exc_info=True)
     return {'enabled': True, 'assigned': assigned}
 
 

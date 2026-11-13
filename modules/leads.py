@@ -707,7 +707,8 @@ def notify_lead_assigned(employee_id, lead_name=None, lead_phone=None, lead_id=N
             'metadata':    {'lead_id': lead_id},
         }).execute()
     with quiet():
-        send_push_to_employee(employee_id, '📋 ليد جديد', f'اتعين ليك: {label}')
+        send_push_to_employee(employee_id, '📋 ليد جديد', f'اتعين ليك: {label}',
+                              '/admin#lead-' + str(lead_id) if lead_id else '/notifications')
 
 
 @bp.route('/api/leads/<lead_id>/followup', methods=['PATCH'])

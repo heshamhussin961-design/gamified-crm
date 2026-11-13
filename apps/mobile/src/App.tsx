@@ -12,6 +12,8 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { SessionProvider, useSession } from "./context";
+import { PushProvider, usePush } from "./push";
+import { NotificationsInbox } from "./notificationsScreen";
 import { DEMO, text } from "./domain";
 import {
   Button,
@@ -184,6 +186,7 @@ function Login() {
 }
 function Workspace() {
   const { employee, language, loading } = useSession();
+  const push = usePush();
   const [tab, setTab] = useState("leads"),
     [detail, setDetail] = useState<{ kind: string; id?: string } | null>(null),
     [refresh, setRefresh] = useState(0);
@@ -208,6 +211,12 @@ function Workspace() {
       setTab("leads");
     }
   }, [employee?.id]);
+  useEffect(() => {
+    if (employee && push.route) {
+      setDetail({ kind: push.route.kind, id: push.route.id });
+      setRefresh((x) => x + 1);
+    }
+  }, [push.route?.nonce, employee?.id]);
   if (loading)
     return (
       <View style={[s.screen, { justifyContent: "center" }]}>
@@ -253,27 +262,44 @@ function Workspace() {
               />
               <Label style={{ fontSize: 14, fontWeight: "800" }}>AL SAEB</Label>
             </RowView>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={tr("فتح حسابي", "Open my profile")}
-              onPress={() => setTab("profile")}
-              style={{ minHeight: 44, justifyContent: "center" }}
-            >
-              <RowView>
-                <Label style={{ fontSize: 13, color: colors.muted }}>
-                  {employee.full_name?.split(" ")[0]}
-                </Label>
+            <RowView>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={tr("الإشعارات", "Notifications")}
+                onPress={() => setDetail({ kind: "notifications" })}
+                style={{ padding: 10 }}
+              >
                 <Icon
-                  name="person-circle-outline"
+                  name="notifications-outline"
                   color={colors.blue}
-                  size={28}
+                  size={25}
                 />
-              </RowView>
-            </Pressable>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={tr("فتح حسابي", "Open my profile")}
+                onPress={() => setTab("profile")}
+                style={{ minHeight: 44, justifyContent: "center" }}
+              >
+                <RowView>
+                  <Label style={{ fontSize: 13, color: colors.muted }}>
+                    {employee.full_name?.split(" ")[0]}
+                  </Label>
+                  <Icon
+                    name="person-circle-outline"
+                    color={colors.blue}
+                    size={28}
+                  />
+                </RowView>
+              </Pressable>
+            </RowView>
           </RowView>
         </View>
       )}
-      <View key="workspace-list" style={{ flex: 1, display: detail ? "none" : "flex" }}>
+      <View
+        key="workspace-list"
+        style={{ flex: 1, display: detail ? "none" : "flex" }}
+      >
         {tab === "leads" ? (
           <Leads
             refresh={refresh}
@@ -299,6 +325,11 @@ function Workspace() {
                 back();
                 setRefresh((x) => x + 1);
               }}
+            />
+          ) : detail?.kind === "notifications" ? (
+            <NotificationsInbox
+              back={back}
+              onOpen={(id) => setDetail({ kind: "lead", id })}
             />
           ) : null}
         </View>
@@ -350,7 +381,9 @@ export default function App() {
       <SessionProvider>
         <SafeAreaView style={s.screen} edges={["top", "bottom"]}>
           <StatusBar style="dark" />
-          <Workspace />
+          <PushProvider>
+            <Workspace />
+          </PushProvider>
         </SafeAreaView>
       </SessionProvider>
     </SafeAreaProvider>

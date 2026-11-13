@@ -80,12 +80,14 @@ def send_fcm_push(device_token: str, title: str, body: str, data: dict | None = 
             ),
             data=string_payload,
             token=device_token,
+            android=messaging.AndroidConfig(priority='high', notification=messaging.AndroidNotification(
+                channel_id='alsaeb_leads', sound='default')),
         )
         # Send message to the specified registration token
         response = messaging.send(message)
         return {'ok': True, 'message_id': response}
     except Exception as e:
-        logger.error(f"FCM send failed for token {device_token[:10]}...: {e}")
+        logger.error('FCM send failed (%s)', type(e).__name__)
         return {'ok': False, 'error': str(e)}
 
 
@@ -129,7 +131,7 @@ _EXPO_TIMEOUT = 10
 
 def is_expo_token(token: str) -> bool:
     """هل ده توكن من خدمة Expo؟ الشكل: ExponentPushToken[xxxxxxxx]"""
-    return bool(token) and str(token).startswith(_EXPO_PREFIX)
+    return bool(token) and str(token).startswith((_EXPO_PREFIX, 'ExpoPushToken['))
 
 
 def send_expo_push(device_token: str, title: str, body: str,
@@ -169,10 +171,10 @@ def send_expo_push(device_token: str, title: str, body: str,
         with _urlrequest.urlopen(req, timeout=_EXPO_TIMEOUT) as res:
             out = _json.loads(res.read().decode('utf-8'))
     except _urlerror.HTTPError as e:
-        logger.error('Expo push HTTP %s للتوكن %s…', e.code, device_token[:22])
+        logger.error('Expo push HTTP %s', e.code)
         return {'ok': False, 'error': f'http_{e.code}'}
     except Exception as e:
-        logger.error('Expo push فشل الاتصال للتوكن %s…: %s', device_token[:22], e)
+        logger.error('Expo push connection failed (%s)', type(e).__name__)
         return {'ok': False, 'error': str(e)}
 
     ticket = (out or {}).get('data') or {}
@@ -186,7 +188,9 @@ def send_expo_push(device_token: str, title: str, body: str,
         logger.warning('Expo push مرفوض: %s (%s)', ticket.get('message'), code)
         return {'ok': False, 'error': code or ticket.get('message') or 'expo_error'}
 
-    return {'ok': True, 'message_id': ticket.get('id')}
+    if ticket.get('status') != 'ok' or not ticket.get('id'):
+        return {'ok': False, 'error': 'invalid_provider_response'}
+    return {'ok': True, 'message_id': ticket['id']}
 
 
 def send_push(device_token: str, title: str, body: str,

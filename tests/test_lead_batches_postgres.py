@@ -28,6 +28,7 @@ def batch_db(monkeypatch):
             assigned_at timestamptz,updated_at timestamptz,created_at timestamptz DEFAULT now(),source text,ad_campaign_id uuid,campaign_id uuid,facebook_form_id text,utm_medium text);
           CREATE TABLE lead_status_history(organization_id uuid,lead_id uuid,employee_id uuid,new_status text,changed_at timestamptz DEFAULT now());
           CREATE TABLE actions_log(organization_id uuid,lead_id uuid,employee_id uuid,action text,details jsonb,created_at timestamptz DEFAULT now());''')
+        q.execute('''CREATE TABLE activity_feed(id uuid DEFAULT gen_random_uuid(),organization_id uuid,employee_id uuid,event_type text,title text,message text,icon text,is_public bool,metadata jsonb);''')
         q.execute((Path(__file__).parents[1]/'migrations/2026_11_13_lead_batches.sql').read_text())
         q.execute('INSERT INTO organizations VALUES(%s),(%s)', (org, other))
         q.execute("INSERT INTO employees(id,organization_id,full_name,role) VALUES(%s,%s,'Owner','owner'),(%s,%s,'Agent','sales_agent'),(%s,%s,'Foreign','sales_agent')", (owner, org, employee, org, second, other))
@@ -46,6 +47,7 @@ def batch_db(monkeypatch):
     monkeypatch.setattr(sales_targets, 'ENFORCE', False)
     monkeypatch.setattr(core, 'hidden_lead_owner_ids', lambda actor: set())
     monkeypatch.setattr(core, 'agent_is_observing', lambda: False)
+    monkeypatch.setattr(core, 'send_push_to_employee', lambda *a, **k: None)
     try:
         yield org, other, owner, employee, second, connection
     finally:
@@ -92,6 +94,8 @@ def test_all_fifty_results_roll_over_once_and_keep_followups(batch_db):
         assert q.fetchone()[0] == 50
         q.execute('SELECT count(*) FROM lead_work_batches WHERE organization_id=%s', (org,))
         assert q.fetchone()[0] == 2
+        q.execute("SELECT count(*),sum((metadata->>'count')::int) FROM activity_feed WHERE organization_id=%s AND employee_id=%s", (org,agent))
+        assert q.fetchone() == (2,100)
         q.execute('SELECT count(*) FROM leads WHERE organization_id=%s AND assigned_to IS NOT NULL', (other,))
         assert q.fetchone()[0] == 0
     assert len(batches.queue_ids(org, agent, followups=True)) == 1
