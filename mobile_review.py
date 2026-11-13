@@ -253,6 +253,7 @@ def _owner():
 
 
 @bp.route('/app/mobile-review-setup')
+@bp.route('/api/admin/mobile-review/setup')
 @core.require_auth
 def setup_page():
     if not _owner():

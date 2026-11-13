@@ -140,6 +140,6 @@ def test_fixture_ids_and_mutations_do_not_cross_accounts():
 
 def test_setup_requires_owner(client, monkeypatch):
     monkeypatch.setattr(core, 'is_accounts_owner', lambda _: False)
-    for path, method in [('/app/mobile-review-setup', 'GET'), ('/api/admin/mobile-review', 'POST'),
+    for path, method in [('/app/mobile-review-setup', 'GET'), ('/api/admin/mobile-review/setup', 'GET'), ('/api/admin/mobile-review', 'POST'),
                           ('/api/admin/mobile-review', 'PATCH')]:
         assert client.open(path, method=method, headers=AUTH, json={}).status_code == 403

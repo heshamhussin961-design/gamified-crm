@@ -26,7 +26,8 @@ identity; only admin-owned `app_metadata.crm_review_scope` selects its workspace
 
 ## Owner workflow
 
-1. Owner opens `/app/mobile-review-setup` and prepares the account.
+1. Owner opens `/api/admin/mobile-review/setup` and prepares the account. This
+   server route avoids the production reverse proxy's `/app/*` SPA fallback.
 2. Server creates an initially inactive, passwordless identity. No invitation
    or customer email is sent. Duplicate preparation returns its existing state.
 3. Owner personally enters and submits a 12+ character password on that page.
