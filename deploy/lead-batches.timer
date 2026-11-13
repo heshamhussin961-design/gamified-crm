@@ -1,0 +1,11 @@
+[Unit]
+Description=Maintain Saeb lead batches every thirty seconds
+
+[Timer]
+OnBootSec=45
+OnUnitInactiveSec=30
+AccuracySec=1
+Unit=lead-batches.service
+
+[Install]
+WantedBy=timers.target

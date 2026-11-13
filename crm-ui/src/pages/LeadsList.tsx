@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { List, useTable } from '@refinedev/antd';
 import { useNavigation } from '@refinedev/core';
 import {
@@ -15,6 +15,7 @@ import { isManager, useMe } from '../me';
 import { useLive } from '../live';
 import { LeadCreate } from './LeadCreate';
 import { empName, useEmployees } from './shared';
+import { LeadBatchProgress } from '../components/LeadBatchProgress';
 
 /** أولوية الليد: أحمر = جديد بقاله يوم من غير تواصل، برتقالي = ساخن. */
 export function leadPriority(l: any): 'late' | 'hot' | null {
@@ -46,6 +47,7 @@ export function LeadsList() {
         <Button type="primary" icon={<PlusOutlined />} onClick={() => setAdding(true)}>{t('ليد جديد')}</Button>
       </Space>
     }>
+      <LeadBatchProgress />
       {view === 'table' ? <LeadsTable key={'t' + bump} /> : <LeadsKanban key={'k' + bump} />}
       <LeadCreate open={adding} onClose={() => setAdding(false)} onDone={() => setBump((b) => b + 1)} />
       <ImportModal open={importing} onClose={() => { setImporting(false); setBump((b) => b + 1); }} />
@@ -61,11 +63,21 @@ function LeadsTable() {
   const [sel, setSel] = useState<React.Key[]>([]);
   const mobile = !Grid.useBreakpoint().md;
   const colleagues = useApi<any>(isManager(me) ? null : '/api/partnerships/colleagues');
+  const batchPolicy = useApi<any>('/api/lead-batches');
   const { tableProps, setFilters, filters, tableQuery } = useTable({
     resource: 'leads', pagination: { pageSize: 25 }, filters: { mode: 'server' }, syncWithLocation: true,
     queryOptions: { refetchInterval: POLL * 4 },
   });
   const val = (f: string) => (filters as any[])?.find((x) => x.field === f)?.value;
+  const batchDefault = useRef(false);
+  useEffect(() => {
+    if (!batchDefault.current && batchPolicy.data) {
+      batchDefault.current = true;
+      if (batchPolicy.data.enabled && !isManager(me) && !(filters as any[])?.some(f => f.field === 'group')) {
+        setFilters([{ field: 'group', operator: 'eq', value: 'batch' }], 'merge');
+      }
+    }
+  }, [batchPolicy.data, filters, me, setFilters]);
   const setF = (field: string, value: unknown) => setFilters([{ field, operator: 'eq', value }], 'merge');
   const rows: any[] = (tableProps.dataSource as any[]) || [];
   const done = () => { setSel([]); tableQuery.refetch(); };
@@ -86,6 +98,7 @@ function LeadsTable() {
   return (
     <>
       <Segmented style={{ marginBottom: 12 }} value={val('group') || ''} onChange={(v) => setF('group', v || undefined)} options={[
+        ...(batchPolicy.data?.enabled ? [{ value: 'batch', label: t('الدفعة الحالية') }, { value: 'batch_followups', label: t('متابعات الدفعات السابقة') }] : []),
         { value: '', label: t('المتوزّعة') }, { value: 'active', label: t('شغّالة') }, { value: 'deal', label: t('صفقات') },
         ...(isManager(me) ? [{ value: 'pool', label: t('غير موزّعة') }] : []),
       ]} />

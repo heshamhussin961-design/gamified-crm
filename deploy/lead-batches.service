@@ -1,0 +1,9 @@
+[Unit]
+Description=Saeb fifty-result lead batch allocator
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker exec -w /app alsaeb-crm python lead_batches.py
+TimeoutStartSec=90

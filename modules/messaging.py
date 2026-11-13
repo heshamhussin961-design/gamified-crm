@@ -852,6 +852,11 @@ def _run_auto_distribute():
     if not DISTRIBUTE_ON:
         return {'skipped': 'مطفي (AUTO_DISTRIBUTE=0)'}
 
+    import core
+    import lead_batches
+    if lead_batches.enabled(core.get_tenant()):
+        return lead_batches.tick(core.get_tenant())
+
     today = datetime.utcnow().date().isoformat()
     try:
         seen = db.table('activity_feed').select('id').eq(

@@ -5,6 +5,7 @@ import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { api } from '../api';
 import { Err, Kpis, PageTitle, useAction, useApi } from '../hooks';
 import { useEmployees } from './shared';
+import { LeadBatchProgress } from '../components/LeadBatchProgress';
 
 /** توزيع الليدز: أوتوماتيك بالدور، أو شريحة لموظف بعينه، وقواعد التدوير. */
 export function DistributePage() {
@@ -13,6 +14,7 @@ export function DistributePage() {
     <>
       <PageTitle title={t('توزيع الليدز')} sub={t('الليدز اللي مش عند حد، إزاي تتقسم على الفريق')} />
       <Kpis loading={pool.loading} items={[[t('ليدز مستنية توزيع'), pool.data?.total ?? 0]]} />
+      <LeadBatchProgress />
       <Card>
         <Tabs items={[
           { key: 'auto', label: t('توزيع بالدور'), children: <AutoTab onDone={pool.reload} /> },
@@ -31,6 +33,11 @@ function ProjectSelect(props: any) {
 
 function AutoTab({ onDone }: { onDone: () => void }) {
   const { run, busy } = useAction();
+  const batches = useApi<any>('/api/lead-batches');
+  if (batches.data?.enabled) return <>
+    <Alert type="info" message={t('الدفعة التالية تفتح بعد تسجيل نتائج الـ٥٠. التحديث يحافظ على الحد والأولوية للإعلانات الجديدة.')} style={{ marginBottom: 16 }} />
+    <Button loading={busy} onClick={() => run(() => api('/api/leads/bulk-assign', { method: 'POST', body: {} }), t('تم تحديث دفعات الليدز'), onDone)}>{t('تحديث الدفعات')}</Button>
+  </>;
   return (
     <>
       <Alert type="info" showIcon style={{ marginBottom: 16 }} message={t('بيوزّع على مندوبي المبيعات النشطين بالدور. لو الفريق مفيهوش مندوبين، مفيش حاجة هتتوزّع.')} />
