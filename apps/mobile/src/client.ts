@@ -3,6 +3,7 @@ type Dependencies = {
   fetch: typeof fetch;
   token: () => Promise<string | undefined>;
   device: () => Promise<string>;
+  expired?: () => void;
 };
 /** One request, no automatic mutation retry: an interrupted save may already have completed. */
 export function makeClient(deps: Dependencies) {
@@ -13,7 +14,10 @@ export function makeClient(deps: Dependencies) {
   ): Promise<T> => {
     const target = apiUrl(path);
     const token = await deps.token();
-    if (!token) throw new ApiError(401);
+    if (!token) {
+      deps.expired?.();
+      throw new ApiError(401);
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 25000);
     try {
@@ -31,6 +35,10 @@ export function makeClient(deps: Dependencies) {
         signal: controller.signal,
         redirect: "error",
       });
+      if (r.status === 401) {
+        deps.expired?.();
+        throw new ApiError(401);
+      }
       const j = await r.json();
       if (!r.ok || j.status === "error")
         throw new ApiError(r.status, j.code || "", j.message || "");

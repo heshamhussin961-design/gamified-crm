@@ -4,6 +4,7 @@ import React, {
   useEffect,
   useState,
   useCallback,
+  useRef,
 } from "react";
 import { AppState } from "react-native";
 import { DEMO, Language, Row, ApiError } from "./domain";
@@ -20,10 +21,12 @@ import {
 } from "./auth";
 import { makeClient } from "./client";
 import { demoApi, demoEmployee } from "./demo";
+let sessionExpired: (() => void) | undefined;
 const liveApi = makeClient({
   fetch: (...a) => fetch(...a),
   token: accessToken,
   device: deviceId,
+  expired: () => sessionExpired?.(),
 });
 export const api: typeof liveApi = DEMO ? demoApi : liveApi;
 type State = {
@@ -42,6 +45,7 @@ type State = {
 const Context = createContext<State>(null!);
 export const useSession = () => useContext(Context);
 export function SessionProvider({ children }: { children: React.ReactNode }) {
+  const epoch = useRef(0);
   const [language, updateLanguage] = useState<Language>("ar"),
     [employee, setEmployee] = useState<Row | null>(null),
     [loading, setLoading] = useState(true),
@@ -58,6 +62,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         .catch(() => {});
   }, []);
   const load = useCallback(async (quiet = false) => {
+    const requestEpoch = ++epoch.current;
     setError(undefined);
     if (!quiet) setLoading(true);
     try {
@@ -65,26 +70,39 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         setEmployee({ ...demoEmployee });
         return;
       }
-      if (!(await accessToken())) {
+      const token = await accessToken();
+      if (requestEpoch !== epoch.current) return;
+      if (!token) {
         setEmployee(null);
         return;
       }
-      if (await factorRequired()) {
+      const needsFactor = await factorRequired();
+      if (requestEpoch !== epoch.current) return;
+      if (needsFactor) {
         setEmployee(null);
         setFactor(true);
         return;
       }
       const d = await api("/api/me");
+      if (requestEpoch !== epoch.current) return;
       setEmployee(d.employee);
       setFactor(false);
     } catch (e) {
+      if (requestEpoch !== epoch.current) return;
       setEmployee(null);
       setError(e);
     } finally {
-      if (!quiet) setLoading(false);
+      if (!quiet && requestEpoch === epoch.current) setLoading(false);
     }
   }, []);
   useEffect(() => {
+    sessionExpired = () => {
+      ++epoch.current;
+      setEmployee(null);
+      setFactor(false);
+      setLoading(false);
+      setError(new ApiError(401));
+    };
     void load();
     if (DEMO) return;
     let alive = true;
@@ -94,8 +112,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         if (!alive) return;
         const { data } = c.auth.onAuthStateChange((event) => {
           if (event === "SIGNED_OUT") {
+            ++epoch.current;
             setEmployee(null);
             setFactor(false);
+            setLoading(false);
           }
         });
         dispose = () => data.subscription.unsubscribe();
@@ -103,6 +123,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       .catch(setError);
     return () => {
       alive = false;
+      ++epoch.current;
+      sessionExpired = undefined;
       dispose?.();
     };
   }, [load]);
@@ -125,6 +147,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     await load();
   };
   const logout = async () => {
+    ++epoch.current;
     if (!DEMO) await signOut();
     setEmployee(null);
     setFactor(false);
@@ -136,7 +159,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         language,
         setLanguage,
         employee,
-        setEmployee,
+        setEmployee: (next) =>
+          setEmployee((current) =>
+            current && current.id === next.id ? next : current,
+          ),
         loading,
         factor,
         error,

@@ -41,6 +41,7 @@ function Login() {
     factor,
     error: sessionError,
     retry,
+    logout,
   } = useSession();
   const tr = (a: string, e: string) => text(language, a, e);
   const [email, setEmail] = useState(""),
@@ -86,7 +87,7 @@ function Login() {
           />
           <Button
             secondary
-            label={language === "ar" ? "English" : "العربية"}
+            label={language === "ar" ? "English" : "Arabic"}
             onPress={() => setLanguage(language === "ar" ? "en" : "ar")}
           />
         </RowView>
@@ -156,6 +157,14 @@ function Login() {
             busy={busy}
             onPress={() => void submit()}
           />
+          {factor && (
+            <Button
+              secondary
+              disabled={busy}
+              label={tr("الدخول بحساب آخر", "Use another account")}
+              onPress={() => void logout().catch(setError)}
+            />
+          )}
         </Card>
         {!!(error || sessionError) && (
           <StateMessage
@@ -182,6 +191,7 @@ function Workspace() {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (detail) {
         setDetail(null);
+        if (detail.kind === "lead") setRefresh((x) => x + 1);
         return true;
       }
       if (tab !== "leads") {
@@ -206,7 +216,10 @@ function Workspace() {
     );
   if (!employee) return <Login />;
   const tr = (a: string, e: string) => text(language, a, e);
-  const back = () => setDetail(null);
+  const back = () => {
+    setDetail(null);
+    if (detail?.kind === "lead") setRefresh((x) => x + 1);
+  };
   return (
     <View
       style={{ flex: 1, width: "100%", maxWidth: 900, alignSelf: "center" }}
@@ -225,6 +238,7 @@ function Workspace() {
       )}
       {!detail && (
         <View
+          key="workspace-header"
           style={{
             paddingHorizontal: 20,
             paddingVertical: 12,
@@ -259,22 +273,10 @@ function Workspace() {
           </RowView>
         </View>
       )}
-      <View style={{ flex: 1 }}>
-        {detail?.kind === "lead" ? (
-          <LeadDetail id={detail.id!} back={back} />
-        ) : detail?.kind === "project" ? (
-          <ProjectDetail id={detail.id!} back={back} />
-        ) : detail?.kind === "add" ? (
-          <AddLead
-            back={back}
-            onCreated={() => {
-              back();
-              setRefresh((x) => x + 1);
-            }}
-          />
-        ) : tab === "leads" ? (
+      <View key="workspace-list" style={{ flex: 1, display: detail ? "none" : "flex" }}>
+        {tab === "leads" ? (
           <Leads
-            key={refresh}
+            refresh={refresh}
             onOpen={(id) => setDetail({ kind: "lead", id })}
             onAdd={() => setDetail({ kind: "add" })}
           />
@@ -284,6 +286,23 @@ function Workspace() {
           <Profile />
         )}
       </View>
+      {detail && (
+        <View key="workspace-detail" style={{ flex: 1 }}>
+          {detail?.kind === "lead" ? (
+            <LeadDetail id={detail.id!} back={back} />
+          ) : detail?.kind === "project" ? (
+            <ProjectDetail id={detail.id!} back={back} />
+          ) : detail?.kind === "add" ? (
+            <AddLead
+              back={back}
+              onCreated={() => {
+                back();
+                setRefresh((x) => x + 1);
+              }}
+            />
+          ) : null}
+        </View>
+      )}
       {!detail && (
         <View
           style={[

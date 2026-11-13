@@ -101,3 +101,20 @@ test("English errors never expose Arabic server diagnostics", () => {
     /[\u0600-\u06ff]/,
   );
 });
+test("an expired server session returns to sign-in even if the gateway is not JSON", async () => {
+  let expired = 0;
+  const api = makeClient({
+    token: async () => "synthetic",
+    device: async () => "test",
+    expired: () => {
+      expired++;
+    },
+    fetch: (async () =>
+      new Response("Unauthorized", { status: 401 })) as typeof fetch,
+  });
+  await assert.rejects(
+    api("/api/me"),
+    (e: any) => e instanceof ApiError && e.status === 401,
+  );
+  assert.equal(expired, 1);
+});

@@ -163,9 +163,11 @@ export function Header({
 export function Leads({
   onOpen,
   onAdd,
+  refresh = 0,
 }: {
   onOpen: (id: string) => void;
   onAdd: () => void;
+  refresh?: number;
 }) {
   const { language, employee } = useSession();
   const tr = (a: string, e: string) => text(language, a, e);
@@ -177,6 +179,12 @@ export function Leads({
     "leads",
   );
   const batches = useRead("/api/lead-batches");
+  useEffect(() => {
+    if (refresh) {
+      d.reload();
+      batches.reload();
+    }
+  }, [refresh]);
   const b = batches.data?.batches?.find(
     (v: Row) => v.employee_id === employee?.id,
   );
@@ -1231,7 +1239,7 @@ export function Profile() {
           <Label style={s.section}>{tr("لغة التطبيق", "App language")}</Label>
           <Button
             secondary
-            label={language === "ar" ? "English" : "العربية"}
+            label={language === "ar" ? "English" : "Arabic"}
             onPress={() => setLanguage(language === "ar" ? "en" : "ar")}
           />
         </RowView>
