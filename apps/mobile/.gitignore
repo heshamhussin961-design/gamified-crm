@@ -1,0 +1,14 @@
+node_modules/
+.expo/
+dist/
+dist-demo/
+android/
+ios/
+.env*
+*.log
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+credentials.json
+play-service-account.json

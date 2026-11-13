@@ -36,6 +36,36 @@
         "image": "latest"
       },
       "channel": "production"
+    },
+    "staff-preview": {
+      "distribution": "internal",
+      "environment": "preview",
+      "autoIncrement": true,
+      "node": "24.19.0",
+      "env": {
+        "EXPO_PUBLIC_DEMO_MODE": "0"
+      },
+      "android": {
+        "buildType": "apk"
+      },
+      "ios": {
+        "simulator": true
+      }
+    },
+    "staff-store": {
+      "distribution": "store",
+      "environment": "production",
+      "autoIncrement": true,
+      "node": "24.19.0",
+      "env": {
+        "EXPO_PUBLIC_DEMO_MODE": "0"
+      },
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "ios": {
+        "resourceClass": "m-medium"
+      }
     }
   },
   "submit": {

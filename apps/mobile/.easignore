@@ -1,0 +1,15 @@
+# Build only the native app. Run with EAS_PROJECT_ROOT set to this directory.
+/*
+!/assets
+!/assets/**
+!/src
+!/src/**
+!/scripts
+!/scripts/**
+!/app.json
+!/eas.json
+!/index.ts
+!/tsconfig.json
+!/package.json
+!/package-lock.json
+!/google-services.json

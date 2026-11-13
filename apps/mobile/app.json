@@ -1,82 +1,60 @@
 {
   "expo": {
-    "name": "AlSaeb CRM",
+    "name": "Al Saeb",
     "slug": "alsaeb-crm",
-    "version": "2.0.0",
+    "version": "3.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "alsaebcrm",
-    "userInterfaceStyle": "dark",
-    "splash": {
-      "backgroundColor": "#0A0F1F",
-      "resizeMode": "contain"
-    },
+    "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.alsaeb.crm",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false,
-        "NSCameraUsageDescription": "التطبيق يحتاج الكاميرا عشان ترفع صور وملفات."
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
       "package": "com.alsaeb.crm",
       "googleServicesFile": "./google-services.json",
       "permissions": [
-        "android.permission.INTERNET",
+        "android.permission.INTERNET"
+      ],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
         "android.permission.ACCESS_FINE_LOCATION",
-        "android.permission.ACCESS_COARSE_LOCATION",
-        "android.permission.POST_NOTIFICATIONS",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.ACCESS_COARSE_LOCATION"
       ]
     },
     "plugins": [
-      "expo-router",
       "expo-secure-store",
-      [
-        "expo-location",
-        {
-          "locationWhenInUsePermission": "التطبيق يستخدم موقعك لتأكيد الحضور من المكتب."
-        }
-      ],
+      "expo-asset",
       [
         "expo-image-picker",
         {
-          "photosPermission": "التطبيق يحتاج الوصول للصور لتغيير صورتك الشخصية."
+          "photosPermission": "Choose a photo for your Al Saeb staff profile.",
+          "cameraPermission": false,
+          "microphonePermission": false
         }
       ],
+      "expo-font",
       [
-        "expo-notifications",
+        "expo-splash-screen",
         {
-          "icon": "./assets/icon.png",
-          "color": "#D4AF37"
+          "backgroundColor": "#F5F7FB",
+          "image": "./assets/icon.png",
+          "imageWidth": 100
         }
-      ],
-      [
-        "expo-audio",
-        {
-          "microphonePermission": "التطبيق يحتاج الوصول للميكروفون عشان تبعت رسايل صوتية في الشات.",
-          "recordAudioAndroid": true
-        }
-      ],
-      "expo-asset"
+      ]
     ],
     "extra": {
       "eas": {
         "projectId": "f9efa611-bb2a-45f2-82d5-dbc08b13c1c6"
-      },
-      "router": {
-        "origin": false
       }
     },
     "owner": "etch.2002",
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
-    "updates": {
-      "url": "https://u.expo.dev/f9efa611-bb2a-45f2-82d5-dbc08b13c1c6",
-      "fallbackToCacheTimeout": 0,
-      "checkAutomatically": "ON_LOAD"
+    "web": {
+      "bundler": "metro"
     }
   }
 }
