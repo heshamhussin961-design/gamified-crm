@@ -94,7 +94,7 @@ function CompanyAgentChatPage(){
             {(m.image_url||m.image)&&<a href={m.image_url||m.image} target="_blank" rel="noopener noreferrer"><img src={m.image_url||m.image} alt={t("الصورة التي أنشأها المساعد")} style={{maxWidth:'100%',maxHeight:500,borderRadius:12,marginTop:10}}/></a>}
             {m.choices&&<Space wrap style={{marginTop:8}}>{m.choices.map(c=><Button key={c} disabled={busy} onClick={()=>ask(m.q || text,c)}>{c==='new'?t("توليد صورة جديدة"):t("صورة محفوظة")}</Button>)}</Space>}
             {m.workflow_id&&<TeamChatReceipt id={m.workflow_id}/>}
-            {m.action&&(()=>{const Action=m.action.kind==='employee_contract_drafts'?ChatContractAction:ChatAccountAction;return <Action action={m.action} onBusy={setBusy} onCompleted={async()=>{const h=await api<any>(`/api/agent/persona-history?persona=${persona}`);setMsgs(h.messages || []);}}/>;})()}
+            {m.action&&msgs.findIndex(other=>other.action?.id===m.action?.id)===i&&(()=>{const Action=m.action.kind==='employee_contract_drafts'?ChatContractAction:ChatAccountAction;return <Action action={m.action} onBusy={setBusy} onCompleted={async()=>{const h=await api<any>(`/api/agent/persona-history?persona=${persona}`);setMsgs(h.messages || []);}}/>;})()}
             {Boolean(m.cost_usd)&&<Typography.Text type="secondary">{t("التكلفة التقديرية")}{' '}{Number(m.cost_usd).toFixed(3)}$</Typography.Text>}
           </div>
         </div>)}
