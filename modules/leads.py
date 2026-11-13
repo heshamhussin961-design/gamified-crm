@@ -1568,7 +1568,11 @@ def my_transfer_leads():
         db.table('leads').update({'assigned_to': target, 'assigned_at': (now_iso if target else None)}).in_('id', chunk).execute()
     if target:
         with quiet():
-            notify_lead_assigned(target, f'{len(ids)} ليد', None, None)
+            if len(rows) == 1:
+                lead = rows[0]
+                notify_lead_assigned(target, lead.get('name'), lead.get('phone'), lead['id'])
+            else:
+                notify_lead_assigned(target, f'{len(ids)} ليد', None, None)
         return success_response({'count': len(ids)}, f'تم تحويل {len(ids)} ليد')
     return success_response({'count': len(ids)}, f'تم إرجاع {len(ids)} ليد للمخزن')
 

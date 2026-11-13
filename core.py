@@ -2035,6 +2035,11 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
     vapid_email = os.getenv('VAPID_EMAIL', 'mailto:admin@al-saeb-crm.online')
 
     def _send():
+        sent_mobile_tokens = set()
+        mobile_body = ('Open Al Saeb to view your work update.'
+                       if lang_of(employee_id) == 'en'
+                       else 'افتح تطبيق الصائب لعرض تفاصيل تحديث الشغل')
+        mobile_data = {'url': url, 'employee_id': str(employee_id)}
         # ── تطبيق الأندرويد ──
         # ⚠️ التطبيق بيسجّل توكن FCM في جدول `device_tokens` (عن طريق
         # /api/me/push-token)، والدالة دي كانت بتقرا من
@@ -2046,8 +2051,9 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
             for row in (db.table('device_tokens').select(
                     'token, platform').eq(
                     'employee_id', employee_id).execute().data or []):
-                if not row.get('token'):
+                if not row.get('token') or row['token'] in sent_mobile_tokens:
                     continue
+                sent_mobile_tokens.add(row['token'])
                 # ⚠️ `send_push` مش `send_fcm_push`: بيوجّه حسب شكل
                 # التوكن. توكنات Expo الجديدة (`ExponentPushToken[…]`)
                 # بتروح لخدمة Expo، والتوكنات القديمة (٤ أجهزة أندرويد
@@ -2055,8 +2061,7 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
                 # الإشعارات لحد ما يحدّث التطبيق.
                 res = firebase_client.send_push(
                     device_token=row['token'], title='Al Saeb',
-                    body='Open Al Saeb to view your work update.' if lang_of(employee_id) == 'en' else 'افتح تطبيق الصائب لعرض تفاصيل تحديث الشغل',
-                    data={'url': url, 'employee_id': str(employee_id)})
+                    body=mobile_body, data=mobile_data)
                 # توكن ميت = امسحه. من غير ده الجدول بيتملا توكنات
                 # لأجهزة اتشالت أو نسخ تطبيق قديمة، والسيرفر بيفضل
                 # يحاول يبعتلها كل ساعة للأبد ويملا اللوج أخطاء.
@@ -2084,13 +2089,16 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
                 platform = row.get('platform') or 'web'
                 if platform in ('android', 'ios'):
                     device_token = row.get('device_token')
-                    if device_token:
-                        firebase_client.send_push(
+                    if device_token and device_token not in sent_mobile_tokens:
+                        sent_mobile_tokens.add(device_token)
+                        res = firebase_client.send_push(
                             device_token=device_token,
-                            title=title,
-                            body=body,
-                            data={'url': url}
+                            title='Al Saeb',
+                            body=mobile_body,
+                            data=mobile_data,
                         )
+                        if not res.get('ok'):
+                            logger.warning('Legacy mobile notification was not accepted by provider')
                 else:  # web push
                     if not vapid_private:
                         continue

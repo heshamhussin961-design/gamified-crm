@@ -42,3 +42,38 @@ def test_provider_acceptance_is_not_reported_as_delivery(client,fake_supabase):
     body=r.get_json()['data']
     assert body['accepted'] and body['delivery_confirmed'] is False
     assert send.call_args.args[3]['employee_id']=='test-user-id'
+
+
+def test_single_colleague_transfer_opens_the_transferred_lead(client, fake_supabase, monkeypatch):
+    import modules.leads as leads
+    fake_supabase.set_table_default('leads', [{'id':'00000000-0000-4000-8000-000000000001',
+        'assigned_to':'test-user-id','name':'Test lead','phone':'0500000000'}])
+    monkeypatch.setattr(leads, 'hidden_lead_owner_ids', lambda _: set())
+    monkeypatch.setattr(leads, 'deny_private_assign', lambda *a: None)
+    with patch.object(leads, 'send_push_to_employee') as send:
+        response=client.post('/api/leads/my-transfer',headers=AUTH,json={
+            'lead_ids':['00000000-0000-4000-8000-000000000001'],'target':'colleague'})
+    assert response.status_code==200
+    send.assert_called_once_with('colleague','📋 ليد جديد','اتعين ليك: Test lead',
+        '/admin#lead-00000000-0000-4000-8000-000000000001')
+    notices=[c['data'] for c in fake_supabase.calls() if c.get('op')=='insert'
+             and isinstance(c.get('data'),dict) and c['data'].get('event_type')=='lead_assigned']
+    assert len(notices)==1 and notices[0]['employee_id']=='colleague'
+    assert notices[0]['metadata']['lead_id']=='00000000-0000-4000-8000-000000000001'
+
+
+def test_mobile_token_is_sent_once_across_old_and_new_registration(client, fake_supabase, monkeypatch):
+    import core
+    fake_supabase.set_table_default('device_tokens',[
+        {'token':TOKEN,'platform':'ios'},{'token':TOKEN,'platform':'ios'}])
+    fake_supabase.set_table_default('push_subscriptions',[
+        {'device_token':TOKEN,'platform':'ios'},
+        {'device_token':'another-test-device-token','platform':'android'}])
+    monkeypatch.setattr(core,'lang_of',lambda _: 'en')
+    with patch('threading.Thread') as thread, patch('firebase_client.send_push',return_value={'ok':True}) as send:
+        core.send_push_to_employee('recipient','Private customer name','Private phone','/notifications')
+        thread.call_args.kwargs['target']()
+    assert send.call_count==2
+    assert {call.kwargs['device_token'] for call in send.call_args_list}=={TOKEN,'another-test-device-token'}
+    assert all(call.kwargs['data']=={'url':'/notifications','employee_id':'recipient'} for call in send.call_args_list)
+    assert all(call.kwargs['body']=='Open Al Saeb to view your work update.' for call in send.call_args_list)

@@ -170,9 +170,9 @@ def test_send_push_to_employee_routing(mock_send_fcm, client, fake_supabase):
             # Verify FCM routing was triggered with correct parameters
             mock_send_fcm.assert_called_once_with(
                 device_token='fcm-token-456',
-                title='Hello',
-                body='World',
-                data={'url': '/agent'}
+                title='Al Saeb',
+                body='افتح تطبيق الصائب لعرض تفاصيل تحديث الشغل',
+                data={'url': '/agent', 'employee_id': 'emp-123'}
             )
 
             # Verify Web Push routing was triggered as well
