@@ -55,6 +55,7 @@ def publish(source, destination, revision, public_url=None):
             raise ValueError('UI entry references a missing asset')
     identity_mode=validate_identity(source,index,assets,public_url)
     destination.mkdir(parents=True, exist_ok=True)
+    destination.chmod(0o755)
     old_index = destination / 'index.html'
     previous = old_index.read_bytes() if old_index.exists() else None
     if previous is not None:
@@ -68,8 +69,16 @@ def publish(source, destination, revision, public_url=None):
             shutil.copytree(item, destination / item.name, dirs_exist_ok=True)
         else:
             shutil.copy2(item, destination / item.name)
+    # Private staging directories and restrictive operator umasks must not
+    # make public assets unreadable by nginx. Only validated release paths
+    # are normalized; unrelated private files are not traversed.
+    for item in files:
+        if item.relative_to(source).as_posix() == 'index.html':
+            continue
+        (destination / item.relative_to(source)).chmod(0o755 if item.is_dir() else 0o644)
     temporary = destination / 'index.next.html'
     temporary.write_bytes((source / 'index.html').read_bytes())
+    temporary.chmod(0o644)
     os.replace(temporary, old_index)
     try:
         if public_url:
@@ -82,6 +91,7 @@ def publish(source, destination, revision, public_url=None):
     except Exception:
         if previous is not None:
             temporary.write_bytes(previous)
+            temporary.chmod(0o644)
             os.replace(temporary, old_index)
         raise
     receipt = {'commit': revision, 'index_sha256': hashlib.sha256(index.encode()).hexdigest(),'identity_mode':identity_mode}

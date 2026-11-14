@@ -4,6 +4,8 @@ import importlib.util
 import pytest
 import hashlib
 import json
+import os
+import stat
 
 spec = importlib.util.spec_from_file_location('publish_ui', Path(__file__).parents[1] / 'deploy/server/publish_ui.py')
 module = importlib.util.module_from_spec(spec)
@@ -30,6 +32,28 @@ def test_complete_release_preserves_open_tabs_and_records_revision(tmp_path):
     assert (live / 'old-hash.js').exists()
     assert receipt['commit'] == 'a' * 40
     assert len(list((live / '.release-backups').glob('*.html'))) == 1
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='POSIX nginx permission regression')
+@pytest.mark.parametrize('fail_verification',[False,True])
+def test_private_staging_and_umask_do_not_break_public_assets(tmp_path,monkeypatch,fail_verification):
+    source,live=fixture(tmp_path)
+    (source/'assets').chmod(0o700)
+    (source/'assets/new.js').chmod(0o600)
+    def fail(*args,**kwargs):raise TimeoutError('unreachable')
+    monkeypatch.setattr(module.urllib.request,'urlopen',fail)
+    mask=os.umask(0o077)
+    try:
+        if fail_verification:
+            with pytest.raises(TimeoutError):module.publish(source,live,'a'*40,'https://example.invalid/app/')
+            assert (live/'index.html').read_text()=='old index'
+        else:
+            module.publish(source,live,'a'*40)
+    finally:
+        os.umask(mask)
+    assert stat.S_IMODE((live/'assets').stat().st_mode)==0o755
+    assert stat.S_IMODE((live/'assets/new.js').stat().st_mode)==0o644
+    assert stat.S_IMODE((live/'index.html').stat().st_mode)==0o644
 
 
 def test_missing_entry_file_does_not_publish(tmp_path):
