@@ -168,6 +168,7 @@ def main():
     if shutil.disk_usage('/tmp').free < 8*1024**3 + 300*1024**2:
         raise RuntimeError('storage_low')
     result = restore(args.organization, args.restore, args.apply) if args.restore else compact(args.organization, args.apply)
+    print(json.dumps(result), flush=True)
     if args.apply:
         # Reuse freed table/index pages on the next daily import. This is normal
         # VACUUM, not VACUUM FULL: no table rewrite or exclusive table lock.
@@ -176,11 +177,14 @@ def main():
             conn.autocommit=True
             with conn.cursor() as q:
                 q.execute("SET statement_timeout='240s'")
-                q.execute('VACUUM (ANALYZE) market_sales')
-                q.execute('VACUUM (ANALYZE) market_snapshots')
+                q.execute("SET maintenance_work_mem='16MB'")
+                # Docker's default /dev/shm can be 64 MiB. Parallel VACUUM
+                # requests more shared memory even when the disk has space.
+                q.execute('VACUUM (ANALYZE, PARALLEL 0) market_sales')
+                q.execute('VACUUM (ANALYZE, PARALLEL 0) market_snapshots')
         finally:
             conn.close()
-    print(json.dumps(result))
+        print(json.dumps({'maintenance_completed': True}), flush=True)
 
 
 if __name__ == '__main__':
