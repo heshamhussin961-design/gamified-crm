@@ -93,6 +93,30 @@ invoked. Changed metadata alone uses the existing cumulative USD20 ledger;
 unknown paid outcomes stay blocked and budgets never reset. Archive/translation
 failures are reported separately without preventing future fresh source capture.
 
+## Bounded market history storage (14 November)
+
+Before a DARI refresh, `archive_market_history.py` compresses superseded DARI
+snapshots inside their existing tenant-protected database summary. The latest
+snapshot and every active Dubai day remain normal query rows. Original source
+CSV files, snapshot identities, counts and provenance remain unchanged.
+Every archived payload contains the exact PostgreSQL COPY columns and values,
+SHA256 checksums and counts. It is restored into a temporary table and compared
+in both directions with `EXCEPT ALL` before replacing historical query rows.
+Archive persistence and row replacement commit together under the importer's
+source lock. A mismatch rolls back; regular VACUUM makes old pages reusable
+without rewriting or exclusively locking the live table. No history is discarded.
+
+Recovery: run the same tool inside the application environment with the company
+`--organization` and `--restore SNAPSHOT_UUID`; preview verifies the payload,
+and `--apply` restores exact original rows. It refuses wrong-company archives,
+checksum/schema mismatches or snapshots that already contain query rows.
+Never remove the archive JSON manually. Eight GiB plus 300 MiB temporary work
+space is required by the maintenance command.
+
+The UI separately shows each source's attempt, successful import and receipt
+capture timestamp, and explicitly identifies disabled sources. A resumed older
+capture must not be described as newly collected today.
+
 ## Operation
 
 Check the two systemd units, private state/logs and CRM source status. Chromium

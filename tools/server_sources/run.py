@@ -1,5 +1,6 @@
 """Server-only Salma refresh supervisor. No desktop dependency or source API purchase."""
 import argparse
+from contextlib import ExitStack
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -75,9 +76,11 @@ with app.app_context():
                    stdout=subprocess.DEVNULL, timeout=60)
 
 
-def command(args, log, timeout):
-    with log.open('ab') as stream:
-        process = subprocess.Popen(args, stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
+def command(args, log, timeout, input_path=None):
+    with ExitStack() as stack:
+        stream = stack.enter_context(log.open('ab'))
+        source = stack.enter_context(Path(input_path).open('rb')) if input_path else None
+        process = subprocess.Popen(args, stdin=source, stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
         try:
             code = process.wait(timeout=timeout)
         except subprocess.TimeoutExpired as exc:
@@ -123,9 +126,9 @@ def failure_reason(content):
     return 'source_step_failed'
 
 
-def app_command(script, *args, seconds=600):
+def app_command(script, *args, seconds=600, stdin=False):
     # The in-container timeout stops the actual worker too, not just docker exec.
-    return ['docker', 'exec', 'alsaeb-crm', 'timeout', '-s', 'TERM', '-k', '30',
+    return ['docker', 'exec', *(['-i'] if stdin else []), 'alsaeb-crm', 'timeout', '-s', 'TERM', '-k', '30',
             str(seconds), 'python', script, *args]
 
 
@@ -278,6 +281,12 @@ def main():
             logs.mkdir(parents=True)
             save(file, state); publish(state)
             try:
+                if source == 'dari':
+                    # Keep immutable old snapshots losslessly compressed, with
+                    # full temporary-table restore verification before replacing
+                    # their query rows. This is local maintenance, not collection.
+                    command(app_command('-', '--organization', ORG, '--apply', seconds=900, stdin=True),
+                            logs / 'history-storage.log', 960, input_path=CODE / 'archive_market_history.py')
                 if shutil.disk_usage('/').free < RESERVE + 60 * 1024 ** 2:
                     raise RuntimeError('storage_low')
                 refresh(source, record, logs)
