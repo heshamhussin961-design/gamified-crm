@@ -1,4 +1,8 @@
 export const EN: Record<string, string> = {
+ "كل إشعارات الشغل": "All work notifications",
+ "تحديث شغل": "Work update",
+ "لا توجد إشعارات حتى الآن": "No notifications yet",
+ "فتح العميل": "Open lead",
  "تعذر قراءة تقدم الدفعات": "Unable to load batch progress",
  "دفعات الـ٥٠ ليد": "50-lead batches",
  "سجل نتيجة التواصل من حالة كل ليد. بعد نتائج الـ٥٠ تفتح دفعة جديدة تلقائيا؛ المتابعات والسجل يفضلوا محفوظين. الأولوية للإعلانات الجديدة ثم الأقدم.": "Record a contact outcome using each lead's status. Once all 50 have results, a new batch opens automatically. Follow-ups and history stay with their owner. New advertising leads come first, then older leads.",

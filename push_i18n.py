@@ -23,6 +23,8 @@ import re
 
 # ─── النص الكامل ───
 PUSH_DICT = {
+    'نشاط موظف': 'Employee activity',
+    '📋 دفعة ليدز جديدة': '📋 New lead batch',
     # الليدز
     '📋 ليد جديد': '📋 New lead',
     '↩️ اترجعت ليدز': '↩️ Leads returned',
@@ -57,6 +59,12 @@ PUSH_DICT = {
 #
 # الاسم والرقم بيفضلوا زي ما هم؛ القالب بس هو اللي بيتترجم.
 PUSH_RULES = [
+    (re.compile(r'^📋 ليد جديد اتعين ليك:\s*(.+)$'), r'📋 New lead assigned to you: \1'),
+    (re.compile(r'^(\d+) ليد جاهز للتواصل$'), r'\1 leads ready to contact'),
+    (re.compile(r'^(.+?): حوّل ليد لموظف$'), r'\1: transferred a lead to a colleague'),
+    (re.compile(r'^(.+?): غيّر حالة ليد$'), r'\1: changed a lead status'),
+    (re.compile(r'^(.+?): أضاف ملاحظة على ليد$'), r'\1: added a lead note'),
+    (re.compile(r'^(.+?): أعاد تعيين ليد$'), r'\1: reassigned a lead'),
     # توزيع الليدز
     (re.compile(r'^اتعين ليك:\s*(.+)$'), r'Assigned to you: \1'),
     (re.compile(r'^اترجع منك\s*(\d+)\s*ليد \(إجمالي مرات الإرجاع:\s*(\d+)\)$'),
@@ -69,6 +77,11 @@ PUSH_RULES = [
     # الحضور على النظام
     (re.compile(r'^(.+?)\s*فتح النظام دلوقتي$'), r'\1 just opened the system'),
     (re.compile(r'^⚪\s*(.+?)\s*خرج$'), r'⚪ \1 signed out'),
+    (re.compile(r'^⚪ انتهى نشاط (.+)$'), r'⚪ \1 is now inactive'),
+    (re.compile(r'^قعد (.+?) دقيقة · (\d+) طلب · (\d+) فعل مسجّل$'),
+     r'Active for \1 minutes · \2 requests · \3 recorded actions'),
+    (re.compile(r'^قعد (.+?) دقيقة · (\d+) طلب · ⚠️ مسجّلش أي مكالمة ولا واتساب$'),
+     r'Active for \1 minutes · \2 requests · No call or WhatsApp action recorded'),
 
     # الشراكات
     (re.compile(r'^(.+?)\s*عايز يشاركك في الليدز$'), r'\1 wants to share leads with you'),
@@ -111,6 +124,14 @@ PUSH_RULES = [
 ]
 
 _AR = re.compile(r'[؀-ۿ]')
+
+
+def inbox_english(value, fallback):
+    """Use known templates; never present untranslated system prose as English."""
+    if not value:
+        return ''
+    translated = translate_push(str(value), 'en')
+    return fallback if translated == value and _AR.search(translated) else translated
 
 
 def translate_push(text, lang):

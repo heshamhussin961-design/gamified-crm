@@ -27,7 +27,7 @@ export function makeClient(deps: Dependencies) {
           Authorization: `Bearer ${token}`,
           "X-Requested-With": "AlSaebStaff",
           "X-Device-Id": await deps.device(),
-          "X-App-Build": "3.0.0",
+          "X-App-Build": "3.0.1",
           Accept: "application/json",
           "Content-Type": "application/json",
         },

@@ -1,9 +1,11 @@
-import React from "react";
-import { ScrollView, View } from "react-native";
+import React, { useEffect } from "react";
+import { AppState, ScrollView, View } from "react-native";
 import { useSession } from "./context";
 import { useRead } from "./hooks";
 import { text, dateText } from "./domain";
 import { notificationRoute } from "./notificationRoute";
+import { notificationText } from "./notificationText";
+import { usePush } from "./push";
 import { Button, Card, Label, StateMessage, s } from "./ui";
 export function NotificationsInbox({
   back,
@@ -14,6 +16,13 @@ export function NotificationsInbox({
 }) {
   const { employee, language } = useSession();
   const d = useRead("/api/my/notifications?limit=50");
+  const push = usePush();
+  useEffect(() => { d.reload(); }, [push.revision, d.reload]);
+  useEffect(() => {
+    const active = AppState.addEventListener("change", (state) => { if (state === "active") d.reload(); });
+    const poll = setInterval(() => { if (AppState.currentState === "active") d.reload(); }, 30000);
+    return () => { active.remove(); clearInterval(poll); };
+  }, [d.reload]);
   const tr = (a: string, e: string) => text(language, a, e);
   return (
     <ScrollView contentContainerStyle={s.body}>
@@ -31,20 +40,13 @@ export function NotificationsInbox({
           e.metadata || {},
           String(employee?.id),
         );
-        const labels: Record<string, [string, string]> = {
-          lead_assigned: ["ليد جديد", "New lead assigned"],
-          lead_batch_assigned: ["دفعة ليدز جديدة", "New lead batch"],
-          bot_handoff: ["تحويل عميل من البوت", "Client handoff"],
-          lead_followup: ["متابعة عميل", "Client follow-up"],
-        };
+        const copy = notificationText(e, language);
         return (
           <Card key={e.id}>
             <Label style={s.section}>
-              {language === "ar"
-                ? e.title
-                : labels[e.event_type]?.[1] || "Work update"}
+              {copy.title}
             </Label>
-            {language === "ar" && !!e.message && <Label>{e.message}</Label>}
+            {!!copy.message && <Label>{copy.message}</Label>}
             <Label style={s.muted}>{dateText(e.created_at, language)}</Label>
             {target?.kind === "lead" && (
               <Button

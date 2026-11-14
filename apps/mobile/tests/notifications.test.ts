@@ -2,6 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { notificationRoute } from "../src/notificationRoute";
 import { displayProjectValue, projectFieldLabel } from "../src/projectDetails";
+import { notificationText } from "../src/notificationText";
+test("English inbox shows translated staff details without Arabic system prose", () => {
+  const event = { title: "دخول للنظام", message: "Sam فتح النظام دلوقتي", title_en: "Signed in", message_en: "Sam just opened the system" };
+  assert.deepEqual(notificationText(event, "en"), { title: "Signed in", message: "Sam just opened the system" });
+  assert.equal(notificationText(event, "ar").message, event.message);
+  assert.deepEqual(notificationText({ title: "نص قديم", message: "رسالة" }, "en"), { title: "Work update", message: "" });
+});
 const id = "dc00483f-dfd8-4644-b3d4-0fa73d00c280";
 test("notification deep links stay within the signed-in account and known CRM screens", () => {
   assert.deepEqual(

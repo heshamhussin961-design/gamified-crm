@@ -32,6 +32,7 @@ import { LoginPage } from './pages/Login';
 
 // كل شاشة بتتحمّل لما تتفتح — الحزمة الواحدة كانت ٢٫٨ ميجا والسيستم «بيهنج» في أول فتحة
 const DashboardPage = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.DashboardPage })));
+const NotificationsPage = lazy(() => import('./pages/Notifications').then((m) => ({ default: m.NotificationsPage })));
 const LeadsList = lazy(() => import('./pages/LeadsList').then((m) => ({ default: m.LeadsList })));
 const LeadShow = lazy(() => import('./pages/LeadShow').then((m) => ({ default: m.LeadShow })));
 const LeadPoolPage = lazy(() => import('./pages/LeadPool').then((m) => ({ default: m.LeadPoolPage })));
@@ -222,6 +223,7 @@ function Shell() {
             >
               {PAGES.map(([name, path, , , , el]) => (path === '/' ? <Route key={name} index element={el} /> : <Route key={name} path={path} element={el} />))}
               <Route path="/leads/:id" element={<LeadShow />} />
+              <Route path="/notifications" element={<NotificationsPage />} />
               <Route path="/offplan/:id" element={<OffplanProjectPage />} />
               <Route path="*" element={<ErrorComponent />} />
             </Route>

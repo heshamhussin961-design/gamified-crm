@@ -313,6 +313,16 @@ def clear_tenant():
         db_client.db.set_org(None)
 
 
+def run_with_tenant(org_id, callback, *args):
+    """Carry the request's company into background work, then clear it."""
+    previous = get_tenant()
+    try:
+        set_tenant(org_id)
+        return callback(*args)
+    finally:
+        set_tenant(previous)
+
+
 _org_cache = {}          # user_id -> (org_id, expires_at)
 _org_cache_lock = threading.Lock()
 _ORG_CACHE_TTL = 300
@@ -2024,12 +2034,14 @@ def invalidate_lang_cache(employee_id=None):
             _lang_cache.clear()
 
 
-def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/agent'):
+def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/agent',
+                          *, staff_presence=False):
     """ابعت Push Notification لموظف محدد (كل أجهزته)."""
     # الترجمة هنا مش عند الـ٢٥ موضع اللي بينده: تلت الإشعارات نصها
     # مش مكتوب عند النداء أصلاً (جاي من lead_watchdog أو
     # sales_targets أو من صف في الداتابيز)، فالمكان ده هو الوحيد
     # اللي بيشوفهم كلهم.
+    org_id = get_tenant() or tenant_default()
     with contextlib.suppress(Exception):
         _lang = lang_of(employee_id)
         if _lang == 'en':
@@ -2044,6 +2056,11 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
         mobile_body = ('Open Al Saeb to view your work update.'
                        if lang_of(employee_id) == 'en'
                        else 'افتح تطبيق الصائب لعرض تفاصيل تحديث الشغل')
+        mobile_title = 'Al Saeb'
+        # Only staff presence (explicitly requested by the owner) may preview
+        # its text. Customer names, phone numbers and messages stay private.
+        if staff_presence:
+            mobile_title, mobile_body = title, body
         mobile_data = {'url': url, 'employee_id': str(employee_id)}
         # ── تطبيق الأندرويد ──
         # ⚠️ التطبيق بيسجّل توكن FCM في جدول `device_tokens` (عن طريق
@@ -2065,7 +2082,7 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
                 # مسجّلة) بتفضل على Firebase — فمحدش بيقف عن استقبال
                 # الإشعارات لحد ما يحدّث التطبيق.
                 res = firebase_client.send_push(
-                    device_token=row['token'], title='Al Saeb',
+                    device_token=row['token'], title=mobile_title,
                     body=mobile_body, data=mobile_data)
                 # توكن ميت = امسحه. من غير ده الجدول بيتملا توكنات
                 # لأجهزة اتشالت أو نسخ تطبيق قديمة، والسيرفر بيفضل
@@ -2098,7 +2115,7 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
                         sent_mobile_tokens.add(device_token)
                         res = firebase_client.send_push(
                             device_token=device_token,
-                            title='Al Saeb',
+                            title=mobile_title,
                             body=mobile_body,
                             data=mobile_data,
                         )
@@ -2121,14 +2138,21 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
                             vapid_claims={'sub': vapid_email},
                             timeout=10,
                         )
-                    except WebPushException:
-                        # Subscription expired — clean up
-                        with contextlib.suppress(Exception):
-                            db.table('push_subscriptions').delete().eq(
-                                'id', row['id']).execute()
+                    except WebPushException as exc:
+                        # A temporary network/provider/signing failure is not
+                        # an expired subscription. Keep it for future events.
+                        status = getattr(getattr(exc, 'response', None), 'status_code', None)
+                        if status in (404, 410):
+                            with contextlib.suppress(Exception):
+                                db.table('push_subscriptions').delete().eq(
+                                    'id', row['id']).execute()
+                        else:
+                            logger.warning('Web notification rejected (status=%s); subscription retained', status)
         except Exception:
             logger.debug('عطل مكتوم في core.py:813', exc_info=True)
-    threading.Thread(target=_send, daemon=True).start()
+    def _scoped_send():
+        run_with_tenant(org_id, _send)
+    threading.Thread(target=_scoped_send, daemon=True).start()
 
 
 # ─── طبقة الـXP المشتركة (اتنقلت من app.py: بيستخدمها app والوحدات) ───

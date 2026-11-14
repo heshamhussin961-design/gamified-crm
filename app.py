@@ -816,6 +816,11 @@ def admin_panel():
     return render_template('admin.html', brand=brand)
 
 
+@app.route('/notifications')
+def notifications_redirect():
+    return redirect('/app/notifications', code=302)
+
+
 @app.route('/agent')
 def agent_app():
     """[مؤرشف] صفحة الموظف اتشالت — النظام اتوحّد؛ تحويل للوحة الموحّدة."""
@@ -3928,8 +3933,13 @@ def my_notifications():
         if since:
             query = query.gt('created_at', since)
         result = query.execute()
+        import push_i18n
+        events = result.data or []
+        for event in events:
+            event['title_en'] = push_i18n.inbox_english(event.get('title'), 'Work update')
+            event['message_en'] = push_i18n.inbox_english(event.get('message'), 'Open the related item to view details.')
         return success_response({
-            'events': result.data or [],
+            'events': events,
             'count':  len(result.data or []),
             'server_time': datetime.utcnow().isoformat(),
         })
@@ -7359,23 +7369,27 @@ def transfer_lead_secure(lead_id):
 import queue as _queue_notify
 import threading as _th_notify
 import time as _time_notify
+import core as _activity_core
 
-_admin_ids_cache = {'ids': [], 'exp': 0.0}
+_admin_ids_cache = {}
 _admin_ids_lock = _th_notify.Lock()
 
 def _notify_admin_ids():
     now = _time_notify.time()
+    org = _activity_core.get_tenant() or _activity_core.tenant_default()
     with _admin_ids_lock:
-        if _admin_ids_cache['exp'] > now:
-            return _admin_ids_cache['ids']
+        cached = _admin_ids_cache.get(org)
+        if cached and cached[1] > now:
+            return cached[0]
     try:
-        r = db.table('employees').select('id').eq('role', 'admin').eq('is_active', True).execute()
+        r = db.table('employees').select('id').in_('role', ['admin', 'owner']).eq('is_active', True).execute()
         ids = [x['id'] for x in (r.data or [])]
     except Exception:
         ids = []
     with _admin_ids_lock:
-        _admin_ids_cache['ids'] = ids
-        _admin_ids_cache['exp'] = now + 300
+        if len(_admin_ids_cache) > 500:
+            _admin_ids_cache.clear()
+        _admin_ids_cache[org] = (ids, now + 300)
     return ids
 
 # ⚠️ الكاش ده كان **بلا قفل وبلا سقف**.
@@ -7497,7 +7511,8 @@ def _notify_worker():
     while True:
         item = _notify_q.get()
         try:
-            _notify_admins_action(*item)
+            org, *args = item
+            _activity_core.run_with_tenant(org, _notify_admins_action, *args)
         except Exception:
             logger.debug('عطل مكتوم في عامل الإشعارات', exc_info=True)
         finally:
@@ -7510,7 +7525,8 @@ _th_notify.Thread(target=_notify_worker, daemon=True,
 
 def _queue_notify_action(uid, actor, method, path):
     try:
-        _notify_q.put_nowait((uid, actor, method, path))
+        org = _activity_core.get_tenant() or _activity_core.tenant_default()
+        _notify_q.put_nowait((org, uid, actor, method, path))
     except _queue_notify.Full:
         logger.warning('طابور إشعارات الأدمن اتملى — اترمى إشعار %s %s',
                        method, path)
@@ -7545,6 +7561,23 @@ def _owner_ids():
     return []
 
 
+def _presence_notice(owner, event, title, message, employee, session_id=None):
+    """Keep presence visible in the inbox even when a device is offline."""
+    if session_id is not None:
+        existing = db.table('activity_feed').select('id').eq(
+            'employee_id', owner).eq('event_type', event).eq(
+                'metadata->>session_id', str(session_id)).limit(1).execute()
+        if existing.data:
+            return
+    db.table('activity_feed').insert({
+        'employee_id': owner, 'event_type': event, 'title': title,
+        'message': message, 'icon': '🔵' if event == 'employee_signed_in' else '⚪',
+        'is_public': False,
+        'metadata': {'actor_id': employee, 'session_id': session_id, 'url': '/notifications'},
+    }).execute()
+    send_push_to_employee(owner, title, message, url='/notifications', staff_presence=True)
+
+
 def _log_activity(uid, method, path, status, duration_ms, ip, ua):
     with quiet('تسجيل النشاط', level='debug'):
         db.table('activity_log').insert({
@@ -7552,6 +7585,9 @@ def _log_activity(uid, method, path, status, duration_ms, ip, ua):
             'status': status, 'duration_ms': duration_ms,
             'ip_address': ip, 'user_agent': (ua or '')[:200],
         }).execute()
+
+    if status >= 400:
+        return
 
     # ─── فتح/تمديد الجلسة ───
     #
@@ -7574,10 +7610,12 @@ def _log_activity(uid, method, path, status, duration_ms, ip, ua):
         emp = db.table('employees').select('full_name, email').eq(
             'id', uid).single().execute()
         name = (emp.data or {}).get('full_name') or (emp.data or {}).get('email') or 'موظف'
+        session = db.table('work_sessions').select('id').eq('employee_id', uid).order(
+            'last_seen_at', desc=True).limit(1).execute().data or []
+        session_id = session[0]['id'] if session else None
         for oid in owners:
-            send_push_to_employee(
-                oid, '🔵 دخول للنظام', f'{name} فتح النظام دلوقتي',
-                url='/admin#activity')
+            _presence_notice(oid, 'employee_signed_in', '🔵 دخول للنظام',
+                             f'{name} فتح النظام دلوقتي', uid, session_id)
 
 
 @app.before_request
@@ -7604,8 +7642,9 @@ def _activity_record(response):
             return response
         dur = int((time.time() - getattr(request, '_t0', time.time())) * 1000)
         threading.Thread(
-            target=_log_activity,
-            args=(uid, request.method, path[:300], response.status_code,
+            target=_activity_core.run_with_tenant,
+            args=(_activity_core.get_tenant() or _activity_core.tenant_default(),
+                  _log_activity, uid, request.method, path[:300], response.status_code,
                   dur, _client_ip(), request.headers.get('User-Agent')),
             daemon=True).start()
     except Exception:
@@ -7786,6 +7825,9 @@ def sweep_finished_sessions():
                 .execute().data or [])
         sent = 0
         for s in rows:
+            if s.get('employee_id') in owners:
+                db.rpc('mark_session_notified', {'p_session': s['session_id']}).execute()
+                continue
             mins = s.get('minutes') or 0
             reqs = s.get('requests') or 0
             work = s.get('real_work') or 0
@@ -7798,8 +7840,9 @@ def sweep_finished_sessions():
             body = f'قعد {mins} دقيقة · {reqs} طلب · {tail}'
 
             for oid in owners:
-                send_push_to_employee(oid, f'⚪ {name} خرج', body,
-                                      url='/admin#activity')
+                _presence_notice(oid, 'employee_session_ended',
+                                 f'⚪ انتهى نشاط {name}', body,
+                                 s['employee_id'], s['session_id'])
             with quiet('تعليم الجلسة'):
                 db.rpc('mark_session_notified',
                        {'p_session': s['session_id']}).execute()

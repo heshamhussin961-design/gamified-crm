@@ -25,6 +25,7 @@ type State = {
   received: boolean;
   accepted: boolean;
   route: Route | null;
+  revision: number;
   enable: () => Promise<void>;
   test: () => Promise<void>;
 };
@@ -48,6 +49,7 @@ export function PushProvider({ children }: { children: React.ReactNode }) {
     [route, setRoute] = useState<Route | null>(null);
   const epoch = useRef(0),
     last = useRef("");
+  const [revision, setRevision] = useState(0);
   const register = useCallback(
     async (ask = false, token?: Notifications.DevicePushToken) => {
       const run = epoch.current;
@@ -78,6 +80,7 @@ export function PushProvider({ children }: { children: React.ReactNode }) {
     const handle = (n: Notifications.Notification) => {
       const data = n.request.content.data || {};
       if (data.employee_id && data.employee_id !== employee.id) return;
+      setRevision((value) => value + 1);
       if (data.kind === "self_test") setReceived(true);
     };
     const open = (r: Notifications.NotificationResponse) => {
@@ -121,6 +124,7 @@ export function PushProvider({ children }: { children: React.ReactNode }) {
         received,
         accepted,
         route,
+        revision,
         enable: () => register(true),
         test: async () => {
           setBusy(true);
