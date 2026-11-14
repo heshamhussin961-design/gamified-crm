@@ -31,9 +31,8 @@ def main():
     try:
         with admin.cursor() as q:
             q.execute(sql.SQL('CREATE DATABASE {}').format(sql.Identifier(database)))
-        with connection() as c:
-            with c.cursor() as q:
-                q.execute("""CREATE SCHEMA app;
+        with connection() as c, c.cursor() as q:
+            q.execute("""CREATE SCHEMA app;
                 CREATE FUNCTION app.current_org() RETURNS uuid LANGUAGE sql STABLE AS
                 $$SELECT nullif(current_setting('app.organization_id',true),'')::uuid$$;
                 CREATE TABLE employees(id uuid PRIMARY KEY, organization_id uuid, is_active boolean);
@@ -42,8 +41,8 @@ def main():
                     requests integer DEFAULT 1, ended_notified boolean DEFAULT false);
                 CREATE TABLE activity_feed(employee_id uuid,event_type text,metadata jsonb);
                 """)
-                q.execute('INSERT INTO employees VALUES (%s,%s,true)', (employee, org))
-                q.execute(Path('/tmp/presence_migration.sql').read_text())
+            q.execute('INSERT INTO employees VALUES (%s,%s,true)', (employee, org))
+            q.execute(Path('/tmp/presence_migration.sql').read_text())
 
         def touch(company):
             with connection() as c, c.cursor() as q:
@@ -63,13 +62,11 @@ def main():
         with connection() as c, c.cursor() as q:
             q.execute('UPDATE employees SET is_active=false')
         assert touch(org) is False
-        with connection() as c:
-            with c.cursor() as q:
-                q.execute("INSERT INTO activity_feed VALUES (%s,'employee_signed_in','{\"session_id\":42}')", (employee,))
+        with connection() as c, c.cursor() as q:
+            q.execute("INSERT INTO activity_feed VALUES (%s,'employee_signed_in','{\"session_id\":42}')", (employee,))
         try:
-            with connection() as c:
-                with c.cursor() as q:
-                    q.execute("INSERT INTO activity_feed VALUES (%s,'employee_signed_in','{\"session_id\":42}')", (employee,))
+            with connection() as c, c.cursor() as q:
+                q.execute("INSERT INTO activity_feed VALUES (%s,'employee_signed_in','{\"session_id\":42}')", (employee,))
         except psycopg2.errors.UniqueViolation:
             pass
         else:
