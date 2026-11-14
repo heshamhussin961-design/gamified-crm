@@ -7437,6 +7437,8 @@ def _notify_actor(uid):
     return (role, nm)
 
 _ACT_LABELS = [
+    (re.compile(r'/api/actions/call$'), 'سجّل مكالمة'),
+    (re.compile(r'/api/actions/whatsapp$'), 'بعت واتساب'),
     (re.compile(r'/api/leads/[^/]+/transfer'), 'حوّل ليد لموظف'),
     (re.compile(r'/api/leads/[^/]+/status'), 'غيّر حالة ليد'),
     (re.compile(r'/api/leads/[^/]+/note'), 'أضاف ملاحظة على ليد'),
@@ -7462,7 +7464,7 @@ def _notify_label(path, method):
     verb = {'POST': 'أضاف', 'PATCH': 'عدّل', 'PUT': 'عدّل', 'DELETE': 'حذف'}.get(method, 'نفّذ إجراء')
     return verb + ' (' + path.replace('/api/', '') + ')'
 
-_ACT_DENY = re.compile(r'/(lock|unlock|position|presence|heartbeat|keepalive|notifications|high[-_]?five|stamina|typing|ping|seen|read|_clientlog)\b')
+_ACT_DENY = re.compile(r'/(lock|unlock|position|presence|heartbeat|keepalive|notifications|push-token|push-test|high[-_]?five|stamina|typing|ping|seen|read|_clientlog)\b')
 _admin_push_throttle = {}
 _ADMIN_PUSH_MIN_GAP = 10
 
@@ -7482,7 +7484,8 @@ def _notify_admins_action(uid, actor, method, path):
             if now - _admin_push_throttle.get(a, 0) >= _ADMIN_PUSH_MIN_GAP:
                 _admin_push_throttle[a] = now
                 with quiet():
-                    send_push_to_employee(a, '🔔 نشاط موظف', msg, '/admin')
+                    send_push_to_employee(a, '🔔 نشاط موظف', msg, '/notifications',
+                                          staff_activity=True)
         # سقف: عدد الأدمنز محدود، بس القاموس ده مالوش أي تنضيف
         # وبيفضل عايش طول عمر العملية.
         if len(_admin_push_throttle) > 500:

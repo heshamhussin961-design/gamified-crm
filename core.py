@@ -2035,13 +2035,14 @@ def invalidate_lang_cache(employee_id=None):
 
 
 def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/agent',
-                          *, staff_presence=False):
+                          *, staff_presence=False, staff_activity=False):
     """ابعت Push Notification لموظف محدد (كل أجهزته)."""
     # الترجمة هنا مش عند الـ٢٥ موضع اللي بينده: تلت الإشعارات نصها
     # مش مكتوب عند النداء أصلاً (جاي من lead_watchdog أو
     # sales_targets أو من صف في الداتابيز)، فالمكان ده هو الوحيد
     # اللي بيشوفهم كلهم.
     org_id = get_tenant() or tenant_default()
+    original_title, original_body = title, body
     with contextlib.suppress(Exception):
         _lang = lang_of(employee_id)
         if _lang == 'en':
@@ -2053,12 +2054,12 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
 
     def _send():
         sent_mobile_tokens = set()
-        mobile_body = ('Open Al Saeb to view your work update.'
-                       if lang_of(employee_id) == 'en'
-                       else 'افتح تطبيق الصائب لعرض تفاصيل تحديث الشغل')
-        mobile_title = 'Al Saeb'
-        # Only staff presence (explicitly requested by the owner) may preview
-        # its text. Customer names, phone numbers and messages stay private.
+        from push_i18n import mobile_preview
+        mobile_title, mobile_body = mobile_preview(
+            original_title, original_body, lang_of(employee_id),
+            staff_activity=staff_activity)
+        # Staff events may name the employee. Other previews use fixed text,
+        # so customer names, phone numbers and messages stay private.
         if staff_presence:
             mobile_title, mobile_body = title, body
         mobile_data = {'url': url, 'employee_id': str(employee_id)}
