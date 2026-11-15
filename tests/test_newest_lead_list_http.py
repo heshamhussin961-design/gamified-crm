@@ -47,11 +47,11 @@ def store():
         q.execute("INSERT INTO leads(id,organization_id,assigned_to,created_at,assigned_at) VALUES(%s,%s,%s,now(),now())", (unrelated,org,colleague))
         q.execute("NOTIFY pgrst, 'reload schema'")
     for _ in range(30):
-        r = requests.get(os.environ['LEAD_LIST_TEST_URL']+'/leads?select=id', timeout=2)
+        r = requests.get(os.environ['LEAD_LIST_TEST_URL']+'/leads?select=id,projects(id)', timeout=2)
         if r.status_code == 200:
             break
         time.sleep(.2)
-    assert r.status_code == 200
+    assert r.status_code == 200, r.text
     yield dsn, ids
 
 
