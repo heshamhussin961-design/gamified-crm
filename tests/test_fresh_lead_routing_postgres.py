@@ -90,3 +90,17 @@ def test_fresh_policy_does_not_allocate_old_backlog_or_open_old_batches(batch_db
         assert q.fetchone()[0] == 85
         q.execute('SELECT count(*) FROM lead_work_batches WHERE organization_id=%s', (org,))
         assert q.fetchone()[0] == 0
+
+
+def test_explicitly_excluded_test_account_receives_no_real_enquiry(batch_db):
+    org, _, _, agent, _, conn = batch_db
+    excluded = str(uuid.uuid4())
+    with conn() as c, c.cursor() as q:
+        q.execute("INSERT INTO employees(id,organization_id,full_name,role) VALUES(%s,%s,'Test account','sales_agent')", (excluded,org))
+        q.execute('INSERT INTO lead_routing_policy(organization_id,excluded_employee_ids) VALUES(%s,%s::uuid[])', (org,[excluded]))
+        q.execute("INSERT INTO leads(organization_id,source) SELECT %s,'facebook_lead_ad' FROM generate_series(1,3)", (org,))
+    assert lead_batches.tick(org)['fresh_assigned'] == 3
+    with conn() as c, c.cursor() as q:
+        q.execute('SELECT employee_id,count(*) FROM lead_intake_assignments WHERE organization_id=%s GROUP BY employee_id',(org,))
+        rows = q.fetchall()
+        assert len(rows) == 1 and str(rows[0][0]) == agent and rows[0][1] == 3

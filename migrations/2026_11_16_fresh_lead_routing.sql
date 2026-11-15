@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS lead_routing_policy (
  fresh_enabled_at timestamptz NOT NULL DEFAULT now(),
  meta_page_ids text[]
 );
+ALTER TABLE lead_routing_policy ADD COLUMN IF NOT EXISTS excluded_employee_ids uuid[] NOT NULL DEFAULT '{}';
 ALTER TABLE lead_routing_policy ENABLE ROW LEVEL SECURITY;
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS new_lead_received_at timestamptz;
 CREATE INDEX IF NOT EXISTS leads_new_inbound ON leads(organization_id,new_lead_received_at DESC)

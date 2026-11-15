@@ -113,6 +113,8 @@ def tick(org=None):
         fresh_policy = lead_intake.policy(q, org)
         q.execute("SELECT id FROM employees WHERE organization_id=%s AND is_active AND NOT coalesce(is_locked,false) AND role::text='sales_agent' ORDER BY last_lead_assigned_at NULLS FIRST,id", (org,))
         agents = q.fetchall()
+        excluded = {str(e) for e in (fresh_policy or {}).get('excluded_employee_ids', [])}
+        agents = [a for a in agents if str(a['id']) not in excluded]
         agents = [a for a in agents if not (sales_targets.ENFORCE and sales_targets.is_on_hold(db_client.db, str(a['id'])))]
         if fresh_policy:
             fresh_notifications = lead_intake.assign(q, org, agents)
