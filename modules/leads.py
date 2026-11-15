@@ -154,8 +154,16 @@ def get_leads():
         elif group == 'backlog':
             query = query.is_('new_lead_received_at', 'null')
         if group in ('batch', 'batch_followups') and lead_batches.enabled(core.get_tenant()):
-            ids = lead_batches.queue_ids(core.get_tenant(), request.user_id, assigned_to, followups=group == 'batch_followups')
-            query = query.in_('work_batch_id', ids or ['00000000-0000-0000-0000-000000000000'])
+            ids, include_fresh = lead_batches.queue_scope(core.get_tenant(), request.user_id, assigned_to, followups=group == 'batch_followups')
+            ids = ids or ['00000000-0000-0000-0000-000000000000']
+            if include_fresh:
+                # Existing mobile clients open "batch". Include newly assigned
+                # enquiries as well as old batch items; the owner filter above
+                # still limits every representative to their own customers.
+                query = query.or_('new_lead_received_at.not.is.null,work_batch_id.in.({})'.format(
+                    ','.join(map(pgrst_lit, ids))))
+            else:
+                query = query.in_('work_batch_id', ids)
             if group == 'batch_followups':
                 query = query.not_.in_('status', ['closed_won', 'closed_lost', 'rejected'])
         if group == 'active':
@@ -267,39 +275,9 @@ def get_leads():
                 logger.debug('عطل مكتوم في app.py:769', exc_info=True)
             query = query.or_(",".join(or_parts))
 
-        # ── الترتيب: الجديد فوق ──
-        #
-        # للأدمن: الأحدث إنشاءً.
-        #
-        # للموظف: الأحدث **وصولاً ليه**. الفرق بيبان لما الأدمن يحوّل
-        # له ليد قديم — بترتيب `created_at` لوحده بيروح مدفون في آخر
-        # الصفحات والموظف مايعرفش إنه استلمه أصلاً.
-        #
-        # ⚠️ **مافيش `nullslast` هنا، وده مقصود.** `postgrest-py` بتاعت
-        # النسخة دي بتعرف تخرّج `.nullsfirst` بس، و`DESC` في بوستجرس
-        # افتراضيه NULLS FIRST — يعني ليد `assigned_at` بتاعه فاضي كان
-        # هيطلع **فوق** اللي وصل الموظف حالاً. (اتقاس على الإنتاج
-        # بـ`inspect.getsource`، مش تخمين.)
-        #
-        # الضمانة إن الحالة دي مالهاش وجود: تريجر
-        # `trg_stamp_lead_assigned_at` في القاعدة بيختم كل ليد متعيّن.
-        # شوف migrations/lead_assigned_at_always_set.sql.
-        # ⚠️ **الترتيب بقى قابل للتغيير — وده مش رفاهية.**
-        #
-        # الجدول فيه عمودين تاريخ: «التاريخ» (`created_at`) و«تاريخ
-        # التوزيع» (`assigned_at`). والقايمة كانت مرتّبة بالأول
-        # **دايمًا**، فعمود التوزيع بيبان مبعثر.
-        #
-        # وده مش عطل — ده نتيجة حتمية: مستحيل عمودين مختلفين يبقوا
-        # مرتّبين في نفس القايمة مرة واحدة. الحل إن المستخدم يختار
-        # يرتّب بأنهي عمود، مش إننا نخمّن له.
-        #
-        # وبيبان أوضح بعد أي توزيع جماعي: ٢٢ سبتمبر اتنقل ١٥٥ ليد
-        # مرة واحدة، فبقى ليهم كلهم نفس توقيت التوزيع بالظبط وسط
-        # قايمة مرتّبة بتاريخ الإنشاء.
-        #
-        # ⚠️ القايمة البيضا مقفولة عن قصد: اسم العمود بيروح لجملة
-        # الاستعلام، فأي قيمة جاية من المستخدم لازم تتفحص الأول.
+        # Newest enquiries first for both managers and representatives.
+        # Reassigning or editing an older lead must not promote it above a
+        # newer enquiry. Explicit column sorting remains available.
         _SORTABLE = ('created_at', 'assigned_at', 'lead_score', 'updated_at')
         _sort = request.args.get('sort') or ''
         _desc = (request.args.get('dir') or 'desc').lower() != 'asc'
@@ -312,11 +290,10 @@ def get_leads():
             # بين صفحة وصفحة.
             if _sort != 'created_at':
                 query = query.order('created_at', desc=True)
-        elif is_admin:
-            query = query.order('created_at', desc=True)
         else:
-            query = query.order('assigned_at', desc=True)
             query = query.order('created_at', desc=True)
+        if group != 'new_inbound' or _sort:
+            query = query.order('id')
         query = query.range(*request.page_range)
 
         result = query.execute()

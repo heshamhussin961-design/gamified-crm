@@ -177,7 +177,7 @@ def overview(org, actor, employee=None):
                 'fresh_routing': bool(fresh_policy), 'fresh_since': str(fresh_policy['fresh_enabled_at']) if fresh_policy else None}
 
 
-def queue_ids(org, actor, employee=None, followups=False):
+def queue_scope(org, actor, employee=None, followups=False):
     with connection() as conn, conn.cursor(cursor_factory=RealDictCursor) as q:
         role = _authorize(q, org, actor, employee)
         selected = employee or (None if role in ('owner', 'admin', 'manager') else actor)
@@ -186,7 +186,14 @@ def queue_ids(org, actor, employee=None, followups=False):
           ON l.organization_id=i.organization_id AND l.id=i.lead_id AND l.assigned_to=b.employee_id
           WHERE b.organization_id=%s AND (%s::uuid IS NULL OR b.employee_id=%s)
           AND i.withdrawn_at IS NULL AND b.status=%s''', (org, selected, selected, 'completed' if followups else 'active'))
-        return [str(r['id']) for r in q.fetchall()]
+        ids = [str(r['id']) for r in q.fetchall()]
+        import lead_intake
+        include_fresh = not followups and bool(lead_intake.policy(q, org))
+        return ids, include_fresh
+
+
+def queue_ids(org, actor, employee=None, followups=False):
+    return queue_scope(org, actor, employee, followups)[0]
 
 
 if __name__ == '__main__':
