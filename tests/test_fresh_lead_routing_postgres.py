@@ -75,3 +75,18 @@ def test_ads_first_inside_fresh_queue_and_inactive_rep_excluded(batch_db):
         assert q.fetchone()[0] == 3
         q.execute("SELECT count(*) FROM lead_intake_assignments a JOIN employees e ON a.employee_id=e.id WHERE NOT e.is_active")
         assert q.fetchone()[0] == 0
+
+
+def test_fresh_policy_does_not_allocate_old_backlog_or_open_old_batches(batch_db):
+    org, _, _, _, _, conn = batch_db
+    seed(batch_db, 75)
+    with conn() as c, c.cursor() as q:
+        q.execute('INSERT INTO lead_routing_policy(organization_id) VALUES(%s)', (org,))
+        q.execute("INSERT INTO leads(organization_id,source) VALUES(%s,'facebook_lead_ad')", (org,))
+    assert lead_batches.tick(org)['assigned'] == 1
+    assert lead_batches.tick(org)['assigned'] == 0
+    with conn() as c, c.cursor() as q:
+        q.execute('SELECT count(*) FROM leads WHERE organization_id=%s AND new_lead_received_at IS NULL AND assigned_to IS NULL', (org,))
+        assert q.fetchone()[0] == 85
+        q.execute('SELECT count(*) FROM lead_work_batches WHERE organization_id=%s', (org,))
+        assert q.fetchone()[0] == 0

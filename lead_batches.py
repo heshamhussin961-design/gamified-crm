@@ -59,6 +59,10 @@ def _advance(q, org, employee, fresh_enabled=False):
         if complete(counts['total'], counts['recorded']):
             q.execute("UPDATE lead_work_batches SET status='completed',completed_at=now() WHERE organization_id=%s AND id=%s", (org, bid))
             batch = None
+    # Fresh-only routing parks the backlog. Keep auditing existing outcomes,
+    # but never refill old batches or assign historical leads to a new rep.
+    if fresh_enabled:
+        return 0
     if not batch:
         q.execute('INSERT INTO lead_work_batches(organization_id,employee_id) VALUES(%s,%s) RETURNING *', (org, employee))
         batch = q.fetchone()
@@ -69,10 +73,8 @@ def _advance(q, org, employee, fresh_enabled=False):
         return 0
     # Advertising/campaign records first, newest first. Then own unworked backlog,
     # then other never-worked leads. Terminal/opt-out/follow-up leads are never recycled.
-    fresh_filter = 'AND l.new_lead_received_at IS NULL' if fresh_enabled else ''
     q.execute('''SELECT l.id,l.assigned_to FROM leads l WHERE l.organization_id=%s AND l.is_active
       AND l.status::text='new' AND (l.assigned_to IS NULL OR l.assigned_to=%s)
-      ''' + fresh_filter + '''
       AND NOT EXISTS(SELECT 1 FROM lead_work_batch_items i WHERE i.organization_id=l.organization_id
         AND i.lead_id=l.id AND i.withdrawn_at IS NULL)
       ORDER BY CASE WHEN l.ad_campaign_id IS NOT NULL OR l.campaign_id IS NOT NULL
