@@ -81,9 +81,8 @@ def test_newest_first_for_representative_all_and_mobile_batch(store, monkeypatch
             request.user_id = actor
             request.page, request.per_page = page, size
             request.page_range = ((page-1)*size, page*size-1)
-            response = inspect.unwrap(leads.get_leads)()
-            assert not isinstance(response, tuple), response
-            assert response.status_code == 200
+            response = app.make_response(inspect.unwrap(leads.get_leads)())
+            assert response.status_code == 200, response.get_json()
             return [r['id'] for r in response.get_json()['data']['leads']]
 
     assert read() == [newest, older]
