@@ -13,6 +13,7 @@ dedup بالتليفون (upsert_lead). التوزيع على العدلي (FB_L
 
 import contextlib
 import os
+from datetime import datetime
 
 import db_client
 from core import db, logger
@@ -29,7 +30,38 @@ def _ensure_db():
         db_client.init_clients()
 
 
+def legacy_assignment_owner():
+    """Batch/intake routing supersedes the old single-employee override."""
+    import core
+    import lead_batches
+    if lead_batches.enabled(core.get_tenant() or os.getenv('DEFAULT_ORG_ID')):
+        return ''
+    return os.getenv('FB_LEADS_ASSIGN_TO', '').strip()
+
+
 def sync(days=7):
+    """Serialize cron/manual imports without exposing provider credentials."""
+    from company_workflow_store import connection
+    with connection() as conn, conn.cursor() as q:
+        org = os.getenv('DEFAULT_ORG_ID', '')
+        import core
+        org = core.get_tenant() or org
+        if not org:
+            return {'ok': False, 'error': 'Lead import requires a company context', 'created': 0}
+        q.execute('SELECT pg_try_advisory_xact_lock(hashtext(%s))', ('meta-lead-sync:' + str(org),))
+        if not q.fetchone()[0]:
+            return {'ok': False, 'error': 'A Meta lead import is already running', 'created': 0}
+        q.execute("SELECT to_regclass('lead_routing_policy')")
+        page_ids = None
+        if q.fetchone()[0]:
+            q.execute('SELECT meta_page_ids FROM lead_routing_policy WHERE organization_id=%s', (org,))
+            scoped = q.fetchone()
+            if scoped:
+                page_ids = scoped[0]
+        return _sync(days, page_ids=page_ids)
+
+
+def _sync(days=7, page_ids=None):
     """
     يسحب ليدز آخر `days` يوم ويضيفها. بيرجّع dict بالأعداد.
 
@@ -37,14 +69,28 @@ def sync(days=7):
     وتقلّل الحِمل — والتكرار محمي بالـupsert بأي حال.
     """
     _ensure_db()
-    res = meta_ads.pull_recent_leads(days=days)
+    res = meta_ads.pull_recent_leads(days=days, page_ids=page_ids)
     if not res.get('ok'):
         logger.warning('سحب ليدز فيسبوك التلقائي فشل: %s', res.get('error'))
         return {'ok': False, 'error': res.get('error'), 'created': 0}
 
-    owner = os.getenv('FB_LEADS_ASSIGN_TO', '').strip()
+    owner = legacy_assignment_owner()
     created = updated = skipped = 0
     for ld in res.get('leads', []):
+        leadgen_id = str(ld.get('leadgen_id') or '')
+        if not leadgen_id:
+            skipped += 1
+            continue
+        # Source-id identity also protects email-only form leads from duplication.
+        try:
+            previous = db.table('leads').select('id').eq('imported_from', 'fb_leadgen_' + leadgen_id).limit(1).execute()
+            if previous.data:
+                updated += 1
+                continue
+        except Exception:
+            logger.warning('Could not verify Meta lead identity; deferred without inserting')
+            skipped += 1
+            continue
         phone = ld.get('phone') or ''
         # ⚠️ `facebook_form_id` و`source_detail` **مكانوش بيتحفظوا**.
         # النتيجة اللي اتقاست على القاعدة: ١٠,٦٥٢ ليد و`facebook_form_id`
@@ -68,8 +114,16 @@ def sync(days=7):
         }
         if owner:
             row['assigned_to'] = owner
+        if ld.get('created_time'):
+            try:
+                row['created_at'] = datetime.fromisoformat(ld['created_time'].replace('Z', '+00:00')).isoformat()
+            except (ValueError, TypeError):
+                skipped += 1
+                continue
         try:
-            lead_row, was_created = upsert_lead(db, row)
+            lead_row, was_created = upsert_lead(db, row, allow_reactivate=False)
+            if not lead_row:
+                raise ValueError('No lead returned')
         except Exception as e:
             logger.warning('سحب ليدز: فشل حفظ %s: %s', ld.get('leadgen_id'), e)
             skipped += 1
@@ -87,9 +141,10 @@ def sync(days=7):
         else:
             updated += 1
 
-    out = {'ok': True, 'fetched': len(res.get('leads', [])),
+    out = {'ok': skipped == 0, 'fetched': len(res.get('leads', [])),
            'created': created, 'updated': updated, 'skipped': skipped,
-           'forms_scanned': res.get('forms_scanned', 0)}
+           'forms_scanned': res.get('forms_scanned', 0),
+           'error': 'Some leads could not be saved; retry required' if skipped else None}
     if created:
         logger.info('سحب ليدز فيسبوك التلقائي: %d ليد جديد دخل', created)
     return out
@@ -98,4 +153,6 @@ def sync(days=7):
 if __name__ == '__main__':
     import sys
     _days = int(sys.argv[1]) if len(sys.argv) > 1 else 7
-    print(sync(days=_days))
+    result = sync(days=_days)
+    print(result)
+    sys.exit(0 if result.get('ok') else 1)

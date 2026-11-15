@@ -1403,7 +1403,7 @@ def _wa_ensure_lead(phone, name=None):
         _lead, _new = upsert_lead(db, {
             'name': name or 'عميل واتساب', 'phone': phone,
             'phone_clean': clean_phone(phone),
-            'source': 'whatsapp_qr', 'status': 'new', 'quality': 'cold',
+            'source': 'whatsapp_history', 'status': 'new', 'quality': 'cold',
         })
         return (_lead or {}).get('id')
     except Exception:
@@ -2232,7 +2232,8 @@ def _qual_complete(phone, lead, ad=None):
         row['source_detail'] = (ad.get('title') or '')[:200] or None
         if ad.get('source_id'):
             row['imported_from'] = 'wa_ad_' + str(ad['source_id'])[:60]
-    owner = os.getenv('FB_LEADS_ASSIGN_TO', '').strip()
+    from fb_lead_sync import legacy_assignment_owner
+    owner = legacy_assignment_owner()
     if owner:
         row['assigned_to'] = owner
     lead_id = None
@@ -2546,6 +2547,16 @@ def wa_gateway_inbound():
             from modules.ref_links import claim_from_message
             if claim_from_message(from_phone, body):
                 is_customer = True
+
+    # A paid enquiry must reach the CRM even when the replying bot is disabled.
+    # Do not turn unrelated personal contacts, outgoing messages or groups into leads.
+    if (direction == 'inbound' and not is_customer and not data.get('is_group')
+            and _is_personal_chat(chat_jid) and from_phone
+            and (data.get('ad_referral') or {}).get('source_id')):
+        created = _auto_create_lead_from_whatsapp(clean_phone(from_phone), {
+            'referral': data['ad_referral'], 'profile_name': data.get('name'),
+        })
+        is_customer = bool(created)
 
     def _store_message():
         """

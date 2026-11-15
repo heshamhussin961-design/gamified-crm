@@ -170,6 +170,6 @@ export const STATUS: Record<string, { label: string; color: string }> = {
 export const SOURCE: Record<string, string> = {
   manual: t('يدوي'), excel_import: t('استيراد Excel'), referral: t('إحالة'), website: t('الموقع'), facebook: 'Facebook',
   instagram: 'Instagram', google: 'Google', tiktok: 'TikTok', snapchat: 'Snapchat', whatsapp: t('واتساب'),
-  whatsapp_qr: t('واتساب (QR)'), whatsapp_qualform: t('تأهيل واتساب'), facebook_lead_ad: t('إعلان فيسبوك'),
+  whatsapp_qr: t('واتساب (QR)'), whatsapp_history: t('سجل واتساب السابق'), whatsapp_qualform: t('تأهيل واتساب'), facebook_lead_ad: t('إعلان فيسبوك'),
   walk_in: t('زيارة مباشرة'), phone: t('مكالمة هاتفية'), propertyfinder: 'Property Finder', bayut: 'Bayut', other: t('أخرى'),
 };

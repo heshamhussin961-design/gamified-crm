@@ -128,7 +128,12 @@ def ads_pull_leads():
     للـCRM موزّعة على العدلي. body: {days?: 30}. بيرجّع أعداد.
     """
     body = request.get_json(silent=True) or {}
-    days = int(body.get('days') or 30)
+    try:
+        days = int(body.get('days') or 30)
+        if not 1 <= days <= 90:
+            raise ValueError
+    except (ValueError, TypeError):
+        return error_response('عدد الأيام يجب أن يكون من 1 إلى 90', 400)
     import fb_lead_sync
     res = fb_lead_sync.sync(days=days)
     if not res.get('ok'):
@@ -703,7 +708,8 @@ def facebook_webhook_receive():
                 # ليدز إعلانات فيسبوك تروح لموظف محدّد (محمد العدلي — المدير
                 # الفعلي) بدل ما تفضل غير موزّعة. FB_LEADS_ASSIGN_TO = الـUUID
                 # بتاعه. لو مش متظبّط، بتفضل غير موزّعة زي ما كانت.
-                _fb_owner = os.getenv('FB_LEADS_ASSIGN_TO', '').strip()
+                from fb_lead_sync import legacy_assignment_owner
+                _fb_owner = legacy_assignment_owner()
                 if _fb_owner:
                     row['assigned_to'] = _fb_owner
 

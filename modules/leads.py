@@ -125,7 +125,7 @@ def get_leads():
             # بتختفي في صمت (بيوصلها `undefined` من غير أي خطأ) —
             # وده بالظبط اللي كان حاصل قبل ما الميزة تتوصّل بالواجهة.
             'followup_deadline, '
-            'created_at, updated_at, utm_source, utm_medium, utm_campaign, '
+            'created_at, updated_at, new_lead_received_at, utm_source, utm_medium, utm_campaign, '
             'projects(name, slug)', count='exact'
         ).eq('is_active', True)
 
@@ -149,6 +149,10 @@ def get_leads():
         group = request.args.get('group')
         import core
         import lead_batches
+        if group == 'new_inbound':
+            query = query.not_.is_('new_lead_received_at', 'null')
+        elif group == 'backlog':
+            query = query.is_('new_lead_received_at', 'null')
         if group in ('batch', 'batch_followups') and lead_batches.enabled(core.get_tenant()):
             ids = lead_batches.queue_ids(core.get_tenant(), request.user_id, assigned_to, followups=group == 'batch_followups')
             query = query.in_('work_batch_id', ids or ['00000000-0000-0000-0000-000000000000'])
@@ -178,7 +182,7 @@ def get_leads():
         # ⚠️ `if` مستقل مش `elif`: لو اتحط في السلسلة اللي فوق، تبويبات
         # «نشط» و«صفقات» هتفضل بتعرض غير المسحوب — والتبويبين دول
         # أكتر حاجة بتتفتح.
-        if (is_admin and group != 'pool'
+        if (is_admin and group not in ('pool', 'new_inbound')
                 and not (search or request.args.get('phone') or request.args.get('name'))):
             query = query.not_.is_('assigned_to', 'null')
         if quality:
@@ -300,7 +304,9 @@ def get_leads():
         _sort = request.args.get('sort') or ''
         _desc = (request.args.get('dir') or 'desc').lower() != 'asc'
 
-        if _sort in _SORTABLE:
+        if group == 'new_inbound' and not _sort:
+            query = query.order('new_lead_received_at', desc=True).order('id')
+        elif _sort in _SORTABLE:
             query = query.order(_sort, desc=_desc)
             # مرساة ثابتة: من غيرها الصفوف المتساوية بيتنقل ترتيبها
             # بين صفحة وصفحة.

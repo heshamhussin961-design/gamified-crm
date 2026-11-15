@@ -623,56 +623,92 @@ def _map_lead_fields(field_data):
     return name, phone, email, extra
 
 
-def pull_recent_leads(days=30, per_form=200):
-    """
-    يسحب ليدز الفورمات الحديثة من كل صفحات الحساب.
+class LeadReadError(RuntimeError):
+    """Safe to display: no provider URLs, access tokens or lead fields."""
 
-    بيرجّع: {ok, leads:[{leadgen_id, form_id, form_name, page_id,
-             created_time, name, phone, email, extra}], forms_scanned, error}
-    """
-    if not is_configured():
-        return {'ok': False, 'leads': [], 'error': 'ربط ميتا مش متظبّط'}
-    tok = _token()
-    try:
-        pages = requests.get(f'{GRAPH}/me/accounts',
-                             params={'access_token': tok, 'fields': 'id,name,access_token', 'limit': 50},
-                             timeout=TIMEOUT).json()
-    except requests.RequestException as e:
-        return {'ok': False, 'leads': [], 'error': f'الاتصال فشل: {e}'}
-    if pages.get('error'):
-        return {'ok': False, 'leads': [], 'error': pages['error'].get('message', 'تعذّر جلب الصفحات')}
 
-    since = int(datetime.utcnow().timestamp()) - days * 86400
-    out, forms_scanned = [], 0
-    for pg in pages.get('data', []):
-        page_id = pg.get('id')
-        ptok = pg.get('access_token') or tok
+def _lead_edge(path, token, params):
+    rows, after, seen = [], None, set()
+    for _ in range(_MAX_PAGES):
+        query = dict(params)
+        if after:
+            query['after'] = after
         try:
-            forms = requests.get(f'{GRAPH}/{page_id}/leadgen_forms',
-                                 params={'access_token': ptok, 'fields': 'id,name,leads_count', 'limit': 100},
-                                 timeout=TIMEOUT).json().get('data', [])
-        except requests.RequestException:
-            continue
-        for f in forms:
-            if not f.get('leads_count'):
-                continue
-            forms_scanned += 1
-            params = {'access_token': ptok, 'limit': per_form,
-                      'fields': 'id,created_time,field_data',
-                      'filtering': f'[{{"field":"time_created","operator":"GREATER_THAN","value":{since}}}]'}
-            try:
-                resp = requests.get(f"{GRAPH}/{f['id']}/leads", params=params, timeout=TIMEOUT).json()
-            except requests.RequestException:
-                continue
-            for l in resp.get('data', []):
-                name, phone, email, extra = _map_lead_fields(l.get('field_data'))
-                if not phone and not email:
+            response = requests.get(f'{GRAPH}/{path}', params=query,
+                                    headers={'Authorization': 'Bearer ' + token}, timeout=TIMEOUT)
+            body = response.json()
+        except (requests.RequestException, ValueError):
+            raise LeadReadError('Meta lead retrieval connection failed; no successful empty result') from None
+        if response.status_code != 200 or body.get('error'):
+            error = body.get('error') or {}
+            raise LeadReadError(f"Meta lead retrieval rejected: HTTP {response.status_code}, code {error.get('code', 'unknown')}")
+        if not isinstance(body.get('data'), list):
+            raise LeadReadError('Meta returned an invalid lead collection')
+        rows.extend(body['data'])
+        paging = body.get('paging') or {}
+        if not paging.get('next'):
+            return rows
+        after = (paging.get('cursors') or {}).get('after')
+        if not after or after in seen:
+            raise LeadReadError('Meta lead pagination is incomplete; retry required')
+        seen.add(after)
+    raise LeadReadError('Meta lead pagination limit reached; result is incomplete')
+
+
+def pull_recent_leads(days=30, per_form=200, page_ids=None):
+    """Read all bounded pages and forms; never treat a provider error as zero leads.
+
+    Instant forms only. Click-to-WhatsApp enquiries arrive through the linked
+    WhatsApp channel, not this endpoint. Returned credentials remain in memory.
+    """
+    from datetime import timezone
+    if not isinstance(days, int) or not 1 <= days <= 90:
+        return {'ok': False, 'leads': [], 'error': 'Lead lookback must be 1 to 90 days'}
+    if not looks_real(_token()):
+        return {'ok': False, 'leads': [], 'error': 'Meta lead access is not configured'}
+    token = _token()
+    out, forms_scanned, seen_leads, no_contact = [], 0, set(), 0
+    try:
+        pages = _lead_edge('me/accounts', token, {'fields': 'id,name,access_token', 'limit': 100})
+        if page_ids is not None:
+            allowed = set(map(str, page_ids))
+            pages = [page for page in pages if str(page.get('id')) in allowed]
+            if {str(page.get('id')) for page in pages} != allowed:
+                raise LeadReadError('A configured Meta page is inaccessible; review its lead permissions')
+        if not pages:
+            raise LeadReadError('No accessible Meta pages; verify page and lead permissions')
+        since = int(datetime.now(timezone.utc).timestamp()) - days * 86400
+        for page in pages:
+            page_id = page.get('id')
+            page_token = page.get('access_token')
+            if not page_id or not page_token:
+                raise LeadReadError('A Meta page access token is unavailable')
+            forms = _lead_edge(f'{page_id}/leadgen_forms', page_token,
+                               {'fields': 'id,name,leads_count', 'limit': 100})
+            for form in forms:
+                if not form.get('id'):
+                    raise LeadReadError('Meta returned a form without an identifier')
+                forms_scanned += 1
+                if form.get('leads_count') == 0:
                     continue
-                out.append({
-                    'leadgen_id': l.get('id'), 'form_id': f['id'],
-                    'form_name': f.get('name'), 'page_id': page_id,
-                    'created_time': l.get('created_time'),
-                    'name': name, 'phone': phone, 'email': email, 'extra': extra,
+                leads = _lead_edge(f"{form['id']}/leads", page_token, {
+                    'fields': 'id,created_time,field_data', 'limit': min(200, max(1, per_form)),
+                    'filtering': json.dumps([{'field': 'time_created', 'operator': 'GREATER_THAN', 'value': since}]),
                 })
-    logger.info('سحب ليدز فيسبوك: %d ليد من %d فورم', len(out), forms_scanned)
-    return {'ok': True, 'leads': out, 'forms_scanned': forms_scanned, 'error': None}
+                for lead in leads:
+                    lid = lead.get('id')
+                    if not lid or lid in seen_leads:
+                        continue
+                    seen_leads.add(lid)
+                    name, phone, email, extra = _map_lead_fields(lead.get('field_data'))
+                    if not phone and not email:
+                        no_contact += 1
+                        continue
+                    out.append({'leadgen_id': lid, 'form_id': form['id'],
+                                'form_name': form.get('name'), 'page_id': page_id,
+                                'created_time': lead.get('created_time'), 'name': name,
+                                'phone': phone, 'email': email, 'extra': extra})
+    except LeadReadError as error:
+        return {'ok': False, 'leads': [], 'forms_scanned': forms_scanned, 'error': str(error)}
+    return {'ok': True, 'leads': out, 'forms_scanned': forms_scanned,
+            'no_contact': no_contact, 'error': None, 'channel': 'instant_forms'}

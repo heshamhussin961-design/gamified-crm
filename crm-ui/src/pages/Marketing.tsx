@@ -36,6 +36,7 @@ export function AdsPage() {
 function MetaLive() {
   const sum = useApi<any>('/api/admin/ads/live-summary');
   const live = useApi<any>('/api/admin/ads/live');
+  const channels = useApi<any>('/api/wa/channel-status');
   const { run, busy } = useAction();
   const { message } = App.useApp();
   const [open, setOpen] = useState<string | null>(null);
@@ -43,12 +44,18 @@ function MetaLive() {
   return (
     <>
       <Err error={sum.error || live.error} />
+      <Alert showIcon type="info" style={{ marginBottom: 12 }}
+        message={t('نتائج ميتا ليست عدد الليدز التي وصلت إلى النظام')}
+        description={t('سحب الفورمات يجلب نماذج فيسبوك فقط. إعلانات واتساب تحتاج ربط رقم وجهة الإعلان ليستقبل النظام رسائل العملاء.')} />
+      {channels.data && channels.data.qr_connected === 0 && channels.data.official?.state !== 'configured' &&
+        <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={t('لا يوجد رقم واتساب متصل لاستقبال ليدز الإعلانات')}
+          action={<Button href="/app/whatsapp">{t('ربط واتساب')}</Button>} />}
       {sum.data?.configured === false && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={t(t('حساب الإعلانات مش متوصّل'))} />}
       <Space style={{ marginBottom: 12 }}>
         <Button icon={<DownloadOutlined />} loading={busy} onClick={() => run(() => api('/api/admin/ads/pull-leads', { method: 'POST', body: { days: 30 } }), t('اتسحبت ليدز الفورم ✅'))}>{t('اسحب ليدز الفورم (٣٠ يوم)')}</Button>
       </Space>
       <Kpis loading={sum.loading} items={[
-        [t('الصرف (٣٠ يوم)'), money(s.spend)], [t('الليدز'), s.leads ?? 0], [t('تكلفة الليد'), money(s.cost_per_lead)], [t('الوصول'), (s.reach ?? 0).toLocaleString()],
+        [t('الصرف (٣٠ يوم)'), money(s.spend)], [t('ليدز حسب ميتا'), s.leads ?? 0], [t('تكلفة الليد'), money(s.cost_per_lead)], [t('الوصول'), (s.reach ?? 0).toLocaleString()],
       ]} />
       <Table rowKey="id" loading={live.loading} dataSource={live.data?.campaigns || []} scroll={{ x: 800 }}
         onRow={(r: any) => ({ onClick: (e) => { if (!(e.target as HTMLElement).closest('button,.ant-switch')) setOpen(r.id); }, style: { cursor: 'pointer' } })}

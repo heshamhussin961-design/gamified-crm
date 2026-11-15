@@ -30,6 +30,7 @@ def batch_db(monkeypatch):
           CREATE TABLE actions_log(organization_id uuid,lead_id uuid,employee_id uuid,action text,details jsonb,created_at timestamptz DEFAULT now());''')
         q.execute('''CREATE TABLE activity_feed(id uuid DEFAULT gen_random_uuid(),organization_id uuid,employee_id uuid,event_type text,title text,message text,icon text,is_public bool,metadata jsonb);''')
         q.execute((Path(__file__).parents[1]/'migrations/2026_11_13_lead_batches.sql').read_text())
+        q.execute((Path(__file__).parents[1]/'migrations/2026_11_16_fresh_lead_routing.sql').read_text().replace('public.', schema + '.'))
         q.execute('INSERT INTO organizations VALUES(%s),(%s)', (org, other))
         q.execute("INSERT INTO employees(id,organization_id,full_name,role) VALUES(%s,%s,'Owner','owner'),(%s,%s,'Agent','sales_agent'),(%s,%s,'Foreign','sales_agent')", (owner, org, employee, org, second, other))
     @contextmanager

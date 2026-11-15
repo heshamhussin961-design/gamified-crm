@@ -30,7 +30,7 @@ def _lock(q, org):
     q.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', ('lead-batches:' + str(org),))
 
 
-def _advance(q, org, employee):
+def _advance(q, org, employee, fresh_enabled=False):
     q.execute("SELECT * FROM lead_work_batches WHERE organization_id=%s AND employee_id=%s AND status='active' FOR UPDATE", (org, employee))
     batch = q.fetchone()
     if batch:
@@ -69,8 +69,10 @@ def _advance(q, org, employee):
         return 0
     # Advertising/campaign records first, newest first. Then own unworked backlog,
     # then other never-worked leads. Terminal/opt-out/follow-up leads are never recycled.
+    fresh_filter = 'AND l.new_lead_received_at IS NULL' if fresh_enabled else ''
     q.execute('''SELECT l.id,l.assigned_to FROM leads l WHERE l.organization_id=%s AND l.is_active
       AND l.status::text='new' AND (l.assigned_to IS NULL OR l.assigned_to=%s)
+      ''' + fresh_filter + '''
       AND NOT EXISTS(SELECT 1 FROM lead_work_batch_items i WHERE i.organization_id=l.organization_id
         AND i.lead_id=l.id AND i.withdrawn_at IS NULL)
       ORDER BY CASE WHEN l.ad_campaign_id IS NOT NULL OR l.campaign_id IS NOT NULL
@@ -102,27 +104,36 @@ def tick(org=None):
     if os.getenv('LEAD_BATCHES_PAUSED') == '1':
         return {'enabled': True, 'assigned': 0, 'paused': True}
     notifications = []
+    fresh_notifications = []
     with connection() as conn, conn.cursor(cursor_factory=RealDictCursor) as q:
         _lock(q, org)
+        import lead_intake
+        fresh_policy = lead_intake.policy(q, org)
         q.execute("SELECT id FROM employees WHERE organization_id=%s AND is_active AND NOT coalesce(is_locked,false) AND role::text='sales_agent' ORDER BY last_lead_assigned_at NULLS FIRST,id", (org,))
         agents = q.fetchall()
+        agents = [a for a in agents if not (sales_targets.ENFORCE and sales_targets.is_on_hold(db_client.db, str(a['id'])))]
+        if fresh_policy:
+            fresh_notifications = lead_intake.assign(q, org, agents)
         assigned = 0
         for agent in agents:
-            if sales_targets.ENFORCE and sales_targets.is_on_hold(db_client.db, str(agent['id'])):
-                continue
-            count = _advance(q, org, agent['id'])
+            count = _advance(q, org, agent['id'], fresh_enabled=bool(fresh_policy))
             assigned += count
             if count:
                 notifications.append((str(agent['id']), count))
         q.execute('INSERT INTO lead_batch_runtime(organization_id) VALUES(%s) ON CONFLICT(organization_id) DO UPDATE SET last_success_at=now()', (org,))
     # Commit assignments and their inbox event before notifying the device.
     import core
+    for employee, lead_id in fresh_notifications:
+        try:
+            core.send_push_to_employee(employee, '📋 ليد جديد', 'وصلك ليد جديد للتواصل', '/leads/' + lead_id)
+        except Exception:
+            core.logger.warning('New lead assigned; push scheduling failed', exc_info=True)
     for employee, count in notifications:
         try:
             core.send_push_to_employee(employee, '📋 دفعة ليدز جديدة', str(count) + ' ليد جاهز للتواصل', '/notifications')
         except Exception:
             core.logger.warning('Batch assigned; push scheduling failed', exc_info=True)
-    return {'enabled': True, 'assigned': assigned}
+    return {'enabled': True, 'assigned': assigned + len(fresh_notifications), 'fresh_assigned': len(fresh_notifications)}
 
 
 def _authorize(q, org, actor, employee=None):
@@ -142,6 +153,8 @@ def overview(org, actor, employee=None):
             raise WorkflowError('سياسة الدفعات غير متاحة لهذه الشركة', 403)
         return {'enabled': False}
     with connection() as conn, conn.cursor(cursor_factory=RealDictCursor) as q:
+        import lead_intake
+        fresh_policy = lead_intake.policy(q, org)
         role = _authorize(q, org, actor, employee)
         selected = employee or (None if role in ('owner', 'admin', 'manager') else actor)
         import core
@@ -156,7 +169,8 @@ def overview(org, actor, employee=None):
         rows = [dict(r) for r in q.fetchall()]
         q.execute("SELECT last_success_at,last_success_at>now()-interval '2 minutes' AS healthy FROM lead_batch_runtime WHERE organization_id=%s", (org,))
         runtime = dict(q.fetchone() or {'last_success_at': None, 'healthy': False})
-        return {'enabled': True, 'size': SIZE, 'batches': rows, 'priority': 'new_ads_first', 'runtime': runtime}
+        return {'enabled': True, 'size': SIZE, 'batches': rows, 'priority': 'new_ads_first', 'runtime': runtime,
+                'fresh_routing': bool(fresh_policy), 'fresh_since': str(fresh_policy['fresh_enabled_at']) if fresh_policy else None}
 
 
 def queue_ids(org, actor, employee=None, followups=False):

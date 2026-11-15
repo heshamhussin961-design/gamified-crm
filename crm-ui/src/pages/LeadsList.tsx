@@ -73,8 +73,9 @@ function LeadsTable() {
   useEffect(() => {
     if (!batchDefault.current && batchPolicy.data) {
       batchDefault.current = true;
-      if (batchPolicy.data.enabled && !isManager(me) && !(filters as any[])?.some(f => f.field === 'group')) {
-        setFilters([{ field: 'group', operator: 'eq', value: 'batch' }], 'merge');
+      if (batchPolicy.data.enabled && !(filters as any[])?.some(f => f.field === 'group')) {
+        if (batchPolicy.data.fresh_routing || !isManager(me))
+          setFilters([{ field: 'group', operator: 'eq', value: batchPolicy.data.fresh_routing ? 'new_inbound' : 'batch' }], 'merge');
       }
     }
   }, [batchPolicy.data, filters, me, setFilters]);
@@ -98,6 +99,7 @@ function LeadsTable() {
   return (
     <>
       <Segmented style={{ marginBottom: 12 }} value={val('group') || ''} onChange={(v) => setF('group', v || undefined)} options={[
+        ...(batchPolicy.data?.fresh_routing ? [{ value: 'new_inbound', label: t('الليدز الجديدة / الإعلانات') }, { value: 'backlog', label: t('الليدز القديمة') }] : []),
         ...(batchPolicy.data?.enabled ? [{ value: 'batch', label: t('الدفعة الحالية') }, { value: 'batch_followups', label: t('متابعات الدفعات السابقة') }] : []),
         { value: '', label: t('المتوزّعة') }, { value: 'active', label: t('شغّالة') }, { value: 'deal', label: t('صفقات') },
         ...(isManager(me) ? [{ value: 'pool', label: t('غير موزّعة') }] : []),
@@ -186,7 +188,10 @@ function LeadsKanban() {
   const { show } = useNavigation();
   const { message } = App.useApp();
   const [q, setQ] = useState('');
-  const a = useApi<any>(`/api/leads?per_page=200${q ? '&search=' + encodeURIComponent(q) : ''}`, [], { poll: POLL, live: ['leads'] });
+  const policy = useApi<any>('/api/lead-batches');
+  const [group, setGroup] = useState<string | null>(null);
+  const currentGroup = group ?? (policy.data?.fresh_routing ? 'new_inbound' : '');
+  const a = useApi<any>(`/api/leads?per_page=200&group=${currentGroup}${q ? '&search=' + encodeURIComponent(q) : ''}`, [], { poll: POLL, live: ['leads'] });
   const [rows, setRows] = useState<any[] | null>(null);
   const list: any[] = rows ?? a.data?.leads ?? [];
   const [drag, setDrag] = useState<string | null>(null);
@@ -208,6 +213,11 @@ function LeadsKanban() {
   };
   return (
     <>
+      {policy.data?.fresh_routing && <Segmented style={{ marginBottom: 12, display: 'block' }} value={currentGroup}
+        onChange={(v) => { setRows(null); setGroup(String(v)); }} options={[
+          { value: 'new_inbound', label: t('الليدز الجديدة / الإعلانات') },
+          { value: 'backlog', label: t('الليدز القديمة') }, { value: '', label: t('المتوزّعة') },
+        ]} />}
       <Input.Search allowClear placeholder={t('دوّر بالاسم أو الرقم')} style={{ width: 260, marginBottom: 12 }} onSearch={(v) => { setRows(null); setQ(v); }} />
       <div className="kanban">
         {KANBAN.map((st) => {
