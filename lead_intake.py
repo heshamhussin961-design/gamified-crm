@@ -7,7 +7,7 @@ def policy(q, org):
     q.execute("SELECT to_regclass('lead_routing_policy') AS routing_table")
     if not q.fetchone()['routing_table']:
         return None
-    q.execute('SELECT fresh_enabled_at,excluded_employee_ids FROM lead_routing_policy WHERE organization_id=%s', (org,))
+    q.execute('SELECT fresh_enabled_at,excluded_employee_ids::text[] AS excluded_employee_ids FROM lead_routing_policy WHERE organization_id=%s', (org,))
     return q.fetchone()
 
 
