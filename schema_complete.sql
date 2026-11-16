@@ -250,7 +250,7 @@ CREATE INDEX IF NOT EXISTS idx_leads_archived ON leads(archived_at) WHERE archiv
 CREATE TABLE IF NOT EXISTS actions_log (
   id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   employee_id     UUID NOT NULL REFERENCES employees(id),
-  lead_id         UUID REFERENCES leads(id),
+  lead_id         UUID REFERENCES leads(id) ON DELETE CASCADE,
   action          action_type NOT NULL,
   xp_earned       INT DEFAULT 0,
   coins_earned    INT DEFAULT 0,
@@ -292,7 +292,7 @@ CREATE INDEX IF NOT EXISTS idx_leaderboard_period_rank ON leaderboard(period, ra
 CREATE TABLE IF NOT EXISTS quests (
   id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   employee_id     UUID NOT NULL REFERENCES employees(id),
-  lead_id         UUID REFERENCES leads(id),
+  lead_id         UUID REFERENCES leads(id) ON DELETE SET NULL,
   title           TEXT NOT NULL,
   description     TEXT,
   status          TEXT DEFAULT 'pending',

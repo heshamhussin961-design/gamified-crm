@@ -172,40 +172,31 @@ def _app_src():
     return chr(10).join(out)
 
 
-def _handler_body():
-    import re
-    m = re.search(r'def handle_global_exception\(e\):(.*?)# Extract details',
-                  _app_src(), re.S)
-    assert m, 'مالقيناش المعالج العام للأخطاء'
-    return m.group(1)
+@pytest.mark.parametrize('status', [400, 404, 500, 503])
+def test_server_response_alerts_only_for_5xx(client, monkeypatch, status):
+    import app
+    import core
+    sent = []
+    monkeypatch.setattr(alerting, 'send', lambda *a, **k: sent.append((a, k)))
+    monkeypatch.setitem(app.app.view_functions, 'leads.admin_delete_lead',
+                        lambda **_: core.error_response('test response', status))
+    result = client.delete('/api/leads/L1', headers={'Authorization': 'Bearer test-token'})
+    assert result.status_code == status
+    assert len(sent) == (1 if status >= 500 else 0)
 
 
-def test_server_error_sends_an_alert():
-    """
-    الوصول للمعالج العام معناه إن طلب **فشل بالكامل** والمستخدم شاف
-    خطأ. ده النوع اللي المفروض يوصل على طول.
-    """
-    assert 'alerting.send' in _handler_body(), 'أخطاء ٥٠٠ مش بتوصل برّه'
-
-
-def test_client_errors_never_alert():
-    """
-    ⚠️ 404 و405 أغلبها بوتات وطلبات غلط. لو بعتنا عليها، القناة
-    بتبقى ضجيج والواحد بيكتمها — فالعطل الحقيقي مايوصلش.
-
-    الرد المبكر لـ4xx لازم يكون **قبل** أي نداء إنذار.
-    """
-    body = _handler_body()
-    assert body.index('status_code < 500') < body.index('alerting.send'), \
-        '4xx بتوصل للإنذار — ده هيبقى ضجيج'
-
-
-def test_server_alert_key_is_stable():
-    """
-    المفتاح = نوع الاستثناء + المسار. نفس العطل على نفس المسار =
-    رسالة واحدة، مهما اتكرر.
-    """
-    assert "type(e).__name__, request.path" in _handler_body()
+def test_server_alert_key_is_stable(client, monkeypatch):
+    import app
+    import core
+    sent = []
+    monkeypatch.setattr(alerting, 'send', lambda *a, **k: sent.append(k['key']))
+    monkeypatch.setitem(app.app.view_functions, 'leads.admin_delete_lead',
+                        lambda **_: core.error_response('test response', 500))
+    for lead_id in ('L1', 'L2'):
+        response = client.delete('/api/leads/' + lead_id,
+                                 headers={'Authorization': 'Bearer test-token'})
+        assert response.status_code == 500
+    assert len(sent) == 2 and sent[0] == sent[1]
 
 
 def test_frontend_crash_sends_an_alert():

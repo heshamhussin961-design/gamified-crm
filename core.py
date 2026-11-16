@@ -21,6 +21,7 @@ import logging
 import os
 import re
 import smtplib
+import sys
 import threading
 import time
 import urllib.parse
@@ -30,7 +31,7 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from functools import wraps
 
-from flask import jsonify, request
+from flask import g, jsonify, request
 
 import db_client
 import firebase_client
@@ -1705,6 +1706,9 @@ def success_response(data, message="Success", status=200):
     }), status
 
 def error_response(message, status=400):
+    if status >= 500 and sys.exc_info()[1] is not None:
+        # Keep the caught exception until the response reporter runs.
+        g.server_error_exception = sys.exc_info()[1]
     return jsonify({
         'status': 'error',
         'message': message,

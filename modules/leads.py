@@ -1099,12 +1099,7 @@ def admin_update_lead(lead_id):
 def admin_delete_lead(lead_id):
     """حذف ليد فردي وسجلاته المرتبطة."""
     try:
-        # Delete related data first
-        related = ['lead_status_history', 'whatsapp_messages', 'lead_notes', 'actions_log', 'activity_feed']
-        for tbl in related:
-            with quiet():
-                db.table(tbl).delete().eq('lead_id', lead_id).execute()
-
+        # Foreign keys and the feed trigger clean up in this same transaction.
         db.table('leads').delete().eq('id', lead_id).execute()
         return success_response(None, 'تم حذف الليد بنجاح')
     except Exception as e:
@@ -1128,12 +1123,7 @@ def admin_delete_multiple_leads():
             if any(str(r.get('assigned_to') or '') in hidden for r in own):
                 return error_response('الليدز مش موجودة', 404)
 
-        # Delete related first
-        related = ['lead_status_history', 'whatsapp_messages', 'lead_notes', 'actions_log', 'activity_feed']
-        for tbl in related:
-            with quiet():
-                db.table(tbl).delete().in_('lead_id', lead_ids).execute()
-
+        # One transaction: a failed deletion must preserve every related row.
         db.table('leads').delete().in_('id', lead_ids).execute()
         return success_response(None, f'تم حذف {len(lead_ids)} من الليدز بنجاح')
     except Exception as e:

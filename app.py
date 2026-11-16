@@ -24,6 +24,7 @@ from datetime import datetime, timedelta
 
 from flask import (
     Flask,
+    g,
     Response,
     jsonify,
     redirect,
@@ -1046,70 +1047,61 @@ for _bp in (accounting_bp, offers_bp, messaging_bp, gamification_bp,
 
 @app.errorhandler(Exception)
 def handle_global_exception(e):
-    """Global exception handler to capture all unhandled 500 errors.
-    Logs to Python logger and persists in Supabase system_error_logs table."""
-    import traceback
+    """Keep the original exception for the shared 5xx response reporter."""
     from werkzeug.exceptions import HTTPException
 
     status_code = e.code if isinstance(e, HTTPException) else 500
-
-    # أخطاء 4xx (زي 404/405) أغلبها بوتات أو طلبات غلط — نرجّعها من غير ضجيج
-    # ومن غير ما نسجّلها في system_error_logs عشان مايتلوّثش جدول الأخطاء الحقيقية.
-    if isinstance(e, HTTPException) and status_code < 500:
+    if status_code < 500:
         return error_response(str(e), status_code)
+    g.server_error_exception = e
+    return error_response("Internal server error occurred.", status_code)
 
-    logger.exception("Unhandled exception occurred: %s", e)
 
-    # ══════════════════════════════════════════════════════════════
-    #  إنذار برّه النظام — عطل حقيقي، مش ضجيج
-    # ══════════════════════════════════════════════════════════════
-    #
-    #  ⚠️ الوصول لهنا معناه إن **طلب فشل بالكامل** والمستخدم شاف
-    #  خطأ. ده بالظبط النوع اللي المفروض يوصلك على طول بدل ما تكتشفه
-    #  لما حد يشتكي.
-    #
-    #  **ومش هيبعت عمّال على بطّال:** المفتاح هو
-    #  `نوع الاستثناء + المسار` **من غير أي أرقام أو معرّفات**. يعني
-    #  نفس العطل على ١٠٠ ليد مختلف = رسالة واحدة، مش مية. والكتم
-    #  ٣٠ دقيقة لكل مفتاح لوحده، فعطل تاني مختلف بيوصل فورًا.
-    #
-    #  4xx مابيوصلش خالص — اتصفّى فوق. دي طلبات غلط أو بوتات، مش
-    #  أعطال.
+@app.after_request
+def record_server_error_response(response):
+    """Report returned and unhandled 5xx once, in the request's tenant context."""
+    if response.status_code < 500 or getattr(g, 'server_error_recorded', False):
+        return response
+    g.server_error_recorded = True
+    import traceback
+    from core import get_tenant
+
+    e = getattr(g, 'server_error_exception', None)
+    payload = response.get_json(silent=True) if response.is_json else None
+    message = (payload.get('message') if isinstance(payload, dict) else None)
+    message = str(e) if e is not None else str(message or response.status)
+    error_stack = ''.join(traceback.format_exception(type(e), e, e.__traceback__)) if e else ''
+    logger.error('HTTP %s %s %s: %s', response.status_code, request.method,
+                 request.path, message,
+                 exc_info=(type(e), e, e.__traceback__) if e else None)
+
+    row = {
+        'error_message': message,
+        'error_stack': error_stack,
+        'endpoint': request.path,
+        'method': request.method,
+        'user_id': getattr(request, 'user_id', None),
+        'ip_address': _client_ip(),
+        'user_agent': request.headers.get('User-Agent', '')[:500],
+    }
+    org_id = get_tenant() or os.getenv('DEFAULT_ORG_ID')
+    if org_id:
+        row['organization_id'] = str(org_id)
+    try:
+        # No background thread: keep the tenant context and persist before returning.
+        db.table('system_error_logs').insert(row).execute()
+    except Exception as db_err:
+        logger.error('Failed to save server error log: %s', db_err, exc_info=True)
+
     with quiet('إنذار خطأ السيرفر'):
         import alerting
-        _sig = '%s@%s' % (type(e).__name__, request.path)
+        error_type = type(e).__name__ if e else 'HTTP%s' % response.status_code
+        route = request.url_rule.rule if request.url_rule else request.path
         alerting.send(
-            'عطل في السيرفر — %s' % type(e).__name__,
-            f'المسار: {request.method} {request.path}  |  الخطأ: {str(e)[:300]}',
-            key='http500:' + _sig)
-
-    # Extract details
-    error_msg = str(e)
-    error_stack = traceback.format_exc()
-    endpoint = request.path
-    method = request.method
-    user_id = getattr(request, 'user_id', None)
-    ip_address = _client_ip()   # مش الهيدر الخام — العميل بيكتبه
-    user_agent = request.headers.get('User-Agent', '')[:500]
-
-    # Save to database in a non-blocking thread
-    def _save_log():
-        try:
-            db.table('system_error_logs').insert({
-                'error_message': error_msg,
-                'error_stack': error_stack,
-                'endpoint': endpoint,
-                'method': method,
-                'user_id': user_id,
-                'ip_address': ip_address,
-                'user_agent': user_agent
-            }).execute()
-        except Exception as db_err:
-            logger.warning('Failed to save error log to Supabase: %s', db_err)
-
-    threading.Thread(target=_save_log, daemon=True).start()
-
-    return error_response("Internal server error occurred.", status_code)
+            'عطل في السيرفر — %s' % error_type,
+            f'المسار: {request.method} {request.path}  |  الخطأ: {message[:300]}',
+            key='http500:%s@%s' % (error_type, route))
+    return response
 
 
 def _render_template_vars(text, lead):
