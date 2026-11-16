@@ -257,6 +257,7 @@ def run_job(job,run=provider_call):
             if step.get('operation'):
                 text+='\nThis validated operation specification will be registered by the server after this draft, not by your text. '+json.dumps(step['operation'],ensure_ascii=False)+' Explain it as a proposal, never claim execution.'
             session={'request_budget_usd':str(Decimal(str(job['budget_usd']))-total),'enable_catalog':step['agent'] in ('salma','yusuf') and fresh_role!='accountant'}
+            session.update(enable_crm=True,crm_actor=job['created_by'],crm_org=job['organization_id'],crm_persona=step['agent'])
             social_step=(step.get('operation') or {}).get('kind')=='social_publish'
             if social_step:
                 session['response_schema']=social_draft_schema()

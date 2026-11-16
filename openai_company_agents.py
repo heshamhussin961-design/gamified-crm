@@ -108,10 +108,15 @@ def _run_once(name,text,timeout=180,session=None,attachments=None,train=False):
     if account_form:
         from company_chat_actions import tool as account_tool
         tools.append(account_tool())
-    catalog_enabled=name in ('Salma','Yusuf') and session.get('enable_catalog') is True and not session.get('response_schema')
+    crm_enabled=session.get('enable_crm') is True and not session.get('response_schema') and session.get('catalog_audience')!='customer'
+    if crm_enabled:
+        cfg['system']+='\nThis is an authenticated INTERNAL company chat. The supplied CRM tools read only what the requesting employee may access. Use them for lead details, follow-ups and property facts instead of claiming missing access or relying on memory. Customer-facing drafts must omit internal customer/staff data and private links. Do not export customer lists, mutate records or send messages.'
+    catalog_enabled=crm_enabled or (name in ('Salma','Yusuf') and session.get('enable_catalog') is True and not session.get('response_schema'))
     catalog_names=set()
     if catalog_enabled:
-        if name=='Yusuf':
+        if crm_enabled:
+            from company_crm_tools import tools as catalogue_tools
+        elif name=='Yusuf':
             from yusuf_catalog_tools import tools as catalogue_tools
         else:
             from offplan_agent_tools import tools as catalogue_tools
@@ -203,7 +208,9 @@ def _run_once(name,text,timeout=180,session=None,attachments=None,train=False):
         session['pending_tool_outputs']=[{'type':'function_call_output','call_id':calls[0]['call_id'],'output':json.dumps(receipt,ensure_ascii=False)}]
         reply=receipt['reply']
     elif catalog_calls and len(catalog_calls)==len(calls) and catalog_enabled:
-        if name=='Yusuf':
+        if crm_enabled:
+            from company_crm_tools import execute
+        elif name=='Yusuf':
             from yusuf_catalog_tools import execute
         else:
             from offplan_agent_tools import execute

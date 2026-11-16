@@ -20,6 +20,55 @@ def at(value):
     return datetime.fromisoformat(value).replace(tzinfo=timezone.utc)
 
 
+@pytest.mark.parametrize('source', ['dari', 'reelly'])
+def test_storage_recovery_can_resume_same_day_without_relaxing_reserve(monkeypatch, source):
+    from types import SimpleNamespace
+    state = {'enabled': True, 'reason': 'storage_low', 'last_attempt': '2026-11-16T05:00:00+00:00'}
+    monkeypatch.setattr(runner.shutil, 'disk_usage', lambda _: SimpleNamespace(free=runner.RESERVE+400*1024**2))
+    assert runner.due(source, state, at('2026-11-16T05:30:00'))
+    assert not runner.due(source, state, at('2026-11-16T05:15:00'))
+    monkeypatch.setattr(runner.shutil, 'disk_usage', lambda _: SimpleNamespace(free=runner.RESERVE-1))
+    assert not runner.due(source, state, at('2026-11-16T05:30:00'))
+    state['enabled'] = False
+    assert not runner.due(source, state, at('2026-11-17T05:30:00'))
+
+
+def test_catalogue_stream_preserves_every_snapshot_and_checks_working_reserve(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    (tmp_path/'projects').mkdir()
+    (tmp_path/'index.json').write_text(json.dumps({'count': 2, 'results': [{'id': 1}, {'id': 2}]}))
+    (tmp_path/'status.json').write_text('{}')
+    rows = [{'id': 1, 'text': 'Arabic عربي'}, {'id': 2, 'text': 'second'}]
+    for row in rows:
+        (tmp_path/'projects'/f"{row['id']}.json").write_text(json.dumps(row))
+    monkeypatch.setattr(runner.shutil, 'disk_usage', lambda _: SimpleNamespace(free=runner.RESERVE+1024**2))
+    chunks = list(runner.catalogue_chunks(tmp_path))
+    assert [json.loads(x) for x in chunks[1:]] == rows
+    assert json.loads(chunks[0])['index']['count'] == 2
+    monkeypatch.setattr(runner.shutil, 'disk_usage', lambda _: SimpleNamespace(free=runner.RESERVE+1))
+    with pytest.raises(RuntimeError, match='storage_low'):
+        list(runner.catalogue_chunks(tmp_path))
+
+
+def test_catalogue_stream_import_rejects_oversized_rows_before_loading():
+    import io
+    from tools.import_reelly_catalog import stream_rows
+    with pytest.raises(ValueError, match='size'):
+        list(stream_rows(io.BytesIO(b'x'*101), max_bytes=100))
+
+
+def test_actual_stream_writer_stops_before_next_record_when_capacity_falls(monkeypatch):
+    import io
+    from types import SimpleNamespace
+    from tools import import_reelly_catalog as importer
+    free = [20*1024**3]
+    monkeypatch.setattr(importer.shutil,'disk_usage',lambda _:SimpleNamespace(free=free[0]))
+    rows = importer.stream_rows(io.BytesIO(b'{"id":1}\n{"id":2}\n'))
+    assert next(rows)=={'id':1}
+    free[0]=8*1024**3
+    with pytest.raises(RuntimeError,match='storage_low'):next(rows)
+
+
 def test_daily_schedule_uses_dubai_and_does_not_retry_failed_access_continuously():
     assert not runner.due('dari', {}, at('2026-11-12T04:59:00'))
     assert runner.due('dari', {}, at('2026-11-12T05:00:00'))

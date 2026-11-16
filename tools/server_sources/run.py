@@ -40,6 +40,11 @@ def due(source, state, instant):
     if source != 'reelly' and local.hour < 9:
         return False
     attempt = state.get('last_attempt')
+    if state.get('reason') == 'storage_low' and attempt:
+        # Only local capacity recovery is retryable. Access warnings retain
+        # their daily stop; all per-phase disk guards still run unchanged.
+        return (instant - datetime.fromisoformat(attempt) >= timedelta(minutes=30)
+                and shutil.disk_usage('/').free >= RESERVE + 300 * 1024 ** 2)
     if source == 'reelly':
         # Anchor the daily cadence to the start, so a long archive review does
         # not push tomorrow's start back by its whole duration. The run lock
@@ -155,12 +160,60 @@ def prepare_attempt(source, record):
     record.update(status='running', last_attempt=now().isoformat(), reason=None)
 
 
-def copy_into_app(capture):
+def capture_files(capture):
     files = list(capture.rglob('*'))
     if len(files) > 20000 or any(p.is_symlink() for p in files):
         raise ValueError('Unexpected capture tree')
     if any(p.is_file() and (p.suffix not in ('.json', '.csv') or p.stat().st_size > 50 * 1024**2) for p in files):
         raise ValueError('Unexpected capture file')
+    return files
+
+
+def catalogue_chunks(capture):
+    """Keep immutable receipts on disk; only one project is in transit at once."""
+    capture_files(capture)
+    header = {'index': json.loads((capture/'index.json').read_text(encoding='utf8')),
+              'status': json.loads((capture/'status.json').read_text(encoding='utf8'))}
+    def encoded(value):
+        raw = (json.dumps(value, ensure_ascii=False)+'\n').encode('utf8')
+        if len(raw) > 50 * 1024**2:
+            raise ValueError('Unexpected capture file size')
+        if shutil.disk_usage('/').free < RESERVE + len(raw)*12:
+            raise RuntimeError('storage_low')
+        return raw
+    yield encoded(header)
+    for path in sorted((capture/'projects').glob('*.json')):
+        yield encoded(json.loads(path.read_text(encoding='utf8')))
+
+
+def stream_catalogue(capture, run_id, log):
+    args = app_command('tools/import_reelly_catalog.py', '--stream', '--organization', ORG,
+                       '--run-id', run_id, '--executor', 'server', seconds=1740, stdin=True)
+    with log.open('ab') as output:
+        process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=output,
+                                   stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            for chunk in catalogue_chunks(capture):
+                process.stdin.write(chunk)
+                process.stdin.flush()
+            process.stdin.close()
+            code = process.wait(timeout=1800)
+            if code:
+                raise RuntimeError(failure_reason(log.read_text(errors='replace')[-6000:]))
+        except BrokenPipeError as exc:
+            raise RuntimeError(failure_reason(log.read_text(errors='replace')[-6000:])) from exc
+        finally:
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGTERM)
+                try:
+                    process.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    logger.warning('Stopping timed-out catalogue stream process group')
+                    os.killpg(process.pid, signal.SIGKILL); process.wait()
+
+
+def copy_into_app(capture):
+    files = capture_files(capture)
     size = sum(p.stat().st_size for p in files if p.is_file())
     if shutil.disk_usage('/').free < RESERVE + size * 12:
         raise RuntimeError('storage_low')
@@ -230,7 +283,7 @@ def refresh(source, record, logs):
         if source != 'reelly':
             args += ['--source', source]
         command(args, logs / 'capture.log', 6 * 3600 if source == 'reelly' else 1200)
-    target = copy_into_app(capture)
+    target = copy_into_app(capture) if source != 'reelly' else None
     try:
         if source != 'reelly':
             options = ['--manifest', target + '/manifest.json', '--organization', ORG]
@@ -240,9 +293,7 @@ def refresh(source, record, logs):
             record['receipt'] = {k: receipt[k] for k in ('source_total', 'coverage', 'captured_at', 'sha256')}
         else:
             run_id = record.setdefault('run_id', str(uuid.uuid4()))
-            command(app_command('tools/import_reelly_catalog.py',
-                     '--directory', target, '--organization', ORG, '--run-id', run_id, '--executor', 'server', seconds=1740),
-                    logs / 'import.log', 1800)
+            stream_catalogue(capture, run_id, logs / 'import.log')
             record['receipt'] = json.loads(captured.read_text())
             coverage = import_coverage(logs / 'import.log')
             record['receipt'].update(coverage)
@@ -260,7 +311,8 @@ def refresh(source, record, logs):
                     record['warnings'].append(phase + ':' + str(exc))
                     print(json.dumps({'phase': phase, 'requires_review': str(exc)}), flush=True)
     finally:
-        remove_app_copy(target)
+        if target is not None:
+            remove_app_copy(target)
 
 
 def main():

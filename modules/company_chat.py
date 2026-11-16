@@ -107,6 +107,7 @@ def _answer(body,p,org,actor,role):
         attachments=[{'type':'document' if mime=='application/pdf' else 'image','source':{'type':'base64','media_type':mime,'data':body['file']}}]
     session.update(enable_team_handoff=True,team_allowed_agents=sorted(allowed_agents(role)),chat_persona=p,chat_request_id=body['request_id'],enable_account_form=bool(core.ROLE_GRANTS.get(role)),enable_catalog=p in ('salma','yusuf') and role!='accountant',ui_language='en' if body.get('language')=='en' else 'ar')
     session['prefer_catalog']=bool(p=='salma' and re.search(r'مشروع|مشاريع|عقار|وحدات|شقق|فيلا|مطو[رّ]|أوف.?بلان|اوف.?بلان|off.?plan|catalog|propert|project',text,re.I))
+    session.update(enable_crm=True,crm_actor=actor,crm_org=org,crm_persona=p)
     if p=='salma' and re.search(r'ابحث|إبحث|بحثي|دور|دوّر|research|search|look\s+up',text,re.I):session['require_web']=True
     try:
         reply,cost=runtime.run(MANAGED_NAMES[p],text+context_block(p,role),session=session,attachments=attachments,train=False)
@@ -124,7 +125,9 @@ def _answer(body,p,org,actor,role):
         if not reply.strip():raise WorkflowError('المساعد رجع رد فارغ؛ لم ندعِ اكتمال المهمة',409)
         return {'reply':reply,'image':image,'cost_usd':cost,'provider':'openai'}
     finally:
-        for field in ('enable_team_handoff','team_allowed_agents','chat_persona','chat_request_id','enable_account_form','require_web','enable_catalog','prefer_catalog','ui_language'):session.pop(field,None)
+        from company_crm_tools import forget_read_context
+        forget_read_context(session)
+        for field in ('enable_team_handoff','team_allowed_agents','chat_persona','chat_request_id','enable_account_form','require_web','enable_catalog','prefer_catalog','ui_language','enable_crm','crm_actor','crm_org','crm_persona'):session.pop(field,None)
         core.set_setting(key,session)
 
 @bp.route('/api/agent/persona-chat',methods=['POST'])

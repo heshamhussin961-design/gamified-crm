@@ -47,7 +47,13 @@ def catalogue_read_receipt(tool, arguments, result):
     if result.get('error') or result.get('found') is False:
         return {**receipt, 'status': 'unavailable'}
     receipt['status'] = 'read'
-    if tool == 'search_market_sales':
+    if tool in ('search_company_crm', 'get_company_crm_record'):
+        rows = result.get('rows') or []
+        receipt.update(meaning='Server-recorded permission-scoped CRM read. No write or customer delivery.',
+                       resource=result.get('resource'), record_ids=[str(r['id']) for r in rows],
+                       returned_records=len(rows), has_more=result.get('has_more'),
+                       coverage=result.get('coverage'), crm_urls=[r.get('crm_url') for r in rows])
+    elif tool == 'search_market_sales':
         receipt.update(meaning='Server-recorded read of company-scoped market snapshots. Saved rows only, not company revenue or whole-market totals.',
                        filters=arguments, totals=result.get('totals'),rows=result.get('rows'),sources=result.get('sources'),
                        warning=result.get('warning'),crm_url=result.get('crm_url'))

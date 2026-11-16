@@ -18,7 +18,10 @@ not a dependency of the collector.
 clock gate starts daily market collection at or after 09:00. Reelly is due after
 24 hours since the previous successful run, including overnight.
 Persistent scheduling catches up after restart. One source attempt per Dubai
-day prevents repeated access errors. Supervisor, browser and company database
+day prevents repeated access errors. A `storage_low` attempt can resume after
+30 minutes once the unchanged eight-GiB reserve plus 300 MiB working headroom
+is available. Every phase still enforces its own reserve. Access warnings and
+disabled sources never use this storage retry. Supervisor, browser and company database
 locks prevent duplicate work. Disabled sources require review before enabling.
 
 Organization: `00000000-0000-0000-0000-000000000001`, verified against the Saeb
@@ -33,6 +36,14 @@ import failed. Original CSV/JSON receipts are retained. Only the bounded import
 copy inside the app is removed afterward. Private state/logs are under
 `/var/lib/saeb-source-refresh`; `source_refresh_server:<organization>` publishes
 source-specific attempts, successes and failures, without private file paths.
+
+Reelly imports now stream the index, status and one immutable project snapshot
+at a time into the application. They do not create a second full catalogue on
+the server disk. The eight-GiB reserve and 12x working-input space factor are
+checked both before each streamed record and at the actual database writer.
+The importer still proves all accessible identities were collected; interruption
+or missing records cannot become a successful refresh. Original captures remain
+unchanged. DARI's validated CSV copy keeps its existing full-file space check.
 
 DARI uses the visible Recent Sales Export button and records the selected date
 scope and displayed total. Its official fourteen-column CSV is validated before
