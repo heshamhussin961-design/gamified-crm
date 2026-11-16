@@ -218,6 +218,29 @@ def test_invalid_translation_keeps_valid_paid_results_and_records_exact_cost(cat
   q.execute('SELECT status,cost_usd FROM offplan_translation_batches WHERE organization_id=%s',(org,));assert q.fetchone()==('reviewed_partial',Decimal('.000014'))
   q.execute('SELECT spent_and_reserved_usd FROM offplan_translation_budgets WHERE organization_id=%s',(org,));assert q.fetchone()[0]==Decimal('.000014')
 
+def test_completed_numeric_template_reuses_receipt_without_second_charge(catalogue,monkeypatch):
+ from types import SimpleNamespace
+ import json,core,openai_company_agents
+ org,other,connect=catalogue
+ with connect() as c,c.cursor() as q:q.execute('INSERT INTO offplan_translation_budgets(organization_id,approved_usd) VALUES(%s,.1)',(org,))
+ calls=[]
+ response=SimpleNamespace(status='completed',id='fixture-numbered-project',output_text=json.dumps({'items':{'t0':'داماك لاغون فيوز ⟦N0⟧'}}),usage=SimpleNamespace(input_tokens=10,output_tokens=10))
+ def create(**kwargs):calls.append(kwargs);return response
+ monkeypatch.setattr(core,'get_tenant',lambda:org)
+ monkeypatch.setattr(openai_company_agents,'client',lambda *_:SimpleNamespace(responses=SimpleNamespace(create=create)))
+ first='Damac Lagoon Views 11';second='Damac Lagoon Views 12'
+ first_key,second_key=translation.digest(first),translation.digest(second)
+ assert translation.translate_batch(org,{first_key:first})[0]=={first_key:'داماك لاغون فيوز 11'}
+ assert translation.translate_batch(org,{second_key:second})==({second_key:'داماك لاغون فيوز 12'},0.0)
+ assert len(calls)==1 and translation.cache(other,[first_key,second_key])=={}
+ assert translation.cache(org,[first_key,second_key])=={first_key:'داماك لاغون فيوز 11',second_key:'داماك لاغون فيوز 12'}
+ with connect() as c,c.cursor() as q:
+  q.execute('SELECT status,original,cost_usd FROM offplan_translation_batches WHERE organization_id=%s',(org,))
+  assert q.fetchall()==[('completed',{first_key:first},Decimal('.000014'))]
+  q.execute('SELECT spent_and_reserved_usd FROM offplan_translation_budgets WHERE organization_id=%s',(org,))
+  assert q.fetchone()[0]==Decimal('.000014')
+
+
 def test_repeated_drawing_labels_are_cached_without_any_provider_request(catalogue,monkeypatch):
  org,other,connect=catalogue
  source=' '.join(['balcony below']*18);key=translation.digest(source)
