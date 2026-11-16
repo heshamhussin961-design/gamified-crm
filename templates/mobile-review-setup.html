@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>حساب مراجعة تطبيق الصائب</title>
 <style>body{background:#101a2d;color:#eff5ff;font:18px system-ui;padding:30px;max-width:760px;margin:auto}main{background:#21304b;border:1px solid #456080;border-radius:20px;padding:28px}input,button{font:inherit;border-radius:9px;padding:13px;margin:10px 0;width:100%;box-sizing:border-box}button{background:#2d66cc;color:white;border:0;cursor:pointer}small{display:block;line-height:1.8}#status{padding:16px;background:#0d192b;border-radius:8px}label{display:block}</style></head>
-<body><main><h1>حساب مراجعة تطبيق الصائب</h1>
+<body><main><button type="button" id="lang-toggle-btn" aria-label="Language">EN</button><h1>حساب مراجعة تطبيق الصائب</h1>
 <p>حساب مستقل لفرق مراجعة Apple وGoogle. الليدز والملاحظات تجريبية ومنفصلة؛ المشاريع المعروضة هي كتالوج المطورين. لا يدخل في توزيع العملاء ولا يرسل رسائل لهم.</p>
 <label>إيميل حساب المراجعة<input readonly id="email" dir="ltr" value="{{ review_email }}"></label>
 <p id="status" role="status">جاري فحص الحساب…</p>
@@ -10,4 +10,4 @@
 <form id="activation"><label for="password">كلمة مرور يختارها حسين بنفسه — ١٢ حرفًا على الأقل</label><input type="password" id="password" autocomplete="new-password" minlength="12" maxlength="128" required>
 <button id="activate" type="submit">حفظ كلمة المرور وتفعيل حساب المراجعة</button></form>
 <small>كلمة المرور لا تظهر في المحادثة ولا تُرسل بالبريد. أدخل نفس الكلمة بنفسك في App Store Connect ← App Review Information. بعد التفعيل، جرّب الدخول بها في تطبيق الصائب.</small>
-</main><script src="/static/js/mobile-review-setup.js"></script></body></html>
+</main><script src="/static/js/i18n-dict-pages.js"></script><script src="/static/js/i18n.js"></script><script src="/static/js/mobile-review-setup.js"></script></body></html>

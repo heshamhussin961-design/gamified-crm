@@ -118,6 +118,7 @@ def _sync(days=7, page_ids=None):
             try:
                 row['created_at'] = datetime.fromisoformat(ld['created_time'].replace('Z', '+00:00')).isoformat()
             except (ValueError, TypeError):
+                logger.warning('Meta lead deferred because its creation timestamp is invalid')
                 skipped += 1
                 continue
         try:

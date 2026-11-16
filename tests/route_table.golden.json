@@ -825,6 +825,28 @@
   ]
  },
  {
+  "rule": "/api/admin/mobile-review",
+  "endpoint": "setup_account",
+  "methods": [
+   "GET",
+   "PATCH",
+   "POST"
+  ],
+  "guards": [
+   "@core.require_auth"
+  ]
+ },
+ {
+  "rule": "/api/admin/mobile-review/setup",
+  "endpoint": "setup_page",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@core.require_auth"
+  ]
+ },
+ {
   "rule": "/api/admin/online-users",
   "endpoint": "admin_online_users",
   "methods": [
@@ -946,6 +968,28 @@
   ],
   "guards": [
    "@rate_limit('agent_chat', max_per_min=30)"
+  ]
+ },
+ {
+  "rule": "/api/agent/chat-actions/<uuid:action_id>",
+  "endpoint": "execute_chat_action",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['owner','admin','manager'])",
+   "@core.audit_log('assistant_employee_create',target_type='employee')",
+   "@rate_limit('company_chat_action',max_per_min=6)"
+  ]
+ },
+ {
+  "rule": "/api/agent/chat-actions/<uuid:action_id>",
+  "endpoint": "get_chat_action",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['owner','admin','manager'])"
   ]
  },
  {
@@ -2220,6 +2264,16 @@
   ]
  },
  {
+  "rule": "/api/lead-batches",
+  "endpoint": "lead_batch_overview",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
   "rule": "/api/lead-pool",
   "endpoint": "lead_pool_list",
   "methods": [
@@ -2678,6 +2732,36 @@
   ]
  },
  {
+  "rule": "/api/market-data/choices",
+  "endpoint": "market_choices",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@core.check_role(ROLES)"
+  ]
+ },
+ {
+  "rule": "/api/market-data/sales",
+  "endpoint": "market_sales",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@core.check_role(ROLES)"
+  ]
+ },
+ {
+  "rule": "/api/market-data/status",
+  "endpoint": "market_status",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@core.check_role(ROLES)"
+  ]
+ },
+ {
   "rule": "/api/me",
   "endpoint": "get_profile",
   "methods": [
@@ -2748,10 +2832,31 @@
   ]
  },
  {
+  "rule": "/api/me/push-test",
+  "endpoint": "test_my_push",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('mobile_push_test', max_per_min=3)",
+   "@require_auth"
+  ]
+ },
+ {
   "rule": "/api/me/push-token",
   "endpoint": "register_push_token",
   "methods": [
    "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/me/push-token",
+  "endpoint": "unregister_push_token",
+  "methods": [
+   "DELETE"
   ],
   "guards": [
    "@require_auth"
@@ -4395,6 +4500,16 @@
   ]
  },
  {
+  "rule": "/app/mobile-review-setup",
+  "endpoint": "setup_page",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@core.require_auth"
+  ]
+ },
+ {
   "rule": "/billing/return",
   "endpoint": "billing_return",
   "methods": [
@@ -4453,6 +4568,14 @@
  {
   "rule": "/map",
   "endpoint": "journey_map",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/notifications",
+  "endpoint": "notifications_redirect",
   "methods": [
    "GET"
   ],

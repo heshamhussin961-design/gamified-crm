@@ -64,6 +64,8 @@ def _source_guards():
     for dirpath, dirnames, files in os.walk(ROOT):
         dirnames[:] = [d for d in dirnames
                        if d not in ('node_modules', '.git', 'venv', '.venv', '__pycache__')]
+        if os.path.abspath(dirpath) == os.path.abspath(ROOT):
+            dirnames[:] = [d for d in dirnames if d not in ('output', '.worktrees')]
         for fn in files:
             if not fn.endswith('.py'):
                 continue
@@ -87,9 +89,9 @@ def _source_guards():
                 rule = m.group(1)
                 guards, name = [], None
                 for nxt in lines[i + 1:i + 25]:
-                    d = re.match(r'\s*@(\w+)', nxt)
+                    d = re.match(r'\s*@([\w.]+)', nxt)
                     if d:
-                        if d.group(1) in GUARD_DECORATORS:
+                        if d.group(1).rsplit('.', 1)[-1] in GUARD_DECORATORS:
                             guards.append(nxt.strip())
                         continue
                     f = re.match(r'\s*def\s+(\w+)', nxt)

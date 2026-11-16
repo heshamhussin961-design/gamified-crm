@@ -3,6 +3,7 @@ import argparse
 from contextlib import ExitStack
 from datetime import datetime, timedelta, timezone
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -11,6 +12,8 @@ import signal
 import subprocess
 import uuid
 from zoneinfo import ZoneInfo
+
+logger = logging.getLogger(__name__)
 
 ORG = '00000000-0000-0000-0000-000000000001'
 ROOT = Path('/srv/saeb-browser')
@@ -106,6 +109,7 @@ def failure_reason(content):
         try:
             value = json.loads(line)
         except ValueError:
+            logger.debug('Collector line is not JSON; checking textual failure markers')
             value = None
         if isinstance(value, dict):
             if value.get('storage_low') is True:
@@ -200,6 +204,7 @@ def import_coverage(log):
         try:
             value = json.loads(line)
         except ValueError:
+            logger.debug('Skipping non-JSON collector line while locating the import receipt')
             continue
         if not isinstance(value, dict) or not {'complete', 'collected', 'imported', 'incomplete', 'missing'} <= value.keys():
             continue

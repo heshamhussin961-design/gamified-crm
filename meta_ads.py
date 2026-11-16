@@ -709,6 +709,7 @@ def pull_recent_leads(days=30, per_form=200, page_ids=None):
                                 'created_time': lead.get('created_time'), 'name': name,
                                 'phone': phone, 'email': email, 'extra': extra})
     except LeadReadError as error:
+        logger.warning('Meta lead retrieval failed: %s', error)
         return {'ok': False, 'leads': [], 'forms_scanned': forms_scanned, 'error': str(error)}
     return {'ok': True, 'leads': out, 'forms_scanned': forms_scanned,
             'no_contact': no_contact, 'error': None, 'channel': 'instant_forms'}

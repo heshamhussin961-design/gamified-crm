@@ -1,4 +1,6 @@
 'use strict';
+document.getElementById('lang-toggle-btn').addEventListener('click', () => window.toggleLang());
+document.title = window.__t(document.title);
 const statusBox = document.getElementById('status');
 const prepare = document.getElementById('prepare');
 const activate = document.getElementById('activate');

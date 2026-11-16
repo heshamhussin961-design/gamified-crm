@@ -101,8 +101,10 @@ def guard():
         with workspace(verified[0]) as state:
             return dispatch(state, verified[0])
     except PermissionError:
+        core.logger.info('Inactive review account request denied')
         return _error('Review account is not active', 403)
     except (ValueError, TypeError, KeyError):
+        core.logger.info('Invalid review request rejected')
         return _error('Invalid review request', 400)
     except Exception:
         # Never fall through to the real CRM on a fixture/database outage.
@@ -300,4 +302,5 @@ def setup_account():
             return _ok({'email': EMAIL, 'active': True})
     except Exception:
         # Provider errors can contain secrets. Do not echo or log the raw exception.
+        core.logger.error('Review account setup could not be confirmed; provider details withheld')
         return _error('Account setup could not be confirmed. Check its status before retrying.', 503)

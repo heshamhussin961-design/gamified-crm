@@ -15,6 +15,28 @@
   window.I18N_AR_EN = window.I18N_AR_EN || {};
   Object.assign(window.I18N_AR_EN, {
 
+    /* Privacy text and the authenticated app-review setup page. */
+    'آخر تحديث: 13 نوفمبر 2026': 'Last updated: 13 November 2026',
+    'الاسم والبريد الإلكتروني ورقم الهاتف والصورة الشخصية الاختيارية والدور الوظيفي، لتسجيل الدخول وتحديد هويتك داخل الشركة.': 'Name, email, phone number, optional profile photo, and role, used to sign you in and identify you within the company.',
+    'تُخزَّن البيانات على خوادمنا الخاصة، وتُشارَك فقط مع المديرين والمشرفين المصرّح لهم داخل الشركة. لا نشارك البيانات الشخصية مع أطراف خارجية إلا لمزوّدي الخدمات اللازمين لتشغيل التطبيق (ومنهم Supabase للمصادقة وFirebase لإشعارات أندرويد وExpo وApple لإشعارات آيفون) أو حين يقتضي القانون ذلك.': 'Data is stored on our own servers and shared only with authorized company managers and administrators. We do not share personal data with third parties, except service providers required to run the App (including Supabase for authentication, Firebase for Android push delivery, and Expo/Apple for iOS push delivery) and where required by law.',
+    'تُستخدم البيانات لإدارة العملاء المسندين إليك وتسجيل النتائج والملاحظات التي تدخلها وعرض كتالوج المشاريع والملف الشخصي وإرسال إشعارات العمل. زر الاتصال يفتح تطبيق الهاتف؛ لا يسجل التطبيق المكالمة تلقائيًا ولا يفترض نتيجتها. لا نبيع بياناتك ولا نستخدمها للإعلانات.': 'Data is used to operate the CRM: managing assigned leads, recording the outcomes and notes you enter, showing the company project catalogue, maintaining your staff profile, and sending work notifications. Tapping the call button opens the phone dialler; the app does not automatically record a call or assume its outcome. We do not sell your data or use it for advertising.',
+    'تشغّل شركة الصائب العقارية تطبيق الصائب CRM ("التطبيق")، وهو أداة عمل داخلية لمندوبي المبيعات. توضّح هذه السياسة البيانات التي يتعامل معها التطبيق وكيفية استخدامها.': 'AlSaeb Real Estate ("we", "us") operates the AlSaeb CRM mobile application (the "App"). This policy explains what data the App handles and how it is used. The App is an internal business tool for our sales agents.',
+    'سياسة الخصوصية — تطبيق الصائب CRM': 'Privacy Policy — AlSaeb CRM',
+    'معرّف جهاز لحماية الجلسة ورمز إشعارات عند تفعيلك لها. لا يطلب التطبيق الوصول للميكروفون أو جهات الاتصال أو سجل المكالمات أو الموقع في الخلفية.': 'A device identifier for session security and a push-notification token, when you enable notifications, so we can send you work alerts. The app does not request microphone, contacts, call-log, or background-location access.',
+    'الحساب جاهز. حسين يدخل كلمة المرور هنا لتفعيله.': 'The account is ready. Hussein can enter a password here to activate it.',
+    'الحساب لم يُجهز بعد.': 'The account has not been prepared yet.',
+    'الحساب مفعّل. بيانات العملاء الحقيقية معزولة عنه.': 'The account is active. Real customer data is isolated from it.',
+    'إيميل حساب المراجعة': 'Review account email',
+    'تجهيز الحساب المعزول': 'Prepare the isolated account',
+    'تعذر تأكيد العملية': 'The operation could not be confirmed',
+    'تعذر تحميل تفاصيل المشروع': 'Could not load project details',
+    'جاري فحص الحساب…': 'Checking the account…',
+    'حساب مراجعة تطبيق الصائب': 'AlSaeb app review account',
+    'حساب مستقل لفرق مراجعة Apple وGoogle. الليدز والملاحظات تجريبية ومنفصلة؛ المشاريع المعروضة هي كتالوج المطورين. لا يدخل في توزيع العملاء ولا يرسل رسائل لهم.': 'An isolated account for Apple and Google reviewers. Leads and notes are separate test data; the projects shown come from the developer catalogue. This account does not receive customer assignments or send customer messages.',
+    'حفظ كلمة المرور وتفعيل حساب المراجعة': 'Save the password and activate the review account',
+    'كلمة المرور لا تظهر في المحادثة ولا تُرسل بالبريد. أدخل نفس الكلمة بنفسك في App Store Connect ← App Review Information. بعد التفعيل، جرّب الدخول بها في تطبيق الصائب.': 'The password is not shown in chat or sent by email. Enter the same password yourself in App Store Connect → App Review Information. After activation, try signing in with it in the AlSaeb app.',
+    'كلمة مرور يختارها حسين بنفسه — ١٢ حرفًا على الأقل': 'A password chosen by Hussein — at least 12 characters',
+
     /* ─────────── عام: أزرار وحالات ─────────── */
     '(اختياري)': '(optional)',
     'ارسل': 'Send',

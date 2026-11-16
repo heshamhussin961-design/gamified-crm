@@ -68,7 +68,7 @@ def main():
             with connection() as c, c.cursor() as q:
                 q.execute("INSERT INTO activity_feed VALUES (%s,'employee_signed_in','{\"session_id\":42}')", (employee,))
         except psycopg2.errors.UniqueViolation:
-            pass
+            print('Duplicate presence event rejected as expected')
         else:
             raise AssertionError('Duplicate presence event accepted')
         print(json.dumps({'concurrent_requests': 16, 'new_sessions': 1,
