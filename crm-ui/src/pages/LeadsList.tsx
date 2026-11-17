@@ -10,7 +10,7 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { api, apiUpload, SOURCE, STATUS } from '../api';
-import { ago, downloadCsv, POLL, useAction, useApi } from '../hooks';
+import { ago, downloadCsv, Err, POLL, useAction, useApi } from '../hooks';
 import { isManager, useMe } from '../me';
 import { useLive } from '../live';
 import { LeadCreate } from './LeadCreate';
@@ -61,10 +61,11 @@ function LeadsTable() {
   const emps = useEmployees();
   const { run, busy } = useAction();
   const [sel, setSel] = useState<React.Key[]>([]);
+  const [selectedRows, setSelectedRows] = useState<any[]>([]);
   const mobile = !Grid.useBreakpoint().md;
   const colleagues = useApi<any>(isManager(me) ? null : '/api/partnerships/colleagues');
   const batchPolicy = useApi<any>('/api/lead-batches');
-  const { tableProps, setFilters, filters, tableQuery } = useTable({
+  const { tableProps, setFilters, filters, tableQuery, setCurrentPage, setPageSize } = useTable({
     resource: 'leads', pagination: { pageSize: 25 }, filters: { mode: 'server' }, syncWithLocation: true,
     queryOptions: { refetchInterval: POLL * 4 },
   });
@@ -81,15 +82,22 @@ function LeadsTable() {
   }, [batchPolicy.data, filters, me, setFilters]);
   const setF = (field: string, value: unknown) => setFilters([{ field, operator: 'eq', value }], 'merge');
   const rows: any[] = (tableProps.dataSource as any[]) || [];
-  const done = () => { setSel([]); tableQuery.refetch(); };
+  const done = () => { setSel([]); setSelectedRows([]); tableQuery.refetch(); };
   // ليد اتغيّر عند أي حد → الجدول يتحدّث خلال ثواني (الـrefetchInterval فوق احتياطي)
   const refetchLive = useCallback(() => { if (!document.hidden) tableQuery.refetch(); }, [tableQuery]);
   useLive(['leads'], refetchLive);
   const bulk = (label: string, fn: (id: string) => Promise<unknown>) => run(async () => {
-    let ok = 0;
-    for (const id of sel) { try { await fn(String(id)); ok++; } catch { /* نكمّل الباقي */ } }
-    if (!ok) throw new Error(t('ماتنفّذش على ولا ليد'));
-  }, label, done);
+    const failed: React.Key[] = [];
+    let reason = '';
+    for (const id of sel) {
+      try { await fn(String(id)); }
+      catch (e: any) { failed.push(id); reason ||= e.message || t('حصلت مشكلة'); }
+    }
+    setSel(failed);
+    tableQuery.refetch();
+    if (failed.length) throw new Error(t('اتنفّذ على {0} ليد، وفشل {1}: {2}', sel.length - failed.length, failed.length, reason));
+    setSelectedRows([]);
+  }, label);
 
   const exportRows = (list: any[]) => downloadCsv(t('ليدز-{0}', dayjs().format('YYYY-MM-DD')),
     [t('الاسم'), t('الموبايل'), t('الإيميل'), t('الحالة'), t('المصدر'), t('الموظف'), t('التقييم'), t('اتضاف')],
@@ -122,30 +130,32 @@ function LeadsTable() {
         <Card size="small" style={{ marginBottom: 12, borderColor: '#2563EB' }}>
           <Space wrap>
             <b>{t(t('مختار {0}'), sel.length)}</b>
-            {isManager(me) && <Select placeholder={t('حوّل لـ…')} style={{ width: 160 }} showSearch optionFilterProp="label" value={null as any}
+            {isManager(me) && <Select disabled={busy} placeholder={t('حوّل لـ…')} style={{ width: 160 }} showSearch optionFilterProp="label" value={null as any}
               options={emps.map((e) => ({ value: e.id, label: e.full_name }))}
               onChange={(emp) => bulk(t('اتحوّلوا ✅'), (id) => api(`/api/leads/${id}`, { method: 'PATCH', body: { assigned_to: emp } }))} />}
-            {!isManager(me) && <Select placeholder={t('حوّل لزميل…')} style={{ width: 160 }} value={null as any}
+            {!isManager(me) && <Select disabled={busy} placeholder={t('حوّل لزميل…')} style={{ width: 160 }} value={null as any}
               options={(colleagues.data?.colleagues || []).map((c: any) => ({ value: c.id, label: c.full_name }))}
               onChange={(target) => run(() => api('/api/leads/my-transfer', { method: 'POST', body: { lead_ids: sel, target } }), t('اتحوّلوا ✅'), done)} />}
-            <Select placeholder={t('غيّر الحالة لـ…')} style={{ width: 160 }} value={null as any}
+            <Select disabled={busy} placeholder={t('غيّر الحالة لـ…')} style={{ width: 160 }} value={null as any}
               options={Object.entries(STATUS).map(([k, s]) => ({ value: k, label: s.label }))}
               onChange={(st) => bulk(t('الحالة اتغيّرت ✅'), (id) => api(`/api/leads/${id}/status`, { method: 'PATCH', body: { status: st } }))} />
-            <Button icon={<DownloadOutlined />} onClick={() => exportRows(rows.filter((r) => sel.includes(r.id)))}>{t(t('تصدير المحدد'))}</Button>
+            <Button disabled={busy} icon={<DownloadOutlined />} onClick={() => exportRows(selectedRows.filter((r) => sel.includes(r.id)))}>{t(t('تصدير المحدد'))}</Button>
             {isManager(me) && (
               <Popconfirm title={t('نمسح {0} ليد؟', sel.length)} description={t('المسح نهائي')} okText={t('مسح')} cancelText={t('لأ')}
                 onConfirm={() => run(() => api('/api/leads/delete-multiple', { method: 'POST', body: { ids: sel } }), t('اتمسحوا'), done)}>
                 <Button danger icon={<DeleteOutlined />} loading={busy}>{t('مسح')}</Button>
               </Popconfirm>
             )}
-            <Button type="text" onClick={() => setSel([])}>{t('إلغاء')}</Button>
+            <Button disabled={busy} type="text" onClick={() => { setSel([]); setSelectedRows([]); }}>{t('إلغاء')}</Button>
           </Space>
         </Card>
       )}
 
+      <Err error={tableQuery.error?.message} />
       {mobile ? (
         <AList dataSource={rows} loading={tableProps.loading as boolean}
-          pagination={tableProps.pagination ? { ...(tableProps.pagination as any), size: 'small', simple: true } : false}
+          pagination={tableProps.pagination ? { ...tableProps.pagination, position: 'bottom', size: 'small', simple: true,
+            onChange: (page, size) => { setCurrentPage(page); setPageSize(size); } } : false}
           renderItem={(l: any) => (
             <Card size="small" style={{ marginBottom: 8, ...PRIO_STYLE[leadPriority(l) || ''] }} onClick={() => show('leads', l.id)}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
@@ -158,7 +168,8 @@ function LeadsTable() {
           )} />
       ) : (
       <Table {...tableProps} rowKey="id" scroll={{ x: 900 }}
-        rowSelection={{ selectedRowKeys: sel, onChange: setSel, preserveSelectedRowKeys: true }}
+        rowSelection={{ selectedRowKeys: sel, onChange: (keys, records) => { setSel(keys); setSelectedRows(records); },
+          preserveSelectedRowKeys: true, getCheckboxProps: () => ({ disabled: busy }) }}
         onRow={(r: any) => ({ onClick: () => show('leads', r.id), style: { cursor: 'pointer', ...PRIO_STYLE[leadPriority(r) || ''] } })}
         columns={[
           {
@@ -181,7 +192,7 @@ function LeadsTable() {
   );
 }
 
-const KANBAN = ['new', 'contacted', 'interested', 'meeting_set', 'negotiation', 'closed_won', 'closed_lost'];
+const KANBAN = Object.keys(STATUS);
 
 /** مراحل (كانبان): اسحب الليد من عمود لعمود = تغيير حالة. */
 function LeadsKanban() {
@@ -219,6 +230,7 @@ function LeadsKanban() {
           { value: 'backlog', label: t('الليدز القديمة') }, { value: '', label: t('المتوزّعة') },
         ]} />}
       <Input.Search allowClear placeholder={t('دوّر بالاسم أو الرقم')} style={{ width: 260, marginBottom: 12 }} onSearch={(v) => { setRows(null); setQ(v); }} />
+      <Err error={a.error} />
       <div className="kanban">
         {KANBAN.map((st) => {
           const col = list.filter((l) => l.status === st);

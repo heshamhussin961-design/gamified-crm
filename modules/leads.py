@@ -124,7 +124,7 @@ def get_leads():
             # قرب يتسحب منه من غير ما يفتحه. من غير العمود ده الشارة
             # بتختفي في صمت (بيوصلها `undefined` من غير أي خطأ) —
             # وده بالظبط اللي كان حاصل قبل ما الميزة تتوصّل بالواجهة.
-            'followup_deadline, '
+            'followup_deadline, last_contact_at, '
             'created_at, updated_at, new_lead_received_at, utm_source, utm_medium, utm_campaign, '
             'projects(name, slug)', count='exact'
         ).eq('is_active', True)

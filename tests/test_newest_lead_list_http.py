@@ -30,7 +30,7 @@ def store():
           CREATE TABLE lead_notes(lead_id uuid,note_text text,created_at timestamptz,is_pinned bool);''')
         for column in ('name phone email quality source source_detail released_at offplan_project_id ad_campaign_id '
                        'facebook_form_id budget bedrooms property_type developer preferred_location nationality '
-                       'language notes ai_summary lead_score created_by followup_deadline utm_source utm_medium utm_campaign').split():
+                       'language notes ai_summary lead_score created_by followup_deadline last_contact_at utm_source utm_medium utm_campaign').split():
             q.execute('ALTER TABLE leads ADD COLUMN ' + column + ' text')
         root = Path(__file__).parents[1]
         q.execute((root/'migrations/2026_11_13_lead_batches.sql').read_text())

@@ -32,6 +32,7 @@ from email.mime.text import MIMEText
 from functools import wraps
 
 from flask import g, jsonify, request
+from gotrue.errors import AuthApiError
 
 import db_client
 import firebase_client
@@ -596,6 +597,10 @@ def _cap_by_token_exp(token, expires_at):
     return expires_at
 
 
+class AuthVerificationUnavailable(RuntimeError):
+    """Authentication could not be checked; never treat it as an invalid session."""
+
+
 def _verify_token_cached(token):
     """Verify Supabase JWT — uses local cache to avoid network calls per request."""
     if not token:
@@ -609,8 +614,14 @@ def _verify_token_cached(token):
     try:
         user = supabase.auth.get_user(token)
         result = (user.user.id, user.user)
-    except Exception:
-        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (core.py:303)', exc_info=True)
+    except Exception as exc:
+        # Only a definite rejection belongs in the invalid-token cache. Network,
+        # HTTP/2, rate-limit and provider failures must deny access with 503, so
+        # clients preserve their session and can retry after recovery.
+        if not isinstance(exc, AuthApiError) or exc.status not in (400, 401, 403, 422):
+            logger.warning('Authentication provider unavailable (%s)', type(exc).__name__)
+            raise AuthVerificationUnavailable('الخدمة غير متاحة مؤقتاً') from exc
+        logger.info('Authentication token rejected (%s)', exc.status)
         with _token_cache_lock:
             _token_cache[token] = (None, None, now_ts + _TOKEN_NEG_TTL)
         return None
@@ -1065,7 +1076,10 @@ def require_auth(f):
         token = request_token()
         if not token:
             return error_response('No token provided', 401)
-        result = _verify_token_cached(token)
+        try:
+            result = _verify_token_cached(token)
+        except AuthVerificationUnavailable as exc:
+            return error_response(str(exc), 503)
         if not result:
             return error_response('انتهت صلاحية الجلسة — سجل دخول مرة تانية', 401)
         # A review identity has no employee row. Fail closed even if a new route

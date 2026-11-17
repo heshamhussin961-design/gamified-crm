@@ -1,4 +1,5 @@
 export const EN: Record<string, string> = {
+ "اتنفّذ على {0} ليد، وفشل {1}: {2}": "Completed for {0} leads; {1} failed: {2}",
  "متابعة الدفعات القديمة": "Older batch progress",
  "نتائج ميتا ليست عدد الليدز التي وصلت إلى النظام": "Meta results are not the number of leads received in the CRM",
  "سحب الفورمات يجلب نماذج فيسبوك فقط. إعلانات واتساب تحتاج ربط رقم وجهة الإعلان ليستقبل النظام رسائل العملاء.": "Form import retrieves Facebook instant forms only. WhatsApp ads require the advertised destination number to be connected so customer messages can reach the CRM.",

@@ -249,10 +249,10 @@ function CallModal({ open, leadId, onClose, onDone }: { open: boolean; leadId: s
   const { run, busy } = useAction();
   return (
     <Modal title={t('تسجيل مكالمة')} open={open} onCancel={onClose} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy} destroyOnHidden
-      onOk={() => form.validateFields().then((v) => run(() => api('/api/actions/call', {
+      onOk={() => form.submit()}>
+      <Form form={form} layout="vertical" onFinish={(v) => run(() => api('/api/actions/call', {
         method: 'POST', body: { lead_id: leadId, outcome: v.outcome, notes: v.notes || null, follow_up_at: v.follow_up_at ? v.follow_up_at.toISOString() : null },
-      }), t('اتسجّلت ✅'), () => { onDone(); onClose(); }))}>
-      <Form form={form} layout="vertical">
+      }), t('اتسجّلت ✅'), () => { onDone(); onClose(); })}>
         <Form.Item name="outcome" label={t('النتيجة')} rules={[{ required: true, message: t('اختار النتيجة') }]}>
           <Select options={(outcomes.data?.outcomes || []).map((o: any) => ({ value: o.value, label: o.label }))} />
         </Form.Item>
@@ -268,9 +268,9 @@ function DealModal({ open, leadId, onClose, onDone }: { open: boolean; leadId: s
   const { run, busy } = useAction();
   return (
     <Modal title={t('قفل صفقة 🎉')} open={open} onCancel={onClose} okText={t('قفل الصفقة')} cancelText={t('إلغاء')} confirmLoading={busy} destroyOnHidden
-      onOk={() => form.validateFields().then((v) => run(() => api('/api/actions/close-deal', { method: 'POST', body: { lead_id: leadId, ...v } }),
-        t('مبروك! الصفقة اتقفلت 🎉'), () => { onDone(); onClose(); }))}>
-      <Form form={form} layout="vertical">
+      onOk={() => form.submit()}>
+      <Form form={form} layout="vertical" onFinish={(v) => run(() => api('/api/actions/close-deal', { method: 'POST', body: { lead_id: leadId, ...v } }),
+        t('مبروك! الصفقة اتقفلت 🎉'), () => { onDone(); onClose(); })}>
         <Form.Item name="deal_value" label={t('قيمة الصفقة (د.إ)')} rules={[{ required: true, message: t('القيمة مطلوبة') }]}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item>
         <Form.Item name="notes" label={t('تفاصيل')}><Input.TextArea autoSize={{ minRows: 2 }} /></Form.Item>
       </Form>
@@ -297,8 +297,8 @@ function EditModal({ open, lead, onClose, onDone }: { open: boolean; lead: any; 
   return (
     <Modal title={t('تعديل بيانات الليد')} open={open} onCancel={onClose} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy} destroyOnHidden
       afterOpenChange={(o) => o && form.setFieldsValue(lead)}
-      onOk={() => form.validateFields().then((v) => run(() => api(`/api/leads/${lead.id}`, { method: 'PATCH', body: v }), t('اتعدّل ✅'), () => { onDone(); onClose(); }))}>
-      <Form form={form} layout="vertical">
+      onOk={() => form.submit()}>
+      <Form form={form} layout="vertical" onFinish={(v) => run(() => api(`/api/leads/${lead.id}`, { method: 'PATCH', body: v }), t('اتعدّل ✅'), () => { onDone(); onClose(); })}>
         <Form.Item name="name" label={t('الاسم')} rules={[{ required: true }]}><Input /></Form.Item>
         <Form.Item name="phone" label={t('الموبايل')}><Input dir="ltr" style={{ direction: 'ltr' }} /></Form.Item>
         <Form.Item name="email" label={t('الإيميل')}><Input dir="ltr" style={{ direction: 'ltr' }} /></Form.Item>

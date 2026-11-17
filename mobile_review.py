@@ -84,7 +84,10 @@ def guard():
     token = core.request_token()
     if not token:
         return None
-    verified = core._verify_token_cached(token)
+    try:
+        verified = core._verify_token_cached(token)
+    except core.AuthVerificationUnavailable as exc:
+        return core.error_response(str(exc), 503)
     if not verified or not is_review_user(verified[1]):
         return None
     if core.mfa_incomplete(token, verified[1]):
