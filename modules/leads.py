@@ -153,8 +153,14 @@ def get_leads():
             query = query.not_.is_('new_lead_received_at', 'null')
         elif group == 'backlog':
             query = query.is_('new_lead_received_at', 'null')
-        if group in ('batch', 'batch_followups') and lead_batches.enabled(core.get_tenant()):
-            ids, include_fresh = lead_batches.queue_scope(core.get_tenant(), request.user_id, assigned_to, followups=group == 'batch_followups')
+        if group in ('batch', 'batch_followups') and os.getenv('LEAD_BATCHES_ENABLED') == '1':
+            # Single-company requests need not have a thread tenant. Resolve the
+            # authenticated actor just like /api/lead-batches; never silently
+            # replace an enabled queue with the unfiltered legacy list.
+            org = core.get_tenant() or core._org_for_user(request.user_id)
+            if not lead_batches.enabled(org):
+                return error_response('سياسة الدفعات غير متاحة لهذه الشركة', 403)
+            ids, include_fresh = lead_batches.queue_scope(org, request.user_id, assigned_to, followups=group == 'batch_followups')
             ids = ids or ['00000000-0000-0000-0000-000000000000']
             if include_fresh:
                 # Existing mobile clients open "batch". Include newly assigned
@@ -1645,10 +1651,13 @@ def bulk_assign_leads():
     try:
         import core
         import lead_batches
-        if lead_batches.enabled(core.get_tenant()):
+        if os.getenv('LEAD_BATCHES_ENABLED') == '1':
+            org = core.get_tenant() or core._org_for_user(request.user_id)
+            if not lead_batches.enabled(org):
+                return error_response('سياسة الدفعات غير متاحة لهذه الشركة', 403)
             if (request.json or {}).get('project_id'):
                 return error_response('دفعات الـ٥٠ تعطي الأولوية للإعلانات الجديدة على مستوى الشركة', 409)
-            result = lead_batches.tick(core.get_tenant())
+            result = lead_batches.tick(org)
             return success_response(result, 'تم تحديث دفعات الليدز')
         data = request.json or {}
         project_id = data.get('project_id')

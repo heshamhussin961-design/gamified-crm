@@ -55,7 +55,8 @@ def store():
     yield dsn, ids
 
 
-def test_newest_first_for_representative_all_and_mobile_batch(store, monkeypatch):
+@pytest.mark.parametrize('thread_tenant', [True, False])
+def test_newest_first_for_representative_all_and_mobile_batch(store, monkeypatch, thread_tenant):
     from flask import Flask
     import core
     import lead_batches
@@ -70,7 +71,8 @@ def test_newest_first_for_representative_all_and_mobile_batch(store, monkeypatch
     monkeypatch.setattr(lead_batches, 'connection', connection)
     monkeypatch.setenv('DEFAULT_ORG_ID', org)
     monkeypatch.setenv('LEAD_BATCHES_ENABLED', '1')
-    monkeypatch.setattr(core, 'get_tenant', lambda: org)
+    monkeypatch.setattr(core, 'get_tenant', lambda: org if thread_tenant else None)
+    monkeypatch.setattr(core, '_org_for_user', lambda actor: org if actor in (agent, colleague) else None)
     monkeypatch.setattr(core, 'hidden_lead_owner_ids', lambda _: set())
     monkeypatch.setattr(leads.contact_privacy, 'masking_enabled', lambda: False)
     monkeypatch.setattr(leads, 'db', SyncPostgrestClient(os.environ['LEAD_LIST_TEST_URL']))
@@ -87,6 +89,7 @@ def test_newest_first_for_representative_all_and_mobile_batch(store, monkeypatch
 
     assert read() == [newest, older]
     assert read('group=batch') == [newest, older]
+    assert read('group=batch_followups') == []
     assert read('group=new_inbound') == [newest]
     assert read('group=batch', page=1, size=1) == [newest]
     assert read('group=batch', page=2, size=1) == [older]
