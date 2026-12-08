@@ -89,7 +89,10 @@ def _answer(body,p,org,actor,role):
         if saved:return {'reply':'آخر صورة محفوظة في محادثتك','image_url':saved[-1]['image_url'],'image':saved[-1]['image_url'],'cost_usd':0}
         return {'reply':'مفيش صورة محفوظة في محادثتك لسه؛ تقدر تختار توليد صورة جديدة','choices':['new'],'cost_usd':0}
     if not _file_key():raise WorkflowError('تسليم ملفات الفريق غير مهيأ؛ لم يبدأ طلب مدفوع',503)
-    if not runtime.budget_ok():raise WorkflowError('وصلنا لسقف صرف المساعد اليوم؛ النتائج السابقة محفوظة',429)
+    if not runtime.budget_ok():
+        from openai_company_agents import require_provider_key
+        require_provider_key()
+        raise WorkflowError('وصلنا لسقف صرف المساعد اليوم؛ النتائج السابقة محفوظة',429)
     if image_mode:
         from company_images import generate
         source=body if body.get('file') and str(body.get('mime_type','')).startswith('image/') else None

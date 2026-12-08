@@ -1735,6 +1735,8 @@ export const EN: Record<string, string> = {
  "مفيش صورة محفوظة في محادثتك لسه؛ تقدر تختار توليد صورة جديدة": "No image is saved in this conversation yet. You can generate a new image.",
  "تسليم ملفات الفريق غير مهيأ؛ لم يبدأ طلب مدفوع": "Team file delivery is not configured; no paid request was started.",
  "وصلنا لسقف صرف المساعد اليوم؛ النتائج السابقة محفوظة": "The daily assistant spending limit has been reached. Previous results are saved.",
+ "مفتاح OpenAI غير مربوط بهذه النسخة": "The OpenAI key has not been connected to this CRM.",
+ "سقف صرف المساعد الحالي لا يكفي لهذا الطلب": "The remaining assistant budget cannot cover this request.",
  "التخصص غير متاح لصلاحيات حسابك": "Your account does not have access to this specialist.",
  "الأصل الإنجليزي": "English original",
  "موعد التسليم غير محدد": "Handover not specified",

@@ -26,7 +26,7 @@ export async function personaRequest(actor:string,body:Record<string,any>) {
     const result=await api<any>('/api/agent/persona-chat',{method:'POST',body:{...body,request_id:pending.request_id}});
     sessionStorage.removeItem(key);return result;
   } catch(e:any) {
-    if([400,401,403,404,413,422,429].includes(e.status))sessionStorage.removeItem(key);
+    if([400,401,403,404,413,422,424,429].includes(e.status))sessionStorage.removeItem(key);
     throw e;
   }
 }

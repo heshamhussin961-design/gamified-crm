@@ -8,6 +8,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 from company_agent_profiles import profile
+from company_workflows import WorkflowError
 
 _local=threading.local()
 logger=logging.getLogger(__name__)
@@ -15,11 +16,16 @@ MAX_OUTPUT=4000
 MAX_TOOLS=4
 
 
+def require_provider_key():
+    key=os.environ.get('OPENAI_API_KEY') or os.environ.get('OPENAI_KEY')
+    if not key or not key.strip():
+        raise WorkflowError('مفتاح OpenAI غير مربوط بهذه النسخة',424)
+    return key.strip()
+
+
 def client(timeout=180):
     from openai import OpenAI
-    key=os.environ.get('OPENAI_API_KEY') or os.environ.get('OPENAI_KEY')
-    if not key:raise RuntimeError('OpenAI API غير مهيأ')
-    return OpenAI(api_key=key,timeout=timeout,max_retries=0)
+    return OpenAI(api_key=require_provider_key(),timeout=timeout,max_retries=0)
 
 
 def last_run_meta():
@@ -62,7 +68,7 @@ def _reserve(amount):
     cap=company_agent_runtime.daily_cap()
     def reserve(old):
         total=Decimal(str(old or 0))+amount
-        if total>Decimal(str(cap)):raise RuntimeError('سقف صرف المساعد الحالي لا يكفي لهذا الطلب')
+        if total>Decimal(str(cap)):raise WorkflowError('سقف صرف المساعد الحالي لا يكفي لهذا الطلب',429)
         return float(total)
     core.update_setting(company_agent_runtime._today_key(),reserve,default=0)
 
@@ -130,7 +136,6 @@ def _run_once(name,text,timeout=180,session=None,attachments=None,train=False):
     reservation+=Decimal('.04') if cfg['web'] else 0
     reservation+=Decimal('.03') if cfg['code'] else 0
     if session.get('request_budget_usd') is not None and reservation>Decimal(str(session['request_budget_usd'])):
-        from company_workflows import WorkflowError
         raise WorkflowError('التكلفة القصوى للخطوة أكبر من المتبقي للتكليف؛ لم ترسل دعوة مدفوعة',409)
     _reserve(reservation)
     # Upload trusted brand bytes rather than asking the model to retype base64.
@@ -238,7 +243,6 @@ def _run_once(name,text,timeout=180,session=None,attachments=None,train=False):
                 receipt=dispatch(session['chat_persona'],json.loads(call.get('arguments') or '{}'))
                 result=receipt
             except Exception as exc:
-                from company_workflows import WorkflowError
                 logger.warning('Company handoff was not confirmed: %s',type(exc).__name__)
                 result={'error':str(exc) if isinstance(exc,WorkflowError) else 'لم يتأكد تسجيل تكليف الزميل؛ راجع سجل الفريق قبل إعادة الطلب'}
             results.append({'type':'function_call_output','call_id':call['call_id'],'output':json.dumps(result,ensure_ascii=False)})

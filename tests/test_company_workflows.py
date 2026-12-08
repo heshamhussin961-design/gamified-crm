@@ -42,7 +42,19 @@ def test_missing_key_never_reserves_money(monkeypatch):
     monkeypatch.setattr(adapter,'profile',fake_profile)
     monkeypatch.delenv('OPENAI_API_KEY',raising=False);monkeypatch.delenv('OPENAI_KEY',raising=False)
     monkeypatch.setattr(adapter,'_reserve',lambda amount:pytest.fail('Missing key reserved money'))
-    with pytest.raises(RuntimeError):adapter.run('Barq','hello')
+    with pytest.raises(WorkflowError) as missing:
+        adapter.run('Barq','hello')
+    assert missing.value.status == 424
+
+
+def test_over_cap_is_a_known_failure_before_sending(monkeypatch):
+    import core, company_agent_runtime, rental_access
+    monkeypatch.setattr(rental_access, 'enforced', lambda: False)
+    monkeypatch.setattr(company_agent_runtime, 'daily_cap', lambda: 1)
+    monkeypatch.setattr(core, 'update_setting', lambda key, fn, **kwargs: fn(0.9))
+    with pytest.raises(WorkflowError) as exceeded:
+        adapter._reserve(Decimal('0.2'))
+    assert exceeded.value.status == 429
 
 
 @pytest.mark.parametrize('name', [name.title() for name in AGENTS])
