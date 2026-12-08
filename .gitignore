@@ -82,3 +82,6 @@ static/js/bundle-*.js
 
 # كريدنشيالز فحص الواجهة — محلي بس
 .env.e2e
+
+# Private on-device construction CRM, including accounts and PostgreSQL.
+/.local-crm/
