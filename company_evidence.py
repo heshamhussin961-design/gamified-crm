@@ -53,6 +53,12 @@ def catalogue_read_receipt(tool, arguments, result):
                        resource=result.get('resource'), record_ids=[str(r['id']) for r in rows],
                        returned_records=len(rows), has_more=result.get('has_more'),
                        coverage=result.get('coverage'), crm_urls=[r.get('crm_url') for r in rows])
+    elif tool == 'read_reelly_project':
+        receipt.update(meaning='Live project lookup through the official Reelly assistant connection.',
+                       source='Reelly', captured_at=result.get('captured_at'), match=result.get('match'),
+                       total_matches=result.get('total_matches'),
+                       projects=[{k:r[k] for k in ('id','name','developer','url','updated_at','sale_status_display') if k in r}
+                                 for r in (result.get('projects') or [])[:5]])
     elif tool == 'search_market_sales':
         receipt.update(meaning='Server-recorded read of company-scoped market snapshots. Saved rows only, not company revenue or whole-market totals.',
                        filters=arguments, totals=result.get('totals'),rows=result.get('rows'),sources=result.get('sources'),
