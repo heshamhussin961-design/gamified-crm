@@ -74,3 +74,39 @@ def test_source_fields_receipt_and_quota():
     with pytest.raises(source.SourceUnavailable,match='quota'):
         source.status(type('Response',(),{'status_code':429})())
 
+
+
+@pytest.mark.parametrize('text,expected',[('أحدث مشاريع ريللي','recent'),('Reelly: latest','recent'),
+    ('ريللي: ٢','project'),('Reelly: Creek Vista Heights','name'),('حلل مشروعات ريللي',None)])
+def test_direct_query(text,expected):
+    assert (source.direct_query(text) or {}).get('mode')==expected
+
+
+def test_direct_answer_never_calls_paid_provider(tmp_path,monkeypatch):
+    from modules import company_chat
+    import company_agent_runtime,company_chat_handoff,company_contracts,core,rental_access
+    connected(monkeypatch,tmp_path)
+    for mod,attr,value in [(company_chat_handoff,'existing',None),(company_contracts,'enabled',False),
+                           (core,'get_setting',{}),(rental_access,'enforced',False)]:
+        monkeypatch.setattr(mod,attr,lambda *args,_value=value,**kw:_value)
+    def paid(*args,**kwargs):
+        pytest.fail('A direct source lookup invoked a paid model')
+    monkeypatch.setattr(company_agent_runtime,'run',paid)
+    monkeypatch.setattr(company_agent_runtime,'budget_ok',lambda:False)
+    row={'id':2,'name':'Example','developer':'Builder','min_price':1000000,'price_currency':'AED',
+         'url':'https://app.reelly.ai/projects/2'}
+    monkeypatch.setattr(company_crm_tools,'execute',lambda name,args,session:
+        {'projects':[row],'match':'id','total_matches':1,'captured_at':'2026-12-09T09:00:00+00:00'})
+    reply=company_chat._answer({'request_id':'request','message':'ريللي: ٢'},'salma',ORG,'actor','owner')
+    assert reply['cost_usd']==0 and reply['project_ids']==[2] and row['url'] in reply['reply']
+    assert '13:00' in reply['reply'] and '1,000,000 AED' in reply['reply']
+
+
+def test_direct_lookup_respects_installation_entitlement(monkeypatch):
+    import rental_access
+    from company_workflows import WorkflowError
+    monkeypatch.setattr(rental_access,'enforced',lambda:True)
+    monkeypatch.setattr(rental_access,'status',lambda org:{'active':False})
+    with pytest.raises(WorkflowError):
+        source.direct_reply(ORG,'employee',{'mode':'recent'},'en')
+

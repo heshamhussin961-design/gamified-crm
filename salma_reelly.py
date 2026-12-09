@@ -6,6 +6,7 @@ import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -183,4 +184,68 @@ def read(org, args):
         if isinstance(exc, PermissionError):
             raise
         raise SourceUnavailable('Reelly lookup was not confirmed') from exc
+
+
+
+def direct_query(text):
+    """Recognize only deliberate source lookups. Other questions use the normal assistant."""
+    value = text.strip().rstrip('؟?').strip()
+    source_name = r'(?:reelly|ريلل?ي|ريلّ?ي)'
+    recent = r'(?:أحدث\s+(?:ال)?مشاريع|احدث\s+(?:ال)?مشاريع|آخر\s+(?:ال)?مشاريع|latest(?:\s+projects)?|recent(?:\s+projects)?)'
+    if re.fullmatch(rf'{recent}\s+(?:(?:من|from)\s+)?{source_name}', value, re.I):
+        return {'mode':'recent','name':None,'project_id':None}
+    match = re.fullmatch(rf'{source_name}\s*[:：]\s*(.{{1,80}})', value, re.I)
+    if not match:
+        return None
+    term = match.group(1).strip()
+    if re.fullmatch(recent, term, re.I):
+        return {'mode':'recent','name':None,'project_id':None}
+    if re.fullmatch(r'\d{1,9}', term) and int(term):
+        return {'mode':'project','name':None,'project_id':int(term)}
+    args = {'mode':'name','name':term,'project_id':None}
+    arguments(args)
+    return args
+
+
+def direct_reply(org, actor, args, language):
+    from company_crm_tools import execute
+    from company_workflows import WorkflowError
+    from rental_access import enforced, status as license_status
+    if enforced() and not license_status(org)['active']:
+        raise WorkflowError('اشتراك الشركة لا يسمح بطلب جديد', 409)
+    session = {'crm_org':org,'crm_actor':actor,'crm_persona':'salma','enable_crm':True}
+    if not enabled(session):
+        raise WorkflowError('اتصال سلمى بريللي غير مفعّل لهذه الشركة', 503)
+    try:
+        data = execute(TOOL, args, session)
+    except SourceUnavailable as exc:
+        raise WorkflowError('تعذر السحب المباشر من ريللي. ' + str(exc), 503) from exc
+    except PermissionError as exc:
+        raise WorkflowError('حسابك لا يملك صلاحية قراءة ريللي مع سلمى', 403) from exc
+    en = language == 'en'
+    when = datetime.fromisoformat(data['captured_at']).astimezone(ZoneInfo('Asia/Dubai')).strftime('%Y-%m-%d %H:%M')
+    rows = data['projects']
+    header = f'Reelly · {when} Dubai time' if en else f'ريللي · {when} بتوقيت دبي'
+    if data['match'] in ('approximate','relaxed'):
+        header += '\n' + ('Closest results' if en else 'أقرب نتائج للاسم المطلوب')
+    if not rows:
+        header += '\n' + ('No matching projects returned.' if en else 'ريللي ما رجّعتش مشاريع مطابقة للبحث.')
+    if isinstance(data['total_matches'], int) and args['mode'] != 'project':
+        count = data['total_matches']
+        header += '\n' + (f'Showing {len(rows)} of {count} projects.' if en else f'المعروض {len(rows)} من {count} مشروع.')
+    blocks = [header]
+    for row in rows:
+        facts = [row['name']]
+        for field, label in [('developer','Developer' if en else 'المطوّر'),('sale_status_display','Sale status' if en else 'حالة البيع'),
+                             ('updated_at','Updated by Reelly' if en else 'آخر تحديث في ريللي')]:
+            if row.get(field):
+                facts.append(f'{label}: {row[field]}')
+        if row.get('min_price') and row.get('price_currency'):
+            price = row['min_price']
+            amount = format(price, ',') if isinstance(price, (int,float)) else str(price)
+            facts.append(('From ' if en else 'السعر من ') + amount + ' ' + row['price_currency'])
+        facts.append(row['url'])
+        blocks.append('\n'.join(facts))
+    return {'reply':'\n\n'.join(blocks), 'cost_usd':0, 'provider':'reelly',
+            'source':'Reelly', 'captured_at':data['captured_at'], 'project_ids':[r['id'] for r in rows]}
 

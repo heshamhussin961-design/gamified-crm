@@ -88,6 +88,14 @@ def _answer(body,p,org,actor,role):
         saved=[m for m in history(org,actor,p) if m.get('image_url')]
         if saved:return {'reply':'آخر صورة محفوظة في محادثتك','image_url':saved[-1]['image_url'],'image':saved[-1]['image_url'],'cost_usd':0}
         return {'reply':'مفيش صورة محفوظة في محادثتك لسه؛ تقدر تختار توليد صورة جديدة','choices':['new'],'cost_usd':0}
+    if p == 'salma' and not body.get('file'):
+        import salma_reelly
+        try:
+            lookup = salma_reelly.direct_query(text)
+        except ValueError as exc:
+            raise WorkflowError('اكتب اسم المشروع أو رقمه فقط بعد «ريللي:»',400) from exc
+        if lookup:
+            return salma_reelly.direct_reply(org,actor,lookup,body.get('language','ar'))
     if not _file_key():raise WorkflowError('تسليم ملفات الفريق غير مهيأ؛ لم يبدأ طلب مدفوع',503)
     if not runtime.budget_ok():raise WorkflowError('وصلنا لسقف صرف المساعد اليوم؛ النتائج السابقة محفوظة',429)
     if image_mode:

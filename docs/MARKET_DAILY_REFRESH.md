@@ -68,6 +68,15 @@ collection/import leaves the previous source available.
 
 ## Reelly, files and cost
 
+Salma also has an on-demand read-only Reelly MCP connection for authorized
+internal Saeb chats. `أحدث مشاريع ريللي`, `Reelly: Creek Vista Heights`
+and `Reelly: 2` retrieve live source data and save the answer in that chat.
+These explicit lookups use the Reelly request allowance with zero model calls.
+The direct result carries its source URL and retrieval time. It does not change
+the full-import checkpoint. Deployments opt in with
+`deploy/server/compose.salma-reelly.yml` and a private per-organization OAuth
+grant outside uploads. Reelly Settings → MCP can revoke the connection.
+
 The server adapter reuses the reviewed `tools/reelly_browser` JavaScript inside
 the account's ordinary browser. Fourteen sections, pacing and pagination checks
 remain; 401/403/429 stop the job. The account's 2,096 accessible identities and
