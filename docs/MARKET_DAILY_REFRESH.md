@@ -77,7 +77,18 @@ the full-import checkpoint. Deployments opt in with
 `deploy/server/compose.salma-reelly.yml` and a private per-organization OAuth
 grant outside uploads. Reelly Settings → MCP can revoke the connection.
 
-The server adapter reuses the reviewed `tools/reelly_browser` JavaScript inside
+On Saeb, `/var/lib/saeb-source-refresh/reelly-clients.enabled` selects the
+Reelly Clients API in the existing daily server job. Provision the contracted
+full-catalogue key inside the existing private Salma mount as
+`<organization UUID>.full-catalog.key` (readable by the app UID, mode 0600).
+The worker records a blocked attempt when the key is missing. It reads every UAE
+list page, fetches the detailed card for new/changed projects, and verifies all
+reported IDs against stored cards before committing the run and its updates in
+one transaction. Replaying a completed Dubai day returns its saved receipt.
+Older source sections and projects absent from a later listing are retained.
+The dashboard distinguishes failed attempts from the last successful import.
+
+The legacy browser adapter reuses the reviewed `tools/reelly_browser` JavaScript inside
 the account's ordinary browser. Fourteen sections, pacing and pagination checks
 remain; 401/403/429 stop the job. The account's 2,096 accessible identities and
 project/media/location reads were verified. A probe is not a fresh full import.

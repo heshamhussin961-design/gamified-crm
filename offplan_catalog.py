@@ -164,7 +164,21 @@ def details(org,project_id):
  with connection() as conn,conn.cursor(cursor_factory=RealDictCursor) as q:
   q.execute('SELECT p.*,d.original,d.arabic,d.arabic_labels,d.source_hash,d.translation_source_hash,d.translation_updated_at,(SELECT dev.id FROM developers dev WHERE dev.organization_id=p.organization_id AND dev.name=p.developer ORDER BY dev.catalog_source_id NULLS LAST LIMIT 1) developer_id FROM offplan_projects p LEFT JOIN offplan_source_data d ON d.project_id=p.id AND d.organization_id=p.organization_id WHERE p.organization_id=%s AND (p.id::text=%s OR (p.source=%s AND p.source_id=%s))',(org,str(project_id),'reelly_chrome',str(project_id)))
   row=q.fetchone()
-  return iso_dates(dict(row)) if row else None
+  if not row:return None
+  result=iso_dates(dict(row))
+  original=result.get('original') or {}
+  api=original.get('reelly_clients_v2') or {}
+  if api:
+   # Present fresh official fields without changing the historical browser snapshot in storage.
+   card=api['detail'];sections=dict(original.get('sections') or {})
+   current={'project':card}
+   for target,field in (('payment_plan','payment_plans'),('parkings','parkings')):
+    if field in card:current[target]=card[field]
+   if 'location' in card:current['points-of-interest']={'location':card['location'],'points':card.get('project_map_points')}
+   for key,value in current.items():sections[key]={'status':200,'data':value,'captured_at':api['captured_at'],'source':'reelly_clients_v2'}
+   result['original']={**{k:v for k,v in original.items() if k!='reelly_clients_v2'},'sections':sections}
+   if isinstance(result.get('arabic'),dict):result['arabic']={k:v for k,v in result['arabic'].items() if k not in current}
+  return result
 
 def map_projects(org):
  """All coordinates in a small payload, without truncating at the REST page limit."""

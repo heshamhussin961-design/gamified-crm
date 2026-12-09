@@ -49,6 +49,7 @@ export const EN: Record<string, string> = {
  "تم تحديث البيانات؛ ملفات أو ترجمة تحتاج مراجعة": "Data refreshed; files or translations need review",
  "تم التحديث؛ بعض التفاصيل غير متاحة لدى المصدر": "Refreshed; some details are unavailable from the source",
  "التحديث متوقف ويحتاج مراجعة": "Refresh paused; review needed",
+ "تحديث كتالوج ريللي ينتظر مفتاح الوصول الكامل": "Reelly catalogue sync is waiting for a full-access API key",
  "المساحة المتاحة لا تكفي لتحديث آمن": "Insufficient space for a safe refresh",
  "يحتاج تسجيل الدخول في متصفح السيرفر": "Sign in using the server browser",
  "المصدر يطلب فحص أمان أو السماح بالوصول": "The source requires a security check or access approval",
