@@ -30,6 +30,9 @@ def submit(body,chat_origin=None):
         rid=str(uuid.UUID(str(body.get('request_id'))));budget=Decimal(str(body.get('budget_usd','1')))
         if not budget.is_finite() or not Decimal('.05')<=budget<=4:raise ValueError()
     except (ValueError,TypeError,InvalidOperation):raise WorkflowError('معرف الطلب أو حد التكلفة غير صالح') from None
+    import company_agent_runtime as runtime
+    if runtime.unlimited_spend():
+        budget = None
     inputs={}
     if chat_origin is not None:
         from company_chat_handoff import allowed_for_request
@@ -62,6 +65,8 @@ def create_workflow():
 @bp.route('/api/agent/workflows',methods=['GET'])
 @check_role(['owner','admin','manager','accountant'])
 def list_workflows():
+    if request.args.get('view') == 'office':
+        return safe_action(lambda:core.success_response({'desks':store.office(*identity())}))
     return safe_action(lambda:core.success_response({'workflows':store.listing(*identity())}))
 
 @bp.route('/api/agent/workflows/<uuid:workflow>',methods=['GET'])
@@ -77,8 +82,9 @@ def cancel_workflow(workflow):
 @bp.route('/api/agent/workflows/readiness',methods=['GET'])
 @check_role(['owner','admin','manager','accountant'])
 def readiness():
+    import company_agent_runtime as runtime
     from modules.company_chat import _file_key
-    return safe_action(lambda:core.success_response({'provider':'openai','roles':list(AGENTS),'worker':store.worker_status(),
+    return safe_action(lambda:core.success_response({'provider':'openai','unlimited_spend':runtime.unlimited_spend(),'roles':list(AGENTS),'worker':store.worker_status(),
       'openai_configured':bool(os.environ.get('OPENAI_API_KEY')),'ledger_configured':bool(os.environ.get('LOCAL_PG_DSN')),
       'artifact_signing_configured':bool(_file_key()),'operations_enabled':False,'configuration_is_not_connectivity_proof':True}))
 
@@ -93,9 +99,15 @@ def usage():
 @audit_log('company_agent_cap')
 def usage_cap():
     def save():
+        import company_agent_runtime as runtime
+        org, actor = identity()
+        if (request.get_json(silent=True) or {}).get('mode') == 'unlimited':
+            core.set_setting(runtime.spend_policy_key(org), 'unlimited', actor)
+            return core.success_response({'cap': None, 'unlimited': True})
         try:value=Decimal(str((request.get_json(silent=True) or {}).get('cap')))
         except InvalidOperation:raise WorkflowError('حد الصرف غير صالح') from None
         if not value.is_finite() or not 0<=value<=50:raise WorkflowError('اختار سقف من صفر إلى 50 دولار')
         core.set_setting('company_agents_daily_usd',float(value),request.user_id)
+        core.set_setting(runtime.spend_policy_key(org), 'limited', actor)
         return core.success_response({'cap':float(value)})
     return safe_action(save)

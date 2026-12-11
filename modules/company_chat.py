@@ -73,7 +73,7 @@ def _answer(body,p,org,actor,role):
     if prior:return prior
     key='company_chat_session_'+org+'_'+actor+'_'+p
     session=core.get_setting(key,{},fresh=True) or {}
-    target=explicit_targets(text)
+    target=[p] if body.get('assign_to_persona') is True else explicit_targets(text)
     if target:
         return dispatch(p,{'targets':target,'instruction':text,'new_image':_wants_image(text)},body['request_id'])
     draft=session.get('pending_team_draft')
@@ -101,7 +101,7 @@ def _answer(body,p,org,actor,role):
     if image_mode:
         from company_images import generate
         source=body if body.get('file') and str(body.get('mime_type','')).startswith('image/') else None
-        artifact,cost,note=generate(text,text,actor,1,'new',role,source=source)
+        artifact,cost,note=generate(text,text,actor,None if runtime.unlimited_spend() else 1,'new',role,source=source)
         return {'reply':'اتعملت الصورة واتحفظت'+note,'image':artifact['url'],'image_url':artifact['url'],'artifacts':[artifact],'cost_usd':float(cost)}
     attachments=[]
     if body.get('file'):
@@ -166,6 +166,8 @@ def persona_chat():
                 return success_response({**old,'replayed':True})
             try:
                 result={'persona':p,**_answer(body,p,org,actor,role)}
+                if result.get('choices') and body.get('assign_to_persona') is True:
+                    result['assign_to_persona'] = True
                 store.complete(org,actor,p,rid,text,result)
                 return success_response(result)
             except WorkflowError as exc:

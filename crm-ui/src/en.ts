@@ -1,4 +1,9 @@
 export const EN: Record<string, string> = {
+ "المحادثة": "Conversation",
+ "إسناد مهمة": "Assign task",
+ "لا توجد مهمة مسجلة": "No recorded assignment",
+ "محطات العمل": "Workstations",
+ "مكتب الفريق": "Team office",
  "اتنفّذ على {0} ليد، وفشل {1}: {2}": "Completed for {0} leads; {1} failed: {2}",
  "متابعة الدفعات القديمة": "Older batch progress",
  "نتائج ميتا ليست عدد الليدز التي وصلت إلى النظام": "Meta results are not the number of leads received in the CRM",

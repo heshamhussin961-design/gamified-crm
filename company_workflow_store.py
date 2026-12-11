@@ -89,6 +89,42 @@ def listing(org, actor):
         return [dict(r) for r in cur.fetchall()]
 
 
+def office(org, actor):
+    """One current or most recent assignment per authorized desk."""
+    from company_workflow_runner import allowed_agents
+    with connection() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+        role = actor_role(cur, org, actor)
+        cur.execute("""
+            WITH visible AS (
+                SELECT id, organization_id, instruction, status, updated_at,
+                       inputs->'chat_origin'->'targets' AS targets
+                FROM company_agent_workflows
+                WHERE organization_id=%s AND (%s OR created_by=%s)
+            ), tasks AS (
+                SELECT s.agent, w.id, s.title,
+                       CASE WHEN s.status IN ('running','waiting')
+                                 AND w.status NOT IN ('running','planning','queued')
+                            THEN w.status ELSE s.status END AS status,
+                       COALESCE(s.completed_at,s.started_at,w.updated_at) AS changed
+                FROM visible w JOIN company_agent_steps s
+                  ON s.organization_id=w.organization_id AND s.workflow_id=w.id
+                UNION ALL
+                SELECT name, w.id, w.instruction, w.status, w.updated_at
+                FROM visible w CROSS JOIN LATERAL jsonb_array_elements_text(
+                    COALESCE(w.targets,'[]'::jsonb) ||
+                    CASE WHEN w.status='planning' THEN '["barq"]'::jsonb ELSE '[]'::jsonb END
+                ) AS target(name)
+                WHERE NOT EXISTS (SELECT 1 FROM company_agent_steps s
+                                  WHERE s.workflow_id=w.id AND s.agent=name)
+            )
+            SELECT DISTINCT ON (agent) agent,id,title,status FROM tasks
+            WHERE agent=ANY(%s)
+            ORDER BY agent, (status IN ('running','planning','queued','waiting')) DESC,
+                     changed DESC, id DESC
+        """, (org, role in ('owner','admin'), actor, sorted(allowed_agents(role))))
+        return [dict(row) for row in cur.fetchall()]
+
+
 def cancel(org, actor, workflow):
     get(org,actor,workflow)
     with connection() as conn,conn.cursor(cursor_factory=RealDictCursor) as cur:

@@ -34,7 +34,7 @@ def complete(org,actor,persona,rid,question,response):
     with connection() as conn,conn.cursor() as q:
         q.execute("UPDATE company_chat_requests SET status='completed',response=%s,updated_at=now() WHERE organization_id=%s AND actor_id=%s AND request_id=%s AND status='running' RETURNING request_id",(Json(response),org,actor,rid))
         if not q.fetchone():raise WorkflowError('لم يتأكد حفظ نتيجة الطلب',409)
-        for message in ({'role':'user','content':question},{'role':'assistant','content':response.get('reply',''),**{k:response[k] for k in ('workflow_id','choices','image','image_url','artifacts','cost_usd','action') if response.get(k) is not None},'q':question}):
+        for message in ({'role':'user','content':question},{'role':'assistant','content':response.get('reply',''),**{k:response[k] for k in ('workflow_id','choices','assign_to_persona','image','image_url','artifacts','cost_usd','action') if response.get(k) is not None},'q':question}):
             q.execute('INSERT INTO company_chat_messages(organization_id,actor_id,persona,request_id,message) VALUES(%s,%s,%s,%s,%s)',(org,actor,persona,rid,Json(message)))
 
 def fail(org,actor,rid,message,status,uncertain=False):

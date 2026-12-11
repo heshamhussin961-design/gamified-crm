@@ -9,7 +9,16 @@ def dubai_day():
 def _today_key(day=None):
     return 'company_agents_spend_'+(day or dubai_day())
 
+def spend_policy_key(org):
+    return 'company_agents_spend_policy_' + str(org)
+
+def unlimited_spend():
+    org = core.get_tenant()
+    return bool(org and core.get_setting(spend_policy_key(org), fresh=True) == 'unlimited')
+
 def daily_cap():
+    if unlimited_spend():
+        return None
     value=core.get_setting('company_agents_daily_usd',fresh=True)
     return max(0,min(50,float(value if value is not None else os.getenv('COMPANY_AGENTS_DAILY_USD','1'))))
 
@@ -20,7 +29,8 @@ def budget_ok():
     from rental_access import enforced,status
     if enforced() and not status(core.get_tenant() or os.getenv('DEFAULT_ORG_ID'))['active']:
         return False
-    return spent_today()<daily_cap()
+    cap = daily_cap()
+    return cap is None or spent_today() < cap
 
 def _add_spend(amount):
     core.update_setting(_today_key(),lambda old:round(float(old or 0)+float(amount),6),default=0)

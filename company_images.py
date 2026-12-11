@@ -66,7 +66,7 @@ def dimensions(text):
 def generate(instruction,prompt,actor,remaining,choice,role,on_usage=None,source=None):
     if role not in ('owner','admin'):raise WorkflowError('توليد صورة جديدة يحتاج المالك أو الأدمن',403)
     if choice!='new':raise WorkflowError('اختار صورة جديدة عند إنشاء التكليف أو استخدم بنك الصور من شات دارين؛ لم يبدأ توليد مدفوع',409)
-    if Decimal(str(remaining))<RESERVATION:raise WorkflowError('المتبقي للتكليف لا يكفي لحجز تكلفة الصورة',409)
+    if remaining is not None and Decimal(str(remaining))<RESERVATION:raise WorkflowError('المتبقي للتكليف لا يكفي لحجز تكلفة الصورة',409)
     from modules.company_chat import _file_key,_png_link
     from openai_company_agents import client,_reserve,_refund,mark_uncertain_image,last_run_meta
     if not _file_key():raise WorkflowError('توقيع تسليم الصور غير مهيأ',503)

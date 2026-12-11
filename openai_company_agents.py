@@ -62,7 +62,7 @@ def _reserve(amount):
     cap=company_agent_runtime.daily_cap()
     def reserve(old):
         total=Decimal(str(old or 0))+amount
-        if total>Decimal(str(cap)):raise RuntimeError('سقف صرف المساعد الحالي لا يكفي لهذا الطلب')
+        if cap is not None and total>Decimal(str(cap)):raise RuntimeError('سقف صرف المساعد الحالي لا يكفي لهذا الطلب')
         return float(total)
     core.update_setting(company_agent_runtime._today_key(),reserve,default=0)
 
