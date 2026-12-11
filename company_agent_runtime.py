@@ -1,6 +1,7 @@
 """OpenAI-only company runtime and atomic, bounded estimated-usage accounting."""
 import os
 from datetime import datetime,timedelta,timezone
+from flask import has_request_context, request
 import core
 
 def dubai_day():
@@ -14,6 +15,10 @@ def spend_policy_key(org):
 
 def unlimited_spend():
     org = core.get_tenant()
+    if not org and has_request_context():
+        actor = getattr(request, 'user_id', None)
+        if actor:
+            org = core._org_for_user(actor)
     return bool(org and core.get_setting(spend_policy_key(org), fresh=True) == 'unlimited')
 
 def daily_cap():

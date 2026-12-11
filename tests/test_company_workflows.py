@@ -184,3 +184,16 @@ def test_explicit_unlimited_policy_is_per_organization_and_still_records_spend(m
     assert runtime.daily_cap() == 0 and not runtime.budget_ok()
     with pytest.raises(RuntimeError):
         adapter._reserve(Decimal('1'))
+
+
+def test_single_company_authenticated_request_resolves_its_own_policy(monkeypatch):
+    import core
+    import company_agent_runtime as runtime
+    from flask import Flask, request
+    monkeypatch.setattr(core, 'get_tenant', lambda: None)
+    monkeypatch.setattr(core, '_org_for_user', lambda actor: 'saeb' if actor == 'owner-id' else None)
+    monkeypatch.setattr(core, 'get_setting', lambda key, **kw: 'unlimited' if key == runtime.spend_policy_key('saeb') else None)
+    with Flask(__name__).test_request_context():
+        assert not runtime.unlimited_spend()
+        request.user_id = 'owner-id'
+        assert runtime.unlimited_spend()
