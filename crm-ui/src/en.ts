@@ -1,4 +1,9 @@
 export const EN: Record<string, string> = {
+ "المحادثة": "Conversation",
+ "إسناد مهمة": "Assign task",
+ "لا توجد مهمة مسجلة": "No recorded assignment",
+ "محطات العمل": "Workstations",
+ "مكتب الفريق": "Team office",
  "اتنفّذ على {0} ليد، وفشل {1}: {2}": "Completed for {0} leads; {1} failed: {2}",
  "متابعة الدفعات القديمة": "Older batch progress",
  "نتائج ميتا ليست عدد الليدز التي وصلت إلى النظام": "Meta results are not the number of leads received in the CRM",
@@ -49,6 +54,7 @@ export const EN: Record<string, string> = {
  "تم تحديث البيانات؛ ملفات أو ترجمة تحتاج مراجعة": "Data refreshed; files or translations need review",
  "تم التحديث؛ بعض التفاصيل غير متاحة لدى المصدر": "Refreshed; some details are unavailable from the source",
  "التحديث متوقف ويحتاج مراجعة": "Refresh paused; review needed",
+ "تحديث كتالوج ريللي ينتظر مفتاح الوصول الكامل": "Reelly catalogue sync is waiting for a full-access API key",
  "المساحة المتاحة لا تكفي لتحديث آمن": "Insufficient space for a safe refresh",
  "يحتاج تسجيل الدخول في متصفح السيرفر": "Sign in using the server browser",
  "المصدر يطلب فحص أمان أو السماح بالوصول": "The source requires a security check or access approval",

@@ -133,6 +133,13 @@ def _read(cur, org, actor, role, owner, resource, args, detail):
 def execute(name, arguments, session):
     if not isinstance(arguments, dict):
         raise ValueError('Tool arguments must be an object')
+    import salma_reelly
+    if name == salma_reelly.TOOL:
+        with access(session) as (_, org, _, role, _):
+            if role not in ('owner','admin','manager') or not salma_reelly.enabled(session):
+                raise PermissionError('Reelly is available only to the authorized internal Salma assistant')
+        session['crm_read_performed'] = True
+        return salma_reelly.read(org, arguments)
     with access(session) as (cur, org, actor, role, owner):
         session['crm_read_performed'] = True
         if name in ('search_company_crm', 'get_company_crm_record'):

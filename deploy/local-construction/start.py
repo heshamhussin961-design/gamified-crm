@@ -1,5 +1,6 @@
 """Start the installed Windows instance using only its own services and settings."""
 import json
+import logging
 import os
 from pathlib import Path
 import socket
@@ -39,7 +40,8 @@ def listening(port):
     try:
         with socket.create_connection((PEER, port), timeout=0.4):
             return True
-    except OSError:
+    except OSError as exc:
+        logging.debug("Service on port %s not listening yet (%s)", port, type(exc).__name__)
         return False
 
 
@@ -57,8 +59,9 @@ def wait_for(check, label, process=None, timeout=60):
 def http_ok(path, *, identity=False):
     try:
         with OPENER.open(URL + path, timeout=3) as result:
-            return result.status == 200 and (not identity or json.load(result)["branding"]["company_name"] == "الصائب الإنشاء")
-    except (OSError, ValueError, KeyError):
+            return result.status == 200 and (not identity or json.load(result)["branding"]["company_name"] == "الصائب Construction")
+    except (OSError, ValueError, KeyError) as exc:
+        logging.debug("Startup check for %s failed (%s)", path, type(exc).__name__)
         return False
 
 

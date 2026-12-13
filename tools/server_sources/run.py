@@ -126,6 +126,8 @@ def failure_reason(content):
             values = [match[1]]
         for value in values:
             if isinstance(value, str):
+                if re.fullmatch(r'reelly_full_catalog_key_required|reelly_clients_[a-z_]+',value):
+                    return value
                 if value in ('source_http_401', 'source_http_403', 'source_http_429'):
                     return 'source_access_warning'
                 if reason := next((r for r in reasons if r in value), None):
@@ -272,6 +274,16 @@ def import_coverage(log):
 
 
 def refresh(source, record, logs):
+    if source == 'reelly' and (STATE/'reelly-clients.enabled').is_file():
+        # One scheduler and the same disk/locking guards for both transports.
+        log = logs/'clients-api.log'
+        command(app_command('-m','tools.server_sources.reelly_clients',seconds=6*3600-60),log,6*3600)
+        receipt = json.loads(log.read_text(encoding='utf8').splitlines()[-1])
+        count = receipt['source_count']
+        if not count or (receipt['imported'],receipt['collected'],receipt['distinct_projects'])!=(count,count,count):
+            raise RuntimeError('reelly_clients_db_verification')
+        record.update(receipt=receipt,warnings=[])
+        return
     capture = capture_path(record, source)
     record['capture'] = str(capture)
     captured = capture / ('capture-receipt.json' if source == 'reelly' else 'manifest.json')

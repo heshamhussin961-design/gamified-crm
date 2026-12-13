@@ -153,8 +153,9 @@ def run_job(job,run=provider_call):
             role=store.actor_role(cur,job['organization_id'],job['created_by'])
         roles=allowed_agents(role)
         if not company_agent_runtime.budget_ok():raise WorkflowError('سقف صرف الإيجنتات الحالي لا يسمح ببدء المهمة',409)
+        budget = Decimal(str(job['budget_usd'])) if job['budget_usd'] is not None else None
         operations=False
-        plan_session={'request_budget_usd':str(job['budget_usd']),'response_schema':plan_schema(roles,operations)}
+        plan_session={'request_budget_usd':str(budget) if budget is not None else None,'response_schema':plan_schema(roles,operations)}
         text=planner_prompt(job['instruction'],roles,operations)+context_block('barq',role)
         origin=(job.get('inputs') or {}).get('chat_origin')
         if origin:
@@ -179,7 +180,7 @@ def run_job(job,run=provider_call):
         for step in plan['steps']:
             current=step['id']
             if not store.heartbeat(job):return
-            if total>=Decimal(str(job['budget_usd'])) or not company_agent_runtime.budget_ok():
+            if (budget is not None and total >= budget) or not company_agent_runtime.budget_ok():
                 store.finish(job,'blocked',error='وصل التكليف إلى حد الصرف؛ النتائج الجزئية محفوظة',step=current)
                 return
             with store.connection() as conn,conn.cursor(cursor_factory=store.RealDictCursor) as cur:
@@ -224,8 +225,7 @@ def run_job(job,run=provider_call):
               'Neither is a webpage publication date. Use company_clock for the current local calendar date. '
               'Keep customer drafts free of internal costs and execution commentary. Technical receipts remain in the ledger; '
               'give the owner concise results, working file links and actual unresolved requirements.')
-            text+=('\nSERVER workflow control: the enforced task budget is '+str(job['budget_usd'])+' USD. '
-              'The server checks this limit before every provider call and owns cost accounting. '
+            text+=('\nSERVER workflow control: the server owns cost accounting. '
               'Do not claim the task cap is unverified or require a separate cost report to complete a non-financial deliverable. '
               'A spending ceiling in the owner request is a control, NOT a request for a cost report. '
               'For non-financial deliverables, omit ALL model-cost commentary, including missing-cost or final-cost disclaimers. '
@@ -256,7 +256,7 @@ def run_job(job,run=provider_call):
                   '\n<server_operation_receipts_snapshot>'+json.dumps(receipts,ensure_ascii=False,default=str)+'</server_operation_receipts_snapshot>')
             if step.get('operation'):
                 text+='\nThis validated operation specification will be registered by the server after this draft, not by your text. '+json.dumps(step['operation'],ensure_ascii=False)+' Explain it as a proposal, never claim execution.'
-            session={'request_budget_usd':str(Decimal(str(job['budget_usd']))-total),'enable_catalog':step['agent'] in ('salma','yusuf') and fresh_role!='accountant'}
+            session={'request_budget_usd':str(budget-total) if budget is not None else None,'enable_catalog':step['agent'] in ('salma','yusuf') and fresh_role!='accountant'}
             session.update(enable_crm=True,crm_actor=job['created_by'],crm_org=job['organization_id'],crm_persona=step['agent'])
             social_step=(step.get('operation') or {}).get('kind')=='social_publish'
             if social_step:
@@ -291,14 +291,14 @@ def run_job(job,run=provider_call):
             if step['deliverable']=='image':
                 from company_images import generate
                 artifact,image_cost,image_note=generate(job['instruction']+'\n'+step['instruction'],reply,
-                  str(job['created_by']),Decimal(str(job['budget_usd']))-total,
+                  str(job['created_by']),budget-total if budget is not None else None,
                   (job.get('inputs') or {}).get('image_choice'),fresh_role,
                   on_usage=lambda usage,phase=current:store.charge(job,phase+':image',usage))
                 total+=image_cost;cost+=image_cost
                 artifact={**artifact,'generation_cost_usd':str(image_cost)}
                 artifacts.append(artifact);note+=image_note
                 reply=('تم إنشاء الصورة وحفظها بواسطة مولد السيرفر. المقاس '+str(artifact['width'])+'×'+str(artifact['height'])+
-                  ' وتكلفة التوليد المسجلة '+str(image_cost)+' دولار. الصورة تحتاج مراجعة بصرية قبل النشر.\n'+image_note)
+                  '. الصورة تحتاج مراجعة بصرية قبل النشر.\n'+image_note)
             output={'agent':step['agent'],'reply':reply,'artifacts':artifacts,'file_receipt':note,
                     'provider_session':session.get('sid'),'provider_state':meta.get('state','ok'),
                     'cost_usd':str(cost),'cost_estimated':True,

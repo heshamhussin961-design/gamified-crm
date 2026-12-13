@@ -178,3 +178,37 @@ def test_arabic_artifact_name_retains_downloadable_pdf_extension(tmp_path,monkey
     monkeypatch.setattr(company_agent_runtime,'session_files',lambda *args:[('file-unique','عقد.pdf','application/pdf',b'%PDF-acceptance')])
     _,_,links=agent_chat._agent_files(str(uuid.uuid4()),{'sid':'resp_test'})
     assert urlsplit(links['عقد.pdf']).path.endswith('.pdf')
+
+
+def test_explicit_unlimited_policy_is_per_organization_and_still_records_spend(monkeypatch):
+    import core
+    import company_agent_runtime as runtime
+    import rental_access
+    settings = {runtime.spend_policy_key('a'): 'unlimited', 'company_agents_daily_usd': 0}
+    monkeypatch.setattr(core, 'get_setting', lambda key, default=None, **kw: settings.get(key, default))
+    monkeypatch.setattr(core, 'update_setting', lambda key, fn, default=0: settings.update({key: fn(settings.get(key, default))}))
+    monkeypatch.setattr(core, 'get_tenant', lambda: 'a')
+    monkeypatch.setattr(rental_access, 'enforced', lambda: False)
+    assert runtime.daily_cap() is None and runtime.budget_ok()
+    adapter._reserve(Decimal('3'))
+    assert runtime.spent_today() == 3
+    monkeypatch.setattr(core, 'get_tenant', lambda: 'b')
+    assert runtime.daily_cap() == 0 and not runtime.budget_ok()
+    before = settings.copy()
+    with pytest.raises(WorkflowError) as blocked:
+        adapter._reserve(Decimal('1'))
+    assert blocked.value.status == 429
+    assert settings == before
+
+
+def test_single_company_authenticated_request_resolves_its_own_policy(monkeypatch):
+    import core
+    import company_agent_runtime as runtime
+    from flask import Flask, request
+    monkeypatch.setattr(core, 'get_tenant', lambda: None)
+    monkeypatch.setattr(core, '_org_for_user', lambda actor: 'saeb' if actor == 'owner-id' else None)
+    monkeypatch.setattr(core, 'get_setting', lambda key, **kw: 'unlimited' if key == runtime.spend_policy_key('saeb') else None)
+    with Flask(__name__).test_request_context():
+        assert not runtime.unlimited_spend()
+        request.user_id = 'owner-id'
+        assert runtime.unlimited_spend()

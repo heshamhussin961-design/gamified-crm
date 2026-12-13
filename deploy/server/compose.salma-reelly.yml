@@ -1,0 +1,11 @@
+# Optional deployment override after the company authorizes Reelly for Salma.
+services:
+  app:
+    environment:
+      SALMA_REELLY_DIR: /run/alsaeb-reelly-salma
+    volumes:
+      - type: bind
+        source: /var/lib/alsaeb-reelly-salma
+        target: /run/alsaeb-reelly-salma
+        bind:
+          create_host_path: false

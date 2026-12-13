@@ -183,3 +183,21 @@ def test_chat_handoff_blocks_a_plan_that_omits_requested_colleague(ledger,monkey
     job=store.claim();runner.run_job(job,run=provider)
     result=store.get(org,actor,str(job['id']))
     assert result['status']=='blocked' and 'الزملاء المطلوبين' in result['error'] and not result['steps']
+
+
+def test_office_shows_authorized_assignment_from_queue_to_completion(ledger):
+    org,actor,other_org,other_actor,conn = ledger
+    with conn.cursor() as cur:
+        cur.execute((Path(__file__).parents[1]/'migrations/2026_12_11_company_agent_optional_budget.sql').read_text())
+    job,_ = store.create(org,actor,str(uuid.uuid4()),'calculate',None,{'chat_origin':{'targets':['hana']}})
+    assert store.office(org,actor) == [dict(agent='hana',id=job['id'],title='calculate',status='queued')]
+    assert store.office(other_org,other_actor) == []
+    with conn.cursor() as cur:
+        cur.execute("UPDATE company_agent_workflows SET status='succeeded' WHERE id=%s",(job['id'],))
+        cur.execute("""INSERT INTO company_agent_steps
+            (organization_id, workflow_id, step_key, agent, title, instruction, deliverable, status)
+            VALUES (%s,%s,'rate','hana','Conversion','calculate','text','succeeded')""",(org,job['id']))
+    assert store.office(org,actor) == [dict(agent='hana',id=job['id'],title='Conversion',status='succeeded')]
+    with conn.cursor() as cur:
+        cur.execute("UPDATE employees SET role='accountant' WHERE id=%s",(actor,))
+    assert store.office(org,actor) == []

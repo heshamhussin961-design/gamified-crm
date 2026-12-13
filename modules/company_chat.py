@@ -73,7 +73,7 @@ def _answer(body,p,org,actor,role):
     if prior:return prior
     key='company_chat_session_'+org+'_'+actor+'_'+p
     session=core.get_setting(key,{},fresh=True) or {}
-    target=explicit_targets(text)
+    target=[p] if body.get('assign_to_persona') is True else explicit_targets(text)
     if target:
         return dispatch(p,{'targets':target,'instruction':text,'new_image':_wants_image(text)},body['request_id'])
     draft=session.get('pending_team_draft')
@@ -88,6 +88,14 @@ def _answer(body,p,org,actor,role):
         saved=[m for m in history(org,actor,p) if m.get('image_url')]
         if saved:return {'reply':'آخر صورة محفوظة في محادثتك','image_url':saved[-1]['image_url'],'image':saved[-1]['image_url'],'cost_usd':0}
         return {'reply':'مفيش صورة محفوظة في محادثتك لسه؛ تقدر تختار توليد صورة جديدة','choices':['new'],'cost_usd':0}
+    if p == 'salma' and not body.get('file'):
+        import salma_reelly
+        try:
+            lookup = salma_reelly.direct_query(text)
+        except ValueError as exc:
+            raise WorkflowError('اكتب اسم المشروع أو رقمه فقط بعد «ريللي:»',400) from exc
+        if lookup:
+            return salma_reelly.direct_reply(org,actor,lookup,body.get('language','ar'))
     if not _file_key():raise WorkflowError('تسليم ملفات الفريق غير مهيأ؛ لم يبدأ طلب مدفوع',503)
     if not runtime.budget_ok():
         from openai_company_agents import require_provider_key
@@ -96,7 +104,7 @@ def _answer(body,p,org,actor,role):
     if image_mode:
         from company_images import generate
         source=body if body.get('file') and str(body.get('mime_type','')).startswith('image/') else None
-        artifact,cost,note=generate(text,text,actor,1,'new',role,source=source)
+        artifact,cost,note=generate(text,text,actor,None if runtime.unlimited_spend() else 1,'new',role,source=source)
         return {'reply':'اتعملت الصورة واتحفظت'+note,'image':artifact['url'],'image_url':artifact['url'],'artifacts':[artifact],'cost_usd':float(cost)}
     attachments=[]
     if body.get('file'):
@@ -109,6 +117,7 @@ def _answer(body,p,org,actor,role):
         except (ValueError,TypeError):raise WorkflowError('المرفق غير صالح أو أكبر من 10 ميجابايت',400) from None
         attachments=[{'type':'document' if mime=='application/pdf' else 'image','source':{'type':'base64','media_type':mime,'data':body['file']}}]
     session.update(enable_team_handoff=True,team_allowed_agents=sorted(allowed_agents(role)),chat_persona=p,chat_request_id=body['request_id'],enable_account_form=bool(core.ROLE_GRANTS.get(role)),enable_catalog=p in ('salma','yusuf') and role!='accountant',ui_language='en' if body.get('language')=='en' else 'ar')
+    session['prefer_reelly']=bool(p=='salma' and re.search(r'ريل[لّ]?ي|ريلي|reelly', text, re.I))
     session['prefer_catalog']=bool(p=='salma' and re.search(r'مشروع|مشاريع|عقار|وحدات|شقق|فيلا|مطو[رّ]|أوف.?بلان|اوف.?بلان|off.?plan|catalog|propert|project',text,re.I))
     session.update(enable_crm=True,crm_actor=actor,crm_org=org,crm_persona=p)
     if p=='salma' and re.search(r'ابحث|إبحث|بحثي|دور|دوّر|research|search|look\s+up',text,re.I):session['require_web']=True
@@ -130,7 +139,7 @@ def _answer(body,p,org,actor,role):
     finally:
         from company_crm_tools import forget_read_context
         forget_read_context(session)
-        for field in ('enable_team_handoff','team_allowed_agents','chat_persona','chat_request_id','enable_account_form','require_web','enable_catalog','prefer_catalog','ui_language','enable_crm','crm_actor','crm_org','crm_persona'):session.pop(field,None)
+        for field in ('enable_team_handoff','team_allowed_agents','chat_persona','chat_request_id','enable_account_form','require_web','enable_catalog','prefer_catalog','prefer_reelly','ui_language','enable_crm','crm_actor','crm_org','crm_persona'):session.pop(field,None)
         core.set_setting(key,session)
 
 @bp.route('/api/agent/persona-chat',methods=['POST'])
@@ -160,6 +169,8 @@ def persona_chat():
                 return success_response({**old,'replayed':True})
             try:
                 result={'persona':p,**_answer(body,p,org,actor,role)}
+                if result.get('choices') and body.get('assign_to_persona') is True:
+                    result['assign_to_persona'] = True
                 store.complete(org,actor,p,rid,text,result)
                 return success_response(result)
             except WorkflowError as exc:
