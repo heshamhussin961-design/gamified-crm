@@ -1778,9 +1778,9 @@
    "POST"
   ],
   "guards": [
-   "@audit_log('construction_save','construction_site')",
+   "@audit_log(\"construction_save\", \"construction_site\")",
    "@check_role(ROLES)",
-   "@rate_limit('construction_save',max_per_min=60)"
+   "@rate_limit(\"construction_save\", max_per_min=60)"
   ]
  },
  {
