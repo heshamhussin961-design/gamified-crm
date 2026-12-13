@@ -31,6 +31,7 @@ import { BottomNav } from './components/BottomNav';
 import { LoginPage } from './pages/Login';
 
 // كل شاشة بتتحمّل لما تتفتح — الحزمة الواحدة كانت ٢٫٨ ميجا والسيستم «بيهنج» في أول فتحة
+const ConstructionPage = lazy(() => import('./pages/Construction').then(m=>({default:m.ConstructionPage})));
 const DashboardPage = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.DashboardPage })));
 const NotificationsPage = lazy(() => import('./pages/Notifications').then((m) => ({ default: m.NotificationsPage })));
 const LeadsList = lazy(() => import('./pages/LeadsList').then((m) => ({ default: m.LeadsList })));
@@ -91,6 +92,7 @@ const AR: Record<string, string> = {
 type Page = [string, string, string, React.ReactNode, string | null, React.ReactNode];
 const PAGES: Page[] = [
   ['dashboard', '/', t('الرئيسية'), <DashboardOutlined />, null, <DashboardPage />],
+  ['construction', '/construction', t('إدارة الإنشاءات'), <FolderOutlined />, null, <ConstructionPage />],
   ['leads', '/leads', t('الليدز'), <TeamOutlined />, 'sec-sales', <LeadsList />],
   ['offers', '/offers', t('العروض'), <GiftOutlined />, 'sec-sales', <OffersPage />],
   ['lead-pool', '/lead-pool', t('أرشيف الليدز'), <InboxOutlined />, 'sec-sales', <LeadPoolPage />],
@@ -165,13 +167,16 @@ function Shell() {
   const { mode } = useThemeMode();
   // الموبايل: الأزرار والخانات أطول سوا (لمسة أسهل، وزرار البحث على نفس طول الخانة)
   const mobile = Grid.useBreakpoint().md === false;
-  const visible = PAGES.filter((p) => !me || roleAllows(me, ALIAS[p[0]] || p[0]));
+  const visible = PAGES.filter(p => {
+    if(p[0]==='construction')return companyBrand.construction && !!me && ['owner','admin','manager','accountant','sales_agent'].includes(me.role);
+    return !me || roleAllows(me, ALIAS[p[0]] || p[0]);
+  });
   const resources = useMemo(() => {
     const res = ([name, path, label, icon, parent]: Page) => ({
       name, list: path, ...(name === 'leads' ? { show: '/leads/:id' } : {}), meta: { label, icon, ...(parent ? { parent } : {}) },
     });
     return [
-      ...visible.filter((p) => p[0] === 'dashboard').map(res),
+      ...visible.filter((p) => p[0] === 'dashboard' || p[0] === 'construction').map(res),
       ...SECTIONS.flatMap(([name, label, icon]) => {
         const kids = visible.filter((p) => p[4] === name);
         return kids.length ? [{ name, meta: { label, icon } }, ...kids.map(res)] : [];

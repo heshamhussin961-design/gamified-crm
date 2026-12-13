@@ -17,6 +17,10 @@ AGENTS = {
  'hana': ('هنا', 'تحليل بيانات موثقة وحساب المقاييس وتغطية العينة'),
  'farah': ('فرح', 'إدارة حالة المشاريع والمهام والملاك والتواريخ والعوائق'),
 }
+if public_identity()['industry']=='Construction':
+    # Keep the same IDs, permissions and dispatch keys as the existing office.
+    from construction_roles import DESKS
+    AGENTS={k:(v[0],DESKS[k][0]) for k,v in AGENTS.items()}
 MANAGED_NAMES = {key: key.title() for key in AGENTS}
 MAX_STEPS = 12
 

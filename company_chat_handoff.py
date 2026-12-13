@@ -15,6 +15,9 @@ ALIASES={
 
 def request_fingerprint(body):
     value={key:body.get(key) for key in ('persona','message','file','mime_type','image_choice','budget_usd')}
+    if body.get('site_report'):
+        value['site_report']=body['site_report']
+        value['language']=body.get('language')
     if body.get('assign_to_persona') is True:
         value['assign_to_persona'] = True
     return hashlib.sha256(json.dumps(value,sort_keys=True,ensure_ascii=False).encode()).hexdigest()

@@ -1,4 +1,5 @@
 import { lang, systemText, t } from '../i18n';
+import {deskRoles} from '../siteDesks';
 import { companyBrand } from '../companyBrand';
 import {useEffect,useRef,useState} from 'react';
 import {Alert,Avatar,Button,Card,Drawer,Input,InputNumber,Select,Space,Tag,Typography,Upload} from 'antd';
@@ -18,13 +19,16 @@ import './CompanyAgentChat.css';
 const agents=[['barq',companyBrand.coordinator_name,t("تنسيق الفريق"),'⚡'],['yusuf',t("يوسف"),t("المبيعات"),'💬'],['salma',t("سلمى"),t("بحث الشركات"),'🔎'],['mirna',t("ميرنا"),t("التسويق"),'📣'],['mustafa',t("مصطفى"),t("الأمان"),'🛡️'],['mahmoud',t("الحاج محمود"),t("الحسابات"),'🧮'],['layla',t("ليلى"),t("العقود"),'⚖️'],['dareen',t("دارين"),t("التصميم"),'🎨'],['noor',t("نور"),t("الدعم"),'🎧'],['hana',t("هنا"),t("التحليل"),'📊'],['farah',t("فرح"),t("المشاريع"),'📋']];
 type Msg={assign_to_persona?:boolean;role:string;content:string;workflow_id?:string;image?:string;image_url?:string;choices?:string[];q?:string;cost_usd?:number;action?:ChatAction};
 
+if(companyBrand.construction)for(const row of agents)row[2]=deskRoles[row[0]]||row[2];
+
 export function AgentChatPage(){
   const {me}=useMe();
   return me && ['owner','admin','manager','accountant'].includes(me.role) ? <CompanyAgentChatPage/> : <LegacyAgentChatPage/>;
 }
 
 function CompanyAgentChatPage(){
-  const {me}=useMe();const [persona,setPersona]=useState('barq'),[msgs,setMsgs]=useState<Msg[]>([]),[text,setText]=useState('');
+  const {me}=useMe();const requested=new URLSearchParams(window.location.search).get('desk')||'barq';
+  const [persona,setPersona]=useState(agents.some(a=>a[0]===requested)&&(me?.role!=='accountant'||['barq','mahmoud'].includes(requested))&&(me?.role!=='manager'||requested!=='mahmoud')?requested:'barq'),[msgs,setMsgs]=useState<Msg[]>([]),[text,setText]=useState('');
   const [file,setFile]=useState<{name:string,b64:string,mime:string}|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState('');
   const [usage,setUsage]=useState<any>(null),[cap,setCap]=useState<number|null>(1),[health,setHealth]=useState<any>(null),[jobs,setJobs]=useState<any[]>([]),[selectedJob,setSelectedJob]=useState<string>();
   const box=useRef<HTMLDivElement>(null);const active=agents.find(a=>a[0]===persona)!;
@@ -83,6 +87,7 @@ function CompanyAgentChatPage(){
   return <div ref={page} className="company-chat-page">
     <div className="company-chat-title"><PageTitle title={t("فريق {0} — المساعد", companyBrand.company_name)} extra={<Button onClick={()=>setSettingsOpen(true)}>{t("الإعدادات وسجل التكليفات")}</Button>}/></div>
     <Space wrap className="company-chat-status">
+      {companyBrand.construction&&<Button size="small" href={'/app/construction?desk='+persona}>{t('تقرير المشروع')}</Button>}
       <Tag color={health?.worker?.available?'green':'gold'}>{health?.worker?.available?t("عامل الفريق متصل"):t("بنراجع اتصال عامل الفريق")}</Tag>
       <Tag color={health?.openai_configured?'green':'gold'}>{health?.openai_configured?'ChatGPT · OpenAI':t("المساعدون في انتظار تفعيل خدمة الذكاء الاصطناعي")}</Tag>
     </Space>

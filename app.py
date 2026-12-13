@@ -1018,6 +1018,7 @@ from modules.gamification import bp as gamification_bp  # noqa: E402
 from modules.offers import bp as offers_bp  # noqa: E402
 from modules.company_agents import bp as company_agents_bp
 from modules.company_chat import bp as company_chat_bp
+from modules.construction import bp as construction_bp
 from modules.offplan_catalog import bp as offplan_catalog_bp
 from modules.market_data import bp as market_data_bp
 from modules.agent_chat import bp as agent_chat_bp  # noqa: E402
@@ -1041,7 +1042,7 @@ from modules.files import (bp as files_bp, sign_file_url, _file_sig,  # noqa: E4
                           _SIGNED_PREFIXES)
 
 for _bp in (accounting_bp, offers_bp, messaging_bp, gamification_bp,
-            company_agents_bp, company_chat_bp, offplan_catalog_bp, market_data_bp, agent_chat_bp, system_health_bp, bot_admin_bp, api_docs_bp, files_bp, attendance_bp, listings_bp, ads_bp, profile_bp, admin_tools_bp, leads_bp, reports_bp, auth_session_bp, ref_links_bp, billing_tap_bp):
+            company_agents_bp, company_chat_bp, construction_bp, offplan_catalog_bp, market_data_bp, agent_chat_bp, system_health_bp, bot_admin_bp, api_docs_bp, files_bp, attendance_bp, listings_bp, ads_bp, profile_bp, admin_tools_bp, leads_bp, reports_bp, auth_session_bp, ref_links_bp, billing_tap_bp):
     app.register_blueprint(_bp)
 
 

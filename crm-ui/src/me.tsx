@@ -36,6 +36,7 @@ const MARKETING = new Set(['ads', 'campaigns']);
 
 export function roleAllows(me: Me | null, view: string) {
   if (!me) return false;
+  if (view==='construction') return ['owner','admin','manager','accountant','sales_agent'].includes(me.role);
   if (OWNER_ONLY.has(view)) return me.role === 'owner';
   if (MARKETING.has(view)) return me.perms?.marketing ?? (me.role === 'admin' || me.role === 'owner');
   // ⚠️ مش `??`: قيمة null للمالك والأدمن معناها «كل الشاشات»، و`??` كان بيحوّلها

@@ -62,6 +62,9 @@ def _answer(body,p,org,actor,role):
     from company_workflow_runner import allowed_agents
     import company_chat_actions as actions
     text=str(body.get('message') or '').strip()
+    if body.get('site_report'):
+        from modules.construction import local_report
+        return local_report(org,actor,p,body)
     import company_contracts
     if company_contracts.enabled(org) and company_contracts.intent(text):
         return company_contracts.prepare(org,actor,p,body['request_id'],body.get('language','ar'))

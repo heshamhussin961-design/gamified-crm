@@ -1,0 +1,23 @@
+.build-site{--edge:rgba(129,158,191,.26);--sky:#2188de;max-width:1420px;margin:auto;display:grid;gap:16px;min-width:0}
+.build-site :is(h1,h2,h3,p){margin:0;overflow-wrap:anywhere}.build-site h1{font-size:25px;font-weight:750}.build-site h3{font-size:17px}
+.build-site .ant-spin-nested-loading,.build-site .ant-spin-container{min-width:0}
+.build-site .ant-spin-container{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.cs-toolbar,.cs-control,.cs-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.cs-toolbar{justify-content:space-between}.cs-control .ant-select{min-width:200px;max-width:320px;flex:1}
+.cs-toolbar small{font:600 10px system-ui;letter-spacing:2px;opacity:.7}
+.cs-panel,.cs-empty{border:1px solid var(--edge);border-radius:18px;background:rgba(132,158,192,.055);padding:19px;min-width:0}.cs-empty{padding-block:70px}
+.cs-hero{border-radius:20px;position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;gap:30px;justify-content:space-between;padding:25px 30px;background:linear-gradient(118deg,#10283f,#10496a);color:white}
+.cs-hero .cs-sky{position:absolute;inset:auto 28% -5px auto;width:40%;opacity:.27;z-index:-1;color:#93e1ff}
+.cs-copy h2{color:white;font-size:26px;margin-block:4px}.cs-copy{min-width:0;overflow-wrap:anywhere}.cs-copy small{display:inline-block;direction:ltr;letter-spacing:1px}.cs-copy button{color:#94ecd2;padding:0}
+.cs-progress{width:210px;flex:none}.cs-progress b{font-size:29px}.cs-progress span,.cs-copy small{color:#c7dfed}
+.cs-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.cs-grid>div{border-inline-start:2px solid #4495c7;padding-inline-start:13px;display:grid;gap:4px;overflow-wrap:anywhere}.cs-grid>div:nth-child(3){border-color:#1fbc97}.cs-grid strong{font:650 clamp(15px,1.65vw,22px) system-ui;text-align:match-parent}.cs-grid small{font-size:10px;opacity:.6}
+.cs-finance summary{cursor:pointer;margin-block:14px 0;font-weight:600}.cs-finance details[open] summary{margin-bottom:16px}.build-site p{opacity:.8;font-size:13px;line-height:1.85;margin-block-start:10px;white-space:pre-line}
+.cs-tabs,.cs-nav{display:flex;gap:6px;overflow-x:auto}.cs-tabs button,.cs-nav button{font:inherit;cursor:pointer;white-space:nowrap;border:0;border-radius:11px;background:transparent;color:inherit;padding:11px;flex:1}
+.cs-tabs button{border:1px solid var(--edge);font-weight:600}.cs-tabs small{font:600 11px system-ui;opacity:.75;margin-inline-end:6px}
+.cs-tabs button[aria-current=true]{background:#116ab3;color:#fff;border-color:#116ab3}.cs-tabs button:hover,.cs-nav button:hover{box-shadow:inset 0 0 0 1px #409bd6}
+.cs-layout{display:grid;grid-template-columns: minmax(190px,23%) minmax(0,1fr);gap:16px;align-items:start}.cs-nav{flex-direction:column;padding:9px}.cs-nav button{display:flex;align-items:center;justify-content:space-between;gap:10px;white-space:normal;text-align:start}
+.cs-nav b{font:600 12px system-ui;opacity:.75}.cs-nav button[aria-current=true]{background:rgba(37,142,235,.15);font-weight:700}
+.cs-body{display:grid;gap:15px;min-width:0}.cs-register .cs-toolbar,.cs-desk .cs-toolbar{margin-bottom:13px}.cs-register article{border-top:1px solid var(--edge);padding-block:16px;overflow-wrap:anywhere;break-inside:avoid}
+.cs-row button{margin-inline-start:auto}.cs-values{display:flex;gap:11px 30px;flex-wrap:wrap;margin-top:10px}.cs-values small{opacity:.72}.cs-thumb{border:0;background:none;cursor:pointer;padding:0;margin-top:10px}.cs-thumb img{width:126px;height:82px;object-fit:cover;border-radius:10px}
+.cs-report{white-space:pre-line;line-height:2;background:#1388bd12;border-inline-start:3px solid #1388bd;margin-block-start:12px;padding:12px;overflow-wrap:anywhere}.cs-upload{display:grid;gap:9px;margin-bottom:20px}.cs-upload input{max-width:100%}
+@media(max-width:800px){.cs-layout{grid-template-columns:minmax(0,1fr)}.cs-nav{flex-direction:row}.cs-nav button{white-space:nowrap}.cs-hero{display:grid;gap:10px;padding:18px}.cs-progress{width:100%}.cs-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cs-control{width:100%}.cs-control .ant-select{min-width:120px;max-width:100%}.cs-panel{padding:13px}.cs-nav{padding:6px}.cs-copy h2{font-size:22px}.cs-hero .cs-sky{width:70%}.build-site{grid-template-columns:minmax(0,1fr)}}
+@media print{body:has(.build-site) :is(header,aside,nav,.bottom-nav,.cs-tabs,.cs-control,.cs-desk,.cs-row button,.cs-copy button,.cs-toolbar>div>small,.cs-sky){display:none!important}.build-site *{color:#111!important;background:white!important;overflow:visible!important}.cs-layout{display:block}.cs-hero{border:1px solid #999}}

@@ -1762,6 +1762,38 @@
   "guards": []
  },
  {
+  "rule": "/api/construction",
+  "endpoint": "construction_read",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(ROLES)"
+  ]
+ },
+ {
+  "rule": "/api/construction",
+  "endpoint": "construction_write",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('construction_save','construction_site')",
+   "@check_role(ROLES)",
+   "@rate_limit('construction_save',max_per_min=60)"
+  ]
+ },
+ {
+  "rule": "/api/construction/<uuid:project_id>/photo/<uuid:entry_id>",
+  "endpoint": "construction_photo",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(ROLES)"
+  ]
+ },
+ {
   "rule": "/api/csp-report",
   "endpoint": "csp_report",
   "methods": [

@@ -29,6 +29,7 @@ export function LeadShow() {
   return <LeadShowInner key={String(id ?? '')} id={id} />;
 }
 
+import {companyBrand} from '../companyBrand';
 function LeadShowInner({ id }: { id?: string | number }) {
   const { me } = useMe();
   const { list: goList } = useNavigation();
@@ -105,6 +106,7 @@ function LeadShowInner({ id }: { id?: string | number }) {
           <Space wrap>
             <Button type="primary" icon={<PhoneOutlined />} onClick={() => setModal('call')}>{t('سجّل مكالمة')}</Button>
             {shownPhone && !masked && <Button icon={<WhatsAppOutlined />} href={`https://wa.me/${String(shownPhone).replace(/\D/g, '')}`} target="_blank">{t('واتساب')}</Button>}
+            {companyBrand.construction && me && ['owner','admin','manager'].includes(me.role) && <Button href={'/app/construction?lead='+encodeURIComponent(lead.id)}>{t('مشروع جديد')}</Button>}
             <Button icon={<CheckCircleOutlined />} onClick={() => setModal('deal')}>{t('قفل صفقة')}</Button>
             <Button icon={<CalendarOutlined />} onClick={() => setModal('follow')}>{t('متابعة')}</Button>
             <Dropdown menu={{ items: moreItems }}><Button icon={<MoreOutlined />} /></Dropdown>
