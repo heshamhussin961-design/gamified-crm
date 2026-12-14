@@ -1,6 +1,9 @@
 """Private CONNECT relay for the isolated Construction app and worker. TLS stays end-to-end."""
 
 import asyncio
+import logging
+
+logger = logging.getLogger(__name__)
 
 DESTINATION = b"api.openai.com:443"
 
@@ -35,7 +38,7 @@ async def relay(reader, client):
         await asyncio.gather(copy(reader, upstream), copy(remote, client))
     except (TimeoutError, OSError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
         # Close invalid or interrupted streams without logging any request data.
-        client.close()
+        logger.info("OpenAI relay stream closed before completion")
     finally:
         if upstream:
             upstream.close()
