@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { t } from '../i18n';
 import { useState } from 'react';
 import { Button, Card, Col, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Table, Tabs, Tag } from 'antd';
@@ -73,7 +74,9 @@ function Ledger({ kind, onChange }: { kind: 'expenses' | 'revenues'; onChange: (
           { title: t('طريقة الدفع'), dataIndex: 'payment_method', render: (v) => PAY_METHOD[v] || v || '—' },
           { title: t('الحالة'), dataIndex: 'status', render: (v) => <Tag color={PAY_STATUS[v]?.color}>{PAY_STATUS[v]?.label || v}</Tag> },
           {
-            title: '', width: 90, render: (_, r: any) => <Space>
+            title: '', width: 110, render: (_, r: any) => r.construction_record_id
+              ? <Link to={'/construction?site='+r.construction_site_id}>{t('إدارة الإنشاءات')}</Link>
+              : <Space>
               <Button size="small" type="text" icon={<EditOutlined />} onClick={() => setEdit(r)} />
               <Popconfirm title={t('نمسحه؟')} okText={t('مسح')} cancelText={t('لأ')}
                 onConfirm={() => run(() => api(`/api/${kind}/${r.id}`, { method: 'DELETE' }), t('اتمسح'), done)}>

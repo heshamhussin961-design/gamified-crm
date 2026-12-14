@@ -36,6 +36,27 @@ bp = Blueprint('accounting', __name__)
 ACCOUNTING_EMAIL = 'hussein@al-saeb-crm.online'
 
 
+def _project_posting(table, pk):
+    row = db.table(table).select('*').eq('id', pk).limit(1).execute().data
+    return bool(row and row[0].get('construction_record_id'))
+
+
+def _project_collections():
+    """Cash receipts have no sales transaction. Include them once in both summaries."""
+    from company_identity import public_identity
+    if public_identity()["industry"] != "Construction":
+        return []
+    from company_workflow_store import connection
+    from modules.company_agents import identity
+    org, _ = identity()
+    with connection() as conn, conn.cursor() as q:
+        q.execute("""SELECT to_char(entry_date, 'YYYY-MM'), sum(amount)
+                     FROM revenues WHERE organization_id=%s
+                     AND construction_record_id IS NOT NULL AND status='paid'
+                     GROUP BY 1""", (org,))
+        return [(month, float(amount)) for month, amount in q.fetchall()]
+
+
 def _is_accountant():
     """المحاسب المخصّص، أو **صاحب دور المحاسب**، أو أي أدمن.
 
@@ -175,6 +196,8 @@ def update_expense(eid):
     if not _is_accountant():
         return error_response('غير مصرّح', 403)
     try:
+        if _project_posting('expenses', eid):
+            return error_response('عدّل الحركة من المشروع / Edit this entry in its project', 409)
         body = request.get_json() or {}
         allowed = ['label', 'category', 'amount', 'currency', 'expense_date', 'payment_method', 'status', 'note', 'employee_id']
         updates = {k: v for k, v in body.items() if k in allowed}
@@ -190,6 +213,8 @@ def delete_expense(eid):
     if not _is_accountant():
         return error_response('غير مصرّح', 403)
     try:
+        if _project_posting('expenses', eid):
+            return error_response('عدّل الحركة من المشروع / Edit this entry in its project', 409)
         db.table('expenses').delete().eq('id', eid).execute()
         return success_response({}, 'تم الحذف')
     except Exception as e:
@@ -247,6 +272,9 @@ def accounting_summary():
                 c = float(t.get('commission_amount') or 0); revenue += c
                 if t.get('created_at'):
                     rev_m[t['created_at'][:7]] += c
+        for month, amount in _project_collections():
+            revenue += amount
+            rev_m[month] += amount
         _ex = db.table('expenses').select('amount, expense_date').execute()
         exp_m = defaultdict(float); expenses_total = 0.0
         for e in (_ex.data or []):
@@ -343,6 +371,8 @@ def update_revenue(rid):
     if not _is_accountant():
         return error_response('غير مصرّح', 403)
     try:
+        if _project_posting('revenues', rid):
+            return error_response('عدّل الحركة من المشروع / Edit this entry in its project', 409)
         body = request.get_json() or {}
         allowed = ['label', 'category', 'amount', 'currency', 'entry_date', 'payment_method', 'status', 'note']
         updates = {k: v for k, v in body.items() if k in allowed}
@@ -358,6 +388,8 @@ def delete_revenue(rid):
     if not _is_accountant():
         return error_response('غير مصرّح', 403)
     try:
+        if _project_posting('revenues', rid):
+            return error_response('عدّل الحركة من المشروع / Edit this entry in its project', 409)
         db.table('revenues').delete().eq('id', rid).execute()
         return success_response({}, 'تم الحذف')
     except Exception as e:
@@ -929,6 +961,12 @@ def accounts_overview():
                 a['deals'] += 1; a['commission'] += comm; a['collected'] += coll
                 src = ((t.get('leads') or {}).get('source')) or 'غير محدد'
                 by_source[src]['commission'] += comm; by_source[src]['deals'] += 1
+
+        for month, amount in _project_collections():
+            revenue += amount
+            collected += amount
+            rev_m[month] += amount
+            col_m[month] += amount
 
         # المصروفات
         exp_rows = db.table('expenses').select('amount, expense_date, category').limit(5000).execute().data or []

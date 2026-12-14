@@ -2,6 +2,7 @@ import {useEffect,useState,useRef} from 'react';
 import {Alert,Button,Drawer,Empty,Form,Input,InputNumber,Modal,Progress,Select,Spin,Tag} from 'antd';
 import {ArrowRightOutlined,PlusOutlined,ReloadOutlined,PrinterOutlined,TeamOutlined} from '@ant-design/icons';
 import {useNavigate} from 'react-router';
+import {PAY_METHOD,opts} from '../labels';
 import {api} from '../api';
 import {lang,t} from '../i18n';
 import {useMe} from '../me';
@@ -11,6 +12,7 @@ import './Construction.css';
 
 const en=lang==='en';
 const labels:Record<string,string>={
+ method:t("طريقة الدفع"),cash_out:t("المدفوع فعليًا"),cash_net:t("صافي التدفق النقدي"),
  title:t("البيان"),client:t("العميل أو المالك"),site:t("عنوان الموقع"),
  engineer:t("المهندس المسؤول"),staff:t("حساب موظف الموقع"),
  qty:t("الكمية"),rate:t("سعر الوحدة"),cost:t("تكلفة الوحدة المقدرة"),
@@ -46,7 +48,7 @@ export function ConstructionPage(){
   }catch(e:any){if(n===serial.current)setError(e.message);}
   finally{if(n===serial.current)setBusy(false);}
  }
- useEffect(()=>{void load();},[]);
+ useEffect(()=>{void load(new URLSearchParams(location.search).get('site')||undefined);},[]);
  const p=data?.project,entries:any[]=data?.entries||[],stats=data?.stats||{},specs=data?.specs||{};
  const title=(k:string)=>specs[k]?.[en?1:0]||k;
  const fields=(k:string)=>keys(specs[k]);
@@ -57,7 +59,7 @@ export function ConstructionPage(){
  const options=(k:string):string[]=>data.options[k]||['open','closed'];
  const people=Object.keys(deskRoles).filter(a=>data?.role==='accountant'?['barq','mahmoud'].includes(a):data?.role==='manager'?a!=='mahmoud':data?.role!=='sales_agent');
  function label(k:string,f:string){
-   if(f==='ref')return title(data.refs[k]);
+   if(f==='ref')return k==='disbursement'?t("البند المطلوب سداده"):title(data.refs[k]);
    if(f==='title'&&k==='project')return t("اسم مشروع الإنشاء");
    if(k==='phase'&&f==='qty')return t("وزن المرحلة");
    if(k==='handover'&&f==='due')return t("نهاية الضمان");
@@ -108,15 +110,25 @@ export function ConstructionPage(){
  }
  const relation=(id:string)=>entries.find(r=>r.id===id)?.title||'—';
  function input(k:string,f:string){
+   if(f==='method')return <Select allowClear options={opts(PAY_METHOD)}/>;
+   if(f==='ref'&&k==='disbursement'){
+     const options=entries.filter(x=>data.refs[k].includes(x.kind)&&(x.kind!=='order'||x.status==='approved')).map(x=>{
+       const total=x.amount!=null?Number(x.amount):Math.round(Number(x.qty)*Number(x.rate)*100+1e-7)/100;
+       const used=entries.filter(y=>y.kind===k&&y.ref===x.id&&y.id!==edit?.id).reduce((sum,y)=>sum+Number(y.amount),0);
+       const left=Math.round((total-used)*100)/100;
+       return {value:x.id,label:title(x.kind)+' · '+x.title+' · '+cash(left)+' AED',disabled:left<=0};
+     });
+     return <Select showSearch optionFilterProp="label" options={options} notFoundContent={t("سجّل واعتمد الأصل أولًا")}/>;
+   }
    if(f==='ref')return <Select showSearch optionFilterProp="label" options={entries.filter(x=>x.kind===data.refs[k]&&(x.kind!=='order'||x.status==='approved')).map(x=>({value:x.id,label:x.title+(available(x)?' · '+available(x):'')}))} notFoundContent={t("سجّل واعتمد الأصل أولًا")}/>;
    if(f==='staff')return <Select allowClear options={data.staff.map((a:any)=>({value:a.id,label:a.full_name}))}/>;
    if(f==='status')return <Select options={options(k).map(value=>({value,label:labels[value]}))}/>;
-   if(['date','due'].includes(f))return <Input type="date"/>;
+   if(['date','due'].includes(f))return <Input type="date" max={['disbursement','payment','subpay'].includes(k)?data.today:undefined}/>;
    if(numeric.includes(f))return <InputNumber stringMode style={{width:'100%'}} min={k==='variation'?-999999999:0} max={['progress','retention'].includes(f)?100:999999999} precision={f==='count'?0:f==='qty'?3:2}/>;
    return f==='notes'?<Input.TextArea rows={3} maxLength={3000}/>:<Input maxLength={170}/>;
  }
  if(!data)return error?<Alert type="error" message={error} action={<Button onClick={()=>load()}>{t("إعادة المحاولة")}</Button>}/>:<Spin/>;
- const moneyLabels=['contract','cost','paid','due','budget','forecast','certified','held','subdue','stock','bid','change','remaining'];
+ const moneyLabels=['contract','cost','paid','due','budget','forecast','certified','held','subdue','stock','bid','change','remaining','cash_out','cash_net'];
  const moneyName=(k:string)=>labels[k==='cost'?'costTotal':k==='due'?'dueNet':k];
  return <main className="build-site" aria-busy={busy}>
  <div className="cs-toolbar">
@@ -139,7 +151,7 @@ export function ConstructionPage(){
  {data.finance&&<section className="cs-panel cs-finance"><div className="cs-grid">{moneyLabels.slice(0,4).map(k=><div key={k}><span>{moneyName(k)}</span><strong dir="ltr">{cash(stats[k])} <small>AED</small></strong></div>)}</div>
  <details><summary>{t("تفصيل التكلفة والاحتجاز والربح")}</summary>
  <div className="cs-grid">{moneyLabels.slice(4).map(k=><div key={k}><span>{moneyName(k)}</span><strong dir="ltr">{cash(stats[k])}</strong></div>)}</div>
- <p>{t("التكلفة تجمع ساعات العمالة والمعدات والصيانة والمواد المصروفة ومستخلصات الباطن والتكاليف الأخرى. الربح التقديري يطرح ميزانية البنود من العقد المعدل. السالب في صافي المستحق دفعة مقدمة. سجل المشروع مستقل عن دفتر الحسابات العام.")}</p></details></section>}
+ <p>{t("التكلفة تجمع ساعات العمالة والمعدات والصيانة والمواد المصروفة ومستخلصات الباطن والتكاليف الأخرى. الربح التقديري يطرح ميزانية البنود من العقد المعدل. السالب في صافي المستحق دفعة مقدمة. تنتقل التحصيلات والمدفوعات الفعلية فقط إلى الحسابات العامة. عدّل الحركة من المشروع، وسجّل المستحقات هنا حتى السداد.")}</p></details></section>}
 <div className="cs-tabs" role="navigation">{groups.map((g,i)=>{
  const first=choices.find(k=>specs[k][2]===i);
  return first?<button type="button" disabled={working} aria-current={group===i} key={i} onClick={()=>choose(first)}><small>0{i+1}</small> {g}</button>:null;
@@ -160,7 +172,7 @@ export function ConstructionPage(){
  {r.progress!=null&&<Tag color="blue">{r.progress}%</Tag>}
  {r.due<data.today&&(r.status==='open'||Number(r.progress)<100)&&<Tag color="red">{t("متأخر")}</Tag>}
  {can(kind)&&data.role!=='sales_agent'&&<Button size="small" onClick={()=>open(kind,r)}>{t("تعديل")}</Button>}</div>
- <div className="cs-values">{fields(kind).map(f=>f.replace('?','')).filter(f=>!['title','notes','status','progress'].includes(f)&&r[f]!=null).map(f=><div key={f}><small>{label(kind,f)}</small><div>{f==='ref'?relation(r[f]):numeric.includes(f)?Number(r[f]).toLocaleString('en-US',{maximumFractionDigits:3}):r[f]}</div></div>)}
+ <div className="cs-values">{fields(kind).map(f=>f.replace('?','')).filter(f=>!['title','notes','status','progress'].includes(f)&&r[f]!=null).map(f=><div key={f}><small>{label(kind,f)}</small><div>{f==='ref'?relation(r[f]):f==='method'?PAY_METHOD[r[f]]:numeric.includes(f)?Number(r[f]).toLocaleString('en-US',{maximumFractionDigits:3}):r[f]}</div></div>)}
  {r.rate!=null&&<div><small>{t("الإجمالي")}</small><div>{cash(Number(r.qty)*Number(r.rate))}</div></div>}
  {available(r)&&<div><small>{t("الكمية المتبقية")}</small><div>{available(r)}</div></div>}</div>
  {r.notes&&<p>{r.notes}</p>}

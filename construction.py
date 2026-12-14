@@ -1,4 +1,4 @@
-"""Construction register. Quantities have three decimals, AED two. No GL postings."""
+"""Construction register. Quantities have three decimals, AED two. Cash entries post atomically through the construction_cash database trigger."""
 
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -59,10 +59,23 @@ SPECS = {
         "date ref amount notes?",
         "mahmoud",
     ),
-    "subpay": ("مدفوعات الباطن", "Subcontract payments", 2, "date ref amount notes?", "mahmoud"),
+    "subpay": (
+        "مدفوعات الباطن",
+        "Subcontract payments",
+        2,
+        "date ref amount method? notes?",
+        "mahmoud",
+    ),
     "certificate": ("مستخلصات معتمدة", "Certified work", 3, "date due amount notes?", "mahmoud"),
-    "payment": ("تحصيل من العميل", "Client receipts", 3, "date amount notes?", "mahmoud"),
+    "payment": ("تحصيل من العميل", "Client receipts", 3, "date amount method? notes?", "mahmoud"),
     "release": ("فك ضمان محتجز", "Retention released", 3, "date amount notes?", "mahmoud"),
+    "disbursement": (
+        "سداد تكاليف المشروع",
+        "Project payments",
+        3,
+        "date ref amount method? notes?",
+        "mahmoud",
+    ),
     "expense": ("تكاليف أخرى", "Other direct costs", 3, "date amount notes", "mahmoud"),
     "safety": (
         "الجودة والسلامة",
@@ -82,7 +95,9 @@ SPECS = {
         "mirna",
     ),
 }
+PAYABLE = ("order", "labour", "equipment", "service", "expense")
 REF = {
+    "disbursement": PAYABLE,
     "order": "supplier",
     "receipt": "order",
     "issue": "receipt",
@@ -165,6 +180,12 @@ def clean(kind, body):
                 v = date.fromisoformat(v).isoformat()
             except ValueError:
                 raise WorkflowError("تاريخ غير صالح / Invalid date", 422) from None
+        if field == "method":
+            check(
+                v in ("bank_transfer", "cash", "card", "cheque", "direct_debit"),
+                "Invalid payment method",
+                "طريقة دفع غير صالحة",
+            )
         if field == "status":
             check(v in OPTIONS.get(kind, ["open", "closed"]), "Invalid state", "حالة غير صالحة")
         data[field] = v
@@ -173,6 +194,12 @@ def clean(kind, body):
         "End precedes start",
         "النهاية قبل البداية",
     )
+    if kind in ("payment", "subpay", "disbursement"):
+        check(
+            data["date"] <= today(),
+            "Payment date is in the future",
+            "تاريخ الدفع أو التحصيل في المستقبل",
+        )
     return data
 
 
@@ -222,6 +249,7 @@ def totals(items):
         items, "release"
     )
     paid = total(items, "payment")
+    cash_out = total(items, "subpay") + total(items, "disbursement")
     return dict(
         bid=sum(line(r) for r in boq),
         budget=budget,
@@ -233,6 +261,8 @@ def totals(items):
         certified=certified,
         held=held,
         paid=paid,
+        cash_out=cash_out,
+        cash_net=paid - cash_out,
         due=certified - held - paid,
         subdue=total(items, "subcert") - total(items, "subpay"),
         forecast=price - budget if price and boq else None,
@@ -258,12 +288,17 @@ def validate(items):
             continue
         ref = r.get("ref")
         parent = by.get(ref, {})
+        valid_parent = (
+            parent.get("kind") in PAYABLE
+            if kind == "disbursement"
+            else parent.get("kind") == REF[kind]
+        )
         check(
-            parent.get("kind") == REF[kind] and r.get("date", "") >= parent.get("date", ""),
+            valid_parent and r.get("date", "") >= parent.get("date", ""),
             "Check linked record and date",
             "راجع السجل المرتبط والتاريخ",
         )
-        if kind == "receipt":
+        if parent["kind"] == "order":
             check(
                 parent.get("status") == "approved",
                 "Approve the purchase first",
@@ -273,6 +308,11 @@ def validate(items):
         amounts[kind, ref] = amounts.get((kind, ref), 0) + d(r, key)
     for (kind, ref), amount in amounts.items():
         if kind == "order":
+            continue
+        if kind == "disbursement":
+            source = by[ref]
+            value = d(source, "amount") if "amount" in source else line(source)
+            check(amount <= value, "Payment exceeds balance", "السداد يتجاوز الرصيد المتبقي")
             continue
         limit = (
             amounts.get(("subcert", ref), 0)
@@ -376,6 +416,8 @@ def report(persona, project, items, english, finance):
         for k, a, b in [
             ("certified", "المعتمد", "Certified"),
             ("paid", "المحصّل", "Collected"),
+            ("cash_out", "المدفوع فعليًا", "Paid out"),
+            ("cash_net", "صافي التدفق النقدي", "Net cash flow"),
             ("held", "محتجز", "Retention"),
             ("due", "صافي المستحق", "Net due"),
             ("subdue", "مستحق للباطن", "Due to subcontractors"),
