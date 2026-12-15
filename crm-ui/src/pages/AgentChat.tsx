@@ -23,11 +23,14 @@ if(companyBrand.construction)for(const row of agents)row[2]=deskRoles[row[0]]||r
 
 export function AgentChatPage(){
   const {me}=useMe();
-  return me && ['owner','admin','manager','accountant'].includes(me.role) ? <CompanyAgentChatPage/> : <LegacyAgentChatPage/>;
+  return me && ['owner','admin','manager','accountant'].includes(me.role) ? <CompanyAgentChatPage/> : companyBrand.construction?null:<LegacyAgentChatPage/>;
 }
 
 function CompanyAgentChatPage(){
   const {me}=useMe();const requested=new URLSearchParams(window.location.search).get('desk')||'barq';
+  const [site,setSite]=useState(new URLSearchParams(window.location.search).get('site')||'');
+  const [jobsList,setJobsList]=useState<{title:string;id:string}[]>([]);
+  useEffect(()=>{if(companyBrand.construction)api('/api/construction').then(v=>setJobsList(v.sites)).catch(e=>setError(e.message))},[]);
   const [persona,setPersona]=useState(agents.some(a=>a[0]===requested)&&(me?.role!=='accountant'||['barq','mahmoud'].includes(requested))&&(me?.role!=='manager'||requested!=='mahmoud')?requested:'barq'),[msgs,setMsgs]=useState<Msg[]>([]),[text,setText]=useState('');
   const [file,setFile]=useState<{name:string,b64:string,mime:string}|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState('');
   const [usage,setUsage]=useState<any>(null),[cap,setCap]=useState<number|null>(1),[health,setHealth]=useState<any>(null),[jobs,setJobs]=useState<any[]>([]),[selectedJob,setSelectedJob]=useState<string>();
@@ -75,7 +78,7 @@ function CompanyAgentChatPage(){
   async function ask(q=text,choice?:string,assign=false){
     if(!q.trim()||busy||loading)return;setBusy(true);setError('');
     const safeQuestion=q.trim().replace(/(?:باس\s*و[رو]د|باسورد|باسوورد|كلم[ةه]\s*(?:ال)?(?:سر|مرور)|pass(?:word|wd|code)|\bpwd\b)[\s\S]*/i,t("[بيانات الدخول مخفية؛ تُكتب في الخانة المخصصة]"));
-    const body={persona,message:safeQuestion,language:lang,...(assign?{assign_to_persona:true}:{}),...(choice?{image_choice:choice}:{}),...(file?{file:file.b64,mime_type:file.mime}:{})};
+    const body={persona,message:safeQuestion,language:lang,...(companyBrand.construction&&site?{site_id:site}:{}),...(assign?{assign_to_persona:true}:{}),...(choice?{image_choice:choice}:{}),...(file?{file:file.b64,mime_type:file.mime}:{})};
     try {
       const r=await personaRequest(me?.id || '',body);
       const history=await api<any>(`/api/agent/persona-history?persona=${persona}`);
@@ -87,7 +90,11 @@ function CompanyAgentChatPage(){
   return <div ref={page} className="company-chat-page">
     <div className="company-chat-title"><PageTitle title={t("فريق {0} — المساعد", companyBrand.company_name)} extra={<Button onClick={()=>setSettingsOpen(true)}>{t("الإعدادات وسجل التكليفات")}</Button>}/></div>
     <Space wrap className="company-chat-status">
-      {companyBrand.construction&&<Button size="small" href={'/app/construction?desk='+persona}>{t('تقرير المشروع')}</Button>}
+      {companyBrand.construction&&<>
+       <Select style={{width:210}} aria-label={t("نطاق المحادثة")} value={site} disabled={busy} onChange={setSite}
+        options={[{value:'',label:t("ملخص كل المشاريع")},...jobsList.map(j=>({value:j.id,label:j.title}))]}/>
+       <Button size="small" href={'/app/construction?desk='+persona+(site?'&site='+site:'')}>{t('تقرير المشروع')}</Button>
+      </>}
       <Tag color={health?.worker?.available?'green':'gold'}>{health?.worker?.available?t("عامل الفريق متصل"):t("بنراجع اتصال عامل الفريق")}</Tag>
       <Tag color={health?.openai_configured?'green':'gold'}>{health?.openai_configured?'ChatGPT · OpenAI':t("المساعدون في انتظار تفعيل خدمة الذكاء الاصطناعي")}</Tag>
     </Space>

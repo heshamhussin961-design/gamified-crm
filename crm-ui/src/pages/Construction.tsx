@@ -34,7 +34,7 @@ const badge=(s:string)=>s==='approved'||s==='closed'||s==='won'?'green':s==='ope
 export function ConstructionPage(){
  const {me}=useMe(),nav=useNavigate();
  const [data,setData]=useState<any>(),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const [kind,setKind]=useState('survey'),[form]=Form.useForm(),[edit,setEdit]=useState<any>();
+ const [kind,setKind]=useState(()=>{const v=new URLSearchParams(location.search).get('kind');return v&&/^[a-z]+$/.test(v)&&v!=='project'?v:'survey'}),[form]=Form.useForm(),[edit,setEdit]=useState<any>();
  const [photo,setPhoto]=useState<File>(),[saving,setSaving]=useState(false),[formErr,setFormErr]=useState('');
  const [desk,setDesk]=useState(new URLSearchParams(location.search).get('desk')||'barq'),[output,setOutput]=useState(''),[working,setWorking]=useState(false);
  const [picture,setPicture]=useState(''),[filter,setFilter]=useState('');
@@ -47,7 +47,7 @@ export function ConstructionPage(){
    const v=await api('/api/construction'+(id?'?site='+encodeURIComponent(id):''));
    if(n!==serial.current)return undefined;
    setFocusId('');
-   setData(v);if(!v.specs[kind])setKind('daily');
+   setData(v);if(!Object.prototype.hasOwnProperty.call(v.specs,kind))setKind(v.specs.survey?'survey':'daily');
    if(!Object.keys(deskRoles).includes(desk)||(v.role==='accountant'&&!['barq','mahmoud'].includes(desk))||(v.role==='manager'&&desk==='mahmoud'))setDesk('barq');
    return v;
   }catch(e:any){if(n===serial.current)setError(e.message);}
@@ -60,6 +60,10 @@ export function ConstructionPage(){
  const group=specs[kind]?.[2]??0;
  const sourceLead=new URLSearchParams(location.search).get('lead');
  const can=(k:string)=>data?.write.includes(k);
+ const opened=useRef(false);
+ useEffect(()=>{if(sourceLead&&data?.write?.includes('project')&&!opened.current){
+  opened.current=true;open('project');
+ }},[data,sourceLead]);
  const choices=Object.keys(specs).filter(k=>k!=='project');
  const options=(k:string):string[]=>data.options[k]||['open','closed'];
  const people=Object.keys(deskRoles).filter(a=>data?.role==='accountant'?['barq','mahmoud'].includes(a):data?.role==='manager'?a!=='mahmoud':data?.role!=='sales_agent');
@@ -198,7 +202,7 @@ export function ConstructionPage(){
  </article>)}
 </section>
 {people.length>0&&<section className="cs-panel cs-desk"><div className="cs-toolbar"><h3><TeamOutlined/> {t("فريق المشروع")}</h3>
-<Button type="link" onClick={()=>nav('/agent?desk='+desk)}>{t("فتح المحادثة")} <ArrowRightOutlined/></Button></div>
+<Button type="link" onClick={()=>nav('/agent?desk='+desk+'&site='+p.id)}>{t("فتح المحادثة")} <ArrowRightOutlined/></Button></div>
 <div className="cs-control"><Select aria-label={t("مسؤول التقرير")} disabled={working} value={desk} onChange={v=>{setDesk(v);setOutput('');}} options={people.map(a=>({value:a,label:deskNames[a]+' · '+deskRoles[a]}))}/><Button loading={working} onClick={runReport}>{t("إعداد التقرير وحفظه")}</Button></div>
 <p>{t("تقرير محلي من سجلات المشروع، يُحفظ في محادثتك مع المختص دون استخدام رصيد.")}</p>
 {output&&<div role="status" className="cs-report">{output}</div>}</section>}

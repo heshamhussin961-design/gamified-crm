@@ -468,7 +468,9 @@ def accounts_ledger_overview():
         # تقول «+931,337 ربح» في نفس اللحظة اللي التقرير الشامل
         # (بيحسب من نفس المنطق: متحصّل − مصروفات) بيقول «-1,770,857
         # خسارة» — إيراد معلّق مش ربح لحد ما يتحصّل فعليًا.
-        net = round(R['paid'] - E['total'], 2)
+        from company_identity import public_identity
+        cash_mode = public_identity()['industry']=='Construction'
+        net = round(R['paid'] - E['paid' if cash_mode else 'total'], 2)
         return success_response({
             'kpis': {
                 'revenue_total': R['total'], 'revenue_pending': R['pending'], 'revenue_paid': R['paid'],
@@ -918,6 +920,9 @@ def collect_transaction(txn_id):
 def accounts_overview():
     """لوحة الحسابات الشاملة: إيراد، تحصيل، مستحق، متأخر، مصروفات، صافي ربح،
     اتجاه شهري، عمولات لكل موظف، وعائد لكل مصدر (ROI)."""
+    from company_identity import public_identity
+    if public_identity()['industry']=='Construction':
+        return accounts_ledger_overview()
     if not _can_view_accounts():
         return error_response('غير مصرّح', 403)
     try:

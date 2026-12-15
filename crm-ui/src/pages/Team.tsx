@@ -1,3 +1,4 @@
+import {companyBrand} from '../companyBrand';
 import { t, systemText } from '../i18n';
 import { useState } from 'react';
 import {
@@ -47,7 +48,7 @@ export function TeamPage() {
           { title: t('الدور'), dataIndex: 'role', render: (v) => <Tag color="blue">{ROLE[v] || v}</Tag> },
           { title: t('الحالة'), render: (_, r: any) => r.is_locked ? <Tag color="red">{t('مقفول')}</Tag> : r.is_active ? <Tag color="green">{t('نشط')}</Tag> : <Tag>{t('موقوف')}</Tag> },
           { title: t('الليدز'), dataIndex: 'total_leads' },
-          { title: t('الصفقات'), dataIndex: 'total_deals' },
+          ...(!companyBrand.construction?[{ title: t('الصفقات'), dataIndex: 'total_deals' }]:[]),
           {
             title: '', width: 160, render: (_, r: any) => <Space>
               <Button size="small" type="text" icon={<UserOutlined />} title={t('الملف')} onClick={() => setProfile(r)} />
@@ -85,7 +86,7 @@ function EmployeeProfile({ emp, onClose, onDone }: { emp: any | null; onClose: (
             <Descriptions.Item label={t('الإيميل')}><span dir="ltr">{emp.email}</span></Descriptions.Item>
             <Descriptions.Item label={t('الدور')}>{ROLE[emp.role] || emp.role}</Descriptions.Item>
             <Descriptions.Item label={t(t('المستوى'))}>{t(t('{0} · {1} نقطة'), emp.level, emp.total_xp)}</Descriptions.Item>
-            <Descriptions.Item label={t('الليدز / الصفقات')}>{emp.total_leads ?? 0} / {emp.total_deals ?? 0}</Descriptions.Item>
+            {companyBrand.construction?<Descriptions.Item label={t("العملاء")}>{emp.total_leads??0}</Descriptions.Item>:<><Descriptions.Item label={t('الليدز / الصفقات')}>{emp.total_leads ?? 0} / {emp.total_deals ?? 0}</Descriptions.Item></>}
             <Descriptions.Item label={t('انضم')}>{dt(emp.created_at)}</Descriptions.Item>
           </Descriptions>,
         },

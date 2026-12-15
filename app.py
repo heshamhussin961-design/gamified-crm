@@ -229,6 +229,17 @@ def reset_tenant_context():
 
 
 @app.before_request
+def construction_boundary():
+    if os.getenv('COMPANY_INDUSTRY', '').strip() == 'Construction':
+        from construction_erp import restricted
+
+        if request.path.rstrip('/') in ('', '/admin', '/agent', '/landing'):
+            return redirect('/app/')
+        if restricted(request.url_rule.rule if request.url_rule else request.path):
+            return error_response('Not available / غير متاح', 404)
+
+
+@app.before_request
 def csrf_check():
     if request.method in CSRF_SAFE_METHODS:
         return

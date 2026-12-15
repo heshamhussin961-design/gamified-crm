@@ -15,6 +15,8 @@ ALIASES={
 
 def request_fingerprint(body):
     value={key:body.get(key) for key in ('persona','message','file','mime_type','image_choice','budget_usd')}
+    if body.get('site_id'):
+        value['site_id']=body['site_id']
     if body.get('site_report'):
         value['site_report']=body['site_report']
         value['language']=body.get('language')
@@ -77,7 +79,13 @@ def dispatch(origin,value,request_id=None):
     payload={'instruction':instruction.strip(),'request_id':rid,'budget_usd':body.get('budget_usd',default_budget),
       **{k:body[k] for k in ('file','mime_type') if k in body}}
     if value['new_image']:payload['image_choice']='new'
-    result=submit(payload,chat_origin={'agent':origin,'targets':sorted(set(targets)),'owner_request':original,'request_fingerprint':request_fingerprint(body)})
+    context={'agent':origin,'targets':sorted(set(targets)),'owner_request':original,'request_fingerprint':request_fingerprint(body)}
+    if body.get('site_id'):
+        from company_identity import public_identity
+        if public_identity()['industry']=='Construction':
+            from modules.construction import uid
+            context['site_id']=uid(body['site_id'])
+    result=submit(payload,chat_origin=context)
     names='، '.join(AGENTS[k][0] for k in targets)
     result['reply']='اتسجل التكليف مع '+names+'؛ النتيجة هتظهر هنا بعد التنفيذ.'
     result['persona']=origin

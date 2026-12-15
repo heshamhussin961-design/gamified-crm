@@ -8,6 +8,14 @@
 import contextlib
 import io
 import os
+
+
+def _industry_contact(row):
+    if row and os.getenv('COMPANY_INDUSTRY','').strip()=='Construction':
+        for field in ('bedrooms','developer','project_id','offplan_project_id','property_type','preferred_location'):
+            row.pop(field,None)
+    return row
+
 import re
 import threading
 from datetime import datetime, timedelta
@@ -322,7 +330,7 @@ def get_leads():
         if contact_privacy.masking_enabled() and not is_accounts_owner(request.user_id):
             contact_privacy.mask_rows(result.data)
         return success_response({
-            'leads': result.data,
+            'leads': [_industry_contact(r) for r in result.data or []],
             'total': getattr(result, 'count', None),
             'page': page,
             'per_page': per_page,
@@ -504,7 +512,7 @@ def get_lead(lead_id):
         contact_privacy.mask_row(lead.data)
 
     return jsonify({
-        'lead': lead.data,
+        'lead': _industry_contact(lead.data),
         'actions': actions_data,
         'messages': messages_data,
         'notes': notes_data,
@@ -883,6 +891,7 @@ def create_lead():
     """إنشاء ليد جديد يدوي (مع ربط بإعلان اختياري)"""
     try:
         body = request.get_json()
+        _industry_contact(body)
         phone = (body.get('phone') or '').strip()
         if not phone:
             return error_response('رقم التليفون مطلوب', 400)
@@ -937,7 +946,7 @@ def create_lead():
             if new_lead.get('id'):
                 threading.Thread(target=score_lead_ml, args=(new_lead['id'],),
                                  daemon=True).start()
-            return success_response(new_lead, 'تم إنشاء الليد ✅', 201)
+            return success_response(_industry_contact(new_lead), 'تم إنشاء الليد ✅', 201)
 
         # الرقم موجود — بنقول لمين عشان اللي بيضيف ميفضلش يحاول
         owner = ''
@@ -947,7 +956,7 @@ def create_lead():
                     'id', new_lead['assigned_to']).single().execute()
                 if e.data:
                     owner = f" — عند {e.data.get('full_name')}"
-        return success_response(new_lead, f'الرقم ده موجود عندنا خلاص{owner} ✅ حدّثنا الناقص', 200)
+        return success_response(_industry_contact(new_lead), f'الرقم ده موجود عندنا خلاص{owner} ✅ حدّثنا الناقص', 200)
     except Exception as e:
         return error_response(f"Lead Create Error: {str(e)}", 500)
 
@@ -1000,7 +1009,7 @@ def admin_update_lead(lead_id):
             'name', 'phone', 'email', 'source', 'status', 'assigned_to',
             'budget', 'preferred_location', 'property_type', 'notes', 'developer', 'utm_campaign', 'offplan_project_id'
         ]
-        updates = {k: body[k] for k in allowed if k in body}
+        updates = _industry_contact({k: body[k] for k in allowed if k in body})
         if not updates:
             return error_response('لا توجد بيانات للتحديث', 400)
 
@@ -1094,7 +1103,7 @@ def admin_update_lead(lead_id):
         # Trigger ML scoring in background thread
         threading.Thread(target=score_lead_ml, args=(lead_id,), daemon=True).start()
 
-        return success_response(result.data[0], 'تم تحديث بيانات الليد ✅')
+        return success_response(_industry_contact(result.data[0]), 'تم تحديث بيانات الليد ✅')
     except Exception as e:
         return error_response(f"Lead Update Error: {str(e)}", 500)
 

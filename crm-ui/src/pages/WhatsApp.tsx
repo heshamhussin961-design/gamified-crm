@@ -1,3 +1,4 @@
+import {companyBrand} from '../companyBrand';
 import { systemText, t } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -301,7 +302,7 @@ export function IntegrationsPage() {
   const items = [
     { name: t('إعلانات ميتا (فيسبوك وإنستجرام)'), ok: meta.data?.ok && meta.data?.configured !== false, desc: t('الأرقام، وتشغيل وإيقاف الحملات، وليدز الفورم بتدخل لوحدها.') },
     { name: t('واتساب QR'), ok: (wa.data?.accounts || []).some((a: any) => a.status === 'connected'), desc: t('أرقام الموظفين المربوطة بالـQR — الرسايل بتتسجّل على الليدز.') },
-    { name: 'Property Finder', ok: null, desc: t('المشاريع والعقارات بتتزامن يوميًا من Property Finder على السيرفر.') },
+    ...(!companyBrand.construction?[{ name: 'Property Finder', ok: null, desc: t('المشاريع والعقارات بتتزامن يوميًا من Property Finder على السيرفر.') },]:[]),
     { name: t('Zapier / n8n / أي نظام'), ok: (hooks.data?.webhooks || []).length > 0, desc: t('من الإعدادات ← وصلات الربط: السيستم يبعت الأحداث لأي رابط.') },
   ];
   return (

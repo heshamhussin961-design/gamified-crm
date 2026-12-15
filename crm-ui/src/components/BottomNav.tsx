@@ -1,3 +1,4 @@
+import {companyBrand} from '../companyBrand';
 import { useLocation, useNavigate } from 'react-router';
 import { DashboardOutlined, TeamOutlined, WhatsAppOutlined, MessageOutlined, MenuOutlined } from '@ant-design/icons';
 import { t } from '../i18n';
@@ -6,7 +7,7 @@ import { t } from '../i18n';
 // «المزيد» بيفتح نفس القايمة الجانبية بتاعة Refine.
 const TABS: [string[], string, React.ReactNode][] = [
   [['dashboard'], t('الرئيسية'), <DashboardOutlined />],
-  [['leads'], t('الليدز'), <TeamOutlined />],
+  [['leads'], companyBrand.construction?t("العملاء"):t('الليدز'), <TeamOutlined />],
   [['whatsapp', 'bot-chats'], t('واتساب'), <WhatsAppOutlined />],
   [['chat'], t('الشات'), <MessageOutlined />],
 ];

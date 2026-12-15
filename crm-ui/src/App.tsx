@@ -1,3 +1,4 @@
+declare const __CONTRACTOR_BUILD__: boolean;
 import { companyBrand } from './companyBrand';
 import { AccessNotice } from './components/AccessNotice';
 import { t } from './i18n';
@@ -32,14 +33,14 @@ import { LoginPage } from './pages/Login';
 
 // كل شاشة بتتحمّل لما تتفتح — الحزمة الواحدة كانت ٢٫٨ ميجا والسيستم «بيهنج» في أول فتحة
 const ConstructionPage = lazy(() => import('./pages/Construction').then(m=>({default:m.ConstructionPage})));
-const DashboardPage = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.DashboardPage })));
+const DashboardPage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.DashboardPage })));
 const NotificationsPage = lazy(() => import('./pages/Notifications').then((m) => ({ default: m.NotificationsPage })));
-const LeadsList = lazy(() => import('./pages/LeadsList').then((m) => ({ default: m.LeadsList })));
-const LeadShow = lazy(() => import('./pages/LeadShow').then((m) => ({ default: m.LeadShow })));
-const LeadPoolPage = lazy(() => import('./pages/LeadPool').then((m) => ({ default: m.LeadPoolPage })));
-const DistributePage = lazy(() => import('./pages/Distribute').then((m) => ({ default: m.DistributePage })));
+const LeadsList = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/LeadsList').then((m) => ({ default: m.LeadsList })));
+const LeadShow = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/LeadShow').then((m) => ({ default: m.LeadShow })));
+const LeadPoolPage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/LeadPool').then((m) => ({ default: m.LeadPoolPage })));
+const DistributePage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/Distribute').then((m) => ({ default: m.DistributePage })));
 const AccountsPage = lazy(() => import('./pages/Accounts').then((m) => ({ default: m.AccountsPage })));
-const TransactionsPage = lazy(() => import('./pages/Transactions').then((m) => ({ default: m.TransactionsPage })));
+const TransactionsPage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/Transactions').then((m) => ({ default: m.TransactionsPage })));
 const AdsPage = lazy(() => import('./pages/Marketing').then((m) => ({ default: m.AdsPage })));
 const CampaignsPage = lazy(() => import('./pages/Marketing').then((m) => ({ default: m.CampaignsPage })));
 const BotChatsPage = lazy(() => import('./pages/WhatsApp').then((m) => ({ default: m.BotChatsPage })));
@@ -53,15 +54,15 @@ const PartnershipsPage = lazy(() => import('./pages/Team').then((m) => ({ defaul
 const TargetsPage = lazy(() => import('./pages/Team').then((m) => ({ default: m.TargetsPage })));
 const TeamPage = lazy(() => import('./pages/Team').then((m) => ({ default: m.TeamPage })));
 const WorkflowPage = lazy(() => import('./pages/Team').then((m) => ({ default: m.WorkflowPage })));
-const ActivityPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.ActivityPage })));
-const AiReportPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.AiReportPage })));
-const KpiPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.KpiPage })));
-const MasterReportPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.MasterReportPage })));
-const ReportsCenterPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.ReportsCenterPage })));
-const StaffReportPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.StaffReportPage })));
-const WeeklyReportPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.WeeklyReportPage })));
+const ActivityPage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/Reports').then((m) => ({ default: m.ActivityPage })));
+const AiReportPage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/Reports').then((m) => ({ default: m.AiReportPage })));
+const KpiPage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/Reports').then((m) => ({ default: m.KpiPage })));
+const MasterReportPage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/Reports').then((m) => ({ default: m.MasterReportPage })));
+const ReportsCenterPage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/Reports').then((m) => ({ default: m.ReportsCenterPage })));
+const StaffReportPage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/Reports').then((m) => ({ default: m.StaffReportPage })));
+const WeeklyReportPage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/Reports').then((m) => ({ default: m.WeeklyReportPage })));
 const AgentChatPage = lazy(() => import('./pages/AgentChat').then((m) => ({ default: m.AgentChatPage })));
-const RentalSettingsPage = lazy(() => import('./pages/RentalSettings').then((m) => ({ default: m.RentalSettingsPage })));
+const RentalSettingsPage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/RentalSettings').then((m) => ({ default: m.RentalSettingsPage })));
 const AuditPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.AuditPage })));
 const ClientVersionsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.ClientVersionsPage })));
 const CustomFieldsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.CustomFieldsPage })));
@@ -71,17 +72,17 @@ const WebhooksPage = lazy(() => import('./pages/Settings').then((m) => ({ defaul
 const ChatPage = lazy(() => import('./pages/Game').then((m) => ({ default: m.ChatPage })));
 const FeedPage = lazy(() => import('./pages/Game').then((m) => ({ default: m.FeedPage })));
 const GamePage = lazy(() => import('./pages/Game').then((m) => ({ default: m.GamePage })));
-const SolutionsPage = lazy(() => import('./pages/Solutions').then((m) => ({ default: m.SolutionsPage })));
-const ArchivePage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.ArchivePage })));
-const DevelopersPage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.DevelopersPage })));
-const ExternalSalesPage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.ExternalSalesPage })));
-const ListingsPage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.ListingsPage })));
-const MapPage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.MapPage })));
-const OffersPage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.OffersPage })));
-const OffplanPage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.OffplanPage })));
-const MarketDataPage = lazy(() => import('./pages/MarketData').then((m) => ({ default: m.MarketDataPage })));
-const OffplanProjectPage = lazy(() => import('./components/OffplanCatalog').then((m) => ({ default: m.OffplanProjectPage })));
-const OwnersPage = lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.OwnersPage })));
+const SolutionsPage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/Solutions').then((m) => ({ default: m.SolutionsPage })));
+const ArchivePage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.ArchivePage })));
+const DevelopersPage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.DevelopersPage })));
+const ExternalSalesPage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.ExternalSalesPage })));
+const ListingsPage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.ListingsPage })));
+const MapPage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.MapPage })));
+const OffersPage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.OffersPage })));
+const OffplanPage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.OffplanPage })));
+const MarketDataPage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/MarketData').then((m) => ({ default: m.MarketDataPage })));
+const OffplanProjectPage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./components/OffplanCatalog').then((m) => ({ default: m.OffplanProjectPage })));
+const OwnersPage = __CONTRACTOR_BUILD__ ? () => null : lazy(() => import('./pages/RealEstate').then((m) => ({ default: m.OwnersPage })));
 
 const AR: Record<string, string> = {
   'buttons.logout': t('تسجيل الخروج'), 'buttons.refresh': t('تحديث'), 'buttons.show': t('عرض'),
@@ -141,6 +142,17 @@ const PAGES: Page[] = [
   ['my-account', '/me', t('حسابي'), <IdcardOutlined />, null, <MyAccountPage />],
 ];
 
+const Home = lazy(()=>import('./pages/Contracting').then(m=>({default:m.Dashboard})));
+const Sales = lazy(()=>import('./pages/Contracting').then(m=>({default:m.Sales})));
+const Reports = lazy(()=>import('./pages/Contracting').then(m=>({default:m.Reports})));
+const shared = new Set(['construction','accounts','ads','campaigns','whatsapp','job-apps','integrations',
+  'team','attendance','workflow','chat','audit','my-account','agent-chat']);
+const constructionPages:Page[]=[
+  ['dashboard','/',t("لوحة المقاولات"),<DashboardOutlined/>,null,<Home/>],
+  ['leads','/leads',t("العملاء وطلبات الأعمال"),<TeamOutlined/>,'sec-sales',<Sales/>],
+  ['reports-center','/reports',t("تقارير المشاريع"),<BarChartOutlined/>,'sec-reports',<Reports/>],
+  ...PAGES.filter(([name])=>shared.has(name)),
+];
 const SECTIONS: [string, string, React.ReactNode][] = [
   ['sec-sales', t('المبيعات'), <ShoppingOutlined />],
   ['sec-props', t('العقارات'), <HomeOutlined />],
@@ -158,7 +170,7 @@ const ALIAS: Record<string, string> = { targets: 'team' };
 const Title = ({ collapsed }: { collapsed: boolean }) => (
   <div className="brand-title">
     {companyBrand.logo_url && <img src={companyBrand.logo_url} alt="" />}
-    {!collapsed && <span>{t('الصائب CRM')}</span>}
+    {!collapsed && <span>{companyBrand.construction?companyBrand.company_name+' ERP + CRM':t('الصائب CRM')}</span>}
   </div>
 );
 
@@ -167,7 +179,13 @@ function Shell() {
   const { mode } = useThemeMode();
   // الموبايل: الأزرار والخانات أطول سوا (لمسة أسهل، وزرار البحث على نفس طول الخانة)
   const mobile = Grid.useBreakpoint().md === false;
-  const visible = PAGES.filter(p => {
+  const pages=companyBrand.construction?constructionPages:PAGES;
+  const visible = pages.filter(p => {
+    if(companyBrand.construction){
+      if(!me)return p[0]==='dashboard';
+      if(p[0]==='reports-center')return ['admin','owner','manager','accountant','sales_agent'].includes(me.role);
+      if(p[0]==='agent-chat')return ['admin','owner','manager','accountant'].includes(me.role);
+    }
     if(p[0]==='construction')return companyBrand.construction && !!me && ['owner','admin','manager','accountant','sales_agent'].includes(me.role);
     return !me || roleAllows(me, ALIAS[p[0]] || p[0]);
   });
@@ -226,11 +244,11 @@ function Shell() {
                 </Authenticated>
               }
             >
-              {PAGES.map(([name, path, , , , el]) => (path === '/' ? <Route key={name} index element={el} /> : <Route key={name} path={path} element={el} />))}
-              <Route path="/leads/:id" element={<LeadShow />} />
+              {(companyBrand.construction?visible:pages).map(([name, path, , , , el]) => (path === '/' ? <Route key={name} index element={el} /> : <Route key={name} path={path} element={el} />))}
+              {visible.some(p=>p[0]==='leads')&&<Route path="/leads/:id" element={companyBrand.construction?<Sales/>:<LeadShow />} />}
               <Route path="/notifications" element={<NotificationsPage />} />
-              <Route path="/offplan/:id" element={<OffplanProjectPage />} />
-              <Route path="*" element={<ErrorComponent />} />
+              {!companyBrand.construction&&<Route path="/offplan/:id" element={<OffplanProjectPage />} />}
+              <Route path="*" element={companyBrand.construction?me?<NavigateToResource resource="dashboard" />:<Spin/>:<ErrorComponent />} />
             </Route>
             <Route element={<Authenticated key="auth" fallback={<Outlet />}><NavigateToResource resource="dashboard" /></Authenticated>}>
               <Route path="/login" element={<LoginPage />} />

@@ -1,3 +1,4 @@
+import {companyBrand} from '../companyBrand';
 import { Link } from 'react-router';
 import { t } from '../i18n';
 import { useState } from 'react';
@@ -10,13 +11,16 @@ import { EXPENSE_CAT, opts, PAY_METHOD, PAY_STATUS, REVENUE_CAT } from '../label
 
 /** لوحة الحسابات: الأرقام + المصروفات + الإيرادات (modules/accounting.py). */
 export function AccountsPage() {
-  const ov = useApi<any>('/api/accounts/overview');
+  const ov = useApi<any>(companyBrand.construction?'/api/accounts/ledger-overview':'/api/accounts/overview');
   const k = ov.data?.kpis || {};
   return (
     <>
-      <PageTitle title={t('الحسابات')} sub={t('الإيرادات والمصروفات وصافي الربح')} />
+      <PageTitle title={t('الحسابات')} sub={companyBrand.construction?t("التحصيل والدفع الفعلي لكل الحسابات"):t('الإيرادات والمصروفات وصافي الربح')} />
       <Err error={ov.error} />
-      <Kpis loading={ov.loading} items={[
+      {companyBrand.construction?<Kpis loading={ov.loading} items={[
+        [t("المقبوضات"),money(k.revenue_paid)],[t("المدفوعات"),money(k.expense_paid)],
+        [t("صافي التدفق النقدي"),money(Number(k.revenue_paid)-Number(k.expense_paid))],
+      ]}/>:<><Kpis loading={ov.loading} items={[
         [t('الإيرادات'), money(k.revenue)], [t('المصروفات'), money(k.expenses)],
         [t('صافي الربح'), money(k.net_profit)], [t('متأخر التحصيل'), money(k.outstanding)],
       ]} />
@@ -28,7 +32,7 @@ export function AccountsPage() {
             { title: t('المحصّل'), dataIndex: 'collected', render: money },
             { title: t('المصروفات'), dataIndex: 'expenses', render: money },
           ]} />
-      </Card>
+      </Card></>}
       <Card>
         <Tabs items={[
           { key: 'e', label: t('المصروفات'), children: <Ledger kind="expenses" onChange={ov.reload} /> },

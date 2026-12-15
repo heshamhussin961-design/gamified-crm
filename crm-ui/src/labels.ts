@@ -1,3 +1,4 @@
+import {companyBrand} from './companyBrand';
 import { t } from './i18n';
 // كل التسميات العربية في مكان واحد — نفس اللي في الواجهة القديمة.
 
@@ -16,6 +17,10 @@ export const EXPENSE_CAT: Record<string, string> = {
 export const REVENUE_CAT: Record<string, string> = {
   sale_commission: t('عمولة بيع'), secondary_sale: t('بيع سكندري'), rent_commission: t('عمولة إيجار'), management_fee: t('رسوم إدارة'), other: t('أخرى'),
 };
+if(companyBrand.construction){
+ delete EXPENSE_CAT.secondary_sale;delete EXPENSE_CAT.commissions;
+ delete REVENUE_CAT.secondary_sale;delete REVENUE_CAT.sale_commission;delete REVENUE_CAT.rent_commission;
+}
 export const PAY_METHOD: Record<string, string> = {
   bank_transfer: t('تحويل بنكي'), card: t('بطاقة'), cash: t('نقدي'), cheque: t('شيك'), direct_debit: t('خصم مباشر'),
 };

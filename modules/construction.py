@@ -122,6 +122,11 @@ def views():
     with connection() as conn, conn.cursor(cursor_factory=RealDictCursor) as q:
         q.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         role = access(q, org, actor)
+        if request.args.get("view") == "portfolio":
+            from construction_erp import portfolio
+
+            return success_response(dict(projects=portfolio(q, org, role, actor), today=c.today(),
+                                         finance=role in c.FINANCE, role=role))
         if request.args.get("view") == "followup":
             return project_followup(q, org, actor, role)
         allowed = c.visible(role)

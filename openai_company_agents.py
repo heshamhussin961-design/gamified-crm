@@ -114,10 +114,12 @@ def _run_once(name,text,timeout=180,session=None,attachments=None,train=False):
     if account_form:
         from company_chat_actions import tool as account_tool
         tools.append(account_tool())
-    crm_enabled=session.get('enable_crm') is True and not session.get('response_schema') and session.get('catalog_audience')!='customer'
+    from company_identity import public_identity
+    construction = public_identity()['industry']=='Construction'
+    crm_enabled=not construction and session.get('enable_crm') is True and not session.get('response_schema') and session.get('catalog_audience')!='customer'
     if crm_enabled:
         cfg['system']+='\nThis is an authenticated INTERNAL company chat. The supplied CRM tools read only what the requesting employee may access. Use them for lead details, follow-ups and property facts instead of claiming missing access or relying on memory. Customer-facing drafts must omit internal customer/staff data and private links. Do not export customer lists, mutate records or send messages.'
-    catalog_enabled=crm_enabled or (name in ('Salma','Yusuf') and session.get('enable_catalog') is True and not session.get('response_schema'))
+    catalog_enabled=crm_enabled or not construction and (name in ('Salma','Yusuf') and session.get('enable_catalog') is True and not session.get('response_schema'))
     catalog_names=set()
     if catalog_enabled:
         if crm_enabled:
