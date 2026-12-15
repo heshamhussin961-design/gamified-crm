@@ -19,7 +19,7 @@ export function AccountsPage() {
       <Err error={ov.error} />
       {companyBrand.construction?<Kpis loading={ov.loading} items={[
         [t("المقبوضات"),money(k.revenue_paid)],[t("المدفوعات"),money(k.expense_paid)],
-        [t("صافي التدفق النقدي"),money(Number(k.revenue_paid)-Number(k.expense_paid))],
+        [t("صافي التدفق النقدي"),money(k.net_profit)],
       ]}/>:<><Kpis loading={ov.loading} items={[
         [t('الإيرادات'), money(k.revenue)], [t('المصروفات'), money(k.expenses)],
         [t('صافي الربح'), money(k.net_profit)], [t('متأخر التحصيل'), money(k.outstanding)],
