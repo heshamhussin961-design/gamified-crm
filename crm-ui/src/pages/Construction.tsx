@@ -8,6 +8,7 @@ import {lang,t} from '../i18n';
 import {useMe} from '../me';
 import {personaRequest} from '../personaRequest';
 import {deskRoles,deskNames} from '../siteDesks';
+import {SiteFollowup} from './SiteFollowup';
 import './Construction.css';
 
 const en=lang==='en';
@@ -37,14 +38,18 @@ export function ConstructionPage(){
  const [photo,setPhoto]=useState<File>(),[saving,setSaving]=useState(false),[formErr,setFormErr]=useState('');
  const [desk,setDesk]=useState(new URLSearchParams(location.search).get('desk')||'barq'),[output,setOutput]=useState(''),[working,setWorking]=useState(false);
  const [picture,setPicture]=useState(''),[filter,setFilter]=useState('');
+ const [focusId,setFocusId]=useState('');
+ const register=useRef<HTMLElement>(null);
  const serial=useRef(0);
  async function load(id?:string){
   const n=++serial.current;setBusy(true);setError('');setOutput('');
   try{
    const v=await api('/api/construction'+(id?'?site='+encodeURIComponent(id):''));
-   if(n!==serial.current)return;
+   if(n!==serial.current)return undefined;
+   setFocusId('');
    setData(v);if(!v.specs[kind])setKind('daily');
    if(!Object.keys(deskRoles).includes(desk)||(v.role==='accountant'&&!['barq','mahmoud'].includes(desk))||(v.role==='manager'&&desk==='mahmoud'))setDesk('barq');
+   return v;
   }catch(e:any){if(n===serial.current)setError(e.message);}
   finally{if(n===serial.current)setBusy(false);}
  }
@@ -101,9 +106,20 @@ export function ConstructionPage(){
     setOutput(r.reply);
    }catch(e:any){setError(e.message);}finally{setWorking(false);}
  }
- function choose(k:string){setKind(k);setFilter('');setOutput('');const a=specs[k][4];setDesk(people.includes(a)?a:'barq');}
+ function choose(k:string){setFocusId('');setKind(k);setFilter('');setOutput('');const a=specs[k][4];setDesk(people.includes(a)?a:'barq');}
+ async function visit(id:string,work?:{id:string;kind:string}){
+   const v=await load(id);
+   if(!v)return false;
+   setFilter('');
+   nav('/construction?site='+encodeURIComponent(id),{replace:true});
+   if(!work)return true;
+   if(!v.entries.some((a:any)=>a.id===work.id&&a.kind===work.kind))return false;
+   choose(work.kind);setFocusId(work.id);
+   return true;
+ }
+ useEffect(()=>{if(focusId)register.current?.scrollIntoView({block:'start'});},[focusId,p?.id]);
  const filled=entries.filter(r=>r.kind===kind);
- const rows=filled.filter(r=>!filter||Object.values(r).some(x=>String(x).toLowerCase().includes(filter.toLowerCase()))).reverse();
+ const rows=focusId?filled.filter(r=>r.id===focusId):filled.filter(r=>!filter||Object.values(r).some(x=>String(x).toLowerCase().includes(filter.toLowerCase()))).reverse();
  function available(r:any){
    const take=r.kind==='receipt'?'issue':r.kind==='order'?'receipt':'';
    return take?(Number(r.qty)-entries.filter(x=>x.kind===take&&x.ref===r.id).reduce((v,x)=>v+Number(x.qty),0)).toLocaleString('en-US',{maximumFractionDigits:3}):'';
@@ -133,7 +149,8 @@ export function ConstructionPage(){
  return <main className="build-site" aria-busy={busy}>
  <div className="cs-toolbar">
   <div><small>AL SAEB / CONSTRUCTION</small><h1>{t("إدارة الإنشاءات")}</h1></div>
-  <div className="cs-control"><Select aria-label={t("اختيار المشروع")} showSearch optionFilterProp="label" value={p?.id} disabled={working||busy} onChange={id=>{setFilter('');void load(id);}} options={data.sites.map((a:any)=>({value:a.id,label:a.title}))}/>
+  <div className="cs-control"><Select aria-label={t("اختيار المشروع")} showSearch optionFilterProp="label" value={p?.id} disabled={working||busy} onChange={id=>{void visit(id);}} options={data.sites.map((a:any)=>({value:a.id,label:a.title}))}/>
+  <SiteFollowup disabled={busy||working} title={title} select={visit}/>
   <Button aria-label={t("تحديث")} onClick={()=>load(p?.id)} disabled={working} loading={busy} icon={<ReloadOutlined/>}/>
   {can('project')&&<Button type="primary" onClick={()=>open('project')} disabled={busy||working} icon={<PlusOutlined/>}>{t("مشروع جديد")}</Button>}</div>
  </div>
@@ -159,13 +176,14 @@ export function ConstructionPage(){
 <div className="cs-layout">
 <aside className="cs-panel cs-nav">{choices.filter(k=>specs[k][2]===group).map(k=><button key={k} type="button" disabled={working} aria-current={k===kind} onClick={()=>choose(k)}>{title(k)}<b>{entries.filter(r=>r.kind===k).length}</b></button>)}</aside>
 <div className="cs-body">
-<section className="cs-panel cs-register">
+<section ref={register} className="cs-panel cs-register">
+{focusId&&<Button type="link" onClick={()=>setFocusId('')}>{t("عرض كل السجلات")}</Button>}
 <div className="cs-toolbar"><h3>{title(kind)}</h3>
 <div className="cs-control"><Button icon={<PrinterOutlined/>} aria-label={t("طباعة السجل")} onClick={()=>window.print()}/>
 {can(kind)&&!(kind==='contract'&&filled.length>0)&&<Button type="primary" icon={<PlusOutlined/>} onClick={()=>open(kind)}>{t("إضافة سجل")}</Button>}</div></div>
 {kind==='certificate'&&<p>{t("سجّل قيمة هذه الدفعة فقط دون تكرار المستخلصات السابقة.")}</p>}
 {kind==='expense'&&<p>{t("لا تكرر تكلفة مسجلة ضمن العمالة أو المواد أو الباطن أو المعدات.")}</p>}
-{filled.length>4&&<Input.Search value={filter} onChange={e=>setFilter(e.target.value)} allowClear placeholder={t("ابحث في السجل")}/>}
+{!focusId&&filled.length>4&&<Input.Search value={filter} onChange={e=>setFilter(e.target.value)} allowClear placeholder={t("ابحث في السجل")}/>}
 {!rows.length?<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("لا توجد سجلات هنا")}/>:rows.map(r=><article key={r.id}>
  <div className="cs-row"><b>{r.title}</b>
  {r.status&&<Tag color={badge(r.status)}>{labels[r.status]}</Tag>}

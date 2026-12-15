@@ -85,11 +85,45 @@ def local_report(org, actor, persona, body):
         return {"reply": reply, "cost_usd": 0}
 
 
+def project_followup(q, org, actor, role):
+    day = c.today()
+    kinds = sorted(c.visible(role) & {"phase", "task", "snag", "warranty"})
+    q.execute(
+        """SELECT s.id::text AS site, s.details->>'title' AS project,
+                  s.details->>'engineer' AS engineer, s.details->>'due' AS deadline,
+                  r.id::text AS id, r.kind, r.details->>'title' AS title,
+                  r.details->>'person' AS person, r.details->>'due' AS due,
+                  r.details->>'qty' AS qty, r.details->>'progress' AS progress,
+                  r.details->>'status' AS status
+             FROM construction_sites s LEFT JOIN construction_records r
+             ON r.organization_id=s.organization_id AND r.site_id=s.id AND r.kind=ANY(%s)
+            WHERE s.organization_id=%s AND (s.staff=%s OR %s)
+            ORDER BY s.updated_at DESC, s.id, r.id""",
+        (kinds, org, actor, role != "sales_agent"),
+    )
+    projects = {}
+    for row in q.fetchall():
+        sid = row.pop("site")
+        name = row.pop("project")
+        engineer = row.pop("engineer")
+        deadline = row.pop("deadline")
+        if sid not in projects:
+            projects[sid] = dict(id=sid, title=name, engineer=engineer, due=deadline, items=[])
+        if row["id"]:
+            projects[sid]["items"].append(row)
+    for site in projects.values():
+        site.update(c.followup(site.pop("items"), day))
+    ordered = sorted(projects.values(), key=lambda x: (-x["late"], -len(x["actions"]), x["due"]))
+    return success_response({"today": day, "projects": ordered})
+
+
 def views():
     org, actor = identity()
     with connection() as conn, conn.cursor(cursor_factory=RealDictCursor) as q:
         q.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         role = access(q, org, actor)
+        if request.args.get("view") == "followup":
+            return project_followup(q, org, actor, role)
         allowed = c.visible(role)
         write = (
             allowed
@@ -231,16 +265,14 @@ def write_record():
                 ]
                 if role in c.FINANCE:
                     c.validate(next_items)
-                elif kind == "handover" and data["status"] == "final":
-                    c.check(
-                        c.totals(next_items)["progress"] == 100
-                        and not any(
-                            r["kind"] in ("safety", "snag") and r["status"] == "open"
-                            for r in next_items
-                        ),
-                        "Finish phases and close inspection items",
-                        "أكمل المراحل وأغلق الملاحظات",
+                elif kind == "handover" or (kind == "phase" and c.rows(items, "handover")):
+                    # Managers only need to know if a contract exists, never its value.
+                    q.execute(
+                        """SELECT EXISTS(SELECT 1 FROM construction_records
+                           WHERE organization_id=%s AND site_id=%s AND kind='contract') AS signed""",
+                        (org, sid),
                     )
+                    c.check_handover(next_items, q.fetchone()["signed"])
                 path = None
                 if b.get("image"):
                     c.check(

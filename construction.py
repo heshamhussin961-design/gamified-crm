@@ -1,6 +1,6 @@
 """Construction register. Quantities have three decimals, AED two. Cash entries post atomically through the construction_cash database trigger."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from zoneinfo import ZoneInfo
 
@@ -223,6 +223,65 @@ def line(r, key="rate"):
     return money(d(r, "qty") * d(r, key))
 
 
+def progress(items):
+    phases = rows(items, "phase")
+    weight = sum(d(r, "qty") for r in phases)
+    if not weight:
+        return Decimal(0)
+    value = money(sum(d(r, "qty") * d(r, "progress") for r in phases) / weight)
+    if value == 100 and any(d(r, "progress") < 100 for r in phases):
+        return Decimal("99.99")
+    return value
+
+
+def pending_work(r):
+    if r["kind"] == "phase":
+        return d(r, "progress") < 100
+    return r["kind"] in ("task", "snag", "warranty") and r.get("status") == "open"
+
+
+def followup(items, day):
+    """Overdue work and the seven calendar days starting today in Dubai."""
+    until = (date.fromisoformat(day) + timedelta(days=7)).isoformat()
+    work = [r for r in items if pending_work(r)]
+    actions = sorted((r for r in work if r["due"] < until), key=lambda r: (r["due"], r["id"]))
+    return dict(
+        progress=progress(items),
+        open=len(work),
+        late=sum(r["due"] < day for r in work),
+        actions=actions,
+    )
+
+
+def check_handover(items, has_contract):
+    check(has_contract, "Record a signed contract first", "سجّل العقد الموقّع أولاً")
+    if not any(r["status"] == "final" for r in rows(items, "handover")):
+        return
+    phases = rows(items, "phase")
+    check(
+        phases
+        and all(d(r, "progress") == 100 for r in phases)
+        and not any(r["kind"] in ("snag", "safety") and r["status"] == "open" for r in items),
+        "Finish phases and close inspection items before final handover",
+        "أكمل المراحل وأغلق ملاحظات الفحص قبل التسليم النهائي",
+    )
+
+
+def validate_subpayments(items):
+    # Same-day certificates count first, independently of creation or edit order.
+    balances = {}
+    events = [r for r in items if r["kind"] in ("subcert", "subpay")]
+    for r in sorted(events, key=lambda r: (r.get("date", ""), r["kind"] == "subpay")):
+        ref = r["ref"]
+        amount = d(r, "amount")
+        balances[ref] = balances.get(ref, 0) + (amount if r["kind"] == "subcert" else -amount)
+        check(
+            balances[ref] >= 0,
+            "Payment exceeds certified amount on that date",
+            "السداد يتجاوز قيمة المستخلصات المعتمدة حتى تاريخ الدفعة",
+        )
+
+
 def totals(items):
     by = {r["id"]: r for r in items}
 
@@ -233,9 +292,8 @@ def totals(items):
 
     change = sum(d(r, "amount") for r in rows(items, "variation") if r["status"] == "approved")
     price = total(items, "contract") + change
-    phases = rows(items, "phase")
-    weight = sum(d(r, "qty") for r in phases)
-    prog = money(sum(d(r, "qty") * d(r, "progress") for r in phases) / weight) if weight else 0
+    prog = progress(items)
+    day = today()
     boq = rows(items, "boq")
     budget = sum(line(r, "cost") for r in boq)
     used = sum(map(stock_value, rows(items, "issue")))
@@ -267,14 +325,7 @@ def totals(items):
         subdue=total(items, "subcert") - total(items, "subpay"),
         forecast=price - budget if price and boq else None,
         remaining=price - paid,
-        overdue=sum(
-            r.get("due", "9999") < today()
-            and r.get("status") == "open"
-            or r["kind"] == "phase"
-            and r.get("due", "9999") < today()
-            and d(r, "progress") < 100
-            for r in items
-        ),
+        overdue=sum(pending_work(r) and r.get("due", "9999") < day for r in items),
     )
 
 
@@ -334,13 +385,9 @@ def validate(items):
         "Check contract, certificates and retention",
         "راجع قيمة العقد والمستخلصات والاحتجاز",
     )
-    if any(r["status"] == "final" for r in rows(items, "handover")):
-        check(
-            t["progress"] == 100
-            and not any(r["kind"] in ("snag", "safety") and r["status"] == "open" for r in items),
-            "Finish phases and close inspection items before final handover",
-            "أكمل المراحل وأغلق ملاحظات الفحص قبل التسليم النهائي",
-        )
+    validate_subpayments(items)
+    if rows(items, "handover"):
+        check_handover(items, bool(rows(items, "contract")))
 
 
 def report(persona, project, items, english, finance):

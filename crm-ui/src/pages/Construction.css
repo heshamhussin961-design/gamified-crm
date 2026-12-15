@@ -21,3 +21,11 @@
 .cs-report{white-space:pre-line;line-height:2;background:#1388bd12;border-inline-start:3px solid #1388bd;margin-block-start:12px;padding:12px;overflow-wrap:anywhere}.cs-upload{display:grid;gap:9px;margin-bottom:20px}.cs-upload input{max-width:100%}
 @media(max-width:800px){.cs-layout{grid-template-columns:minmax(0,1fr)}.cs-nav{flex-direction:row}.cs-nav button{white-space:nowrap}.cs-hero{display:grid;gap:10px;padding:18px}.cs-progress{width:100%}.cs-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cs-control{width:100%}.cs-control .ant-select{min-width:120px;max-width:100%}.cs-panel{padding:13px}.cs-nav{padding:6px}.cs-copy h2{font-size:22px}.cs-hero .cs-sky{width:70%}.build-site{grid-template-columns:minmax(0,1fr)}}
 @media print{body:has(.build-site) :is(header,aside,nav,.bottom-nav,.cs-tabs,.cs-control,.cs-desk,.cs-row button,.cs-copy button,.cs-toolbar>div>small,.cs-sky){display:none!important}.build-site *{color:#111!important;background:white!important;overflow:visible!important}.cs-layout{display:block}.cs-hero{border:1px solid #999}}
+
+.site-follow{--edge:rgba(129,158,191,.26);display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.site-follow strong,.site-follow b,.site-follow small{overflow-wrap:anywhere}
+.site-follow small{display:block;opacity:.8;line-height:1.6}
+.site-follow section>button{color:inherit;display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;text-align:start;align-items:center;width:100%;border:0;border-top:1px solid var(--edge);padding:12px 4px;background:none;font:inherit;cursor:pointer}
+.site-follow section>button:hover,.site-follow section>button:focus-visible{background:rgba(38,156,130,.13)}
+.site-follow .ant-segmented-item-label{font-size:13px;line-height:1.5;white-space:normal;padding:6px 3px}
+.cs-register{scroll-margin-top:86px}
