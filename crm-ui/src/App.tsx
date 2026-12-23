@@ -5,8 +5,8 @@ import { lazy, Suspense, useMemo } from 'react';
 import { Refine, Authenticated } from '@refinedev/core';
 import { ThemedLayout, ThemedSider, ErrorComponent, useNotificationProvider } from '@refinedev/antd';
 import routerProvider, { CatchAllNavigate, NavigateToResource } from '@refinedev/react-router';
-import { BrowserRouter, Outlet, Route, Routes } from 'react-router';
-import { App as AntdApp, ConfigProvider, Empty, Grid, Spin, theme } from 'antd';
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
+import { App as AntdApp, Alert, Button, ConfigProvider, Empty, Grid, Spin, theme } from 'antd';
 import arEG from 'antd/locale/ar_EG';
 import enUS from 'antd/locale/en_US';
 import { dir, isEn } from './i18n';
@@ -24,7 +24,8 @@ import {
 import '@refinedev/antd/dist/reset.css';
 
 import { authProvider, dataProvider } from './providers';
-import { MeProvider, roleAllows, useMe } from './me';
+import { MeProvider, useMe } from './me';
+import { legacyDestination, roleAllows } from './pageAccess';
 import { ThemeModeProvider, useThemeMode } from './theme';
 import { Header } from './components/Header';
 import { BottomNav } from './components/BottomNav';
@@ -152,8 +153,23 @@ const SECTIONS: [string, string, React.ReactNode][] = [
   ['sec-settings', t('الإعدادات'), <SettingOutlined />],
 ];
 
-// شاشات جديدة مش في قايمة الصلاحيات القديمة — بتاخد صلاحية أقرب شاشة ليها
-const ALIAS: Record<string, string> = { targets: 'team' };
+const paths = new Map(PAGES.map(([name, path]) => [name, path]));
+
+function PageGate({ name, children }: { name: string; children: React.ReactNode }) {
+  const { me, loading, reload } = useMe();
+  const { hash } = useLocation();
+  if (loading) return <Spin />;
+  if (!me) return <Alert type="error" showIcon message={t('تعذر تحميل صلاحيات الحساب')}
+    action={<Button onClick={reload}>{t('إعادة المحاولة')}</Button>} />;
+  const destination = name === 'dashboard' && legacyDestination(hash, paths);
+  if (destination) return <Navigate to={destination} replace />;
+  if (!roleAllows(me, name)) return (
+    <div data-access="denied" data-screen-denied={name} data-health={name === 'system-health' ? 'denied' : undefined}>
+      <Alert type="warning" showIcon message={t('مش مسموح لحسابك بفتح الصفحة دي')} />
+    </div>
+  );
+  return <div data-screen={name}>{children}</div>;
+}
 
 const Title = ({ collapsed }: { collapsed: boolean }) => (
   <div className="brand-title">
@@ -167,7 +183,7 @@ function Shell() {
   const { mode } = useThemeMode();
   // الموبايل: الأزرار والخانات أطول سوا (لمسة أسهل، وزرار البحث على نفس طول الخانة)
   const mobile = Grid.useBreakpoint().md === false;
-  const visible = PAGES.filter((p) => !me || roleAllows(me, ALIAS[p[0]] || p[0]));
+  const visible = PAGES.filter((p) => roleAllows(me, p[0]));
   const resources = useMemo(() => {
     const res = ([name, path, label, icon, parent]: Page) => ({
       name, list: path, ...(name === 'leads' ? { show: '/leads/:id' } : {}), meta: { label, icon, ...(parent ? { parent } : {}) },
@@ -223,10 +239,13 @@ function Shell() {
                 </Authenticated>
               }
             >
-              {PAGES.map(([name, path, , , , el]) => (path === '/' ? <Route key={name} index element={el} /> : <Route key={name} path={path} element={el} />))}
-              <Route path="/leads/:id" element={<LeadShow />} />
-              <Route path="/notifications" element={<NotificationsPage />} />
-              <Route path="/offplan/:id" element={<OffplanProjectPage />} />
+              {PAGES.map(([name, path, , , , el]) => {
+                const page = <PageGate name={name}>{el}</PageGate>;
+                return path === '/' ? <Route key={name} index element={page} /> : <Route key={name} path={path} element={page} />;
+              })}
+              <Route path="/leads/:id" element={<PageGate name="leads"><LeadShow /></PageGate>} />
+              <Route path="/notifications" element={<PageGate name="notifications"><NotificationsPage /></PageGate>} />
+              <Route path="/offplan/:id" element={<PageGate name="offplan"><OffplanProjectPage /></PageGate>} />
               <Route path="*" element={<ErrorComponent />} />
             </Route>
             <Route element={<Authenticated key="auth" fallback={<Outlet />}><NavigateToResource resource="dashboard" /></Authenticated>}>

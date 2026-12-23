@@ -3046,130 +3046,12 @@ def my_today():
 @app.route('/api/admin/dashboard/stats', methods=['GET'])
 @check_role(['admin', 'manager'])
 def admin_stats_advanced():
-    """
-    Complex Admin Analytics including conversion funnel and performance trends.
-    This query is designed to be heavy but highly detailed for a CEO level overview.
-    """
+    from modules.reports import dashboard_stats
     try:
-        # 1. Pipeline Overview
-        #  `get_pipeline_stats` بيرجّع **الكل** (`is_active` بس). والتقسيمة
-        #  «مسحوب / أرشيف» ليها دالتين موجودين في السكيما ومحدش كان بينده
-        #  عليهم — فالداشبورد كان بيقول ١٠,٤٨٣ من غير ما يوضّح إن ٥ منهم
-        #  بس عند مناديب. الرقمين لازم يتعرضوا مع بعض مش واحد بدل التاني.
-        counts = db.rpc('get_pipeline_stats').execute()
-        assigned_n, pool_n = None, None
-        with quiet():
-            assigned_n = db.rpc('get_assigned_count').execute().data
-        with quiet():
-            pool_n = db.rpc('get_pool_count').execute().data
-
-        # 2. Daily Performance (Last 7 days)
-        today = datetime.utcnow().date()
-        week_ago = (today - timedelta(days=7)).isoformat()
-
-        # ⚠️ كان من `actions_log` بـ`deal_closed` — وده أكشن مابيتكتبش
-        # تقريبًا (الصفقات بتتسجّل في «المعاملات»)، فالرسم كان صفر دايمًا.
-        # المصدر الحقيقي: `transactions` بتاريخ العقد (أو الإنشاء لو فاضي).
-        deals_trend = db.table('transactions') \
-            .select('created_at, contract_date') \
-            .or_(f'and(contract_date.gte.{pgrst_lit(week_ago)},contract_date.lte.{pgrst_lit(today.isoformat())}),'
-                 f'and(contract_date.is.null,created_at.gte.{pgrst_lit(week_ago)})') \
-            .limit(5000).execute()
-        for _t in (deals_trend.data or []):
-            _t['created_at'] = _t.get('contract_date') or _t.get('created_at')
-
-        # 3. Top Performers (XP Based)
-        # `total_messages`/`total_calls` لازمين لرسم مقارنة الفريق —
-        # من غيرهم المحورين كانوا صفر لكل الناس.
-        top_hunters = db.table('employees') \
-            .select('full_name, level, total_xp, total_deals, total_messages, total_calls') \
-            .in_('role', ['sales_agent', 'telesales']) \
-            .eq('is_active', True) \
-            .order('total_xp', desc=True) \
-            .limit(5) \
-            .execute()
-
-        # عدد الفريق الحقيقي. الواجهة كانت بتعرض `hunters.length` تحت
-        # عنوان «فريق نشط» — و`top_hunters` محدودة بـ٥، فالرقم كان
-        # بيقول ٥ دايماً مهما كان الفريق ١٣ أو ١٧. مقياس ثابت بيدّعي
-        # إنه بيقيس حاجة.
-        team_active = 0
-        with quiet():
-            _t = db.table('employees').select('id', count='exact').in_(
-                'role', ['sales_agent', 'telesales']).eq('is_active', True).limit(1).execute()
-            team_active = _t.count or 0
-
-        # 4. Lead Efficiency (Conversion Rate)
-        # Logic: (Deals Won / Total Contacted Leads) * 100
-        # We perform these calculations on the backend to keep the Flutter UI light
-
-        # 5. Conversion Funnel
-        # ⚠️ القمع على الليدز **المتوزّعة** بس. كان على الكل، فـ«جديد»
-        # بيقول ١٠,٤٢٥ — منهم ~٩,٠٠٠ في المخزن محدش لمسهم، والقمع
-        # بيبان كأن الفريق فاقد ٩٩٪ من ليداته. المخزن رقمه جنب المسار.
-        funnel_order = ['new', 'no_answer', 'contacted', 'interested', 'meeting_set',
-                        'negotiation', 'hot', 'closed_won', 'closed_lost', 'rejected']
-        funnel = {}
-        for st in funnel_order:
-            with quiet():
-                _r = db.table('leads').select('id', count='exact').eq('is_active', True).eq(
-                    'status', st).not_.is_('assigned_to', 'null').limit(1).execute()
-                funnel[st] = _r.count or 0
-
-        # 6. Campaign Performance
-        # ⚠️ كانت من جدول `projects` — وهو فاضي، فالكارت كان «لا توجد
-        # حملات» دايمًا. الحملة الحقيقية على الليد هي `utm_campaign`
-        # (جاية من فيسبوك). بنجمّع بالاسم بعد توحيد الحروف.
-        campaign_stats = []
-        try:
-            rows = db.table('leads').select('utm_campaign, status').eq(
-                'is_active', True).not_.is_('utm_campaign', 'null').limit(20000).execute().data or []
-            agg = {}
-            for r in rows:
-                nm = (r.get('utm_campaign') or '').strip()
-                if not nm:
-                    continue
-                a = agg.setdefault(nm.lower(), {'name': nm, 'total': 0, 'won': 0})
-                a['total'] += 1
-                if r.get('status') == 'closed_won':
-                    a['won'] += 1
-            for a in sorted(agg.values(), key=lambda x: -x['total'])[:10]:
-                a['rate'] = round(a['won'] / a['total'] * 100, 1) if a['total'] else 0
-                campaign_stats.append(a)
-        except Exception:
-            logger.warning('لوحة التحكم: أداء الحملات فشل', exc_info=True)
-
-        # 7. Agent Activity (last 7 days)
-        try:
-            actions_7d = db.table('actions_log').select(
-                'employee_id, action, created_at'
-            ).gte('created_at', week_ago).execute()
-            action_counts = {}
-            for a in (actions_7d.data or []):
-                act = a.get('action', 'other')
-                action_counts[act] = action_counts.get(act, 0) + 1
-        except Exception:
-            action_counts = {}
-
-        return success_response({
-            'pipeline': counts.data,
-            'assigned_count': assigned_n,
-            'pool_count': pool_n,
-            'team_active': team_active,
-            'trends': deals_trend.data,
-            'leaderboard_mini': top_hunters.data,
-            'funnel': [{'status': s, 'count': funnel.get(s, 0)} for s in funnel_order],
-            'campaigns': campaign_stats,
-            'action_breakdown': action_counts,
-            'summary': {
-                'total_xp_pool': sum(h.get('total_xp', 0) for h in (top_hunters.data or [])),
-                'total_leads': sum(funnel.values()),
-                'total_won': funnel.get('closed_won', 0),
-                'conversion_rate': round(funnel.get('closed_won', 0) / max(1, sum(funnel.values())) * 100, 1),
-            }
-        })
-    except Exception as e:
-        return error_response(f"Analytics Engine Error: {str(e)}", 500)
+        return success_response(dashboard_stats())
+    except Exception as exc:
+        app.logger.error('Dashboard totals unavailable (%s)', type(exc).__name__)
+        return error_response('تعذّر تحميل التقرير', 503)
 
 
 # ==================== SECURITY HELPERS ====================
@@ -5069,27 +4951,41 @@ def set_developer_commission_rate(dev_id):
 @require_auth
 def get_offplan():
     try:
+        from offer_inventory import availability, evidence
+
+        for_offer = request.args.get('offerable') == '1'
         status = request.args.get('status')
         search = request.args.get('search', '').strip()
         rows = []
+        offset = 0
         while True:
             # Lists need one cover and summary fields. Full descriptions, amenity
             # payloads and payment plans belong to the selected project only.
             cols = 'id,name,developer,location,city,lat,lng,total_units,sold_units,handover_date,price_from,price_to,status,images,source,created_at'
+            if for_offer:
+                cols = ('id,name,developer,location,price_from,total_units,sold_units,status,source,'
+                        'source_sale_status,source_synced_at,source_updated_at,price_recorded_at,updated_at')
             q = db.table('offplan_projects').select(cols).order('created_at', desc=True).order('id')
-            if status:
+            if for_offer:
+                q = q.eq('status', 'active').gt('price_from', 0)
+            elif status:
                 q = q.eq('status', status)
             if search:
                 q = q.or_(or_ilike(('name', 'developer', 'location'), search))
-            batch = q.range(len(rows), len(rows) + 999).execute().data or []
+            batch = q.range(offset, offset + 999).execute().data or []
+            offset += len(batch)
             for row in batch:
                 row = {k: v for k, v in row.items() if k in cols.split(',')}
+                if for_offer:
+                    if availability(row, project=True) == 'available':
+                        rows.append({**row, **evidence(row, project=True)})
+                    continue
                 row['images'] = (row.get('images') or [])[:1]
                 row['_list_summary'] = True
                 rows.append(row)
             if len(batch) < 1000:
                 break
-        if any(r.get('source') == 'reelly_chrome' for r in rows):
+        if not for_offer and any(r.get('source') == 'reelly_chrome' for r in rows):
             import core
             from offplan_assets import replace_urls
             rows, _ = replace_urls(str(core.get_tenant() or core._org_for_user(request.user_id)), rows)
@@ -5389,103 +5285,75 @@ TARGET_METRICS = {
 
 
 def _month_bounds(now=None):
-    """أول الشهر الحالي وأول اللي بعده — UTC زي باقي النظام."""
-    now = now or datetime.utcnow()
+    """Dubai midnight on the first day of this month and the next."""
+    from report_dates import dubai_time, dubai_today
+    now = dubai_time(now if now is not None else dubai_today())
     start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    if start.month == 12:
-        nxt = start.replace(year=start.year + 1, month=1)
-    else:
-        nxt = start.replace(month=start.month + 1)
-    return start, nxt
+    return start, (start + timedelta(days=32)).replace(day=1)
 
 
 def _achieved_this_month(employee_ids):
-    """
-    الإنجاز الفعلي للشهر الحالي لكل موظف.
+    """Count calls and meetings by event, deals and commission by recognized contract."""
+    from flask import has_request_context
+    from report_dates import dubai_today, report_period
+    from transaction_finance import contract_day, iter_rows, money, recognized
 
-    ⚠️ **الميتنجز بتتعدّ من `actions_log` مش من حالة الليد.**
-
-    حالة الليد بتقول «فيه ميتنج دلوقتي». لو العميل اتحرّك بعدها
-    لـ`negotiation`، الحالة بتتغيّر والميتنج بيختفي من العدّ —
-    يعني المندوب الشاطر اللي بيحرّك عملاءه للمرحلة اللي بعدها
-    كان هيبان أقل من اللي واقف مكانه. سجل الأفعال بيقول «اتعمل
-    ميتنج يوم كذا» وده اللي بيتقاس عليه التارجت.
-
-    استعلام واحد لكل مصدر — مش واحد لكل موظف.
-    """
-    start, nxt = _month_bounds()
-    since, until = start.isoformat(), nxt.isoformat()
+    today = dubai_today()
+    month = report_period(today.day, end=today)
     ids = [i for i in (employee_ids or []) if i]
-    out = {i: {k: 0.0 for k in TARGET_METRICS} for i in ids}
+    out = {i: dict.fromkeys(TARGET_METRICS, 0) for i in ids}
     if not ids:
         return out
 
-    # ── الأفعال: ميتنجز + مكالمات + صفقات ──
-    #
-    # ⚠️ الفلترة على **نوع الفعل في الاستعلام نفسه**.
-    #
-    # النسخة الأولى كانت بتسحب كل أفعال الشهر وترمي أغلبها هنا.
-    # في بيانات النهاردة ده ٥٥ صف من ٧٠٠ — يعني ٩٢٪ من اللي
-    # اتسحب اترمى. والأخطر إن السقف ٢٠,٠٠٠: السيستم معمول
-    # لـ١٠٠–١٠٠٠ ليد في اليوم، وفريق شغّال بيعدّي الرقم ده في
-    # شهر بسهولة (ملاحظات + تغيير حالة + بصمات حضور).
-    #
-    # ولو عدّاه، الصفوف الزيادة بتتقص **في صمت** والتارجت يقول
-    # «٣ ميتنجز» والحقيقة ١٢ — رقم غلط في تقييم موظف، ومحدش
-    # يعرف إن فيه حاجة اتقصّت.
-    KIND = {'meeting_booked': 'meetings', 'call_made': 'calls',
-            'deal_closed': 'deals'}
-    ACT_LIMIT = 20000
-    try:
-        acts = db.table('actions_log').select('employee_id, action').in_(
-            'employee_id', ids).in_('action', list(KIND)).gte(
-            'created_at', since).lt('created_at', until).limit(
-            ACT_LIMIT).execute()
-        rows = getattr(acts, 'data', None) or []
-        # ولو حصل ووصلنا للسقف رغم الفلترة — نقولها بدل ما نكذب
-        if len(rows) >= ACT_LIMIT:
-            app.logger.error(
-                'التارجت: عدد الأفعال وصل السقف (%s) — الأرقام ناقصة',
-                ACT_LIMIT)
-        for r in rows:
-            key = KIND.get(r.get('action'))
-            eid = r.get('employee_id')
-            if key and eid in out:
-                out[eid][key] += 1
-    except Exception as e:
-        app.logger.warning('التارجت: عدّ الأفعال فشل: %s', e)
+    # The first page is usable only when the exact count proves it is complete.
+    # If a PostgREST cap intervenes, re-read the result in stable ID order.
+    ACT_LIMIT = 1000
 
-    # ── الصفقات من الليدز كمان ──
-    #
-    # `deal_closed` مش دايماً بيتكتب في `actions_log` (الاستيراد
-    # والتحويلات القديمة)، فبناخد **الأكبر** من المصدرين — عدّ
-    # ناقص في التارجت أسوأ من تكرار.
-    try:
-        won = db.table('leads').select('assigned_to').in_(
-            'assigned_to', ids).eq('status', 'closed_won').gte(
-            'updated_at', since).lt('updated_at', until).limit(20000).execute()
-        by_lead = {}
-        for r in (getattr(won, 'data', None) or []):
-            eid = r.get('assigned_to')
-            if eid in out:
-                by_lead[eid] = by_lead.get(eid, 0) + 1
-        for eid, n in by_lead.items():
-            out[eid]['deals'] = max(out[eid]['deals'], n)
-    except Exception as e:
-        app.logger.warning('التارجت: عدّ الصفقات فشل: %s', e)
+    def complete(build):
+        res = build().limit(ACT_LIMIT).execute()
+        rows = res.data or []
+        if res.count is not None and res.count == len(rows):
+            return rows
+        app.logger.info('التارجت: الاستعلام وصل السقف، جاري جلب كل الصفحات')
+        return iter_rows(lambda: build().order('id'))
 
-    # ── العمولة ──
-    try:
-        txns = db.table('transactions').select(
-            'agent_id, commission_amount').in_('agent_id', ids).gte(
-            'created_at', since).lt('created_at', until).limit(5000).execute()
-        for r in (getattr(txns, 'data', None) or []):
-            eid = r.get('agent_id')
-            if eid in out:
-                out[eid]['commission'] += float(r.get('commission_amount') or 0)
-    except Exception as e:
-        app.logger.warning('التارجت: عدّ العمولات فشل: %s', e)
+    kind = {'meeting_booked': 'meetings', 'call_made': 'calls', 'deal_closed': 'deals'}
+    actions = complete(lambda: db.table('actions_log').select(
+        'employee_id,action', count='exact').in_('employee_id', ids).in_('action', list(kind))
+        .gte('created_at', month.start_utc).lt('created_at', month.stop_utc))
+    for row in actions:
+        key, eid = kind.get(row.get('action')), row.get('employee_id')
+        if key and eid in out:
+            out[eid][key] += 1
 
+    # Legacy action/lead counters may predate the transactions ledger. Once an
+    # employee has ledger history, cancelled or pending deals cannot earn credit.
+    with_ledger = set()
+    transactions = complete(lambda: db.table('transactions').select(
+        'agent_id,status,commission_amount,contract_date,created_at', count='exact').in_('agent_id', ids))
+    for row in transactions:
+        eid = row.get('agent_id')
+        if eid not in out:
+            continue
+        if eid not in with_ledger:
+            out[eid]['deals'] = 0
+            with_ledger.add(eid)
+        if recognized(row) and month.contains(contract_day(row)):
+            out[eid]['deals'] += 1
+            out[eid]['commission'] += money(row.get('commission_amount'))
+
+    hidden = hidden_lead_owner_ids(request.user_id) if has_request_context() else set()
+    legacy = [i for i in ids if i not in with_ledger and str(i) not in hidden]
+    if legacy:
+        from collections import Counter
+        won = complete(lambda: db.table('leads').select('assigned_to', count='exact')
+                       .in_('assigned_to', legacy).eq('is_active', True).eq('status', 'closed_won')
+                       .gte('updated_at', month.start_utc).lt('updated_at', month.stop_utc))
+        for eid, count in Counter(r.get('assigned_to') for r in won).items():
+            if eid in legacy:
+                out[eid]['deals'] = max(out[eid]['deals'], count)
+    for record in out.values():
+        record['commission'] = float(record['commission'])
     return out
 
 
@@ -5494,22 +5362,17 @@ def _achieved_this_month(employee_ids):
 def list_staff_targets():
     """الفريق + تاريخ التعيين + تارجتات الشهر + الإنجاز الفعلي."""
     try:
-        emps = db.table('employees').select(
-            'id, full_name, email, role, title, job_title, phone, hire_date, is_active'
-        ).eq('is_active', True).order('full_name').limit(500).execute()
-        people = getattr(emps, 'data', None) or []
+        from transaction_finance import iter_rows
+
+        people = list(iter_rows(lambda: db.table('employees').select(
+            'id,full_name,email,role,title,job_title,phone,hire_date,is_active', count='exact'
+        ).eq('is_active', True).order('full_name').order('id')))
         ids = [p['id'] for p in people if p.get('id')]
 
         targets = {}
-        try:
-            rows = db.table('kpi_targets').select(
-                'agent_id, metric, target_value').eq(
-                'period', 'monthly').in_('agent_id', ids).limit(5000).execute()
-            for r in (getattr(rows, 'data', None) or []):
-                targets.setdefault(r['agent_id'], {})[r['metric']] = float(
-                    r.get('target_value') or 0)
-        except Exception as e:
-            app.logger.warning('قراءة التارجتات فشلت: %s', e)
+        for row in iter_rows(lambda: db.table('kpi_targets').select(
+                'agent_id,metric,target_value', count='exact').eq('period', 'monthly').order('id')):
+            targets.setdefault(row['agent_id'], {})[row['metric']] = float(row.get('target_value') or 0)
 
         achieved = _achieved_this_month(ids)
 
@@ -5522,9 +5385,9 @@ def list_staff_targets():
         # بيتبعت لكل مدير هو تسريب مستني يحصل.
         prof = {}
         try:
-            rows = db.table('personal_records').select(
-                'employee_id, ' + ', '.join(_PR_REQUIRED)).in_(
-                'employee_id', ids).limit(1000).execute().data or []
+            rows = iter_rows(lambda: db.table('personal_records').select(
+                'employee_id, ' + ', '.join(_PR_REQUIRED), count='exact'
+            ).eq('subject_type', 'employee').order('id'))
             for r in rows:
                 miss = [k for k in _PR_REQUIRED if not r.get(k)]
                 prof[r['employee_id']] = {
@@ -5594,70 +5457,12 @@ def set_staff_targets(user_id):
 @app.route('/api/kpi', methods=['GET'])
 @check_role(['admin', 'manager'])
 def get_kpi():
+    from modules.reports import monthly_kpi
     try:
-        now = datetime.utcnow()
-        month_start = now.replace(day=1, hour=0, minute=0, second=0).isoformat()
-
-        # Monthly deals
-        try:
-            deals = db.table('leads').select('id', count='exact').eq('status', 'closed_won').gte('updated_at', month_start).execute()
-            monthly_deals = deals.count or 0
-        except Exception:
-            monthly_deals = 0
-
-        # Monthly revenue from transactions
-        try:
-            txns = db.table('transactions').select('amount').gte('created_at', month_start).execute()
-            monthly_revenue = sum(float(t.get('amount', 0) or 0) for t in (txns.data or []))
-        except Exception:
-            monthly_revenue = 0
-
-        # Conversion rate
-        try:
-            total_leads = db.table('leads').select('id', count='exact').gte('created_at', month_start).execute()
-            total_count = total_leads.count or 1
-            conversion_rate = round(monthly_deals / total_count * 100, 1) if total_count > 0 else 0
-        except Exception:
-            conversion_rate = 0
-
-        # Team performance
-        try:
-            # نفس باج الدور: 'agent' مش قيمة صالحة — الودجت كان فاضي دايماً
-            team = db.table('employees').select('full_name, total_deals, total_xp').eq('role', 'sales_agent').order('total_deals', desc=True).limit(10).execute()
-            team_performance = [{'name': t['full_name'], 'deals': t.get('total_deals', 0)} for t in (team.data or [])]
-        except Exception:
-            team_performance = []
-
-        # KPI Targets
-        try:
-            targets = db.table('kpi_targets').select('*').eq('period', 'monthly').execute()
-            # ⚠️ `metric` متخزّن بالإنجليزي (deals/calls/...) — نفس
-            # مفتاح TARGET_METRICS فوق. من غير الترجمة هنا كان بيوصل
-            # للواجهة خام، فكارت «أهداف الشهر» كان بيعرض كلمات
-            # إنجليزي جوّه شاشة عربي بالكامل.
-            targets_data = [
-                {**row, 'metric': TARGET_METRICS.get(row.get('metric'), row.get('metric'))}
-                for row in (targets.data or [])
-            ]
-        except Exception:
-            targets_data = []
-
-        return success_response({
-            'kpis': {
-                'monthly_deals': monthly_deals,
-                'monthly_revenue': monthly_revenue,
-                'conversion_rate': conversion_rate,
-                'avg_close_days': 0,
-            },
-            'team_performance': team_performance,
-            'targets': targets_data,
-        })
-    except Exception:
-        return success_response({
-            'kpis': {'monthly_deals': 0, 'monthly_revenue': 0, 'conversion_rate': 0, 'avg_close_days': 0},
-            'team_performance': [],
-            'targets': [],
-        })
+        return success_response(monthly_kpi(TARGET_METRICS))
+    except Exception as exc:
+        app.logger.error('KPI totals unavailable (%s)', type(exc).__name__)
+        return error_response('تعذّر تحميل التقرير', 503)
 
 
 # ==================== CUSTOM FIELDS ====================

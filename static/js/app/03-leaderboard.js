@@ -1777,6 +1777,20 @@ const TXN_STATUS_LABELS = {
 };
 const TXN_STATUS_BADGE  = { pending: 'badge-warning', approved: 'badge-info', completed: 'badge-success', cancelled: 'badge-danger' };
 
+function transactionActions(t) {
+  const role = typeof currentRole === 'function' ? currentRole() : '';
+  const manage = ['owner', 'admin', 'manager'].includes(role);
+  const earned = t.status === 'approved' || t.status === 'completed';
+  const paid = Number(t.collected_amount || 0) || (t.payment_status === 'collected' ? Number(t.commission_amount || 0) : 0);
+  return {
+    edit: t.status !== 'cancelled' && (manage || (t.status === 'pending' && ['sales_agent', 'telesales'].includes(role))),
+    remove: manage && !paid,
+    cancel: manage && t.status !== 'cancelled',
+    approve: manage && t.status === 'pending',
+    collect: (manage || role === 'accountant') && earned && paid < Number(t.commission_amount || 0),
+  };
+}
+
 function viewTransaction(id) {
   const t = (window._txnsCache || []).find(x => String(x.id) === String(id));
   if (!t) return;
@@ -1785,19 +1799,34 @@ function viewTransaction(id) {
   const html = '<div style="font-family:Cairo,sans-serif;padding:20px;min-width:300px">'+
     '<h3 style="font-size:18px;font-weight:700;margin-bottom:16px;color:var(--color-primary)">🧾 تفاصيل العملية</h3>'+
     '<div style="line-height:2.2;font-size:14px">'+
-    '📅 <b>التاريخ:</b> '+(t.created_at ? fmtDate(t.created_at) : '—')+'<br>'+
-    '🏠 <b>العقار:</b> '+((t.listings && t.listings.title) || '—')+'<br>'+
-    '👤 <b>المشتري/المستأجر:</b> '+((t.leads && t.leads.name) || '—')+'<br>'+
+    '📅 <b>التاريخ:</b> '+(t.contract_date || t.created_at ? fmtDate(t.contract_date || t.created_at) : '—')+'<br>'+
+    '🏠 <b>العقار:</b> '+esc(t.listings?.title || t.property_title || '—')+'<br>'+
+    '👤 <b>المشتري/المستأجر:</b> '+esc(t.leads?.name || '—')+'<br>'+
     '🔖 <b>النوع:</b> '+typeLabel+'<br>'+
     '💰 <b>المبلغ:</b> '+Number(t.amount||0).toLocaleString()+' AED<br>'+
     '🟢 <b>العمولة:</b> '+Number(t.commission_amount||0).toLocaleString()+' AED<br>'+
     '📊 <b>الحالة:</b> '+statusLabel+'<br>'+
-    (t.notes?'📝 <b>ملاحظات:</b> '+t.notes+'<br>':'')+
+    (t.notes?'📝 <b>ملاحظات:</b> '+esc(t.notes)+'<br>':'')+
     '</div></div>';
   const modal = document.createElement('div');
   modal.className = 'fixed inset-0 bg-black/60 flex items-center justify-center z-[999]';
   modal.onclick = e => { if (e.target === modal) modal.remove(); };
-  modal.innerHTML = `<div class="card rounded-xl max-w-md w-full mx-4" style="max-height:80vh;overflow-y:auto">${html}<div style="padding:0 20px 20px;display:flex;gap:8px"><button ${__on('click', function (event) { editTransaction((t.id));this.closest('.fixed').remove() })} class="btn btn-primary btn-sm">✏️ تعديل</button><button ${__on('click', function (event) { deleteTransaction((t.id));this.closest('.fixed').remove() })} class="btn btn-sm" style="color:var(--color-danger)">🗑️ حذف</button><button ${__on('click', function (event) { this.closest('.fixed').remove() })} class="btn btn-ghost btn-sm">إغلاق</button></div></div>`;
+  const actions = transactionActions(t);
+  modal.innerHTML = `<div class="card rounded-xl max-w-md w-full mx-4" style="max-height:80vh;overflow-y:auto">
+    ${html}
+    <div style="padding:0 20px 20px;display:flex;gap:8px;flex-wrap:wrap">
+      ${actions.edit ? `<button ${__on('click', () => { editTransaction(t.id); modal.remove(); })} class="btn btn-primary btn-sm">✏️ تعديل</button>` : ''}
+      ${actions.cancel ? `<button ${__on('click', async () => {
+        if (!confirm('إلغاء الصفقة يستبعدها من الحسابات ويحفظ سجل التحصيل. هل تستمر؟')) return;
+        try {
+          await api('/api/transactions/' + t.id, {method:'PATCH', body:{status:'cancelled',finance_revision:t.finance_revision}});
+          modal.remove();
+          loadTransactions();
+        } catch (e) { toast(e.message, 'error'); }
+      })} class="btn btn-sm" style="color:var(--color-danger)">إلغاء الصفقة</button>` : ''}
+      ${actions.remove ? `<button ${__on('click', () => { deleteTransaction(t.id); modal.remove(); })} class="btn btn-sm" style="color:var(--color-danger)">🗑️ حذف</button>` : ''}
+      <button ${__on('click', () => { modal.remove(); })} class="btn btn-ghost btn-sm">إغلاق</button>
+    </div></div>`;
   document.body.appendChild(modal);
 }
 
@@ -1822,7 +1851,7 @@ async function loadTransactions() {
       <div class="kpi-card">
         <div class="kpi-label">إجمالي العمليات</div>
         <div class="kpi-value" style="color: var(--color-primary);">${(summary.total_count || 0).toLocaleString()}</div>
-        <div style="font-size: var(--fs-xs); color: var(--color-text-muted);">عبر كل الحالات</div>
+        <div style="font-size: var(--fs-xs); color: var(--color-text-muted);">موافق عليها / مكتملة</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">إجمالي المبالغ</div>
@@ -1851,15 +1880,12 @@ async function loadTransactions() {
       const typeBadge = t.type === 'sale' ? 'badge-info' : 'badge-primary';
       const typeLabel = t.type === 'sale' ? '🏠 بيع' : '🔑 إيجار';
       const payMap = { collected: ['badge-success','✅ محصّل'], partial: ['badge-warning','◐ جزئي'], overdue: ['badge-danger','⚠️ متأخر'], due: ['badge-muted','⏳ مستحق'], cancelled: ['badge-muted','ملغي'] };
-      const pm = payMap[t.payment_status || 'due'] || payMap.due;
-      const canCollect = (t.status === 'approved' || t.status === 'completed') && t.payment_status !== 'collected';
+      const pm = payMap[t.status === 'cancelled' ? 'cancelled' : t.payment_status] || payMap.due;
       // ⚠️ المحاسب يقدر يسجّل تحصيل بس — مايقدرش يعدّل/يحذف/يوافق
       // على صفقة (ده قرار تجاري، لسه مقصور على أدمن/مدير في
       // الباك إند). من غير الإخفاء هنا كان هيشوف الأزرار وتفشل
       // بـ403 لما يدوس — منع من غير إخفاء بيبقى إحباط، مش أمان.
-      const _role = typeof currentRole === 'function' ? currentRole() : '';
-      const canEditDelete = ['admin', 'manager', 'sales_agent'].includes(_role);
-      const canApprove = ['admin', 'manager'].includes(_role);
+      const { edit: canEdit, remove: canDelete, approve: canApprove, collect: canCollect } = transactionActions(t);
       return `
       <tr ${__on('click', () => { viewTransaction((t.id)) })} style="cursor:pointer">
         <td style="font-size: var(--fs-xs); color: var(--color-text-muted);">${fmtDate(t.contract_date || t.created_at)}</td>
@@ -1871,8 +1897,8 @@ async function loadTransactions() {
         <td style="text-align: end; font-family: var(--font-mono); color: var(--color-success); font-weight: var(--fw-semibold);">${Number(t.commission_amount||0).toLocaleString()}</td>
         <td><span class="badge ${statusBadge}">${statusLabel}</span><br><span class="badge ${pm[0]}" style="font-size:10px;margin-top:3px;display:inline-block;">${pm[1]}</span></td>
         <td style="display:flex;gap:4px;align-items:center;flex-wrap:wrap" ${__on('click', (event) => { event.stopPropagation() })}>
-          ${canEditDelete ? `<button ${__on('click', () => { editTransaction((t.id)) })} class="btn btn-ghost btn-sm" title="تعديل">✏️</button>` : ''}
-          ${canEditDelete ? `<button ${__on('click', () => { deleteTransaction((t.id)) })} class="btn btn-ghost btn-sm" title="حذف" style="color:var(--color-danger)">🗑️</button>` : ''}
+          ${canEdit ? `<button ${__on('click', () => { editTransaction((t.id)) })} class="btn btn-ghost btn-sm" title="تعديل">✏️</button>` : ''}
+          ${canDelete ? `<button ${__on('click', () => { deleteTransaction((t.id)) })} class="btn btn-ghost btn-sm" title="حذف" style="color:var(--color-danger)">🗑️</button>` : ''}
           ${(canApprove && t.status === 'pending') ? `<button ${__on('click', () => { approveTxn((t.id)) })} class="btn btn-success btn-sm" title="موافقة">✅</button>` : ''}
           ${canCollect ? `<button ${__on('click', () => { collectTxn((t.id), (Number(t.commission_amount||0)), (Number(t.collected_amount||0))) })} class="btn btn-secondary btn-sm" title="تسجيل تحصيل">💵</button>` : ''}
         </td>
@@ -1892,13 +1918,15 @@ async function approveTxn(id) {
 }
 
 async function collectTxn(id, commission, collected) {
-  const remaining = Math.max((commission || 0) - (collected || 0), 0);
+  const remaining = Math.max(Math.round((commission - collected) * 100) / 100, 0);
   const input = prompt(`💵 تسجيل تحصيل\nالعمولة: ${Number(commission||0).toLocaleString()} AED\nمحصّل سابقًا: ${Number(collected||0).toLocaleString()} AED\nالمتبقي: ${remaining.toLocaleString()} AED\n\nاكتب المبلغ المُحصّل الآن (فاضي = المتبقي كامل):`, remaining ? String(remaining) : '');
   if (input === null) return;
-  const amount = input.trim() === '' ? remaining : parseFloat(input);
-  if (isNaN(amount) || amount <= 0) { toast('مبلغ غير صحيح', 'error'); return; }
+  const amount = input.trim() === '' ? remaining : Number(input);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > remaining) { toast('مبلغ غير صحيح', 'error'); return; }
   try {
-    await api(`/api/transactions/${id}/collect`, { method: 'POST', body: { amount, add_to_previous: true } });
+    await api(`/api/transactions/${id}/collect`, {
+      method: 'POST', body: { amount, add_to_previous: true, expected_collected: collected, request_key: crypto.randomUUID() },
+    });
     toast('✅ اتسجّل التحصيل', 'success');
     loadTransactions();
     if (typeof loadSolAccounts === 'function' && document.querySelector('.sol-panel[data-sol="accounts"]')?.style.display !== 'none') loadSolAccounts();
@@ -1909,20 +1937,40 @@ async function editTransaction(id) {
   try {
     const data = await api('/api/transactions/' + id);
     const t = data.transaction || data.data || data;
-    showTransactionModal();
+    const ready = showTransactionModal();
     _editTxnId = id;
-    const f = (sel, val) => { const e = document.querySelector(sel); if (e) e.value = val || ''; };
-    f('#tx-type', t.type);
-    f('#tx-listing', t.listing_id);
-    f('#tx-lead', t.lead_id);
-    f('#tx-amount', t.amount);
-    f('#tx-commission-rate', t.commission_rate);
-    f('#tx-commission-amount', t.commission_amount);
-    f('#tx-status', t.status);
-    f('#tx-notes', t.notes);
+    _txnRevision = t.finance_revision;
+    const fields = {
+      type: 'type', amount: 'amount', commission: 'commission_rate', 'contract-date': 'contract_date', notes: 'notes',
+      'prop-type': 'property_type', 'prop-title': 'property_title', 'prop-address': 'property_address',
+      'prop-emirate': 'property_emirate', 'prop-size': 'property_size', 'prop-bed': 'property_bedrooms',
+      'prop-bath': 'property_bathrooms', 'broker-split': 'broker_commission_split',
+      'agent-comm': 'agent_commission_pct', 'company-comm': 'company_commission_pct',
+      'broker-company': 'broker_company', 'broker-agent': 'broker_agent_name',
+      'broker-phone': 'broker_phone', 'broker-email': 'broker_email', 'broker-license': 'broker_license',
+    };
+    for (const party of ['party', 'party2']) {
+      for (const key of ['role', 'name', 'phone', 'email', 'id', 'nat']) {
+        fields[party + '-' + key] = party + '_' + (key === 'id' ? 'id_number' : key === 'nat' ? 'nationality' : key);
+      }
+    }
+    for (const [name, field] of Object.entries(fields)) {
+      const el = document.getElementById('tx-' + name);
+      if (el) el.value = t[field] ?? '';
+    }
+    document.getElementById('tx-prop-furnished').checked = !!t.property_furnished;
+    await ready;
+    if (_editTxnId === id) {
+      const broker = document.getElementById('tx-broker-external');
+      if (t.external_sales_id && !Array.from(broker.options).some(o => o.value === t.external_sales_id)) {
+        broker.add(new Option(t.broker_agent_name || t.broker_company || '—', t.external_sales_id));
+      }
+      broker.value = t.external_sales_id || '';
+      broker.disabled = false;
+    }
   } catch(e) { toast(e.message, 'error'); }
 }
-let _editTxnId = null;
+let _editTxnId = null, _txnRequestKey = null, _txnRevision, _txnBusy = false;
 
 function viewOwner(o) {
   const html = '<div style="font-family:Cairo,sans-serif;padding:20px;min-width:300px">'+
@@ -2026,17 +2074,39 @@ async function txdUploadAll(txId){
   }
   window._txnDocs=[];
 }
-function showTransactionModal() { _editTxnId = null; window._txnDocs=[]; document.getElementById('transaction-modal').classList.remove('hidden'); loadTxnOptions(); try{txdRender();}catch(e){} }
+function showTransactionModal() {
+  _editTxnId = null;
+  _txnRequestKey = crypto.randomUUID();
+  _txnRevision = undefined;
+  window._txnDocs = [];
+  $('#transaction-form').reset();
+  document.getElementById('tx-amount').step = '0.01';
+  document.getElementById('transaction-modal').classList.remove('hidden');
+  try { txdRender(); } catch (e) {}
+  document.getElementById('tx-broker-external').disabled = true;
+  $('#transaction-form button[type="submit"]').disabled = true;
+  return loadTxnOptions(_txnRequestKey);
+}
 function hideTransactionModal() { $('#transaction-modal').classList.add('hidden'); }
 
 window._extSalesCache = [];
-async function loadTxnOptions() {
+async function loadTxnOptions(key) {
   try {
     const ext = await api('/api/external-sales');
+    if (key !== _txnRequestKey) return;
     window._extSalesCache = ext.external_sales || (ext.data && ext.data.external_sales) || [];
     const sel = document.getElementById('tx-broker-external');
-    if (sel) sel.innerHTML = '<option value="">— بدون / إدخال يدوي —</option>' + window._extSalesCache.map(function(x){ return '<option value="'+x.id+'">'+x.name+(x.company_name?' — '+x.company_name:'')+'</option>'; }).join('');
-  } catch (e) {}
+    if (sel) {
+      sel.replaceChildren(new Option('— بدون / إدخال يدوي —',''));
+      window._extSalesCache.forEach(x => sel.add(new Option(x.name + (x.company_name ? ' — ' + x.company_name : ''), x.id)));
+    }
+  } catch (e) { toast(e.message, 'error'); }
+  finally {
+    if (key === _txnRequestKey) {
+      document.getElementById('tx-broker-external').disabled = false;
+      $('#transaction-form button[type="submit"]').disabled = _txnBusy;
+    }
+  }
 }
 function fillBrokerFromExternal(id) {
   const set = function(i,val){ const el=document.getElementById(i); if(el) el.value=(val==null?'':val); };
@@ -2055,11 +2125,15 @@ function showTxnTab(name) {
 
 $('#transaction-form').addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (_txnBusy || document.getElementById('tx-broker-external').disabled) return;
+  const requestKey = _txnRequestKey;
   const amount = parseFloat($('#tx-amount').value);
-  const commRate = parseFloat($('#tx-commission').value) || 2;
+  const commRate = $('#tx-commission').value === '' ? 2 : Number($('#tx-commission').value);
   const v = (id) => { const _e = document.getElementById(id); return _e ? _e.value : ''; };
   const vn = (id) => { const x = parseFloat(v(id)); return isNaN(x) ? null : x; };
   try {
+    _txnBusy = true;
+    $('#transaction-form button[type="submit"]').disabled = true;
     const _txRes = await api(_editTxnId ? ('/api/transactions/'+_editTxnId) : '/api/transactions', { method: _editTxnId ? 'PATCH' : 'POST', body: {
       // Basic
       listing_id: v('tx-listing') || null,
@@ -2067,7 +2141,8 @@ $('#transaction-form').addEventListener('submit', async (e) => {
       type: v('tx-type'),
       amount,
       commission_rate: commRate,
-      commission_amount: amount * commRate / 100,
+      request_key: _editTxnId ? undefined : requestKey,
+      finance_revision: _txnRevision,
       contract_date: v('tx-contract-date') || null,
       notes: [v('tx-notes').trim(), v('txd-general').trim()].filter(Boolean).join(' - ') || null,
       // Property
@@ -2101,14 +2176,19 @@ $('#transaction-form').addEventListener('submit', async (e) => {
       broker_license:           v('tx-broker-license').trim() || null,
       broker_commission_split:  vn('tx-broker-split'),
       agent_id:               v('tx-agent') || null,
-      agent_commission_pct:   vn('tx-agent-comm'),
-      company_commission_pct: vn('tx-company-comm'),
+      agent_commission_pct:   $('#tx-agent-comm') ? vn('tx-agent-comm') : undefined,
+      company_commission_pct: $('#tx-company-comm') ? vn('tx-company-comm') : undefined,
     }});
+    if (_txnRequestKey !== requestKey) { loadTransactions(); return; }
     toast(_editTxnId ? '✅ تم تعديل العملية' : '✅ تم إضافة العملية');
     const _txId=_editTxnId||(_txRes&&_txRes.transaction&&_txRes.transaction.id)||(_txRes&&_txRes.data&&_txRes.data.transaction&&_txRes.data.transaction.id);
     if(_txId&&window._txnDocs&&window._txnDocs.length){ try{ await txdUploadAll(_txId); }catch(e){} }
     hideTransactionModal(); $('#transaction-form').reset(); showTxnTab('basic'); loadTransactions();
   } catch (err) { toast(err.message, 'error'); }
+  finally {
+    _txnBusy = false;
+    $('#transaction-form button[type="submit"]').disabled = document.getElementById('tx-broker-external').disabled;
+  }
 });
 
 // ============================================================

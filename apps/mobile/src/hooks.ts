@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef, useCallback } from "react";
+import { pageResult } from "./workspace";
 import { api } from "./context";
 import { Row, joinUnique } from "./domain";
 export function useRead<T = any>(path: string | null) {
@@ -74,10 +75,11 @@ export function usePaged(path: string, key: string, offset = false) {
         );
         if (g !== generation.current) return;
         const incoming = d[key] || [];
-        setRows((old) => (reset ? incoming : joinUnique(old, incoming)));
-        setTotal(Number(d.total) || 0);
-        more.current = d.has_more ?? page.current * 20 < Number(d.total);
-        page.current++;
+        const result = pageResult(d, page.current, offset);
+        setRows((old) => result.replace ? incoming : joinUnique(old, incoming));
+        setTotal(result.total);
+        more.current = result.more;
+        page.current = result.next;
       } catch (e) {
         if (g === generation.current) setError(e);
       } finally {

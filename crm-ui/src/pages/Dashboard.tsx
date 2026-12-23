@@ -1,5 +1,5 @@
 import { isEn, t } from '../i18n';
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Avatar, Badge, Button, Grid, Empty, List, Progress, Segmented, Skeleton, Space, Tag, Typography, theme } from 'antd';
 import { ArrowDownOutlined, ArrowUpOutlined, MessageOutlined, PhoneOutlined } from '@ant-design/icons';
 import { PageContainer, ProCard, StatisticCard } from '@ant-design/pro-components';
@@ -7,8 +7,8 @@ import { useNavigation } from '@refinedev/core';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import dayjs from 'dayjs';
 import { SOURCE, STATUS } from '../api';
-import { ago, money, POLL, useApi } from '../hooks';
-import { isManager, useMe } from '../me';
+import { ago, Err, money, POLL, useApi } from '../hooks';
+import { isManager, roleAllows, useMe } from '../me';
 import { ROLE } from '../labels';
 
 /*
@@ -77,81 +77,86 @@ function FeedCard() {
   );
 }
 
+const FinancialDashboard = lazy(() => import('./Accounts').then((m) => ({ default: m.AccountsPage })));
+
 export function DashboardPage() {
   const { me } = useMe();
-  dayjs.locale(isEn ? 'en' : 'ar'); // pro-components بيقلب لغة dayjs العامة لصيني
+  dayjs.locale(isEn ? 'en' : 'ar');
+  if (!me) return <Skeleton active />;
+  if (me.role === 'accountant') {
+    return <Suspense fallback={<Skeleton active />}><FinancialDashboard /></Suspense>;
+  }
   return isManager(me) ? <ManagerDashboard /> : <AgentDashboard />;
 }
+
+type SalesOverview = {
+  period_start: string; period_end: string; today: number; leads: number; deals: number;
+  previous_leads: number; previous_deals: number; conversion_rate: number;
+  daily: { day: string; leads: number; deals: number }[];
+  sources: { name: string; value: number }[];
+  agents: { name: string; value: number }[];
+};
+
 
 function ManagerDashboard() {
   const { token } = theme.useToken();
   const { me } = useMe();
   const stats = useApi<any>('/api/admin/dashboard/stats', [], { poll: POLL, live: ['leads'] });
-  const rep = useApi<any>('/api/reports/section/leads?days=60', [], { poll: POLL * 4 });
-  const acc = useApi<any>(me?.perms?.accounts !== false ? '/api/accounts/overview' : null);
+  const acc = useApi<any>(roleAllows(me, 'accounts') ? '/api/accounts/overview' : null, [], { poll: POLL * 4 });
   const today = useApi<any>('/api/me/today', [], { poll: POLL, live: ['leads'] });
   const online = useApi<any>('/api/admin/online-users', [], { poll: POLL });
   const [tab, setTab] = useState<'leads' | 'money'>('leads');
   const lg = Grid.useBreakpoint().lg;
 
   const s = useMemo(() => {
-    const r = rep.data;
-    if (!r) return null;
-    const H = r.headers || [];
-    const di = H.indexOf(t("التاريخ")), si = H.indexOf(t("الحالة")), src = H.indexOf(t("المصدر")), ai = H.indexOf(t("الموظف"));
-    const cut = dayjs().subtract(30, 'day');
-    const days: Record<string, { l: number; w: number }> = {};
-    for (let i = 29; i >= 0; i--) days[dayjs().subtract(i, 'day').format('YYYY-MM-DD')] = { l: 0, w: 0 };
-    let cur = 0, prev = 0, wonCur = 0, wonPrev = 0, todayN = 0, yestN = 0;
-    const bySource: Record<string, number> = {}, byAgent: Record<string, number> = {};
-    const t0 = dayjs().format('YYYY-MM-DD'), y0 = dayjs().subtract(1, 'day').format('YYYY-MM-DD');
-    for (const row of r.rows || []) {
-      const k = String(row[di]).slice(0, 10), d = dayjs(k);
-      const won = row[si] === t("صفقة ناجحة") || row[si] === t("فاز");
-      if (k === t0) todayN++; if (k === y0) yestN++;
-      if (d.isAfter(cut)) {
-        cur++; if (won) wonCur++;
-        if (days[k]) { days[k].l++; if (won) days[k].w++; }
-        const sn = SOURCE[row[src]] || t(row[src] || t("غير محدد")); bySource[sn] = (bySource[sn] || 0) + 1;
-        if (ai >= 0 && row[ai] && row[ai] !== t("غير مسند")) byAgent[row[ai]] = (byAgent[row[ai]] || 0) + 1;
-      } else { prev++; if (won) wonPrev++; }
-    }
-    const daily = Object.entries(days).map(([k, v]) => ({ day: dayjs(k).format('D/M'), [t('ليدز')]: v.l, [t('صفقات')]: v.w }));
+    const sales: SalesOverview | undefined = stats.data?.sales;
+    if (!sales) return null;
     return {
-      daily, cur, prev, wonCur, wonPrev, todayN, yestN,
-      sources: Object.entries(bySource).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value),
-      agents: Object.entries(byAgent).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, 7),
+      ...sales,
+      daily: sales.daily.map((row) => ({
+        day: dayjs(row.day).format('D/M'), [t('ليدز')]: row.leads, [t('صفقات')]: row.deals,
+      })),
+      sources: sales.sources.map((row) => ({
+        ...row, name: typeof SOURCE[row.name] === 'string' ? SOURCE[row.name] : row.name,
+      })),
     };
-  }, [rep.data]);
+  }, [stats.data]);
 
-  const monthly = (acc.data?.monthly || []).slice(-6).map((m: any) => ({ day: m.month, [t('الإيرادات')]: m.revenue || 0, [t('المصروفات')]: m.expenses || 0 }));
-  const thisM = acc.data?.monthly?.at(-1), lastM = acc.data?.monthly?.at(-2);
+  // A missing calendar month means zero activity. Never label the last busy month as this one.
+  const monthly = s && acc.data?.monthly ? Array.from({ length: 6 }, (_, i) => {
+    const day = dayjs(s.period_end).subtract(5 - i, 'month').format('YYYY-MM');
+    const row = acc.data.monthly.find((m: any) => m.month === day);
+    return { day, [t('الإيرادات')]: row?.paid_revenue ?? 0, [t('المصروفات')]: row?.expenses ?? 0 };
+  }) : [];
+  const thisM = monthly[5]?.[t('الإيرادات')], lastM = monthly[4]?.[t('الإيرادات')];
   const funnel: any[] = stats.data?.funnel || [];
   const maxF = Math.max(1, ...funnel.map((f) => f.count));
   const todo = [...(today.data?.urgent || []), ...(today.data?.untouched || []), ...(today.data?.stale || [])];
   const axis = { stroke: token.colorTextTertiary, fontSize: 12 };
   const tip = { background: token.colorBgElevated, border: 'none', borderRadius: 8 };
-  const conv = s && s.cur ? Math.round((s.wonCur / s.cur) * 100) : 0;
+  const conv = s?.conversion_rate ?? 0;
+  if (stats.error || (stats.data && !s)) return <Err error={stats.error || t('تعذّر تحميل التقرير')} />;
 
   return (
     <PageContainer
-      header={{ title: t('أهلاً {0} 👋', me?.full_name), subTitle: dayjs().locale(isEn ? 'en' : 'ar').format('dddd D MMMM YYYY') }}
+      header={{ title: t('أهلاً {0} 👋', me?.full_name), subTitle: s ? dayjs(s.period_end).locale(isEn ? 'en' : 'ar').format('dddd D MMMM YYYY') : '' }}
       content={
         <Space size={32} wrap>
-          <StatisticCard.Statistic title={t('ليدز النهاردة')} value={s?.todayN ?? '—'} />
-          <StatisticCard.Statistic title={t('محتاجين حركة')} value={todo.length} />
-          <StatisticCard.Statistic title={t('أونلاين دلوقتي')} value={online.data?.active_count ?? 0} />
+          <StatisticCard.Statistic title={t('ليدز النهاردة')} value={s?.today ?? '—'} />
+          <StatisticCard.Statistic title={t('محتاجين حركة')} value={today.data ? todo.length : '—'} />
+          <StatisticCard.Statistic title={t('أونلاين دلوقتي')} value={online.data?.active_count ?? '—'} />
         </Space>
       }>
       <div style={{ display: 'grid', gap: 16 }}>
-        <StatisticCard.Group direction={Grid.useBreakpoint().lg ? 'row' : 'column'}>
-          <StatisticCard loading={!s} statistic={{ title: t('ليدز جديدة · {0} يوم', 30), value: s?.cur ?? 0, description: <Trend cur={s?.cur} prev={s?.prev} /> }}
+        <Err error={today.error || online.error || acc.error} />
+        <StatisticCard.Group direction={lg ? 'row' : 'column'}>
+          <StatisticCard loading={!s} statistic={{ title: t('ليدز جديدة · {0} يوم', 30), value: s?.leads ?? 0, description: <Trend cur={s?.leads} prev={s?.previous_leads} /> }}
             chart={s && <Mini data={s.daily} k={t('ليدز')} color="#2563EB" />} />
           <KDiv />
-          <StatisticCard loading={!s} statistic={{ title: t('صفقات ناجحة · {0} يوم', 30), value: s?.wonCur ?? 0, description: <Trend cur={s?.wonCur} prev={s?.wonPrev} /> }}
+          <StatisticCard loading={!s} statistic={{ title: t('صفقات ناجحة · {0} يوم', 30), value: s?.deals ?? 0, description: <Trend cur={s?.deals} prev={s?.previous_deals} /> }}
             chart={s && <Mini data={s.daily} k={t('صفقات')} color="#22C55E" />} />
           <KDiv />
-          <StatisticCard loading={acc.loading && !acc.data} statistic={{ title: t('إيرادات الشهر'), value: thisM?.revenue != null ? money(thisM.revenue) : '—', description: <Trend cur={thisM?.revenue} prev={lastM?.revenue} /> }} />
+          <StatisticCard loading={acc.loading && !acc.data} statistic={{ title: t('إيرادات الشهر'), value: money(thisM), description: <Trend cur={thisM} prev={lastM} /> }} />
           <KDiv />
           <StatisticCard loading={!s} statistic={{ title: t('نسبة التحويل'), value: `${conv}%`, description: <Typography.Text type="secondary">{t('{0} مستنيين توزيع', stats.data?.pool_count ?? 0)}</Typography.Text> }}
             chart={<Progress percent={conv} showInfo={false} strokeColor="#7C3AED" />} />
@@ -214,9 +219,9 @@ function ManagerDashboard() {
                   </PieChart>
                 </ResponsiveContainer>
                 {s.sources.slice(0, 6).map((x, i) => (
-                  <div key={x.name} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
+                  <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
                     <span><Badge color={COLORS[i % COLORS.length]} /> {x.name}</span>
-                    <span>{x.value} <Typography.Text type="secondary">· {Math.round((x.value / s.cur) * 100)}%</Typography.Text></span>
+                    <span>{x.value} <Typography.Text type="secondary">· {Math.round((x.value / s.leads) * 100)}%</Typography.Text></span>
                   </div>
                 ))}
               </>
@@ -257,16 +262,17 @@ function AgentDashboard() {
   return (
     <PageContainer
       header={{ title: t('أهلاً {0} 👋', me?.full_name), subTitle: t('المستوى {0} · {1} نقطة', sum.data?.me?.level ?? me?.level ?? 1, sum.data?.me?.total_xp ?? 0) }}
-      content={<StatisticCard.Statistic title={t('محتاجين حركة النهاردة')} value={todo.length} />}>
+      content={<StatisticCard.Statistic title={t('محتاجين حركة النهاردة')} value={today.data ? todo.length : '—'} />}>
       <div style={{ display: 'grid', gap: 16 }}>
+        <Err error={sum.error || st.error || today.error} />
         <StatisticCard.Group direction={Grid.useBreakpoint().lg ? 'row' : 'column'}>
           <StatisticCard loading={!sum.data} statistic={{ title: t('ليدزي'), value: sum.data?.total_leads ?? 0 }} />
           <KDiv />
           <StatisticCard loading={!sum.data} statistic={{ title: t('صفقاتي'), value: sum.data?.won ?? 0 }} />
           <KDiv />
-          <StatisticCard loading={!st.data} statistic={{ title: t('مكالمات الشهر'), value: s.calls_made ?? 0 }} />
+          <StatisticCard loading={!st.data} statistic={{ title: t('مكالمات آخر {0} يوم', 30), value: s.calls_made ?? 0 }} />
           <KDiv />
-          <StatisticCard loading={!st.data} statistic={{ title: t('رسايل الشهر'), value: s.messages_sent ?? 0 }} />
+          <StatisticCard loading={!st.data} statistic={{ title: t('رسايل آخر {0} يوم', 30), value: s.messages_sent ?? 0 }} />
         </StatisticCard.Group>
         <ProCard gutter={[16, 16]} wrap ghost>
           <ProCard colSpan={{ xs: 24, lg: 12 }} ghost><TodoCard todo={todo} title={t('اعمل دلوقتي')} /></ProCard>

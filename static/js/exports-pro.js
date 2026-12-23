@@ -184,6 +184,10 @@
       [t('المصروفات','Expenses'), (f.expense_total||0)+' AED', ''],
       [t('صافي الربح','Net Profit'), (f.net_profit||0)+' AED', ''],
       [t('إجمالي الليدز','Total Leads'), l.total||0, ''],
+      [t('الفترة بتوقيت دبي','Dubai dates'), r.period_start, r.period_end],
+      [t('صفقات الفترة','Deals in period'), f.deals ?? '—', ''],
+      [t('إجمالي المبيعات','Total sales'), (f.sales_total ?? '—')+' AED', ''],
+      [t('إجمالي العمولات','Total commissions'), (f.commission_total ?? '—')+' AED', ''],
       ['', '', ''],
       [t('— أداء الموظفين (٣٠ يوم) —','— Employee Performance (30d) —'), '', ''],
     ];

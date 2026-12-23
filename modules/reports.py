@@ -7,7 +7,9 @@
 """
 import hmac
 import os
-from datetime import datetime, timedelta
+from collections import Counter, defaultdict
+from datetime import timedelta
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from flask import (
     Blueprint,  # noqa: F401
@@ -19,11 +21,15 @@ from core import (
     check_role,
     db,
     error_response,
+    hidden_lead_owner_ids,
+    is_accounts_owner,
     logger,
     quiet,
     send_push_to_employee,
     success_response,
 )
+from report_dates import dubai_date, dubai_time, dubai_today, report_period
+from transaction_finance import contract_day, iter_rows, money, payments, recognized, revenue_rows
 
 bp = Blueprint('reports', __name__)
 
@@ -100,29 +106,230 @@ def _ar(v, table=None):
 def _money(v):
     """رقم بفواصل — تقرير مالي فيه 503250 بدل 503,250 صعب يتقرا."""
     try:
-        n = float(v or 0)
-    except (TypeError, ValueError):
+        n = Decimal(str(v or 0)).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
+    except (InvalidOperation, TypeError, ValueError):
+        logger.debug('Non-numeric report value displayed without monetary formatting')
         return v or '—'
     return f'{n:,.0f}' if n == int(n) else f'{n:,.2f}'
 
 
-def _breakdown(rows, key_fn, val_fn=None, top=12):
+def _breakdown(rows, key_fn, val_fn=None):
     """توزيع مرتّب تنازليًا — ده اللي بيحوّل كشف صفوف لتقرير."""
     agg = {}
     for r in rows:
         k = key_fn(r) or '—'
         agg[k] = agg.get(k, 0) + (val_fn(r) if val_fn else 1)
-    out = sorted(agg.items(), key=lambda x: x[1], reverse=True)[:top]
+    out = sorted(agg.items(), key=lambda x: x[1], reverse=True)
     return [[k, _money(v) if val_fn else v] for k, v in out]
+
+
+def _period(default):
+    days = request.args.get('days', default, type=int)
+    return report_period(min(3650, max(1, days)))
+
+
+def _rows(table, columns='*', *, period=None, date_column='created_at', where=None, order=None):
+    """Use an exact count and advance by actual page lengths, including server-capped pages."""
+    def query():
+        q = db.table(table).select(columns, count='exact')
+        if where:
+            q = where(q)
+        if period:
+            if date_column == 'created_at':
+                q = q.gte(date_column, period.start_utc).lt(date_column, period.stop_utc)
+            else:
+                q = q.gte(date_column, period.start.isoformat()).lte(date_column, period.end.isoformat())
+        if order:
+            q = q.order(order, desc=order != 'name')
+        return q.order('id')
+    return iter_rows(query)
+
+
+def _visible_leads(columns, period=None):
+    hidden = hidden_lead_owner_ids(request.user_id)
+    for lead in _rows('leads', 'assigned_to,' + columns, period=period,
+                      where=lambda q: q.eq('is_active', True), order='created_at'):
+        if str(lead.get('assigned_to')) not in hidden:
+            yield lead
+
+
+def _transactions():
+    return list(_rows('transactions', (
+        'id,created_at,contract_date,type,amount,commission_rate,commission_amount,status,'
+        'payment_status,collected_amount,collected_date,collection_history,agent_id,lead_id,'
+        'payment_method,property_title'
+    )))
+
+
+def _sales(txs, period):
+    return [tx for tx in txs if recognized(tx) and period.contains(contract_day(tx))]
+
+
+def _deal_totals(deals):
+    return {
+        'deals': len(deals),
+        'sales_total': float(sum(money(tx.get('amount')) for tx in deals)),
+        'commission_total': float(sum(money(tx.get('commission_amount')) for tx in deals)),
+    }
+
+
+def _receipts(period, txs=None):
+    for row in revenue_rows(db, txs):
+        for day, amount in payments(row):
+            if period.start <= day <= period.end:
+                status = 'partial' if row.get('status') == 'pending' else row.get('status')
+                yield {**row, 'paid_date': day.isoformat(), 'amount': amount, 'status': status}
+
+
+def _expenses(period):
+    return _rows('expenses', period=period, date_column='expense_date', order='expense_date')
+
+
+def _performance(period, deals):
+    agents = _rows('employees', 'id,full_name', where=lambda q: q.in_(
+        'role', ['sales_agent', 'telesales']).eq('is_active', True))
+    stats = {a['id']: {'employee_id': a['id'], 'name': a['full_name'], 'xp': 0,
+                       'actions': 0, 'deals': 0, 'value': Decimal(0), 'commission': Decimal(0)}
+             for a in agents}
+    for action in _rows('actions_log', 'employee_id,xp_earned', period=period):
+        person = stats.get(action.get('employee_id'))
+        if person:
+            person['xp'] += action.get('xp_earned') or 0
+            person['actions'] += 1
+    for deal in deals:
+        person = stats.get(deal.get('agent_id'))
+        if person:
+            person['deals'] += 1
+            person['value'] += money(deal.get('amount'))
+            person['commission'] += money(deal.get('commission_amount'))
+    return [{**r, 'commission': float(r['commission']), 'value': float(r['value'])}
+            for r in stats.values()]
+
+
+def _conversion(won, total):
+    return round(won * 100 / total, 1) if total else 0
+
+
+def monthly_kpi(metrics):
+    today = dubai_today()
+    period = report_period(today.day, end=today)
+    txs = _transactions()
+    deals = _sales(txs, period)
+    receipts = sum(r['amount'] for r in _receipts(period, txs))
+    lead_ids = {t.get('lead_id') for t in deals if t.get('lead_id')}
+    started_on = {}
+    lead_total = won = 0
+    for row in _visible_leads('id,status,created_at'):
+        day = dubai_date(row.get('created_at'))
+        if row['id'] in lead_ids:
+            started_on[row['id']] = day
+        if day and period.start <= day <= period.end:
+            lead_total += 1
+            won += row.get('status') == 'closed_won'
+    elapsed = []
+    for deal in deals:
+        started = started_on.get(deal.get('lead_id'))
+        if started and started <= contract_day(deal):
+            elapsed.append((contract_day(deal) - started).days)
+    targets = _rows('kpi_targets', where=lambda q: q.eq('period', 'monthly'))
+    return {
+        **period.fields(),
+        'kpis': {
+            'monthly_deals': len(deals), 'monthly_revenue': float(receipts),
+            'conversion_rate': _conversion(won, lead_total),
+            'avg_close_days': round(sum(elapsed) / len(elapsed), 1) if elapsed else None,
+        },
+        'team_performance': sorted(_performance(period, deals), key=lambda r: -r['deals']),
+        'targets': [{**r, 'metric': metrics.get(r.get('metric'), r.get('metric'))} for r in targets],
+    }
+
+
+def dashboard_stats():
+    """One scoped pass for the active pipeline, assigned funnel and lead cohorts."""
+    today = dubai_today()
+    current = report_period(30, end=today)
+    previous = report_period(30, end=current.start - timedelta(days=1))
+    week = report_period(7, end=today)
+    daily = {current.start + timedelta(days=i): {'leads': 0, 'deals': 0} for i in range(30)}
+    pipeline, assigned, sources, agents = Counter(), Counter(), Counter(), Counter()
+    campaigns = {}
+    won = previous_count = 0
+    for row in _visible_leads('status,source,utm_campaign,created_at'):
+        status = row.get('status') or 'new'
+        owner = row.get('assigned_to')
+        pipeline[status] += 1
+        if owner:
+            assigned[status] += 1
+        campaign = (row.get('utm_campaign') or '').strip()
+        if campaign:
+            info = campaigns.setdefault(campaign.lower(), {'name': campaign, 'total': 0, 'won': 0})
+            info['total'] += 1
+            info['won'] += status == 'closed_won'
+        day = dubai_date(row.get('created_at'))
+        if day in daily:
+            daily[day]['leads'] += 1
+            won += status == 'closed_won'
+            sources[row.get('source') or 'other'] += 1
+            if owner:
+                agents[owner] += 1
+        elif day and previous.start <= day <= previous.end:
+            previous_count += 1
+
+    trends = []
+    previous_deals = 0
+    for deal in _rows('transactions', 'contract_date,created_at,status'):
+        if not recognized(deal):
+            continue
+        day = contract_day(deal)
+        if day in daily:
+            daily[day]['deals'] += 1
+            if day >= week.start:
+                trends.append({'created_at': day.isoformat(), 'contract_date': deal.get('contract_date')})
+        elif day and previous.start <= day <= previous.end:
+            previous_deals += 1
+
+    staff = list(_rows('employees',
+                       'id,full_name,role,is_active,level,total_xp,total_deals,total_messages,total_calls'))
+    names = {e['id']: e.get('full_name') for e in staff}
+    team = [e for e in staff if e.get('is_active') and e.get('role') in ('sales_agent', 'telesales')]
+    team.sort(key=lambda e: -(e.get('total_xp') or 0))
+    funnel = ['new', 'no_answer', 'contacted', 'interested', 'meeting_set', 'negotiation',
+              'hot', 'closed_won', 'closed_lost', 'rejected']
+    funnel.extend(sorted(assigned.keys() - set(funnel)))
+    leaders = sorted(campaigns.values(), key=lambda c: -c['total'])[:10]
+    actions = Counter(r.get('action') or 'other' for r in _rows('actions_log', 'action', period=week))
+    total, assigned_n = sum(pipeline.values()), sum(assigned.values())
+    return {
+        'pipeline': [{'status': k, 'count': n} for k, n in pipeline.items()],
+        'assigned_count': assigned_n, 'pool_count': total - assigned_n,
+        'team_active': len(team), 'trends': trends, 'leaderboard_mini': team[:5],
+        'funnel': [{'status': key, 'count': assigned[key]} for key in funnel],
+        'campaigns': [{**c, 'rate': _conversion(c['won'], c['total'])} for c in leaders],
+        'action_breakdown': actions,
+        'summary': {
+            'total_xp_pool': sum(e.get('total_xp') or 0 for e in team),
+            'total_leads': total, 'total_won': pipeline['closed_won'],
+            'conversion_rate': _conversion(pipeline['closed_won'], total),
+        },
+        'sales': {
+            **current.fields(), 'today': daily[today]['leads'], 'leads': sum(sources.values()),
+            'previous_leads': previous_count, 'deals': sum(r['deals'] for r in daily.values()),
+            'previous_deals': previous_deals, 'conversion_rate': _conversion(won, sum(sources.values())),
+            'daily': [{'day': day.isoformat(), **numbers} for day, numbers in daily.items()],
+            'sources': [{'name': k, 'value': v} for k, v in sources.most_common()],
+            'agents': [{'name': names.get(k) or '—', 'value': v} for k, v in agents.most_common(7)],
+        },
+    }
 
 
 @bp.route('/api/reports/sections', methods=['GET'])
 @check_role(['admin', 'manager'])
 def report_sections():
     """قايمة التقارير المتاحة — الواجهة بتبني القايمة منها."""
-    return success_response({'sections': [
-        {'key': k, 'label': v} for k, v in _REPORT_SECTIONS.items()
-    ]})
+    return success_response({
+        'can_export': is_accounts_owner(request.user_id),
+        'sections': [{'key': k, 'label': v} for k, v in _REPORT_SECTIONS.items()],
+    })
 
 
 @bp.route('/api/reports/section/<name>', methods=['GET'])
@@ -137,29 +344,34 @@ def report_section(name):
     if name not in _REPORT_SECTIONS:
         return error_response('تقرير مش معروف', 404)
     try:
-        days = min(max(int(request.args.get('days', 90)), 1), 3650)
+        period = _period(90)
+        can_export = is_accounts_owner(request.user_id)
         english = request.accept_languages.best_match(['ar', 'en']) == 'en'
-        cutoff = (datetime.utcnow() - timedelta(days=days)).isoformat()
-        LIM = 5000
 
-        # ⚠️ **PostgREST بيقصّ عند حد أقصى ومابيقولش.** الليدز ٢٠ ألف صف
-        # والتقرير كان بيطلع ٥٠٠٠ — يعني نص البيانات ناقصة والملف
-        # شكله سليم، وده أسوأ من تقرير بيفشل: المحاسب بيبني قرار على
-        # أرقام ناقصة وهو فاكرها كاملة. الدالة دي بتجيب على دفعات
-        # لحد ما الدفعة ترجع أقل من المطلوب (يعني خلصت).
-        def fetch_all(build_query, page=1000, cap=60000):
-            out = []
-            start = 0
-            while start < cap:
-                chunk = build_query().range(start, start + page - 1).execute().data or []
-                out.extend(chunk)
-                if len(chunk) < page:
-                    break
-                start += page
-            return out
+        # A manager only needs a count for these sections. Avoid reading contact
+        # details, entire catalog entries and customer conversations for it.
+        count_sections = {
+            'bot': ('bot_messages', 'عدد الرسائل'),
+            'owners': ('owners', 'عدد الملّاك'),
+            'offplan': ('offplan_projects', 'عدد المشاريع'),
+            'developers': ('developers', 'عدد المطورين'),
+            'listings': ('listings', 'عدد العقارات'),
+        }
+        if not can_export and name in count_sections:
+            table, label = count_sections[name]
+            result = db.table(table).select('id', count='exact').gte(
+                'created_at', period.start_utc).lt('created_at', period.stop_utc).limit(1).execute()
+            if result.count is None:
+                raise RuntimeError('Missing report count')
+            return success_response({
+                'section': name, 'label': _REPORT_SECTIONS[name], 'can_export': False,
+                'headers': [], 'rows': [], 'groups': [], 'totals': {}, 'count': result.count,
+                'summary': [f'{label}: {result.count}'], **period.fields(),
+            })
 
         def fmt_d(v):
-            return (str(v) if v else '')[:10]
+            stamp = dubai_date(v)
+            return stamp.isoformat() if stamp else ''
 
         def num(v):
             try:
@@ -169,26 +381,24 @@ def report_section(name):
                 # جاي من تصدير Excel وممكن يكون فيه نص زي «-» أو «غير
                 # محدد»، والتقرير المفروض يكمل مش يقع. بس بنسجّله عشان
                 # لو عمود كامل طلع أصفار نعرف إن ده تحويل فاشل مش بيانات.
-                logger.debug('قيمة رقمية مش مقروءة في التقرير: %r — اتحسبت صفر', v)
+                logger.debug('قيمة رقمية مش مقروءة في التقرير — اتحسبت صفر')
                 return 0
 
         def emp_map():
-            return {e['id']: e.get('full_name') for e in
-                    (db.table('employees').select('id, full_name').execute().data or [])}
+            return {e['id']: e.get('full_name') for e in _rows('employees', 'id,full_name')}
 
-        headers, rows, summary = [], [], []
-        groups = []   # تجميعات التقرير (توزيعات) — بتتعرض تحت الجدول
+        headers, rows, summary, groups, totals = [], [], [], [], {}
 
         if name == 'leads':
-            data = fetch_all(lambda: db.table('leads').select(
-                'name, phone, email, status, source, quality, lead_score, budget, '
-                'property_type, preferred_location, assigned_to, contact_count, created_at'
-            ).eq('is_active', True).gte('created_at', cutoff).order('created_at', desc=True))
+            fields = 'status,source,quality,contact_count,created_at'
+            if can_export:
+                fields += ',name,phone,email,lead_score,budget,property_type,preferred_location'
+            data = list(_visible_leads(fields, period))
             emp = emp_map()
             headers = ['#', 'الاسم', 'الموبايل', 'الإيميل', 'الحالة', 'المصدر', 'الجودة',
                        'التقييم', 'الميزانية', 'نوع العقار', 'المنطقة', 'الموظف',
                        'مرات التواصل', 'التاريخ']
-            for i, r in enumerate(data, 1):
+            for i, r in enumerate(data if can_export else (), 1):
                 rows.append([i, r.get('name') or '—', r.get('phone') or '—', r.get('email') or '—',
                              _ar(r.get('status'), _RPT_STATUS), _ar(r.get('source'), _RPT_SOURCE),
                              _ar(r.get('quality'), _RPT_QUALITY),
@@ -214,31 +424,34 @@ def report_section(name):
                 {'title': 'حسب الموظف', 'headers': ['الموظف', 'عدد'],
                  'rows': _breakdown(data, lambda r: emp.get(r.get('assigned_to')) or ('Unassigned' if english else 'غير مسند'))},
                 {'title': 'حسب الشهر', 'headers': ['الشهر', 'عدد'],
-                 'rows': _breakdown(data, lambda r: str(r.get('created_at') or '')[:7])},
+                 'rows': _breakdown(data, lambda r: fmt_d(r.get('created_at'))[:7])},
             ]
 
         elif name == 'transactions':
-            data = fetch_all(lambda: db.table('transactions').select(
-                'created_at, contract_date, type, amount, commission_rate, commission_amount, '
-                'status, payment_status, collected_amount, agent_id'
-            ).gte('created_at', cutoff).order('created_at', desc=True))
+            data = [r for r in _transactions() if period.contains(contract_day(r))]
+            data.sort(key=contract_day, reverse=True)
             emp = emp_map()
+            earned = [r for r in data if recognized(r)]
+            totals = _deal_totals(earned)
+            totals['pending'] = sum(t.get('status') == 'pending' for t in data)
             headers = ['#', 'التاريخ', 'تاريخ العقد', 'النوع', 'المبلغ', 'نسبة العمولة%',
                        'العمولة', 'الحالة', 'حالة التحصيل', 'المحصّل', 'الموظف']
-            tot = comm = coll = 0
+            tot = comm = coll = Decimal(0)
             for i, r in enumerate(data, 1):
-                tot += num(r.get('amount'))
-                comm += num(r.get('commission_amount'))
-                coll += num(r.get('collected_amount'))
+                received = sum(value for day, value in payments(r) if day <= period.end)
+                if recognized(r):
+                    tot += money(r.get('amount'))
+                    comm += money(r.get('commission_amount'))
+                    coll += received
                 rows.append([i, fmt_d(r.get('created_at')), fmt_d(r.get('contract_date')),
                              _ar(r.get('type'), _RPT_MISC), _money(r.get('amount')),
                              r.get('commission_rate') or 0,
                              _money(r.get('commission_amount')), _ar(r.get('status'), _RPT_STATUS),
-                             _ar(r.get('payment_status'), _RPT_STATUS),
-                             _money(r.get('collected_amount')),
+                             _ar(r.get('payment_status'), _RPT_STATUS), _money(received),
                              emp.get(r.get('agent_id')) or '—'])
-            avg = tot / len(data) if data else 0
-            summary = [f'عدد الصفقات: {len(data)}',
+            totals['collected_total'] = float(coll)
+            avg = tot / len(earned) if earned else 0
+            summary = [f'عدد الصفقات: {len(earned)}',
                        f'إجمالي المبيعات: {_money(tot)} د.إ',
                        f'إجمالي العمولات: {_money(comm)} د.إ',
                        f'المحصّل: {_money(coll)} د.إ',
@@ -246,45 +459,44 @@ def report_section(name):
                        f'متوسط الصفقة: {_money(avg)} د.إ']
             groups = [
                 {'title': 'العمولات حسب الموظف', 'headers': ['الموظف', 'العمولة'],
-                 'rows': _breakdown(data, lambda r: emp.get(r.get('agent_id')) or '—',
-                                    lambda r: num(r.get('commission_amount')))},
+                 'rows': _breakdown(earned, lambda r: emp.get(r.get('agent_id')) or '—',
+                                    lambda r: money(r.get('commission_amount')))},
                 {'title': 'المبيعات حسب الشهر', 'headers': ['الشهر', 'المبلغ'],
-                 'rows': _breakdown(data, lambda r: str(r.get('created_at') or '')[:7],
-                                    lambda r: num(r.get('amount')))},
+                 'rows': _breakdown(earned, lambda r: contract_day(r).isoformat()[:7],
+                                    lambda r: money(r.get('amount')))},
                 {'title': 'حسب حالة التحصيل', 'headers': ['الحالة', 'العمولة'],
-                 'rows': _breakdown(data, lambda r: _ar(r.get('payment_status'), _RPT_STATUS),
-                                    lambda r: num(r.get('commission_amount')))},
+                 'rows': _breakdown(earned, lambda r: _ar(r.get('payment_status'), _RPT_STATUS),
+                                    lambda r: money(r.get('commission_amount')))},
             ]
 
         elif name in ('expenses', 'revenues'):
-            date_col = 'expense_date' if name == 'expenses' else 'entry_date'
-            data = fetch_all(lambda: db.table(name).select('*').gte(
-                date_col, fmt_d(cutoff)).order(date_col, desc=True))
+            date_col = 'expense_date' if name == 'expenses' else 'paid_date'
+            data = list(_expenses(period) if name == 'expenses' else _receipts(period))
+            data.sort(key=lambda r: str(r.get(date_col) or ''), reverse=True)
+            active = [r for r in data if r.get('status') != 'cancelled']
             headers = ['#', 'التاريخ', 'البيان', 'الفئة', 'المبلغ', 'العملة',
                        'طريقة الدفع', 'الحالة', 'ملاحظات']
-            tot = 0
+            tot = sum(money(r.get('amount')) for r in active)
+            totals = {'amount': float(tot)}
             for i, r in enumerate(data, 1):
-                if r.get('status') != 'cancelled':
-                    tot += num(r.get('amount'))
                 rows.append([i, fmt_d(r.get(date_col)), r.get('label') or '—',
                              _ar(r.get('category'), _RPT_MISC), _money(r.get('amount')),
                              r.get('currency') or 'AED', _ar(r.get('payment_method'), _RPT_MISC),
                              _ar(r.get('status'), _RPT_STATUS), r.get('note') or ''])
             summary = [f'عدد السجلات: {len(data)}',
                        f'الإجمالي: {_money(tot)} د.إ',
-                       f'المتوسط: {_money(tot / len(data) if data else 0)} د.إ']
+                       f'المتوسط: {_money(tot / len(active) if active else 0)} د.إ']
             groups = [
                 {'title': 'حسب الفئة', 'headers': ['الفئة', 'المبلغ'],
-                 'rows': _breakdown(data, lambda r: _ar(r.get('category'), _RPT_MISC),
-                                    lambda r: num(r.get('amount')))},
+                 'rows': _breakdown(active, lambda r: _ar(r.get('category'), _RPT_MISC),
+                                    lambda r: money(r.get('amount')))},
                 {'title': 'حسب الشهر', 'headers': ['الشهر', 'المبلغ'],
-                 'rows': _breakdown(data, lambda r: str(r.get(date_col) or '')[:7],
-                                    lambda r: num(r.get('amount')))},
+                 'rows': _breakdown(active, lambda r: str(r.get(date_col) or '')[:7],
+                                    lambda r: money(r.get('amount')))},
             ]
 
         elif name == 'listings':
-            data = fetch_all(lambda: db.table('listings').select('*').order(
-                'created_at', desc=True))
+            data = list(_rows('listings', period=period, order='created_at'))
             headers = ['#', 'العنوان', 'النوع', 'الحالة', 'السعر', 'العملة', 'المنطقة',
                        'غرف', 'حمامات', 'المساحة', 'التاريخ']
             for i, r in enumerate(data, 1):
@@ -298,8 +510,7 @@ def report_section(name):
             summary = [f'عدد العقارات: {len(data)}']
 
         elif name == 'offplan':
-            data = fetch_all(lambda: db.table('offplan_projects').select('*').order(
-                'created_at', desc=True).order('id'))
+            data = list(_rows('offplan_projects', period=period, order='created_at'))
             headers = ['#', 'المشروع', 'المطور', 'المنطقة', 'المدينة', 'الحالة',
                        'وحدات', 'مباع', 'من سعر', 'لسعر', 'التسليم']
             for i, r in enumerate(data, 1):
@@ -311,7 +522,7 @@ def report_section(name):
             summary = [f'عدد المشاريع: {len(data)}']
 
         elif name == 'developers':
-            data = fetch_all(lambda: db.table('developers').select('*').order('name'))
+            data = list(_rows('developers', period=period, order='name'))
             headers = ['#', 'الاسم', 'التليفون', 'الإيميل', 'الموقع', 'نسبة العمولة%']
             for i, r in enumerate(data, 1):
                 rate = r.get('default_commission_rate')
@@ -321,8 +532,8 @@ def report_section(name):
             summary = [f'عدد المطورين: {len(data)}']
 
         elif name == 'owners':
-            data = db.table('owners').select('*').order(
-                'created_at', desc=True).limit(LIM).execute().data or []
+            data = list(_rows('owners', 'name,phone,email,type,nationality,created_at',
+                              period=period, order='created_at'))
             headers = ['#', 'الاسم', 'الموبايل', 'الإيميل', 'النوع', 'الجنسية', 'التاريخ']
             for i, r in enumerate(data, 1):
                 rows.append([i, r.get('name') or '—', r.get('phone') or '—',
@@ -331,13 +542,10 @@ def report_section(name):
             summary = [f'عدد الملّاك: {len(data)}']
 
         elif name == 'employees':
-            emps = db.table('employees').select(
-                'id, full_name, email, role, title, level, total_xp'
-            ).eq('is_active', True).execute().data or []
-            acts = db.table('actions_log').select('employee_id').gte(
-                'created_at', cutoff).limit(LIM).execute().data or []
-            txs = db.table('transactions').select('agent_id, commission_amount').gte(
-                'created_at', cutoff).eq('status', 'completed').limit(LIM).execute().data or []
+            data = list(_rows('employees', 'id,full_name,email,role,title,level,total_xp',
+                              where=lambda q: q.eq('is_active', True)))
+            acts = _rows('actions_log', 'employee_id', period=period)
+            txs = _sales(_transactions(), period)
             act_n, deal_n, comm_n = {}, {}, {}
             for a in acts:
                 k = a.get('employee_id')
@@ -345,30 +553,29 @@ def report_section(name):
             for t in txs:
                 k = t.get('agent_id')
                 deal_n[k] = deal_n.get(k, 0) + 1
-                comm_n[k] = comm_n.get(k, 0) + num(t.get('commission_amount'))
+                comm_n[k] = comm_n.get(k, 0) + money(t.get('commission_amount'))
             headers = ['#', 'الاسم', 'الإيميل', 'الدور', 'اللقب', 'المستوى', 'XP',
                        'حركات الفترة', 'صفقات الفترة', 'عمولات الفترة']
-            for i, e in enumerate(emps, 1):
+            for i, e in enumerate(data, 1):
                 rows.append([i, e.get('full_name') or '—', e.get('email') or '—',
                              _ar(e.get('role'), _RPT_MISC), e.get('title') or '—',
                              e.get('level') or 1, e.get('total_xp') or 0,
                              act_n.get(e['id'], 0), deal_n.get(e['id'], 0),
                              _money(comm_n.get(e['id'], 0))])
-            summary = [f'عدد الموظفين: {len(emps)}',
+            summary = [f'عدد الموظفين: {len(data)}',
                        f'إجمالي الصفقات: {sum(deal_n.values())}',
                        f'إجمالي العمولات: {_money(sum(comm_n.values()))} د.إ']
 
         elif name == 'attendance':
-            data = fetch_all(lambda: db.table('attendance').select('*').gte(
-                'date', fmt_d(cutoff)).order('date', desc=True))
+            data = list(_rows('attendance', period=period, date_column='date', order='date'))
             emp = emp_map()
             headers = ['#', 'التاريخ', 'الموظف', 'الحضور', 'الانصراف', 'الساعات', 'الحالة']
             for i, r in enumerate(data, 1):
-                ci = str(r.get('check_in') or '')
-                co = str(r.get('check_out') or '')
+                ci = dubai_time(r.get('check_in'))
+                co = dubai_time(r.get('check_out'))
                 rows.append([i, fmt_d(r.get('date')), emp.get(r.get('employee_id')) or '—',
-                             ci[11:16] if len(ci) > 15 else '—',
-                             co[11:16] if len(co) > 15 else '—',
+                             ci.strftime('%H:%M') if ci else '—',
+                             co.strftime('%H:%M') if co else '—',
                              r.get('hours_worked') or '—', _ar(r.get('status'), _RPT_STATUS)])
             late = sum(1 for r in data if r.get('status') == 'late')
             summary = [f'عدد السجلات: {len(data)}', f'متأخر: {late}']
@@ -376,12 +583,12 @@ def report_section(name):
                        'rows': _breakdown(data, lambda r: _ar(r.get('status'), _RPT_STATUS))}]
 
         elif name == 'bot':
-            data = fetch_all(lambda: db.table('bot_messages').select(
-                'role, bot_name, content, is_fallback, handoff, created_at'
-            ).gte('created_at', cutoff).order('created_at', desc=True))
+            fields = 'role,bot_name,content,is_fallback,handoff,created_at'
+            data = list(_rows('bot_messages', fields, period=period, order='created_at'))
             headers = ['#', 'التاريخ', 'الطرف', 'البوت', 'الرسالة', 'احتياطي؟', 'تحويل؟']
             for i, r in enumerate(data, 1):
-                rows.append([i, str(r.get('created_at') or '')[:16],
+                at = dubai_time(r.get('created_at'))
+                rows.append([i, at.strftime('%Y-%m-%d %H:%M') if at else '—',
                              (('Customer' if english else 'عميل') if r.get('role') == 'user' else ('Bot' if english else 'بوت')),
                              r.get('bot_name') or '—', (r.get('content') or '')[:300],
                              (('Yes' if english else 'نعم') if r.get('is_fallback') else ('No' if english else 'لا')),
@@ -390,116 +597,65 @@ def report_section(name):
 
         return success_response({
             'section': name, 'label': _REPORT_SECTIONS[name],
-            'headers': headers, 'rows': rows, 'summary': summary,
-            'groups': groups, 'count': len(rows), 'period_days': days,
+            'headers': headers, 'rows': rows if can_export else [], 'summary': summary,
+            'groups': groups, 'count': len(data), 'can_export': can_export,
+            'totals': totals, **period.fields(),
         })
-    except Exception as e:
-        return error_response('خطأ: ' + str(e), 500)
+    except Exception as exc:
+        logger.error('Report section %s failed (%s)', name, type(exc).__name__)
+        return error_response('تعذّر تحميل التقرير', 503)
 
 
 @bp.route('/api/reports/master', methods=['GET'])
 @check_role(['admin', 'manager'])
 def master_report():
-    """التقرير الشامل: مالي (إيراد/مصروف/صافي ربح) + ليدز (حسب الحالة
-    والمصدر) + أداء كل موظف (٣٠ يوم) — الأونر والأدمن والمدير بس.
-    غرضه الربط بين الأقسام في مكان واحد قابل للتصدير، مش تكرار
-    لشاشات الحسابات/الليدز المنفصلة.
-    """
+    """All figures use the same Dubai calendar period, including its final day."""
     try:
-        from collections import defaultdict
-
-        # ── المالية (نفس منطق ledger-overview) ──
-        rev = db.table('revenues').select('amount, status, category').limit(5000).execute().data or []
-        exp = db.table('expenses').select('amount, status, category').limit(5000).execute().data or []
-        rev_total = sum(float(r.get('amount') or 0) for r in rev if r.get('status') != 'cancelled')
-        exp_total = sum(float(e.get('amount') or 0) for e in exp if e.get('status') != 'cancelled')
-        exp_by_cat = defaultdict(float)
-        for e in exp:
-            if e.get('status') != 'cancelled':
-                exp_by_cat[e.get('category') or 'other'] += float(e.get('amount') or 0)
-
-        # ── الليدز حسب الحالة والمصدر ──
-        leads = db.table('leads').select('status, source').eq('is_active', True).limit(10000).execute().data or []
-        by_status = defaultdict(int); by_source = defaultdict(int)
-        for ld in leads:
-            by_status[ld.get('status') or 'new'] += 1
-            by_source[ld.get('source') or 'غير محدد'] += 1
-
-        # ── أداء الموظفين آخر ٣٠ يوم ──
-        cutoff = (datetime.utcnow() - timedelta(days=30)).isoformat()
-        agents = db.table('employees').select('id, full_name, role').in_(
-            'role', ['sales_agent', 'telesales']).eq('is_active', True).execute().data or []
-        actions = db.table('actions_log').select('employee_id, xp_earned').gte(
-            'created_at', cutoff).execute().data or []
-        deals = db.table('transactions').select('agent_id, commission_amount').gte(
-            'created_at', cutoff).eq('status', 'completed').execute().data or []
-        stats = {a['id']: {'name': a['full_name'], 'xp': 0, 'actions': 0, 'deals': 0, 'commission': 0.0} for a in agents}
-        for row in actions:
-            s = stats.get(row.get('employee_id'))
-            if s:
-                s['xp'] += row.get('xp_earned') or 0
-                s['actions'] += 1
-        for row in deals:
-            s = stats.get(row.get('agent_id'))
-            if s:
-                s['deals'] += 1
-                s['commission'] += float(row.get('commission_amount') or 0)
+        period = _period(30)
+        txs = _transactions()
+        deals = _sales(txs, period)
+        revenue = sum(r['amount'] for r in _receipts(period, txs))
+        by_category = defaultdict(Decimal)
+        for expense in _expenses(period):
+            if expense.get('status') != 'cancelled':
+                by_category[expense.get('category') or 'other'] += money(expense.get('amount'))
+        expenses = sum(by_category.values())
+        by_status, by_source = Counter(), Counter()
+        for lead in _visible_leads('status,source', period):
+            by_status[lead.get('status') or 'new'] += 1
+            by_source[lead.get('source') or 'other'] += 1
 
         return success_response({
             'financial': {
-                'revenue_total': round(rev_total, 2), 'expense_total': round(exp_total, 2),
-                'net_profit': round(rev_total - exp_total, 2),
-                'expense_by_category': dict(exp_by_cat),
+                **_deal_totals(deals), 'revenue_total': float(revenue), 'expense_total': float(expenses),
+                'net_profit': float(revenue - expenses),
+                'expense_by_category': {k: float(v) for k, v in by_category.items()},
             },
-            'leads': {
-                'total': len(leads), 'by_status': dict(by_status), 'by_source': dict(by_source),
-            },
-            'employees': sorted(stats.values(), key=lambda x: x['commission'], reverse=True),
-            'period_days': 30,
+            'leads': {'total': sum(by_status.values()), 'by_status': by_status, 'by_source': by_source},
+            'employees': sorted(_performance(period, deals), key=lambda x: -x['commission']),
+            **period.fields(),
         })
-    except Exception as e:
-        return error_response(f'خطأ: {str(e)}', 500)
+    except Exception as exc:
+        logger.error('Master report failed (%s)', type(exc).__name__)
+        return error_response('تعذّر تحميل التقرير', 503)
 
 
 @bp.route('/api/reports/weekly-performance', methods=['GET'])
 @check_role(['admin', 'manager'])
 def weekly_performance_report():
-    """أداء كل مندوب في آخر ٧ أيام مقابل متوسط الفريق — شاشة يفتحها
-    المدير/الأدمن وقت ما يحب، مش بس لما ييجي الإشعار."""
+    """Compare every active representative with the same seven-day team average."""
     try:
-        cutoff = (datetime.utcnow() - timedelta(days=7)).isoformat()
-        agents = db.table('employees').select('id, full_name').in_(
-            'role', ['sales_agent', 'telesales']).eq('is_active', True).execute().data or []
-        actions = db.table('actions_log').select('employee_id, xp_earned').gte(
-            'created_at', cutoff).execute().data or []
-        deals = db.table('transactions').select('agent_id, commission_amount').gte(
-            'created_at', cutoff).eq('status', 'completed').execute().data or []
-
-        stats = {a['id']: {'employee_id': a['id'], 'name': a['full_name'],
-                            'xp': 0, 'actions': 0, 'deals': 0, 'commission': 0.0} for a in agents}
-        for row in actions:
-            s = stats.get(row.get('employee_id'))
-            if s:
-                s['xp'] += row.get('xp_earned') or 0
-                s['actions'] += 1
-        for row in deals:
-            s = stats.get(row.get('agent_id'))
-            if s:
-                s['deals'] += 1
-                s['commission'] += float(row.get('commission_amount') or 0)
-
-        rows = list(stats.values())
+        period = report_period(7)
+        rows = _performance(period, _sales(_transactions(), period))
         n = len(rows) or 1
-        avg = {
-            'xp': round(sum(r['xp'] for r in rows) / n, 1),
-            'actions': round(sum(r['actions'] for r in rows) / n, 1),
-            'deals': round(sum(r['deals'] for r in rows) / n, 2),
-            'commission': round(sum(r['commission'] for r in rows) / n, 2),
-        }
+        avg = {key: round(sum(r[key] for r in rows) / n, digits)
+               for key, digits in [('xp', 1), ('actions', 1), ('deals', 2)]}
+        avg['commission'] = float(money(sum((money(r['commission']) for r in rows), Decimal(0)) / n))
         rows.sort(key=lambda r: r['xp'], reverse=True)
-        return success_response({'agents': rows, 'average': avg, 'period_days': 7})
-    except Exception as e:
-        return error_response(f'خطأ: {str(e)}', 500)
+        return success_response({'agents': rows, 'average': avg, **period.fields()})
+    except Exception as exc:
+        logger.error('Weekly report failed (%s)', type(exc).__name__)
+        return error_response('تعذّر تحميل التقرير', 503)
 
 
 @bp.route('/api/reports/weekly-performance/notify', methods=['POST'])

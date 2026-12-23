@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import {
-  App, Button, Card, Checkbox, Col, DatePicker, Descriptions, Drawer, Empty, Form, Image, Input, InputNumber, List, Modal, Popconfirm, Row, Segmented,
+  Alert, App, Button, Card, Col, DatePicker, Descriptions, Drawer, Empty, Form, Image, Input, InputNumber, List, Modal, Popconfirm, Row, Segmented,
   Select, Space, Table, Tag, Typography, Upload,
 } from 'antd';
 import { AppstoreOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, LinkOutlined, PlusOutlined, SendOutlined, TableOutlined, UploadOutlined } from '@ant-design/icons';
@@ -18,7 +18,20 @@ import { ago, d, Err, Kpis, money, PageTitle, POLL, useAction, useApi } from '..
 import { LISTING_STATUS, OFFPLAN_STATUS, opts, PROPERTY_TYPE } from '../labels';
 import { isManager, useMe } from '../me';
 import { Documents, downloadDocument } from '../components/Records';
-import { empName, useEmployees } from './shared';
+
+const priceSources:Record<string,string> = {
+  inventory:t('مخزون الشركة'), project:t('كتالوج المشاريع'), propertyfinder:'Property Finder', reelly:'Reelly',
+};
+function priceEvidence(row:any) {
+  const dateLabel = row.price_date_kind==='source' ? t('تاريخ السعر')
+    : row.price_date_kind==='recorded' ? t('تاريخ تسجيل السعر') : t('تاريخ مراجعة السعر');
+  return [priceSources[row.price_source], row.price_as_of && dateLabel+' '+d(row.price_as_of)].filter(Boolean).join(' · ');
+}
+function quotePrice(row:any) {
+  const value = row.price ?? row.price_from;
+  if (value==null) return '—';
+  return row.currency && row.currency!=='AED' ? Number(value).toLocaleString('en-US')+' '+row.currency : money(value);
+}
 
 async function uploadFile(file: File, category: string, entityType = 'general', entityId?: string) {
   const fd = new FormData();
@@ -78,7 +91,7 @@ export function ListingsPage() {
                 <Typography.Text strong ellipsis>{l.title}</Typography.Text>
                 <Typography.Text type="secondary" ellipsis>📍 {[l.location, l.city].filter(Boolean).join(t("، ")) || '—'}</Typography.Text>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <b>{money(l.price)}</b>
+                  <b>{quotePrice(l)}</b>
                   <span style={{ fontSize: 12, opacity: 0.7 }}>{PROPERTY_TYPE[l.property_type] || l.property_type} · {l.bedrooms ?? '—'} 🛏️</span>
                 </div>
               </Space>
@@ -90,7 +103,8 @@ export function ListingsPage() {
           columns={[
             { title: t('العقار'), dataIndex: 'title' }, { title: t('النوع'), render: (_, r: any) => `${PROPERTY_TYPE[r.property_type] || r.property_type || '—'} · ${r.listing_type === 'sale' ? t('بيع') : t('إيجار')}` },
             { title: t('المكان'), render: (_, r: any) => [r.location, r.city].filter(Boolean).join(t("، ")) },
-            { title: t('السعر'), dataIndex: 'price', render: money }, { title: t('الغرف'), dataIndex: 'bedrooms' },
+            { title: t('السعر'), render: (_,l:any) => quotePrice(l) }, { title: t('الغرف'), dataIndex: 'bedrooms' },
+            { title: t('مصدر السعر'), render: (_,l:any) => priceEvidence(l) },
             { title: t('الحالة'), dataIndex: 'status', render: (v) => <Tag color={LISTING_STATUS[v]?.color}>{LISTING_STATUS[v]?.label || v}</Tag> },
             { title: t('المرجع'), dataIndex: 'reference_number' },
           ]} />
@@ -118,7 +132,9 @@ function ListingDrawer({ listing: open, onClose, onEdit, onDeleted }: { listing:
           <Descriptions.Item label={t('النوع')}>{open.listing_type === 'sale' ? t('بيع') : t('إيجار')}</Descriptions.Item>
           <Descriptions.Item label={t('الحالة')}><Tag color={LISTING_STATUS[open.status]?.color}>{LISTING_STATUS[open.status]?.label}</Tag></Descriptions.Item>
           <Descriptions.Item label={t('نوع العقار')}>{PROPERTY_TYPE[open.property_type] || open.property_type}</Descriptions.Item>
-          <Descriptions.Item label={t('السعر')}>{money(open.price)}</Descriptions.Item>
+          <Descriptions.Item label={t('السعر')}>{quotePrice(open)}</Descriptions.Item>
+          <Descriptions.Item label={t('المشروع المرتبط')}>{open.projects?.name || '—'}</Descriptions.Item>
+          <Descriptions.Item label={t('مصدر السعر')} span={2}>{priceEvidence(open) || '—'}</Descriptions.Item>
           <Descriptions.Item label={t('الغرف')}>{open.bedrooms ?? '—'}</Descriptions.Item>
           <Descriptions.Item label={t('الحمامات')}>{open.bathrooms ?? '—'}</Descriptions.Item>
           <Descriptions.Item label={t('المساحة')}>{open.area_sqft ? `${open.area_sqft} sqft` : '—'}</Descriptions.Item>
@@ -173,6 +189,7 @@ function ListingForm({ value, onClose, onDone }: { value: any | null; onClose: (
   const [form] = Form.useForm();
   const { run, busy } = useAction();
   const owners = useApi<any>(value ? '/api/owners?per_page=500' : null);
+  const projects = useApi<any>(value ? '/api/projects' : null);
   const [imgs, setImgs] = useState<string[]>([]);
   const isEdit = !!value?.id;
   return (
@@ -180,8 +197,13 @@ function ListingForm({ value, onClose, onDone }: { value: any | null; onClose: (
       afterOpenChange={(o) => { if (o) { form.setFieldsValue({ listing_type: 'sale', status: 'available', property_type: 'apartment', ...value }); setImgs(value?.images || []); } }}
       onOk={() => form.validateFields().then((v) => run(() => api(isEdit ? `/api/listings/${value.id}` : '/api/listings', { method: isEdit ? 'PATCH' : 'POST', body: { ...v, images: imgs } }),
         isEdit ? t('اتعدّل ✅') : t('العقار اتضاف ✅'), () => { onDone(); onClose(); }))}>
-      <Form form={form} layout="vertical">
+      <Form form={form} layout="vertical" clearOnDestroy>
         <Form.Item name="title" label={t('عنوان العقار')} rules={[{ required: true }]}><Input /></Form.Item>
+        <Err error={projects.error}/>
+        <Form.Item name="project_id" label={t('المشروع المرتبط')}>
+          <Select allowClear showSearch optionFilterProp="label" loading={projects.loading}
+            options={(projects.data?.projects||[]).map((p:any)=>({value:p.id,label:p.name}))}/>
+        </Form.Item>
         <Row gutter={12}>
           <Col xs={12} md={6}><Form.Item name="listing_type" label={t('النوع')}><Select options={[{ value: 'sale', label: t('بيع') }, { value: 'rent', label: t('إيجار') }]} /></Form.Item></Col>
           <Col xs={12} md={6}><Form.Item name="property_type" label={t('نوع العقار')}><Select options={opts(PROPERTY_TYPE)} /></Form.Item></Col>
@@ -540,40 +562,77 @@ export function MapPage() {
 }
 
 /* ═══════════════ العروض ═══════════════ */
+function OfferDetails({id, close}:{id:string; close:()=>void}) {
+  const {data,loading,error}=useApi<any>('/api/offers/'+encodeURIComponent(id),[],{poll:POLL});
+  const offer=data?.offer;
+  const labels:Record<string,string>={available:t('متاح'),unavailable:t('غير متاح'),
+    price_changed:t('السعر اتغيّر'),unverified:t('التوفر غير مؤكد')};
+  return <Drawer open title={t('تفاصيل العرض')} onClose={close} width={560}>
+    <Err error={error}/>
+    {offer && <>
+      <Typography.Title level={4}>{offer.title}</Typography.Title>
+      <Typography.Paragraph>{offer.client_name} · {t('تاريخ حفظ العرض')} {d(offer.created_at)}</Typography.Paragraph>
+      {!offer.can_share && <Alert type="warning" showIcon message={offer.expired?t('العرض منتهي'):t('راجع التوفر والسعر قبل الإرسال')}/>}
+    </>}
+    <List loading={loading} dataSource={offer?.items||[]} renderItem={(item:any)=>{
+      const snap=item.snapshot||{};
+      return <List.Item key={item.id}><Space direction="vertical" size={4}>
+        <Space wrap><Typography.Text strong>{snap.title||snap.name}</Typography.Text>
+          <Tag color={item.available&&!offer.expired?'green':'orange'}>{offer.expired?t('العرض منتهي'):labels[item.availability]||labels.unverified}</Tag>
+        </Space>
+        {snap.reference_number && <div>{t('رقم مرجع الوحدة')} · {snap.reference_number}</div>}
+        <div>{item.is_offplan?t('سعر يبدأ من'):t('السعر')} · {quotePrice(snap)}</div>
+        <Typography.Text type="secondary">{priceEvidence(snap)}</Typography.Text>
+      </Space></List.Item>;
+    }}/>
+  </Drawer>;
+}
+
 export function OffersPage() {
   const { data, error, loading, reload } = useApi<any>('/api/offers', [], { poll: POLL });
-  const { run } = useAction();
-  const { message } = App.useApp();
+  const { run, busy } = useAction();
+  const { message, modal } = App.useApp();
   const [open, setOpen] = useState(false);
+  const [detail,setDetail] = useState<string>();
   const rows: any[] = data?.offers || [];
-  const send = (o: any, channels: string[]) => run(async () => {
-    const r = await api<any>(`/api/offers/${o.id}/send`, { method: 'POST', body: { channels } });
-    if (r.public_url) { navigator.clipboard?.writeText(r.public_url); message.info(t('رابط العرض اتنسخ')); }
-  }, t('العرض اتبعت ✅'), reload);
+  const send = async (o: any, channel:'whatsapp'|'link') => {
+    await run(async () => {
+      const r = await api<any>(`/api/offers/${o.id}/send`, { method:'POST', body:{channels:[channel]} });
+      if(channel==='whatsapp') {
+        if(r.sent?.includes('whatsapp')) message.success(t('العرض اتبعت ✅'));
+      } else if(r.public_url) {
+        try { await navigator.clipboard.writeText(r.public_url); message.success(t('رابط العرض اتنسخ')); }
+        catch { modal.info({title:t('انسخ الرابط'),content:<Input readOnly dir="ltr" value={r.public_url} onFocus={e=>e.target.select()}/>}); }
+      }
+    });
+    await reload();
+  };
   return (
     <>
       <PageTitle title={t('العروض')} sub={t('اعمل عرض بمجموعة عقارات وابعته للعميل برابط يتتبّع فتحه')}
         extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>{t('عرض جديد')}</Button>} />
       <Err error={error} />
-      <Kpis loading={loading && !data} items={[[t('كل العروض'), rows.length], [t('اتفتحت'), rows.filter((o) => o.views_count || o.viewed_at).length], [t('اتبعتت'), rows.filter((o) => o.sent_at).length]]} />
+      <Kpis loading={loading && !data} items={[[t('كل العروض'), rows.length], [t('اتفتحت'), rows.filter((o) => o.view_count || o.first_viewed_at).length], [t('اتبعتت'), rows.filter((o) => o.sent_at).length]]} />
       <Table rowKey="id" loading={loading && !data} dataSource={rows} scroll={{ x: 900 }}
         columns={[
           { title: t('التاريخ'), dataIndex: 'created_at', render: d },
-          { title: t('العنوان'), dataIndex: 'title' },
+          { title: t('العنوان'), render: (_,r:any)=><Button type="link" onClick={()=>setDetail(r.id)}>{r.title||t('تفاصيل العرض')}</Button> },
           { title: t('العميل'), render: (_, r: any) => r.client_name || r.leads?.name || '—' },
-          { title: t('العقارات'), render: (_, r: any) => (r.listing_ids || []).length + (r.offplan_ids || []).length },
+          { title: t('العقارات'), render: (_, r: any) => <Space wrap>{r.items_count}
+            {!r.can_share&&<Tag color="orange">{r.expired?t('العرض منتهي'):t('راجع التوفر والسعر قبل الإرسال')}</Tag>}</Space> },
           { title: t('الموظف'), render: (_, r: any) => r.agents?.full_name || '—' },
-          { title: t('التتبّع'), render: (_, r: any) => (r.viewed_at || r.views_count ? <Tag color="green">{t('اتفتح {0} مرة', r.views_count || 1)}</Tag> : r.sent_at ? <Tag>{t('اتبعت')}</Tag> : <Tag color="gold">{t('مسودة')}</Tag>) },
+          { title: t('التتبّع'), render: (_, r: any) => (r.first_viewed_at || r.view_count ? <Tag color="green">{t('اتفتح {0} مرة', r.view_count || 1)}</Tag> : r.sent_at ? <Tag>{t('اتبعت')}</Tag> : <Tag color="gold">{t('مسودة')}</Tag>) },
           {
             title: '', width: 150, render: (_, r: any) => <Space size={0}>
-              <Button size="small" type="text" icon={<SendOutlined />} title={t('ابعت واتساب')} onClick={() => send(r, ['whatsapp', 'link'])} />
-              <Button size="small" type="text" icon={<LinkOutlined />} title={t('انسخ الرابط')} onClick={() => send(r, ['link'])} />
+              <Button size="small" type="text" disabled={busy||!r.can_share||!r.client_phone} icon={<SendOutlined />} title={t('ابعت واتساب')} onClick={() => send(r, 'whatsapp')} />
+              <Button size="small" type="text" disabled={busy||!r.can_share} icon={<LinkOutlined />} title={t('نسخ رابط فقط')} onClick={() => send(r, 'link')} />
               <Popconfirm title={t('نمسح العرض؟')} okText={t('مسح')} cancelText={t('لأ')} onConfirm={() => run(() => api(`/api/offers/${r.id}`, { method: 'DELETE' }), t('اتمسح'), reload)}>
                 <Button size="small" type="text" danger icon={<DeleteOutlined />} /></Popconfirm>
             </Space>,
           },
         ]} />
-      <OfferForm open={open} onClose={() => setOpen(false)} onDone={reload} />
+      {open&&<OfferForm open onClose={() => setOpen(false)} onDone={reload} />}
+      {detail&&<OfferDetails key={detail} id={detail} close={()=>setDetail(undefined)}/>}
     </>
   );
 }
@@ -581,23 +640,32 @@ export function OffersPage() {
 function OfferForm({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
   const [form] = Form.useForm();
   const { run, busy } = useAction();
-  const listings = useApi<any>(open ? '/api/listings?per_page=2000&status=available' : null);
-  const offplan = useApi<any>(open ? '/api/offplan' : null);
-  const leads = useApi<any>(open ? '/api/leads?per_page=200' : null);
-  const emps = useEmployees();
   const [q, setQ] = useState('');
-  const all: any[] = listings.data?.listings || [];
-  const ls = all.filter((l: any) => !q || `${l.title} ${l.location}`.toLowerCase().includes(q.toLowerCase())).slice(0, 200);
-  // Checkbox.Group بيرمي القيم اللي مالهاش checkbox ظاهر — فالمختار اللي البحث خبّاه بيفضل موجود بس مستخبي
-  const picked: string[] = Form.useWatch('listing_ids', form) || [];
-  const shown = new Set(ls.map((l: any) => l.id));
-  const kept = all.filter((l: any) => picked.includes(l.id) && !shown.has(l.id));
+  const [term,setTerm]=useState('');
+  useEffect(()=>{
+    const timer=window.setTimeout(()=>setTerm(q.trim()),220);
+    return ()=>window.clearTimeout(timer);
+  },[q]);
+  const listings = useApi<any>(open ? '/api/listings?per_page=200&offerable=1&search='+encodeURIComponent(term) : null);
+  const offplan = useApi<any>(open ? '/api/offplan?offerable=1' : null);
+  const leads = useApi<any>(open ? '/api/leads?per_page=200' : null);
+  const picked=Form.useWatch('listing_ids',form)||[];
+  const projects=Form.useWatch('offplan_ids',form)||[];
+  const versions=useRef<Record<string,string>>({});
+  const remember=(id:string, option:any)=>{versions.current[id]=option.version;};
+  const selected=picked.length+projects.length;
+  const save=async (v:any)=>{
+    const saved=await run(()=>api('/api/offers',{
+      method:'POST',body:{...v,expected_versions:versions.current,
+        valid_until:v.valid_until?dayjs(v.valid_until).format('YYYY-MM-DD'):null},
+    }),t('العرض اتعمل ✅'),()=>{onDone();onClose();});
+    if(!saved){void listings.reload();void offplan.reload();}
+  };
   return (
     <Modal title={t('عرض عقاري جديد')} open={open} onCancel={onClose} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy} width={760} destroyOnHidden
-      onOk={() => form.validateFields().then((v) => run(() => api('/api/offers', {
-        method: 'POST', body: { ...v, valid_until: v.valid_until ? dayjs(v.valid_until).format('YYYY-MM-DD') : null },
-      }), t('العرض اتعمل ✅'), () => { form.resetFields(); onDone(); onClose(); }))}>
-      <Form form={form} layout="vertical" initialValues={{ listing_ids: [], offplan_ids: [] }}>
+      okButtonProps={{disabled:!selected||selected>100}} onOk={()=>form.submit()}>
+      <Err error={listings.error||offplan.error||leads.error}/>
+      <Form form={form} layout="vertical" initialValues={{ listing_ids: [], offplan_ids: [] }} onFinish={save}>
         <Row gutter={12}>
           <Col xs={24} sm={12}><Form.Item name="title" label={t('عنوان العرض')} rules={[{ required: true }]}><Input /></Form.Item></Col>
           <Col xs={24} sm={12}><Form.Item name="lead_id" label={t('العميل (من الليدز)')}><Select allowClear showSearch optionFilterProp="label" options={(leads.data?.leads || []).map((l: any) => ({ value: l.id, label: `${l.name || '—'} · ${l.phone || ''}` }))}
@@ -610,19 +678,20 @@ function OfferForm({ open, onClose, onDone }: { open: boolean; onClose: () => vo
           <Col xs={24} sm={12} md={8}><Form.Item name="payment_plan" label={t('خطة الدفع')}><Input /></Form.Item></Col>
         </Row>
         <Form.Item name="note" label={t('رسالة للعميل')}><Input.TextArea autoSize={{ minRows: 2 }} /></Form.Item>
-        <Form.Item label={t('العقارات')}>
-          <Input.Search allowClear placeholder={t('دوّر على عقار…')} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 8 }} />
-          <Form.Item name="listing_ids" noStyle>
-            <Checkbox.Group style={{ display: 'grid', gap: 6, maxHeight: 220, overflowY: 'auto' }}
-              options={[...ls.map((l: any) => ({ value: l.id, label: `${l.title} — ${money(l.price)} · ${l.location || ''}` })),
-                ...kept.map((l: any) => ({ value: l.id, label: l.title, style: { display: 'none' } }))]} />
-          </Form.Item>
+        <Typography.Paragraph type="secondary">{t('اختر عقار أو مشروع متاح بسعر محدد')} · {selected}/100</Typography.Paragraph>
+        <Form.Item label={t('العقارات')} name="listing_ids">
+          <Select mode="multiple" showSearch filterOption={false} allowClear onSearch={setQ} loading={listings.loading}
+            onSelect={remember} maxCount={100-projects.length} placeholder={t('دوّر على عقار…')}
+            options={(listings.data?.listings||[]).map((l:any)=>({value:l.id,version:l.updated_at,
+              label:[l.reference_number,l.title,l.location,quotePrice(l),priceEvidence(l)].filter(Boolean).join(' · ')}))}/>
         </Form.Item>
         <Form.Item name="offplan_ids" label={t('مشاريع')}>
-          <Select mode="multiple" allowClear options={(offplan.data?.projects || []).map((p: any) => ({ value: p.id, label: `${p.name} · ${p.developer || ''}` }))} />
+          <Select mode="multiple" showSearch optionFilterProp="label" allowClear loading={offplan.loading}
+            onSelect={remember} maxCount={100-picked.length}
+            options={(offplan.data?.projects||[]).map((p:any)=>({value:p.id,version:p.updated_at,
+              label:[p.name,p.developer,t('سعر يبدأ من')+' '+quotePrice(p),priceEvidence(p)].filter(Boolean).join(' · ')}))}/>
         </Form.Item>
       </Form>
-      {!emps.length && null}
     </Modal>
   );
 }

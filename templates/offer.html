@@ -2,6 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>عرض عقاري — AL SAEB</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -27,7 +28,10 @@
   .prop .ph{background:#eceff4;min-height:200px;position:relative;overflow:hidden}
   .prop .ph img{width:100%;height:100%;object-fit:cover;display:block}
   .prop .ph .none{display:flex;align-items:center;justify-content:center;height:100%;color:#98A2B3;font-size:38px}
-  .prop .body{padding:18px}
+  .prop .body{padding:18px;min-width:0;overflow-wrap:anywhere}
+  .availability{display:inline-block;border-radius:8px;padding:4px 10px;margin-bottom:10px;background:#ebf9f1;color:#08613b;font-size:14px;font-weight:700}
+  .availability.blocked{background:#fff2e1;color:#933a13}
+  .quote-history{color:#667085;font-size:15px}
   .ptitle{font-size:18px;font-weight:700;margin:0 0 4px}
   .price{font-size:22px;font-weight:800;color:var(--navy)}
   .price .old{font-size:14px;color:var(--sub);text-decoration:line-through;font-weight:400;margin-inline-start:8px}
@@ -108,20 +112,23 @@
 <footer>AL SAEB Real Estate — هذا العرض للاطلاع ولا يُعد عقداً ملزماً</footer>
 
 <script>
-const TOKEN = "{{ token }}";
-const fmt = n => Number(n||0).toLocaleString('en-US',{maximumFractionDigits:0});
+const TOKEN = {{ token|tojson }};
+const fmt = n => Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2});
 const esc = s => String(s??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const PT = {apartment:'شقة',villa:'فيلا',townhouse:'تاون هاوس',penthouse:'بنتهاوس',office:'مكتب',land:'أرض',commercial:'تجاري'};
 let DATA = null;
 
-async function load(){
+async function load(recheck=false){
   try{
-    const r = await fetch(`/api/public/offer/${TOKEN}`);
+    const r = await fetch(`/api/public/offer/${TOKEN}${recheck?'?verify=1':''}`,{cache:'no-store'});
     const j = await r.json();
     if(!r.ok) throw new Error(j.message||'تعذّر تحميل العرض');
     DATA = j.data || j;
     render();
   }catch(e){
+    document.getElementById('content').style.display='none';
+    document.getElementById('pdf-btn').style.display='none';
+    document.getElementById('state').style.display='';
     document.getElementById('state').innerHTML =
       `<div style="color:#B42318">⚠️ ${esc(e.message)}</div><div class="muted" style="margin-top:6px">تأكد من الرابط أو اتواصل مع موظف المبيعات.</div>`;
   }
@@ -147,11 +154,12 @@ function render(){
 
   document.getElementById('o-items').innerHTML = items.map(it => card(it, o)).join('');
 
-  const plan = o.payment_plan||[];
+  const plan = Array.isArray(o.payment_plan)?o.payment_plan.filter(p=>p&&typeof p==='object'):
+    typeof o.payment_plan==='string'&&o.payment_plan?[{label:o.payment_plan}]:[];
   if(plan.length){
     document.getElementById('o-plan-card').style.display='';
     document.getElementById('o-plan').innerHTML = plan.map(p =>
-      `<tr><td>${esc(p.label||'')}</td><td>${p.pct?p.pct+'%':'—'}</td><td>${p.amount?fmt(p.amount)+' د.إ':'—'}</td><td>${esc(p.due||'—')}</td></tr>`).join('');
+      `<tr><td>${esc(p.label||'')}</td><td>${p.pct?esc(p.pct)+'%':'—'}</td><td>${p.amount?fmt(p.amount)+' د.إ':'—'}</td><td>${esc(p.due||'—')}</td></tr>`).join('');
   }
 
   const co = DATA.company||{};
@@ -199,6 +207,12 @@ function render(){
 
 function card(it, o){
   const s = it.snapshot||{};
+  const active = it.available===true && !o.expired;
+  const source = {inventory:'مخزون الشركة',propertyfinder:'Property Finder',project:'كتالوج المشاريع',reelly:'Reelly'}[s.price_source];
+  const dateLabel = {recorded:'تاريخ تسجيل السعر',source:'تاريخ السعر',captured:'تاريخ مراجعة السعر'}[s.price_date_kind];
+  const stamp = s.price_as_of && new Date(s.price_as_of).toLocaleDateString('ar-EG',{timeZone:'Asia/Dubai'});
+  const stock = o.expired?'العرض منتهي':active?(it.is_offplan?'المشروع متاح للبيع':'متاح'):
+    it.availability==='price_changed'?'السعر اتغيّر':it.availability==='unavailable'?'غير متاح':'التوفر غير مؤكد';
   const img = (Array.isArray(s.images)&&s.images.length) ? (typeof s.images[0]==='string'?s.images[0]:s.images[0].url) : null;
   const name = s.title || s.name || 'عقار';
   const base = it.custom_price ?? s.price ?? s.price_from;
@@ -218,23 +232,26 @@ function card(it, o){
   const loc = [s.building_name,s.district,s.location,s.city].filter(Boolean).join('، ');
 
   let acts;
-  if(o.expired) acts='';
+  if(!active) acts='';
   else if(it.client_response) acts = it.client_response==='interested'
       ? `<div class="chosen yes">✅ سجّلنا اهتمامك — هنتواصل معاك قريب</div>`
       : `<div class="chosen no">تم تسجيل ردك: غير مهتم</div>`;
   else acts = `<div class="acts">
-      <button class="btn btn-y" ${__on('click', (function (id) { return function (e) { respond(id, 'interested', e.currentTarget); }; })(it.id))}>✅ مهتم</button>
-      <button class="btn btn-n" ${__on('click', (function (id) { return function (e) { respond(id, 'rejected', e.currentTarget); }; })(it.id))}>مش مهتم</button></div>`;
+      <button class="btn btn-y" ${__on('click', function(){ respond(it.id,'interested',this); })}>✅ مهتم</button>
+      <button class="btn btn-n" ${__on('click', function(){ respond(it.id,'rejected',this); })}>مش مهتم</button></div>`;
 
   return `<div class="card prop">
     <div class="ph">${img?`<img src="${esc(img)}" alt="" loading="lazy">`:'<div class="none">🏢</div>'}</div>
     <div class="body">
+      <div class="availability${active?'':' blocked'}">${esc(stock)}</div>
       <h2 class="ptitle">${esc(name)}</h2>
       ${loc?`<div class="muted">📍 ${esc(loc)}</div>`:''}
-      <div class="price" style="margin-top:8px">
-        ${base?`${fmt(disc??base)} د.إ${disc?`<span class="old">${fmt(base)}</span>`:''}`:'السعر عند الطلب'}
+      <div class="${active?'price':'quote-history'}" style="margin-top:8px">
+        ${active?'':'السعر وقت العرض · '}${it.is_offplan&&base?'يبدأ من ':''}
+        ${base?`${fmt(disc??base)} ${esc(s.currency||'AED')}${disc!=null&&active?`<span class="old">${fmt(base)}</span>`:''}`:'السعر عند الطلب'}
       </div>
-      ${specs.length?`<div class="specs">${specs.map(x=>`<span>${x}</span>`).join('')}</div>`:''}
+      <div class="muted">${esc(source||'')}${stamp?' · '+esc(dateLabel)+' '+esc(stamp):''}</div>
+      ${specs.length?`<div class="specs">${specs.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`:''}
       ${s.description?`<div class="muted" style="margin-top:6px">${esc(String(s.description).slice(0,220))}${String(s.description).length>220?'…':''}</div>`:''}
       ${tags.length?`<div class="tags">${tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>`:''}
       ${s.reference_number?`<div class="muted" style="margin-top:8px;font-size:12px">رقم المرجع: ${esc(s.reference_number)}</div>`:''}
@@ -265,6 +282,7 @@ async function respond(itemId, response, btn){
       },
       body: JSON.stringify({item_id:itemId, response})
     });
+    if(r.status===409 || r.status===404){ await load(true); return; }
     if(!r.ok) throw new Error('فشل التسجيل');
     box.outerHTML = response==='interested'
       ? `<div class="chosen yes">✅ سجّلنا اهتمامك — هنتواصل معاك قريب</div>`
@@ -274,7 +292,9 @@ async function respond(itemId, response, btn){
   }
 }
 
-load();
+document.addEventListener('DOMContentLoaded',()=>load(),{once:true});
+window.addEventListener('pageshow',e=>{if(e.persisted)load(true);});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&DATA)load(true);});
 </script>
 <!-- تفويض الأحداث — بديل معالجات inline عشان الـCSP الصارم.
      handlers.js بيركّب مستمع واحد لكل حدث على document،

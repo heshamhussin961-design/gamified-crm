@@ -6,6 +6,11 @@ import { DownloadOutlined, EyeOutlined } from '@ant-design/icons';
 import { api, SOURCE, STATUS } from '../api';
 import { ago, downloadCsv, downloadPdf, dt, Err, Kpis, money, PageTitle, useAction, useApi } from '../hooks';
 import { EXPENSE_CAT, ROLE } from '../labels';
+import { useMe } from '../me';
+
+function reportRange(data?: { period_start?: string; period_end?: string } | null) {
+  return data?.period_start && data?.period_end ? t('من {0} إلى {1} بتوقيت دبي', data.period_start, data.period_end) : '';
+}
 
 /** مؤشرات الأداء. */
 export function KpiPage() {
@@ -14,12 +19,13 @@ export function KpiPage() {
   const k = data?.kpis || {};
   return (
     <>
-      <PageTitle title={t('مؤشرات الأداء')} sub={t('الشهر الحالي')} />
+      <PageTitle title={t('مؤشرات الأداء')} sub={reportRange(data) || t('الشهر الحالي')} />
       <Err error={error} />
-      <Kpis loading={loading} items={[
-        [t('صفقات الشهر'), k.monthly_deals ?? 0], [t('إيراد الشهر'), money(k.monthly_revenue)],
-        [t('نسبة التحويل'), `${k.conversion_rate ?? 0}%`], [t('متوسط أيام الإغلاق'), k.avg_close_days ?? 0],
-      ]} />
+      {!error && <Kpis loading={loading || !data} items={[
+        [t('صفقات الشهر'), k.monthly_deals ?? '—'], [t('إيراد الشهر'), money(k.monthly_revenue)],
+        [t('نسبة التحويل'), k.conversion_rate != null ? `${k.conversion_rate}%` : '—'], [t('متوسط أيام الإغلاق'), k.avg_close_days ?? '—'],
+      ]} />}
+      <Err error={sc.error} />
       <Card title={t('توزيع تقييم الليدز ({0} ليد متقيّم)', sc.data?.total_scored ?? 0)} style={{ marginBottom: 16 }}>
         {Object.entries(sc.data?.distribution || {}).map(([k, v]: any) => (
           <div key={k} style={{ display: 'grid', gridTemplateColumns: '70px 1fr 40px', gap: 8, alignItems: 'center', marginBottom: 6 }}>
@@ -43,12 +49,12 @@ export function WeeklyReportPage() {
   const a = data?.average || {};
   return (
     <>
-      <PageTitle title={t('الأداء الأسبوعي')} sub={t('آخر {0} أيام', data?.period_days ?? 7)}
+      <PageTitle title={t('الأداء الأسبوعي')} sub={reportRange(data) || t('آخر {0} أيام', data?.period_days ?? 7)}
         extra={<Button loading={busy} onClick={() => run(async () => setAi(await api<any>('/api/admin/reports/weekly')))}>{t('🤖 اكتبلي تقرير بالذكاء')}</Button>} />
       {ai && <Card title={t('تقرير الأسبوع')} style={{ marginBottom: 16 }} extra={<Typography.Text type="secondary">{dt(ai.generated_at)}</Typography.Text>}>
         <div className="note-text">{String(ai.ai_report || '').replace(/\*\*/g, '')}</div></Card>}
       <Err error={error} />
-      <Kpis loading={loading} items={[[t('متوسط الأنشطة'), a.actions ?? 0], [t('متوسط الصفقات'), a.deals ?? 0], [t('متوسط العمولة'), money(a.commission)], [t('متوسط النقاط'), a.xp ?? 0]]} />
+      {!error && <Kpis loading={loading || !data} items={[[t('متوسط الأنشطة'), a.actions ?? '—'], [t('متوسط الصفقات'), a.deals ?? '—'], [t('متوسط العمولة'), money(a.commission)], [t('متوسط النقاط'), a.xp ?? '—']]} />}
       <Table rowKey="employee_id" loading={loading} dataSource={data?.agents || []}
         columns={[{ title: t('المندوب'), dataIndex: 'name' }, { title: t('الأنشطة'), dataIndex: 'actions' }, { title: t('الصفقات'), dataIndex: 'deals' },
           { title: t('العمولة'), dataIndex: 'commission', render: money }, { title: t('النقاط'), dataIndex: 'xp' }]} />
@@ -59,17 +65,26 @@ export function WeeklyReportPage() {
 /** التقرير الشامل: فلوس + ليدز + موظفين. */
 export function MasterReportPage() {
   const [days, setDays] = useState(30);
+  return <>
+    <PageTitle title={t('التقرير الشامل')} extra={<Segmented value={days} onChange={(v) => setDays(v as number)}
+      options={[7, 30, 90, 365].map((value) => ({ value, label: t('آخر {0} يوم', value) }))} />} />
+    <MasterPeriod key={days} days={days} />
+  </>;
+}
+
+function MasterPeriod({ days }: { days: number }) {
   const { data, error, loading } = useApi<any>(`/api/reports/master?days=${days}`);
+  if (error) return <Err error={error} />;
+  if (!data || loading) return <Card loading />;
   const f = data?.financial || {};
   const L = data?.leads || {};
   const pairs = (o: Record<string, number> = {}, lab: Record<string, any> = {}) =>
     Object.entries(o).map(([k, v]) => ({ id: k, k: typeof lab[k] === 'string' ? lab[k] : lab[k]?.label || k, v }));
   return (
     <>
-      <PageTitle title={t('التقرير الشامل')} extra={<Segmented value={days} onChange={(v) => setDays(v as number)}
-        options={[{ value: 7, label: t('أسبوع') }, { value: 30, label: t('شهر') }, { value: 90, label: t('٣ شهور') }, { value: 365, label: t('سنة') }]} />} />
-      <Err error={error} />
+      <Typography.Paragraph type="secondary">{reportRange(data)}</Typography.Paragraph>
       <Kpis loading={loading} items={[[t('الإيرادات'), money(f.revenue_total)], [t('المصروفات'), money(f.expense_total)], [t('صافي الربح'), money(f.net_profit)], [t('الليدز'), L.total ?? 0]]} />
+      <Kpis items={[[t('صفقات الفترة'), f.deals ?? '—'], [t('إجمالي المبيعات'), money(f.sales_total)], [t('إجمالي العمولات'), money(f.commission_total)]]} />
       <Row gutter={16}>
         {[[t('الليدز حسب المصدر'), pairs(L.by_source, SOURCE)], [t('الليدز حسب الحالة'), pairs(L.by_status, STATUS)], [t('المصروفات حسب الفئة'), pairs(f.expense_by_category, EXPENSE_CAT)]]
           .map(([title, rows]: any, idx: number) => (
@@ -81,6 +96,12 @@ export function MasterReportPage() {
             </Col>
           ))}
       </Row>
+      <Card title={t('أداء الفريق')}>
+        <Table rowKey="employee_id" dataSource={data.employees || []} scroll={{ x: 620 }}
+          columns={[{ title: t('الموظف'), dataIndex: 'name' }, { title: t('الأنشطة'), dataIndex: 'actions' },
+            { title: t('الصفقات'), dataIndex: 'deals' }, { title: t('القيمة'), dataIndex: 'value', render: money },
+            { title: t('العمولة'), dataIndex: 'commission', render: money }]} />
+      </Card>
     </>
   );
 }
@@ -91,37 +112,42 @@ export function ReportsCenterPage() {
   const [days, setDays] = useState(90);
   const [view, setView] = useState<any | null>(null);
   const { run, busy } = useAction();
-  const fetchSec = async (key: string) => {
+  const canExport = sec.data?.can_export === true;
+  const fetchSec = async (key: string, exporting = false) => {
     const r = await api<any>(`/api/reports/section/${key}?days=${days}`);
+    if (exporting && (!r.can_export || r.rows?.length !== r.count)) throw new Error(t('تعذّر تحميل التقرير'));
     return { ...r, label: systemText(r.label), headers: (r.headers || []).map(systemText), summary: (r.summary || []).map(systemText) };
   };
   return (
     <>
-      <PageTitle title={t('مركز التقارير')} sub={t('البيانات بتيجي كاملة من السيرفر، مش الصفحة المعروضة بس')}
-        extra={<Select value={days} onChange={setDays} style={{ width: 140 }}
-          options={[{ value: 1, label: t('النهاردة') }, { value: 7, label: t('آخر أسبوع') }, { value: 30, label: t('آخر شهر') }, { value: 90, label: t('آخر ٣ شهور') }, { value: 365, label: t('آخر سنة') }, { value: 3650, label: t('كل الوقت') }]} />} />
+      <PageTitle title={t('مركز التقارير')} sub={canExport ? t('البيانات بتيجي كاملة من السيرفر، مش الصفحة المعروضة بس') : t('الملخصات متاحة للفريق الإداري. تصدير البيانات للمالك فقط.')}
+        extra={<Select value={days} disabled={busy} onChange={(n) => { setDays(n); setView(null); }} style={{ width: 160 }}
+          options={[1, 7, 30, 90, 365, 3650].map((value) => ({ value, label: value === 1 ? t('النهاردة') : t('آخر {0} يوم', value) }))} />} />
       <Err error={sec.error} />
       <List grid={{ gutter: 16, xs: 1, md: 2, lg: 3 }} dataSource={sec.data?.sections || []} loading={sec.loading}
         renderItem={(s: any) => (
           <List.Item>
             <Card title={systemText(s.label)} actions={[
-              <Button key="v" type="text" icon={<EyeOutlined />} loading={busy} onClick={() => run(async () => setView(await fetchSec(s.key)))}>{t('معاينة')}</Button>,
+              <Button key="v" type="text" icon={<EyeOutlined />} loading={busy} onClick={() => run(async () => { setView(null); setView(await fetchSec(s.key)); })}>{t('معاينة')}</Button>,
+              ...(canExport ? [
               <Button key="d" type="text" icon={<DownloadOutlined />} loading={busy}
-                onClick={() => run(async () => { const r = await fetchSec(s.key); downloadCsv(`${r.label}-${days}d`, r.headers, r.rows); }, t('اتحمّل'))}>CSV</Button>,
+                onClick={() => run(async () => { const r = await fetchSec(s.key, true); downloadCsv(`${r.label}-${r.period_start}-${r.period_end}`, r.headers, r.rows); }, t('اتحمّل'))}>CSV</Button>,
               <Button key="p" type="text" icon={<FilePdfOutlined />} loading={busy}
                 onClick={() => run(async () => {
-                  const r = await fetchSec(s.key);
-                  downloadPdf(r.label, t('آخر {0} يوم', days), r.headers || [], r.rows || [], r.summary || []);
+                  const r = await fetchSec(s.key, true);
+                  downloadPdf(r.label, reportRange(r), r.headers || [], r.rows || [], r.summary || []);
                 })}>PDF</Button>,
+              ] : []),
             ]} />
           </List.Item>
         )} />
       {view && (
         <Card title={t('{0} — {1} صف', view.label, view.count)} extra={<Button onClick={() => setView(null)}>{t('قفل')}</Button>}>
+          <Typography.Paragraph type="secondary">{reportRange(view)}</Typography.Paragraph>
           {(view.summary || []).map((x: string) => <Tag key={x}>{x}</Tag>)}
-          <Table style={{ marginTop: 12 }} size="small" scroll={{ x: true }} rowKey={(_, i) => String(i)}
+          {view.can_export && <Table style={{ marginTop: 12 }} size="small" scroll={{ x: true }} rowKey="0"
             dataSource={(view.rows || []).map((r: any[]) => Object.fromEntries(r.map((v, i) => [i, v])))}
-            columns={(view.headers || []).map((h: string, i: number) => ({ title: h, dataIndex: String(i) }))} />
+            columns={(view.headers || []).map((h: string, i: number) => ({ title: h, dataIndex: String(i) }))} />}
         </Card>
       )}
     </>
@@ -155,6 +181,12 @@ export function StaffReportPage() {
 
 /** تقرير AI: موديل تقييم الليدز. */
 export function AiReportPage() {
+  const { me } = useMe();
+  if (!me) return <Card loading />;
+  return me.role === 'manager' ? <WeeklyReportPage /> : <ModelReportPage />;
+}
+
+function ModelReportPage() {
   const { data, error, loading, reload } = useApi<any>('/api/admin/ml/status');
   const { run, busy } = useAction();
   return (

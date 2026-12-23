@@ -215,13 +215,16 @@ async function loadMe() {
     const xpEl = document.getElementById('topbar-xp-value');
     if (lvlEl) lvlEl.textContent = 'Lv ' + (emp.level || 1);
     if (xpEl) xpEl.textContent = ((emp.total_xp || 0).toLocaleString()) + ' XP';
+    document.dispatchEvent(new Event('crm-permissions-ready'));
     showApp();
     try { _paintWatermark(emp); } catch (e) {}
     try { _watchShotKeys(); } catch (e) {}
     try { applyRoleGating(); } catch (e) {}
     try { initPush(); } catch (e) {}
-    var _h = (location.hash || '').replace('#', '').split('/')[0];
-    navigate(_h && document.querySelector('[data-view="' + _h + '"]') ? _h : 'dashboard');
+    const deep = /^#lead-detail\/([\w-]+)$/.exec(location.hash);
+    if (deep && roleAllows('lead-detail')) { openLeadDetail(deep[1]); return; }
+    const tab = location.hash.slice(1);
+    navigate(/^[\w-]+$/.test(tab) && tab !== 'lead-detail' && document.querySelector('[data-view="' + tab + '"]') ? tab : 'dashboard');
   } catch (err) {
     console.error(err);
     showLogin();
@@ -289,150 +292,7 @@ async function forceRefreshAll() {
   } catch (e) { toast(e.message || 'حصل خطأ', 'error'); }
 }
 
-const STATUS_LABELS_MR = { new:'جديد', contacted:'تواصل', interested:'مهتم', meeting_set:'ميتنج', negotiation:'تفاوض', closed_won:'فاز', closed_lost:'خسارة', no_answer:'مردّش', rejected:'مرفوض' };
-// ── مركز التقارير ──────────────────────────────────────────────
-//
-// ⚠️ التصدير هنا بياخد البيانات من السيرفر مش من الجدول المعروض.
-// التصديرات القديمة كانت بتقرا الصفحة اللي قدام المستخدم (٢٥ صف)
-// وتسمّيها «تقرير» — فالملف بيطلع ناقص من غير ما حد ياخد باله.
-let _rcSections = null;
-
-async function loadReportsCenter() {
-  const wrap = document.getElementById('rc-list');
-  if (!wrap) return;
-  if (!wrap.children.length) wrap.innerHTML = '<div class="text-slate-500 text-sm p-4">جاري التحميل…</div>';
-  try {
-    if (!_rcSections) {
-      const r = await api('/api/reports/sections');
-      _rcSections = r.sections || [];
-    }
-    wrap.innerHTML = _rcSections.map(sec => `
-      <div class="card-v2" style="padding:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;">
-        <div style="min-width:0;">
-          <div class="font-bold text-sm">${esc(sec.label)}</div>
-          <div class="text-xs text-slate-500" id="rc-c-${esc(sec.key)}">—</div>
-        </div>
-        <div class="flex gap-2 flex-shrink-0">
-          <button class="btn btn-secondary btn-sm rc-pdf" data-k="${esc(sec.key)}" data-l="${esc(sec.label)}">PDF</button>
-          <button class="btn btn-secondary btn-sm rc-xls" data-k="${esc(sec.key)}" data-l="${esc(sec.label)}">Excel</button>
-        </div>
-      </div>`).join('');
-    wrap.querySelectorAll('.rc-pdf').forEach(b => b.addEventListener('click',
-      () => exportSectionReport(b.dataset.k, b.dataset.l, 'pdf')));
-    wrap.querySelectorAll('.rc-xls').forEach(b => b.addEventListener('click',
-      () => exportSectionReport(b.dataset.k, b.dataset.l, 'xlsx')));
-  } catch (e) {
-    wrap.innerHTML = `<div class="text-red-400 text-sm p-4">${esc(e.message || 'حصل خطأ')}</div>`;
-  }
-}
-
-async function exportSectionReport(key, label, kind) {
-  const days = document.getElementById('rc-days')?.value || 90;
-  const info = document.getElementById('rc-c-' + key);
-  if (info) info.textContent = 'بيجهّز…';
-  try {
-    const r = await api('/api/reports/section/' + key + '?days=' + days);
-    if (!r.rows || !r.rows.length) {
-      if (info) info.textContent = 'مفيش بيانات في الفترة دي';
-      toast('مفيش بيانات في ' + label, 'warn');
-      return;
-    }
-    if (info) info.textContent = r.count + ' صف';
-    const title = 'تقرير ' + label;
-    // التوزيعات بتتحط في نفس الملف تحت الجدول — تقرير من غير
-    // تجميع بيسيب اللي بيقراه يعدّ بنفسه.
-    const groups = r.groups || [];
-    if (kind === 'pdf') {
-      window.AlSaebPDF(title, 'آخر ' + days + ' يوم', r.headers, r.rows, r.summary || [], groups);
-    } else {
-      const fname = 'report_' + key + '_' + new Date().toISOString().slice(0, 10) + '.xlsx';
-      const rows = r.rows.slice();
-      groups.forEach(g => {
-        rows.push([]);
-        rows.push(['— ' + g.title + ' —']);
-        rows.push(g.headers);
-        g.rows.forEach(gr => rows.push(gr));
-      });
-      await window.AlSaebXlsx(fname, title, r.headers, rows);
-    }
-  } catch (e) {
-    if (info) info.textContent = 'فشل';
-    toast(e.message || 'حصل خطأ', 'error');
-  }
-}
-
-async function loadMasterReport() {
-  const wrap = document.getElementById('mr-content');
-  if (!wrap) return;
-  if (!wrap.children.length) wrap.innerHTML = '<div class="text-slate-500 text-sm p-4">جاري التحميل…</div>';
-  try {
-    const r = await api('/api/reports/master');
-    window._masterReportCache = r;
-    const f = r.financial || {}, l = r.leads || {}, emps = r.employees || [];
-    const profitColor = f.net_profit >= 0 ? 'var(--color-success)' : 'var(--color-danger)';
-    wrap.innerHTML = `
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
-        <div class="card-v2" style="padding:16px;"><div class="text-xs text-slate-400">الإيرادات</div><div class="text-2xl font-bold" style="color:var(--color-primary)">${(f.revenue_total||0).toLocaleString()} د.إ</div></div>
-        <div class="card-v2" style="padding:16px;"><div class="text-xs text-slate-400">المصروفات</div><div class="text-2xl font-bold" style="color:var(--color-danger)">${(f.expense_total||0).toLocaleString()} د.إ</div></div>
-        <div class="card-v2" style="padding:16px;"><div class="text-xs text-slate-400">صافي الربح</div><div class="text-2xl font-bold" style="color:${profitColor}">${(f.net_profit||0).toLocaleString()} د.إ</div></div>
-        <div class="card-v2" style="padding:16px;"><div class="text-xs text-slate-400">إجمالي الليدز</div><div class="text-2xl font-bold">${(l.total||0).toLocaleString()}</div></div>
-      </div>
-      <div class="card-v2 mb-4" style="padding:16px;"><div class="font-bold mb-3">الليدز حسب الحالة</div>
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
-        ${Object.entries(l.by_status || {}).map(([s, c]) => `<div style="padding:10px;border:1px solid var(--color-divider);border-radius:8px;text-align:center;"><div class="text-lg font-bold">${c}</div><div class="text-xs text-slate-400">${STATUS_LABELS_MR[s] || s}</div></div>`).join('')}
-        </div>
-      </div>
-      <div class="card-v2 mb-4" style="padding:16px;"><div class="font-bold mb-3">أداء الموظفين (٣٠ يوم)</div>
-        <div class="space-y-2">
-        ${emps.map(e => `<div style="display:flex;justify-content:space-between;padding:10px;border:1px solid var(--color-divider);border-radius:8px;">
-          <div class="font-semibold">${esc(e.name || '—')}</div>
-          <div class="flex gap-4 text-sm flex-wrap"><span>⭐ ${e.xp}</span><span>🤝 ${e.deals} صفقة</span><span>💰 ${e.commission.toLocaleString()} د.إ</span></div>
-        </div>`).join('') || '<div class="text-slate-500 text-sm">مفيش بيانات</div>'}
-        </div>
-      </div>`;
-  } catch (e) {
-    wrap.innerHTML = `<div class="text-red-400 text-sm p-4">${esc(e.message || 'حصل خطأ')}</div>`;
-  }
-}
-
-async function loadWeeklyReport() {
-  const wrap = document.getElementById('wr-table');
-  if (!wrap) return;
-  if (!wrap.children.length) wrap.innerHTML = '<div class="text-slate-500 text-sm p-4">جاري التحميل…</div>';
-  try {
-    const r = await api('/api/reports/weekly-performance');
-    const agents = r.agents || [];
-    const avg = r.average || {};
-    if (!agents.length) { wrap.innerHTML = '<div class="text-slate-500 text-sm p-4">مفيش مندوبين نشطين</div>'; return; }
-    const cmp = (v, a) => v >= a ? 'color:var(--color-success)' : 'color:var(--color-danger)';
-    wrap.innerHTML = `
-      <div class="card-v2 mb-4" style="padding:16px">
-        <div class="text-xs text-slate-500 mb-2">متوسط الفريق آخر ٧ أيام</div>
-        <div class="flex gap-4 flex-wrap text-sm">
-          <div>⭐ ${avg.xp || 0} XP</div>
-          <div>🎯 ${avg.actions || 0} حركة</div>
-          <div>🤝 ${avg.deals || 0} صفقة</div>
-          <div>💰 ${_fmtAED ? _fmtAED(avg.commission || 0) : (avg.commission || 0)} د.إ عمولة</div>
-        </div>
-      </div>
-      <div class="space-y-2">
-        ${agents.map(a => `
-          <div class="card-v2" style="padding:14px">
-            <div class="flex items-center justify-between flex-wrap gap-2">
-              <div class="font-bold">${esc(a.name || '—')}</div>
-              <div class="flex gap-4 text-sm flex-wrap">
-                <span style="${cmp(a.xp, avg.xp)}">⭐ ${a.xp} XP</span>
-                <span style="${cmp(a.actions, avg.actions)}">🎯 ${a.actions} حركة</span>
-                <span style="${cmp(a.deals, avg.deals)}">🤝 ${a.deals} صفقة</span>
-                <span style="${cmp(a.commission, avg.commission)}">💰 ${a.commission.toLocaleString()} د.إ</span>
-              </div>
-            </div>
-          </div>`).join('')}
-      </div>`;
-  } catch (e) {
-    wrap.innerHTML = `<div class="text-red-400 text-sm p-4">${esc(e.message || 'حصل خطأ')}</div>`;
-  }
-}
+// The weekly, master and section reports load with their views via SCREEN_LIBS.
 
 async function loadStaffReport() {
   const list = document.getElementById('staff-list');
@@ -1147,6 +1007,7 @@ function roleAllows(view){
   // ⚠️ لسه ماعرفناش الدور — بنخفي بدل ما نخمّن. التخمين في الاتجاه
   // ده كان بيوري المندوب قايمة الأدمن لجزء من الثانية.
   if (!currentRoleRaw()) return false;
+  if (!Object.prototype.hasOwnProperty.call(ROLE_ALLOW, currentRole())) return false;
   if (OWNER_ONLY.has(view)) return currentRoleRaw() === 'owner';
   if (MARKETING_VIEWS.has(view)) return canSeeMarketing();
   const s = ROLE_ALLOW[currentRole()]; return !s || s.has(view);
@@ -1245,6 +1106,8 @@ function openPublicUrl(url) {
 //
 //  للتحديث: `npm i <pkg>` ونسخ الملف من `dist/` لـ`static/vendor/`.
 const _LIB_SRC = {
+  offerEditor: { js: ['/static/js/offer-editor.js?v=' + window.__BUILD] },
+  reports: { js: ['/static/js/estate-reports.js?v=' + window.__BUILD] },
   chart: { js: ['/static/vendor/chart.umd.js?v=1'] },
   // ⚠️ ده كان **الوحيد** اللي فات من التأجيل.
   //
@@ -1326,6 +1189,9 @@ function ensureLib(key) {
 
 // أي شاشة محتاجة أنهي مكتبة
 const SCREEN_LIBS = {
+  'reports-center': ['reports'],
+  'master-report': ['reports'],
+  'weekly-report': ['reports'],
   dashboard: ['chart'],
   kpi: ['chart'],
   accounts: ['chart'],
@@ -1612,6 +1478,8 @@ function navigate(name, fromPopState) {
   // التايمر اللي الشاشة الجديدة لسه مسجّلاه بيتمسح هو كمان.
   clearViewTimers();
   window._currentView = name;
+  const modern = document.getElementById('modern-view');
+  if (modern) modern.href = '/app/#' + encodeURIComponent(name);
   $$('[data-nav]').forEach(b => b.classList.toggle('active', b.dataset.nav === name));
   $$('.view').forEach(v => v.classList.toggle('hidden', v.dataset.view !== name));
   try { renderSectionUI(name); } catch (e) {}
@@ -1646,9 +1514,9 @@ function navigate(name, fromPopState) {
     'ai-report': loadAIReportTab,
     'agent-chat': loadAgentChat,
     'staff-report': loadStaffReport,
-    'weekly-report': loadWeeklyReport,
-    'master-report': loadMasterReport,
-    'reports-center': loadReportsCenter,
+    'weekly-report': () => loadWeeklyReport(),
+    'master-report': () => loadMasterReport(),
+    'reports-center': () => loadReportsCenter(),
     'client-versions': loadClientVersions,
     leaderboard: loadLeaderboard,
     feed: loadFeed,
@@ -1691,11 +1559,8 @@ function navigate(name, fromPopState) {
 // Back/forward browser navigation
 window.addEventListener('popstate', (e) => {
   // Handle lead-detail deep link
-  if (e.state?.view === 'lead-detail' && e.state.leadId) {
-    ldCurrentId = e.state.leadId;
-    $$('[data-nav]').forEach(b => b.classList.remove('active'));
-    $$('.view').forEach(v => v.classList.toggle('hidden', v.dataset.view !== 'lead-detail'));
-    loadLeadDetail(e.state.leadId);
+  if (e.state?.view === 'lead-detail' && e.state.leadId && roleAllows('lead-detail')) {
+    openLeadDetail(e.state.leadId, true);
     return;
   }
   const hash = location.hash.replace('#', '');
@@ -1714,16 +1579,7 @@ window.addEventListener('DOMContentLoaded', () => {
   // عليه إصدار جديد أبدًا — وهي بالظبط الحالة اللي بيفضل فيها
   // التبويب مفتوح ساعات.
   try { _watchBuild(); } catch (e) {}
-  const initial = location.hash.replace('#', '');
-  // Deep-link to lead-detail: #lead-detail/{id}
-  if (initial.startsWith('lead-detail/')) {
-    const id = initial.slice('lead-detail/'.length);
-    if (id) setTimeout(() => openLeadDetail(id), 50);
-    return;
-  }
-  if (initial && document.querySelector(`[data-view="${initial}"]`)) {
-    setTimeout(() => navigate(initial, true), 50);
-  }
+  // loadMe restores the requested screen only once the employee role is known.
 });
 
 // ============================================================
@@ -2055,6 +1911,8 @@ async function loadMyDashboard() {
 }
 
 async function loadDashboard() {
+  if (!currentRoleRaw()) return;
+  if (currentRole() === 'accountant') { navigate('accounts', true); return; }
   // ⚠️ `telesales` كان بيقع في الفرع الغلط.
   //
   // الدور بيرث `sales_agent` في `ROLE_ALIASES` (core.py) و

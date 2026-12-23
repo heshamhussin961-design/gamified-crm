@@ -20,7 +20,7 @@ export function TeamPage() {
   const { me } = useMe();
   const [edit, setEdit] = useState<any | null>(null);
   const [profile, setProfile] = useState<any | null>(null);
-  const expiring = useApi<any>('/api/personal-records/expiring?days=30');
+  const expiring = useApi<any>(isAdmin(me) ? '/api/personal-records/expiring?days=30' : null);
   const canManage = me?.perms?.accounts !== false;
   return (
     <>
@@ -195,13 +195,14 @@ function EmployeeForm({ value, onClose, onDone }: { value: any | null; onClose: 
 
 /** الحضور والانصراف: النهارده + ملخص الشهر. */
 export function AttendancePage() {
-  const [tab, setTab] = useState<'day' | 'month'>('day');
+  const { me: user } = useMe();
+  const mgr = isManager(user);
+  const [tab, setTab] = useState<'day' | 'month'>(() =>
+    mgr && new URLSearchParams(location.search).get('tab') === 'month' ? 'month' : 'day');
   const [day, setDay] = useState(dayjs());
   const [month, setMonth] = useState(dayjs());
   const me = useApi<any>('/api/attendance/status');
   // جدول اليوم والشهر للمدير بس (السيرفر بيرجّع 403 لغيره) — الباقي يشوف سجله هو
-  const { me: user } = useMe();
-  const mgr = isManager(user);
   const own = useApi<any>(user && !mgr ? '/api/attendance/history?limit=90' : null);
   const daily = useApi<any>(mgr && tab === 'day' ? `/api/admin/attendance?date=${day.format('YYYY-MM-DD')}` : null);
   const monthly = useApi<any>(mgr && tab === 'month' ? `/api/admin/attendance/monthly?year=${month.year()}&month=${month.month() + 1}` : null);

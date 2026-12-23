@@ -16,7 +16,7 @@ export function DistributePage() {
       <Kpis loading={pool.loading} items={[[t('ليدز مستنية توزيع'), pool.data?.total ?? 0]]} />
       <LeadBatchProgress />
       <Card>
-        <Tabs items={[
+        <Tabs defaultActiveKey={new URLSearchParams(location.search).get('tab') === 'rules' ? 'rules' : 'auto'} items={[
           { key: 'auto', label: t('توزيع بالدور'), children: <AutoTab onDone={pool.reload} /> },
           { key: 'range', label: t('شريحة لموظف'), children: <RangeTab onDone={pool.reload} /> },
           { key: 'rules', label: t('قواعد التدوير'), children: <RotationTab /> },

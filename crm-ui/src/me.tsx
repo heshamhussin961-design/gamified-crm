@@ -14,35 +14,7 @@ export type Me = {
   perms: { marketing?: boolean; accounts?: boolean; downloads?: boolean };
 };
 
-const ROLE_ALLOW: Record<string, Set<string> | null> = {
-  admin: null,
-  owner: null,
-  manager: new Set(['dashboard', 'my-account', 'leads', 'offers', 'lead-pool', 'distribute', 'workflow', 'listings', 'owners', 'offplan',
-    'developers', 'external-sales', 'map', 'archive', 'transactions', 'accounts',
-    'ads', 'campaigns', 'whatsapp', 'integrations', 'bot-chats', 'team', 'attendance', 'leaderboard', 'partnerships', 'kpi',
-    'weekly-report', 'master-report', 'reports-center', 'ai-report', 'emp-report', 'staff-report', 'agent-chat', 'meetings',
-    'feed', 'game', 'chat', 'solutions', 'job-apps']),
-  sales_agent: new Set(['dashboard', 'my-account', 'leads', 'offers', 'listings', 'owners', 'offplan', 'developers', 'transactions',
-    'external-sales', 'map', 'attendance', 'leaderboard',
-    'partnerships', 'agent-chat', 'meetings', 'feed', 'game', 'chat']),
-  telesales: new Set(['dashboard', 'my-account', 'leads', 'offers', 'listings', 'owners', 'offplan', 'developers', 'transactions',
-    'external-sales', 'map', 'attendance', 'leaderboard',
-    'partnerships', 'agent-chat', 'meetings', 'feed', 'game', 'chat']),
-  accountant: new Set(['dashboard', 'my-account', 'accounts', 'transactions', 'attendance', 'chat', 'feed', 'agent-chat']),
-};
-for (const role of ['manager', 'sales_agent', 'telesales']) ROLE_ALLOW[role]?.add('market-data');
-const OWNER_ONLY = new Set(['activity', 'rental-settings']);
-const MARKETING = new Set(['ads', 'campaigns']);
-
-export function roleAllows(me: Me | null, view: string) {
-  if (!me) return false;
-  if (OWNER_ONLY.has(view)) return me.role === 'owner';
-  if (MARKETING.has(view)) return me.perms?.marketing ?? (me.role === 'admin' || me.role === 'owner');
-  // ⚠️ مش `??`: قيمة null للمالك والأدمن معناها «كل الشاشات»، و`??` كان بيحوّلها
-  // لقايمة المندوب — فالمالك كان شايف قايمة مندوب.
-  const s = me.role in ROLE_ALLOW ? ROLE_ALLOW[me.role] : ROLE_ALLOW.sales_agent;
-  return !s || s.has(view);
-}
+export { roleAllows } from './pageAccess';
 
 export const isAdmin = (me: Me | null) => !!me && ['admin', 'owner'].includes(me.role);
 export const isManager = (me: Me | null) => !!me && ['admin', 'owner', 'manager'].includes(me.role);

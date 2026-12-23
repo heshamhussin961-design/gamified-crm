@@ -535,14 +535,18 @@ async function setLeadFollowup(id, days) {
   }
 }
 
-function openLeadDetail(id) {
-  if (!id) return;
+function openLeadDetail(id, fromHistory) {
+  if (!id || !roleAllows('lead-detail')) return;
+  const modern = document.getElementById('modern-view');
+  if (modern) modern.href = '/app/#lead-detail/' + encodeURIComponent(id);
   ldCurrentId = id;
   // Clear sidebar active state (lead-detail is not in sidebar)
   $$('[data-nav]').forEach(b => b.classList.remove('active'));
   // Show only the lead-detail view
   $$('.view').forEach(v => v.classList.toggle('hidden', v.dataset.view !== 'lead-detail'));
-  try { history.pushState({ view: 'lead-detail', leadId: id }, '', '#lead-detail/' + id); } catch (e) {}
+  if (!fromHistory) {
+    try { history.pushState({ view: 'lead-detail', leadId: id }, '', '#lead-detail/' + id); } catch (e) {}
+  }
   // Close mobile sidebar
   if (window.innerWidth < 768) {
     document.getElementById('sidebar')?.classList.add('hidden');

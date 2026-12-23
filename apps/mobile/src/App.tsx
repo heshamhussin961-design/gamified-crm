@@ -13,6 +13,8 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { SessionProvider, useSession } from "./context";
 import { PushProvider, usePush } from "./push";
+import { canOpen, homeTab } from "./workspace";
+import { FinancialSummary } from "./FinancialSummary";
 import { NotificationsInbox } from "./notificationsScreen";
 import { DEMO, text } from "./domain";
 import {
@@ -187,9 +189,13 @@ function Login() {
 function Workspace() {
   const { employee, language, loading } = useSession();
   const push = usePush();
-  const [tab, setTab] = useState("leads"),
-    [detail, setDetail] = useState<{ kind: string; id?: string } | null>(null),
+  const role = employee?.role ?? "";
+  const home = homeTab(role);
+  const [selection, setTab] = useState<string>(home),
+    [target, setDetail] = useState<{ kind: string; id?: string } | null>(null),
     [refresh, setRefresh] = useState(0);
+  const tab = canOpen(role, selection) ? selection : home;
+  const detail = target && canOpen(role, target.kind) ? target : null;
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (detail) {
@@ -197,26 +203,24 @@ function Workspace() {
         if (detail.kind === "lead") setRefresh((x) => x + 1);
         return true;
       }
-      if (tab !== "leads") {
-        setTab("leads");
+      if (tab !== home) {
+        setTab(home);
         return true;
       }
       return false;
     });
     return () => sub.remove();
-  }, [detail, tab]);
+  }, [detail, tab, home]);
   useEffect(() => {
-    if (!employee) {
-      setDetail(null);
-      setTab("leads");
-    }
-  }, [employee?.id]);
+    setDetail(null);
+    setTab(home);
+  }, [employee?.id, role, home]);
   useEffect(() => {
-    if (employee && push.route) {
+    if (employee && push.route && canOpen(role, push.route.kind)) {
       setDetail({ kind: push.route.kind, id: push.route.id });
       setRefresh((x) => x + 1);
     }
-  }, [push.route?.nonce, employee?.id]);
+  }, [push.route?.nonce, role]);
   if (loading)
     return (
       <View style={[s.screen, { justifyContent: "center" }]}>
@@ -263,7 +267,7 @@ function Workspace() {
               <Label style={{ fontSize: 14, fontWeight: "800" }}>AL SAEB</Label>
             </RowView>
             <RowView>
-              <Pressable
+              {canOpen(role, "notifications") && <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={tr("الإشعارات", "Notifications")}
                 onPress={() => setDetail({ kind: "notifications" })}
@@ -274,7 +278,7 @@ function Workspace() {
                   color={colors.blue}
                   size={25}
                 />
-              </Pressable>
+              </Pressable>}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={tr("فتح حسابي", "Open my profile")}
@@ -297,7 +301,7 @@ function Workspace() {
         </View>
       )}
       <View
-        key="workspace-list"
+        key={"workspace-list-" + employee.id + "-" + role}
         style={{ flex: 1, display: detail ? "none" : "flex" }}
       >
         {tab === "leads" ? (
@@ -308,6 +312,8 @@ function Workspace() {
           />
         ) : tab === "projects" ? (
           <Projects onOpen={(id) => setDetail({ kind: "project", id })} />
+        ) : tab === "reports" || tab === "accounts" ? (
+          <FinancialSummary key={tab} report={tab === "reports"} />
         ) : (
           <Profile />
         )}
@@ -329,7 +335,7 @@ function Workspace() {
           ) : detail?.kind === "notifications" ? (
             <NotificationsInbox
               back={back}
-              onOpen={(id) => setDetail({ kind: "lead", id })}
+              onOpen={canOpen(role, "lead") ? (id) => setDetail({ kind: "lead", id }) : undefined}
             />
           ) : null}
         </View>
@@ -344,8 +350,10 @@ function Workspace() {
           {[
             ["leads", tr("الليدز", "Leads"), "people-outline"],
             ["projects", tr("المشاريع", "Projects"), "business-outline"],
+            ["reports", tr("التقارير", "Reports"), "bar-chart-outline"],
+            ["accounts", tr("الحسابات", "Accounts"), "wallet-outline"],
             ["profile", tr("حسابي", "Profile"), "person-outline"],
-          ].map(([key, label, icon]) => (
+          ].filter(([key]) => canOpen(role, key)).map(([key, label, icon]) => (
             <Pressable
               key={key}
               accessibilityRole="tab"

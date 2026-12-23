@@ -12,7 +12,7 @@ export function NotificationsInbox({
   onOpen,
 }: {
   back: () => void;
-  onOpen: (id: string) => void;
+  onOpen?: (id: string) => void;
 }) {
   const { employee, language } = useSession();
   const d = useRead("/api/my/notifications?limit=50");
@@ -48,7 +48,7 @@ export function NotificationsInbox({
             </Label>
             {!!copy.message && <Label>{copy.message}</Label>}
             <Label style={s.muted}>{dateText(e.created_at, language)}</Label>
-            {target?.kind === "lead" && (
+            {onOpen && target?.kind === "lead" && (
               <Button
                 label={tr("فتح العميل", "Open lead")}
                 onPress={() => onOpen(target.id!)}

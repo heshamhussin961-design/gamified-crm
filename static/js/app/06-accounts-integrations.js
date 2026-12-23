@@ -28,6 +28,15 @@ const catLabel = (c) => (ACC_CAT[c] ? ACC_CAT[c][0] : (c || 'أخرى'));
 const catColor = (c) => (ACC_CAT[c] ? ACC_CAT[c][1] : '#94A3B8');
 const catIcon  = (c) => (ACC_CAT[c] && ACC_CAT[c][2] ? ACC_CAT[c][2] : '•');
 const ACC_PER_PAGE = 15;
+const _ledgerMoney = n => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const _ledgerCents = n => Math.round(Number(n || 0) * 100);
+function _ledgerStatus(r) {
+  const status = LEDGER_STATUS[r.status || 'paid'] || LEDGER_STATUS.paid;
+  if (r.status === 'pending' && Number(r.paid_amount) > 0) {
+    return [`${LEDGER_STATUS.paid[0]} ${_ledgerMoney(r.paid_amount)} / ${_ledgerMoney(r.amount)}`, status[1]];
+  }
+  return status;
+}
 // تاريخ بصيغة مقروءة: "8 يوليو 2026"
 // بيتقرا وقت الرسم مش وقت التحميل — عشان يتبع اللغة المختارة
 function _months12(){ return (window.__months?window.__months():['','يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر']).slice(1); }
@@ -38,7 +47,7 @@ function accDate(iso){
   return `${+p[2]} ${_months12()[+p[1]-1] || p[1]} ${p[0]}`;
 }
 const _acc = { tab:'overview', expData:null, revData:null, expStatus:'', revStatus:'',
-               editExp:null, editRev:null, expPage:1, revPage:1 };
+               expForm:null, revForm:null, overview:null, expPage:1, revPage:1 };
 
 function setAccTab(tab){
   _acc.tab = tab;
@@ -54,24 +63,26 @@ function loadAccounts(){ setAccTab(_acc.tab || 'overview'); }
 async function loadAccOverview(){
   try {
     const per = document.getElementById('acc-period')?.value || 'all';
+    _acc.overview = null;
     const ov = await api('/api/accounts/ledger-overview?period=' + encodeURIComponent(per));
+    _acc.overview = ov;
     const k = ov.kpis || {};
     const momTxt = (v) => v==null ? '' : `<span style="color:${v>=0?'var(--color-success)':'var(--color-danger)'};font-size:var(--fs-xs);">▲ ${v>=0?'+':''}${v}% عن الشهر السابق</span>`;
     document.getElementById('acc-ov-banner').innerHTML = `
       <div style="padding:var(--space-4);border-radius:12px;background:${k.net_profit>=0?'rgba(34,197,94,.12)':'rgba(239,68,68,.12)'};border:1px solid ${k.net_profit>=0?'rgba(34,197,94,.4)':'rgba(239,68,68,.4)'};font-weight:var(--fw-bold);color:var(--color-text);">
-        ${k.net_profit>=0?'✅ الشركة رابحة':'⚠️ الشركة خاسرة'} خلال الفترة المحددة — صافي الربح: ${_fmtAED(k.net_profit)} د.إ</div>`;
+        ${k.net_profit>=0?'✅ الشركة رابحة':'⚠️ الشركة خاسرة'} خلال الفترة المحددة — صافي الربح: ${_ledgerMoney(k.net_profit)} د.إ</div>`;
     document.getElementById('acc-ov-kpis').innerHTML = [
-      `<div class="kpi-card"><div class="kpi-label">إجمالي الإيرادات ›</div><div class="kpi-value" style="color:var(--color-primary);">${_fmtAED(k.revenue_total)} <span style="font-size:var(--fs-md);">د.إ</span></div>${momTxt(k.revenue_mom)}</div>`,
-      `<div class="kpi-card"><div class="kpi-label">إجمالي المصروفات ›</div><div class="kpi-value" style="color:var(--color-danger);">${_fmtAED(k.expense_total)} <span style="font-size:var(--fs-md);">د.إ</span></div>${momTxt(k.expense_mom)}</div>`,
-      `<div class="kpi-card"><div class="kpi-label">صافي الربح</div><div class="kpi-value" style="color:${k.net_profit>=0?'var(--color-primary)':'var(--color-danger)'};">${_fmtAED(k.net_profit)} <span style="font-size:var(--fs-md);">د.إ</span></div><span style="font-size:var(--fs-xs);color:var(--color-success);">▲ ${k.net_profit>=0?'ربح':'خسارة'}</span></div>`,
-      `<div class="kpi-card"><div class="kpi-label">مبالغ معلّقة</div><div class="kpi-value" style="color:var(--color-warning);">${_fmtAED(k.pending_total)} <span style="font-size:var(--fs-md);">د.إ</span></div><span style="font-size:var(--fs-xs);color:var(--color-text-muted);">وارد ${_fmtAED(k.revenue_pending)} · صادر ${_fmtAED(k.expense_pending)}</span></div>`,
+      `<div class="kpi-card"><div class="kpi-label">إجمالي الإيرادات ›</div><div class="kpi-value" style="color:var(--color-primary);">${_ledgerMoney(k.revenue_total)} <span style="font-size:var(--fs-md);">د.إ</span></div>${momTxt(k.revenue_mom)}</div>`,
+      `<div class="kpi-card"><div class="kpi-label">إجمالي المصروفات ›</div><div class="kpi-value" style="color:var(--color-danger);">${_ledgerMoney(k.expense_total)} <span style="font-size:var(--fs-md);">د.إ</span></div>${momTxt(k.expense_mom)}</div>`,
+      `<div class="kpi-card"><div class="kpi-label">صافي الربح</div><div class="kpi-value" style="color:${k.net_profit>=0?'var(--color-primary)':'var(--color-danger)'};">${_ledgerMoney(k.net_profit)} <span style="font-size:var(--fs-md);">د.إ</span></div><span style="font-size:var(--fs-xs);color:var(--color-success);">▲ ${k.net_profit>=0?'ربح':'خسارة'}</span></div>`,
+      `<div class="kpi-card"><div class="kpi-label">مبالغ معلّقة</div><div class="kpi-value" style="color:var(--color-warning);">${_ledgerMoney(k.pending_total)} <span style="font-size:var(--fs-md);">د.إ</span></div><span style="font-size:var(--fs-xs);color:var(--color-text-muted);">وارد ${_ledgerMoney(k.revenue_pending)} · صادر ${_ledgerMoney(k.expense_pending)}</span></div>`,
     ].join('');
     renderAccDonut(ov.expense_by_category || {});
     renderAccLine(ov.monthly || []);
     const labelRow = (x, color, total) => {
       const pct = total>0 ? Math.round(x.amount/total*100) : 0;
       return `<div>
-        <div style="display:flex;justify-content:space-between;font-size:var(--fs-sm);"><span style="color:var(--color-text);">${esc(x.label)}</span><span style="font-family:var(--font-mono);color:${color};font-weight:var(--fw-bold);">${_fmtAED(x.amount)} د.إ · ${pct}%</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:var(--fs-sm);"><span style="color:var(--color-text);">${esc(x.label)}</span><span style="font-family:var(--font-mono);color:${color};font-weight:var(--fw-bold);">${_ledgerMoney(x.amount)} د.إ · ${pct}%</span></div>
         <div style="height:6px;background:var(--color-divider);border-radius:99px;margin-top:4px;overflow:hidden;"><div style="height:100%;width:${pct}%;background:${color};"></div></div></div>`;
     };
     const revLabels = ov.revenue_by_label || [], expLabels = ov.expense_by_label || [];
@@ -131,6 +142,8 @@ async function loadAccRevenue(){
     const mo = $('#rev-month-filter')?.value; if (mo) qs.set('month', mo);
     const d = await api('/api/revenues?' + qs.toString());
     _acc.revData = d;
+    const add = document.querySelector('#acc-revenue .btn-primary');
+    if (add) add.hidden = !d.can_write;
     _ensureLedgerFilters('revenue');
     _fillCatFilter('#rev-cat-filter', d.by_category);
     renderRevenueTable();
@@ -138,9 +151,9 @@ async function loadAccRevenue(){
 }
 function _ledgerKpis(d, word){
   return [
-    `<div class="kpi-card"><div class="kpi-label">إجمالي ال${word=='إيراد'?'إيرادات':'مصروفات'}</div><div class="kpi-value" style="color:${word=='إيراد'?'var(--color-success)':'var(--color-danger)'};">${_fmtAED(d.total)} <span style="font-size:var(--fs-md);">د.إ</span></div><span style="font-size:var(--fs-xs);color:var(--color-text-muted);">${d.count||0} عملية</span></div>`,
-    `<div class="kpi-card"><div class="kpi-label">مدفوع</div><div class="kpi-value" style="color:var(--color-success);">${_fmtAED(d.paid)} <span style="font-size:var(--fs-md);">د.إ</span></div></div>`,
-    `<div class="kpi-card"><div class="kpi-label">معلّق</div><div class="kpi-value" style="color:var(--color-warning);">${_fmtAED(d.pending)} <span style="font-size:var(--fs-md);">د.إ</span></div></div>`,
+    `<div class="kpi-card"><div class="kpi-label">إجمالي ال${word=='إيراد'?'إيرادات':'مصروفات'}</div><div class="kpi-value" style="color:${word=='إيراد'?'var(--color-success)':'var(--color-danger)'};">${_ledgerMoney(d.total)} <span style="font-size:var(--fs-md);">د.إ</span></div><span style="font-size:var(--fs-xs);color:var(--color-text-muted);">${d.count||0} عملية</span></div>`,
+    `<div class="kpi-card"><div class="kpi-label">مدفوع</div><div class="kpi-value" style="color:var(--color-success);">${_ledgerMoney(d.paid)} <span style="font-size:var(--fs-md);">د.إ</span></div></div>`,
+    `<div class="kpi-card"><div class="kpi-label">معلّق</div><div class="kpi-value" style="color:var(--color-warning);">${_ledgerMoney(d.pending)} <span style="font-size:var(--fs-md);">د.إ</span></div></div>`,
     `<div class="kpi-card"><div class="kpi-label">عدد العمليات</div><div class="kpi-value" style="color:var(--color-primary);">${d.count||0}</div></div>`,
   ].join('');
 }
@@ -176,7 +189,7 @@ function _fillCatFilter(sel, byCat){
   el.innerHTML = '<option value="">كل الفئات</option>' + Object.keys(byCat||{}).map(c=>`<option value="${c}">${catLabel(c)}</option>`).join('');
   el.value = cur;
 }
-function _ledgerRows(rows, kind, dateKey){
+function _filteredEntries(rows, kind, dateKey){
   const q = ($('#'+(kind==='expense'?'exp':'rev')+'-search')?.value||'').trim().toLowerCase();
   const cat = $('#'+(kind==='expense'?'exp':'rev')+'-cat-filter')?.value || '';
   let list = rows.filter(r => !cat || r.category===cat);
@@ -190,6 +203,12 @@ function _ledgerRows(rows, kind, dateKey){
   // البحث بيشمل البند والفئة والملاحظة واسم اللي أضافه
   if (q) list = list.filter(r => ((r.label||'')+' '+(catLabel(r.category))+' '+(r.note||'')
       +' '+((r.creators&&r.creators.full_name)||'')).toLowerCase().includes(q));
+  return list;
+}
+function _ledgerRows(rows, kind, dateKey){
+  const list = _filteredEntries(rows, kind, dateKey);
+  const px = kind==='expense' ? 'exp' : 'rev';
+  const canWrite = (kind==='expense' ? _acc.expData : _acc.revData)?.can_write;
   const tone = kind==='expense' ? 'var(--color-danger)' : 'var(--color-success)';
   const sign = kind==='expense' ? '-' : '';
 
@@ -201,7 +220,8 @@ function _ledgerRows(rows, kind, dateKey){
   const shown_rows = list.slice((page-1)*ACC_PER_PAGE, page*ACC_PER_PAGE);
 
   const body = shown_rows.length ? shown_rows.map(r => {
-    const st = LEDGER_STATUS[r.status||'paid'] || LEDGER_STATUS.paid;
+    const st = _ledgerStatus(r);
+    const editable = canWrite && !r.transaction_id && !r.reversed_transaction_id;
     const who = (r.creators && r.creators.full_name) || '—';
     return `<tr>
       <td style="font-size:var(--fs-xs);color:var(--color-text-muted);white-space:nowrap;">${accDate(r[dateKey])}</td>
@@ -210,19 +230,18 @@ function _ledgerRows(rows, kind, dateKey){
       <td style="font-size:var(--fs-sm);color:var(--color-text-muted);">${PAY_METHODS[r.payment_method]||'—'}</td>
       <td style="font-size:var(--fs-sm);">${esc(who)}</td>
       <td><span class="badge ${st[1]}">${st[0]}</span></td>
-      <td style="text-align:end;font-family:var(--font-mono);font-weight:var(--fw-bold);color:${tone};">${sign}${_fmtAED(r.amount)} د.إ</td>
+      <td style="text-align:end;font-family:var(--font-mono);font-weight:var(--fw-bold);color:${tone};">${sign}${_ledgerMoney(r.amount)} د.إ</td>
       <td ${__on('click', (event) => { event.stopPropagation() })} style="white-space:nowrap;">
-        <button ${__on('click', () => { kind==='expense' ? editExpense(r.id) : editRevenue(r.id) })} class="btn btn-ghost btn-sm" title="تعديل">✏️</button>
-        <button ${__on('click', () => { kind==='expense' ? deleteExpense(r.id) : deleteRevenue(r.id) })} class="btn btn-ghost btn-sm" style="color:var(--color-danger);" title="حذف">🗑️</button>
+        ${editable ? `<button ${__on('click', () => { kind==='expense' ? editExpense(r.id) : editRevenue(r.id) })} class="btn btn-ghost btn-sm" title="تعديل">✏️</button>
+        <button ${__on('click', () => { kind==='expense' ? deleteExpense(r.id) : deleteRevenue(r.id) })} class="btn btn-ghost btn-sm" style="color:var(--color-danger);" title="حذف">🗑️</button>` : ''}
       </td></tr>`;
   }).join('') : `<tr><td colspan="8" style="padding:var(--space-6);text-align:center;color:var(--color-text-dim);">لا توجد نتائج</td></tr>`;
-  const shown = list.reduce((s,r)=> s + (r.status!=='cancelled'? Number(r.amount||0):0), 0);
-  // المربعات اللي فوق بتتحسب من نفس القايمة المفلترة — كانت من السيرفر
-  // (الحالة والشهر بس)، فأي فلتر فئة أو بحث كان بيسيبها بأرقام الكل.
+  // Sum in fils using the exact filtered rows, including partial receipts.
   const live = list.filter(r => r.status !== 'cancelled');
-  const sum = (a) => a.reduce((s,r)=> s + Number(r.amount||0), 0);
-  const pending = sum(live.filter(r => r.status === 'pending'));
-  const kpi = { total: sum(live), pending, paid: sum(live) - pending, count: list.length };
+  const total = live.reduce((s,r) => s + _ledgerCents(r.amount), 0);
+  const paid = live.reduce((s,r) => s + _ledgerCents(r.paid_amount ?? (r.status === 'pending' ? 0 : r.amount)), 0);
+  const shown = total / 100;
+  const kpi = { total: shown, pending: (total - paid) / 100, paid: paid / 100, count: live.length };
   const kEl = $('#acc-'+px+'-kpis');
   if (kEl) kEl.innerHTML = _ledgerKpis(kpi, kind==='expense' ? 'مصروف' : 'إيراد');
   return { body, shown, count:list.length, page, pages };
@@ -254,7 +273,7 @@ function renderExpensesTable(){
   $('#acc-exp-body').innerHTML = r.body;
   $('#acc-exp-footer').innerHTML =
     `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-      <span>إجمالي المعروض: <span style="color:var(--color-danger);">${_fmtAED(r.shown)} د.إ</span> · ${r.count} عملية</span>
+      <span>إجمالي المعروض: <span style="color:var(--color-danger);">${_ledgerMoney(r.shown)} د.إ</span> · ${r.count} عملية</span>
       ${_accPager('expense', r.page, r.pages)}
     </div>`;
 }
@@ -264,14 +283,35 @@ function renderRevenueTable(){
   $('#acc-rev-body').innerHTML = r.body;
   $('#acc-rev-footer').innerHTML =
     `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-      <span>إجمالي المعروض: <span style="color:var(--color-success);">${_fmtAED(r.shown)} د.إ</span> · ${r.count} عملية</span>
+      <span>إجمالي المعروض: <span style="color:var(--color-success);">${_ledgerMoney(r.shown)} د.إ</span> · ${r.count} عملية</span>
       ${_accPager('revenue', r.page, r.pages)}
     </div>`;
 }
 
 // ── Expense modal (add/edit) ──
+async function _saveLedger(kind, body) {
+  const isExpense = kind === 'expense';
+  const key = isExpense ? 'expForm' : 'revForm';
+  const state = _acc[key];
+  if (!state || state.busy) return;
+  state.busy = true;
+  try {
+    const url = isExpense ? '/api/expenses' : '/api/revenues';
+    if (state.id) await api(url + '/' + state.id, { method:'PATCH', body });
+    else await api(url, { method:'POST', body:{ ...body, request_key:state.requestKey } });
+    if (_acc[key] === state) {
+      _acc[key] = null;
+      if (isExpense) hideExpenseModal();
+      else hideRevenueModal();
+    }
+    toast(isExpense ? '✅ اتسجّل المصروف' : '✅ اتسجّل الإيراد', 'success');
+    if (isExpense) loadAccExpenses();
+    else loadAccRevenue();
+  } catch(e) { toast(e.message, 'error'); }
+  finally { state.busy = false; }
+}
 function showExpenseModal(){
-  _acc.editExp = null;
+  _acc.expForm = {requestKey: crypto.randomUUID(), busy: false};
   $('#exp-modal-title').textContent = '➕ إضافة مصروف';
   $('#expense-form').reset();
   const d = $('#exp-date'); if (d) d.value = new Date().toISOString().slice(0,10);
@@ -279,7 +319,7 @@ function showExpenseModal(){
 }
 function editExpense(id){
   const r = (_acc.expData?.expenses||[]).find(x=>x.id===id); if (!r) return;
-  _acc.editExp = id;
+  _acc.expForm = {id, busy:false};
   $('#exp-modal-title').textContent = '✏️ تعديل مصروف';
   $('#exp-label').value = r.label||''; $('#exp-category').value = r.category||'other';
   $('#exp-amount').value = r.amount||''; $('#exp-method').value = r.payment_method||'bank_transfer';
@@ -294,11 +334,7 @@ async function submitExpense(ev){
     amount: parseFloat($('#exp-amount').value||'0'), payment_method: $('#exp-method').value,
     status: $('#exp-status').value, expense_date: $('#exp-date').value || null,
   };
-  try {
-    if (_acc.editExp) await api('/api/expenses/'+_acc.editExp, { method:'PATCH', body });
-    else await api('/api/expenses', { method:'POST', body });
-    toast('✅ اتسجّل المصروف', 'success'); hideExpenseModal(); loadAccExpenses();
-  } catch(e){ toast(e.message, 'error'); }
+  return _saveLedger('expense', body);
 }
 async function deleteExpense(id){
   if (!confirm('حذف المصروف؟')) return;
@@ -308,7 +344,7 @@ async function deleteExpense(id){
 
 // ── Revenue modal (add/edit) ──
 function showRevenueModal(){
-  _acc.editRev = null;
+  _acc.revForm = {requestKey: crypto.randomUUID(), busy: false};
   $('#rev-modal-title').textContent = '➕ إضافة إيراد';
   $('#revenue-form').reset();
   const d = $('#rev-date'); if (d) d.value = new Date().toISOString().slice(0,10);
@@ -316,7 +352,8 @@ function showRevenueModal(){
 }
 function editRevenue(id){
   const r = (_acc.revData?.revenues||[]).find(x=>x.id===id); if (!r) return;
-  _acc.editRev = id;
+  if (!_acc.revData.can_write || r.transaction_id || r.reversed_transaction_id) return;
+  _acc.revForm = {id, busy:false};
   $('#rev-modal-title').textContent = '✏️ تعديل إيراد';
   $('#rev-label').value = r.label||''; $('#rev-category').value = r.category||'other';
   $('#rev-amount').value = r.amount||''; $('#rev-method').value = r.payment_method||'bank_transfer';
@@ -333,11 +370,7 @@ async function submitRevenue(ev){
     status: $('#rev-status').value, entry_date: $('#rev-date').value || null,
     note: $('#rev-note').value.trim() || null,
   };
-  try {
-    if (_acc.editRev) await api('/api/revenues/'+_acc.editRev, { method:'PATCH', body });
-    else await api('/api/revenues', { method:'POST', body });
-    toast('✅ اتسجّل الإيراد', 'success'); hideRevenueModal(); loadAccRevenue();
-  } catch(e){ toast(e.message, 'error'); }
+  return _saveLedger('revenue', body);
 }
 async function deleteRevenue(id){
   if (!confirm('حذف الإيراد؟')) return;
@@ -354,19 +387,14 @@ function _ledgerExportRows(kind, forPdf){
   const d = kind==='expense' ? _acc.expData : _acc.revData;
   const all = kind==='expense' ? (d?.expenses||[]) : (d?.revenues||[]);
   const dk = kind==='expense' ? 'expense_date' : 'entry_date';
-  const pre = kind==='expense' ? 'exp' : 'rev';
-  const q = ($('#'+pre+'-search')?.value||'').trim().toLowerCase();
-  const cat = $('#'+pre+'-cat-filter')?.value || '';
-  let rows = all.filter(r => !cat || r.category===cat);
-  if (q) rows = rows.filter(r => ((r.label||'')+' '+catLabel(r.category)+' '+(r.note||'')
-      +' '+((r.creators&&r.creators.full_name)||'')).toLowerCase().includes(q));
+  const rows = _filteredEntries(all, kind, dk);
   const out = rows.map(r => [
     accDate(r[dk]), r.label||'—', catLabel(r.category),
     PAY_METHODS[r.payment_method]||'—', (r.creators&&r.creators.full_name)||'—',
-    (LEDGER_STATUS[r.status||'paid']||['',''])[0],
-    forPdf ? (_fmtAED(r.amount)+' د.إ') : Number(r.amount||0),
+    _ledgerStatus(r)[0],
+    forPdf ? (_ledgerMoney(r.amount)+' د.إ') : Number(r.amount||0),
   ]);
-  const total = rows.reduce((s,r)=> s + (r.status!=='cancelled' ? Number(r.amount||0) : 0), 0);
+  const total = rows.reduce((s,r)=> s + (r.status!=='cancelled' ? _ledgerCents(r.amount) : 0), 0) / 100;
   return { rows: out, total, count: rows.length };
 }
 
@@ -382,7 +410,7 @@ function exportLedgerCsv(kind){   // Excel
     const b = new Blob([csv], {type:'text/csv;charset=utf-8;'});
     const a = document.createElement('a'); a.href=URL.createObjectURL(b); a.download=kind+'.csv'; a.click(); URL.revokeObjectURL(a.href);
   }
-  toast(`✅ اتصدّر ${count} سجل — الإجمالي ${_fmtAED(total)} د.إ`);
+  toast(`✅ اتصدّر ${count} سجل — الإجمالي ${_ledgerMoney(total)} د.إ`);
 }
 
 function exportLedgerPdf(kind){
@@ -391,32 +419,29 @@ function exportLedgerPdf(kind){
   if (!count) { toast('لا توجد بيانات للتصدير', 'error'); return; }
   const title = kind==='expense' ? 'تقرير المصروفات' : 'تقرير الإيرادات';
   if (window.AlSaebPDF) {
-    AlSaebPDF(title, '', ACC_HEADS, rows, [`الإجمالي: ${_fmtAED(total)} د.إ`, `عدد السجلات: ${count}`]);
+    AlSaebPDF(title, '', ACC_HEADS, rows, [`الإجمالي: ${_ledgerMoney(total)} د.إ`, `عدد السجلات: ${count}`]);
   } else { window.print(); }
 }
 
 /** ملخص النظرة العامة: إجماليات + تفصيل حسب البند للاتنين */
 function _exportOverviewFile(kind){
-  const E = _ledgerExportRows('expense', false), R = _ledgerExportRows('revenue', false);
-  const net = R.total - E.total;
-  const byCat = (which) => {
-    const d = which==='expense' ? _acc.expData : _acc.revData;
-    const m = (d && d.by_category) || {};
-    return Object.entries(m).sort((a,b)=>b[1]-a[1]);
-  };
+  const ov = _acc.overview;
+  if (!ov?.kpis) { toast('لا توجد بيانات للتصدير', 'error'); return; }
+  const net = ov.kpis.net_profit;
+  const byCat = which => Object.entries(ov[which + '_by_category'] || {}).sort((a,b) => b[1] - a[1]);
   const H = ['البند','القيمة'];
   const rows = [
-    ['إجمالي الإيرادات', _fmtAED(R.total)+' د.إ'],
-    ['إجمالي المصروفات', _fmtAED(E.total)+' د.إ'],
-    ['صافي الربح',       _fmtAED(net)+' د.إ'],
+    ['إجمالي الإيرادات', _ledgerMoney(ov.kpis.revenue_total)+' د.إ'],
+    ['إجمالي المصروفات', _ledgerMoney(ov.kpis.expense_total)+' د.إ'],
+    ['صافي الربح',       _ledgerMoney(net)+' د.إ'],
     ['', ''], ['الإيرادات حسب الفئة', ''],
-    ...byCat('revenue').map(([c,v]) => ['   '+catLabel(c), _fmtAED(v)+' د.إ']),
+    ...byCat('revenue').map(([c,v]) => ['   '+catLabel(c), _ledgerMoney(v)+' د.إ']),
     ['', ''], ['المصروفات حسب الفئة', ''],
-    ...byCat('expense').map(([c,v]) => ['   '+catLabel(c), _fmtAED(v)+' د.إ']),
+    ...byCat('expense').map(([c,v]) => ['   '+catLabel(c), _ledgerMoney(v)+' د.إ']),
   ];
   const title = 'ملخص الحسابات';
   if (kind === 'xlsx' && window.AlSaebXlsx) AlSaebXlsx('accounts_summary.xlsx', title, H, rows, [34,22]);
-  else if (window.AlSaebPDF) AlSaebPDF(title, '', H, rows, [`صافي الربح: ${_fmtAED(net)} د.إ`]);
+  else if (window.AlSaebPDF) AlSaebPDF(title, '', H, rows, [`صافي الربح: ${_ledgerMoney(net)} د.إ`]);
   else window.print();
 }
 

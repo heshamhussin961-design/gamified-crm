@@ -9,12 +9,19 @@ modules/accounting.py — اتفصلت من app.py.
 مفيش أي تغيير في السلوك — نفس المسارات ونفس الردود.
 """
 
-from datetime import datetime, timedelta
+import hashlib
+import json
+from collections import defaultdict
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from uuid import UUID
 
 from flask import Blueprint, request
 
 import ai_client
+import transaction_finance as finance
+from report_dates import dubai_date, dubai_today
+from transaction_finance import collected, contract_day, iter_rows, money, payments, recognized
 
 from core import (
     lang_of,
@@ -94,48 +101,73 @@ def _can_see_all_transactions():
     return _my_role_here() in ('admin', 'manager', 'owner', 'accountant')
 
 
+def _unavailable(operation, exc):
+    logger.error('Accounting %s failed (%s)', operation, type(exc).__name__)
+    return error_response('تعذّر تنفيذ العملية المالية، حاول مرة أخرى', 503)
+
+
+def _public(row):
+    data = {k: v for k, v in row.items() if k not in ('request_signature', 'request_key', 'request_actor')}
+    if 'collection_history' in data:
+        data['collection_history'] = [{'date': p.get('date'), 'amount': p.get('amount')}
+                                      for p in data['collection_history'] or []]
+    return data
+
+
+def _validate_manual(row):
+    if not row or row.get('status', 'paid') not in ('pending', 'paid', 'cancelled'):
+        raise ValueError('Invalid ledger entry')
+    if 'amount' in row:
+        amount = money(row['amount'])
+        if amount <= 0:
+            raise ValueError('Invalid amount')
+        row['amount'] = float(amount)
+    for key in ('entry_date', 'expense_date'):
+        if key in row:
+            row[key] = date.fromisoformat(row[key]).isoformat()
+    _check_refs(row)
+
+
+def _manual_create(table, field, row, body):
+    _validate_manual(row)
+    row.setdefault('expense_date' if table == 'expenses' else 'entry_date', dubai_today().isoformat())
+    return _create_once(table, field, row, body)
+
+
+def _linked_revenue(rid):
+    if rid.startswith('txn-'):
+        return True
+    rows = db.table('revenues').select('transaction_id,reversed_transaction_id').eq('id', rid).limit(1).execute().data
+    return bool(rows and (rows[0].get('transaction_id') or rows[0].get('reversed_transaction_id')))
+
+
+def _ledger_list(expenses):
+    kind = 'expenses' if expenses else 'revenues'
+    date_key = 'expense_date' if expenses else 'entry_date'
+    month = request.args.get('month')
+    try:
+        rows = (finance.expense_rows if expenses else finance.revenue_rows)(db, creators=True)
+        rows = [
+            r for r in rows
+            if (not month or str(r.get(date_key))[:7] == month)
+            and all(not request.args.get(k) or r.get(k) == request.args[k]
+                    for k in ('category', 'status', 'payment_method'))
+        ]
+        rows.sort(key=lambda r: str(r.get(date_key) or ''), reverse=True)
+        totals = finance.ledger_totals(rows, expenses=expenses)
+        return success_response({kind: [_public(r) for r in rows], 'count': len(rows),
+                                 'can_write': expenses or _is_accountant(),
+                                 **{k: totals[k] for k in ('total', 'paid', 'pending', 'by_category')}})
+    except Exception as exc:
+        return _unavailable(kind, exc)
+
+
 @bp.route('/api/expenses', methods=['GET'])
 @require_auth
 def get_expenses():
     if not _is_accountant():
         return error_response('غير مصرّح', 403)
-    try:
-        month = request.args.get('month')
-        status = request.args.get('status')
-        category = request.args.get('category')
-        q = db.table('expenses').select(
-            '*, creators:employees!expenses_created_by_fkey(full_name)'
-        ).order('expense_date', desc=True).limit(1000)
-        if month and len(month) == 7:
-            y, m = int(month[:4]), int(month[5:7])
-            nm = f'{y + 1}-01-01' if m == 12 else f'{y}-{m + 1:02d}-01'
-            q = q.gte('expense_date', month + '-01').lt('expense_date', nm)
-        if status:
-            q = q.eq('status', status)
-        if category:
-            q = q.eq('category', category)
-        try:
-            rows = q.execute().data or []
-        except Exception:
-            # fallback لو join الأسماء مش متاح
-            rows = db.table('expenses').select('*').order('expense_date', desc=True).limit(1000).execute().data or []
-        total = paid = pending = 0.0
-        by_cat = {}
-        for r in rows:
-            a = float(r.get('amount') or 0); st = r.get('status') or 'paid'
-            if st == 'cancelled':
-                continue
-            total += a
-            if st == 'pending':
-                pending += a
-            else:
-                paid += a
-            c = r.get('category') or 'other'
-            by_cat[c] = by_cat.get(c, 0) + a
-        return success_response({'expenses': rows, 'total': total, 'paid': paid,
-                                 'pending': pending, 'count': len(rows), 'by_category': by_cat})
-    except Exception:
-        return success_response({'expenses': [], 'total': 0, 'paid': 0, 'pending': 0, 'count': 0, 'by_category': {}})
+    return _ledger_list(True)
 
 
 @bp.route('/api/expenses', methods=['POST'])
@@ -163,10 +195,11 @@ def create_expense():
             'created_by': request.user_id,
         }
         row = {k: v for k, v in row.items() if v is not None}
-        data = db.table('expenses').insert(row).execute()
-        return success_response({'expense': data.data[0] if data.data else {}}, 'created', 201)
-    except Exception as e:
-        return error_response(f'خطأ: {str(e)}', 500)
+        return _manual_create('expenses', 'expense', row, body)
+    except (ValueError, TypeError):
+        return error_response('راجع بيانات القيد', 400)
+    except Exception as exc:
+        return _unavailable('create expense', exc)
 
 
 @bp.route('/api/expenses/<eid>', methods=['PATCH'])
@@ -178,10 +211,13 @@ def update_expense(eid):
         body = request.get_json() or {}
         allowed = ['label', 'category', 'amount', 'currency', 'expense_date', 'payment_method', 'status', 'note', 'employee_id']
         updates = {k: v for k, v in body.items() if k in allowed}
+        _validate_manual(updates)
         data = db.table('expenses').update(updates).eq('id', eid).execute()
-        return success_response({'expense': data.data[0] if data.data else {}})
-    except Exception as e:
-        return error_response(f'خطأ: {str(e)}', 500)
+        return success_response({'expense': _public(data.data[0])}) if data.data else error_response('القيد غير موجود', 404)
+    except (ValueError, TypeError):
+        return error_response('راجع بيانات القيد', 400)
+    except Exception as exc:
+        return _unavailable('update expense', exc)
 
 
 @bp.route('/api/expenses/<eid>', methods=['DELETE'])
@@ -192,8 +228,8 @@ def delete_expense(eid):
     try:
         db.table('expenses').delete().eq('id', eid).execute()
         return success_response({}, 'تم الحذف')
-    except Exception as e:
-        return error_response(f'خطأ: {str(e)}', 500)
+    except Exception as exc:
+        return _unavailable('delete expense', exc)
 
 
 @bp.route('/api/me/salary', methods=['GET'])
@@ -239,69 +275,23 @@ def accounting_summary():
     if not _is_accountant():
         return error_response('غير مصرّح', 403)
     try:
-        from collections import defaultdict
-        _tx = db.table('transactions').select('commission_amount, status, created_at').execute()
-        rev_m = defaultdict(float); revenue = 0.0
-        for t in (_tx.data or []):
-            if t.get('status') in ('approved', 'completed'):
-                c = float(t.get('commission_amount') or 0); revenue += c
-                if t.get('created_at'):
-                    rev_m[t['created_at'][:7]] += c
-        _ex = db.table('expenses').select('amount, expense_date').execute()
-        exp_m = defaultdict(float); expenses_total = 0.0
-        for e in (_ex.data or []):
-            a = float(e.get('amount') or 0); expenses_total += a
-            if e.get('expense_date'):
-                exp_m[str(e['expense_date'])[:7]] += a
-        months = sorted(set(list(rev_m.keys()) + list(exp_m.keys())))[-6:]
-        monthly = [{'month': mm, 'revenue': rev_m.get(mm, 0), 'expenses': exp_m.get(mm, 0)} for mm in months]
-        return success_response({'revenue': revenue, 'expenses': expenses_total, 'net': revenue - expenses_total, 'monthly': monthly})
-    except Exception:
-        return success_response({'revenue': 0, 'expenses': 0, 'net': 0, 'monthly': []})
+        rev = finance.ledger_totals(finance.revenue_rows(db))
+        exp = finance.ledger_totals(finance.expense_rows(db), expenses=True)
+        return success_response({
+            'revenue': rev['total'], 'collected': rev['paid'], 'expenses': exp['total'],
+            'net': round(rev['paid'] - exp['total'], 2),
+            'monthly': finance.ledger_months(rev, exp, 6),
+        })
+    except Exception as exc:
+        return _unavailable('summary', exc)
 
 
-# ==================== REVENUES (دفتر الإيرادات) ====================
 @bp.route('/api/revenues', methods=['GET'])
 @require_auth
 def get_revenues():
     if not _can_view_accounts():
         return error_response('غير مصرّح', 403)
-    try:
-        month = request.args.get('month')
-        status = request.args.get('status')
-        category = request.args.get('category')
-        q = db.table('revenues').select(
-            '*, creators:employees!revenues_created_by_fkey(full_name)'
-        ).order('entry_date', desc=True).limit(1000)
-        if month and len(month) == 7:
-            y, m = int(month[:4]), int(month[5:7])
-            nm = f'{y + 1}-01-01' if m == 12 else f'{y}-{m + 1:02d}-01'
-            q = q.gte('entry_date', month + '-01').lt('entry_date', nm)
-        if status:
-            q = q.eq('status', status)
-        if category:
-            q = q.eq('category', category)
-        try:
-            rows = q.execute().data or []
-        except Exception:
-            rows = db.table('revenues').select('*').order('entry_date', desc=True).limit(1000).execute().data or []
-        total = paid = pending = 0.0
-        by_cat = {}
-        for r in rows:
-            a = float(r.get('amount') or 0); st = r.get('status') or 'paid'
-            if st == 'cancelled':
-                continue
-            total += a
-            if st == 'pending':
-                pending += a
-            else:
-                paid += a
-            c = r.get('category') or 'other'
-            by_cat[c] = by_cat.get(c, 0) + a
-        return success_response({'revenues': rows, 'total': total, 'paid': paid,
-                                 'pending': pending, 'count': len(rows), 'by_category': by_cat})
-    except Exception:
-        return success_response({'revenues': [], 'total': 0, 'paid': 0, 'pending': 0, 'count': 0, 'by_category': {}})
+    return _ledger_list(False)
 
 
 @bp.route('/api/revenues', methods=['POST'])
@@ -313,6 +303,8 @@ def create_revenue():
         body = request.get_json() or {}
         if body.get('amount') is None:
             return error_response('المبلغ مطلوب', 400)
+        if body.get('transaction_id'):
+            return error_response('قيد الصفقة بيتسجّل تلقائيًا', 409)
         # عمولة البيع/الإيجار مسموحة يدوي — طلب حسين (٢٤ سبتمبر):
         # المحاسب بيسجّل عمولات مالهاش صفقة في النظام. ⚠️ لو الصفقة
         # نفسها موجودة ومعتمدة، قيدها بيتولّد لوحده — فالإضافة اليدوية
@@ -327,14 +319,14 @@ def create_revenue():
             'status': body.get('status', 'paid'),
             'note': body.get('note'),
             'lead_id': body.get('lead_id'),
-            'transaction_id': body.get('transaction_id'),
             'created_by': request.user_id,
         }
         row = {k: v for k, v in row.items() if v is not None}
-        data = db.table('revenues').insert(row).execute()
-        return success_response({'revenue': data.data[0] if data.data else {}}, 'created', 201)
-    except Exception as e:
-        return error_response(f'خطأ: {str(e)}', 500)
+        return _manual_create('revenues', 'revenue', row, body)
+    except (ValueError, TypeError):
+        return error_response('راجع بيانات القيد', 400)
+    except Exception as exc:
+        return _unavailable('create revenue', exc)
 
 
 @bp.route('/api/revenues/<rid>', methods=['PATCH'])
@@ -346,10 +338,16 @@ def update_revenue(rid):
         body = request.get_json() or {}
         allowed = ['label', 'category', 'amount', 'currency', 'entry_date', 'payment_method', 'status', 'note']
         updates = {k: v for k, v in body.items() if k in allowed}
-        data = db.table('revenues').update(updates).eq('id', rid).execute()
-        return success_response({'revenue': data.data[0] if data.data else {}})
-    except Exception as e:
-        return error_response(f'خطأ: {str(e)}', 500)
+        _validate_manual(updates)
+        if body.get('transaction_id') or _linked_revenue(rid):
+            return error_response('عدّل القيد من الصفقة المرتبطة', 409)
+        result = db.table('revenues').update(updates).eq('id', rid).is_(
+            'transaction_id', 'null').is_('reversed_transaction_id', 'null').execute()
+        return success_response({'revenue': _public(result.data[0])}) if result.data else error_response('القيد غير موجود', 404)
+    except (ValueError, TypeError):
+        return error_response('راجع بيانات القيد', 400)
+    except Exception as exc:
+        return _unavailable('update revenue', exc)
 
 
 @bp.route('/api/revenues/<rid>', methods=['DELETE'])
@@ -358,101 +356,51 @@ def delete_revenue(rid):
     if not _is_accountant():
         return error_response('غير مصرّح', 403)
     try:
-        db.table('revenues').delete().eq('id', rid).execute()
+        if _linked_revenue(rid):
+            return error_response('عدّل القيد من الصفقة المرتبطة', 409)
+        db.table('revenues').delete().eq('id', rid).is_(
+            'transaction_id', 'null').is_('reversed_transaction_id', 'null').execute()
         return success_response({}, 'تم الحذف')
-    except Exception as e:
-        return error_response(f'خطأ: {str(e)}', 500)
+    except Exception as exc:
+        return _unavailable('delete revenue', exc)
 
 
 @bp.route('/api/accounts/ledger-overview', methods=['GET'])
 @require_auth
 def accounts_ledger_overview():
-    """نظرة عامة على دفتري الإيرادات والمصروفات: KPIs + تغيّر شهري + دونات + خط + حسب البند."""
     if not _can_view_accounts():
         return error_response('غير مصرّح', 403)
     try:
-        from collections import defaultdict
-        rev = db.table('revenues').select('amount, status, category, label, entry_date').limit(5000).execute().data or []
-        exp = db.table('expenses').select('amount, status, category, label, expense_date').limit(5000).execute().data or []
-
-        # ⚠️ «الفترة الزمنية» كانت بتتبعت ومحدش بيقراها — «هذا الشهر»
-        # كان بيعرض أرقام كل الوقت، والبانر مكتوب فيه «خلال الفترة المحددة».
         period = request.args.get('period', 'all')
-        if period in ('month', '6m'):
-            from datetime import date as _d
-            _t = _d.today().replace(day=1)
-            if period == '6m':
-                y, m = _t.year, _t.month - 5
-                while m < 1:
-                    m += 12
-                    y -= 1
-                _t = _t.replace(year=y, month=m)
-            since = _t.isoformat()
-            rev = [r for r in rev if str(r.get('entry_date') or '') >= since]
-            exp = [r for r in exp if str(r.get('expense_date') or '') >= since]
-
-        def agg(rows, date_key):
-            total = paid = pending = 0.0
-            by_cat = defaultdict(float); by_month = defaultdict(float); by_label = defaultdict(float)
-            for r in rows:
-                st = r.get('status') or 'paid'
-                if st == 'cancelled':
-                    continue
-                a = float(r.get('amount') or 0); total += a
-                if st == 'pending':
-                    pending += a
-                else:
-                    paid += a
-                by_cat[r.get('category') or 'other'] += a
-                mo = str(r.get(date_key) or '')[:7]
-                if mo:
-                    by_month[mo] += a
-                by_label[r.get('label') or (r.get('category') or 'other')] += a
-            return {'total': round(total, 2), 'paid': round(paid, 2), 'pending': round(pending, 2),
-                    'by_category': {k: round(v, 2) for k, v in by_cat.items()},
-                    'by_month': by_month,
-                    'by_label': sorted([{'label': k, 'amount': round(v, 2)} for k, v in by_label.items()],
-                                       key=lambda x: x['amount'], reverse=True)[:8]}
-
-        R = agg(rev, 'entry_date'); E = agg(exp, 'expense_date')
-        months = sorted(set(list(R['by_month']) + list(E['by_month'])))[-7:]
-        monthly = [{'month': m, 'revenue': round(R['by_month'].get(m, 0), 2),
-                    'expenses': round(E['by_month'].get(m, 0), 2)} for m in months]
-
-        # تغيّر شهري: الشهر ده مقابل الشهر اللي قبله **بالتقويم**.
-        # ⚠️ كان «آخر شهرين فيهم بيانات» — فلو أغسطس فيه صف ويونيو قبله،
-        # المربع يكتب «عن الشهر السابق» وهو بيقارن بشهرين ورا.
-        from datetime import date as _date
-        _t = _date.today()
-        _cur = _t.strftime('%Y-%m')
-        _prev = (_t.replace(day=1) - timedelta(days=1)).strftime('%Y-%m')
+        today = dubai_today()
+        first = today.replace(day=1)
+        start = first if period in ('month', '6m') else None
+        if period == '6m':
+            for _ in range(5):
+                start = (start - timedelta(days=1)).replace(day=1)
+        rev = finance.ledger_totals(finance.revenue_rows(db), start=start, end=today)
+        exp = finance.ledger_totals(finance.expense_rows(db), expenses=True, start=start, end=today)
 
         def mom(series):
-            cur, prev = series.get(_cur, 0), series.get(_prev, 0)
+            cur = series.get(first.strftime('%Y-%m'), 0)
+            prev = series.get((first - timedelta(days=1)).strftime('%Y-%m'), 0)
             return round((cur - prev) / prev * 100, 1) if prev else None
 
-        # ⚠️ من إيراد **متحصّل فعليًا** بس، مش إجمالي المُسجّل
-        # (متحصّل + معلّق). ده بالظبط العطل اللي خلّى الشاشة دي
-        # تقول «+931,337 ربح» في نفس اللحظة اللي التقرير الشامل
-        # (بيحسب من نفس المنطق: متحصّل − مصروفات) بيقول «-1,770,857
-        # خسارة» — إيراد معلّق مش ربح لحد ما يتحصّل فعليًا.
-        net = round(R['paid'] - E['total'], 2)
         return success_response({
             'kpis': {
-                'revenue_total': R['total'], 'revenue_pending': R['pending'], 'revenue_paid': R['paid'],
-                'expense_total': E['total'], 'expense_pending': E['pending'], 'expense_paid': E['paid'],
-                'net_profit': net,
-                'pending_total': round(R['pending'] + E['pending'], 2),
-                'revenue_mom': mom(R['by_month']), 'expense_mom': mom(E['by_month']),
+                'revenue_total': rev['total'], 'revenue_pending': rev['pending'],
+                'revenue_paid': rev['paid'], 'paid_revenue': rev['cash'],
+                'expense_total': exp['total'], 'expense_pending': exp['pending'], 'expense_paid': exp['paid'],
+                'net_profit': round(rev['cash'] - exp['total'], 2),
+                'pending_total': round(rev['pending'] + exp['pending'], 2),
+                'revenue_mom': mom(rev['by_month']), 'expense_mom': mom(exp['by_month']),
             },
-            'monthly': monthly,
-            'revenue_by_category': R['by_category'],
-            'expense_by_category': E['by_category'],
-            'revenue_by_label': R['by_label'],
-            'expense_by_label': E['by_label'],
+            'monthly': finance.ledger_months(rev, exp, 7),
+            'revenue_by_category': rev['by_category'], 'expense_by_category': exp['by_category'],
+            'revenue_by_label': rev['by_label'], 'expense_by_label': exp['by_label'],
         })
-    except Exception as e:
-        return error_response(f'خطأ: {str(e)}', 500)
+    except Exception as exc:
+        return _unavailable('ledger overview', exc)
 
 
 @bp.route('/api/ai/status', methods=['GET'])
@@ -497,49 +445,39 @@ def get_transactions():
         status = request.args.get('status')
         search = request.args.get('search', '').strip()
         ttype = request.args.get('type')
-        # ⚠️ الترتيب بتاريخ العقد (الأحدث فوق). كان بـ`created_at` — والـ٥٥
-        # صفقة المستوردة كلهم متسجّلين في نفس اللحظة (٢٩ أغسطس)، فالترتيب
-        # كان عشوائي والتاريخ المعروض واحد لكل الصفوف.
-        q = db.table('transactions').select(
-            '*, listings(title), leads(name, phone), owners(name), agents:employees!transactions_agent_id_fkey(full_name)'
-        ).order('contract_date', desc=True).order('created_at', desc=True).limit(2000)
-        # ⚠️ المندوب/التيلي سيلز يشوف صفقاته هو بس — مش مبلغ ولا عمولة
-        # زمايله. أدمن/مدير/أونر/محاسب يشوفوا الكل، زي ما هو مطلوب
-        # لشغلهم. من غير الفلتر ده، إجمالي عمولات الشركة كان بيوصل
-        # لأي مندوب يفتح الشاشة.
-        if not _can_see_all_transactions():
-            q = q.eq('agent_id', request.user_id)
-        if status:
-            q = q.eq('status', status)
-        # فلتر بيع/إيجار — الواجهة كانت بتبعته والسيرفر بيتجاهله، فالمربعات
-        # كانت بتفضل تعرض إجمالي الكل مهما اخترت.
-        if ttype in ('sale', 'rent'):
-            q = q.eq('type', ttype)
-        if search:
-            q = q.or_(or_ilike(('transaction_type', 'notes'), search))
-        data = q.execute()
-        txns = data.data or []
+        view_all = _can_see_all_transactions()
 
-        # الملغي مابيدخلش في المبالغ — صفقة اتلغت مش فلوس.
-        live = [t for t in txns if t.get('status') != 'cancelled']
-        total_amount = sum(float(t.get('amount', 0) or 0) for t in live)
-        total_commission = sum(float(t.get('commission_amount', 0) or 0) for t in live)
-        pending_count = sum(1 for t in txns if t.get('status') == 'pending')
+        def page():
+            q = db.table('transactions').select(
+                '*, listings(title), leads(name), owners(name), agents:employees!transactions_agent_id_fkey(full_name)',
+                count='exact',
+            ).order('contract_date', desc=True).order('created_at', desc=True).order('id')
+            if not view_all:
+                q = q.eq('agent_id', request.user_id)
+            if status:
+                q = q.eq('status', status)
+            if ttype in ('sale', 'rent'):
+                q = q.eq('type', ttype)
+            if search:
+                q = q.or_(or_ilike(('property_title', 'notes'), search))
+            return q
 
+        txns = list(iter_rows(page))
+        earned = [t for t in txns if recognized(t)]
+        amount = sum(money(t.get('amount')) for t in earned)
+        commission = sum(money(t.get('commission_amount')) for t in earned)
+        received = sum(collected(t) for t in earned)
         return success_response({
-            'transactions': txns,
+            'transactions': [_public(t) for t in txns],
             'summary': {
-                'total_count': len(txns),
-                'total_amount': total_amount,
-                'total_commission': total_commission,
-                'pending_count': pending_count,
+                'total_count': len(earned), 'row_count': len(txns),
+                'total_amount': float(amount), 'total_commission': float(commission),
+                'total_collected': float(received), 'outstanding': float(commission - received),
+                'pending_count': sum(t.get('status') == 'pending' for t in txns),
             },
         })
-    except Exception:
-        return success_response({
-            'transactions': [],
-            'summary': {'total_count': 0, 'total_amount': 0, 'total_commission': 0, 'pending_count': 0},
-        })
+    except Exception as exc:
+        return _unavailable('transactions', exc)
 
 
 def _money(v):
@@ -593,105 +531,188 @@ def _split_two_ways(total, a_pct, b_pct):
 
 def _compute_partner_split(user_id, lead_id, commission):
     """يقسّم العمولة لو الصفقة على ليد متشارك مع شريك (بالنسبة المتفق عليها)."""
-    try:
-        if not lead_id or not commission or commission <= 0:
-            return None
-        res = db.table('partnerships').select('*').eq('status', 'active').execute()
-        p = None
-        for r in (res.data or []):
-            if user_id in (r.get('requester_id'), r.get('partner_id')):
-                p = r
-                break
-        if not p:
-            return None
-        if not p.get('share_all'):
-            sh = db.table('shared_leads').select('id').eq('partnership_id', p['id']).eq('lead_id', lead_id).execute()
-            if not sh.data:
-                return None
-        if user_id == p['requester_id']:
-            a_pct, pt_pct, pid = p['requester_share'], p['partner_share'], p['partner_id']
-        else:
-            a_pct, pt_pct, pid = p['partner_share'], p['requester_share'], p['requester_id']
-        agent_c, partner_c = _split_two_ways(commission, a_pct, pt_pct)
-        return {'partnership_id': p['id'], 'partner_id': pid,
-                'agent_commission': float(agent_c),
-                'partner_commission': float(partner_c)}
-    except Exception:
-        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (modules/accounting.py:443)', exc_info=True)
+    if not lead_id or commission is None or commission < 0:
         return None
+    res = db.table('partnerships').select('*').eq('status', 'active').execute()
+    p = None
+    for r in (res.data or []):
+        if user_id in (r.get('requester_id'), r.get('partner_id')):
+            p = r
+            break
+    if not p:
+        return None
+    if not p.get('share_all'):
+        sh = db.table('shared_leads').select('id').eq('partnership_id', p['id']).eq('lead_id', lead_id).execute()
+        if not sh.data:
+            return None
+    if user_id == p['requester_id']:
+        a_pct, pt_pct, pid = p['requester_share'], p['partner_share'], p['partner_id']
+    else:
+        a_pct, pt_pct, pid = p['partner_share'], p['requester_share'], p['requester_id']
+    agent_c, partner_c = _split_two_ways(commission, a_pct, pt_pct)
+    return {'partnership_id': p['id'], 'partner_id': pid,
+            'agent_commission': float(agent_c),
+            'partner_commission': float(partner_c)}
 
 
-_REVENUE_CATS = {'sale': 'sale_commission', 'rent': 'rent_commission'}
+# The transaction trigger in 2026_12_23_transaction_finance.sql synchronizes the
+# ledger in the same statement. No second, fallible HTTP write to revenues.
+def _request_key(body):
+    raw = body.get('request_key') or request.headers.get('Idempotency-Key')
+    return str(UUID(str(raw))) if raw else None
 
 
-def _sync_revenue_from_transaction(txn_id):
-    """
-    قيد إيراد واحد لكل صفقة مُعتمدة — بيتحدّث لوحده، مايتكتبش يدوي.
+def _create_once(table, field, row, body):
+    """Keys are scoped to the company through db and to the authenticated actor."""
+    key = _request_key(body)
+    actor_column = 'request_actor' if table == 'transactions' else 'created_by'
 
-    ⚠️ **هنا كان أصل اللخبطة الكبيرة.** دفتر الإيرادات (`revenues`)
-    كان جدول منفصل تمامًا بيتملى بإيد المحاسب، من غير أي رابط بجدول
-    الصفقات (`transactions`) اللي فيه التحصيل الحقيقي. النتيجة:
-    لوحة الحسابات كانت بتقول «931,337 ربح» (من قيود يدوية اتكتبت
-    «مدفوعة بالكامل») في نفس اللحظة اللي التقرير الشامل بيقول
-    «-1,770,857 خسارة» (لأن ولا صفقة واحدة فعليًا اتحصّلت — كل
-    الـ55 صفقة `payment_status='due'`). نفس البيانات، رقمين
-    متناقضين بفارق 2.7 مليون، وكل واحد شايف واحد بس حسب دوره.
+    def previous():
+        rows = db.table(table).select('*').eq(actor_column, request.user_id).eq('request_key', key).limit(1).execute().data
+        if not rows:
+            return None
+        prior = rows[0]
+        if (prior.get('request_signature') != row['request_signature']
+                or (table == 'transactions' and prior.get('agent_id') != request.user_id
+                    and not _can_see_all_transactions())):
+            return error_response('الطلب اتسجّل قبل كده ببيانات مختلفة', 409)
+        return success_response({field: _public(prior), 'replayed': True})
 
-    الحل: الصفقة هي مصدر الحقيقة الوحيد. أي اعتماد أو تحصيل عليها
-    بيعمل upsert لقيد إيراد مرتبط بـ`transaction_id` (فهرس فريد —
-    شوف الـschema)، مش قيد جديد كل مرة. القيد ده بيتحدّث تلقائيًا،
-    مش المفروض حد يلمسه يدوي (`create_revenue` بترفض فئتين
-    sale_commission/rent_commission تحديدًا لنفس السبب).
-
-    الحالة: `pending` لحد ما `payment_status` يبقى `collected`
-    بالكامل — حتى لو `partial`. جزء من العمولة اتحصّل مش عمولة
-    "خلصت"، ولوحة الحسابات لازم تعكس ده صادق.
-    """
+    if key:
+        row[actor_column] = request.user_id
+        row['request_key'] = key
+        row['request_signature'] = hashlib.sha256(
+            json.dumps(body, sort_keys=True, separators=(',', ':')).encode()
+        ).hexdigest()
+        replay = previous()
+        if replay is not None:
+            return replay
     try:
-        t = db.table('transactions').select(
-            'id, type, amount, commission_amount, status, payment_status, '
-            'lead_id, agent_id, collected_date, property_title, notes'
-        ).eq('id', txn_id).single().execute().data
-        if not t:
-            return
-        if t.get('status') not in ('approved', 'completed'):
-            # لسه مش معتمدة — ملهاش إيراد. لو كان ليها قيد قديم
-            # (رجعت لـpending بعد تعديل)، نلغيه بدل ما نسيبه يكذب.
-            db.table('revenues').update({'status': 'cancelled'}).eq(
-                'transaction_id', txn_id).execute()
-            return
-        commission = float(t.get('commission_amount') or 0)
-        collected = t.get('payment_status') == 'collected'
-        row = {
-            'transaction_id': txn_id,
-            'lead_id': t.get('lead_id'),
-            'category': _REVENUE_CATS.get(t.get('type'), 'sale_commission'),
-            'label': t.get('property_title') or (t.get('notes') or '')[:80] or 'عمولة صفقة',
-            'amount': commission,
-            'status': 'paid' if collected else 'pending',
-            'entry_date': t.get('collected_date') or datetime.utcnow().date().isoformat(),
-            'created_by': t.get('agent_id'),
-        }
-        db.table('revenues').upsert(row, on_conflict='transaction_id').execute()
-    except Exception:
-        logger.warning('تعذّر مزامنة قيد الإيراد للصفقة %s', txn_id, exc_info=True)
+        rows = db.table(table).insert(row).execute().data
+    except Exception as exc:
+        if key and getattr(exc, 'code', None) == '23505':
+            replay = previous()
+            if replay is not None:
+                return replay
+        raise
+    if not rows:
+        return error_response('تعذّر تأكيد الحفظ', 503)
+    return success_response({field: _public(rows[0] if isinstance(rows, list) else rows)}, 'created', 201)
+
+
+def _transaction(txn_id):
+    rows = db.table('transactions').select('*').eq('id', txn_id).limit(1).execute().data
+    return rows[0] if rows else None
+
+
+def _save_transaction(current, change):
+    change['updated_at'] = datetime.utcnow().isoformat()
+    # Optimistic lock covers approvals, edits, reassignment and simultaneous receipts.
+    rows = db.table('transactions').update(change).eq('id', current['id']).eq(
+        'finance_revision', current['finance_revision']).execute().data
+    if not rows:
+        return error_response('الصفقة اتعدلت من جهاز آخر، حدّث الصفحة وراجع الرصيد', 409)
+    return success_response({'transaction': _public(rows[0])})
+
+
+def _check_refs(row):
+    for field, table in (('agent_id', 'employees'), ('lead_id', 'leads'),
+                         ('listing_id', 'listings'), ('external_sales_id', 'external_sales'),
+                         ('employee_id', 'employees')):
+        if not row.get(field) or (field == 'agent_id' and row[field] == request.user_id):
+            continue
+        fields = 'id,owner_id' if field == 'listing_id' else 'id'
+        matches = db.table(table).select(fields).eq('id', row[field]).limit(1).execute().data
+        if not matches:
+            raise ValueError('Reference is not available')
+        if field == 'listing_id':
+            row['owner_id'] = matches[0].get('owner_id')
+
+
+def _validate_deal(row):
+    if row.get('type', 'sale') not in ('sale', 'rent'):
+        raise ValueError('Invalid transaction type')
+    for key in ('contract_date', 'due_date', 'completion_date'):
+        if key in row:
+            row[key] = None if row[key] in (None, '') else date.fromisoformat(row[key]).isoformat()
+    for key in ('broker_commission_split', 'agent_commission_pct', 'company_commission_pct'):
+        if row.get(key) is not None:
+            value = money(row[key])
+            if not 0 <= value <= 100:
+                raise ValueError('Invalid share')
+            row[key] = float(value)
+    _check_refs(row)
+
+
+def _price(row, current=None):
+    current = current or {}
+    price = money(row.get('amount', current.get('amount')))
+    rate = money(row.get('commission_rate', current.get('commission_rate', 2)))
+    if not (price > 0 and 0 <= rate <= 100):
+        raise ValueError('Invalid amount or rate')
+    if row.get('commission_amount') is not None:
+        commission = money(row['commission_amount'])
+    elif current and price == money(current['amount']) and rate == money(current.get('commission_rate')):
+        # The legacy form resends unchanged pricing even when editing only notes.
+        row.update(amount=float(price), commission_rate=float(rate))
+        row.pop('commission_amount', None)
+        return
+    else:
+        commission = money(price * rate / 100)
+    if commission < 0:
+        raise ValueError('Invalid commission')
+    if current and commission < finance.recorded(current):
+        raise ValueError('Commission below receipts')
+    row.update(amount=float(price), commission_rate=float(rate), commission_amount=float(commission))
+    if current and finance.recorded(current):
+        # Never reinterpret a legacy "collected" row as a larger payment after a rate change.
+        paid = finance.recorded(current)
+        row['collected_amount'] = float(paid)
+        row['payment_status'] = 'collected' if paid == commission else 'partial'
+
+
+def _apply_split(row, current=None):
+    current = current or {}
+    agent = row.get('agent_id') or current.get('agent_id')
+    lead = row.get('lead_id') or current.get('lead_id')
+    if current.get('partnership_id') and agent == current.get('agent_id'):
+        # Preserve the original parties and agreement when correcting the price.
+        parts = db.table('partnerships').select('*').eq('id', current['partnership_id']).limit(1).execute().data
+        if not parts:
+            raise ValueError('Missing commission agreement')
+        p = parts[0]
+        first, second = p['requester_share'], p['partner_share']
+        if agent == p['partner_id']:
+            first, second = second, first
+        a, b = _split_two_ways(row['commission_amount'], first, second)
+        row.update(agent_commission=float(a), partner_commission=float(b))
+    else:
+        split = _compute_partner_split(agent, lead, row['commission_amount'])
+        if split:
+            row.update(split)
+        elif current.get('partnership_id'):
+            row.update(partnership_id=None, partner_id=None, agent_commission=None, partner_commission=None)
 
 
 @bp.route('/api/transactions', methods=['POST'])
 @check_role(['admin', 'manager', 'sales_agent'])
 def create_transaction():
     try:
-        body = request.get_json()
-        amount = body.get('amount', 0)
-        commission_rate = body.get('commission_rate', 2)
+        body = request.get_json() or {}
+        if body.get('agent_id') not in (None, '', request.user_id) and not _can_see_all_transactions():
+            return error_response('غير مصرّح', 403)
+        if (body.get('status', 'pending') != 'pending' or body.get('payment_status') not in (None, 'due', 'overdue')
+                or money(body.get('collected_amount'))):
+            return error_response('اعتمد الصفقة قبل تسجيل التحصيل', 409)
         row = {
             'listing_id':      body.get('listing_id'),
             'lead_id':         body.get('lead_id'),
             'agent_id':        body.get('agent_id') or request.user_id,
             'type':            body.get('type', 'sale'),
-            'amount':          amount,
-            'commission_rate':  commission_rate,
-            'commission_amount': body.get('commission_amount', amount * commission_rate / 100),
+            'amount':          body.get('amount'),
+            'commission_rate':  body.get('commission_rate'),
+            'commission_amount': body.get('commission_amount'),
+            'contract_date': body.get('contract_date'),
             'notes':           body.get('notes'),
             # ─── Property details ───
             'property_type':       body.get('property_type'),
@@ -728,37 +749,19 @@ def create_transaction():
             # ─── Collection / payment (التحصيل) ───
             'payment_status':   body.get('payment_status'),
             'due_date':         body.get('due_date'),
-            'collected_amount': body.get('collected_amount'),
-            'collected_date':   body.get('collected_date'),
             'payment_method':   body.get('payment_method'),
         }
         # Strip None values so we don't overwrite defaults
         row = {k: v for k, v in row.items() if v is not None}
-        # Auto-set owner from listing
-        if body.get('listing_id'):
-            try:
-                listing = db.table('listings').select('owner_id').eq('id', body['listing_id']).single().execute()
-                if listing.data:
-                    row['owner_id'] = listing.data.get('owner_id')
-            except Exception:
-                logger.debug('عطل مكتوم في modules/accounting.py:509', exc_info=True)
-        # ── تقسيم العمولة تلقائياً لو الصفقة على ليد متشارك مع شريك ──
-        try:
-            _cs = _compute_partner_split(request.user_id, body.get('lead_id'), float(row.get('commission_amount') or 0))
-            if _cs:
-                row['partnership_id'] = _cs['partnership_id']
-                row['partner_id'] = _cs['partner_id']
-                row['agent_commission'] = _cs['agent_commission']
-                row['partner_commission'] = _cs['partner_commission']
-        except Exception:
-            logger.debug('عطل مكتوم في modules/accounting.py:519', exc_info=True)
-        data = db.table('transactions').insert(row).execute()
-        new_txn = data.data[0] if data.data else {}
-        if new_txn.get('id'):
-            _sync_revenue_from_transaction(new_txn['id'])
-        return success_response({'transaction': new_txn}, 'Transaction created', 201)
-    except Exception as e:
-        return error_response(f'خطأ: {str(e)}', 500)
+        _validate_deal(row)
+        row['finance_revision'] = 0
+        _price(row)
+        _apply_split(row)
+        return _create_once('transactions', 'transaction', row, body)
+    except (ValueError, TypeError):
+        return error_response('راجع قيمة الصفقة والعمولة والبيانات المرتبطة', 400)
+    except Exception as exc:
+        return _unavailable('create deal', exc)
 
 
 @bp.route('/api/transactions/<txn_id>', methods=['GET'])
@@ -771,9 +774,11 @@ def get_transaction(txn_id):
         # بمعرّفها المباشر كان بيدّي نفس التفاصيل من غير أي فحص.
         if txn.get('agent_id') != request.user_id and not _can_see_all_transactions():
             return error_response('غير مصرّح لك بالوصول لهذه الصفقة', 403)
-        return success_response({'transaction': txn})
-    except Exception as e:
-        return error_response(f'خطأ: {str(e)}', 404)
+        return success_response({'transaction': _public(txn)})
+    except Exception as exc:
+        if getattr(exc, 'code', None) == 'PGRST116':
+            return error_response('الصفقة غير موجودة', 404)
+        return _unavailable('read deal', exc)
 
 
 @bp.route('/api/transactions/<txn_id>', methods=['PATCH'])
@@ -797,25 +802,49 @@ def update_transaction(txn_id):
             'payment_status', 'due_date', 'collected_amount', 'collected_date', 'payment_method',
         }
         row = {k: v for k, v in body.items() if k in allowed_keys}
-        row['updated_at'] = datetime.utcnow().isoformat()
         if not row:
             return error_response('لا توجد حقول للتحديث', 400)
-        # ⚠️ المسار ده مفتوح لـsales_agent كمان (شوف @check_role فوق)،
-        # ومن غير الفحص ده كان أي مندوب يقدر يعدّل صفقة زميل — يغيّر
-        # مبلغها أو عمولتها أو حتى ينقلها لنفسه (agent_id).
-        if not _can_see_all_transactions():
-            cur = db.table('transactions').select('agent_id').eq('id', txn_id).limit(1).execute().data
-            if not cur or cur[0].get('agent_id') != request.user_id:
-                return error_response('تقدر تعدّل صفقاتك انت بس', 403)
-        data = db.table('transactions').update(row).eq('id', txn_id).execute()
-        # ⚠️ لو التعديل لمس الحالة أو التحصيل، قيد الإيراد المرتبط
-        # بيقدّم من نفسه — العملية دي المسار التاني (غير /approve
-        # و/collect) اللي بيقدر يغيّر الحالتين دول.
-        if {'status', 'payment_status', 'collected_amount'} & row.keys():
-            _sync_revenue_from_transaction(txn_id)
-        return success_response({'transaction': data.data[0] if data.data else {}}, 'تم التحديث')
-    except Exception as e:
-        return error_response(f'خطأ: {str(e)}', 500)
+        current = _transaction(txn_id)
+        if not current:
+            return error_response('الصفقة غير موجودة', 404)
+        manager = _can_see_all_transactions()
+        if not manager:
+            if (current.get('agent_id') != request.user_id or current.get('status') != 'pending'
+                    or row.get('agent_id', request.user_id) not in (None, request.user_id)
+                    or {'status', 'collected_amount', 'collected_date', 'payment_status'} & row.keys()):
+                return error_response('تقدر تعدّل صفقاتك المعلّقة فقط', 403)
+        if row.get('agent_id') is None:
+            row.pop('agent_id', None)
+        status = row.get('status', current['status'])
+        if current['status'] == 'cancelled':
+            if row == {'status': 'cancelled'}:
+                return success_response({'transaction': _public(current), 'replayed': True})
+            return error_response('الصفقة ملغية', 409)
+        if 'finance_revision' in body and body['finance_revision'] != current['finance_revision']:
+            return error_response('الصفقة اتعدلت من جهاز آخر، حدّث الصفحة وراجع الرصيد', 409)
+        if status not in ('approved', 'completed', 'pending', 'cancelled'):
+            return error_response('حالة غير صالحة', 400)
+        if status == 'cancelled':
+            if set(row) != {'status'}:
+                return error_response('سجّل الإلغاء في طلب مستقل', 409)
+            return _save_transaction(current, row)
+        if status == 'pending' and finance.recorded(current):
+            return error_response('الصفقة عليها تحصيل مسجّل', 409)
+        if {'collected_amount', 'collected_date', 'payment_status'} & row.keys():
+            return error_response('استخدم تسجيل التحصيل لتعديل الرصيد', 409)
+        if current['status'] == 'pending' and status in ('approved', 'completed'):
+            row.update(approved_by=request.user_id, approved_at=datetime.utcnow().isoformat())
+        _validate_deal(row)
+        if {'amount', 'commission_rate', 'commission_amount'} & row.keys():
+            _price(row, current)
+        if 'commission_amount' in row or row.get('agent_id', current.get('agent_id')) != current.get('agent_id'):
+            row.setdefault('commission_amount', current.get('commission_amount'))
+            _apply_split(row, current)
+        return _save_transaction(current, row)
+    except (ValueError, TypeError):
+        return error_response('راجع قيمة الصفقة والعمولة والبيانات المرتبطة', 400)
+    except Exception as exc:
+        return _unavailable('edit deal', exc)
 
 
 @bp.route('/api/transactions/<txn_id>', methods=['DELETE'])
@@ -823,165 +852,136 @@ def update_transaction(txn_id):
 @audit_log('delete_transaction', 'transaction')
 def delete_transaction(txn_id):
     try:
-        # ⚠️ لازم قبل الحذف مش بعده. الـFK بين revenues و transactions
-        # معمول ON DELETE SET NULL — يعني بعد الحذف مفيش transaction_id
-        # نلاقي بيه القيد أصلاً، وهيفضل معلّق كإيراد حقيقي لصفقة مالهاش
-        # وجود.
-        with quiet('إلغاء قيد الإيراد قبل حذف الصفقة'):
-            db.table('revenues').update({'status': 'cancelled'}).eq(
-                'transaction_id', txn_id).execute()
-        db.table('transactions').delete().eq('id', txn_id).execute()
+        current = _transaction(txn_id)
+        if not current:
+            return success_response({'replayed': True}, 'تم حذف العملية')
+        if finance.recorded(current) or current.get('collection_history'):
+            return error_response('الصفقة عليها تحصيل مسجّل، استخدم الإلغاء بدل الحذف', 409)
+        deleted = db.table('transactions').delete().eq('id', txn_id).eq(
+            'finance_revision', current['finance_revision']).execute()
+        if not deleted.data:
+            return error_response('حدّث الصفحة وراجع الصفقة', 409)
         return success_response({}, 'تم حذف العملية')
-    except Exception as e:
-        return error_response(f'خطأ: {str(e)}', 500)
+    except Exception as exc:
+        return _unavailable('delete deal', exc)
+
 
 @bp.route('/api/transactions/<txn_id>/approve', methods=['POST'])
 @check_role(['admin', 'manager'])
 @audit_log('approve_transaction', 'transaction')
 def approve_transaction(txn_id):
     try:
-        data = db.table('transactions').update({
-            'status': 'approved',
-            'approved_by': request.user_id,
+        current = _transaction(txn_id)
+        if not current:
+            return error_response('الصفقة غير موجودة', 404)
+        if recognized(current):
+            return success_response({'transaction': _public(current), 'replayed': True})
+        if current.get('status') != 'pending':
+            return error_response('الصفقة ملغية', 409)
+        return _save_transaction(current, {
+            'status': 'approved', 'approved_by': request.user_id,
             'approved_at': datetime.utcnow().isoformat(),
-        }).eq('id', txn_id).execute()
-        _sync_revenue_from_transaction(txn_id)
-        return success_response({'transaction': data.data[0] if data.data else {}})
-    except Exception as e:
-        return error_response(f'خطأ: {str(e)}', 500)
+        })
+    except Exception as exc:
+        return _unavailable('approve deal', exc)
 
 
 @bp.route('/api/transactions/<txn_id>/collect', methods=['POST'])
 @check_role(['admin', 'manager', 'accountant'])
 @audit_log('collect_transaction', 'transaction')
 def collect_transaction(txn_id):
-    """تسجيل تحصيل عملية (كليًا أو جزئيًا) — المحاسب من ضمن اللي يقدروا."""
+    """Append a receipt, or reconcile a legacy cumulative amount without erasing receipts."""
     try:
-        from datetime import date
         body = request.get_json() or {}
-        cur = db.table('transactions').select('commission_amount, collected_amount').eq('id', txn_id).single().execute()
-        commission = float((cur.data or {}).get('commission_amount') or 0)
-        add = body.get('amount')
-        collected = float(add) if add is not None else commission
-        prev = float((cur.data or {}).get('collected_amount') or 0)
-        total_collected = round(prev + collected, 2) if body.get('add_to_previous') else round(collected, 2)
-        status = 'collected' if (commission > 0 and total_collected >= commission) else ('partial' if total_collected > 0 else 'due')
-        row = {
-            'collected_amount': total_collected,
-            'collected_date': body.get('collected_date') or date.today().isoformat(),
-            'payment_status': status,
-            'payment_method': body.get('payment_method'),
-            'updated_at': datetime.utcnow().isoformat(),
-        }
-        row = {k: v for k, v in row.items() if v is not None}
-        data = db.table('transactions').update(row).eq('id', txn_id).execute()
-        _sync_revenue_from_transaction(txn_id)
-        return success_response({'transaction': data.data[0] if data.data else {}}, 'تم تسجيل التحصيل')
-    except Exception as e:
-        return error_response(f'خطأ: {str(e)}', 500)
+        current = _transaction(txn_id)
+        if not current:
+            return error_response('الصفقة غير موجودة', 404)
+        if not recognized(current):
+            return error_response('التحصيل للصفقات المعتمدة فقط', 409)
+        change = finance.receipt_change(current, body, request.user_id, _request_key(body))
+        if not change:
+            return success_response({'transaction': _public(current), 'replayed': True})
+        return _save_transaction(current, change)
+    except (ValueError, TypeError):
+        return error_response('راجع مبلغ الدفعة ورصيد العمولة وتاريخ التحصيل', 409)
+    except Exception as exc:
+        return _unavailable('collection', exc)
 
 
 @bp.route('/api/accounts/overview', methods=['GET'])
 @require_auth
 def accounts_overview():
-    """لوحة الحسابات الشاملة: إيراد، تحصيل، مستحق، متأخر، مصروفات، صافي ربح،
-    اتجاه شهري، عمولات لكل موظف، وعائد لكل مصدر (ROI)."""
     if not _can_view_accounts():
         return error_response('غير مصرّح', 403)
     try:
-        from collections import defaultdict
-        from datetime import date
-        today = date.today().isoformat()
-        tx = db.table('transactions').select(
-            'amount, commission_amount, status, payment_status, collected_amount, due_date, '
-            'created_at, agent_id, lead_id, '
-            'agents:employees!transactions_agent_id_fkey(full_name), leads(source)'
-        ).limit(5000).execute().data or []
-
-        revenue = collected = outstanding = overdue_amt = deal_volume = 0.0
-        overdue_cnt = pending_cnt = 0
-        rev_m = defaultdict(float); col_m = defaultdict(float)
-        by_agent = defaultdict(lambda: {'name': '—', 'deals': 0, 'commission': 0.0, 'collected': 0.0})
-        by_source = defaultdict(lambda: {'commission': 0.0, 'deals': 0})
-
+        today = dubai_today()
+        tx = list(iter_rows(lambda: db.table('transactions').select(
+            'id,type,amount,commission_amount,status,payment_status,collected_amount,due_date,'
+            'created_at,agent_id,lead_id,contract_date,collected_date,collection_history,'
+            'agents:employees!transactions_agent_id_fkey(full_name),leads(source)', count='exact',
+        ).order('id')))
+        rev = finance.ledger_totals(finance.revenue_rows(db, tx))
+        exp = finance.ledger_totals(finance.expense_rows(db), expenses=True)
+        earned = received = overdue = volume = Decimal(0)
+        overdue_count = 0
+        rev_m, col_m = defaultdict(Decimal), defaultdict(Decimal)
+        agents = defaultdict(lambda: {'name': '—', 'deals': 0, 'commission': Decimal(0), 'collected': Decimal(0)})
+        sources = defaultdict(lambda: {'commission': Decimal(0), 'deals': 0})
         for t in tx:
-            st = t.get('status'); comm = float(t.get('commission_amount') or 0)
-            coll = float(t.get('collected_amount') or 0)
-            pstat = t.get('payment_status') or 'due'
-            if t.get('status') == 'pending':
-                pending_cnt += 1
-            if st in ('approved', 'completed'):
-                revenue += comm; deal_volume += float(t.get('amount') or 0)
-                mo = (t.get('created_at') or '')[:7]
-                if mo:
-                    rev_m[mo] += comm
-                    if coll:
-                        col_m[mo] += coll
-                collected += coll
-                rem = max(comm - coll, 0)
-                if pstat != 'collected' and rem > 0:
-                    outstanding += rem
-                    if t.get('due_date') and str(t['due_date']) < today:
-                        overdue_amt += rem; overdue_cnt += 1
-                aid = t.get('agent_id') or 'none'
-                a = by_agent[aid]
-                a['name'] = (t.get('agents') or {}).get('full_name') or '—'
-                a['deals'] += 1; a['commission'] += comm; a['collected'] += coll
-                src = ((t.get('leads') or {}).get('source')) or 'غير محدد'
-                by_source[src]['commission'] += comm; by_source[src]['deals'] += 1
+            if not recognized(t):
+                continue
+            commission, paid = money(t.get('commission_amount')), collected(t)
+            earned += commission
+            volume += money(t.get('amount'))
+            received += paid
+            day = contract_day(t)
+            if day:
+                rev_m[day.strftime('%Y-%m')] += commission
+            for when, value in payments(t):
+                col_m[when.strftime('%Y-%m')] += value
+            due = dubai_date(t.get('due_date'))
+            if due and due < today and commission > paid:
+                overdue += commission - paid
+                overdue_count += 1
+            agent = agents[t.get('agent_id') or 'none']
+            agent['name'] = (t.get('agents') or {}).get('full_name') or '—'
+            agent['deals'] += 1
+            agent['commission'] += commission
+            agent['collected'] += paid
+            source = sources[(t.get('leads') or {}).get('source') or 'غير محدد']
+            source['commission'] += commission
+            source['deals'] += 1
 
-        # المصروفات
-        exp_rows = db.table('expenses').select('amount, expense_date, category').limit(5000).execute().data or []
-        expenses_total = 0.0; exp_m = defaultdict(float); exp_by_cat = defaultdict(float)
-        for e in exp_rows:
-            a = float(e.get('amount') or 0); expenses_total += a
-            mo = str(e.get('expense_date') or '')[:7]
-            if mo:
-                exp_m[mo] += a
-            exp_by_cat[e.get('category') or 'other'] += a
-
-        # إنفاق الإعلانات لحساب ROI لكل مصدر
-        ad_spend = 0.0
+        ad_spend = Decimal(0)
         with quiet():
-            for c in (db.table('ad_campaigns').select('spent').limit(2000).execute().data or []):
-                ad_spend += float(c.get('spent') or 0)
-
-        months = sorted(set(list(rev_m) + list(col_m) + list(exp_m)))[-6:]
-        monthly = [{
-            'month': m, 'revenue': round(rev_m.get(m, 0), 2),
-            'collected': round(col_m.get(m, 0), 2), 'expenses': round(exp_m.get(m, 0), 2),
-        } for m in months]
-
-        agents = sorted(
-            [{'agent_id': k, **v, 'commission': round(v['commission'], 2), 'collected': round(v['collected'], 2)}
-             for k, v in by_agent.items()],
-            key=lambda x: x['commission'], reverse=True)
-        sources = sorted(
-            [{'source': k, 'commission': round(v['commission'], 2), 'deals': v['deals']}
-             for k, v in by_source.items()],
-            key=lambda x: x['commission'], reverse=True)
+            ad_spend = sum(money(c.get('spent')) for c in iter_rows(
+                lambda: db.table('ad_campaigns').select('spent', count='exact').order('id')))
+        monthly = finance.ledger_months(rev, exp, 6)
+        for m in monthly:
+            m['revenue_total'] = m['revenue']
+            m['revenue'] = float(rev_m[m['month']])
+            m['collected'] = float(col_m[m['month']])
 
         return success_response({
             'kpis': {
-                'revenue': round(revenue, 2),
-                'collected': round(collected, 2),
-                'outstanding': round(outstanding, 2),
-                'overdue_amount': round(overdue_amt, 2),
-                'overdue_count': overdue_cnt,
-                'expenses': round(expenses_total, 2),
-                'net_profit': round(collected - expenses_total, 2),
-                'deal_volume': round(deal_volume, 2),
-                'pending_count': pending_cnt,
-                'ad_spend': round(ad_spend, 2),
-                'roi': round(((revenue - ad_spend) / ad_spend * 100), 1) if ad_spend > 0 else None,
+                'revenue': float(earned), 'collected': float(received),
+                'revenue_total': rev['total'], 'revenue_paid': rev['paid'],
+                'outstanding': float(earned - received), 'overdue_amount': float(overdue),
+                'overdue_count': overdue_count, 'expenses': exp['total'],
+                'net_profit': round(rev['paid'] - exp['total'], 2), 'deal_volume': float(volume),
+                'pending_count': sum(t.get('status') == 'pending' for t in tx),
+                'ad_spend': float(ad_spend),
+                'roi': float(round((earned - ad_spend) / ad_spend * 100, 1)) if ad_spend > 0 else None,
             },
-            'monthly': monthly,
-            'by_agent': agents,
-            'by_source': sources,
-            'expenses_by_category': exp_by_cat,
+            'monthly': monthly, 'can_view_expenses': _is_accountant(),
+            'by_agent': [{'agent_id': k, **v, 'commission': float(v['commission']), 'collected': float(v['collected'])}
+                         for k, v in sorted(agents.items(), key=lambda item: -item[1]['commission'])],
+            'by_source': [{'source': k, **v, 'commission': float(v['commission'])}
+                          for k, v in sorted(sources.items(), key=lambda item: -item[1]['commission'])],
+            'expenses_by_category': exp['by_category'],
         })
-    except Exception as e:
-        return error_response(f'خطأ: {str(e)}', 500)
+    except Exception as exc:
+        return _unavailable('accounts overview', exc)
 
 
 @bp.route('/api/accounts/transactions.csv', methods=['GET'])
@@ -993,11 +993,11 @@ def accounts_export_csv():
     try:
         import csv
         import io
-        rows = db.table('transactions').select(
-            'created_at, type, amount, commission_amount, commission_rate, status, '
+        rows = iter_rows(lambda: db.table('transactions').select(
+            'contract_date, created_at, type, amount, commission_amount, commission_rate, status, '
             'payment_status, collected_amount, due_date, collected_date, '
-            'agents:employees!transactions_agent_id_fkey(full_name), leads(name)'
-        ).order('created_at', desc=True).limit(5000).execute().data or []
+            'agents:employees!transactions_agent_id_fkey(full_name), leads(name)', count='exact',
+        ).order('contract_date', desc=True).order('id'))
         buf = io.StringIO()
         buf.write('﻿')  # BOM عشان Excel يقرأ العربي صح
         w = csv.writer(buf)
@@ -1013,14 +1013,14 @@ def accounts_export_csv():
                         'الموظف', 'العميل'])
         for t in rows:
             w.writerow([
-                (t.get('created_at') or '')[:10], t.get('type') or '', t.get('amount') or 0,
-                t.get('commission_amount') or 0, t.get('commission_rate') or 0, t.get('status') or '',
-                t.get('payment_status') or '', t.get('collected_amount') or 0,
+                contract_day(t) or '', t.get('type') or '', money(t.get('amount')) if recognized(t) else 0,
+                money(t.get('commission_amount')) if recognized(t) else 0, t.get('commission_rate') or 0, t.get('status') or '',
+                t.get('payment_status') or '', collected(t),
                 t.get('due_date') or '', t.get('collected_date') or '',
                 (t.get('agents') or {}).get('full_name') or '', (t.get('leads') or {}).get('name') or '',
             ])
         from flask import Response
         return Response(buf.getvalue(), mimetype='text/csv',
                         headers={'Content-Disposition': 'attachment; filename=transactions.csv'})
-    except Exception as e:
-        return error_response(f'خطأ: {str(e)}', 500)
+    except Exception as exc:
+        return _unavailable('export deals', exc)

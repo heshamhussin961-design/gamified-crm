@@ -86,11 +86,12 @@ function Notifications() {
   const navigate = useNavigate();
   const { show } = useNavigation();
   // «المطلوب النهارده» + موافقات مستنية — بيتحدّث كل ٤٥ ثانية
-  const today = useApi<any>('/api/me/today', [], { poll: 45000, live: ['leads'] });
+  const leadsAllowed = roleAllows(me, 'leads');
+  const today = useApi<any>(leadsAllowed ? '/api/me/today' : null, [], { poll: 45000, live: ['leads'] });
   const wf = useApi<any>(roleAllows(me, 'workflow') ? '/api/workflows?status=pending' : null, [], { poll: 45000, live: ['workflows'] });
-  const notices = useApi<any>('/api/my/notifications?limit=20', [], { poll: 30000 });
+  const notices = useApi<any>(roleAllows(me, 'notifications') ? '/api/my/notifications?limit=20' : null, [], { poll: 30000 });
   const items = useMemo(() => {
-    const td = today.data || {};
+    const td = leadsAllowed && today.data || {};
     const leads = [...(td.urgent || []).map((l: any) => ({ ...l, _k: 'urgent' })), ...(td.untouched || []).map((l: any) => ({ ...l, _k: 'untouched' })),
       ...(td.stale || []).map((l: any) => ({ ...l, _k: 'stale' }))];
     const out = leads.map((l: any) => ({
@@ -105,11 +106,11 @@ function Notifications() {
       out.push({ key: 'n' + event.id,
         title: isEn ? event.title_en || t('تحديث شغل') : event.title,
         desc: `${isEn ? event.message_en || '' : event.message || ''} · ${ago(event.created_at)}`,
-        color: 'blue', onClick: () => event.metadata?.lead_id
+        color: 'blue', onClick: () => leadsAllowed && event.metadata?.lead_id
           ? show('leads', event.metadata.lead_id) : navigate('/notifications') });
     }
     return out;
-  }, [today.data, wf.data, notices.data, show, navigate]);
+  }, [today.data, wf.data, notices.data, show, navigate, leadsAllowed]);
 
   return (
     // «bottom» + عرض بحد الشاشة: «bottomLeft» كان بيطلّع نص اللوحة برّه الموبايل
@@ -134,16 +135,21 @@ function Notifications() {
 
 function SearchModal({ open, onClose, pages }: { open: boolean; onClose: () => void; pages: NavItem[] }) {
   const [q, setQ] = useState('');
+  const leadsAllowed = pages.some(p => p.name === 'leads');
   const [leads, setLeads] = useState<any[]>([]);
   const navigate = useNavigate();
   useEffect(() => { if (!open) { setQ(''); setLeads([]); } }, [open]);
   useEffect(() => {
-    if (q.trim().length < 2) { setLeads([]); return; }
+    setLeads([]);
+    if (!open || !leadsAllowed || q.trim().length < 2) return;
+    let current = true;
     const timer = setTimeout(() => {
-      api<any>(`/api/leads?search=${encodeURIComponent(q.trim())}&per_page=8`).then((d) => setLeads(d.leads || [])).catch(() => setLeads([]));
+      api<any>(`/api/leads?search=${encodeURIComponent(q.trim())}&per_page=8`)
+        .then((d) => { if (current) setLeads(d.leads || []); })
+        .catch(() => { if (current) setLeads([]); });
     }, 250);
-    return () => clearTimeout(timer);
-  }, [q]);
+    return () => { current = false; clearTimeout(timer); };
+  }, [q, open, leadsAllowed]);
   const pageHits = q.trim() ? pages.filter((p) => p.label.includes(q.trim())) : pages.slice(0, 6);
   const go = (path: string) => { navigate(path); onClose(); };
   return (
