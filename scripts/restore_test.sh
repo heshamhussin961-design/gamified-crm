@@ -40,10 +40,30 @@ fi
 
 # The database files, WAL and Unix socket stay inside tmpfs. No container
 # name, production connection details, writable host mounts or published ports.
-# A different bootstrap role avoids colliding with roles created by pg_dumpall.
+# pg_dumpall on this cluster uses the original bootstrap superuser as GRANTED BY.
+# initdb already created that role. Omit just its CREATE in the cluster header,
+# retaining role attributes, grants and the complete database stream byte for byte.
+restore_stream() {
+    local line seen=0
+    while IFS= read -r line; do
+        if [[ $line == 'CREATE ROLE alsaeb;' ]]; then
+            (( seen == 0 )) || return 1
+            seen=1
+            continue
+        fi
+        printf '%s\n' "$line"
+        if [[ $line == '\connect '* || $line == 'CREATE DATABASE '* ]]; then
+            (( seen == 1 )) || return 1
+            cat
+            return
+        fi
+    done
+    return 1
+}
+
 check=$(cat <<'CHECK'
 set -eu
-export PGDATA=/tmp/restore-data PGHOST=/tmp PGUSER="saeb_restore_$$"
+export PGDATA=/tmp/restore-data PGHOST=/tmp PGUSER=alsaeb
 initdb -D "$PGDATA" -U "$PGUSER" --auth-local=trust --auth-host=reject </dev/null >/dev/null
 pg_ctl -D "$PGDATA" -o "-c listen_addresses= -c unix_socket_directories=/tmp" \
     -l /dev/null -w start </dev/null >/dev/null
@@ -62,7 +82,7 @@ psql -X -qAt -v ON_ERROR_STOP=1 -d "$1" -c "
 CHECK
 )
 
-counts=$(gzip -cd <&8 | docker run --rm -i --pull=never \
+counts=$(gzip -cd <&8 | restore_stream | docker run --rm -i --pull=never \
     --network=none --user=postgres --read-only --log-driver=none \
     --tmpfs /tmp:rw,nosuid,nodev,noexec,size=2g,mode=1777 \
     --memory=2560m --memory-swap=2560m --cpus=1 \

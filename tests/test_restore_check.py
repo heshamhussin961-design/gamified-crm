@@ -16,9 +16,15 @@ if os.name == 'nt':
 pytestmark = pytest.mark.skipif(not BASH, reason='Requires Bash or Git Bash')
 SAMPLE = b"""-- PostgreSQL database cluster dump
 CREATE ROLE alsaeb;
+ALTER ROLE alsaeb WITH SUPERUSER LOGIN;
+CREATE ROLE alsaeb_api;
+GRANT alsaeb_api TO alsaeb WITH INHERIT TRUE GRANTED BY alsaeb;
 CREATE DATABASE alsaeb;
 \\connect alsaeb
 CREATE TABLE public.leads(id int);
+COPY public.example (content) FROM stdin;
+CREATE ROLE alsaeb;
+\\.
 -- PostgreSQL database cluster dump complete
 --
 """
@@ -87,8 +93,21 @@ def test_restore_cluster_isolated_even_when_dump_reconnects(tmp_path):
     assert not any(x in opts for x in ['-p', '-v', '--volume', '--mount'])
     assert '--rm' in calls[0] and '--user=postgres' in calls[0] and '--read-only' in calls[0]
     assert len(calls) == 1
-    assert 'initdb' in (tmp_path / 'inner').read_text()
-    assert (tmp_path / 'replay').read_bytes() == SAMPLE
+    assert 'initdb -D /tmp/restore-data -U alsaeb ' in (tmp_path / 'inner').read_text()
+    assert (tmp_path / 'replay').read_bytes() == SAMPLE.replace(b'CREATE ROLE alsaeb;\n', b'', 1)
+
+
+@pytest.mark.parametrize('copies', [0, 2])
+def test_inconsistent_bootstrap_role_stops_restore(tmp_path, copies):
+    directory = tmp_path / 'daily backups'
+    directory.mkdir()
+    role = b'CREATE ROLE alsaeb;\n'
+    archive = directory / 'db_2026-12-23_0300.sql.gz'
+    content = gzip.compress(SAMPLE.replace(role, role * copies, 1))
+    archive.write_bytes(content)
+    result, _ = run_check(tmp_path)
+    assert result.returncode != 0 and 'passed' not in result.stdout
+    assert archive.read_bytes() == content
 
 
 def test_truncated_sql_inside_valid_gzip_never_starts_restore(tmp_path):
