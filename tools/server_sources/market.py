@@ -51,6 +51,9 @@ def collect_dari(browser, root):
         deadline = time.monotonic() + 60
         for _ in range(61):
             body = guard(page, 'www.dari.ae')
+            # DARI can serve its maintenance notice with HTTP 200.
+            if 'our site is temporarily unavailable' in body.casefold():
+                raise SourceUnavailable('dari_source_unavailable')
             total = dari_total(body)
             if total:
                 return export_dari(browser, page, root, total, body)

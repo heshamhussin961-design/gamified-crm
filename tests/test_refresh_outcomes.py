@@ -107,6 +107,7 @@ class SalesPage:
     (403, [], 'source_access_warning'),
     (429, [], 'source_access_warning'),
     (200, ['Loading', 'Access denied'], 'source_access_warning'),
+    (200, ['Our site is temporarily unavailable. Please check back soon!'], 'dari_source_unavailable'),
     (200, ['Recent sales'] * 61, 'dari_counter_missing'),
 ])
 def test_dari_stops_before_download_and_releases_only_its_tab(tmp_path, status, texts, reason):

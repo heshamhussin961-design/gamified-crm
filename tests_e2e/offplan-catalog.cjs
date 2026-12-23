@@ -58,13 +58,26 @@ try{
  assert.equal(await page.locator('#project-units .ant-card').count(),12);
  await page.getByRole('button',{name:'المطور التجريبي',exact:true}).click();await page.getByRole('button',{name:'عرض 2097 مشروع',exact:true}).click();await page.getByRole('button',{name:'فتح تفاصيل برج الاختبار',exact:true}).waitFor();
  await Promise.all([page.waitForResponse(r=>r.url().includes('offset=2088')),page.locator('.ant-pagination-item-88').click()]);assert(calls.some(u=>u.includes('offset=2088')));
- await page.goto(base+'/app/map-view');await page.locator('[data-offplan-projects="2097"]').waitFor();await page.getByRole('button',{name:'فتح مشروع برج الاختبار',exact:true}).waitFor();
- assert.equal(await page.locator('path[data-project-count]').count(),2096);assert.equal(await page.locator('path[data-project-count]').evaluateAll(nodes=>nodes.reduce((n,e)=>n+Number(e.dataset.projectCount),0)),2097);
- await page.getByRole('button',{name:'فتح مشروع برج الاختبار',exact:true}).focus();await page.keyboard.press('Enter');await page.getByRole('link',{name:'تحميل بروشور PDF',exact:true}).waitFor();
- for(let i=0;i<3;i++){
-  await page.getByRole('button',{name:'مكان المشروع على الخريطة',exact:true}).click();await page.getByRole('button',{name:'فتح مشروع برج الاختبار',exact:true}).waitFor();
-  await page.locator('.leaflet-control-zoom-in').click();await page.getByRole('button',{name:'فتح مشروع برج الاختبار',exact:true}).focus();await page.keyboard.press('Enter');
+ const marker=page.getByRole('button',{name:'عرض ملخص مشروع برج الاختبار',exact:true});
+ const openProjectFromMap=async()=>{
+  await marker.press('Enter');
+  const details=page.getByRole('link',{name:'فتح تفاصيل برج الاختبار',exact:true});
+  await details.waitFor();
+  assert.equal(await details.getAttribute('href'),'/app/offplan/test-project');
+  await details.press('Enter');
   await page.getByRole('link',{name:'تحميل بروشور PDF',exact:true}).waitFor();
+  assert(page.url().endsWith('/app/offplan/test-project'));
+ };
+ await page.goto(base+'/app/map-view');await page.locator('[data-offplan-projects="2097"]').waitFor();await marker.waitFor();
+ const markers=page.locator('[role="button"][data-project-count][data-project-ids]');
+ assert.equal(await markers.count(),2096);
+ assert.equal(await markers.evaluateAll(nodes=>nodes.reduce((n,e)=>n+Number(e.dataset.projectCount),0)),2097);
+ assert.deepEqual(await markers.evaluateAll(nodes=>nodes.flatMap(e=>e.dataset.projectIds.split(',')).sort()),mapProjects.map(p=>p.id).sort());
+ await openProjectFromMap();
+ for(let i=0;i<3;i++){
+  await page.getByRole('button',{name:'مكان المشروع على الخريطة',exact:true}).click();await marker.waitFor();
+  await page.locator('.leaflet-control-zoom-in').click();
+  await openProjectFromMap();
  }
  const proof=path.resolve(__dirname,'../company-ui-proof');fs.mkdirSync(proof,{recursive:true});await page.screenshot({path:path.join(proof,'offplan-project-desktop.png')});
  await page.setViewportSize({width:390,height:844});await page.waitForFunction(()=>innerWidth===390&&document.body.scrollWidth<=innerWidth);assert.equal(await page.getByRole('dialog').count(),0);await page.screenshot({path:path.join(proof,'offplan-project-mobile.png')});

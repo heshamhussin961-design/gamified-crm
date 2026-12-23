@@ -9,7 +9,7 @@ gunicorn==23.0.0
 # --- AI (optional at runtime; lazy-imported) ---
 anthropic==0.40.0
 openai>=3.46.0,<4
-pypdf==6.21.4
+pypdf==7.4.2
 
 # --- Billing (optional; lazy-imported when STRIPE_SECRET_KEY is set) ---
 stripe==11.4.1
