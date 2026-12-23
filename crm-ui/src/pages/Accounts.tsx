@@ -113,12 +113,12 @@ function EntryForm({ kind, value, onClose, onDone }: { kind: 'expenses' | 'reven
         category: isExp ? 'misc' : 'other', status: 'paid', currency: 'AED', ...value,
         [dateKey]: value?.[dateKey] ? dayjs(value[dateKey]) : dayjs(),
       })}
-      onOk={() => form.validateFields().then((v) => run(
+      onOk={() => form.submit()}>
+      <Form form={form} layout="vertical" onFinish={(v) => run(
         () => api(isEdit ? `/api/${kind}/${value.id}` : `/api/${kind}`, {
           method: isEdit ? 'PATCH' : 'POST',
           body: { ...v, request_key: isEdit ? undefined : requestKey, [dateKey]: v[dateKey] ? dayjs(v[dateKey]).format('YYYY-MM-DD') : null },
-        }), t('اتحفظ ✅'), () => { onDone(); onClose(); }))}>
-      <Form form={form} layout="vertical">
+        }), t('اتحفظ ✅'), () => { onDone(); onClose(); })}>
         <Form.Item name="label" label={t('البيان')} rules={[{ required: true, message: t('اكتب البيان') }]}><Input /></Form.Item>
         <Row gutter={12}>
           <Col span={12}><Form.Item name="amount" label={t('المبلغ (د.إ)')} rules={[{ required: true, message: t('المبلغ مطلوب') }]}><InputNumber min={0.01} precision={2} style={{ width: '100%' }} /></Form.Item></Col>

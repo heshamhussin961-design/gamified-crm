@@ -173,11 +173,11 @@ function CampaignForm({ value, onClose, onDone }: { value: any | null; onClose: 
     <Modal title={isEdit ? t('تعديل الحملة') : t('حملة جديدة')} open={!!value} onCancel={onClose} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy} width={680} destroyOnHidden
       afterOpenChange={(o) => o && form.setFieldsValue({ platform: 'facebook', status: 'active', ...value,
         start_date: value?.start_date ? dayjs(value.start_date) : undefined, end_date: value?.end_date ? dayjs(value.end_date) : undefined })}
-      onOk={() => form.validateFields().then((v) => run(() => api(isEdit ? `/api/admin/ads/${value.id}` : '/api/admin/ads', {
+      onOk={() => form.submit()}>
+      <Form form={form} layout="vertical" onFinish={(v) => run(() => api(isEdit ? `/api/admin/ads/${value.id}` : '/api/admin/ads', {
         method: isEdit ? 'PATCH' : 'POST',
         body: { ...v, start_date: v.start_date?.format('YYYY-MM-DD') || null, end_date: v.end_date?.format('YYYY-MM-DD') || null },
-      }), t('اتحفظت ✅'), () => { onDone(); onClose(); }))}>
-      <Form form={form} layout="vertical">
+      }), t('اتحفظت ✅'), () => { onDone(); onClose(); })}>
         <Row gutter={12}>
           <Col xs={24} sm={12}><Form.Item name="name" label={t('اسم الحملة')} rules={[{ required: true }]}><Input /></Form.Item></Col>
           <Col xs={12} md={6}><Form.Item name="platform" label={t('المنصة')}><Select options={Object.entries(PLATFORM).map(([value, label]) => ({ value, label }))} /></Form.Item></Col>
@@ -229,9 +229,9 @@ export function CampaignsPage() {
           },
         ]} />
       <Modal title={t('حملة جديدة')} open={open} onCancel={() => setOpen(false)} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy}
-        onOk={() => form.validateFields().then((v) => run(() => api('/api/projects', { method: 'POST', body: v }), t('الحملة اتضافت ✅'),
-          () => { form.resetFields(); setOpen(false); reload(); }))}>
-        <Form form={form} layout="vertical">
+        onOk={() => form.submit()}>
+        <Form form={form} layout="vertical" onFinish={(v) => run(() => api('/api/projects', { method: 'POST', body: v }), t('الحملة اتضافت ✅'),
+          () => { form.resetFields(); setOpen(false); reload(); })}>
           <Form.Item name="name" label={t('اسم الحملة')} rules={[{ required: true, message: t('الاسم مطلوب') }]}><Input /></Form.Item>
           <Form.Item name="slug" label={t('كود قصير (إنجليزي)')} rules={[{ required: true, pattern: /^[a-z0-9-]+$/, message: t('حروف إنجليزي صغيرة وأرقام وشرطة بس') }]}>
             <Input dir="ltr" placeholder="crm-clinics-sep" />

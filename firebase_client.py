@@ -88,6 +88,8 @@ def send_fcm_push(device_token: str, title: str, body: str, data: dict | None = 
         return {'ok': True, 'message_id': response}
     except Exception as e:
         logger.error('FCM send failed (%s)', type(e).__name__)
+        if type(e).__name__ == 'UnregisteredError':
+            return {'ok': False, 'error': str(e), 'unregistered': True}
         return {'ok': False, 'error': str(e)}
 
 

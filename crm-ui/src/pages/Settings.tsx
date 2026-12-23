@@ -44,11 +44,11 @@ export function CustomFieldsPage() {
           },
         ]} />
       <Modal title={t('حقل جديد')} open={open} onCancel={() => setOpen(false)} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy}
-        onOk={() => form.validateFields().then((v) => run(() => api('/api/custom-fields', {
+        onOk={() => form.submit()}>
+        <Form form={form} layout="vertical" initialValues={{ field_type: 'text', required: false }} onFinish={(v) => run(() => api('/api/custom-fields', {
           method: 'POST',
           body: { ...v, entity_type: entity, options: v.options ? String(v.options).split(/[,،\n]/).map((s: string) => s.trim()).filter(Boolean) : undefined },
-        }), t('الحقل اتضاف ✅'), () => { form.resetFields(); setOpen(false); reload(); }))}>
-        <Form form={form} layout="vertical" initialValues={{ field_type: 'text', required: false }}>
+        }), t('الحقل اتضاف ✅'), () => { form.resetFields(); setOpen(false); reload(); })}>
           <Form.Item name="field_label" label={t('اسم الحقل')} rules={[{ required: true, message: t('مطلوب') }]}><Input /></Form.Item>
           <Form.Item name="field_name" label={t('الاسم الداخلي (إنجليزي)')} rules={[{ required: true, pattern: /^[a-z][a-z0-9_]*$/, message: t('حروف إنجليزي صغيرة وأرقام و _') }]}>
             <Input dir="ltr" placeholder="company_size" />
@@ -99,9 +99,9 @@ export function WebhooksPage() {
           },
         ]} />
       <Modal title={t('وصلة جديدة')} open={open} onCancel={() => setOpen(false)} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy}
-        onOk={() => form.validateFields().then((v) => run(() => api('/api/webhooks', { method: 'POST', body: v }), t('اتضافت ✅'),
-          () => { form.resetFields(); setOpen(false); reload(); }))}>
-        <Form form={form} layout="vertical" initialValues={{ events: ['lead.created'] }}>
+        onOk={() => form.submit()}>
+        <Form form={form} layout="vertical" initialValues={{ events: ['lead.created'] }} onFinish={(v) => run(() => api('/api/webhooks', { method: 'POST', body: v }), t('اتضافت ✅'),
+          () => { form.resetFields(); setOpen(false); reload(); })}>
           <Form.Item name="url" label={t('الرابط')} rules={[{ required: true, type: 'url', message: t('رابط https صحيح') }]}><Input dir="ltr" /></Form.Item>
           <Form.Item name="events" label={t('الأحداث')}><Checkbox.Group options={Object.entries(EVENTS).map(([value, label]) => ({ value, label }))} /></Form.Item>
           <Form.Item name="secret" label={t('كلمة سر للتوقيع (اختياري)')}><Input.Password dir="ltr" /></Form.Item>

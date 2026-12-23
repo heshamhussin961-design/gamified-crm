@@ -97,9 +97,9 @@ function RotationTab() {
           },
         ]} />
       <Modal title={t('قاعدة تدوير جديدة')} open={open} onCancel={() => setOpen(false)} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy}
-        onOk={() => form.validateFields().then((v) => run(() => api('/api/rotation-rules', { method: 'POST', body: v }), t('اتضافت ✅'),
-          () => { form.resetFields(); setOpen(false); reload(); }))}>
-        <Form form={form} layout="vertical" initialValues={{ method: 'round_robin' }}>
+        onOk={() => form.submit()}>
+        <Form form={form} layout="vertical" initialValues={{ method: 'round_robin' }} onFinish={(v) => run(() => api('/api/rotation-rules', { method: 'POST', body: v }), t('اتضافت ✅'),
+          () => { form.resetFields(); setOpen(false); reload(); })}>
           <Form.Item name="name" label={t('اسم القاعدة')} rules={[{ required: true }]}><Input /></Form.Item>
           <Form.Item name="method" label={t('الطريقة')}><Select options={Object.entries(METHOD).map(([value, label]) => ({ value, label }))} /></Form.Item>
           <Form.Item name="agents" label={t('الموظفين')} rules={[{ required: true, message: t('اختار موظف واحد على الأقل') }]}>

@@ -195,9 +195,9 @@ function ListingForm({ value, onClose, onDone }: { value: any | null; onClose: (
   return (
     <Modal title={isEdit ? t('تعديل العقار') : t('عقار جديد')} open={!!value} onCancel={onClose} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy} width={760} destroyOnHidden
       afterOpenChange={(o) => { if (o) { form.setFieldsValue({ listing_type: 'sale', status: 'available', property_type: 'apartment', ...value }); setImgs(value?.images || []); } }}
-      onOk={() => form.validateFields().then((v) => run(() => api(isEdit ? `/api/listings/${value.id}` : '/api/listings', { method: isEdit ? 'PATCH' : 'POST', body: { ...v, images: imgs } }),
-        isEdit ? t('اتعدّل ✅') : t('العقار اتضاف ✅'), () => { onDone(); onClose(); }))}>
-      <Form form={form} layout="vertical" clearOnDestroy>
+      onOk={() => form.submit()}>
+      <Form form={form} layout="vertical" clearOnDestroy onFinish={(v) => run(() => api(isEdit ? `/api/listings/${value.id}` : '/api/listings', { method: isEdit ? 'PATCH' : 'POST', body: { ...v, images: imgs } }),
+        isEdit ? t('اتعدّل ✅') : t('العقار اتضاف ✅'), () => { onDone(); onClose(); })}>
         <Form.Item name="title" label={t('عنوان العقار')} rules={[{ required: true }]}><Input /></Form.Item>
         <Err error={projects.error}/>
         <Form.Item name="project_id" label={t('المشروع المرتبط')}>
@@ -276,8 +276,8 @@ export function OwnersPage() {
           },
         ]} />
       <Modal title={edit?.id ? t('تعديل المالك') : t('مالك جديد')} open={!!edit} onCancel={() => setEdit(null)} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy}
-        onOk={() => form.validateFields().then((v) => run(() => api(edit.id ? `/api/owners/${edit.id}` : '/api/owners', { method: edit.id ? 'PATCH' : 'POST', body: v }), t('اتحفظ ✅'), () => { setEdit(null); reload(); }))}>
-        <Form form={form} layout="vertical">
+        onOk={() => form.submit()}>
+        <Form form={form} layout="vertical" onFinish={(v) => run(() => api(edit.id ? `/api/owners/${edit.id}` : '/api/owners', { method: edit.id ? 'PATCH' : 'POST', body: v }), t('اتحفظ ✅'), () => { setEdit(null); reload(); })}>
           <Form.Item name="name" label={t('الاسم')} rules={[{ required: true }]}><Input /></Form.Item>
           <Form.Item name="phone" label={t('الموبايل')}><Input dir="ltr" /></Form.Item>
           <Form.Item name="email" label={t('الإيميل')}><Input dir="ltr" /></Form.Item>
@@ -346,10 +346,10 @@ function ManualOffplanPage() {
         ))}
       </Row>
       <Modal title={edit?.id ? t('تعديل المشروع') : t('مشروع جديد')} open={!!edit} onCancel={() => setEdit(null)} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy} width={680}
-        onOk={() => form.validateFields().then((v) => run(() => api(edit.id ? `/api/offplan/${edit.id}` : '/api/offplan', {
+        onOk={() => form.submit()}>
+        <Form form={form} layout="vertical" onFinish={(v) => run(() => api(edit.id ? `/api/offplan/${edit.id}` : '/api/offplan', {
           method: edit.id ? 'PATCH' : 'POST', body: { ...v, handover_date: v.handover_date ? dayjs(v.handover_date).format('YYYY-MM-DD') : null },
-        }), t('اتحفظ ✅'), () => { setEdit(null); reload(); }))}>
-        <Form form={form} layout="vertical">
+        }), t('اتحفظ ✅'), () => { setEdit(null); reload(); })}>
           <Row gutter={12}>
             <Col xs={24} sm={12}><Form.Item name="name" label={t('اسم المشروع')} rules={[{ required: true }]}><Input /></Form.Item></Col>
             <Col xs={24} sm={12}><Form.Item name="developer" label={t('المطور')} rules={[{ required: true }]}><Select showSearch options={(devs.data?.developers || []).map((x: any) => ({ value: x.name, label: x.name }))} /></Form.Item></Col>
@@ -445,8 +445,8 @@ export function ExternalSalesPage() {
           },
         ]} />
       <Modal title={edit?.id ? t('تعديل') : t('سيلز خارجي جديد')} open={!!edit} onCancel={() => setEdit(null)} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy}
-        onOk={() => form.validateFields().then((v) => run(() => api(edit.id ? `/api/external-sales/${edit.id}` : '/api/external-sales', { method: edit.id ? 'PATCH' : 'POST', body: v }), t('اتحفظ ✅'), () => { setEdit(null); reload(); }))}>
-        <Form form={form} layout="vertical">
+        onOk={() => form.submit()}>
+        <Form form={form} layout="vertical" onFinish={(v) => run(() => api(edit.id ? `/api/external-sales/${edit.id}` : '/api/external-sales', { method: edit.id ? 'PATCH' : 'POST', body: v }), t('اتحفظ ✅'), () => { setEdit(null); reload(); })}>
           <Row gutter={12}>
             <Col xs={24} sm={12}><Form.Item name="name" label={t('الاسم')} rules={[{ required: true }]}><Input /></Form.Item></Col>
             <Col xs={24} sm={12}><Form.Item name="phone" label={t('الموبايل')}><Input dir="ltr" /></Form.Item></Col>

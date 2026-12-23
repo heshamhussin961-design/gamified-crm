@@ -192,13 +192,20 @@ def _run_once(name,text,timeout=180,session=None,attachments=None,train=False):
       container_ids=sorted(previous|containers),cost=float(session.get('cost') or 0)+float(usd),uncertain=False)
     state='ok' if value.get('status')=='completed' else 'failed'
     texts=[];sources=[]
+    # Reuse the response already received when a text task cannot have produced
+    # a file. New tool or annotation types must keep the file verification path.
+    text_only=not cfg['code'] and not (previous or containers)
     for row in outputs:
+        if row.get('type') not in ('message','reasoning','web_search_call'):
+            text_only=False
         if row.get('type')=='message':
             for content in row.get('content') or []:
+                if content.get('type')!='output_text':text_only=False
                 if content.get('type')=='refusal':state='refusal'
                 if content.get('type')=='output_text':
                     texts.append(content.get('text') or '')
                     for annotation in content.get('annotations') or []:
+                        if annotation.get('type')!='url_citation':text_only=False
                         if annotation.get('type')=='url_citation' and str(annotation.get('url') or '').startswith('https://'):
                             source={'url':annotation['url'],'title':str(annotation.get('title') or annotation['url'])}
                             if source not in sources:sources.append(source)
@@ -260,6 +267,7 @@ def _run_once(name,text,timeout=180,session=None,attachments=None,train=False):
     _local.meta={'state':state,'provider':'openai','model':model,'profile_version':cfg['version'],
       'response_id':response.id,'cost_estimated':True,'input_tokens':tin,'output_tokens':tout,
       'sources':sources,'web_calls':web_calls,
+      'text_without_files':state=='ok' and bool(texts) and text_only,
       'stop':value.get('status'),'maybe_cut':value.get('status')=='incomplete'}
     if catalog_calls and len(catalog_calls)==len(calls) and catalog_enabled:
         _local.meta['catalogue_reads']=catalogue_reads

@@ -84,8 +84,8 @@ function TxnForm({ open, onClose, onDone }: { open: boolean; onClose: () => void
   const roles = [{ value: 'owner', label: t('مالك') }, { value: 'buyer', label: t('مشتري') }, { value: 'tenant', label: t('مستأجر') }, { value: 'landlord', label: t('مؤجّر') }];
   return (
     <Modal title={t('عملية جديدة')} open={open} onCancel={onClose} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy} destroyOnHidden width={820}
-      onOk={() => form.validateFields().then((v) => run(() => api('/api/transactions', { method: 'POST', body: { ...v, request_key: requestKey } }), t('العملية اتضافت ✅'), () => { form.resetFields(); onDone(); onClose(); }))}>
-      <Form form={form} layout="vertical" initialValues={{ type: 'sale', commission_rate: 2 }}>
+      onOk={() => form.submit()}>
+      <Form form={form} layout="vertical" initialValues={{ type: 'sale', commission_rate: 2 }} onFinish={(v) => run(() => api('/api/transactions', { method: 'POST', body: { ...v, request_key: requestKey } }), t('العملية اتضافت ✅'), () => { form.resetFields(); onDone(); onClose(); })}>
         <Tabs items={[
           { key: 'b', label: t('الأساسيات'), forceRender: true, children: <Row gutter={12}>
             <Col xs={24} sm={12} md={8}><Form.Item name="type" label={t('نوع العملية')}><Select options={opts(TXN_TYPE)} /></Form.Item></Col>

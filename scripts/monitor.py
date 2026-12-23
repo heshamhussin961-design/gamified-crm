@@ -18,7 +18,6 @@
 """
 
 import argparse
-import contextlib
 import json
 import logging
 import os
@@ -211,7 +210,7 @@ def run(send_alerts: bool = True) -> dict:
     fixed = [r for r in results if r['ok'] and prev.get(r['name']) is False]
 
     if send_alerts and (broke or fixed):
-        with contextlib.suppress(Exception):
+        try:
             import alerting
             # ⚠️ `blocking=True` إجباري هنا مش تحسين.
             # `alerting.send` الافتراضي بيبعت في خيط `daemon=True`،
@@ -223,18 +222,25 @@ def run(send_alerts: bool = True) -> dict:
                 body = '\n'.join('• %s — %s' % (r['name'], r['detail'])
                                  for r in broke)
                 sev = '🔴' if any(r['critical'] for r in broke) else '🟠'
-                alerting.send('%s عطل في %s' % (sev, site), body,
+                sent = alerting.send('%s عطل في %s' % (sev, site), body,
                               key='monitor_break_' + ','.join(
                                   sorted(r['name'] for r in broke)),
                               blocking=True)
+                if sent is False and os.getenv('ALERT_WEBHOOK'):
+                    now_state.update({r['name']: True for r in broke})
             if fixed:
-                alerting.send(
+                sent = alerting.send(
                     '✅ رجع يشتغل — %s' % site,
                     '\n'.join('• %s — %s' % (r['name'], r['detail'])
                               for r in fixed),
                     key='monitor_fix_' + ','.join(
                         sorted(r['name'] for r in fixed)),
                     blocking=True)
+                if sent is False and os.getenv('ALERT_WEBHOOK'):
+                    now_state.update({r['name']: False for r in fixed})
+        except Exception as exc:
+            logger.error('Monitoring webhook failed (%s)', type(exc).__name__)
+            now_state = dict(prev)
 
     # ⚠️ التشغيلة اللي مابتبعتش تنبيهات **مابتحفظش الحالة**.
     # من غير الشرط ده، `--no-alert` بتسجّل العطل كأنه «اتبلّغ عنه»،
@@ -242,6 +248,9 @@ def run(send_alerts: bool = True) -> dict:
     # واحدة بتبلع تنبيه حقيقي. ده بالظبط الصمت اللي الملف ده
     # موجود عشانه.
     if send_alerts:
+        # Independent snapshot for the estate host monitor, even when the webhook failed.
+        state["observations"] = {**state.get("observations", prev),
+                                 **{r["name"]: r["ok"] for r in results}}
         state['checks'] = now_state
         state['last_run'] = _now().isoformat()
         _save_state(state)

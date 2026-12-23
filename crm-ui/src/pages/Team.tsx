@@ -141,8 +141,8 @@ export function TargetsPage() {
         ]} />
       )}
       <Modal title={t('تارجت {0}', edit?.full_name || '')} open={!!edit} onCancel={() => setEdit(null)} okText={t('حفظ')} cancelText={t('إلغاء')}
-        onOk={() => form.validateFields().then((v) => run(() => api(`/api/staff/${edit.id}/targets`, { method: 'PUT', body: v }), t('اتحفظ ✅'), () => { setEdit(null); reload(); }))}>
-        <Form form={form} layout="vertical">
+        onOk={() => form.submit()}>
+        <Form form={form} layout="vertical" onFinish={(v) => run(() => api(`/api/staff/${edit.id}/targets`, { method: 'PUT', body: v }), t('اتحفظ ✅'), () => { setEdit(null); reload(); })}>
           {Object.entries(metrics).map(([k, label]) => <Form.Item key={k} name={k} label={label}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item>)}
         </Form>
       </Modal>
@@ -174,13 +174,13 @@ function EmployeeForm({ value, onClose, onDone }: { value: any | null; onClose: 
   return (
     <Modal title={isEdit ? t('تعديل موظف') : t('موظف جديد')} open={!!value} onCancel={onClose} okText={t('حفظ')} cancelText={t('إلغاء')}
       confirmLoading={busy} destroyOnHidden afterOpenChange={(o) => o && form.setFieldsValue({ role: 'sales_agent', ...value })}
-      onOk={() => form.validateFields().then((v) => {
+      onOk={() => form.submit()}>
+      <Form form={form} layout="vertical" onFinish={(v) => {
         const body = { ...v };
         if (isEdit && !body.password) delete body.password;
         return run(() => api(isEdit ? `/api/admin/employees/${value.id}` : '/api/admin/employees', { method: isEdit ? 'PATCH' : 'POST', body }),
           isEdit ? t('اتعدّل ✅') : t('الموظف اتضاف ✅'), () => { onDone(); onClose(); });
-      })}>
-      <Form form={form} layout="vertical">
+      }}>
         <Form.Item name="full_name" label={t('الاسم')} rules={[{ required: true, message: t('الاسم مطلوب') }]}><Input /></Form.Item>
         <Form.Item name="email" label={t('الإيميل')} rules={[{ required: !isEdit, type: 'email', message: t('إيميل صحيح') }]}><Input dir="ltr" disabled={isEdit} /></Form.Item>
         <Form.Item name="password" label={isEdit ? t('باسورد جديد (سيبه فاضي لو مش هتغيّره)') : t('الباسورد')}

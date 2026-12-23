@@ -1,0 +1,15 @@
+[Unit]
+Description=Al Saeb real estate service alerts to registered phones
+After=network-online.target docker.service
+Wants=network-online.target
+ConditionPathExists=/root/gamified-crm/scripts/estate_mobile_alerts.py
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/gamified-crm
+StateDirectory=saeb-estate-mobile
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -B scripts/estate_mobile_alerts.py
+TimeoutStartSec=210
+UMask=0077
+Nice=10

@@ -285,7 +285,11 @@ def run_job(job,run=provider_call):
             operation=step.get('operation')
             if social_step:
                 reply,operation=reviewed_social_draft(reply,step)
-            artifacts,note,links=collect_artifacts(job['created_by'],session,no_images=step['agent'] in ('mirna','dareen'),expect=step['deliverable']=='file') if session.get('sid') else ([], '', {})
+            needs_files=step['deliverable']!='text' or meta.get('text_without_files') is not True
+            artifacts,note,links=[], '', {}
+            if session.get('sid') and needs_files:
+                artifacts,note,links=collect_artifacts(job['created_by'],session,
+                    no_images=step['agent'] in ('mirna','dareen'),expect=step['deliverable']=='file')
             reply=_scrub_internal(reply,links)
             if step['deliverable']=='file':
                 # record_partial above preserves the provider's pre-transfer answer for audit.
