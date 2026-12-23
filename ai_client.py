@@ -499,11 +499,15 @@ def gather_lead_context(db, lead: dict, limit: int = 25) -> list:
 
     # ── ١. واتساب الرسمي (مربوط بالليد مباشرة) ──
     if lead_id:
+        from whatsapp_client import is_contact
+
         try:
             r = db.table('whatsapp_messages').select(
-                'direction, message_text, created_at').eq(
+                'direction, message_text, created_at, wa_status').eq(
                 'lead_id', lead_id).order('created_at', desc=True).limit(limit).execute()
             for m in (r.data or []):
+                if not is_contact(m):
+                    continue
                 _add(m.get('direction') or 'outbound',
                      m.get('message_text'), m.get('created_at'))
         except Exception as e:

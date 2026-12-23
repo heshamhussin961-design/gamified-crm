@@ -51,11 +51,22 @@ BACKUP_UPLOADS_DAY="$(env_get BACKUP_UPLOADS_DAY 1)"   # الاتنين
 # بيعمل نسخة في نفس الدقيقة) واتنقل هنا عشان يفضل سكربت واحد.
 BACKUP_PING_URL="$(env_get BACKUP_PING_URL)"
 
-mkdir -p "$BACKUP_DIR"
+mkdir -p "$BACKUP_DIR" || exit 1
 # Avoid concurrent manual/cron runs changing a shared backup destination.
-exec 9>"$BACKUP_DIR/backup.lock"
+exec 9>"$BACKUP_DIR/backup.lock" || exit 1
 flock -n 9 || { echo "Backup already running"; exit 1; }
 FAILED=0
+DB_READY=0
+REMOTE_UPLOADED=false
+SIZE=0
+TMP_DB=''
+TMP_STATUS=''
+cleanup() {
+  if [[ -n $TMP_DB ]]; then rm -f -- "$TMP_DB"; fi
+  if [[ -n $TMP_STATUS ]]; then rm -f -- "$TMP_STATUS"; fi
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
 
 log() { echo "$LOG_TAG $*"; }
 
@@ -76,18 +87,25 @@ notify_failure() {
 # ═══ ١. قاعدة البيانات ═══
 DB_FILE="$BACKUP_DIR/db_$STAMP.sql.gz"
 log "بياخد نسخة من قاعدة البيانات…"
-if docker exec "$PG_CONTAINER" pg_dumpall -U alsaeb 2>/dev/null | gzip > "$DB_FILE"; then
-  SIZE=$(stat -c%s "$DB_FILE" 2>/dev/null || echo 0)
-  # dump فاضي بيتكتب بنجاح وبيطلع ملف صغير. الحجم هو الفرق بين
-  # «اتعملت» و«اتعملت وفيها حاجة».
-  if [ "$SIZE" -lt 10000 ]; then
-    notify_failure "نسخة قاعدة البيانات طلعت فاضية (${SIZE} بايت)"
-    FAILED=1
-  else
-    log "✅ قاعدة البيانات: $(du -h "$DB_FILE" | cut -f1)"
-  fi
+# Write in the same directory, outside the restore and retention globs.
+# A hard link publishes a complete file atomically and never replaces a backup
+# from another run with the same minute stamp.
+publish_db() {
+  local bytes
+  TMP_DB=$(mktemp "$BACKUP_DIR/.db_$STAMP.XXXXXXXX") || return 1
+  docker exec "$PG_CONTAINER" pg_dumpall -U alsaeb 2>/dev/null | gzip > "$TMP_DB" || return 1
+  bytes=$(stat -c%s -- "$TMP_DB") || return 1
+  if [ "$bytes" -lt 10000 ]; then return 1; fi
+  gzip -cd -- "$TMP_DB" | tail -n 12 | grep -Fx -- '-- PostgreSQL database cluster dump complete' >/dev/null || return 1
+  ln -T -- "$TMP_DB" "$DB_FILE" || return 1
+  SIZE=$bytes
+}
+
+if publish_db; then
+  DB_READY=1
+  log "✅ قاعدة البيانات: $SIZE بايت"
 else
-  notify_failure "فشل pg_dumpall"
+  notify_failure "فشل إنشاء نسخة كاملة من قاعدة البيانات أو حفظها"
   FAILED=1
 fi
 
@@ -121,11 +139,14 @@ elif [ -n "$UP_SRC" ]; then
 fi
 
 # ═══ ٣. الرفع الخارجي ═══
-if [ -n "$BACKUP_REMOTE" ]; then
-  if command -v rclone >/dev/null 2>&1; then
-    log "بيرفع لـ$BACKUP_REMOTE…"
-    if rclone copy "$BACKUP_DIR" "$BACKUP_REMOTE" \
-         --include "*_$STAMP.*" --transfers 2 2>&1 | tail -3; then
+if [ "$DB_READY" = 1 ] && [ -n "$BACKUP_REMOTE" ]; then
+  if [[ ! $BACKUP_REMOTE =~ ^[[:alnum:]_][[:alnum:]_-]*: ]]; then
+    notify_failure "وجهة الرفع ليست وجهة rclone خارجية"
+    FAILED=1
+  elif command -v rclone >/dev/null 2>&1; then
+    log "بيرفع نسخة قاعدة البيانات…"
+    if rclone copy "$DB_FILE" "$BACKUP_REMOTE" --immutable --transfers 2 2>&1 | tail -3; then
+      REMOTE_UPLOADED=true
       log "✅ اترفع بره السيرفر"
     else
       notify_failure "الرفع الخارجي فشل — النسخة محلية بس"
@@ -135,7 +156,7 @@ if [ -n "$BACKUP_REMOTE" ]; then
     notify_failure "BACKUP_REMOTE متظبط بس rclone مش متنصّب"
     FAILED=1
   fi
-else
+elif [ -z "$BACKUP_REMOTE" ]; then
   # ⚠️ ده مش تحذير شكلي. من غير رفع خارجي، السكريبت ده بيعمل
   # نسخة على **نفس القرص** اللي بيحمي منه — يعني صفر حماية من
   # عطل القرص أو ضياع السيرفر.
@@ -143,21 +164,43 @@ else
   log "     ده مابيحميش من عطل القرص. ظبّط rclone."
 fi
 
-# ═══ ٤. تنضيف القديم ═══
-find "$BACKUP_DIR" -name "db_*.sql.gz" -mtime "+$KEEP_DAYS" -delete 2>/dev/null
-find "$BACKUP_DIR" -name "uploads_*.tar.gz" -mtime "+${BACKUP_UPLOADS_KEEP_DAYS:-30}" -delete 2>/dev/null
+# ═══ ٤. إيصال الحالة ═══
+# remote means configured. Only the result of the exact dump transfer proves
+# remote_uploaded, independently of the scheduled files check.
+publish_receipt() {
+  local dir="$FILE_STORAGE_PATH_HOST/_system" ok=false remote=false
+  [[ -d $FILE_STORAGE_PATH_HOST ]] || return 1
+  mkdir -p "$dir" || return 1
+  TMP_STATUS=$(mktemp "$dir/.backup_status.XXXXXXXX") || return 1
+  if [[ $FAILED = 0 ]]; then ok=true; fi
+  if [[ -n $BACKUP_REMOTE ]]; then remote=true; fi
+  printf '{"at":"%s","ok":%s,"db_bytes":%s,"remote":%s,"remote_uploaded":%s,"copies":%s}\n' \
+    "$(date -u +%FT%TZ)" "$ok" "$SIZE" "$remote" "$REMOTE_UPLOADED" "$COUNT" > "$TMP_STATUS" || return 1
+  chmod 0644 "$TMP_STATUS" || return 1
+  mv -fT -- "$TMP_STATUS" "$dir/backup_status.json" || return 1
+  TMP_STATUS=''
+}
 
-COUNT=$(find "$BACKUP_DIR" -name "db_*.sql.gz" | wc -l)
+# ═══ ٥. تنضيف القديم ═══
+COUNT=$(find "$BACKUP_DIR" -maxdepth 1 -type f -name "db_*.sql.gz" -printf '.' | wc -c) || FAILED=1
+if ! publish_receipt; then
+  notify_failure "فشل تسجيل حالة النسخ الاحتياطي"
+  FAILED=1
+fi
+if [[ $FAILED = 0 ]]; then
+  previous_count=$COUNT
+  if ! find "$BACKUP_DIR" -maxdepth 1 -type f -name "db_*.sql.gz" -mtime "+$KEEP_DAYS" -delete ||
+     ! find "$BACKUP_DIR" -maxdepth 1 -type f -name "uploads_*.tar.gz" -mtime "+${BACKUP_UPLOADS_KEEP_DAYS:-30}" -delete; then
+    notify_failure "تعذّر إنهاء تدوير النسخ القديمة"
+    FAILED=1
+  fi
+  COUNT=$(find "$BACKUP_DIR" -maxdepth 1 -type f -name "db_*.sql.gz" -printf '.' | wc -c) || FAILED=1
+  if [[ $COUNT != "$previous_count" || $FAILED != 0 ]]; then
+    publish_receipt || FAILED=1
+  fi
+fi
 log "خلص. عدد النسخ المحفوظة: $COUNT (بنحتفظ بـ$KEEP_DAYS يوم)"
 
-# ═══ ٥. الحالة — لشاشة «صحة النظام» + مفتاح الرجل الميت ═══
-# مجلد الملفات مربوط جوّه الكونتينر (/app/uploads)، فالتطبيق بيقرا الملف
-# ده من غير ما يوصل لقرص السيرفر.
-if [ -d "$FILE_STORAGE_PATH_HOST" ]; then
-  mkdir -p "$FILE_STORAGE_PATH_HOST/_system"
-  printf '{"at": "%s", "ok": %s, "db_bytes": %s, "remote": %s, "copies": %s}
-'     "$(date -u +%FT%TZ)" "$([ "$FAILED" = 0 ] && echo true || echo false)"     "${SIZE:-0}" "$([ -n "$BACKUP_REMOTE" ] && echo true || echo false)" "$COUNT"     > "$FILE_STORAGE_PATH_HOST/_system/backup_status.json"
-fi
 if [ -n "$BACKUP_PING_URL" ]; then
   if [ "$FAILED" = 0 ]; then
     curl -fsS -m 10 --retry 3 "$BACKUP_PING_URL" >/dev/null 2>&1 || log "⚠️ ping فشل"

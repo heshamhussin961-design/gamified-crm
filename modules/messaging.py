@@ -378,9 +378,8 @@ def whatsapp_inbound():
                         # ده الرد بيضيع في صمت والـCRM يفتكر إنه اتبعت.
                         _r = whatsapp_client.send_text(from_phone, bot_result['reply'])
                         if not _r.get('ok'):
-                            logger.warning(
-                                'ميتا: رد البوت ماوصلش — %s | لـ%s',
-                                _r.get('reason') or _r.get('error') or 'unknown', from_phone)
+                            logger.warning('ميتا: لم يتأكد إرسال رد البوت (skipped=%s)',
+                                           _r.get('skipped') is True)
                     # send brochure/document if the bot requested it
                     out_media = bot_result.get('media')
                     if out_media and out_media.get('url'):
@@ -2709,10 +2708,8 @@ def wa_gateway_inbound():
                             'body': reply, 'type': 'text',
                         }).execute()
                 else:
-                    logger.warning(
-                        'wa: رد البوت ماوصلش للواتساب — %s | لـ%s | أول ٤٠ حرف: %s',
-                        _snd.get('reason') or _snd.get('error') or 'unknown',
-                        from_phone, (reply or '')[:40])
+                    logger.warning('wa: لم يتأكد إرسال رد البوت (skipped=%s)',
+                                   _snd.get('skipped') is True)
             # ── لو حصل تحويل لموظف، نسجّله ونبعت للموظف على الواتساب ──
             notify = bot_result.get('notify') or {}
             if notify.get('type') in ('sales_handoff', 'hr_handoff'):

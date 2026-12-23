@@ -1,21 +1,60 @@
 import { Alert, Space, Tag, Typography } from 'antd';
 import { isEn, t } from '../i18n';
 
+export function refreshReason(reason?: string | null) {
+  if (!reason) return t('راجع نتيجة آخر محاولة تحديث');
+  if (['reelly_full_catalog_key_required', 'reelly_clients_trial_scope'].includes(reason)) return t('تحديث كتالوج ريللي ينتظر مفتاح الوصول الكامل');
+  if (reason.includes('storage_low')) return t('المساحة المتاحة لا تكفي لتحديث آمن');
+  if (reason.includes('login')) return t('يحتاج تسجيل الدخول في متصفح السيرفر');
+  if (reason.includes('access')) return t('المصدر يطلب فحص أمان أو السماح بالوصول');
+  if (reason === 'dari_counter_missing') return t('تعذّر قراءة عدد السجلات من داري');
+  if (reason === 'dari_export_count_mismatch') return t('عدد السجلات في الملف مختلف عن العدد المعلن');
+  if (reason.includes('timeout')) return t('انتهت مهلة الانتظار قبل اكتمال التحديث');
+  if (reason.includes('import') || reason.startsWith('reelly_clients_')) return t('لم يتأكد حفظ كل السجلات في النظام');
+  if (reason.includes('changed') || reason === 'dari_unexpected_filter') return t('راجع تغييرات صفحة المصدر والفلاتر');
+  return t('راجع نتيجة آخر محاولة تحديث');
+}
+
+const states: Record<string, [string, string]> = {
+  current: ['success', t('محدّث')],
+  running: ['processing', t('التحديث جارٍ')],
+  scheduled: ['processing', t('مجدول')],
+  partial: ['warning', t('تحديث جزئي')],
+  stale: ['warning', t('بيانات قديمة')],
+  failed: ['error', t('تعذّر التحديث')],
+  disabled: ['default', t('متوقف')],
+  unknown: ['default', t('غير مؤكد')],
+};
+
+export function sourceBadge(state: string) {
+  const [color, label] = states[state] || states.unknown;
+  return <Tag color={color}>{label}</Tag>;
+}
+
 export function SourceRefreshStatus({ value, sources }: { value: any; sources: string[] }) {
-  if (!value?.enabled || value.executor !== 'server') return null;
+  if (value?.executor !== 'server') return null;
   const names: Record<string, string> = { dari: 'DARI / ADREC', dxbinteract: 'DXBinteract', reelly: 'Reelly' };
-  const date = (v: string) => v ? new Date(v).toLocaleString(isEn ? 'en-AE' : 'ar-AE', { timeZone: 'Asia/Dubai' }) : t('لم يكتمل تحديث من السيرفر بعد');
-  const status = (v: string, warnings: string[] = []) => v === 'completed' ? t('اكتمل تحديث البيانات') : v === 'running' ? t('التحديث جارٍ') : v === 'scheduled' ? t('مجدول') : v === 'completed_with_gaps' ? warnings.length > 0 && warnings.every(w => w === 'source:incomplete_sections') ? t('تم التحديث؛ بعض التفاصيل غير متاحة لدى المصدر') : t('تم تحديث البيانات؛ ملفات أو ترجمة تحتاج مراجعة') : t('التحديث متوقف ويحتاج مراجعة');
-  const reason = (v: string) => ['reelly_full_catalog_key_required','reelly_clients_trial_scope'].includes(v) ? t('تحديث كتالوج ريللي ينتظر مفتاح الوصول الكامل') : v?.includes('storage_low') ? t('المساحة المتاحة لا تكفي لتحديث آمن') : v?.includes('login') ? t('يحتاج تسجيل الدخول في متصفح السيرفر') : v?.includes('access') ? t('المصدر يطلب فحص أمان أو السماح بالوصول') : t('راجع نتيجة آخر محاولة تحديث');
+  const date = (v?: string) => v && Number.isFinite(Date.parse(v))
+    ? new Date(v).toLocaleString(isEn ? 'en-AE' : 'ar-AE', { timeZone: 'Asia/Dubai' }) : '—';
+  const active = value.enabled && sources.some(key => value.sources?.[key]?.enabled !== false);
   return <Alert style={{ marginBottom: 16 }} type="info" showIcon message={t('سلمى — تحديث تلقائي من السيرفر')} description={<>
-    <div>{sources.includes('reelly') ? t('تحديث الأوفبلان كل ٢٤ ساعة، حتى وجهازك مغلق.') : t('موعد تحديث السوق اليومي: ٩ صباحًا بتوقيت دبي. حالة كل مصدر موضحة أدناه.')}</div>
-    {sources.map(key => { const item = value.sources?.[key]; if (!item) return null; return <div key={key} style={{ marginTop: 8 }}>
-      <Space wrap><b>{names[key]}</b><Tag color={item.status === 'completed' ? 'green' : item.status === 'running' ? 'blue' : 'gold'}>{status(item.status, item.warnings)}</Tag></Space>
-      {item.enabled === false && <div><Tag color="gold">{t('التحديث التلقائي معطل لهذا المصدر')}</Tag></div>}
-      {item.last_attempt && <div>{t('آخر محاولة تحديث')}: {date(item.last_attempt)}</div>}
-      <div>{t('آخر حفظ ناجح')}: {date(item.last_success)}</div>
-      {item.receipt?.captured_at && <div>{t('تاريخ سحب النسخة من المصدر')}: {date(item.receipt.captured_at)}</div>}
-      {item.status === 'needs_attention' && <Typography.Text type="warning">{reason(item.reason)}</Typography.Text>}
-    </div>; })}
+    {active && <div>{sources.includes('reelly') ? t('تحديث الأوفبلان كل ٢٤ ساعة، حتى وجهازك مغلق.') : t('موعد تحديث السوق اليومي: ٩ صباحًا بتوقيت دبي. حالة كل مصدر موضحة أدناه.')}</div>}
+    {sources.map(key => {
+      const item = value.sources?.[key];
+      const info = value.health?.[key];
+      const state = !value.enabled || item?.enabled === false ? 'disabled' : info?.state || 'unknown';
+      const attempt = info ? info.last_attempt : item?.last_attempt;
+      const success = info ? info.last_success : item?.last_success;
+      const captured = info ? info.captured_at : item?.receipt?.captured_at;
+      const reason = info ? info.reason : item?.reason;
+      return <div key={key} style={{ marginTop: 8 }}>
+        <Space wrap><b>{names[key]}</b>{sourceBadge(state)}</Space>
+        {attempt && <div>{t('آخر محاولة تحديث')}: {date(attempt)}</div>}
+        <div>{t('آخر حفظ ناجح')}: {date(success)}</div>
+        {captured && <div>{t('تاريخ سحب النسخة من المصدر')}: {date(captured)}</div>}
+        {(state === 'failed' || (state === 'disabled' && reason)) && <Typography.Text type="warning">{refreshReason(reason)}</Typography.Text>}
+        {state === 'partial' && <Typography.Text type="warning">{t('التغطية محدودة أو بعض التفاصيل ناقصة')}</Typography.Text>}
+      </div>;
+    })}
   </>} />;
 }

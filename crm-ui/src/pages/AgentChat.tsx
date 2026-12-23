@@ -1,6 +1,7 @@
 import { lang, systemText, t } from '../i18n';
 import { companyBrand } from '../companyBrand';
 import {useEffect,useRef,useState} from 'react';
+import {useSearchParams} from 'react-router';
 import {Alert,Avatar,Button,Card,Drawer,Input,InputNumber,Select,Space,Tag,Typography,Upload} from 'antd';
 import {PaperClipOutlined,SendOutlined} from '@ant-design/icons';
 import {api} from '../api';
@@ -8,7 +9,8 @@ import {useMe} from '../me';
 import {PageTitle} from '../hooks';
 import {AgentOffice} from '../components/AgentOffice';
 import {AgentMessageText} from '../components/AgentMessageText';
-import {TeamChatReceipt} from '../components/TeamChatReceipt';
+import {TeamChatReceipt,workflowStates} from '../components/TeamChatReceipt';
+import {groupTasks,waitingCount,type TaskSummary} from '../taskHistory';
 import {ChatAccountAction,type ChatAction} from '../components/ChatAccountAction';
 import {ChatContractAction} from '../components/ChatContractAction';
 import {personaRequest,recoverPersonaRequest} from '../personaRequest';
@@ -20,13 +22,41 @@ type Msg={assign_to_persona?:boolean;role:string;content:string;workflow_id?:str
 
 export function AgentChatPage(){
   const {me}=useMe();
-  return me && ['owner','admin','manager','accountant'].includes(me.role) ? <CompanyAgentChatPage/> : <LegacyAgentChatPage/>;
+  return me && ['owner','admin','manager','accountant'].includes(me.role) ? <CompanyAgentChatPage key={me.id+':'+me.role}/> : <LegacyAgentChatPage/>;
 }
+
+const historyFilters={
+  all:t("الكل"),review:t("تحتاج متابعة"),blocked:t("تكليفات متوقفة"),needs_review:t("تحتاج مراجعة"),
+};
+type HistoryFilter=keyof typeof historyFilters;
 
 function CompanyAgentChatPage(){
   const {me}=useMe();const [persona,setPersona]=useState('barq'),[msgs,setMsgs]=useState<Msg[]>([]),[text,setText]=useState('');
   const [file,setFile]=useState<{name:string,b64:string,mime:string}|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState('');
-  const [usage,setUsage]=useState<any>(null),[cap,setCap]=useState<number|null>(1),[health,setHealth]=useState<any>(null),[jobs,setJobs]=useState<any[]>([]),[selectedJob,setSelectedJob]=useState<string>();
+  const [usage,setUsage]=useState<any>(null),[cap,setCap]=useState<number|null>(1),[health,setHealth]=useState<any>(null);
+  const [jobs,setJobs]=useState<TaskSummary[]>([]),[selectedJob,setSelectedJob]=useState<string>();
+  const [params,setParams]=useSearchParams();
+  const reviewLink=params.get('review')==='1';
+  const [filter,setFilter]=useState<HistoryFilter>(reviewLink?'review':'all');
+  const [historyState,setHistoryState]=useState<'loading'|'ready'|'error'>('loading');
+  const [moreHistory,setMoreHistory]=useState(false);
+  const historyVersion=useRef(0);
+  const groups=groupTasks(jobs);
+  const visibleJobs=groups[filter];
+  const selectionVisible=filter==='all'||visibleJobs.some(job=>job.id===selectedJob);
+  function chooseFilter(next:HistoryFilter){
+    setFilter(next);
+    setSelectedJob(undefined);
+  }
+  useEffect(()=>{if(reviewLink)chooseFilter('review');},[reviewLink]);
+  function closeHistory(){
+    setSettingsOpen(false);
+    if(reviewLink){
+      const next=new URLSearchParams(params);
+      next.delete('review');
+      setParams(next,{replace:true});
+    }
+  }
   const box=useRef<HTMLDivElement>(null);const active=agents.find(a=>a[0]===persona)!;
   const page=useRef<HTMLDivElement>(null);const [settingsOpen,setSettingsOpen]=useState(false);
   const allowed=agents.filter(a=>me?.role==='accountant'?['barq','mahmoud'].includes(a[0]):me?.role==='manager'?a[0]!=='mahmoud':true);
@@ -37,9 +67,23 @@ function CompanyAgentChatPage(){
     setMobileOffice(false);
   }
   const showCost=Boolean(health && !health.unlimited_spend);
+  async function refreshHistory(offset=0){
+    const version=++historyVersion.current;
+    setHistoryState('loading');
+    try {
+      const j=await api<{workflows:TaskSummary[]}>(`/api/agent/workflows?view=history&offset=${offset}`);
+      if(version!==historyVersion.current)return;
+      if(!Array.isArray(j?.workflows))throw new Error(t("تعذر تحديث الحالة"));
+      const rows=j.workflows;
+      setJobs(previous=>offset ? Array.from(new Map([...previous,...rows].map(job=>[job.id,job])).values()) : rows);
+      setMoreHistory(rows.length===50);
+      setHistoryState('ready');
+    }catch{
+      if(version===historyVersion.current)setHistoryState('error');
+    }
+  }
   async function refresh(){
-    const h=await api<any>('/api/agent/workflows/readiness');setHealth(h);
-    const j=await api<any>('/api/agent/workflows');setJobs(j.workflows || []);
+    const [h]=await Promise.all([api<any>('/api/agent/workflows/readiness'),refreshHistory()]);setHealth(h);
     if(['owner','admin'].includes(me?.role || '')){const u=await api<any>('/api/agent/usage');setUsage(u);setCap(u.cap);}
   }
   useEffect(()=>{void refresh().catch(e=>setError(e.message));},[me?.id]);
@@ -90,7 +134,7 @@ function CompanyAgentChatPage(){
     <select className="company-chat-agent-select" aria-label={t("اختار الإيجنت")} value={persona} disabled={busy} onChange={e=>{setLoading(true);setPersona(e.target.value);}}>{allowed.map(a=><option key={a[0]} value={a[0]}>{a[3]} {a[1]} · {a[2]}</option>)}</select>
     {error&&<Alert type="error" showIcon message={error} action={<Button size="small" onClick={async()=>{try{const r=await recoverPersonaRequest(me?.id || '',persona);const h=await api<any>(`/api/agent/persona-history?persona=${persona}`);setMsgs(h.messages || []);setError(r&&['running','needs_review'].includes(r.status)?t("الطلب لسه غير مؤكد؛ لم يتكرر إرساله"):systemText(r?.response?.error) || '');}catch(e:any){setError(e.message);}}}>{t("راجع الطلب السابق")}</Button>} style={{marginBottom:12}}/>}
     <div className={'office-workspace'+(mobileOffice?' show-floor':'')}>
-    <AgentOffice agents={allowed} selected={persona} busy={busy} onPick={chooseDesk} onTask={id=>{setSelectedJob(id);setSettingsOpen(true);}}/>
+    <AgentOffice agents={allowed} selected={persona} busy={busy} onPick={chooseDesk} onTask={id=>{setFilter('all');setSelectedJob(id);setSettingsOpen(true);}}/>
     <Card className="company-chat-card" title={`${active[3]} ${active[1]} · ${active[2]}`}>
       <div ref={box} className="company-chat-messages" role="log" tabIndex={0} aria-label={t("محادثة {0}", active[1])}>
         {loading&&<p>{t("بنحمّل المحادثة المحفوظة…")}</p>}
@@ -122,14 +166,38 @@ function CompanyAgentChatPage(){
       </div>
     </Card>
     </div>
-    <Drawer title={t("الإعدادات وسجل التكليفات")} open={settingsOpen} onClose={()=>setSettingsOpen(false)} width={560}>
+    <Drawer title={t("الإعدادات وسجل التكليفات")} open={settingsOpen||reviewLink} onClose={closeHistory} width={560}>
       <Space wrap style={{marginBottom:16}}>
         {showCost&&usage&&<span>{t("استهلاك اليوم التقديري")}{' '}{Number(usage.spent).toFixed(3)}{t("$ من")}{' '}{usage.cap}$</span>}
         {showCost&&me?.role==='owner'&&<><InputNumber aria-label={t("حد صرف الإيجنتات اليومي بالدولار")} min={0} max={50} value={cap} onChange={setCap}/><Button disabled={busy} onClick={async()=>{try{await api('/api/agent/usage/cap',{method:'PUT',body:{cap}});await refresh();}catch(e:any){setError(e.message);}}}>{t("حفظ حد الصرف")}</Button></>}
       </Space>
-    <Card title={t("سجل تكليفات الفريق")} extra={<Button onClick={()=>refresh().catch(e=>setError(e.message))}>{t("تحديث")}</Button>}>
-      <Select aria-label={t("اختار تكليف سابق")} style={{width:'100%'}} placeholder={t("اختار تكليف لعرض المسؤولين والنتائج")} value={selectedJob} onChange={setSelectedJob} options={jobs.map(j=>({value:j.id,label:j.instruction}))}/>
-      {selectedJob&&<TeamChatReceipt key={selectedJob} id={selectedJob} showCost={showCost}/>}
+    <Card title={t("سجل تكليفات الفريق")} extra={<Button loading={historyState==='loading'} onClick={()=>refresh().catch(e=>setError(e.message))}>{t("تحديث")}</Button>}>
+      {historyState==='error'&&<Alert type="error" showIcon message={t("تعذر تحديث الحالة")}/>}
+      {historyState==='ready'&&<Space direction="vertical" style={{width:'100%'}}>
+        <Typography.Text type="secondary">{t("الأولوية للتكليفات المحتاجة متابعة. الأعداد تخص النتائج المحمّلة.")}</Typography.Text>
+        <Space wrap role="group" aria-label={t("تصفية التكليفات")}>
+          {(Object.keys(historyFilters) as HistoryFilter[]).map(key=><Button key={key}
+            aria-pressed={filter===key} type={filter===key?'primary':'default'} onClick={()=>chooseFilter(key)}>
+            {historyFilters[key]} ({groups[key].length})
+          </Button>)}
+        </Space>
+        {filter==='all'?
+          <Select aria-label={t("اختار تكليف سابق")} style={{width:'100%'}} placeholder={t("اختار تكليف لعرض المسؤولين والنتائج")} value={selectedJob} onChange={setSelectedJob} options={visibleJobs.map(j=>({value:j.id,label:j.instruction}))}/>
+          :<div role="list" aria-label={historyFilters[filter]} style={{maxHeight:'30vh',overflowY:'auto'}}>
+            {visibleJobs.map(job=><div role="listitem" key={job.id}>
+              <Button block aria-pressed={selectedJob===job.id} type={selectedJob===job.id?'primary':'text'}
+                style={{height:'auto',whiteSpace:'normal',textAlign:'start',justifyContent:'start',padding:8}}
+                onClick={()=>setSelectedJob(job.id)}>
+                <span style={{overflowWrap:'anywhere'}}><strong>{workflowStates[job.status]}</strong> · {job.instruction}
+                  {waitingCount(job)>0&&<> · {t("الخطوات المنتظرة")} ({waitingCount(job)})</>}
+                </span>
+              </Button>
+            </div>)}
+          </div>}
+        {!visibleJobs.length&&<span role="status">{t("لا توجد تكليفات مطابقة")}</span>}
+        {moreHistory&&<Button block onClick={()=>refreshHistory(jobs.length)}>{t("تحميل تكليفات أقدم")}</Button>}
+      </Space>}
+      {selectedJob&&selectionVisible&&<TeamChatReceipt key={selectedJob} id={selectedJob} showCost={showCost}/>}
     </Card>
     </Drawer>
   </div>;

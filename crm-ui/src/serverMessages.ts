@@ -1,5 +1,8 @@
 /** Existing server response translations; customer records are never passed here. */
 export const SERVER_EN: Record<string,string> = {
+  "لم يكتمل إرسال رسالة واتساب": "WhatsApp message could not be sent",
+  "حالة الإرسال غير مؤكدة، راجع واتساب قبل إعادة الإرسال": "Send status is uncertain. Check WhatsApp before sending again.",
+  "قالب واتساب غير موجود": "WhatsApp template not found",
   "إجمالي الصفقات": "Total deals",
   "إجمالي المبيعات": "Total sales",
   "احتياطي؟": "Fallback?",

@@ -18,6 +18,7 @@ from flask import (
     request,
     send_file,
 )
+from postgrest.exceptions import APIError
 
 import contact_privacy
 import ml_scoring
@@ -65,6 +66,67 @@ def lead_batch_overview():
 
 _VIEW_DEDUPE_MIN = 30
 
+
+def _lead_search_filter(search):
+    """Resolve related names once to reuse the same OR filter on a page reset."""
+    parts = [or_ilike(('name', 'phone', 'email', 'ai_summary'), search)]
+    for table, field, column in (
+        ('projects', 'name', 'project_id'),
+        ('ad_campaigns', 'name', 'ad_campaign_id'),
+        ('employees', 'full_name', 'assigned_to'),
+    ):
+        try:
+            matches = db.table(table).select('id').ilike(field, f'%{search}%').execute()
+            ids = [pgrst_lit(row['id']) for row in (matches.data or [])]
+            if ids:
+                parts.append(f"{column}.in.({','.join(ids)})")
+        except Exception as exc:
+            logger.debug('Lead search lookup failed for %s (%s)', table, type(exc).__name__)
+    return ','.join(parts)
+
+
+def _filter_and_order_leads(query, args, group, search_filter):
+    """Apply the same optional filters and stable ordering to each new builder."""
+    for field in ('quality', 'project_id', 'ad_campaign_id', 'source', 'nationality',
+                  'property_type', 'developer', 'offplan_project_id'):
+        if args.get(field):
+            query = query.eq(field, args[field])
+    if args.get('community'):
+        query = query.ilike('preferred_location', f"%{args['community']}%")
+    if args.get('rooms'):
+        query = query.eq('bedrooms', args['rooms'])
+    if args.get('phone'):
+        digits = re.sub(r'\D', '', args['phone'])
+        query = query.ilike('phone_clean', f'%{digits}%')
+    if args.get('name'):
+        query = query.ilike('name', f"%{args['name']}%")
+    if args.get('meta_form'):
+        query = query.eq('facebook_form_id', args['meta_form'])
+    if args.get('budget_min'):
+        with contextlib.suppress(TypeError, ValueError):
+            query = query.gte('budget', float(args['budget_min']))
+    if args.get('budget_max'):
+        with contextlib.suppress(TypeError, ValueError):
+            query = query.lte('budget', float(args['budget_max']))
+    if args.get('date_from'):
+        query = query.gte('created_at', args['date_from'])
+    if args.get('date_to'):
+        query = query.lte('created_at', args['date_to'] + 'T23:59:59')
+    if search_filter:
+        query = query.or_(search_filter)
+
+    # Reassigning an older lead must not promote it above a newer enquiry.
+    # Break ties with the ID to keep paging deterministic.
+    sort = args.get('sort')
+    if group == 'new_inbound' and not sort:
+        return query.order('new_lead_received_at', desc=True).order('id')
+    if sort in ('created_at', 'assigned_at', 'lead_score', 'updated_at'):
+        query = query.order(sort, desc=(args.get('dir') or 'desc').lower() != 'asc')
+    if sort != 'created_at':
+        query = query.order('created_at', desc=True)
+    return query.order('id')
+
+
 @bp.route('/api/leads', methods=['GET'])
 @rate_limit('leads_list', max_per_min=90)
 @require_auth
@@ -73,14 +135,9 @@ def get_leads():
     """جيب الليدز — الموظف يشوف بتوعه، الأدمن والمانيجر يشوفوا الكل"""
     try:
         status = request.args.get('status')
-        quality = request.args.get('quality')
-        project_id = request.args.get('project_id')
         search = request.args.get('search')
-        assigned_to = request.args.get('assigned_to')  # للأدمن: فلتر بموظف معين
-        ad_campaign_id = request.args.get('ad_campaign_id')  # فلتر بإعلان معين
-        source = request.args.get('source')
-        date_from = request.args.get('date_from')
-        date_to = request.args.get('date_to')
+        group = request.args.get('group')
+        assigned_to = request.args.get('assigned_to')
         # `@paginated()` بيقرا `page` و(`per_page` أو `limit`) ويحطهم
         # على الطلب. القراءة اليدوية اللي كانت هنا اتشالت عشان الحل
         # يبقى واحد في كل المسارات — والسقف (٢٠٠) بيتفرض من مكان واحد.
@@ -88,11 +145,31 @@ def get_leads():
         # ⚠️ شكل الرد هنا **مش** `paginated_response`: الواجهة بتقرا
         # `data.leads` و`data.total`، وتغييرها لـ`items` بيكسر جدول
         # الليدز. التوحيد هنا في **قراءة** المعاملات مش في الرد.
-        page, per_page = request.page, request.per_page
+        per_page = request.per_page
 
         # تحقق من الدور — الأدمن والمانيجر يشوفوا كل الليدز
         emp = db.table('employees').select('role').eq('id', request.user_id).single().execute()
         is_admin = emp.data and emp.data.get('role') in ('admin', 'manager', 'owner')
+
+        # Resolve visibility and supporting lookups once, even if the page is stale.
+        hidden = hidden_lead_owner_ids(request.user_id) if is_admin else None
+        batch_ids = None
+        include_fresh = False
+        if group in ('batch', 'batch_followups') and os.getenv('LEAD_BATCHES_ENABLED') == '1':
+            import core
+            import lead_batches
+
+            # Single-company requests need not have a thread tenant. Resolve the
+            # authenticated actor just like /api/lead-batches; never silently
+            # replace an enabled queue with the unfiltered legacy list.
+            org = core.get_tenant() or core._org_for_user(request.user_id)
+            if not lead_batches.enabled(org):
+                return error_response('سياسة الدفعات غير متاحة لهذه الشركة', 403)
+            batch_ids, include_fresh = lead_batches.queue_scope(
+                org, request.user_id, assigned_to, followups=group == 'batch_followups'
+            )
+            batch_ids = batch_ids or ['00000000-0000-0000-0000-000000000000']
+        search_filter = _lead_search_filter(search) if search else None
 
         # ⚠️ كان `*` — ٥٧ عمود لكل ليد × ٢٠ صف = ٢٨ كيلوبايت للصفحة.
         #
@@ -108,201 +185,99 @@ def get_leads():
         #
         # ⚠️ لو ضفت عمود جديد والواجهة محتاجاه، لازم يتضاف هنا كمان،
         # وإلا هيوصل `undefined` من غير أي خطأ.
-        query = db.table('leads').select(
-            'id, name, phone, email, status, quality, source, source_detail, '
-            'assigned_to, assigned_at, released_at, project_id, offplan_project_id, '
-            'ad_campaign_id, facebook_form_id, budget, bedrooms, property_type, '
-            'developer, preferred_location, nationality, language, notes, '
-            # ⚠️ `pinned_note` **مش عمود** في الجدول — بيتحط على كل صف
-            # بعد الاستعلام من `lead_notes` (شوف الحلقة تحت). حطّه هنا
-            # بيرمي 42703 ويوقّع المسار كله.
-            # ⚠️ `created_by` لازم يبقى هنا: الواجهة بتعرض «أضافه: فلان»
-            # في صفحة الليد، ومن غيره بيوصلها `undefined` من غير أي خطأ.
-            'ai_summary, lead_score, contact_count, is_active, created_by, '
-            # ⚠️ `followup_deadline` لازم يبقى هنا: الجدول والكروت
-            # بيعرضوا «فاضل كام» على كل ليد عشان الموظف يشوف اللي
-            # قرب يتسحب منه من غير ما يفتحه. من غير العمود ده الشارة
-            # بتختفي في صمت (بيوصلها `undefined` من غير أي خطأ) —
-            # وده بالظبط اللي كان حاصل قبل ما الميزة تتوصّل بالواجهة.
-            'followup_deadline, last_contact_at, '
-            'created_at, updated_at, new_lead_received_at, utm_source, utm_medium, utm_campaign, '
-            'projects(name, slug)', count='exact'
-        ).eq('is_active', True)
+        # PostgREST appends range parameters. A fallback must build a fresh
+        # query with exactly the same visibility, filters and ordering.
+        for page in (request.page, 1):
+            query = db.table('leads').select(
+                'id, name, phone, email, status, quality, source, source_detail, '
+                'assigned_to, assigned_at, released_at, project_id, offplan_project_id, '
+                'ad_campaign_id, facebook_form_id, budget, bedrooms, property_type, '
+                'developer, preferred_location, nationality, language, notes, '
+                # ⚠️ `pinned_note` **مش عمود** في الجدول — بيتحط على كل صف
+                # بعد الاستعلام من `lead_notes` (شوف الحلقة تحت). حطّه هنا
+                # بيرمي 42703 ويوقّع المسار كله.
+                # ⚠️ `created_by` لازم يبقى هنا: الواجهة بتعرض «أضافه: فلان»
+                # في صفحة الليد، ومن غيره بيوصلها `undefined` من غير أي خطأ.
+                'ai_summary, lead_score, contact_count, is_active, created_by, '
+                # ⚠️ `followup_deadline` لازم يبقى هنا: الجدول والكروت
+                # بيعرضوا «فاضل كام» على كل ليد عشان الموظف يشوف اللي
+                # قرب يتسحب منه من غير ما يفتحه. من غير العمود ده الشارة
+                # بتختفي في صمت (بيوصلها `undefined` من غير أي خطأ) —
+                # وده بالظبط اللي كان حاصل قبل ما الميزة تتوصّل بالواجهة.
+                'followup_deadline, last_contact_at, '
+                'created_at, updated_at, new_lead_received_at, utm_source, utm_medium, utm_campaign, '
+                'projects(name, slug)', count='exact'
+            ).eq('is_active', True)
 
-        if not is_admin:
-            query = query.eq('assigned_to', request.user_id)
-        elif assigned_to:
-            query = query.eq('assigned_to', assigned_to)
+            if not is_admin:
+                query = query.eq('assigned_to', request.user_id)
+            elif assigned_to:
+                query = query.eq('assigned_to', assigned_to)
 
-        # الفرق الخاصة: ليدز أعضائها مش موجودة لأي حد غير المالك.
-        # ⚠️ `or` مع `is.null` مش `not.in` لوحده: `NOT IN` بيرمي
-        # الليدز اللي مش متعيّنة (NULL) — يعني المخزن كله كان هيختفي.
-        if is_admin:
-            hidden = hidden_lead_owner_ids(request.user_id)
+            # الفرق الخاصة: ليدز أعضائها مش موجودة لأي حد غير المالك.
+            # ⚠️ `or` مع `is.null` مش `not.in` لوحده: `NOT IN` بيرمي
+            # الليدز اللي مش متعيّنة (NULL) — يعني المخزن كله كان هيختفي.
             if hidden:
                 query = query.or_('assigned_to.is.null,assigned_to.not.in.({})'.format(
                     ','.join(map(pgrst_lit, sorted(hidden)))))
 
-        if status:
-            query = query.eq('status', status)
-        # ── التبويبات: نشط / صفقة / مخزن ──
-        group = request.args.get('group')
-        import core
-        import lead_batches
-        if group == 'new_inbound':
-            query = query.not_.is_('new_lead_received_at', 'null')
-        elif group == 'backlog':
-            query = query.is_('new_lead_received_at', 'null')
-        if group in ('batch', 'batch_followups') and os.getenv('LEAD_BATCHES_ENABLED') == '1':
-            # Single-company requests need not have a thread tenant. Resolve the
-            # authenticated actor just like /api/lead-batches; never silently
-            # replace an enabled queue with the unfiltered legacy list.
-            org = core.get_tenant() or core._org_for_user(request.user_id)
-            if not lead_batches.enabled(org):
-                return error_response('سياسة الدفعات غير متاحة لهذه الشركة', 403)
-            ids, include_fresh = lead_batches.queue_scope(org, request.user_id, assigned_to, followups=group == 'batch_followups')
-            ids = ids or ['00000000-0000-0000-0000-000000000000']
-            if include_fresh:
-                # Existing mobile clients open "batch". Include newly assigned
-                # enquiries as well as old batch items; the owner filter above
-                # still limits every representative to their own customers.
-                query = query.or_('new_lead_received_at.not.is.null,work_batch_id.in.({})'.format(
-                    ','.join(map(pgrst_lit, ids))))
-            else:
-                query = query.in_('work_batch_id', ids)
-            if group == 'batch_followups':
+            if status:
+                query = query.eq('status', status)
+            # ── التبويبات: نشط / صفقة / مخزن ──
+            if group == 'new_inbound':
+                query = query.not_.is_('new_lead_received_at', 'null')
+            elif group == 'backlog':
+                query = query.is_('new_lead_received_at', 'null')
+            if batch_ids is not None:
+                if include_fresh:
+                    # Existing mobile clients open "batch". Include newly assigned
+                    # enquiries as well as old batch items; the owner filter above
+                    # still limits every representative to their own customers.
+                    query = query.or_('new_lead_received_at.not.is.null,work_batch_id.in.({})'.format(
+                        ','.join(map(pgrst_lit, batch_ids))))
+                else:
+                    query = query.in_('work_batch_id', batch_ids)
+                if group == 'batch_followups':
+                    query = query.not_.in_('status', ['closed_won', 'closed_lost', 'rejected'])
+            if group == 'active':
                 query = query.not_.in_('status', ['closed_won', 'closed_lost', 'rejected'])
-        if group == 'active':
-            query = query.not_.in_('status', ['closed_won', 'closed_lost', 'rejected'])
-        elif group == 'deal':
-            query = query.eq('status', 'closed_won')
-        elif group == 'pool' and is_admin:
-            query = query.is_('assigned_to', 'null')
+            elif group == 'deal':
+                query = query.eq('status', 'closed_won')
+            elif group == 'pool' and is_admin:
+                query = query.is_('assigned_to', 'null')
 
-        # ── الأدمن يشوف المسحوب بس ──
-        #
-        # الليدز اللي لسه في الأرشيف (٨,٩٣٣ من ٩,٦٣٣) كانت بتغرق القايمة
-        # وتخلّي شغل الفريق الفعلي مش باين. هي **مش بتتشال** — مكانها
-        # تبويب «المخزن» وصفحة أرشيف الليدز، والعدد ظاهر هناك.
-        #
-        # ⚠️ البحث مستثنى بالكامل. العميل اللي بيتصل ورقمه في الأرشيف
-        # لازم يتلاقى، لأن `leads.phone_clean` **مالهوش قيد UNIQUE**
-        # و`create_lead` مافيهوش فحص تكرار — فبحث بيقول «مفيش» معناه
-        # إن اللي بيدوّر هيضيف الرقم تاني ويبقى في نسختين لنفس العميل،
-        # كل واحدة عند مندوب.
-        #
-        # والموظف مالوش دعوة بالفرع ده أصلاً — هو شايف بتوعه بس من فوق.
-        #
-        # ⚠️ `if` مستقل مش `elif`: لو اتحط في السلسلة اللي فوق، تبويبات
-        # «نشط» و«صفقات» هتفضل بتعرض غير المسحوب — والتبويبين دول
-        # أكتر حاجة بتتفتح.
-        if (is_admin and group not in ('pool', 'new_inbound')
-                and not (search or request.args.get('phone') or request.args.get('name'))):
-            query = query.not_.is_('assigned_to', 'null')
-        if quality:
-            query = query.eq('quality', quality)
-        if project_id:
-            query = query.eq('project_id', project_id)
-        if ad_campaign_id:
-            query = query.eq('ad_campaign_id', ad_campaign_id)
-        if source:
-            query = query.eq('source', source)
-        # ── الفلاتر الإضافية ──
-        nationality = request.args.get('nationality')
-        if nationality:
-            query = query.eq('nationality', nationality)
-        property_type = request.args.get('property_type')
-        if property_type:
-            query = query.eq('property_type', property_type)
-        community = request.args.get('community')
-        if community:
-            query = query.ilike('preferred_location', f'%{community}%')
-        rooms = request.args.get('rooms')
-        if rooms:
-            query = query.eq('bedrooms', rooms)
-        phone_f = request.args.get('phone')
-        if phone_f:
-            query = query.ilike('phone_clean', f"%{re.sub(chr(92)+'D', '', phone_f)}%")
-        name_f = request.args.get('name')
-        if name_f:
-            query = query.ilike('name', f'%{name_f}%')
-        meta_form = request.args.get('meta_form')
-        if meta_form:
-            query = query.eq('facebook_form_id', meta_form)
-        budget_min = request.args.get('budget_min')
-        if budget_min:
-            with contextlib.suppress(TypeError, ValueError):
-                query = query.gte('budget', float(budget_min))
-        budget_max = request.args.get('budget_max')
-        if budget_max:
-            with contextlib.suppress(TypeError, ValueError):
-                query = query.lte('budget', float(budget_max))
-        developer = request.args.get('developer')
-        if developer:
-            query = query.eq('developer', developer)
-        offplan_project_id = request.args.get('offplan_project_id')
-        if offplan_project_id:
-            query = query.eq('offplan_project_id', offplan_project_id)
-        if date_from:
-            query = query.gte('created_at', date_from)
-        if date_to:
-            query = query.lte('created_at', date_to + 'T23:59:59')
-        if search:
-            # بحث في الاسم + التليفون + الإيميل + الملخص + المشروع + الحملة + الموظف
-            or_parts = [or_ilike(
-                ('name', 'phone', 'email', 'ai_summary'), search)]
-            # بحث بالمطوّر (developer) واسم الحملة (campaign)
+            # ── الأدمن يشوف المسحوب بس ──
+            #
+            # الليدز اللي لسه في الأرشيف (٨,٩٣٣ من ٩,٦٣٣) كانت بتغرق القايمة
+            # وتخلّي شغل الفريق الفعلي مش باين. هي **مش بتتشال** — مكانها
+            # تبويب «المخزن» وصفحة أرشيف الليدز، والعدد ظاهر هناك.
+            #
+            # ⚠️ البحث مستثنى بالكامل. العميل اللي بيتصل ورقمه في الأرشيف
+            # لازم يتلاقى، لأن `leads.phone_clean` **مالهوش قيد UNIQUE**
+            # و`create_lead` مافيهوش فحص تكرار — فبحث بيقول «مفيش» معناه
+            # إن اللي بيدوّر هيضيف الرقم تاني ويبقى في نسختين لنفس العميل،
+            # كل واحدة عند مندوب.
+            #
+            # والموظف مالوش دعوة بالفرع ده أصلاً — هو شايف بتوعه بس من فوق.
+            #
+            # ⚠️ `if` مستقل مش `elif`: لو اتحط في السلسلة اللي فوق، تبويبات
+            # «نشط» و«صفقات» هتفضل بتعرض غير المسحوب — والتبويبين دول
+            # أكتر حاجة بتتفتح.
+            if (is_admin and group not in ('pool', 'new_inbound')
+                    and not (search or request.args.get('phone') or request.args.get('name'))):
+                query = query.not_.is_('assigned_to', 'null')
+            query = _filter_and_order_leads(query, request.args, group, search_filter)
+            start = (page - 1) * per_page
             try:
-                proj_res = db.table('projects').select('id').ilike('name', f'%{search}%').execute()
-                proj_ids = [p['id'] for p in (proj_res.data or [])]
-                if proj_ids:
-                    # الـids جاية من القاعدة (UUID) مش من المستخدم، بس
-                    # بنغلّفها برضه: القاعدة إن **مفيش** قيمة تتشابك خام
-                    # في تعبير `or=`. الاستثناءات هي اللي بتنسى.
-                    or_parts.append(
-                        f"project_id.in.({','.join(map(pgrst_lit, proj_ids))})")
-            except Exception:
-                logger.debug('عطل مكتوم في app.py:755', exc_info=True)
-            try:
-                camp_res = db.table('ad_campaigns').select('id').ilike('name', f'%{search}%').execute()
-                camp_ids = [c['id'] for c in (camp_res.data or [])]
-                if camp_ids:
-                    or_parts.append(
-                        f"ad_campaign_id.in.({','.join(map(pgrst_lit, camp_ids))})")
-            except Exception:
-                logger.debug('عطل مكتوم في app.py:762', exc_info=True)
-            try:
-                emp_res = db.table('employees').select('id').ilike('full_name', f'%{search}%').execute()
-                emp_ids = [e['id'] for e in (emp_res.data or [])]
-                if emp_ids:
-                    or_parts.append(
-                        f"assigned_to.in.({','.join(map(pgrst_lit, emp_ids))})")
-            except Exception:
-                logger.debug('عطل مكتوم في app.py:769', exc_info=True)
-            query = query.or_(",".join(or_parts))
-
-        # Newest enquiries first for both managers and representatives.
-        # Reassigning or editing an older lead must not promote it above a
-        # newer enquiry. Explicit column sorting remains available.
-        _SORTABLE = ('created_at', 'assigned_at', 'lead_score', 'updated_at')
-        _sort = request.args.get('sort') or ''
-        _desc = (request.args.get('dir') or 'desc').lower() != 'asc'
-
-        if group == 'new_inbound' and not _sort:
-            query = query.order('new_lead_received_at', desc=True).order('id')
-        elif _sort in _SORTABLE:
-            query = query.order(_sort, desc=_desc)
-            # مرساة ثابتة: من غيرها الصفوف المتساوية بيتنقل ترتيبها
-            # بين صفحة وصفحة.
-            if _sort != 'created_at':
-                query = query.order('created_at', desc=True)
-        else:
-            query = query.order('created_at', desc=True)
-        if group != 'new_inbound' or _sort:
-            query = query.order('id')
-        query = query.range(*request.page_range)
-
-        result = query.execute()
+                result = query.range(start, start + per_page - 1).execute()
+            except APIError as error:
+                if page == 1 or error.code != 'PGRST103':
+                    raise
+                continue
+            # An offset equal to the count may return an empty 200 instead.
+            if start and not result.data and result.count is not None and start >= result.count:
+                continue
+            break
         try:
             _lead_ids = [l['id'] for l in (result.data or []) if l.get('id')]
             if _lead_ids:
@@ -615,7 +590,8 @@ def update_lead_status(lead_id):
                 emp = db.table('employees').select('role').eq(
                     'id', request.user_id).single().execute()
                 role = (emp.data or {}).get('role')
-            except Exception:
+            except Exception as exc:
+                logger.warning('leads.status.role: no admin override (%s)', type(exc).__name__)
                 role = None
             if role not in ('admin', 'manager', 'owner') and not _partner_can_access_lead(lead_id, request.user_id, owner.data.get('assigned_to')):
                 return error_response('الليد ده مش متعيّن ليك — اطلب من الأدمن يعيّنه لك الأول', 403)
@@ -717,7 +693,8 @@ def set_lead_followup(lead_id):
                 emp = db.table('employees').select('role').eq(
                     'id', request.user_id).single().execute()
                 role = (emp.data or {}).get('role')
-            except Exception:
+            except Exception as exc:
+                logger.warning('leads.followup.role: no admin override (%s)', type(exc).__name__)
                 role = None
             if role not in ('admin', 'manager', 'owner'):
                 return error_response('الليد ده مش متعيّن ليك', 403)
@@ -758,7 +735,8 @@ def followup_sweep():
             user = supabase.auth.get_user(auth)
             emp = db.table('employees').select('role').eq('id', user.user.id).single().execute()
             authorized = (emp.data or {}).get('role') in ('admin', 'owner')
-        except Exception:
+        except Exception as exc:
+            logger.warning('leads.sweep.auth: access denied (%s)', type(exc).__name__)
             authorized = False
     if not authorized:
         return error_response('forbidden', 403)
@@ -812,7 +790,8 @@ def followup_sweep():
                     'created_at', ld.get('followup_set_at') or '1970-01-01'
                 ).limit(1).execute()
                 acted = bool(acts.data)
-            except Exception:
+            except Exception as exc:
+                logger.warning('leads.sweep.activity: keeping current assignee (%s)', type(exc).__name__)
                 acted = True  # في الشك، ما نسحبش
 
             if acted or observing:
@@ -846,7 +825,8 @@ def followup_sweep():
                 try:
                     oe = db.table('employees').select('full_name').eq('id', old_emp).single().execute()
                     old_name = (oe.data or {}).get('full_name') or '—'
-                except Exception:
+                except Exception as exc:
+                    logger.warning('leads.sweep.audit_name: previous assignee unavailable (%s)', type(exc).__name__)
                     old_name = '—'
             with quiet():
                 db.table('admin_audit_log').insert({
@@ -971,7 +951,8 @@ def reveal_lead_contact(lead_id):
     try:
         row = db.table('leads').select('id, name, phone, email').eq(
             'id', lead_id).single().execute().data
-    except Exception:
+    except Exception as exc:
+        logger.warning('leads.contact.lookup: contact unavailable (%s)', type(exc).__name__)
         row = None
     if not row:
         return error_response('الليد غير موجود', 404)
@@ -1260,6 +1241,7 @@ def import_leads_excel():
         return error_response(f'تعذّر فتح الملف: {str(e)}', 400)
 
     created = 0; skipped = 0; duplicates = 0; updated = 0; bad_phones = 0; errors = []; sheets_report = []; seen_phones = set()
+    failed_writes = 0
     total_sheets = len(wb.sheetnames)
 
     for sheet_name in wb.sheetnames:
@@ -1372,8 +1354,13 @@ def import_leads_excel():
                 else:
                     duplicates += 1
                 if phone_clean: seen_phones.add(phone_clean)
-            except Exception as e:
-                if len(errors) < 10: errors.append(f'{sheet_name} صف {row_idx}: {str(e)[:80]}')
+            except Exception as exc:
+                failed_writes += 1
+                # One diagnostic per workbook, even during a database outage.
+                if failed_writes == 1:
+                    logger.warning('leads.import.upsert: row save failed (%s)', type(exc).__name__)
+                if len(errors) < 10:
+                    errors.append(f'{sheet_name} صف {row_idx}: تعذّر حفظ الليد')
         sheets_report.append(f'{sheet_name}: {sheet_created} ليد')
 
     wb.close()
@@ -1382,7 +1369,7 @@ def import_leads_excel():
     if duplicates: msg += f'، {duplicates} مكرر'
     if skipped: msg += f'، {skipped} صف فاضي'
     if bad_phones: msg += f'، {bad_phones} رقم غير صالح (اترفض)'
-    if errors: msg += f'، {len(errors)} خطأ'
+    if errors: msg += f'، {bad_phones + failed_writes} خطأ'
     return success_response({'created': created, 'updated': updated, 'duplicates': duplicates, 'skipped': skipped,
                              'bad_phones': bad_phones, 'errors': errors[:10], 'sheets': sheets_report}, msg)
 
@@ -1520,7 +1507,8 @@ def my_transfer_leads():
     try:
         _e = db.table('employees').select('role').eq('id', request.user_id).single().execute()
         is_admin = (_e.data or {}).get('role') in ('admin', 'manager', 'owner')
-    except Exception:
+    except Exception as exc:
+        logger.warning('leads.transfer.role: own leads only (%s)', type(exc).__name__)
         is_admin = False
     rows = db.table('leads').select('id, assigned_to, name, phone').in_('id', lead_ids).execute().data or []
     if not rows:
@@ -1678,8 +1666,11 @@ def bulk_assign_leads():
             try:
                 agents = db.table('employees').select('id').eq(
                     'role', 'sales_agent').eq('is_active', True).execute().data or []
-            except Exception:
-                agents = []
+            except Exception as exc:
+                logger.error('leads.bulk_assign.capacity: staff lookup failed (%s)', type(exc).__name__)
+                agents = None
+            if agents is None:
+                return error_response('تعذّر حساب أحمال المندوبين — حاول تاني', 503)
             if agents:
                 counts = [_open_leads_count(a['id']) for a in agents]
                 if any(c < 0 for c in counts):
@@ -1715,6 +1706,8 @@ def bulk_assign_leads():
 
 def score_lead_ml(lead_id):
     """Calculates and updates lead score using trained Machine Learning Logistic Regression."""
+    from whatsapp_client import is_contact
+
     try:
         # Fetch lead
         lead_res = db.table('leads').select('*').eq('id', lead_id).single().execute()
@@ -1727,10 +1720,10 @@ def score_lead_ml(lead_id):
             lead = lead[0]
 
         # Fetch messages for counts
-        msg_res = db.table('whatsapp_messages').select('direction').eq('lead_id', lead_id).execute()
+        msg_res = db.table('whatsapp_messages').select('direction, wa_status').eq('lead_id', lead_id).execute()
         msgs = msg_res.data or []
         inbound = sum(1 for m in msgs if m.get('direction') == 'inbound')
-        outbound = sum(1 for m in msgs if m.get('direction') == 'outbound')
+        outbound = sum(1 for m in msgs if m.get('direction') == 'outbound' and is_contact(m))
 
         # Load model weights from store_items
         weights_res = db.table('store_items').select('effect').eq('item_type', 'system_config').eq('name', 'ml_model_weights').execute()
@@ -1752,6 +1745,6 @@ def score_lead_ml(lead_id):
         }).eq('id', lead_id).execute()
 
         return score
-    except Exception as e:
-        logger.error("Failed to score lead %s using ML: %s", lead_id, e)
+    except Exception as exc:
+        logger.error('leads.score: scoring unavailable (%s)', type(exc).__name__)
         return None

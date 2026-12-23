@@ -65,22 +65,31 @@ function LeadsTable() {
   const mobile = !Grid.useBreakpoint().md;
   const colleagues = useApi<any>(isManager(me) ? null : '/api/partnerships/colleagues');
   const batchPolicy = useApi<any>('/api/lead-batches');
-  const { tableProps, setFilters, filters, tableQuery, setCurrentPage, setPageSize } = useTable({
+  const { tableProps, setFilters, filters, tableQuery, currentPage, pageCount, setCurrentPage, setPageSize } = useTable({
     resource: 'leads', pagination: { pageSize: 25 }, filters: { mode: 'server' }, syncWithLocation: true,
     queryOptions: { refetchInterval: POLL * 4 },
   });
   const val = (f: string) => (filters as any[])?.find((x) => x.field === f)?.value;
+  const setF = useCallback((field: string, value: unknown) => {
+    setCurrentPage(1);
+    setFilters([{ field, operator: 'eq', value }], 'merge');
+  }, [setCurrentPage, setFilters]);
+  // A bookmarked page can disappear after a deletion or reassignment.
+  useEffect(() => {
+    if (tableQuery.isSuccess && !tableQuery.isPlaceholderData && currentPage > Math.max(1, pageCount)) {
+      setCurrentPage(1);
+    }
+  }, [currentPage, pageCount, setCurrentPage, tableQuery.isSuccess, tableQuery.isPlaceholderData]);
   const batchDefault = useRef(false);
   useEffect(() => {
     if (!batchDefault.current && batchPolicy.data) {
       batchDefault.current = true;
       if (batchPolicy.data.enabled && !(filters as any[])?.some(f => f.field === 'group')) {
         if (batchPolicy.data.fresh_routing || !isManager(me))
-          setFilters([{ field: 'group', operator: 'eq', value: batchPolicy.data.fresh_routing ? 'new_inbound' : 'batch' }], 'merge');
+          setF('group', batchPolicy.data.fresh_routing ? 'new_inbound' : 'batch');
       }
     }
-  }, [batchPolicy.data, filters, me, setFilters]);
-  const setF = (field: string, value: unknown) => setFilters([{ field, operator: 'eq', value }], 'merge');
+  }, [batchPolicy.data, filters, me, setF]);
   const rows: any[] = (tableProps.dataSource as any[]) || [];
   const done = () => { setSel([]); setSelectedRows([]); tableQuery.refetch(); };
   // ليد اتغيّر عند أي حد → الجدول يتحدّث خلال ثواني (الـrefetchInterval فوق احتياطي)

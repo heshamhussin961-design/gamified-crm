@@ -18,6 +18,11 @@
 (function () {
   window.I18N_AR_EN = window.I18N_AR_EN || {};
   Object.assign(window.I18N_AR_EN, {
+    "· اكتمل الرفع الخارجي": "· Offsite upload complete",
+    "· الرفع الخارجي غير مؤكد": "· Offsite upload unconfirmed",
+    "· لم يكتمل الرفع الخارجي": "· Offsite upload incomplete",
+    "الإرسال غير مؤكد": "Send status unknown",
+    "لم تُرسل": "Not sent",
 
     "المسؤول": "Owner",
     "اضغط للترتيب": "Click to sort",

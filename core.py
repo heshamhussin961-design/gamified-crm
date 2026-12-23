@@ -419,7 +419,9 @@ class _ScopedQuery:
         org = object.__getattribute__(self, '_org')
         attr = getattr(q, name)
         if not callable(attr):
-            return attr
+            # PostgREST's .not_ property returns a builder, just like a method.
+            # Keep its chain scoped until execute() adds the company filter.
+            return self._wrap(attr)
 
         def call(*a, **k):
             # الكتابة بتتختم بالشركة قبل ما تروح للقاعدة

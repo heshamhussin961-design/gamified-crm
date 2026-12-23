@@ -96,8 +96,8 @@ class _LocalDB:
     def _client(self):
         c = getattr(self._local, 'client', None)
         if c is None:
-            from postgrest import SyncPostgrestClient
-            c = SyncPostgrestClient(base_url=self._base_url)
+            from local_postgrest import LocalPostgrestClient
+            c = LocalPostgrestClient(base_url=self._base_url)
             self._local.client = c
         return c
 

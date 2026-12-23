@@ -23,6 +23,13 @@ day prevents repeated access errors. A `storage_low` attempt can resume after
 is available. Every phase still enforces its own reserve. Access warnings and
 disabled sources never use this storage retry. Supervisor, browser and company database
 locks prevent duplicate work. Disabled sources require review before enabling.
+The manual `--force` option skips the schedule only. A source marked
+`enabled: false` remains disabled. The supervisor saves and publishes each
+attempt separately. If an attempted refresh fails, other due sources still
+run and the supervisor exits with code 1. A later timer check with no work
+returns 0 and preserves the last failed attempt. Use each source's
+`status`, `reason`, `last_attempt`, `last_success` and `receipt.captured_at`
+to judge freshness. A successful timer tick alone cannot confirm an import.
 
 Organization: `00000000-0000-0000-0000-000000000001`, verified against the Saeb
 owner before activation. Collection requires no model call or paid source API.
@@ -49,7 +56,24 @@ DARI uses the visible Recent Sales Export button and records the selected date
 scope and displayed total. Its official fourteen-column CSV is validated before
 import. The server export on 11 November had 127,264 rows, matching the source.
 Full export means that source's selected range, not the entire UAE market.
-The page closes after capture to release its large in-memory table.
+The collector opens one dedicated tab and closes it on both success and failure.
+It checks the visible page for access warnings while waiting for a sales
+counter. Grouped numbers, Arabic digits and sales ranges are supported.
+Page numbers, conflicting totals and zero placeholders cannot authorize an
+export. Every CSV row must contain the expected fourteen fields. The supervisor
+checks the manifest against the validation preview and the saved import receipt
+before advancing `last_success`. A matching prior snapshot reports
+`created: false` and preserves the original capture time.
+
+| Job reason | First check |
+| --- | --- |
+| `source_access_warning` | Stop and check access with the source owner. |
+| `dari_counter_missing` | Verify the sales counter is visible and unambiguous on the source page. |
+| `dari_source_unavailable` | Check the status of the page navigation. |
+| `dari_unexpected_filter` | Check the selected source filters before capture. |
+| `step_timeout` / `dari_export_timeout` | Check the timed-out step or download in the private capture log. |
+| `dari_export_failed` / `dari_export_count_mismatch` | Check the download and compare all row widths and the source total. |
+| `market_import_unverified` | Compare the manifest, preview and final import receipt. An interrupted import may have already committed. Resume with the same capture and checksum. |
 
 Dubai's saved record is a visible sample: 300 rows of 376 displayed for
 10 November. Server onboarding returned a Cloudflare security challenge (403).

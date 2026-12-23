@@ -91,7 +91,8 @@ def check_ai(_db):
 def check_whatsapp_link(db):
     rows = db.table('wa_accounts').select('id,status').execute().data or []
     if not rows:
-        return False, 'مفيش رقم واتساب مربوط خالص'
+        cloud = bool(os.getenv('WHATSAPP_PHONE_ID') and os.getenv('WHATSAPP_TOKEN'))
+        return False, 'مفيش رقم واتساب مباشر مربوط' + ('، إعدادات Cloud موجودة والاتصال غير مؤكد' if cloud else '')
     connected = [r for r in rows if r.get('status') == 'connected']
     if not connected:
         states = ', '.join(sorted({str(r.get('status')) for r in rows}))
@@ -147,6 +148,31 @@ def check_guard_hits(db):
         return True, 'جدول السقف لسه ماتهاجرش'
 
 
+def source_checks(previous=None):
+    """Report completed outcomes only. An in-flight attempt cannot clear a failure."""
+    import core
+    from source_health import source_summary
+
+    previous = previous or {}
+    names = {'dari': 'تحديث DARI', 'dxbinteract': 'تحديث DXBinteract', 'reelly': 'تحديث Reelly'}
+    org = core.get_tenant() or core.tenant_default()
+    snapshot = None
+    if org:
+        def read():
+            return core.get_setting('source_refresh_server:' + str(org), None, fresh=True)
+        snapshot = read() if core.get_tenant() else core.run_with_tenant(org, read)
+    if not snapshot and not any(name in previous for name in names.values()):
+        return []  # Deployments without a server refresh schedule.
+    checks = []
+    for key, row in source_summary(snapshot, _now()).items():
+        state = row['state']
+        if state in ('running', 'scheduled'):
+            continue
+        checks.append({'name': names[key], 'ok': state == 'current',
+                       'detail': ' / '.join(filter(None, (state, row['reason']))), 'critical': False})
+    return checks
+
+
 CHECKS = [
     ('قاعدة البيانات', check_database, True),
     ('الذكاء الاصطناعي', check_ai, True),
@@ -164,7 +190,7 @@ def run(send_alerts: bool = True) -> dict:
     site = os.getenv('SITE_NAME') or os.getenv('COMPANY_NAME') or 'النظام'
     state = _load_state()
     prev = state.get('checks', {})
-    now_state, results = {}, []
+    now_state, results = dict(prev), []
 
     for name, fn, critical in CHECKS:
         try:
@@ -175,6 +201,10 @@ def run(send_alerts: bool = True) -> dict:
         now_state[name] = ok
         results.append({'name': name, 'ok': ok, 'detail': detail,
                         'critical': critical})
+
+    for check in source_checks(prev):
+        now_state[check['name']] = check['ok']
+        results.append(check)
 
     # ── التنبيه على التحوّل بس ──
     broke = [r for r in results if not r['ok'] and prev.get(r['name'], True)]

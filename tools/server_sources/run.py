@@ -108,7 +108,9 @@ def command(args, log, timeout, input_path=None):
 def failure_reason(content):
     reasons = ('storage_low', 'source_access_warning', 'reelly_owner_login',
                'reelly_source_access_paused', 'dubai_owner_login_required',
-               'dubai_source_layout_changed', 'dari_export_count_mismatch')
+               'dubai_source_layout_changed', 'dari_export_count_mismatch',
+               'dari_counter_missing', 'dari_source_unavailable', 'dari_unexpected_filter',
+               'dari_export_timeout', 'dari_export_failed', 'source_navigation_changed')
     for line in reversed(content.splitlines()):
         values = []
         try:
@@ -122,6 +124,8 @@ def failure_reason(content):
             if value.get('source_stop') is True:
                 return 'source_access_warning'
             values = [value.get(k) for k in ('error', 'reason')]
+        elif re.match(r'^(?:[\w.]*\.)?TimeoutError:', line):
+            return 'step_timeout'
         elif match := re.match(r'^(?:[\w.]*Error|[\w.]*Exception|[\w.]*SourceUnavailable):\s*(.+)$', line):
             values = [match[1]]
         for value in values:
@@ -160,6 +164,7 @@ def prepare_attempt(source, record):
     if source == 'reelly':
         record.setdefault('run_id', str(uuid.uuid4()))
     record.update(status='running', last_attempt=now().isoformat(), reason=None)
+    record.pop('finished_at', None)
 
 
 def capture_files(capture):
@@ -273,6 +278,37 @@ def import_coverage(log):
     raise RuntimeError('reelly_import_receipt_missing')
 
 
+def market_receipt(path, source, *, phase=None, expected=None):
+    """Bind preview and committed receipts to one immutable source capture."""
+    try:
+        lines = path.read_text(encoding='utf8')
+        result = json.loads(lines.splitlines()[-1] if phase else lines)
+        item, = result['sources']
+        total = item['source_total']
+        coverage = item['coverage']
+        if (item['source'] != source or type(total) is not int or total <= 0
+                or coverage not in ('full_export', 'visible_sample')
+                or (source == 'dari' and coverage != 'full_export')
+                or not re.fullmatch('[a-f0-9]{64}', item['sha256'])):
+            raise ValueError('Invalid source capture')
+        if not phase:
+            return {k: item[k] for k in ('source_total', 'coverage', 'captured_at', 'sha256')}
+        rows = item['rows']
+        if (result['status'] != phase or type(rows) is not int or not 0 < rows <= total
+                or (coverage == 'full_export' and rows != total)
+                or any(item[key] != expected[key] for key in ('source_total', 'coverage', 'sha256'))
+                or ('rows' in expected and rows != expected['rows'])):
+            raise ValueError('Import does not match the capture')
+        if phase == 'preview':
+            return dict(expected, rows=rows)
+        saved = item['import']
+        if not saved['snapshot_id'] or type(saved['created']) is not bool or saved['rows'] != rows:
+            raise ValueError('Incomplete import receipt')
+        return dict(expected, created=saved['created'])
+    except (ValueError, TypeError, KeyError, IndexError, FileNotFoundError) as exc:
+        raise RuntimeError('market_import_unverified') from exc
+
+
 def refresh(source, record, logs):
     if source == 'reelly' and (STATE/'reelly-clients.enabled').is_file():
         # One scheduler and the same disk/locking guards for both transports.
@@ -299,10 +335,12 @@ def refresh(source, record, logs):
     try:
         if source != 'reelly':
             options = ['--manifest', target + '/manifest.json', '--organization', ORG]
+            receipt = market_receipt(captured, source)
             command(app_command('tools/refresh_market_data.py', *options, seconds=120), logs / 'validate.log', 180)
+            preview = market_receipt(logs / 'validate.log', source, phase='preview', expected=receipt)
             command(app_command('tools/refresh_market_data.py', *options, '--apply', seconds=540), logs / 'import.log', 600)
-            receipt = json.loads(captured.read_text())['sources'][0]
-            record['receipt'] = {k: receipt[k] for k in ('source_total', 'coverage', 'captured_at', 'sha256')}
+            record['receipt'] = market_receipt(logs / 'import.log', source, phase='completed', expected=preview)
+            record['warnings'] = []
         else:
             run_id = record.setdefault('run_id', str(uuid.uuid4()))
             stream_catalogue(capture, run_id, logs / 'import.log')
@@ -327,6 +365,44 @@ def refresh(source, record, logs):
             remove_app_copy(target)
 
 
+def run_cycle(source=None, *, force=False):
+    """Run under the service lock, recording each result before moving to the next source."""
+    file = STATE / 'state.json'
+    state = json.loads(file.read_text(encoding='utf8')) if file.exists() else {}
+    failed = []
+    for name in (source,) if source else SOURCES:
+        record = state.setdefault(name, {})
+        if record.get('enabled') is False or (not force and not due(name, record, now())):
+            continue
+        prepare_attempt(name, record)
+        logs = STATE / 'logs' / (name + '-' + now().strftime('%Y%m%dT%H%M%SZ'))
+        logs.mkdir(parents=True)
+        save(file, state)
+        publish(state)
+        try:
+            if name == 'dari':
+                # Preserve the existing snapshot archive, lock and restore verification.
+                command(app_command('-', '--organization', ORG, '--apply', seconds=900, stdin=True),
+                        logs / 'history-storage.log', 960, input_path=CODE / 'archive_market_history.py')
+            if shutil.disk_usage('/').free < RESERVE + 60 * 1024 ** 2:
+                raise RuntimeError('storage_low')
+            refresh(name, record, logs)
+        except Exception as exc:
+            failed.append(name)
+            reason = str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__
+            record.update(status='needs_attention', reason=reason)
+            print(json.dumps({'source': name, 'status': record['status'], 'reason': reason}), flush=True)
+        else:
+            status = 'completed_with_gaps' if record.get('warnings') else 'completed'
+            record.update(status=status, last_success=now().isoformat())
+            record.pop('capture', None)
+            record.pop('run_id', None)
+        record['finished_at'] = now().isoformat()
+        save(file, state)
+        publish(state)
+    return 1 if failed else 0
+
+
 def main():
     parser = argparse.ArgumentParser(); parser.add_argument('--source', choices=SOURCES)
     parser.add_argument('--force', action='store_true'); args = parser.parse_args()
@@ -338,36 +414,10 @@ def main():
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            print('Another server refresh owns the lock'); return
-        file = STATE / 'state.json'
-        state = json.loads(file.read_text()) if file.exists() else {}
-        for source in (args.source,) if args.source else SOURCES:
-            record = state.setdefault(source, {})
-            if not args.force and not due(source, record, now()):
-                continue
-            prepare_attempt(source, record)
-            logs = STATE / 'logs' / (source + '-' + now().strftime('%Y%m%dT%H%M%SZ'))
-            logs.mkdir(parents=True)
-            save(file, state); publish(state)
-            try:
-                if source == 'dari':
-                    # Keep immutable old snapshots losslessly compressed, with
-                    # full temporary-table restore verification before replacing
-                    # their query rows. This is local maintenance, not collection.
-                    command(app_command('-', '--organization', ORG, '--apply', seconds=900, stdin=True),
-                            logs / 'history-storage.log', 960, input_path=CODE / 'archive_market_history.py')
-                if shutil.disk_usage('/').free < RESERVE + 60 * 1024 ** 2:
-                    raise RuntimeError('storage_low')
-                refresh(source, record, logs)
-            except Exception as exc:
-                record.update(status='needs_attention', reason=str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__)
-                print(json.dumps({'source': source, 'status': record['status'], 'reason': record['reason']}), flush=True)
-            else:
-                record.update(status='completed_with_gaps' if record.get('warnings') else 'completed', last_success=now().isoformat())
-                record.pop('capture', None); record.pop('run_id', None)
-            record['finished_at'] = now().isoformat()
-            save(file, state); publish(state)
+            print('Another server refresh owns the lock')
+            return 0
+        return run_cycle(args.source, force=args.force)
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())

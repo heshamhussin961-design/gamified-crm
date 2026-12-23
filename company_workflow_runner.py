@@ -225,6 +225,9 @@ def run_job(job,run=provider_call):
               'Neither is a webpage publication date. Use company_clock for the current local calendar date. '
               'Keep customer drafts free of internal costs and execution commentary. Technical receipts remain in the ledger; '
               'give the owner concise results, working file links and actual unresolved requirements.')
+            if budget is not None:
+                text += (f'\nInternal control only. The enforced task budget is {budget:f} USD '
+                         'for the entire workflow. Keep this amount out of drafts and status summaries.')
             text+=('\nSERVER workflow control: the server owns cost accounting. '
               'Do not claim the task cap is unverified or require a separate cost report to complete a non-financial deliverable. '
               'A spending ceiling in the owner request is a control, NOT a request for a cost report. '

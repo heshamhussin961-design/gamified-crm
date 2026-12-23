@@ -91,6 +91,8 @@ def test_newest_first_for_representative_all_and_mobile_batch(store, monkeypatch
     assert read('group=batch') == [newest, older]
     assert read('group=batch_followups') == []
     assert read('group=new_inbound') == [newest]
+    assert read('group=new_inbound', page=115) == [newest]
+    assert read('group=batch_followups', page=115) == []
     assert read('group=batch', page=1, size=1) == [newest]
     assert read('group=batch', page=2, size=1) == [older]
     assert read('sort=assigned_at&dir=desc') == [older, newest]

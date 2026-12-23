@@ -67,6 +67,13 @@ def create_workflow():
 def list_workflows():
     if request.args.get('view') == 'office':
         return safe_action(lambda:core.success_response({'desks':store.office(*identity())}))
+    if request.args.get('view') == 'history':
+        offset = request.args.get('offset', 0, type=int)
+        if offset < 0 or offset > 2147483647:
+            return core.error_response('قيم البحث غير صالحة',400)
+        return safe_action(lambda: core.success_response({
+            'workflows': store.listing(*identity(), history=True, offset=offset),
+        }))
     return safe_action(lambda:core.success_response({'workflows':store.listing(*identity())}))
 
 @bp.route('/api/agent/workflows/<uuid:workflow>',methods=['GET'])

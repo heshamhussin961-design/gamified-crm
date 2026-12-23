@@ -1304,7 +1304,7 @@ def train_ml_model():
         msgs = []
         for i in range(0, len(lead_ids), 100):
             chunk = lead_ids[i:i+100]
-            msg_res = db.table('whatsapp_messages').select('lead_id,direction').in_('lead_id', chunk).execute()
+            msg_res = db.table('whatsapp_messages').select('lead_id,direction,wa_status').in_('lead_id', chunk).execute()
             if msg_res.data:
                 msgs.extend(msg_res.data)
 
@@ -1317,7 +1317,7 @@ def train_ml_model():
                 msg_counts[lid] = {'inbound': 0, 'outbound': 0}
             if dir_ == 'inbound':
                 msg_counts[lid]['inbound'] += 1
-            elif dir_ == 'outbound':
+            elif dir_ == 'outbound' and whatsapp_client.is_contact(m):
                 msg_counts[lid]['outbound'] += 1
 
         X = []
@@ -1443,6 +1443,22 @@ def score_lead_ml_endpoint(lead_id):
 
 # ==================== ACTIONS ENDPOINTS ====================
 
+def _whatsapp_send_status(result):
+    """A provider ID confirms acceptance. A lost acknowledgement must not cause a resend."""
+    if not isinstance(result, dict):
+        return 'unknown'
+    if result.get('skipped') is True:
+        return 'skipped'
+    if result.get('ok') is True:
+        message_id = result.get('message_id')
+        return 'sent' if isinstance(message_id, str) and message_id.strip() else 'unknown'
+    status = result.get('status')
+    if (result.get('ok') is not False or result.get('error') == 'request_failed'
+            or (isinstance(status, int) and 200 <= status < 300)):
+        return 'unknown'
+    return 'failed'
+
+
 @app.route('/api/actions/whatsapp', methods=['POST'])
 @rate_limit('whatsapp_send', max_per_min=30)
 def send_whatsapp():
@@ -1455,36 +1471,39 @@ def send_whatsapp():
     if not lead_id:
         return jsonify({'error': 'lead_id required'}), 400
 
+    blocked = lead_guard(lead_id)
+    if blocked:
+        return blocked
+
     # جيب بيانات الليد
     lead = db.table('leads').select('*').eq('id', lead_id).single().execute()
     if not lead.data:
         return jsonify({'error': 'Lead not found'}), 404
 
-    # لو في قالب، جهز الرسالة
+    template = None
     if template_id:
-        template = db.table('message_templates').select('*').eq(
+        templates = db.table('message_templates').select('*').eq(
             'id', template_id
-        ).single().execute()
-        if template.data:
-            message = template.data['template_text']
-            message = _render_template_vars(message, lead.data)
+        ).limit(1).execute().data
+        if not templates:
+            return error_response('قالب واتساب غير موجود', 404)
+        template = templates[0]
+        message = _render_template_vars(template['template_text'], lead.data)
+    elif not isinstance(message, str) or not message.strip():
+        return error_response('محتاجين المستلم ونص الرسالة', 400)
+    if not lead.data.get('phone_clean'):
+        return error_response('رقم الواتساب غير صحيح', 400)
 
-            # حدّث عداد استخدام القالب
-            db.table('message_templates').update({
-                'times_used': template.data['times_used'] + 1
-            }).eq('id', template_id).execute()
-
-    # 📱 إرسال فعلي عبر WhatsApp Business API
-    if template_id and template.data:
-        wa_resp = whatsapp_client.send_template(
-            lead.data['phone_clean'],
-            template.data['name'],
-            language=template.data.get('language', 'ar'),
-        )
-    else:
-        wa_resp = whatsapp_client.send_text(lead.data['phone_clean'], message or '')
-
-    wa_status = 'sent' if wa_resp.get('ok') else ('skipped' if wa_resp.get('skipped') else 'failed')
+    try:
+        if template:
+            wa_resp = whatsapp_client.send_template(
+                lead.data['phone_clean'], template['name'], language=template.get('language', 'ar'))
+        else:
+            wa_resp = whatsapp_client.send_text(lead.data['phone_clean'], message)
+    except Exception as exc:
+        logger.warning('WhatsApp send outcome unknown (%s)', type(exc).__name__)
+        wa_resp = None
+    wa_status = _whatsapp_send_status(wa_resp)
 
     # سجل الرسالة
     db.table('whatsapp_messages').insert({
@@ -1493,17 +1512,30 @@ def send_whatsapp():
         'direction': 'outbound',
         'message_text': message,
         'message_type': 'template' if template_id else 'text',
-        'template_name': template.data['name'] if template_id and template.data else None,
-        'wa_message_id': wa_resp.get('message_id'),
+        'template_name': template['name'] if template else None,
+        'wa_message_id': wa_resp['message_id'] if wa_status == 'sent' else None,
         'wa_status': wa_status,
     }).execute()
+    if wa_status != 'sent':
+        message, code = {
+            'skipped': ('واتساب الشركة لسه مش متربط', 503),
+            'failed': ('لم يكتمل إرسال رسالة واتساب', 502),
+            'unknown': ('حالة الإرسال غير مؤكدة، راجع واتساب قبل إعادة الإرسال', 409),
+        }[wa_status]
+        return jsonify(status='error', success=False, message=message, wa_status=wa_status,
+                       retryable=False, timestamp=datetime.utcnow().isoformat()), code
+
+    if template:
+        db.table('message_templates').update({
+            'times_used': (template.get('times_used') or 0) + 1
+        }).eq('id', template_id).execute()
     _public_feed(request.user_id, 'whatsapp_sent', 'أرسل واتساب', '💬', lead_id)
 
     # حدّث الليد
     db.table('leads').update({
         'status': 'contacted' if lead.data['status'] == 'new' else lead.data['status'],
         'last_contact_at': datetime.utcnow().isoformat(),
-        'contact_count': lead.data.get('contact_count', 0) + 1,
+        'contact_count': (lead.data.get('contact_count') or 0) + 1,
         'updated_at': datetime.utcnow().isoformat()
     }).eq('id', lead_id).execute()
 
@@ -1542,6 +1574,7 @@ def send_whatsapp():
 
     return jsonify({
         'success': True,
+        'wa_status': wa_status,
         'xp': xp_result.data if xp_result.data else xp_config
     })
 

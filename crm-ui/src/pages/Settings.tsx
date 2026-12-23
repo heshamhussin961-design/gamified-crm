@@ -1,7 +1,8 @@
 import { t } from '../i18n';
+import { Link } from 'react-router';
 import { useState } from 'react';
 import { Avatar, Button, Card, Checkbox, Descriptions, Form, Input, Modal, Popconfirm, Select, Space, Switch, Table, Tabs, Tag, Typography, Upload } from 'antd';
-import { useMe } from '../me';
+import { isAdmin, useMe } from '../me';
 import { PersonalRecord } from '../components/Records';
 import { Quests } from './Game';
 import { enablePush } from '../push';
@@ -112,6 +113,7 @@ export function WebhooksPage() {
 
 /** قاعدة البيانات: عدد الصفوف في كل جدول + نسخة احتياطية. */
 export function DatabasePage() {
+  const { me } = useMe();
   const { data, error, loading } = useApi<any>('/api/admin/database/stats');
   const { run, busy } = useAction();
   const tables: any[] = (data?.tables || []).slice().sort((a: any, b: any) => b.count - a.count);
@@ -130,7 +132,7 @@ export function DatabasePage() {
       <Kpis loading={loading} items={[[t('الجداول'), tables.length], [t('إجمالي الصفوف'), tables.reduce((a, t) => a + (t.count || 0), 0).toLocaleString()]]} />
       <Table rowKey="name" loading={loading} dataSource={tables} size="small"
         columns={[{ title: t('الجدول'), dataIndex: 'name', render: (v) => <code>{v}</code> }, { title: t('الصفوف'), dataIndex: 'count' }]} />
-      <Typography.Text type="secondary">{t('النسخة الاحتياطية الأوتوماتيك بتتعمل كل يوم الساعة ٢:١٥ الفجر.')}</Typography.Text>
+      {isAdmin(me) && <Link to="/health">{t('متابعة النسخ الاحتياطي والرفع الخارجي')}</Link>}
     </>
   );
 }

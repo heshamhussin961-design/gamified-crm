@@ -65,6 +65,7 @@ const AuditPage = lazy(() => import('./pages/Settings').then((m) => ({ default: 
 const ClientVersionsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.ClientVersionsPage })));
 const CustomFieldsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.CustomFieldsPage })));
 const DatabasePage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.DatabasePage })));
+const SystemHealthPage = lazy(() => import('./pages/SystemHealth'));
 const MyAccountPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.MyAccountPage })));
 const WebhooksPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.WebhooksPage })));
 const ChatPage = lazy(() => import('./pages/Game').then((m) => ({ default: m.ChatPage })));
@@ -134,6 +135,7 @@ const PAGES: Page[] = [
   ['customfields', '/custom-fields', t('حقول مخصصة'), <SlidersOutlined />, 'sec-settings', <CustomFieldsPage />],
   ['webhooks', '/webhooks', t('وصلات الربط'), <LinkOutlined />, 'sec-settings', <WebhooksPage />],
   ['database', '/database', t('قاعدة البيانات'), <DatabaseOutlined />, 'sec-settings', <DatabasePage />],
+  ['system-health', '/health', t('صحة النظام'), <HeartOutlined />, 'sec-settings', <SystemHealthPage />],
   ['client-versions', '/versions', t('نسخ الأجهزة'), <MobileOutlined />, 'sec-settings', <ClientVersionsPage />],
   ['audit', '/audit', t('سجل الأدمن'), <SafetyOutlined />, 'sec-settings', <AuditPage />],
   ['my-account', '/me', t('حسابي'), <IdcardOutlined />, null, <MyAccountPage />],

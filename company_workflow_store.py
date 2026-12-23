@@ -79,13 +79,21 @@ def get(org, actor, workflow):
         return row
 
 
-def listing(org, actor):
-    with connection() as conn,conn.cursor(cursor_factory=RealDictCursor) as cur:
-        role=actor_role(cur,org,actor)
-        condition='' if role in ('owner','admin') else ' AND created_by=%s'
-        args=(org,) if not condition else (org,actor)
-        cur.execute('''SELECT id,created_by,instruction,status,cost_usd,budget_usd,error,created_at,updated_at
-          FROM company_agent_workflows WHERE organization_id=%s'''+condition+' ORDER BY created_at DESC LIMIT 50',args)
+def listing(org, actor, *, history=False, offset=0):
+    """The review drawer prioritizes unresolved work. Other callers keep the recent feed."""
+    with connection() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+        role = actor_role(cur, org, actor)
+        condition = '' if role in ('owner', 'admin') else ' AND w.created_by=%s'
+        args = (org,) if not condition else (org, actor)
+        priority = "CASE WHEN w.status IN ('blocked','needs_review') THEN 0 ELSE 1 END," if history else ''
+        cur.execute('''SELECT w.id, w.created_by, w.instruction, w.status, w.cost_usd,
+                  w.budget_usd, w.error, w.created_at, w.updated_at,
+                  (SELECT count(*) FROM company_agent_steps s
+                   WHERE s.organization_id=w.organization_id AND s.workflow_id=w.id
+                     AND s.status='waiting') AS waiting_steps
+          FROM company_agent_workflows w WHERE w.organization_id=%s''' + condition +
+                    ' ORDER BY ' + priority + ' w.created_at DESC, w.id DESC LIMIT 50 OFFSET %s',
+                    args + (offset,))
         return [dict(r) for r in cur.fetchall()]
 
 
@@ -161,6 +169,36 @@ def claim():
 def worker_tick():
     with connection() as conn,conn.cursor() as cur:
         cur.execute("INSERT INTO company_agent_worker_state(worker_key) VALUES('internal-team') ON CONFLICT(worker_key) DO UPDATE SET last_seen=now()")
+
+
+def operations(org, actor):
+    """One tenant's task counts, with no task text or automatic execution."""
+    with connection() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+        if actor_role(cur, org, actor) not in ("admin", "owner"):
+            raise WorkflowError("متابعة التشغيل متاحة للإدارة فقط", 403)
+        cur.execute("""
+            WITH jobs AS (
+                SELECT id, organization_id, status, updated_at
+                FROM company_agent_workflows WHERE organization_id = %s
+            )
+            SELECT COUNT(*) FILTER (WHERE status='blocked') AS blocked,
+                   COUNT(*) FILTER (WHERE status='needs_review') AS needs_review,
+                   COUNT(*) FILTER (WHERE status IN ('queued','running','planning')) AS in_progress,
+                   MAX(updated_at) FILTER (WHERE status='succeeded') AS last_success,
+                   (SELECT COUNT(*) FROM company_agent_steps s JOIN jobs j
+                     ON j.id=s.workflow_id AND j.organization_id=s.organization_id
+                    WHERE s.status='waiting' AND j.status IN ('blocked','needs_review')) AS waiting,
+                   (SELECT last_seen FROM company_agent_worker_state
+                     WHERE worker_key='internal-team') AS last_seen,
+                   EXISTS (SELECT 1 FROM company_agent_worker_state
+                     WHERE worker_key='internal-team' AND last_seen > now()-interval '2 minutes') AS available
+            FROM jobs
+        """, (org,))
+        result = dict(cur.fetchone())
+        for field in ("last_success", "last_seen"):
+            if result[field] is not None:
+                result[field] = result[field].isoformat()
+        return result
 
 
 def worker_status():

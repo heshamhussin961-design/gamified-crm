@@ -1,0 +1,48 @@
+.health-grid, .health-feeds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.health-grid .ant-card .ant-card-body { padding: 16px 20px; }
+.health-grid .ant-card .ant-card-head { padding-inline: 20px; }
+.health-grid .ant-card .ant-card-head-title { white-space: normal; line-height: 1.5; }
+.health-grid .ant-card-head-wrapper { flex-wrap: wrap; gap: 6px 12px; padding-block: 10px; }
+.health-sources { grid-column: 1 / -1; }
+.health-feeds { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
+.health-feeds section { padding-inline: 20px; }
+.health-feeds section:first-child { padding-inline-start: 0; }
+.health-feeds section:last-child { padding-inline-end: 0; }
+.health-feeds section + section { border-inline-start: 1px solid rgb(128 145 168 / 28%); }
+.health-line, .health-metric {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-variant-numeric: tabular-nums;
+}
+.health-line { margin-bottom: 10px; font-weight: 650; font-size: 16px; }
+.health-metric { min-height: 32px; padding-block: 3px; }
+.health-metric bdi { font-weight: 550; overflow-wrap: anywhere; }
+.health-grid .ant-tag { margin: 0; }
+[data-theme="light"] .health-grid .ant-typography-warning { color: #884200; }
+[data-theme="light"] .health-grid .ant-tag-success { color: #206127; }
+[data-theme="light"] .health-grid .ant-tag-error { color: #ac171f; }
+[data-theme="light"] .health-grid .ant-tag-warning { color: #7a4000; }
+[data-theme="dark"] .health-grid .ant-tag-success { color: #94e9af; }
+[data-theme="dark"] .health-grid .ant-tag-error { color: #ffb5b2; }
+[data-theme="dark"] .health-grid .ant-tag-warning { color: #ffda83; }
+.health-feeds section > .ant-typography { display: block; margin-top: 8px; }
+@media (max-width: 1050px) {
+  .health-feeds { grid-template-columns: minmax(0, 1fr); }
+  .health-feeds section { padding: 14px 0; }
+  .health-feeds section + section { border: 0; border-top: 1px solid rgb(128 145 168 / 28%); }
+  .health-feeds section:first-child { padding-top: 0; }
+  .health-feeds section:last-child { padding-bottom: 0; }
+}
+@media (max-width: 760px) {
+  .health-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .health-grid .ant-card .ant-card-body { padding: 12px 14px; }
+  .health-grid .ant-card .ant-card-head { padding-inline: 14px; }
+  .health-metric { font-size: 13px; }
+}

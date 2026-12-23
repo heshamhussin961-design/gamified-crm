@@ -240,7 +240,9 @@ async function runMSearch() {
 
 function scrollLeadsTable(delta){ const el=document.getElementById('leads-table-wrap'); if(el) el.scrollLeft+=delta; }
 
+let latestLeadsRequest = 0;
 async function loadLeads() {
+  const requestId = ++latestLeadsRequest;
   selectedLeadIds.clear();
   updateLeadSelectionUI();
   ensureLeadFormLists();
@@ -254,8 +256,8 @@ async function loadLeads() {
   if (status) qs.set('status', status);
   if (search) qs.set('search', search);
   if (typeof leadGroup !== 'undefined' && leadGroup) qs.set('group', leadGroup);
-  const advEmployee = ($('#leads-filter-employee')?.value) || ((typeof selectedAgentId !== 'undefined') ? selectedAgentId : '');
-  const advProject = $('#leads-filter-project')?.value;
+  const employee = $('#leads-filter-employee')?.value || selectedAgentId;
+  if (employee) qs.set('assigned_to', employee);
   // ⚠️ الترتيب اللي المستخدم اختاره بالضغط على رأس العمود.
   // من غيره القايمة دايمًا بتاريخ الإنشاء، وعمود «تاريخ التوزيع»
   // بيبان مبعثر — مستحيل عمودين يبقوا مرتّبين في نفس الوقت.
@@ -263,42 +265,26 @@ async function loadLeads() {
     qs.set('sort', leadsSort);
     qs.set('dir', leadsSortDir || 'desc');
   }
-  const advCampaign = $('#leads-filter-campaign')?.value;
-  const advSource = $('#leads-filter-source')?.value;
-  const advQuality = $('#leads-filter-quality')?.value;
-  const advDateFrom = $('#leads-filter-date-from')?.value;
-  const advDateTo = $('#leads-filter-date-to')?.value;
-  if (advEmployee) qs.set('assigned_to', advEmployee);
-  if (advProject) qs.set('project_id', advProject);
-  if (advCampaign) qs.set('ad_campaign_id', advCampaign);
-  if (advSource) qs.set('source', advSource);
-  if (advQuality) qs.set('quality', advQuality);
-  if (advDateFrom) qs.set('date_from', advDateFrom);
-  if (advDateTo) qs.set('date_to', advDateTo);
-  const advDeveloper = $('#leads-filter-developer')?.value;
-  if (advDeveloper) qs.set('developer', advDeveloper);
-  const advOffplan = $('#leads-filter-offplan')?.value;
-  if (advOffplan) qs.set('offplan_project_id', advOffplan);
-  // فلاتر العقار
-  const advPropType = $('#leads-filter-property-type')?.value;
-  if (advPropType) qs.set('property_type', advPropType);
-  const advRooms = $('#leads-filter-rooms')?.value;
-  if (advRooms) qs.set('rooms', advRooms);
-  const advNationality = $('#leads-filter-nationality')?.value.trim();
-  if (advNationality) qs.set('nationality', advNationality);
-  const advCommunity = $('#leads-filter-community')?.value.trim();
-  if (advCommunity) qs.set('community', advCommunity);
-  const advMetaForm = $('#leads-filter-meta-form')?.value.trim();
-  if (advMetaForm) qs.set('meta_form', advMetaForm);
-  const advBudgetMin = $('#leads-filter-budget-min')?.value;
-  if (advBudgetMin) qs.set('budget_min', advBudgetMin);
-  const advBudgetMax = $('#leads-filter-budget-max')?.value;
-  if (advBudgetMax) qs.set('budget_max', advBudgetMax);
+  const filters = {
+    project: 'project_id', campaign: 'ad_campaign_id', source: 'source', quality: 'quality',
+    'date-from': 'date_from', 'date-to': 'date_to', developer: 'developer',
+    offplan: 'offplan_project_id', 'property-type': 'property_type', rooms: 'rooms',
+    nationality: 'nationality', community: 'community', 'meta-form': 'meta_form',
+    'budget-min': 'budget_min', 'budget-max': 'budget_max',
+  };
+  for (const [id, key] of Object.entries(filters)) {
+    const raw = $('#leads-filter-' + id)?.value;
+    const value = ['nationality', 'community', 'meta-form'].includes(id) ? raw?.trim() : raw;
+    if (value) qs.set(key, value);
+  }
 
   const body = $('#leads-body');
   body.innerHTML = Array.from({length:8}).map(()=>`<tr>${Array.from({length:13}).map(()=>'<td><div class="skeleton" style="height:14px;border-radius:6px"></div></td>').join('')}</tr>`).join('');
   try {
     const [data] = await Promise.all([api('/api/leads?' + qs.toString()), ensureEmpNames()]);
+    if (requestId !== latestLeadsRequest) return;
+    // The API may reset an out-of-range page after filtering or reassignment.
+    if (Number.isInteger(data.page) && data.page > 0) leadsPage = data.page;
     const leads = data.leads || [];
 
     // Pagination (numbered)
@@ -321,6 +307,7 @@ async function loadLeads() {
     }
     drawLeads(leads);
   } catch (err) {
+    if (requestId !== latestLeadsRequest) return;
     body.innerHTML = `<tr><td colspan="7" style="padding: var(--space-6); text-align: center; color: var(--color-danger);">${esc(err.message)}</td></tr>`;
   }
 }
@@ -750,8 +737,10 @@ async function loadLeadDetail(id) {
     messages.forEach(m => timeline.push({
       type: 'message',
       icon: m.direction === 'outbound' ? '↗️' : '↘️',
-      title: m.direction === 'outbound' ? 'رسالة مرسلة' : 'رسالة واردة',
-      text: m.body || m.content || '',
+      title: m.direction === 'inbound' ? 'رسالة واردة' :
+        m.wa_status === 'failed' ? 'فشل الإرسال' : m.wa_status === 'skipped' ? 'لم تُرسل' :
+        ['sent','delivered','read'].includes(m.wa_status) ? 'رسالة مرسلة' : 'الإرسال غير مؤكد',
+      text: m.message_text || m.body || m.content || '',
       at: m.created_at,
     }));
     notes.forEach(n => timeline.push({

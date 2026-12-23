@@ -1,133 +1,79 @@
 #!/usr/bin/env bash
-# ══════════════════════════════════════════════════════════════════
-#  تجربة استرجاع النسخة الاحتياطية
-# ══════════════════════════════════════════════════════════════════
-#
-#  ⚠️ ليه ده موجود:
-#
-#  نسخة ما اترجعتش ولا مرة **مش نسخة** — هي ملف مضغوط بتتمنى إنه
-#  سليم. والملف ممكن يبقى ناقص، أو مفتاح التشفير اتغيّر، أو السكيما
-#  اتطوّرت بحيث إن نسخة قديمة مابتركّبش. كل ده مابيتكشفش غير في
-#  اليوم اللي تحتاجها فيه — وساعتها بيبقى متأخر.
-#
-#  السكربت ده بيرجّع أحدث نسخة على **قاعدة مؤقتة** ويعدّ الجداول
-#  والصفوف ويقارنها بالإنتاج، وبعدين بيمسح القاعدة المؤقتة.
-#
-#  ─── الأمان ───
-#
-#  ⚠️ القاعدة المؤقتة اسمها ثابت وواضح (`restore_test_<تاريخ>`)،
-#  والسكربت **بيرفض** يشتغل لو الاسم ده قريب من اسم قاعدة الإنتاج.
-#  الإنتاج مابيتلمسش خالص — لا قراءة مدمّرة ولا كتابة.
-#
-#  التشغيل (على السيرفر):
-#      bash /root/gamified-crm/scripts/restore_test.sh
-#
-#  شغّله **مرة كل شهر**. لو فشل، النسخ بتاعتك وهمية وانت فاكرها
-#  حقيقية — وده أخطر من إنك تعرف إنك من غير نسخ.
-# ══════════════════════════════════════════════════════════════════
+# Monthly verification of the local pg_dumpall backup. See docs/RESTORE_CHECK.md.
+# A cluster dump creates roles/databases and reconnects. A throwaway DB in the
+# live cluster cannot isolate it. All SQL here runs inside one disposable cluster.
 set -euo pipefail
-
-BACKUP_DIR="${BACKUP_DIR:-/root/backups}"
+umask 077
+BACKUP_DIR="${BACKUP_DIR:-/var/backups/alsaeb}"
 PROD_DB="${PROD_DB:-alsaeb}"
-DB_USER="${DB_USER:-alsaeb}"
-PG_CONTAINER="${PG_CONTAINER:-alsaeb-postgres}"
-TEST_DB="restore_test_$(date +%Y%m%d_%H%M%S)"
 
-RED=$'\033[31m'; GREEN=$'\033[32m'; DIM=$'\033[2m'; YEL=$'\033[33m'; OFF=$'\033[0m'
+fail() { printf 'Restore check failed: %s\n' "$1" >&2; exit 1; }
+[[ $PROD_DB =~ ^[a-zA-Z_][a-zA-Z_0-9]*$ ]] || fail 'Invalid database name'
 
-say()  { echo "$*"; }
-fail() { echo "${RED}✗ $*${OFF}"; exit 1; }
-
-# ⚠️ حاجز أخير قبل أي أمر بيمسح: الاسم لازم يبدأ بـrestore_test_.
-# من غيره، غلطة في متغيّر بيئة ممكن تمسح قاعدة الإنتاج.
-guard_name() {
-  case "$1" in
-    restore_test_*) : ;;
-    *) fail "اسم قاعدة الاختبار مش آمن: $1" ;;
-  esac
-  [ "$1" != "$PROD_DB" ] || fail "اسم قاعدة الاختبار = الإنتاج! اتوقفنا."
-}
-
-cleanup() {
-  guard_name "$TEST_DB"
-  docker exec "$PG_CONTAINER" psql -U "$DB_USER" -d postgres \
-    -c "DROP DATABASE IF EXISTS \"$TEST_DB\";" >/dev/null 2>&1 || true
-}
-trap cleanup EXIT
-
-say "${DIM}══ تجربة استرجاع — $(date '+%F %T') ══${OFF}"
-
-# ─── ١. أحدث نسخة ───
-LATEST="$(ls -t "$BACKUP_DIR"/db_*.sql.gz 2>/dev/null | head -1 || true)"
-[ -n "$LATEST" ] || fail "مفيش أي نسخة في $BACKUP_DIR"
-
-SIZE_MB=$(( $(stat -c%s "$LATEST") / 1024 / 1024 ))
-say "النسخة : $(basename "$LATEST") · ${SIZE_MB}MB · $(date -r "$LATEST" '+%F %H:%M')"
-
-# ⚠️ نسخة أقدم من يومين معناها إن الكرون واقف — والملف نفسه ممكن
-# يبقى سليم تمامًا، فالفحص ده منفصل عن نجاح الاسترجاع.
-AGE_H=$(( ( $(date +%s) - $(stat -c%Y "$LATEST") ) / 3600 ))
-if [ "$AGE_H" -gt 48 ]; then
-  say "${YEL}⚠ أحدث نسخة عمرها ${AGE_H} ساعة — الكرون واقف؟${OFF}"
+# scripts/backup.sh holds this lock until rotation finishes. Never create a
+# file in the backup directory (a copied or extracted dump may have no lock).
+if [[ -e $BACKUP_DIR/backup.lock ]]; then
+    exec 9< "$BACKUP_DIR/backup.lock"
+    flock -sn 9 || fail 'Backup in progress; retry after it finishes'
 fi
-
-# ─── ٢. الملف نفسه سليم؟ ───
-gzip -t "$LATEST" 2>/dev/null || fail "الملف المضغوط تالف — النسخة دي مش صالحة"
-say "${GREEN}✓${OFF} الضغط سليم"
-
-# ─── ٣. قاعدة مؤقتة ───
-guard_name "$TEST_DB"
-docker exec "$PG_CONTAINER" psql -U "$DB_USER" -d postgres \
-  -c "CREATE DATABASE \"$TEST_DB\";" >/dev/null \
-  || fail "مقدرناش نعمل قاعدة مؤقتة"
-say "${GREEN}✓${OFF} قاعدة مؤقتة: $TEST_DB"
-
-# ─── ٤. الاسترجاع ───
-say "${DIM}جاري الاسترجاع…${OFF}"
-if ! gunzip -c "$LATEST" | docker exec -i "$PG_CONTAINER" \
-     psql -U "$DB_USER" -d "$TEST_DB" -v ON_ERROR_STOP=0 >/dev/null 2>/tmp/restore_err.log; then
-  say "${YEL}⚠ الاسترجاع طلّع تحذيرات — بنكمّل ونقارن الأرقام${OFF}"
-fi
-
-# ─── ٥. المقارنة بالإنتاج ───
-q() { docker exec "$PG_CONTAINER" psql -U "$DB_USER" -d "$1" -tAc "$2" 2>/dev/null | tr -d '[:space:]'; }
-
-P_TABLES=$(q "$PROD_DB" "SELECT count(*) FROM pg_tables WHERE schemaname='public';")
-T_TABLES=$(q "$TEST_DB" "SELECT count(*) FROM pg_tables WHERE schemaname='public';")
-say ""
-printf "  %-16s الإنتاج %-8s المسترجَع %s\n" "الجداول" "$P_TABLES" "$T_TABLES"
-
-FAILED=0
-[ "${T_TABLES:-0}" -gt 0 ] || { say "${RED}  مفيش أي جدول اترجع${OFF}"; FAILED=1; }
-
-# الجداول اللي لو ناقصة يبقى الاسترجاع مالوش قيمة
-for t in leads employees actions_log chat_messages; do
-  P=$(q "$PROD_DB" "SELECT count(*) FROM $t;" || echo "?")
-  T=$(q "$TEST_DB"  "SELECT count(*) FROM $t;" || echo "?")
-  MARK="${GREEN}✓${OFF}"
-  # ⚠️ **صفر في المسترجَع مش فشل لو الإنتاج نفسه صفر.**
-  #
-  # أول تشغيلة (١٠ سبتمبر) طلّعت «فشل» على `chat_messages` —
-  # والجدول فاضي في الإنتاج أصلاً، لأن رسايل الشات بتتمسح كل
-  # ٢٤ ساعة بالكرون. الاسترجاع كان مضبوط ١٠٠٪.
-  #
-  # فحص بيصرخ من غير سبب بيتجاهل بعد تالت مرة، وساعتها بيبقى
-  # أوحش من مفيش فحص. المقارنة بقت بالإنتاج مش بصفر مطلق.
-  # فرق بسيط طبيعي: النسخة اتاخدت من ساعات والإنتاج بيتحرّك.
-  if [ "$T" = "?" ]; then
-    MARK="${RED}✗${OFF}"; FAILED=1
-  elif [ "${P:-0}" -gt 0 ] 2>/dev/null && [ "${T:-0}" -eq 0 ] 2>/dev/null; then
-    MARK="${RED}✗${OFF}"; FAILED=1
-  elif [ "${P:-0}" -eq 0 ] 2>/dev/null && [ "${T:-0}" -eq 0 ] 2>/dev/null; then
-    MARK="${DIM}—${OFF}"   # فاضي في الاتنين — مطابق
-  fi
-  printf "  %s %-14s الإنتاج %-8s المسترجَع %s\n" "$MARK" "$t" "$P" "$T"
+latest=''
+for file in "$BACKUP_DIR"/db_*.sql.gz; do
+    [[ -f $file && ! -L $file ]] || continue
+    if [[ -z $latest || $file -nt $latest ]]; then latest=$file; fi
 done
-
-say ""
-if [ "$FAILED" -eq 0 ]; then
-  say "${GREEN}✓ النسخة سليمة وقابلة للاسترجاع${OFF}"
-  exit 0
+[[ -n $latest ]] || fail "No database backup in $BACKUP_DIR"
+# Pin both streams before releasing the lock. Rotation can now proceed
+# during the test and cannot swap in another pathname for the replay.
+exec 7< "$latest" 8< "$latest"
+age_hours=$(( ($(date +%s) - $(stat -c%Y -- "$latest")) / 3600 ))
+exec 9<&-
+printf 'Checking %s (%s hours old)\n' "$(basename -- "$latest")" "$age_hours"
+if (( age_hours > 48 )); then
+    echo 'WARNING: newest backup is more than 48 hours old' >&2
 fi
-say "${RED}✗ الاسترجاع ناقص — راجع /tmp/restore_err.log${OFF}"
-exit 1
+
+# pg_dumpall can fail while gzip still closes a valid compressed file. Read
+# through EOF to check its CRC and require the cluster completion marker.
+if ! gzip -cd <&7 | tail -n 12 | grep -Fx -- '-- PostgreSQL database cluster dump complete' >/dev/null; then
+    fail 'Corrupt or incomplete pg_dumpall archive'
+fi
+
+# The database files, WAL and Unix socket stay inside tmpfs. No container
+# name, production connection details, writable host mounts or published ports.
+# A different bootstrap role avoids colliding with roles created by pg_dumpall.
+check=$(cat <<'CHECK'
+set -eu
+export PGDATA=/tmp/restore-data PGHOST=/tmp PGUSER="saeb_restore_$$"
+initdb -D "$PGDATA" -U "$PGUSER" --auth-local=trust --auth-host=reject </dev/null >/dev/null
+pg_ctl -D "$PGDATA" -o "-c listen_addresses= -c unix_socket_directories=/tmp" \
+    -l /dev/null -w start </dev/null >/dev/null
+# Do not expose a failed COPY line, a role password or SQL in cron logs.
+psql -X -q -v ON_ERROR_STOP=1 -d postgres -f - >/dev/null 2>&1 || {
+    echo "The cluster SQL import failed." >&2
+    exit 1
+}
+psql -X -qAt -v ON_ERROR_STOP=1 -d "$1" -c "
+    SELECT (SELECT count(*) FROM pg_tables WHERE schemaname='public'),
+           (SELECT count(*) FROM public.leads),
+           (SELECT count(*) FROM public.employees),
+           (SELECT count(*) FROM public.actions_log),
+           (SELECT count(*) FROM public.chat_messages),
+           (SELECT count(*) FROM public.schema_migrations);"
+CHECK
+)
+
+counts=$(gzip -cd <&8 | docker run --rm -i --pull=never \
+    --network=none --user=postgres --read-only --log-driver=none \
+    --tmpfs /tmp:rw,nosuid,nodev,noexec,size=2g,mode=1777 \
+    --memory=2560m --memory-swap=2560m --cpus=1 \
+    --entrypoint=sh postgres:16-alpine -c "$check" restore "$PROD_DB") \
+    || fail 'Isolated restore or archive read failed'
+[[ $counts =~ ^[0-9]+(\|[0-9]+){5}$ ]] || fail 'Missing database counts'
+IFS='|' read -r tables leads employees actions chats migrations <<< "$counts"
+printf 'Tables=%s leads=%s employees=%s actions=%s chats=%s migrations=%s\n' \
+    "$tables" "$leads" "$employees" "$actions" "$chats" "$migrations"
+# The live real estate dataset has leads, employees and migrations. Activity
+# and chat logs can legitimately expire between daily backups.
+(( tables > 0 && leads > 0 && employees > 0 && migrations > 0 )) \
+    || fail 'The populated real estate database was not recovered'
+echo 'Local database restore check passed.'
