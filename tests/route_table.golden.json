@@ -2656,7 +2656,7 @@
    "DELETE"
   ],
   "guards": [
-   "@audit_log('delete_listing', 'listing_id')",
+   "@audit_log('listing_delete', target_type='listing')",
    "@check_role(['admin', 'manager'])"
   ]
  },

@@ -74,9 +74,20 @@ try{
  assert.equal(await markers.evaluateAll(nodes=>nodes.reduce((n,e)=>n+Number(e.dataset.projectCount),0)),2097);
  assert.deepEqual(await markers.evaluateAll(nodes=>nodes.flatMap(e=>e.dataset.projectIds.split(',')).sort()),mapProjects.map(p=>p.id).sort());
  await openProjectFromMap();
+ // Leaflet starts zooming on the next animation frame and closes any open preview.
+ // Wait for the two markers to move apart and the animation to finish before Enter.
+ const zoomSettled=(before=0)=>{
+  const point=id=>document.querySelector('[data-project-ids="'+id+'"]')?.getBoundingClientRect();
+  const a=point('test-project'),b=point('map-2096');
+  if(!a||!b||document.querySelector('.leaflet-zoom-anim'))return false;
+  const distance=Math.hypot(a.x-b.x,a.y-b.y);
+  return distance>before?distance:false;
+ };
  for(let i=0;i<3;i++){
   await page.getByRole('button',{name:'مكان المشروع على الخريطة',exact:true}).click();await marker.waitFor();
+  const before=await (await page.waitForFunction(zoomSettled,0)).jsonValue();
   await page.locator('.leaflet-control-zoom-in').click();
+  await page.waitForFunction(zoomSettled,before);
   await openProjectFromMap();
  }
  const proof=path.resolve(__dirname,'../company-ui-proof');fs.mkdirSync(proof,{recursive:true});await page.screenshot({path:path.join(proof,'offplan-project-desktop.png')});
