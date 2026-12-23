@@ -11,6 +11,7 @@ from uuid import uuid4
 
 import psycopg2
 import pytest
+import requests
 from postgrest import SyncPostgrestClient
 
 pytestmark = pytest.mark.skipif(not os.getenv('SALES_REPORT_TEST_URL'),
@@ -110,6 +111,11 @@ def sales_db(client, fake_supabase, monkeypatch):
         try:
             for attempt in range(40):
                 try:
+                    # A plain SELECT can succeed before PostgREST has loaded
+                    # the column metadata required by the first INSERT.
+                    spec = requests.get(endpoint.rstrip('/') + '/', timeout=2)
+                    spec.raise_for_status()
+                    assert 'post' in spec.json()['paths']['/transactions']
                     rest.table('transactions').select('id').limit(1).execute()
                     break
                 except Exception:

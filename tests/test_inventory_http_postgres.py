@@ -13,6 +13,7 @@ import psycopg2
 from psycopg2 import sql
 from postgrest import SyncPostgrestClient
 import pytest
+import requests
 
 pytestmark = pytest.mark.skipif(not os.getenv('INVENTORY_TEST_URL'),
                                 reason='Dedicated local inventory PostgREST fixture required')
@@ -85,6 +86,11 @@ def inventory_db(client, fake_supabase, monkeypatch):
         try:
             for attempt in range(40):
                 try:
+                    # Wait for the write RPC itself to appear in the schema
+                    # cache. A successful SELECT only proves the table exists.
+                    spec = requests.get(endpoint.rstrip('/') + '/', timeout=2)
+                    spec.raise_for_status()
+                    assert 'post' in spec.json()['paths']['/rpc/create_inventory_offer']
                     rest.table('offers').select('id').limit(1).execute()
                     break
                 except Exception:
