@@ -38,6 +38,7 @@ def _num(name, default):
     try:
         return int(raw) if raw else default
     except ValueError:
+        logger.warning('lead_watchdog.threshold: invalid %s, using default', name)
         return default
 
 
@@ -83,14 +84,16 @@ def _reclaim_touch(lead):
             or lead.get('assigned_at'))
 
 
-def _days_since(ts):
+def _days_since(ts, *, invalid=9999):
     if not ts:
-        return 9999
+        return invalid
     try:
-        clean = str(ts).replace('Z', '').split('+')[0]
-        return (datetime.utcnow() - datetime.fromisoformat(clean)).days
-    except Exception:
-        return 9999
+        activity = datetime.fromisoformat(str(ts).replace('Z', '+00:00'))
+        now = datetime.now(activity.tzinfo) if activity.tzinfo else datetime.utcnow()
+        return (now - activity).days
+    except (TypeError, ValueError, OverflowError) as exc:
+        logger.warning('lead_watchdog.timestamp: invalid activity time (%s)', type(exc).__name__)
+        return invalid
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -155,20 +158,24 @@ def find_unanswered_customers(db, hours=6, limit=200):
     دي أغلى حالة في الملف كله: العميل بادر، والنافذة بتتقفل بسرعة.
     بنقارن آخر رسالة واردة بآخر رسالة صادرة لنفس الليد.
     """
+    from whatsapp_client import is_contact
+
     cutoff = (datetime.utcnow() - timedelta(hours=hours)).isoformat()
     try:
         msgs = db.table('whatsapp_messages').select(
-            'lead_id, direction, created_at'
+            'lead_id, direction, wa_status, created_at'
+        ).or_(
+            'direction.eq.inbound,wa_status.is.null,wa_status.not.in.(failed,skipped,unknown)'
         ).order('created_at', desc=True).limit(2000).execute().data or []
-    except Exception as e:
-        logger.warning('watchdog: تعذّر قراءة الرسايل: %s', e)
+    except Exception as exc:
+        logger.warning('lead_watchdog.unanswered: messages unavailable (%s)', type(exc).__name__)
         return []
 
     # آخر وارد وآخر صادر لكل ليد
     last_in, last_out = {}, {}
     for m in msgs:
         lid = m.get('lead_id')
-        if not lid:
+        if not lid or not is_contact(m):
             continue
         bucket = last_in if m.get('direction') == 'inbound' else last_out
         if lid not in bucket:
@@ -192,8 +199,8 @@ def find_unanswered_customers(db, hours=6, limit=200):
         leads = db.table('leads').select(
             'id, name, phone, status, assigned_to'
         ).in_('id', ids).eq('is_active', True).execute().data or []
-    except Exception:
-        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (lead_watchdog.py:181)', exc_info=True)
+    except Exception as exc:
+        logger.warning('lead_watchdog.unanswered: lead records unavailable (%s)', type(exc).__name__)
         return []
 
     by_id = {ld['id']: ld for ld in leads}
@@ -258,8 +265,9 @@ def reclaim_untouched_leads(db, days=None, limit=200, dry_run=False,
 
     # `_reclaim_touch` مش `_last_touch` — الفرق مشروح جوه الدالة.
     # ليد من غير أي لمسة بعد التعيين `touch = None` → مايتسحبش.
+    # Missing or malformed timestamps cannot prove a lead is idle.
     victims = [ld for ld in rows
-               if (t := _reclaim_touch(ld)) and _days_since(t) >= days]
+               if (age := _days_since(_reclaim_touch(ld), invalid=None)) is not None and age >= days]
 
     # ⚠️ **وضع المراقبة بيقف هنا، مش عند اللي بينده.**
     #

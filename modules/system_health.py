@@ -19,8 +19,10 @@ import json
 import os
 from datetime import datetime, timedelta, timezone
 
-from flask import Blueprint, render_template
+from flask import Blueprint, render_template, request
 
+import core
+from source_health import source_summary, timestamp as _parse_iso
 from core import check_role, db, logger, success_response
 
 bp = Blueprint('system_health', __name__)
@@ -46,14 +48,6 @@ def _tail_lines(path, max_bytes=2_000_000):
         return []
 
 
-def _parse_iso(s):
-    try:
-        return datetime.fromisoformat(str(s).replace('Z', '+00:00'))
-    except (TypeError, ValueError):
-        logger.debug('صحة النظام: تاريخ مش مفهوم: %r', s)
-        return None
-
-
 def _alerts(now):
     out = []
     for ln in _tail_lines(os.path.join(_uploads(), '_system', 'alerts.jsonl'), 300_000):
@@ -62,8 +56,10 @@ def _alerts(now):
         except ValueError:
             logger.debug('صحة النظام: سطر إنذار مش JSON')
             continue
+        if not isinstance(d, dict):
+            continue
         at = _parse_iso(d.get('at'))
-        if at and now - at <= timedelta(days=7):
+        if at and timedelta(0) <= now - at <= timedelta(days=7):
             out.append({'at': d.get('at'), 'title': d.get('title'), 'body': d.get('body')})
     day = sum(1 for a in out if now - _parse_iso(a['at']) <= timedelta(days=1))
     return {'last_24h': day, 'last_7d': len(out), 'recent': out[-15:][::-1]}
@@ -82,11 +78,13 @@ def _client_errors(now):
         except ValueError:
             logger.debug('صحة النظام: سطر clienterr مش JSON')
             continue
+        if not isinstance(d, dict):
+            continue
         kind = d.get('kind')
         if kind not in ('error', 'promise', 'page-dead', 'resource'):
             continue
         at = _parse_iso(d.get('at'))
-        if not at or now - at > timedelta(days=1):
+        if not at or not timedelta(0) <= now - at <= timedelta(days=1):
             continue
         ua = str(d.get('ua') or '').lower()
         if d.get('cascade') or any(c in ua for c in _CRAWLERS):
@@ -113,24 +111,29 @@ def _backup(now):
     except (OSError, ValueError) as e:
         logger.info('صحة النظام: حالة النسخة الاحتياطية مش متاحة: %s', e)
         return {'known': False}
+    if not isinstance(d, dict):
+        return {'known': False}
     at = _parse_iso(d.get('at'))
     age_h = round((now - at).total_seconds() / 3600, 1) if at else None
-    return {'known': True, 'at': d.get('at'), 'ok': bool(d.get('ok')),
-            'age_hours': age_h, 'stale': age_h is None or age_h > 26,
-            'db_bytes': d.get('db_bytes'), 'remote': bool(d.get('remote')),
+    uploaded = d.get('remote_uploaded')
+    return {'known': True, 'at': at.isoformat() if at else None, 'ok': d.get('ok') is True,
+            'age_hours': age_h, 'stale': not at or not timedelta(0) <= now - at <= timedelta(hours=26),
+            'db_bytes': d.get('db_bytes'), 'remote': d.get('remote') is True,
+            'remote_uploaded': uploaded if isinstance(uploaded, bool) else None,
             'copies': d.get('copies')}
 
 
 def _server_errors(now):
     since = (now - timedelta(days=1)).isoformat()
     try:
-        r = db.table('system_error_logs').select('created_at, error_message, endpoint').gte(
-            'created_at', since).order('created_at', desc=True).limit(200).execute()
+        r = db.table('system_error_logs').select('created_at, error_message, endpoint', count='exact').gte(
+            'created_at', since).order('created_at', desc=True).limit(8).execute()
         rows = r.data or []
+        count = getattr(r, 'count', None)
     except Exception:
         logger.warning('صحة النظام: تعذّر قراءة system_error_logs', exc_info=True)
         return {'known': False}
-    return {'known': True, 'last_24h': len(rows),
+    return {'known': True, 'last_24h': count if count is not None else len(rows),
             'recent': [{'at': x.get('created_at'), 'endpoint': x.get('endpoint'),
                         'message': str(x.get('error_message') or '')[:160]} for x in rows[:8]]}
 
@@ -150,6 +153,11 @@ def _whatsapp(now):
         out['accounts'] = [{'label': a.get('label'), 'status': a.get('status'),
                             'bot_enabled': bool(a.get('bot_enabled'))} for a in accs]
         out['last_inbound'] = _last('wa_messages', [('direction', 'inbound')], 'ts')
+        out['cloud_configured'] = bool(os.getenv('WHATSAPP_PHONE_ID') and os.getenv('WHATSAPP_TOKEN'))
+        sent = (db.table('whatsapp_messages').select('created_at').eq('direction', 'outbound')
+                .in_('wa_status', ['sent', 'delivered', 'read']).order('created_at', desc=True)
+                .limit(1).execute())
+        out['last_timeline_outbound'] = (sent.data or [{}])[0].get('created_at')
         out['last_bot_reply'] = _last('bot_messages', [('role', 'bot')], 'created_at')
         since = (now - timedelta(days=1)).isoformat()
         convs = db.table('bot_conversations').select('state').gte(
@@ -206,6 +214,23 @@ def _funnel(now):
     return out
 
 
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def _operations(now):
+    org = core.get_tenant() or core._org_for_user(request.user_id)
+    snapshot = core.get_setting("source_refresh_server:" + str(org), None, fresh=True) if org else None
+    agents = {"known": False}
+    if org:
+        import company_workflow_store
+        try:
+            agents = {"known": True, **company_workflow_store.operations(org, request.user_id)}
+        except Exception:
+            logger.warning("Could not read agent operation counters", exc_info=True)
+    return {"sources": source_summary(snapshot, now), "agents": agents}
+
+
 @bp.route('/admin/health')
 def system_health_page():
     # الصفحة نفسها مابتعرضش بيانات — البيانات من الـAPI تحت بتوكن الأدمن.
@@ -215,9 +240,10 @@ def system_health_page():
 @bp.route('/api/admin/system-health', methods=['GET'])
 @check_role(['owner', 'admin'])
 def system_health_api():
-    now = datetime.now(timezone.utc)
+    now = _now()
     return success_response({
         'generated_at': now.isoformat(),
+        'operations': _operations(now),
         'alerts': _alerts(now),
         'client_errors': _client_errors(now),
         'server_errors': _server_errors(now),

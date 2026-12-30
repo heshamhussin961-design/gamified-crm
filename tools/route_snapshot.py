@@ -28,6 +28,8 @@
     python tools/route_snapshot.py            # قارن بالصورة
 """
 import argparse
+import ast
+import inspect
 import json
 import os
 import re
@@ -49,7 +51,7 @@ GUARD_DECORATORS = (
 )
 
 
-def _source_guards():
+def _source_guards(view_sources=None):
     """
     الديكوريترز من **المصدر** مش من وقت التشغيل.
 
@@ -64,10 +66,14 @@ def _source_guards():
     for dirpath, dirnames, files in os.walk(ROOT):
         dirnames[:] = [d for d in dirnames
                        if d not in ('node_modules', '.git', 'venv', '.venv', '__pycache__')]
+        if os.path.abspath(dirpath) == os.path.abspath(ROOT):
+            dirnames[:] = [d for d in dirnames if d not in ('output', '.worktrees')]
         for fn in files:
             if not fn.endswith('.py'):
                 continue
             path = os.path.join(dirpath, fn)
+            if view_sources is not None and os.path.normcase(os.path.realpath(path)) not in view_sources:
+                continue
             # ملف مش UTF-8 أو مش مقروء: بنعدّيه **بصوت** — السكوت هنا
             # معناه مسارات مختفية من الصورة من غير ما حد يعرف.
             try:
@@ -79,17 +85,27 @@ def _source_guards():
                 continue
             if '.route(' not in src:
                 continue
+            # A maintenance script can contain an old route inside a multiline
+            # string. Only decorators attached to actual functions count.
+            tree = ast.parse(src.removeprefix('\ufeff'), filename=path)
+            decorators = {
+                dec.lineno for node in ast.walk(tree)
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                for dec in node.decorator_list
+            }
             lines = src.split('\n')
             for i, line in enumerate(lines):
+                if i + 1 not in decorators:
+                    continue
                 m = re.match(r"\s*@(?:app|bp|\w+_bp)\.route\(\s*['\"]([^'\"]+)['\"]", line)
                 if not m:
                     continue
                 rule = m.group(1)
                 guards, name = [], None
                 for nxt in lines[i + 1:i + 25]:
-                    d = re.match(r'\s*@(?:core\.)?(\w+)', nxt)
+                    d = re.match(r'\s*@([\w.]+)', nxt)
                     if d:
-                        if d.group(1) in GUARD_DECORATORS:
+                        if d.group(1).rsplit('.', 1)[-1] in GUARD_DECORATORS:
                             guards.append(nxt.strip())
                         continue
                     f = re.match(r'\s*def\s+(\w+)', nxt)
@@ -99,6 +115,9 @@ def _source_guards():
                     if nxt.strip() and not nxt.strip().startswith(('#', '"', "'", ')')):
                         break
                 if name:
+                    previous = out.get(rule, {}).get(name)
+                    if previous is not None and previous != sorted(guards):
+                        raise ValueError(f'Conflicting route guards for {rule} ({name})')
                     out.setdefault(rule, {})[name] = sorted(guards)
     return out
 
@@ -109,7 +128,13 @@ def snapshot():
     import tests.conftest  # noqa: F401  — بيحط إعدادات وهمية قبل الاستيراد
     import app as app_module
 
-    guards = _source_guards()
+    # Scan the modules defining the registered views, including moved blueprints.
+    # Historical migration scripts may contain old application source as data.
+    view_sources = {
+        os.path.normcase(os.path.realpath(inspect.getfile(inspect.unwrap(view))))
+        for view in app_module.app.view_functions.values()
+    }
+    guards = _source_guards(view_sources)
     rules = []
     for r in app_module.app.url_map.iter_rules():
         methods = sorted(m for m in r.methods if m not in ('HEAD', 'OPTIONS'))

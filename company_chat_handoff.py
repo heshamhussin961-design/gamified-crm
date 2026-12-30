@@ -18,6 +18,8 @@ def request_fingerprint(body):
     # Keep historical request identities stable while binding new requests to their recipient.
     if 'direct_target' in body:
         value['direct_target']=body['direct_target']
+    if body.get('assign_to_persona') is True:
+        value['assign_to_persona'] = True
     return hashlib.sha256(json.dumps(value,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 
 
@@ -79,7 +81,7 @@ def dispatch(origin,value,request_id=None):
             raise WorkflowError('المحادثة المباشرة نصية فقط، استخدم المحادثة العادية لهذا الطلب',422)
     original=str(body.get('message') or '').strip()
     if value['new_image'] and body.get('image_choice')!='new':
-        return {'reply':'التكليف محتاج صورة جديدة. اختار توليدها عشان يبدأ التصميم داخل سقف الشركة.',
+        return {'reply':'التكليف محتاج صورة جديدة. اختار توليدها عشان يبدأ التصميم داخل المكتب.',
           'choices':['new'],'team_draft':value,'records':[],'image':None,'cost_usd':0}
     try:rid=str(uuid.UUID(str(request_id or body.get('request_id'))))
     except (ValueError,TypeError):raise WorkflowError('حدّث الصفحة لتسجيل التكليف بمعرف يمنع تكراره',400) from None

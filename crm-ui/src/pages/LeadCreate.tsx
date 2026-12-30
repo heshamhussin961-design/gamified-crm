@@ -12,13 +12,13 @@ export function LeadCreate({ open, onClose, onDone }: { open: boolean; onClose: 
   return (
     <Modal
       title={t('ليد جديد')} open={open} onCancel={onClose} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy}
-      onOk={() => form.validateFields().then((v) => run(async () => {
+      onOk={() => form.submit()}
+    >
+      <Form form={form} layout="vertical" initialValues={{ source: 'manual', status: 'new' }} onFinish={(v) => run(async () => {
         const r = await api<any>('/api/leads', { method: 'POST', body: v, raw: true });
         // رقم موجود قبل كده: السيرفر بيرجّع 200 بالليد القديم — مش «اتضاف»
         if (r.httpStatus !== 201) throw new Error(r.message || t('الرقم ده موجود قبل كده'));
-      }, t('الليد اتضاف ✅'), () => { form.resetFields(); onDone(); onClose(); }))}
-    >
-      <Form form={form} layout="vertical" initialValues={{ source: 'manual', status: 'new' }}>
+      }, t('الليد اتضاف ✅'), () => { form.resetFields(); onDone(); onClose(); })}>
         <Form.Item name="name" label={t('الاسم')} rules={[{ required: true, message: t('الاسم مطلوب') }]}><Input /></Form.Item>
         <Form.Item name="phone" label={t('الموبايل (بكود الدولة)')} rules={[{ required: true, message: t('الرقم مطلوب') }]}>
           <Input dir="ltr" style={{ direction: 'ltr' }} placeholder="+9715xxxxxxxx" />

@@ -397,9 +397,8 @@ def whatsapp_inbound():
                         # ده الرد بيضيع في صمت والـCRM يفتكر إنه اتبعت.
                         _r = whatsapp_client.send_text(from_phone, bot_result['reply'])
                         if not _r.get('ok'):
-                            logger.warning(
-                                'ميتا: رد البوت ماوصلش — %s | لـ%s',
-                                _r.get('reason') or _r.get('error') or 'unknown', from_phone)
+                            logger.warning('ميتا: لم يتأكد إرسال رد البوت (skipped=%s)',
+                                           _r.get('skipped') is True)
                     # send brochure/document if the bot requested it
                     out_media = bot_result.get('media')
                     if out_media and out_media.get('url'):
@@ -870,6 +869,11 @@ def _run_auto_distribute():
     """
     if not DISTRIBUTE_ON:
         return {'skipped': 'مطفي (AUTO_DISTRIBUTE=0)'}
+
+    import core
+    import lead_batches
+    if lead_batches.enabled(core.get_tenant()):
+        return lead_batches.tick(core.get_tenant())
 
     today = datetime.utcnow().date().isoformat()
     try:
@@ -1417,7 +1421,7 @@ def _wa_ensure_lead(phone, name=None):
         _lead, _new = upsert_lead(db, {
             'name': name or 'عميل واتساب', 'phone': phone,
             'phone_clean': clean_phone(phone),
-            'source': 'whatsapp_qr', 'status': 'new', 'quality': 'cold',
+            'source': 'whatsapp_history', 'status': 'new', 'quality': 'cold',
         })
         return (_lead or {}).get('id')
     except Exception:
@@ -2269,7 +2273,8 @@ def _qual_complete(phone, lead, ad=None):
         row['source_detail'] = (ad.get('title') or '')[:200] or None
         if ad.get('source_id'):
             row['imported_from'] = 'wa_ad_' + str(ad['source_id'])[:60]
-    owner = os.getenv('FB_LEADS_ASSIGN_TO', '').strip()
+    from fb_lead_sync import legacy_assignment_owner
+    owner = legacy_assignment_owner()
     if owner:
         row['assigned_to'] = owner
     lead_id = None
@@ -2592,6 +2597,16 @@ def wa_gateway_inbound():
             if claim_from_message(from_phone, body):
                 is_customer = True
 
+    # A paid enquiry must reach the CRM even when the replying bot is disabled.
+    # Do not turn unrelated personal contacts, outgoing messages or groups into leads.
+    if (direction == 'inbound' and not is_customer and not data.get('is_group')
+            and _is_personal_chat(chat_jid) and from_phone
+            and (data.get('ad_referral') or {}).get('source_id')):
+        created = _auto_create_lead_from_whatsapp(clean_phone(from_phone), {
+            'referral': data['ad_referral'], 'profile_name': data.get('name'),
+        })
+        is_customer = bool(created)
+
     def _store_message():
         """
         تخزين الرسالة في **الجدولين**:
@@ -2743,10 +2758,8 @@ def wa_gateway_inbound():
                             'body': reply, 'type': 'text',
                         }).execute()
                 else:
-                    logger.warning(
-                        'wa: رد البوت ماوصلش للواتساب — %s | لـ%s | أول ٤٠ حرف: %s',
-                        _snd.get('reason') or _snd.get('error') or 'unknown',
-                        from_phone, (reply or '')[:40])
+                    logger.warning('wa: لم يتأكد إرسال رد البوت (skipped=%s)',
+                                   _snd.get('skipped') is True)
             # ── لو حصل تحويل لموظف، نسجّله ونبعت للموظف على الواتساب ──
             notify = bot_result.get('notify') or {}
             if notify.get('type') in ('sales_handoff', 'hr_handoff'):

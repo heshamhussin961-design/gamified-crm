@@ -1,7 +1,9 @@
 """Server-only Salma refresh supervisor. No desktop dependency or source API purchase."""
 import argparse
+from contextlib import ExitStack
 from datetime import datetime, timedelta, timezone
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -10,6 +12,8 @@ import signal
 import subprocess
 import uuid
 from zoneinfo import ZoneInfo
+
+logger = logging.getLogger(__name__)
 
 ORG = '00000000-0000-0000-0000-000000000001'
 ROOT = Path('/srv/saeb-browser')
@@ -36,6 +40,11 @@ def due(source, state, instant):
     if source != 'reelly' and local.hour < 9:
         return False
     attempt = state.get('last_attempt')
+    if state.get('reason') == 'storage_low' and attempt:
+        # Only local capacity recovery is retryable. Access warnings retain
+        # their daily stop; all per-phase disk guards still run unchanged.
+        return (instant - datetime.fromisoformat(attempt) >= timedelta(minutes=30)
+                and shutil.disk_usage('/').free >= RESERVE + 300 * 1024 ** 2)
     if source == 'reelly':
         # Anchor the daily cadence to the start, so a long archive review does
         # not push tomorrow's start back by its whole duration. The run lock
@@ -75,9 +84,11 @@ with app.app_context():
                    stdout=subprocess.DEVNULL, timeout=60)
 
 
-def command(args, log, timeout):
-    with log.open('ab') as stream:
-        process = subprocess.Popen(args, stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
+def command(args, log, timeout, input_path=None):
+    with ExitStack() as stack:
+        stream = stack.enter_context(log.open('ab'))
+        source = stack.enter_context(Path(input_path).open('rb')) if input_path else None
+        process = subprocess.Popen(args, stdin=source, stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
         try:
             code = process.wait(timeout=timeout)
         except subprocess.TimeoutExpired as exc:
@@ -97,12 +108,15 @@ def command(args, log, timeout):
 def failure_reason(content):
     reasons = ('storage_low', 'source_access_warning', 'reelly_owner_login',
                'reelly_source_access_paused', 'dubai_owner_login_required',
-               'dubai_source_layout_changed', 'dari_export_count_mismatch')
+               'dubai_source_layout_changed', 'dari_export_count_mismatch',
+               'dari_counter_missing', 'dari_source_unavailable', 'dari_unexpected_filter',
+               'dari_export_timeout', 'dari_export_failed', 'source_navigation_changed')
     for line in reversed(content.splitlines()):
         values = []
         try:
             value = json.loads(line)
         except ValueError:
+            logger.debug('Collector line is not JSON; checking textual failure markers')
             value = None
         if isinstance(value, dict):
             if value.get('storage_low') is True:
@@ -110,10 +124,14 @@ def failure_reason(content):
             if value.get('source_stop') is True:
                 return 'source_access_warning'
             values = [value.get(k) for k in ('error', 'reason')]
+        elif re.match(r'^(?:[\w.]*\.)?TimeoutError:', line):
+            return 'step_timeout'
         elif match := re.match(r'^(?:[\w.]*Error|[\w.]*Exception|[\w.]*SourceUnavailable):\s*(.+)$', line):
             values = [match[1]]
         for value in values:
             if isinstance(value, str):
+                if re.fullmatch(r'reelly_full_catalog_key_required|reelly_clients_[a-z_]+',value):
+                    return value
                 if value in ('source_http_401', 'source_http_403', 'source_http_429'):
                     return 'source_access_warning'
                 if reason := next((r for r in reasons if r in value), None):
@@ -123,9 +141,9 @@ def failure_reason(content):
     return 'source_step_failed'
 
 
-def app_command(script, *args, seconds=600):
+def app_command(script, *args, seconds=600, stdin=False):
     # The in-container timeout stops the actual worker too, not just docker exec.
-    return ['docker', 'exec', 'alsaeb-crm', 'timeout', '-s', 'TERM', '-k', '30',
+    return ['docker', 'exec', *(['-i'] if stdin else []), 'alsaeb-crm', 'timeout', '-s', 'TERM', '-k', '30',
             str(seconds), 'python', script, *args]
 
 
@@ -146,14 +164,63 @@ def prepare_attempt(source, record):
     if source == 'reelly':
         record.setdefault('run_id', str(uuid.uuid4()))
     record.update(status='running', last_attempt=now().isoformat(), reason=None)
+    record.pop('finished_at', None)
 
 
-def copy_into_app(capture):
+def capture_files(capture):
     files = list(capture.rglob('*'))
     if len(files) > 20000 or any(p.is_symlink() for p in files):
         raise ValueError('Unexpected capture tree')
     if any(p.is_file() and (p.suffix not in ('.json', '.csv') or p.stat().st_size > 50 * 1024**2) for p in files):
         raise ValueError('Unexpected capture file')
+    return files
+
+
+def catalogue_chunks(capture):
+    """Keep immutable receipts on disk; only one project is in transit at once."""
+    capture_files(capture)
+    header = {'index': json.loads((capture/'index.json').read_text(encoding='utf8')),
+              'status': json.loads((capture/'status.json').read_text(encoding='utf8'))}
+    def encoded(value):
+        raw = (json.dumps(value, ensure_ascii=False)+'\n').encode('utf8')
+        if len(raw) > 50 * 1024**2:
+            raise ValueError('Unexpected capture file size')
+        if shutil.disk_usage('/').free < RESERVE + len(raw)*12:
+            raise RuntimeError('storage_low')
+        return raw
+    yield encoded(header)
+    for path in sorted((capture/'projects').glob('*.json')):
+        yield encoded(json.loads(path.read_text(encoding='utf8')))
+
+
+def stream_catalogue(capture, run_id, log):
+    args = app_command('tools/import_reelly_catalog.py', '--stream', '--organization', ORG,
+                       '--run-id', run_id, '--executor', 'server', seconds=1740, stdin=True)
+    with log.open('ab') as output:
+        process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=output,
+                                   stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            for chunk in catalogue_chunks(capture):
+                process.stdin.write(chunk)
+                process.stdin.flush()
+            process.stdin.close()
+            code = process.wait(timeout=1800)
+            if code:
+                raise RuntimeError(failure_reason(log.read_text(errors='replace')[-6000:]))
+        except BrokenPipeError as exc:
+            raise RuntimeError(failure_reason(log.read_text(errors='replace')[-6000:])) from exc
+        finally:
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGTERM)
+                try:
+                    process.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    logger.warning('Stopping timed-out catalogue stream process group')
+                    os.killpg(process.pid, signal.SIGKILL); process.wait()
+
+
+def copy_into_app(capture):
+    files = capture_files(capture)
     size = sum(p.stat().st_size for p in files if p.is_file())
     if shutil.disk_usage('/').free < RESERVE + size * 12:
         raise RuntimeError('storage_low')
@@ -197,6 +264,7 @@ def import_coverage(log):
         try:
             value = json.loads(line)
         except ValueError:
+            logger.debug('Skipping non-JSON collector line while locating the import receipt')
             continue
         if not isinstance(value, dict) or not {'complete', 'collected', 'imported', 'incomplete', 'missing'} <= value.keys():
             continue
@@ -210,7 +278,48 @@ def import_coverage(log):
     raise RuntimeError('reelly_import_receipt_missing')
 
 
+def market_receipt(path, source, *, phase=None, expected=None):
+    """Bind preview and committed receipts to one immutable source capture."""
+    try:
+        lines = path.read_text(encoding='utf8')
+        result = json.loads(lines.splitlines()[-1] if phase else lines)
+        item, = result['sources']
+        total = item['source_total']
+        coverage = item['coverage']
+        if (item['source'] != source or type(total) is not int or total <= 0
+                or coverage not in ('full_export', 'visible_sample')
+                or (source == 'dari' and coverage != 'full_export')
+                or not re.fullmatch('[a-f0-9]{64}', item['sha256'])):
+            raise ValueError('Invalid source capture')
+        if not phase:
+            return {k: item[k] for k in ('source_total', 'coverage', 'captured_at', 'sha256')}
+        rows = item['rows']
+        if (result['status'] != phase or type(rows) is not int or not 0 < rows <= total
+                or (coverage == 'full_export' and rows != total)
+                or any(item[key] != expected[key] for key in ('source_total', 'coverage', 'sha256'))
+                or ('rows' in expected and rows != expected['rows'])):
+            raise ValueError('Import does not match the capture')
+        if phase == 'preview':
+            return dict(expected, rows=rows)
+        saved = item['import']
+        if not saved['snapshot_id'] or type(saved['created']) is not bool or saved['rows'] != rows:
+            raise ValueError('Incomplete import receipt')
+        return dict(expected, created=saved['created'])
+    except (ValueError, TypeError, KeyError, IndexError, FileNotFoundError) as exc:
+        raise RuntimeError('market_import_unverified') from exc
+
+
 def refresh(source, record, logs):
+    if source == 'reelly' and (STATE/'reelly-clients.enabled').is_file():
+        # One scheduler and the same disk/locking guards for both transports.
+        log = logs/'clients-api.log'
+        command(app_command('-m','tools.server_sources.reelly_clients',seconds=6*3600-60),log,6*3600)
+        receipt = json.loads(log.read_text(encoding='utf8').splitlines()[-1])
+        count = receipt['source_count']
+        if not count or (receipt['imported'],receipt['collected'],receipt['distinct_projects'])!=(count,count,count):
+            raise RuntimeError('reelly_clients_db_verification')
+        record.update(receipt=receipt,warnings=[])
+        return
     capture = capture_path(record, source)
     record['capture'] = str(capture)
     captured = capture / ('capture-receipt.json' if source == 'reelly' else 'manifest.json')
@@ -222,19 +331,19 @@ def refresh(source, record, logs):
         if source != 'reelly':
             args += ['--source', source]
         command(args, logs / 'capture.log', 6 * 3600 if source == 'reelly' else 1200)
-    target = copy_into_app(capture)
+    target = copy_into_app(capture) if source != 'reelly' else None
     try:
         if source != 'reelly':
             options = ['--manifest', target + '/manifest.json', '--organization', ORG]
+            receipt = market_receipt(captured, source)
             command(app_command('tools/refresh_market_data.py', *options, seconds=120), logs / 'validate.log', 180)
+            preview = market_receipt(logs / 'validate.log', source, phase='preview', expected=receipt)
             command(app_command('tools/refresh_market_data.py', *options, '--apply', seconds=540), logs / 'import.log', 600)
-            receipt = json.loads(captured.read_text())['sources'][0]
-            record['receipt'] = {k: receipt[k] for k in ('source_total', 'coverage', 'captured_at', 'sha256')}
+            record['receipt'] = market_receipt(logs / 'import.log', source, phase='completed', expected=preview)
+            record['warnings'] = []
         else:
             run_id = record.setdefault('run_id', str(uuid.uuid4()))
-            command(app_command('tools/import_reelly_catalog.py',
-                     '--directory', target, '--organization', ORG, '--run-id', run_id, '--executor', 'server', seconds=1740),
-                    logs / 'import.log', 1800)
+            stream_catalogue(capture, run_id, logs / 'import.log')
             record['receipt'] = json.loads(captured.read_text())
             coverage = import_coverage(logs / 'import.log')
             record['receipt'].update(coverage)
@@ -252,7 +361,46 @@ def refresh(source, record, logs):
                     record['warnings'].append(phase + ':' + str(exc))
                     print(json.dumps({'phase': phase, 'requires_review': str(exc)}), flush=True)
     finally:
-        remove_app_copy(target)
+        if target is not None:
+            remove_app_copy(target)
+
+
+def run_cycle(source=None, *, force=False):
+    """Run under the service lock, recording each result before moving to the next source."""
+    file = STATE / 'state.json'
+    state = json.loads(file.read_text(encoding='utf8')) if file.exists() else {}
+    failed = []
+    for name in (source,) if source else SOURCES:
+        record = state.setdefault(name, {})
+        if record.get('enabled') is False or (not force and not due(name, record, now())):
+            continue
+        prepare_attempt(name, record)
+        logs = STATE / 'logs' / (name + '-' + now().strftime('%Y%m%dT%H%M%SZ'))
+        logs.mkdir(parents=True)
+        save(file, state)
+        publish(state)
+        try:
+            if name == 'dari':
+                # Preserve the existing snapshot archive, lock and restore verification.
+                command(app_command('-', '--organization', ORG, '--apply', seconds=900, stdin=True),
+                        logs / 'history-storage.log', 960, input_path=CODE / 'archive_market_history.py')
+            if shutil.disk_usage('/').free < RESERVE + 60 * 1024 ** 2:
+                raise RuntimeError('storage_low')
+            refresh(name, record, logs)
+        except Exception as exc:
+            failed.append(name)
+            reason = str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__
+            record.update(status='needs_attention', reason=reason)
+            print(json.dumps({'source': name, 'status': record['status'], 'reason': reason}), flush=True)
+        else:
+            status = 'completed_with_gaps' if record.get('warnings') else 'completed'
+            record.update(status=status, last_success=now().isoformat())
+            record.pop('capture', None)
+            record.pop('run_id', None)
+        record['finished_at'] = now().isoformat()
+        save(file, state)
+        publish(state)
+    return 1 if failed else 0
 
 
 def main():
@@ -266,30 +414,10 @@ def main():
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            print('Another server refresh owns the lock'); return
-        file = STATE / 'state.json'
-        state = json.loads(file.read_text()) if file.exists() else {}
-        for source in (args.source,) if args.source else SOURCES:
-            record = state.setdefault(source, {})
-            if not args.force and not due(source, record, now()):
-                continue
-            prepare_attempt(source, record)
-            logs = STATE / 'logs' / (source + '-' + now().strftime('%Y%m%dT%H%M%SZ'))
-            logs.mkdir(parents=True)
-            save(file, state); publish(state)
-            try:
-                if shutil.disk_usage('/').free < RESERVE + 60 * 1024 ** 2:
-                    raise RuntimeError('storage_low')
-                refresh(source, record, logs)
-            except Exception as exc:
-                record.update(status='needs_attention', reason=str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__)
-                print(json.dumps({'source': source, 'status': record['status'], 'reason': record['reason']}), flush=True)
-            else:
-                record.update(status='completed_with_gaps' if record.get('warnings') else 'completed', last_success=now().isoformat())
-                record.pop('capture', None); record.pop('run_id', None)
-            record['finished_at'] = now().isoformat()
-            save(file, state); publish(state)
+            print('Another server refresh owns the lock')
+            return 0
+        return run_cycle(args.source, force=args.force)
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())

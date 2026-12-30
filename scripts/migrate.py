@@ -88,6 +88,72 @@ def _checksum(path):
         return hashlib.sha256(f.read()).hexdigest()
 
 
+# Only statement boundaries matter. SQL in a quoted function body, string,
+# identifier, or comment is opaque and must remain byte-for-byte intact.
+_TOKEN = re.compile(
+    r"--[^\r\n]*|/\*|[Ee]'(?:[^'\\]|\\.|'')*'|'(?:[^']|'')*'"
+    r'|"(?:[^"]|"")*"|\$(?:[^\W\d]\w*)?\$|[^\W\d][\w$]*|\S', re.S)
+_COMMENT_EDGE = re.compile(r'/\*|\*/')
+
+
+def _sql_tokens(sql):
+    i = 0
+    while match := _TOKEN.search(sql, i):
+        token, i = match.group(), match.end()
+        if token.startswith('--'):
+            continue
+        if token == '/*':
+            depth = 1
+            while depth:
+                edge = _COMMENT_EDGE.search(sql, i)
+                if not edge:
+                    raise ValueError('Unterminated SQL comment')
+                i = edge.end()
+                depth += 1 if edge.group() == '/*' else -1
+            continue
+        if token.startswith('$') and len(token) > 1:
+            close = sql.find(token, i)
+            if close < 0:
+                raise ValueError('Unterminated SQL body')
+            i = close + len(token)
+        elif token in ("'", '"'):
+            raise ValueError('Unterminated SQL literal')
+        yield match.start(), token.upper()
+
+
+def _migration_sql(sql):
+    """Remove one legacy BEGIN/COMMIT pair. The runner owns the only commit.
+
+    Some older files have extra DDL after COMMIT. Keep that DDL inside the
+    same transaction. Reject other transaction layouts before executing SQL.
+    """
+    commands = []
+    first = []
+    for pos, token in _sql_tokens(sql):
+        if token == ';':
+            if first:
+                commands.append((first, pos + 1))
+                first = []
+        elif len(first) < 2:
+            first.append((pos, token))
+    if first:
+        commands.append((first, len(sql)))
+    controls = []
+    for head, end in commands:
+        start, word = head[0]
+        if word in ('BEGIN', 'COMMIT') and len(head) == 1:
+            controls.append((word, start, end))
+        elif (word in ('BEGIN', 'COMMIT', 'END', 'ROLLBACK', 'ABORT', 'START', 'SAVEPOINT', 'RELEASE')
+              or (word == 'PREPARE' and len(head) > 1 and head[1][1] == 'TRANSACTION')):
+            raise ValueError('Unsupported transaction command in migration')
+    if not controls:
+        return sql
+    if [item[0] for item in controls] != ['BEGIN', 'COMMIT']:
+        raise ValueError('Expected a single BEGIN/COMMIT wrapper')
+    (_, a, b), (_, c, d) = controls
+    return sql[:a] + sql[b:c] + sql[d:]
+
+
 def discover():
     """كل ملفات المايجريشن بالترتيب: المؤرَّخة الأول، وبعدين الباقي أبجديًا."""
     if not os.path.isdir(MIGRATIONS_DIR):
@@ -162,6 +228,9 @@ def cmd_baseline(conn):
 
 
 def cmd_apply(conn, dry_run=False):
+    if getattr(conn, 'autocommit', False):
+        logger.error('Migration runner requires a transactional connection')
+        return 1
     cur = conn.cursor()
     ensure_table(cur)
     conn.commit()
@@ -191,14 +260,16 @@ def cmd_apply(conn, dry_run=False):
     who = os.getenv('USER') or os.getenv('USERNAME') or 'unknown'
     for name in pending:
         path = os.path.join(MIGRATIONS_DIR, name)
-        with open(path, encoding='utf-8') as f:
-            sql = f.read()
         print(f'  ▶ {name} ... ', end='', flush=True)
         try:
+            with open(path, 'rb') as f:
+                raw = f.read()
+            checksum = hashlib.sha256(raw).hexdigest()
+            sql = _migration_sql(raw.decode('utf-8-sig').replace('\r\n', '\n'))
             cur.execute(sql)
             cur.execute(
                 'INSERT INTO schema_migrations (filename, checksum, applied_by) '
-                'VALUES (%s, %s, %s)', (name, _checksum(path), who))
+                'VALUES (%s, %s, %s)', (name, checksum, who))
             conn.commit()
             print('تمام')
         except Exception as e:

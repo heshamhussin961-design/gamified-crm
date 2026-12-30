@@ -3,9 +3,26 @@ import json
 
 import httpx
 import pytest
-from postgrest import SyncPostgrestClient
+from postgrest import SyncPostgrestClient, SyncRequestBuilder
 
 import core
+
+
+def test_negated_filter_keeps_company_on_the_executed_query():
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(200, json=[])
+
+    with httpx.Client(base_url='https://db.invalid', transport=httpx.MockTransport(respond)) as db:
+        query = core._ScopedQuery(SyncRequestBuilder(db, '/leads'), 'company-a').select('id')
+        query.not_.is_('assigned_to', 'null').order('id').range(0, 24).execute()
+
+    assert len(requests) == 1
+    params = requests[0].url.params
+    assert params['assigned_to'] == 'not.is.null'
+    assert params.get_list('organization_id') == ['eq.company-a']
 
 
 @pytest.mark.parametrize('terminal', [None, 'single', 'maybe_single'])

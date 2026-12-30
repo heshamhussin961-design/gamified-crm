@@ -2,6 +2,7 @@
  "_ليه_الملف_ده": "المسارات دي مالهاش مستهلك في أي واجهة، وده **مقصود** لكل واحد منهم للسبب المكتوب جنبه. الملف ده سقّاطة: أي مسار جديد يبقى بلا مستهلك بيفشّل `audit_wiring` لحد ما حد يقرر — يوصّله بواجهة، أو يمسحه، أو يضيفه هنا بسبب. من غير الملف ده التنبيه بيفضل ٨١ سطر دايمًا، ومحدش بيقراه، وأول مسار مكسور حقيقي بيضيع وسطهم.",
  "routes": {
   "/api/admin/import/numbers": "أداة إدارية بتتنده يدويًا أو من الكرون، مش من زرار في الشاشة.",
+  "/api/admin/mobile-review/setup": "Authenticated HTML page alias of /app/mobile-review-setup; rendered for the owner, not a JSON API called by JavaScript.",
   "/api/admin/retention/run": "أداة إدارية بتتنده يدويًا أو من الكرون، مش من زرار في الشاشة.",
   "/api/admin/users/<user_id>/gdpr-delete": "أداة إدارية بتتنده يدويًا أو من الكرون، مش من زرار في الشاشة.",
   "/api/agent/briefing/notify": "الوكيل والذكاء — جزء بيتنده من `agent_tools.py` وجزء متبني من غير واجهة.",

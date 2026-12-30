@@ -9,6 +9,8 @@ import contextlib
 import hmac
 import os
 
+from offer_inventory import availability, evidence
+
 from flask import (
     Blueprint,  # noqa: F401
     Response,
@@ -24,7 +26,6 @@ from core import (
     geocode_location,
     logger,
     or_ilike,
-    quiet,
     rate_limit,
     require_auth,
     success_response,
@@ -50,14 +51,20 @@ def get_listings():
         return error_response('Invalid listing filters or pagination', 400)
 
     try:
-        columns = '*, owners(name, phone), agents:employees!listings_agent_id_fkey(full_name)'
-        if args.get('fields') == 'selector':
+        for_offer = args.get('offerable') == '1'
+        columns = '*, owners(name, phone), agents:employees!listings_agent_id_fkey(full_name), projects(name)'
+        if for_offer:
+            columns = ('id,title,price,currency,status,project_id,reference_number,location,building_name,'
+                       'price_recorded_at,features,updated_at')
+        elif args.get('fields') == 'selector':
             columns = 'id,title,reference_number,owner_id,location,price,listing_type,status'
 
         def filtered_query():
             q = db.table('listings').select(columns, count='exact')
+            if for_offer:
+                q = q.eq('status', 'available').gt('price', 0)
             for key in ('listing_type', 'property_type', 'status'):
-                if args.get(key):
+                if args.get(key) and not (for_offer and key == 'status'):
                     q = q.eq(key, args[key])
             if bedrooms is not None:
                 q = q.gte('bedrooms', 5) if bedrooms == 5 else q.eq('bedrooms', bedrooms)
@@ -78,11 +85,28 @@ def get_listings():
             result = filtered_query().range(0, 0).execute()
             return success_response({'listings': [], 'total': int(result.count),
                                      'page': page, 'per_page': per_page})
-        return success_response({'listings': result.data, 'total': int(result.count),
+        rows = []
+        for item in result.data or []:
+            if for_offer and availability(item) != 'available':
+                continue
+            row = item if not for_offer and args.get('fields') == 'selector' else {**item, **evidence(item)}
+            if for_offer:
+                row.pop('features', None)
+            rows.append(row)
+        return success_response({'listings': rows, 'total': int(result.count),
                                  'page': page, 'per_page': per_page})
     except Exception as exc:
         logger.warning('Listing query failed: %s', type(exc).__name__)
         return error_response('تعذر تحميل العقارات', 503)
+
+
+def _valid_project(value):
+    if value is None:
+        return True
+    if not isinstance(value, str) or not value:
+        return False
+    rows = db.table('projects').select('id').eq('id', value).limit(1).execute().data or []
+    return bool(rows and rows[0]['id'] == value)
 
 
 @bp.route('/api/listings', methods=['POST'])
@@ -92,6 +116,8 @@ def create_listing():
         body = request.get_json()
         if not body or not body.get('title'):
             return error_response('Title is required')
+        if not _valid_project(body.get('project_id')):
+            return error_response('المشروع غير موجود', 404)
         # Auto-geocode
         _loc = body.get('location') or body.get('district') or ''
         _lat = body.get('lat'); _lng = body.get('lng')
@@ -112,6 +138,7 @@ def create_listing():
             'lng':           _lng,
             'building_name': body.get('building_name'),
             'owner_id':      body.get('owner_id'),
+            'project_id':    body.get('project_id'),
             'agent_id':      request.user_id,
             'permit_number': body.get('permit_number'),
             'images':        body.get('images'),
@@ -137,7 +164,9 @@ def update_listing(listing_id):
         allowed = ['title', 'description', 'property_type', 'listing_type', 'price',
                    'area_sqft', 'bedrooms', 'bathrooms', 'location', 'building_name', 'city',
                    'owner_id', 'status', 'permit_number', 'lat', 'lng', 'features', 'images', 'video_url',
-                   'reference_number', 'floor_number', 'parking_spots']
+                   'reference_number', 'floor_number', 'parking_spots', 'project_id']
+        if not _valid_project(body.get('project_id')):
+            return error_response('المشروع غير موجود', 404)
         updates = {k: v for k, v in body.items() if k in allowed}
         data = db.table('listings').update(updates).eq('id', listing_id).execute()
         return success_response({'listing': data.data[0] if data.data else {}})
@@ -174,18 +203,14 @@ def delete_listing(listing_id):
             return error_response('العقار غير موجود', 404)
 
         blockers = []
-        with quiet('فحص ارتباطات العقار'):
-            t = db.table('transactions').select('id', count='exact').eq(
+        for table, label in (('transactions', 'معاملة'), ('offer_items', 'بند في عروض')):
+            result = db.table(table).select('id', count='exact').eq(
                 'listing_id', listing_id).limit(0).execute()
-            n = getattr(t, 'count', 0) or 0
+            n = result.count
+            if n is None:
+                return error_response('تعذر التحقق من بيانات العرض', 503)
             if n:
-                blockers.append(f'{n} معاملة')
-        with quiet('فحص بنود العروض'):
-            o = db.table('offer_items').select('id', count='exact').eq(
-                'listing_id', listing_id).limit(0).execute()
-            n = getattr(o, 'count', 0) or 0
-            if n:
-                blockers.append(f'{n} بند في عروض')
+                blockers.append(f'{n} {label}')
 
         if blockers:
             return error_response(

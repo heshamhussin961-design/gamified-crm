@@ -3,6 +3,7 @@ import logging
 from flask import Blueprint, request
 import core
 import market_data
+from source_health import refresh_status
 
 bp = Blueprint('market_data',__name__)
 ROLES = ['owner','admin','manager','sales_agent','telesales']
@@ -21,7 +22,7 @@ def market_status():
         org=organization();result=market_data.status(org)
         result['refresh']=core.get_setting('market_refresh_schedule:'+org,None,fresh=True)
         result['last_refresh']=core.get_setting('market_refresh_last_run:'+org,None,fresh=True)
-        result['server_refresh']=core.get_setting('source_refresh_server:'+org,None,fresh=True)
+        result['server_refresh']=refresh_status(org)
         return core.success_response(market_data.json_safe(result))
     except Exception:
         logging.getLogger(__name__).exception('Market status unavailable')

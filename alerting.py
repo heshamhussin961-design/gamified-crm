@@ -166,13 +166,15 @@ def send(title, body='', key=None, blocking=False):
         try:
             _post(url, payload)
             logger.info('إنذار اتبعت: %s', title)
+            return True
         except (urllib.error.URLError, OSError, ValueError) as e:
             # ⚠️ فشل الإنذار **بيتسجّل** ومابيتبلعش. قناة إنذار
             # بتفشل في صمت أوحش من مفيش قناة: انت فاكر نفسك مغطّى.
             logger.error('فشل إرسال الإنذار (%s): %s', title, e)
+            return False
 
     if blocking:
-        _run()
+        return _run()
     else:
         threading.Thread(target=_run, daemon=True).start()
     return True

@@ -52,9 +52,10 @@
     if (!b.known) tile('t-backup', 'warn', 'مش معروف', 'السكربت لسه ماكتبش حالته');
     else if (!b.ok) tile('t-backup', 'bad', 'فشلت', fmtWhen(b.at));
     else if (b.stale) tile('t-backup', 'bad', 'متأخرة', 'آخر نسخة ' + fmtWhen(b.at));
-    else tile('t-backup', b.remote ? 'ok' : 'warn', 'سليمة',
+    else tile('t-backup', b.remote_uploaded === true ? 'ok' : 'warn', 'سليمة',
       fmtWhen(b.at) + ' · ' + Math.round((b.db_bytes || 0) / 1048576 * 10) / 10 + ' MB'
-      + (b.remote ? ' · مترفوعة بره السيرفر' : ' · ⚠️ على نفس السيرفر بس'));
+      + (b.remote_uploaded === true ? ' · اكتمل الرفع الخارجي' :
+        b.remote && b.remote_uploaded == null ? ' · الرفع الخارجي غير مؤكد' : ' · لم يكتمل الرفع الخارجي'));
 
     var w = d.whatsapp || {};
     if (!w.known) tile('t-wa', 'warn', 'مش معروف', 'تعذّر القراءة');

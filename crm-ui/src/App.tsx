@@ -7,8 +7,8 @@ import { lazy, Suspense, useMemo } from 'react';
 import { Refine, Authenticated } from '@refinedev/core';
 import { ThemedLayout, ThemedSider, ErrorComponent, useNotificationProvider } from '@refinedev/antd';
 import routerProvider, { CatchAllNavigate, NavigateToResource } from '@refinedev/react-router';
-import { BrowserRouter, Outlet, Route, Routes, useLocation } from 'react-router';
-import { App as AntdApp, ConfigProvider, Empty, Grid, Spin } from 'antd';
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
+import { App as AntdApp, Alert, Button, ConfigProvider, Empty, Grid, Spin } from 'antd';
 import arEG from 'antd/locale/ar_EG';
 import enUS from 'antd/locale/en_US';
 import { dir, isEn } from './i18n';
@@ -26,6 +26,7 @@ import {
 import '@refinedev/antd/dist/reset.css';
 
 import { authProvider, dataProvider } from './providers';
+import { legacyDestination } from './pageAccess';
 import { MeProvider, roleAllows, useMe } from './me';
 import { ThemeModeProvider, useWorkspaceTheme } from './theme';
 import { Header } from './components/Header';
@@ -35,6 +36,7 @@ import { LoginPage } from './pages/Login';
 
 // كل شاشة بتتحمّل لما تتفتح — الحزمة الواحدة كانت ٢٫٨ ميجا والسيستم «بيهنج» في أول فتحة
 const DashboardPage = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.DashboardPage })));
+const NotificationsPage = lazy(() => import('./pages/Notifications').then((m) => ({ default: m.NotificationsPage })));
 const LeadsList = lazy(() => import('./pages/LeadsList').then((m) => ({ default: m.LeadsList })));
 const LeadShow = lazy(() => import('./pages/LeadShow').then((m) => ({ default: m.LeadShow })));
 const LeadPoolPage = lazy(() => import('./pages/LeadPool').then((m) => ({ default: m.LeadPoolPage })));
@@ -68,6 +70,7 @@ const AuditPage = lazy(() => import('./pages/Settings').then((m) => ({ default: 
 const ClientVersionsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.ClientVersionsPage })));
 const CustomFieldsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.CustomFieldsPage })));
 const DatabasePage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.DatabasePage })));
+const SystemHealthPage = lazy(() => import('./pages/SystemHealth'));
 const MyAccountPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.MyAccountPage })));
 const WebhooksPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.WebhooksPage })));
 const ChatPage = lazy(() => import('./pages/Game').then((m) => ({ default: m.ChatPage })));
@@ -140,6 +143,7 @@ const PAGES: Page[] = [
   ['customfields', '/custom-fields', t('حقول مخصصة'), <SlidersOutlined />, 'sec-settings', <CustomFieldsPage />],
   ['webhooks', '/webhooks', t('وصلات الربط'), <LinkOutlined />, 'sec-settings', <WebhooksPage />],
   ['database', '/database', t('قاعدة البيانات'), <DatabaseOutlined />, 'sec-settings', <DatabasePage />],
+  ['system-health', '/health', t('صحة النظام'), <HeartOutlined />, 'sec-settings', <SystemHealthPage />],
   ['client-versions', '/versions', t('نسخ الأجهزة'), <MobileOutlined />, 'sec-settings', <ClientVersionsPage />],
   ['audit', '/audit', t('سجل الأدمن'), <SafetyOutlined />, 'sec-settings', <AuditPage />],
   ['my-account', '/me', t('حسابي'), <IdcardOutlined />, null, <MyAccountPage />],
@@ -156,8 +160,23 @@ const SECTIONS: [string, string, React.ReactNode][] = [
   ['sec-settings', t('الإعدادات'), <SettingOutlined />],
 ];
 
-// شاشات جديدة مش في قايمة الصلاحيات القديمة — بتاخد صلاحية أقرب شاشة ليها
-const ALIAS: Record<string, string> = { 'shared-projects':'dashboard', targets: 'team', 'virtual-office': 'team' };
+const paths = new Map(PAGES.map(([name, path]) => [name, path]));
+
+function PageGate({ name, children }: { name: string; children: React.ReactNode }) {
+  const { me, loading, reload } = useMe();
+  const { hash } = useLocation();
+  if (loading) return <Spin />;
+  if (!me) return <Alert type="error" showIcon message={t('تعذر تحميل صلاحيات الحساب')}
+    action={<Button onClick={reload}>{t('إعادة المحاولة')}</Button>} />;
+  const destination = name === 'dashboard' && legacyDestination(hash, paths);
+  if (destination) return <Navigate to={destination} replace />;
+  if (!roleAllows(me, name)) return (
+    <div data-access="denied" data-screen-denied={name} data-health={name === 'system-health' ? 'denied' : undefined}>
+      <Alert type="warning" showIcon message={t('مش مسموح لحسابك بفتح الصفحة دي')} />
+    </div>
+  );
+  return <div data-screen={name}>{children}</div>;
+}
 
 const Title = ({ collapsed }: { collapsed: boolean }) => (
   <div className="brand-title">
@@ -176,7 +195,7 @@ function Shell() {
   // الموبايل: الأزرار والخانات أطول سوا (لمسة أسهل، وزرار البحث على نفس طول الخانة)
   const mobile = Grid.useBreakpoint().md === false;
   const workspaceTheme = useWorkspaceTheme(mobile);
-  const visible = useMemo(() => PAGES.filter(p => roleAllows(me, ALIAS[p[0]] || p[0])), [me]);
+  const visible = useMemo(() => PAGES.filter(p => roleAllows(me, p[0])), [me]);
   // Preserve search state and notification polling across route changes.
   const WorkspaceHeader = useMemo(() => {
     const links = visible.map(([name,path,label]) => ({ name,path,label }));
@@ -238,9 +257,13 @@ function Shell() {
                 </Authenticated>
               }
             >
-              {PAGES.map(([name, path, , , , el]) => (path === '/' ? <Route key={name} index element={el} /> : <Route key={name} path={path} element={el} />))}
-              <Route path="/leads/:id" element={<LeadShow />} />
-              <Route path="/offplan/:id" element={<OffplanProjectPage />} />
+              {PAGES.map(([name, path, , , , el]) => {
+                const page = <PageGate name={name}>{el}</PageGate>;
+                return path === '/' ? <Route key={name} index element={page} /> : <Route key={name} path={path} element={page} />;
+              })}
+              <Route path="/leads/:id" element={<PageGate name="leads"><LeadShow /></PageGate>} />
+              <Route path="/notifications" element={<PageGate name="notifications"><NotificationsPage /></PageGate>} />
+              <Route path="/offplan/:id" element={<PageGate name="offplan"><OffplanProjectPage /></PageGate>} />
               <Route path="*" element={<ErrorComponent />} />
             </Route>
             <Route element={<Authenticated key="auth" fallback={<Outlet />}><NavigateToResource resource="dashboard" /></Authenticated>}>

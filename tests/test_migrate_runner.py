@@ -198,3 +198,71 @@ def test_real_migrations_folder_is_discoverable():
     assert len(files) > 30
     assert all(f.endswith('.sql') for f in files)
     assert not (set(files) & migrate.SKIP)
+
+
+def test_sql_wrapper_is_not_allowed_to_commit_before_ledger(tmp_migrations):
+    body = """-- legacy file
+/* a /* nested */ comment */
+bEgIn;
+DO $code$
+BEGIN
+  RAISE NOTICE 'COMMIT; and BEGIN; inside a body';
+END;
+$code$;
+SELECT 'not a statement; COMMIT;', "BEGIN;";
+/* COMMIT; */
+COMMIT; -- caller owns the transaction
+"""
+    name = _write(tmp_migrations, 'wrapped.sql', body)
+    checksum = migrate._checksum(tmp_migrations / name)
+    cur = FakeCursor()
+    assert migrate.cmd_apply(FakeConn(cur)) == 0
+    sql, = (s for s, _ in cur.executed if '$code$' in s)
+    assert sql == body.replace('bEgIn;', '').replace('COMMIT; -- caller', ' -- caller')
+    assert cur.rows == [(name, checksum)] and migrate._checksum(tmp_migrations / name) == checksum
+
+
+@pytest.mark.parametrize('body', [
+    'BEGIN; SELECT 1;', 'COMMIT;', 'BEGIN; SELECT 1; ROLLBACK;',
+    'BEGIN; COMMIT; BEGIN; COMMIT;', 'SELECT 1; END;',
+    'BEGIN; COMMIT AND CHAIN;', 'START TRANSACTION; SELECT 1; COMMIT;',
+    'SELECT 1; PREPARE TRANSACTION $$name$$;', 'BEGIN; COMMIT; ABORT',
+    '/* unterminated', 'DO $a$ bad body', "SELECT 'unterminated",
+])
+def test_unsupported_transaction_layout_stops_before_file_execution(tmp_migrations, body):
+    _write(tmp_migrations, 'unsafe.sql', body)
+    cur = FakeCursor()
+    conn = FakeConn(cur)
+    assert migrate.cmd_apply(conn) == 1
+    assert not cur.rows and conn.rollbacks == 1
+    assert len(cur.executed) == 2  # Ensure the ledger and read its contents only.
+
+
+def test_single_wrapper_keeps_following_legacy_statements_in_transaction(tmp_migrations):
+    # Four historical migrations append additional SQL after their single wrapper.
+    body = 'BEGIN; SELECT 1; COMMIT; CREATE TABLE extra(id int);'
+    _write(tmp_migrations, 'wrapped.sql', body)
+    cur = FakeCursor(fail_on='INSERT INTO schema_migrations')
+    conn = FakeConn(cur)
+    assert migrate.cmd_apply(conn) == 1
+    assert cur.executed[-2][0].strip() == 'SELECT 1;  CREATE TABLE extra(id int);'
+    assert conn.rollbacks == 1 and not cur.rows
+
+
+def test_existing_migrations_pass_wrapper_validation():
+    from pathlib import Path
+
+    path = Path(migrate.MIGRATIONS_DIR)
+    for name in migrate.discover():
+        sql = (path / name).read_text(encoding='utf-8-sig')
+        body = migrate._migration_sql(sql)
+        assert body.strip() and migrate._migration_sql(body) == body
+
+
+def test_no_autocommit_on_apply(tmp_migrations):
+    _write(tmp_migrations, 'file.sql', 'CREATE TABLE protected(id int);')
+    cur = FakeCursor()
+    conn = FakeConn(cur)
+    conn.autocommit = True
+    assert migrate.cmd_apply(conn) == 1
+    assert not cur.executed

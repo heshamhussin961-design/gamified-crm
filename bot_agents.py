@@ -1944,6 +1944,18 @@ def handle_incoming_message(supabase, whatsapp_number: str, message_text: str, m
     # 3. Build history for AI
     history = _get_history(supabase, conv['id'])
 
+    # A broker may open by asking whether the agency has enquiries. Clarify
+    # the sender's purpose before treating a first message as a buyer enquiry.
+    if (not ad_referral and not media and not _collected_customer(customer_data)
+            and customer_data.get('_sender') != 'customer' and len(history) <= 1
+            and re.fullmatch(
+                r'(?:(?:hi|hello|good (?:morning|afternoon|evening))[\s,!.]+)?'
+                r'(?:do you have )?any (?:inquiries|enquiries)[\s?!.]*',
+                effective_message.strip(), re.IGNORECASE)):
+        reply = 'Are you looking for a property yourself, or asking about enquiries from our clients?'
+        _append_message(supabase, conv['id'], 'bot', current_bot, reply)
+        return {'reply': reply, 'handoff_to': None, 'notify': None}
+
     # 3.5 سؤال "إنت بوت/AI" — رد محدّد من غير ما نكلّم الـ LLM أصلاً.
     #
     # ⚠️ الفرع ده بيقصر الطريق قبل الموديل، فأي قاعدة في البرومبت

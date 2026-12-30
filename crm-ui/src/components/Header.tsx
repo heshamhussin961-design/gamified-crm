@@ -13,6 +13,7 @@ import { ago, useApi } from '../hooks';
 import { roleAllows, useMe } from '../me';
 import { useThemeMode } from '../theme';
 import { ROLE } from '../labels';
+import { enablePush } from '../push';
 
 export type NavItem = { name: string; path: string; label: string };
 
@@ -25,6 +26,13 @@ export function Header({ pages }: { pages: NavItem[] }) {
   const { mutate: logout } = useLogout();
   const navigate = useNavigate();
   const [searchOpen, setSearchOpen] = useState(false);
+  useEffect(() => {
+    // Restore an existing permission/subscription after expiry or server loss.
+    // A permission prompt still requires the user's Settings button.
+    if (me?.id && !document.getElementById('office-scope') && 'Notification' in window && Notification.permission === 'granted') {
+      enablePush().catch(() => undefined);
+    }
+  }, [me?.id]);
   const mobile = Grid.useBreakpoint().md === false;
 
   useEffect(() => {
@@ -84,11 +92,14 @@ function Notifications() {
   const navigate = useNavigate();
   const { show } = useNavigation();
   // «المطلوب النهارده» + موافقات مستنية — بيتحدّث كل ٤٥ ثانية
-  const canFollow = roleAllows(me, 'leads');
-  const today = useApi<any>(canFollow ? '/api/me/today' : null, [], { poll: 45000, live: ['leads'] });
+  const leadsAllowed = roleAllows(me, 'leads');
+  const today = useApi<any>(leadsAllowed ? '/api/me/today' : null, [], { poll: 45000, live: ['leads'] });
   const wf = useApi<any>(roleAllows(me, 'workflow') ? '/api/workflows?status=pending' : null, [], { poll: 45000, live: ['workflows'] });
+  // The isolated preview intentionally omits notification delivery.
+  const noticeAccess = !document.getElementById('office-scope') && roleAllows(me, 'notifications');
+  const notices = useApi<any>(noticeAccess ? '/api/my/notifications?limit=20' : null, [], { poll: 30000 });
   const items = useMemo(() => {
-    const td = canFollow && today.data || {};
+    const td = leadsAllowed && today.data || {};
     const leads = [...(td.urgent || []).map((l: any) => ({ ...l, _k: 'urgent' })), ...(td.untouched || []).map((l: any) => ({ ...l, _k: 'untouched' })),
       ...(td.stale || []).map((l: any) => ({ ...l, _k: 'stale' }))];
     const out = leads.map((l: any) => ({
@@ -99,13 +110,21 @@ function Notifications() {
     for (const w of wf.data?.workflows || []) {
       out.push({ key: 'w' + w.id, title: w.title || t('طلب موافقة'), desc: t('من {0} · {1}', w.requester?.full_name || '—', ago(w.created_at)), color: 'blue', onClick: () => navigate('/approvals') });
     }
+    for (const event of noticeAccess && notices.data?.events || []) {
+      out.push({ key: 'n' + event.id,
+        title: isEn ? event.title_en || t('تحديث شغل') : event.title,
+        desc: `${isEn ? event.message_en || '' : event.message || ''} · ${ago(event.created_at)}`,
+        color: 'blue', onClick: () => leadsAllowed && event.metadata?.lead_id
+          ? show('leads', event.metadata.lead_id) : navigate('/notifications') });
+    }
     return out;
-  }, [canFollow, today.data, wf.data, show, navigate]);
+  }, [today.data, wf.data, notices.data, noticeAccess, show, navigate, leadsAllowed]);
 
   return (
     // «bottom» + عرض بحد الشاشة: «bottomLeft» كان بيطلّع نص اللوحة برّه الموبايل
     <Popover trigger="click" placement="bottom" title={t('المطلوب منك')} content={
       <div style={{ width: 'min(320px, calc(100vw - 48px))', maxHeight: 420, overflowY: 'auto' }}>
+        {noticeAccess && <Button block onClick={() => navigate('/notifications')}>{t('كل إشعارات الشغل')}</Button>}
         {!items.length ? <Empty description={t('مفيش حاجة مستنياك 👌')} image={Empty.PRESENTED_IMAGE_SIMPLE} /> : (
           <List size="small" dataSource={items} renderItem={(i) => (
             <List.Item style={{ cursor: 'pointer' }} role="button" tabIndex={0} onClick={i.onClick}

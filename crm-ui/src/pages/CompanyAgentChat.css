@@ -19,3 +19,33 @@
   .company-chat-page { gap: 8px; }
   .company-chat-card > .ant-card-body { padding: 8px; }
 }
+
+.office-workspace { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); flex:1; min-height:0; gap:12px; }
+.agent-office { background:#152837; color:#f4f4e9; border:1px solid #425760; border-radius:16px; overflow:hidden; display:flex; flex-direction:column; min-height:0; min-width:0; }
+.agent-office header,.agent-office footer { padding:12px 16px; }
+.agent-office header,.agent-office footer>div { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.agent-office header h3,.agent-office footer p {margin:0;}
+.agent-office header span,.agent-office footer span,.agent-office footer p {color:#b5ccc9;font-size:.85rem;}
+.agent-office footer {border-top:1px solid #41515a;}
+.office-floor {position:relative;flex:1;min-height:0;background:radial-gradient(ellipse,#3d545b,#142734 75%);}
+.office-canvas,.office-pins {position:absolute;inset:0;}
+.office-canvas canvas {display:block;width:100%;height:100%;}
+.office-pins {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-content:center;padding:8px;}
+.office-pins.projected {display:block;pointer-events:none;}
+.office-pins button,.office-mobile-toggle,.office-task {font:inherit;cursor:pointer;}
+.office-pins button {display:inline-flex;align-items:center;justify-content:center;gap:4px;border:1px solid #819598;border-radius:8px;background:#1b303a;color:#fff;font-size:clamp(10px,.8vw,14px);padding:4px 6px;line-height:1.25;white-space:nowrap;}
+.projected button {position:absolute;pointer-events:auto;transform:translate(-50%,-30%);}
+.office-pins button[aria-selected=true] {background:#f7db9d;border-color:#ffe7b9;color:#202e35;}
+.office-pins button:focus-visible,.office-task:focus-visible {outline:3px solid #85e3e3;outline-offset:2px;}
+.office-pins i {display:inline-block;width:6px;height:6px;border-radius:50%;background:#8a9a9c;}
+.office-pins i.working {background:#52dfac;}
+.office-task {background:none;color:#a3e7de;border:0;text-align:start;padding:4px 0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:underline;}
+.office-mobile-toggle {display:none;}
+@media(max-width:767px){
+ .office-workspace {display:flex;flex-direction:column;}
+ .office-workspace .agent-office,.office-workspace.show-floor .company-chat-card {display:none;}
+ .office-workspace.show-floor .agent-office {display:flex;flex:1;}
+ .office-mobile-toggle {display:block;align-self:flex-start;border:1px solid var(--nav-line);border-radius:8px;background:var(--nav-bg);color:var(--nav-fg);padding:5px 12px;}
+ .company-chat-page:has(.show-floor) .company-chat-agent-select {display:none;}
+ .office-pins button {font-size:11px;}
+}

@@ -56,6 +56,7 @@ export function TransactionsPage() {
           { title: t('النوع'), dataIndex: 'type', render: (v) => TXN_TYPE[v] || v },
           { title: t('المبلغ'), dataIndex: 'amount', render: money },
           { title: t('العمولة'), dataIndex: 'commission_amount', render: money },
+          { title: t('المحصّل من العمولة'), render: (_, r: any) => r.status === 'cancelled' ? '—' : money(collectedCommission(r)[0]) },
           { title: t('الحالة'), dataIndex: 'status', render: (v) => <Tag color={TXN_STATUS[v]?.color}>{TXN_STATUS[v]?.label || v}</Tag> },
           ...(manage ? [{
             title: '', width: 110, render: (_: unknown, r: any) => <Space>
@@ -65,14 +66,14 @@ export function TransactionsPage() {
                   <Button size="small" type="text" aria-label={t('موافقة')} icon={<CheckOutlined />} title={t('موافقة')} />
                 </Popconfirm>
               )}
-              <Popconfirm title={t('نمسح الصفقة؟')} okText={t('مسح')} cancelText={t('لأ')}
+              {!r.collection_history?.length && !Number(collectedCommission(r)[0]) && !['paid','collected'].includes(r.payment_status) && <Popconfirm title={t('نمسح الصفقة؟')} okText={t('مسح')} cancelText={t('لأ')}
                 onConfirm={() => run(() => api(`/api/transactions/${r.id}`, { method: 'DELETE' }), t('اتمسحت'), reload)}>
                 <Button size="small" type="text" danger aria-label={t('مسح')} icon={<DeleteOutlined />} />
-              </Popconfirm>
+              </Popconfirm>}
             </Space>,
           }] : []),
         ]} />}
-      {create && <TxnForm open={adding} onClose={() => setAdding(false)} onDone={reload} />}
+      {create && adding && <TxnForm open onClose={() => setAdding(false)} onDone={reload} />}
       {reason ? <ReviewBalance reason={reason} fresh={fresh} loading={loading} close={() => setOpen(null)}
         refresh={review.refresh} accept={row => { review.clear(row.id); setOpen(row); }} />
         : <TxnDrawer key={open?.id ?? 'closed'} txn={open} onClose={() => setOpen(null)}
@@ -83,6 +84,7 @@ export function TransactionsPage() {
 
 function TxnForm({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
   const [form] = Form.useForm();
+  const [requestKey] = useState(() => crypto.randomUUID());
   const { run, busy } = useAction();
   const leads = useApi<any>(open ? '/api/leads?per_page=200' : null);
   const listings = useAllListings(open);
@@ -91,15 +93,17 @@ function TxnForm({ open, onClose, onDone }: { open: boolean; onClose: () => void
   const roles = [{ value: 'owner', label: t('مالك') }, { value: 'buyer', label: t('مشتري') }, { value: 'tenant', label: t('مستأجر') }, { value: 'landlord', label: t('مؤجّر') }];
   return (
     <Modal title={t('عملية جديدة')} open={open} onCancel={onClose} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy} destroyOnHidden width={820}
-      onOk={() => form.validateFields().then((v) => run(() => api('/api/transactions', { method: 'POST', body: v }), t('العملية اتضافت ✅'), () => { form.resetFields(); onDone(); onClose(); }))}>
+      onOk={() => form.submit()}>
       <Err error={listings.error} />
       {listings.error && <Button onClick={() => listings.reload()}>{t('إعادة المحاولة')}</Button>}
-      <Form form={form} layout="vertical" initialValues={{ type: 'sale', commission_rate: 2 }}>
+      <Form form={form} layout="vertical" initialValues={{ type: 'sale', commission_rate: 2 }} onFinish={(v) => run(() => api('/api/transactions', { method: 'POST', body: { ...v, request_key: requestKey } }), t('العملية اتضافت ✅'), () => { form.resetFields(); onDone(); onClose(); })}>
         <Tabs items={[
           { key: 'b', label: t('الأساسيات'), forceRender: true, children: <Row gutter={12}>
             <Col xs={24} sm={12} md={8}><Form.Item name="type" label={t('نوع العملية')}><Select options={opts(TXN_TYPE)} /></Form.Item></Col>
-            <Col xs={24} sm={12} md={8}><Form.Item name="amount" label={t('المبلغ (د.إ)')} rules={[{ required: true }]}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col xs={24} sm={12} md={8}><Form.Item name="commission_rate" label={t('نسبة العمولة %')}><InputNumber min={0} max={100} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name="amount" label={t('المبلغ (د.إ)')} rules={[{ required: true }]}><InputNumber min={0.01} precision={2} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={24} sm={12} md={8}><Form.Item name="commission_rate" label={t('نسبة العمولة %')}><InputNumber min={0} max={100} precision={2} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="contract_date" label={t('تاريخ العقد')}><Input type="date" /></Form.Item></Col>
+            <Col xs={24} sm={12}><Form.Item name="due_date" label={t('تاريخ الاستحقاق')}><Input type="date" /></Form.Item></Col>
             <Col xs={24} sm={12}><Form.Item name="listing_id" label={t('العقار (من المخزون)')}><Select loading={listings.loading} allowClear showSearch optionFilterProp="label" options={(listings.data?.listings || []).map((l: any) => ({ value: l.id, label: `${l.title} · ${l.reference_number || ''}` }))} /></Form.Item></Col>
             <Col xs={24} sm={12}><Form.Item name="lead_id" label={t('العميل (من الليدز)')}><Select allowClear showSearch optionFilterProp="label" options={(leads.data?.leads || []).map((l: any) => ({ value: l.id, label: `${l.name || '—'} · ${l.phone || ''}` }))} /></Form.Item></Col>
             <Col xs={24} sm={12}><Form.Item name="external_sales_id" label={t('سيلز خارجي')}><Select allowClear options={(ext.data?.external_sales || []).map((x: any) => ({ value: x.id, label: x.name }))} /></Form.Item></Col>
@@ -143,7 +147,7 @@ function TxnForm({ open, onClose, onDone }: { open: boolean; onClose: () => void
 const PAYMENT: Record<string, { label: string; color: string }> = {
   unpaid: { label: t('مادفعش'), color: 'red' }, partial: { label: t('دفع جزء'), color: 'gold' }, paid: { label: t('دفع كله'), color: 'green' },
   due: { label: t('مادفعش'), color: 'red' }, collected: { label: t('دفع كله'), color: 'green' },
-  overdue: { label: t('متأخر'), color: 'red' },
+  overdue: { label: t('متأخر'), color: 'red' }, cancelled: TXN_STATUS.cancelled,
 };
 
 /** تفاصيل الصفقة + تحصيل دفعة + تغيير الحالة. */
@@ -156,8 +160,9 @@ function TxnDrawer({ txn, onClose, onDone, onReview }: {
   const { me } = useMe();
   if (!txn) return <Drawer open={false} />;
   const manage = isManager(me);
-  const canCollect = manage || me?.role === 'accountant';
-  const canChangeStatus = manage || (!!me && (me.role === 'sales_agent' || me.role === 'telesales') && txn.agent_id === me.id);
+  const canCollect = (manage || me?.role === 'accountant') && ['approved','completed'].includes(txn.status);
+  const canChangeStatus = manage && txn.status !== 'cancelled';
+  const payment = txn.status === 'cancelled' ? 'cancelled' : txn.payment_status;
   const [collected, commission] = collectedCommission(txn);
   return (
     <Drawer open={!!txn} onClose={saving ? undefined : onClose} closable={!saving} width={520} title={txn.listings?.title || txn.property_title || t('عملية')}>
@@ -168,7 +173,8 @@ function TxnDrawer({ txn, onClose, onDone, onReview }: {
         <Descriptions.Item label={t('المبلغ')}>{money(txn.amount)}</Descriptions.Item>
         <Descriptions.Item label={t('العمولة')}>{money(commission)}</Descriptions.Item>
         <Descriptions.Item label={t('المحصّل من العمولة')}>{t('{0} من {1}', money(collected ?? 0), money(commission))}</Descriptions.Item>
-        <Descriptions.Item label={t('حالة الدفع')}>{txn.payment_status ? <Tag color={PAYMENT[txn.payment_status]?.color}>{PAYMENT[txn.payment_status]?.label || txn.payment_status}</Tag> : '—'}</Descriptions.Item>
+        <Descriptions.Item label={t('حالة الدفع')}>{payment ? <Tag color={PAYMENT[payment]?.color}>{PAYMENT[payment]?.label || payment}</Tag> : '—'}</Descriptions.Item>
+        <Descriptions.Item label={t('تاريخ التحصيل')}>{d(txn.collected_date)}</Descriptions.Item>
         <Descriptions.Item label={t('تاريخ الاستحقاق')}>{d(txn.due_date)}</Descriptions.Item>
         <Descriptions.Item label={t('اتعملت')}>{d(txn.created_at)}</Descriptions.Item>
         {txn.notes && <Descriptions.Item label={t('ملاحظات')}>{txn.notes}</Descriptions.Item>}
@@ -177,7 +183,7 @@ function TxnDrawer({ txn, onClose, onDone, onReview }: {
       {canChangeStatus && <div style={{ marginTop: 16 }}>
         <b>{t('الحالة')}</b>
         <Select disabled={saving || busy} aria-label={t('الحالة')} style={{ width: '100%', marginTop: 6 }} value={txn.status} options={opts(TXN_STATUS)}
-          onChange={(status) => run(() => api(`/api/transactions/${txn.id}`, { method: 'PATCH', body: { status } }), t('اتحدّثت ✅'), onDone)} />
+          onChange={(status) => run(() => api(`/api/transactions/${txn.id}`, { method: 'PATCH', body: { status, finance_revision: txn.finance_revision } }), t('اتحدّثت ✅'), onDone)} />
       </div>}
       {canCollect && <CommissionReceipt txn={txn} busy={saving || busy} onPending={setSaving}
         onReview={onReview} onDone={onDone} />}

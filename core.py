@@ -21,6 +21,7 @@ import logging
 import os
 import re
 import smtplib
+import sys
 import threading
 import time
 import urllib.parse
@@ -30,7 +31,8 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from functools import wraps
 
-from flask import jsonify, request
+from flask import g, jsonify, request
+from gotrue.errors import AuthApiError
 
 import db_client
 import firebase_client
@@ -316,6 +318,16 @@ def clear_tenant():
         db_client.db.set_org(None)
 
 
+def run_with_tenant(org_id, callback, *args):
+    """Carry the request's company into background work, then clear it."""
+    previous = get_tenant()
+    try:
+        set_tenant(org_id)
+        return callback(*args)
+    finally:
+        set_tenant(previous)
+
+
 _org_cache = {}          # user_id -> (org_id, expires_at)
 _org_cache_lock = threading.Lock()
 _ORG_CACHE_TTL = 300
@@ -410,7 +422,9 @@ class _ScopedQuery:
         org = object.__getattribute__(self, '_org')
         attr = getattr(q, name)
         if not callable(attr):
-            return attr
+            # PostgREST's .not_ property returns a builder, just like a method.
+            # Keep its chain scoped until execute() adds the company filter.
+            return self._wrap(attr)
 
         def call(*a, **k):
             # الكتابة بتتختم بالشركة قبل ما تروح للقاعدة
@@ -588,6 +602,10 @@ def _cap_by_token_exp(token, expires_at):
     return expires_at
 
 
+class AuthVerificationUnavailable(RuntimeError):
+    """Authentication could not be checked; never treat it as an invalid session."""
+
+
 def _verify_token_cached(token):
     """Verify Supabase JWT — uses local cache to avoid network calls per request."""
     if not token:
@@ -601,8 +619,14 @@ def _verify_token_cached(token):
     try:
         user = supabase.auth.get_user(token)
         result = (user.user.id, user.user)
-    except Exception:
-        logger.warning('عطل مكتوم — رجّعنا قيمة فاضية (core.py:303)', exc_info=True)
+    except Exception as exc:
+        # Only a definite rejection belongs in the invalid-token cache. Network,
+        # HTTP/2, rate-limit and provider failures must deny access with 503, so
+        # clients preserve their session and can retry after recovery.
+        if not isinstance(exc, AuthApiError) or exc.status not in (400, 401, 403, 422):
+            logger.warning('Authentication provider unavailable (%s)', type(exc).__name__)
+            raise AuthVerificationUnavailable('الخدمة غير متاحة مؤقتاً') from exc
+        logger.info('Authentication token rejected (%s)', exc.status)
         with _token_cache_lock:
             _token_cache[token] = (None, None, now_ts + _TOKEN_NEG_TTL)
         return None
@@ -1069,9 +1093,17 @@ def require_auth(f):
         token = request_token()
         if not token:
             return error_response('No token provided', 401)
-        result = _verify_token_cached(token)
+        try:
+            result = _verify_token_cached(token)
+        except AuthVerificationUnavailable as exc:
+            return error_response(str(exc), 503)
         if not result:
             return error_response('انتهت صلاحية الجلسة — سجل دخول مرة تانية', 401)
+        # A review identity has no employee row. Fail closed even if a new route
+        # accidentally bypasses the isolated review request middleware.
+        from mobile_review import is_review_user
+        if is_review_user(result[1]):
+            return error_response('Isolated review access only', 403)
         # ⚠️ الترتيب هنا مهم. الشركة لازم تتحدد **قبل** أي استعلام
         # بيعدّي من البروكسي، وإلا بيرمي TenantContextMissing.
         # `_is_user_locked` بيستعلم عن employees، فلو اتنادى الأول
@@ -1710,6 +1742,9 @@ def success_response(data, message="Success", status=200):
     }), status
 
 def error_response(message, status=400):
+    if status >= 500 and sys.exc_info()[1] is not None:
+        # Keep the caught exception until the response reporter runs.
+        g.server_error_exception = sys.exc_info()[1]
     return jsonify({
         'status': 'error',
         'message': message,
@@ -2039,12 +2074,15 @@ def invalidate_lang_cache(employee_id=None):
             _lang_cache.clear()
 
 
-def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/agent'):
+def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/agent',
+                          *, staff_presence=False, staff_activity=False):
     """ابعت Push Notification لموظف محدد (كل أجهزته)."""
     # الترجمة هنا مش عند الـ٢٥ موضع اللي بينده: تلت الإشعارات نصها
     # مش مكتوب عند النداء أصلاً (جاي من lead_watchdog أو
     # sales_targets أو من صف في الداتابيز)، فالمكان ده هو الوحيد
     # اللي بيشوفهم كلهم.
+    org_id = get_tenant() or tenant_default()
+    original_title, original_body = title, body
     with contextlib.suppress(Exception):
         _lang = lang_of(employee_id)
         if _lang == 'en':
@@ -2055,6 +2093,16 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
     vapid_email = os.getenv('VAPID_EMAIL', 'mailto:admin@al-saeb-crm.online')
 
     def _send():
+        sent_mobile_tokens = set()
+        from push_i18n import mobile_preview
+        mobile_title, mobile_body = mobile_preview(
+            original_title, original_body, lang_of(employee_id),
+            staff_activity=staff_activity)
+        # Staff events may name the employee. Other previews use fixed text,
+        # so customer names, phone numbers and messages stay private.
+        if staff_presence:
+            mobile_title, mobile_body = title, body
+        mobile_data = {'url': url, 'employee_id': str(employee_id)}
         # ── تطبيق الأندرويد ──
         # ⚠️ التطبيق بيسجّل توكن FCM في جدول `device_tokens` (عن طريق
         # /api/me/push-token)، والدالة دي كانت بتقرا من
@@ -2066,16 +2114,17 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
             for row in (db.table('device_tokens').select(
                     'token, platform').eq(
                     'employee_id', employee_id).execute().data or []):
-                if not row.get('token'):
+                if not row.get('token') or row['token'] in sent_mobile_tokens:
                     continue
+                sent_mobile_tokens.add(row['token'])
                 # ⚠️ `send_push` مش `send_fcm_push`: بيوجّه حسب شكل
                 # التوكن. توكنات Expo الجديدة (`ExponentPushToken[…]`)
                 # بتروح لخدمة Expo، والتوكنات القديمة (٤ أجهزة أندرويد
                 # مسجّلة) بتفضل على Firebase — فمحدش بيقف عن استقبال
                 # الإشعارات لحد ما يحدّث التطبيق.
                 res = firebase_client.send_push(
-                    device_token=row['token'], title=title, body=body,
-                    data={'url': url})
+                    device_token=row['token'], title=mobile_title,
+                    body=mobile_body, data=mobile_data)
                 # توكن ميت = امسحه. من غير ده الجدول بيتملا توكنات
                 # لأجهزة اتشالت أو نسخ تطبيق قديمة، والسيرفر بيفضل
                 # يحاول يبعتلها كل ساعة للأبد ويملا اللوج أخطاء.
@@ -2090,7 +2139,9 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
                     with contextlib.suppress(Exception):
                         db.table('device_tokens').delete().eq(
                             'token', row['token']).execute()
-                    logger.info('اتمسح توكن ميت: %s…', row['token'][:10])
+                    logger.info('Removed an expired mobile notification token')
+                elif not res.get('ok'):
+                    logger.warning('Mobile notification was not accepted by provider')
         except Exception:
             logger.debug('عطل مكتوم في core.py:774', exc_info=True)
 
@@ -2101,13 +2152,16 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
                 platform = row.get('platform') or 'web'
                 if platform in ('android', 'ios'):
                     device_token = row.get('device_token')
-                    if device_token:
-                        firebase_client.send_push(
+                    if device_token and device_token not in sent_mobile_tokens:
+                        sent_mobile_tokens.add(device_token)
+                        res = firebase_client.send_push(
                             device_token=device_token,
-                            title=title,
-                            body=body,
-                            data={'url': url}
+                            title=mobile_title,
+                            body=mobile_body,
+                            data=mobile_data,
                         )
+                        if not res.get('ok'):
+                            logger.warning('Legacy mobile notification was not accepted by provider')
                 else:  # web push
                     if not vapid_private:
                         continue
@@ -2125,14 +2179,21 @@ def send_push_to_employee(employee_id: str, title: str, body: str, url: str = '/
                             vapid_claims={'sub': vapid_email},
                             timeout=10,
                         )
-                    except WebPushException:
-                        # Subscription expired — clean up
-                        with contextlib.suppress(Exception):
-                            db.table('push_subscriptions').delete().eq(
-                                'id', row['id']).execute()
+                    except WebPushException as exc:
+                        # A temporary network/provider/signing failure is not
+                        # an expired subscription. Keep it for future events.
+                        status = getattr(getattr(exc, 'response', None), 'status_code', None)
+                        if status in (404, 410):
+                            with contextlib.suppress(Exception):
+                                db.table('push_subscriptions').delete().eq(
+                                    'id', row['id']).execute()
+                        else:
+                            logger.warning('Web notification rejected (status=%s); subscription retained', status)
         except Exception:
             logger.debug('عطل مكتوم في core.py:813', exc_info=True)
-    threading.Thread(target=_send, daemon=True).start()
+    def _scoped_send():
+        run_with_tenant(org_id, _send)
+    threading.Thread(target=_scoped_send, daemon=True).start()
 
 
 # ─── طبقة الـXP المشتركة (اتنقلت من app.py: بيستخدمها app والوحدات) ───

@@ -84,6 +84,9 @@ def scan(root='.'):
     found = []
     for base, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        if os.path.abspath(base) == os.path.abspath(root):
+            # Reports and separate Git checkouts are not this checkout's source.
+            dirs[:] = [d for d in dirs if d not in ('output', '.worktrees')]
         for name in sorted(files):
             if not name.endswith('.py'):
                 continue

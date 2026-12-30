@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 # `created_by` محمي زي `assigned_to` بالظبط: مين ضاف الليد حقيقة
 # تاريخية مابتتغيّرش. من غيره، أول استيراد إكسل أو ويبهوك بيمرّ على
 # الرقم بيدهس اسم اللي ضافه أصلاً.
-PROTECTED = frozenset({'id', 'assigned_to', 'created_by', 'created_at',
+PROTECTED = frozenset({'id', 'assigned_to', 'created_by', 'created_at', 'new_lead_received_at',
                        'is_active', 'phone_clean', 'total_xp', 'contact_count'})
 
 

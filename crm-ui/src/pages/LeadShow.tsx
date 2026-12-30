@@ -22,6 +22,18 @@ const ACTION_LABEL: Record<string, string> = {
   status_change: t('تغيير حالة'), deal_closed: t('صفقة'), meeting_booked: t('اجتماع'), lead_claimed: t('استلام'), lead_transferred: t('تحويل'),
 };
 
+function messageState(m: {direction?: string; wa_status?: string}) {
+  if (m.direction === 'inbound') return {title: t('العميل بعت'), color: 'green'};
+  switch (m.wa_status) {
+    case 'read': return {title: t('العميل قرأ الرسالة'), color: 'green'};
+    case 'delivered': return {title: t('تم التسليم'), color: 'green'};
+    case 'sent': return {title: t('اتبعت للعميل'), color: 'blue'};
+    case 'failed': return {title: t('فشل الإرسال'), color: 'red'};
+    case 'skipped': return {title: t('لم تُرسل'), color: 'orange'};
+    default: return {title: t('الإرسال غير مؤكد'), color: 'orange'};
+  }
+}
+
 // الصفحة بتفضل مركّبة لما تنقل من ليد لليد (الجرس / البحث): الـkey بيعيد تركيبها
 // عشان الرقم اللي اتكشف وتحليل الذكاء ومسودة الملاحظة مايفضلوش من الليد اللي قبله.
 export function LeadShow() {
@@ -59,7 +71,7 @@ function LeadShowInner({ id }: { id?: string | number }) {
   // التايم لاين: كل حاجة حصلت مع العميل بالترتيب
   const timeline = [
     ...notes.map((n) => ({ at: n.created_at, color: 'gold', icon: n.is_pinned ? '📌' : '📝', title: t('ملاحظة — {0}', n.employees?.full_name || ''), body: n.note_text })),
-    ...msgs.map((m) => ({ at: m.created_at, color: m.direction === 'inbound' ? 'green' : 'blue', icon: '💬', title: m.direction === 'inbound' ? t('العميل بعت') : t('اتبعت للعميل'), body: m.message_text || `(${m.message_type})` })),
+    ...msgs.map((m) => ({ at: m.created_at, ...messageState(m), icon: '💬', body: m.message_text || t('({0})', m.message_type || t('رسالة')) })),
     ...acts.filter((a) => a.action !== 'note_added').map((a) => ({
       at: a.created_at, color: 'purple', icon: '⚡', title: `${ACTION_LABEL[a.action] || a.action} — ${empName(emps, a.employee_id)}`,
       body: [a.details?.outcome_label, a.details?.to_status && STATUS[a.details.to_status]?.label, a.details?.notes].filter(Boolean).join(' · '),
@@ -213,7 +225,10 @@ function LeadShowInner({ id }: { id?: string | number }) {
                       <div key={m.id} style={{ display: 'flex', justifyContent: m.direction === 'inbound' ? 'flex-start' : 'flex-end' }}>
                         <div className="chat-bubble" style={{ maxWidth: '75%', padding: '8px 12px', borderRadius: 12, background: m.direction === 'inbound' ? 'var(--bubble-in)' : '#1D4ED8', color: m.direction === 'inbound' ? undefined : '#fff' }}>
                           {m.message_text || t('({0})', m.message_type || t('رسالة'))}
-                          <div style={{ fontSize: 11, opacity: 0.6, marginTop: 4 }}>{dateText(m.created_at, 'h:mm a · D MMM')}</div>
+                          <div style={{ fontSize: 12, marginTop: 4 }}>
+                            {m.direction === 'outbound' && <b>{messageState(m).title} · </b>}
+                            {dateText(m.created_at, 'h:mm a · D MMM')}
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -249,10 +264,10 @@ function CallModal({ open, leadId, onClose, onDone }: { open: boolean; leadId: s
   const { run, busy } = useAction();
   return (
     <Modal title={t('تسجيل مكالمة')} open={open} onCancel={onClose} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy} destroyOnHidden
-      onOk={() => form.validateFields().then((v) => run(() => api('/api/actions/call', {
+      onOk={() => form.submit()}>
+      <Form form={form} layout="vertical" onFinish={(v) => run(() => api('/api/actions/call', {
         method: 'POST', body: { lead_id: leadId, outcome: v.outcome, notes: v.notes || null, follow_up_at: v.follow_up_at ? v.follow_up_at.toISOString() : null },
-      }), t('اتسجّلت ✅'), () => { onDone(); onClose(); }))}>
-      <Form form={form} layout="vertical">
+      }), t('اتسجّلت ✅'), () => { onDone(); onClose(); })}>
         <Form.Item name="outcome" label={t('النتيجة')} rules={[{ required: true, message: t('اختار النتيجة') }]}>
           <Select options={(outcomes.data?.outcomes || []).map((o: any) => ({ value: o.value, label: o.label }))} />
         </Form.Item>
@@ -268,9 +283,9 @@ function DealModal({ open, leadId, onClose, onDone }: { open: boolean; leadId: s
   const { run, busy } = useAction();
   return (
     <Modal title={t('قفل صفقة 🎉')} open={open} onCancel={onClose} okText={t('قفل الصفقة')} cancelText={t('إلغاء')} confirmLoading={busy} destroyOnHidden
-      onOk={() => form.validateFields().then((v) => run(() => api('/api/actions/close-deal', { method: 'POST', body: { lead_id: leadId, ...v } }),
-        t('مبروك! الصفقة اتقفلت 🎉'), () => { onDone(); onClose(); }))}>
-      <Form form={form} layout="vertical">
+      onOk={() => form.submit()}>
+      <Form form={form} layout="vertical" onFinish={(v) => run(() => api('/api/actions/close-deal', { method: 'POST', body: { lead_id: leadId, ...v } }),
+        t('مبروك! الصفقة اتقفلت 🎉'), () => { onDone(); onClose(); })}>
         <Form.Item name="deal_value" label={t('قيمة الصفقة (د.إ)')} rules={[{ required: true, message: t('القيمة مطلوبة') }]}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item>
         <Form.Item name="notes" label={t('تفاصيل')}><Input.TextArea autoSize={{ minRows: 2 }} /></Form.Item>
       </Form>
@@ -297,8 +312,8 @@ function EditModal({ open, lead, onClose, onDone }: { open: boolean; lead: any; 
   return (
     <Modal title={t('تعديل بيانات الليد')} open={open} onCancel={onClose} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy} destroyOnHidden
       afterOpenChange={(o) => o && form.setFieldsValue(lead)}
-      onOk={() => form.validateFields().then((v) => run(() => api(`/api/leads/${lead.id}`, { method: 'PATCH', body: v }), t('اتعدّل ✅'), () => { onDone(); onClose(); }))}>
-      <Form form={form} layout="vertical">
+      onOk={() => form.submit()}>
+      <Form form={form} layout="vertical" onFinish={(v) => run(() => api(`/api/leads/${lead.id}`, { method: 'PATCH', body: v }), t('اتعدّل ✅'), () => { onDone(); onClose(); })}>
         <Form.Item name="name" label={t('الاسم')} rules={[{ required: true }]}><Input /></Form.Item>
         <Form.Item name="phone" label={t('الموبايل')}><Input dir="ltr" style={{ direction: 'ltr' }} /></Form.Item>
         <Form.Item name="email" label={t('الإيميل')}><Input dir="ltr" style={{ direction: 'ltr' }} /></Form.Item>

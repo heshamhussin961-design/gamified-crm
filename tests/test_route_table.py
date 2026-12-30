@@ -30,6 +30,17 @@ import route_snapshot  # noqa: E402
 GOLDEN = os.path.join(ROOT, 'tests', 'route_table.golden.json')
 
 
+def test_patch_text_cannot_replace_a_real_guard(tmp_path, monkeypatch):
+    monkeypatch.setattr(route_snapshot, 'ROOT', str(tmp_path))
+    live = "@bp.route('/sample')\n@check_role(['admin'])\ndef example(): pass\n"
+    stale = live.replace("@check_role(['admin'])\n", '')
+    (tmp_path / 'sample.py').write_text(live + 'patch = """\n' + stale + '"""\n', encoding='utf-8')
+    assert route_snapshot._source_guards()['/sample']['example'] == ["@check_role(['admin'])"]
+    (tmp_path / 'other.py').write_text(stale, encoding='utf-8')
+    with pytest.raises(ValueError, match='Conflicting route guards'):
+        route_snapshot._source_guards()
+
+
 def _load():
     with open(GOLDEN, encoding='utf-8') as fh:
         return {(r['rule'], r['endpoint']): r for r in json.load(fh)}

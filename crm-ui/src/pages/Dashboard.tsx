@@ -1,7 +1,7 @@
 import { CoastScene } from '../CoastScene';
 import { DashboardHeading, DashboardMetric, readLeadReport } from '../DashboardParts';
 import { isEn, t } from '../i18n';
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Avatar, Badge, Button, Empty, List, Progress, Segmented, Skeleton, Space, Tag, Typography, theme } from 'antd';
 import { Link } from 'react-router';
 import { HomeOutlined, ApartmentOutlined, EnvironmentOutlined, TeamOutlined, FileDoneOutlined, ClusterOutlined, ThunderboltOutlined, MessageOutlined, PhoneOutlined, TableOutlined } from '@ant-design/icons';
@@ -46,8 +46,8 @@ function PropertyHeader({items, subtitle}: {items: {label: string; value?: numbe
   </div>;
 }
 
-function PlotLabels({moneyTab}: {moneyTab: boolean}) {
-  const labels = moneyTab ? [t('الإيرادات'), t('المصروفات')] : [t('ليدز'), t('ليدز تحوّلت لصفقات')];
+function PlotLabels({moneyTab, dealLabel}: {moneyTab: boolean; dealLabel:string}) {
+  const labels = moneyTab ? [t('الإيرادات'), t('المصروفات')] : [t('ليدز'), dealLabel];
   return <div className="property-legend">
     {labels.map((label, i) => <span key={label}><i style={{background: COLORS[moneyTab ? (i ? 3 : 1) : i]}}/>{label}</span>)}
     <small>{moneyTab ? t('شهريًا') : t('حسب تاريخ إنشاء الليد')}</small>
@@ -157,9 +157,15 @@ function FeedCard() {
   );
 }
 
+const FinancialDashboard = lazy(() => import('./Accounts').then((m) => ({ default: m.AccountsPage })));
+
 export function DashboardPage() {
   const { me } = useMe();
-  dayjs.locale(isEn ? 'en' : 'ar'); // pro-components بيقلب لغة dayjs العامة لصيني
+  dayjs.locale(isEn ? 'en' : 'ar');
+  if (!me) return <Skeleton active />;
+  if (me.role === 'accountant') {
+    return <Suspense fallback={<Skeleton active />}><FinancialDashboard /></Suspense>;
+  }
   return isManager(me) ? <ManagerDashboard /> : <AgentDashboard />;
 }
 
@@ -200,7 +206,7 @@ function leadSummary(report: Parameters<typeof readLeadReport>[0], today: string
   };
 }
 
-type AccountMonth = {month:string; revenue:number; expenses:number};
+type AccountMonth = {month:string; revenue:number; paid_revenue?:number; expenses:number};
 function financeSummary(rows: AccountMonth[] | undefined, today: string) {
   // The service omits inactive months. A gap must not shift old revenue
   // into this month or compare two unrelated months.
@@ -208,42 +214,61 @@ function financeSummary(rows: AccountMonth[] | undefined, today: string) {
   const month = today.slice(0,7);
   const previous = dayjs(today).subtract(1,'month').format('YYYY-MM');
   const history = rows.filter(row=>/^\d{4}-(0[1-9]|1[0-2])$/.test(row.month) && row.month<=month)
-    .sort((a,b)=>a.month.localeCompare(b.month)).slice(-6);
+    .sort((a,b)=>a.month.localeCompare(b.month)).slice(-6)
+    .map(row=>({...row,revenue:row.paid_revenue ?? row.revenue}));
   return {
     current: history.find(m=>m.month===month)?.revenue,
     previous: history.find(m=>m.month===previous)?.revenue,
     monthly: history.map(m => ({day:m.month, [t('الإيرادات')]:m.revenue,[t('المصروفات')]:m.expenses})),
   };
 }
+type SalesOverview = {
+  period_start: string; period_end: string; today: number; leads: number; deals: number;
+  previous_leads: number; previous_deals: number; conversion_rate: number;
+  daily: { day: string; leads: number; deals: number }[];
+  sources: { name: string; value: number }[];
+  agents: { name: string; value: number }[];
+};
+
 
 function ManagerDashboard() {
   const { token } = theme.useToken();
   const { me } = useMe();
   const stats = useApi<any>('/api/admin/dashboard/stats', [], { poll: POLL, live: ['leads'] });
-  const rep = useApi<any>('/api/reports/section/leads?days=60', [], { poll: POLL * 4 });
+  const sales: SalesOverview | undefined = stats.data?.sales;
+  const rep = useApi<any>(stats.data && !sales ? '/api/reports/section/leads?days=60' : null, [], { poll: POLL * 4 });
   const showFinance = roleAllows(me,'accounts') && me?.perms?.accounts !== false;
   const acc = useApi<{monthly: AccountMonth[]}>(showFinance ? '/api/accounts/overview' : null, [], {poll:POLL*4});
   const today = useApi<any>('/api/me/today', [], { poll: POLL, live: ['leads'] });
   const online = useApi<any>('/api/admin/online-users', [], { poll: POLL });
   const [selectedTab, setTab] = useState<'leads' | 'money'>('leads');
-  const date = dayjs().format('YYYY-MM-DD');
-  const s = useMemo(() => leadSummary(rep.data, date), [rep.data, date]);
+  const date = sales?.period_end || dayjs().format('YYYY-MM-DD');
+  const dealLabel = sales ? t('صفقات') : t('ليدز تحوّلت لصفقات');
+  const s = useMemo(() => {
+    if (!sales) return leadSummary(rep.data, date);
+    return {
+      cur:sales.leads, prev:sales.previous_leads, todayN:sales.today,
+      wonCur:sales.deals, wonPrev:sales.previous_deals, agents:sales.agents,
+      daily:sales.daily.map(row=>({day:dayjs(row.day).format('D/M'), [t('ليدز')]:row.leads, [dealLabel]:row.deals})),
+      sources:sales.sources.map(row=>({...row, name:typeof SOURCE[row.name] === 'string' ? SOURCE[row.name] : row.name})),
+    };
+  }, [rep.data, date, sales, dealLabel]);
   const finance = useMemo(() => showFinance ? financeSummary(acc.data?.monthly,date) : null, [showFinance,acc.data,date]);
   const monthly = finance?.monthly || [];
   const tab = monthly.length ? selectedTab : 'leads';
   const funnel: any[] = stats.data?.funnel || [];
   const maxF = Math.max(1, ...funnel.map((f) => f.count));
   const todo = todayList(today.data);
-  const conv = s?.cur ? Math.round((s.wonCur / s.cur) * 1000) / 10 : undefined;
+  const conv = sales ? sales.conversion_rate : s?.cur ? Math.round((s.wonCur / s.cur) * 1000) / 10 : undefined;
   const onlineFailed = !!(online.error || online.data?.error);
   const onlineCount = onlineFailed ? undefined : online.data?.active_count;
-  const reportLoading = !rep.error && !rep.data;
+  const reportLoading = !stats.error && !sales && !rep.error && !rep.data;
   const sources = s?.sources ?? [];
 
   return (
     <section className="ws-dashboard property-home">
       <PropertyHeader
-        subtitle={dayjs().locale(isEn?'en':'ar').format('dddd D MMMM YYYY')}
+        subtitle={dayjs(date).locale(isEn?'en':'ar').format('dddd D MMMM YYYY')}
         items={[
           {label:t('ليدز النهاردة'),value:s?.todayN},
           {label:t('مطلوب متابعة'),value:today.data ? todo.length : undefined},
@@ -251,16 +276,16 @@ function ManagerDashboard() {
         ]}/>
       <div className="overview-body">
         {showFinance && (acc.error || (acc.data && !finance)) && <LoadIssue retry={acc.reload}/>}
-        {!s && !reportLoading && <LoadIssue retry={rep.reload}/>}
+        {!s && !reportLoading && <LoadIssue retry={stats.error ? stats.reload : rep.reload}/>}
         <div className="overview-grid">
           <DashboardMetric kind="leads" name={t('ليدز جديدة · 30 يوم')} value={s?.cur}>
             <Trend cur={s?.cur} prev={s?.prev}/>
             {!!s?.cur && <Mini data={s.daily} k={t('ليدز')} color={COLORS[0]}/>}
           </DashboardMetric>
-          <DashboardMetric kind="won" name={t('ليدز تحوّلت لصفقات')} value={s?.wonCur}>
+          <DashboardMetric kind="won" name={dealLabel} value={s?.wonCur}>
             <Trend cur={s?.wonCur} prev={s?.wonPrev}/>
             {s && !s.wonPrev && <Typography.Text type="secondary">{t('آخر 30 يوم')}</Typography.Text>}
-            {!!s?.wonCur && <Mini data={s.daily} k={t('ليدز تحوّلت لصفقات')} color={COLORS[1]}/>}
+            {!!s?.wonCur && <Mini data={s.daily} k={dealLabel} color={COLORS[1]}/>}
           </DashboardMetric>
           {showFinance && <DashboardMetric kind="revenue" name={t('إيرادات الشهر')}
             value={money(finance?.current)}>
@@ -282,7 +307,7 @@ function ManagerDashboard() {
           <ProCard headerBordered title={
             monthly.length ? <Segmented className="overview-tabs" value={tab} onChange={(v) => setTab(v==='money'?'money':'leads')} options={[{label:t('الليدز والصفقات'),value:'leads'},{label:t('الإيرادات والمصروفات'),value:'money'}]} /> : t('الليدز والصفقات')
           }>
-            <PlotLabels moneyTab={tab==='money'}/>
+            <PlotLabels dealLabel={dealLabel} moneyTab={tab==='money'}/>
             {tab==='leads' && !s?.cur ? (reportLoading ? <Skeleton active/> : <Empty description={s ? t('مفيش ليدز الفترة دي') : t('تعذر عرض البيانات')}/>) : tab === 'leads' ? (
               <ResponsiveContainer width="100%" height={280}>
                 <AreaChart data={s?.daily || []}>
@@ -291,7 +316,7 @@ function ManagerDashboard() {
                   <XAxis dataKey="day" reversed={!isEn} {...axisStyle} /><YAxis orientation={isEn ? 'left' : 'right'} allowDecimals={false} {...axisStyle} />
                   <Tooltip {...chartTip} />
                   <Area type="monotone" dataKey={t('ليدز')} stroke={COLORS[0]} isAnimationActive={false} fill="url(#propertyDailyFill)" strokeWidth={2} />
-                  <Area type="monotone" dataKey={t('ليدز تحوّلت لصفقات')} strokeDasharray="5 4" stroke={COLORS[1]} fill={COLORS[1]} fillOpacity={0.1} isAnimationActive={false} strokeWidth={2} />
+                  <Area type="monotone" dataKey={dealLabel} strokeDasharray="5 4" stroke={COLORS[1]} fill={COLORS[1]} fillOpacity={0.1} isAnimationActive={false} strokeWidth={2} />
                 </AreaChart>
               </ResponsiveContainer>
             ) : (
@@ -306,7 +331,7 @@ function ManagerDashboard() {
               </ResponsiveContainer>
             )}
             {tab==='money' ? <PlotNumbers rows={monthly} columns={[t('الإيرادات'),t('المصروفات')]} currency/>
-              : !!s?.cur && <PlotNumbers rows={s.daily} columns={[t('ليدز'),t('ليدز تحوّلت لصفقات')]}/>}
+              : !!s?.cur && <PlotNumbers rows={s.daily} columns={[t('ليدز'),dealLabel]}/>}
           </ProCard>
           <ProCard title={t('ترتيب الوسطاء حسب الليدز')}>
             {!s ? (reportLoading ? <Skeleton active/> : <Empty description={t('تعذر عرض البيانات')}/>) : !s.agents.length ? <Empty description={t('لا توجد بيانات لهذه الفترة')} image={Empty.PRESENTED_IMAGE_SIMPLE} /> : (

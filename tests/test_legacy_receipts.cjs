@@ -6,7 +6,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const script = fs.readFileSync(path.resolve(__dirname, '../static/js/app/03-leaderboard.js'), 'utf8');
-const flow = script.slice(script.indexOf('async function loadTransactions('), script.indexOf('async function editTransaction('));
+const permissions = script.slice(script.indexOf('function transactionActions('), script.indexOf('function viewTransaction('));
+assert.match(permissions, /function transactionActions/);
+const flow = permissions + script.slice(script.indexOf('async function loadTransactions('), script.indexOf('async function editTransaction('));
 function harness(options = {}) {
   const notices = [], prompts = [], requests = [], reads = [], handlers = [];
   const refs = [];

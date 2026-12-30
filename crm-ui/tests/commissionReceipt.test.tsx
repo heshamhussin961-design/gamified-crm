@@ -153,3 +153,10 @@ it('does not reconcile without a prior credit', () => {
   show({ collected_amount: '0' });
   expect(screen.queryByRole('button', { name: reconcileLabel })).toBeNull();
 });
+
+it('a legacy collected commission with an empty stored balance cannot be collected again', () => {
+  const {input,save}=show({collected_amount:null,payment_status:'collected'});
+  expect(input.disabled).toBe(true);
+  fireEvent.click(save);
+  expect(request).not.toHaveBeenCalled();
+});

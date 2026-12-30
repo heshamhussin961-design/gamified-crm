@@ -825,6 +825,28 @@
   ]
  },
  {
+  "rule": "/api/admin/mobile-review",
+  "endpoint": "setup_account",
+  "methods": [
+   "GET",
+   "PATCH",
+   "POST"
+  ],
+  "guards": [
+   "@core.require_auth"
+  ]
+ },
+ {
+  "rule": "/api/admin/mobile-review/setup",
+  "endpoint": "setup_page",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@core.require_auth"
+  ]
+ },
+ {
   "rule": "/api/admin/online-users",
   "endpoint": "admin_online_users",
   "methods": [
@@ -2253,6 +2275,16 @@
   ]
  },
  {
+  "rule": "/api/lead-batches",
+  "endpoint": "lead_batch_overview",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
   "rule": "/api/lead-pool",
   "endpoint": "lead_pool_list",
   "methods": [
@@ -2635,7 +2667,7 @@
    "DELETE"
   ],
   "guards": [
-   "@audit_log('delete_listing', 'listing_id')",
+   "@audit_log('listing_delete', target_type='listing')",
    "@check_role(['admin', 'manager'])"
   ]
  },
@@ -2811,10 +2843,31 @@
   ]
  },
  {
+  "rule": "/api/me/push-test",
+  "endpoint": "test_my_push",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@rate_limit('mobile_push_test', max_per_min=3)",
+   "@require_auth"
+  ]
+ },
+ {
   "rule": "/api/me/push-token",
   "endpoint": "register_push_token",
   "methods": [
    "POST"
+  ],
+  "guards": [
+   "@require_auth"
+  ]
+ },
+ {
+  "rule": "/api/me/push-token",
+  "endpoint": "unregister_push_token",
+  "methods": [
+   "DELETE"
   ],
   "guards": [
    "@require_auth"
@@ -4490,6 +4543,16 @@
   ]
  },
  {
+  "rule": "/app/mobile-review-setup",
+  "endpoint": "setup_page",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@core.require_auth"
+  ]
+ },
+ {
   "rule": "/billing/return",
   "endpoint": "billing_return",
   "methods": [
@@ -4548,6 +4611,14 @@
  {
   "rule": "/map",
   "endpoint": "journey_map",
+  "methods": [
+   "GET"
+  ],
+  "guards": []
+ },
+ {
+  "rule": "/notifications",
+  "endpoint": "notifications_redirect",
   "methods": [
    "GET"
   ],

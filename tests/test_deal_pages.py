@@ -59,24 +59,25 @@ def get(client, **params):
 
 
 def test_paging_beyond_2000_and_last_page_after_record_count_changes(client, monkeypatch):
-    seed(monkeypatch, [row(i) for i in range(2003)])
+    seed(monkeypatch, [row(i, status='approved') for i in range(2003)])
     data = get(client, page=21, per_page=100)
     assert [r['id'] for r in data['transactions']] == [2, 1, 0]
     assert (data['total'], data['page'], data['per_page']) == (2003, 21, 100)
     assert data['summary']['total_amount'] == 300.60
     assert data['summary']['total_commission'] == 30.30
     assert get(client, page=22, per_page=100)['total'] == 2003
-    assert len(get(client)['transactions']) == 2000
+    assert len(get(client)['transactions']) == 2003
 
 
 def test_filtered_deals_and_money_share_scope_and_exclude_cancelled_values(client, monkeypatch):
-    seed(monkeypatch, [row(1), row(2, type='rent'), row(3, status='cancelled'),
-                       row(4, agent_id='another'), row(5, amount=0, commission_amount=0)])
+    seed(monkeypatch, [row(1, status='approved'), row(2, type='rent'), row(3, status='cancelled'),
+                       row(4, agent_id='another'), row(5, amount=500, commission_amount=50)])
     data = get(client, page=1, per_page=24, type='sale')
     assert data['total'] == 3
-    assert data['summary'] == {'total_count': 3, 'total_amount': 100.20, 'total_commission': 10.10,
-                               'pending_count': 2}
-    assert get(client, page=1, per_page=24, type='sale', status='pending')['total'] == 2
+    assert data['summary'] == {'total_count': 1, 'row_count': 3, 'total_amount': 100.20,
+                               'total_commission': 10.10, 'total_collected': 0,
+                               'outstanding': 10.10, 'pending_count': 1}
+    assert get(client, page=1, per_page=24, type='sale', status='pending')['total'] == 1
     assert get(client, page=1, per_page=24, type='rent', status='approved')['transactions'] == []
 
 

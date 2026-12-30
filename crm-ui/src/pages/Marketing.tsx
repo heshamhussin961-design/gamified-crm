@@ -36,6 +36,7 @@ export function AdsPage() {
 function MetaLive() {
   const sum = useApi<any>('/api/admin/ads/live-summary');
   const live = useApi<any>('/api/admin/ads/live');
+  const channels = useApi<any>('/api/wa/channel-status');
   const { run, busy } = useAction();
   const { message } = App.useApp();
   const [open, setOpen] = useState<string | null>(null);
@@ -43,12 +44,18 @@ function MetaLive() {
   return (
     <>
       <Err error={sum.error || live.error} />
+      <Alert showIcon type="info" style={{ marginBottom: 12 }}
+        message={t('نتائج ميتا ليست عدد الليدز التي وصلت إلى النظام')}
+        description={t('سحب الفورمات يجلب نماذج فيسبوك فقط. إعلانات واتساب تحتاج ربط رقم وجهة الإعلان ليستقبل النظام رسائل العملاء.')} />
+      {channels.data && channels.data.qr_connected === 0 && channels.data.official?.state !== 'configured' &&
+        <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={t('لا يوجد رقم واتساب متصل لاستقبال ليدز الإعلانات')}
+          action={<Button href="/app/whatsapp">{t('ربط واتساب')}</Button>} />}
       {sum.data?.configured === false && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={t(t('حساب الإعلانات مش متوصّل'))} />}
       <Space style={{ marginBottom: 12 }}>
         <Button icon={<DownloadOutlined />} loading={busy} onClick={() => run(() => api('/api/admin/ads/pull-leads', { method: 'POST', body: { days: 30 } }), t('اتسحبت ليدز الفورم ✅'))}>{t('اسحب ليدز الفورم (٣٠ يوم)')}</Button>
       </Space>
       <Kpis loading={sum.loading} items={[
-        [t('الصرف (٣٠ يوم)'), money(s.spend)], [t('الليدز'), s.leads ?? 0], [t('تكلفة الليد'), money(s.cost_per_lead)], [t('الوصول'), (s.reach ?? 0).toLocaleString()],
+        [t('الصرف (٣٠ يوم)'), money(s.spend)], [t('ليدز حسب ميتا'), s.leads ?? 0], [t('تكلفة الليد'), money(s.cost_per_lead)], [t('الوصول'), (s.reach ?? 0).toLocaleString()],
       ]} />
       <Table rowKey="id" loading={live.loading} dataSource={live.data?.campaigns || []} scroll={{ x: 800 }}
         onRow={(r: any) => ({ onClick: (e) => { if (!(e.target as HTMLElement).closest('button,.ant-switch')) setOpen(r.id); }, style: { cursor: 'pointer' } })}
@@ -166,11 +173,11 @@ function CampaignForm({ value, onClose, onDone }: { value: any | null; onClose: 
     <Modal title={isEdit ? t('تعديل الحملة') : t('حملة جديدة')} open={!!value} onCancel={onClose} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy} width={680} destroyOnHidden
       afterOpenChange={(o) => o && form.setFieldsValue({ platform: 'facebook', status: 'active', ...value,
         start_date: value?.start_date ? dayjs(value.start_date) : undefined, end_date: value?.end_date ? dayjs(value.end_date) : undefined })}
-      onOk={() => form.validateFields().then((v) => run(() => api(isEdit ? `/api/admin/ads/${value.id}` : '/api/admin/ads', {
+      onOk={() => form.submit()}>
+      <Form form={form} layout="vertical" onFinish={(v) => run(() => api(isEdit ? `/api/admin/ads/${value.id}` : '/api/admin/ads', {
         method: isEdit ? 'PATCH' : 'POST',
         body: { ...v, start_date: v.start_date?.format('YYYY-MM-DD') || null, end_date: v.end_date?.format('YYYY-MM-DD') || null },
-      }), t('اتحفظت ✅'), () => { onDone(); onClose(); }))}>
-      <Form form={form} layout="vertical">
+      }), t('اتحفظت ✅'), () => { onDone(); onClose(); })}>
         <Row gutter={12}>
           <Col xs={24} sm={12}><Form.Item name="name" label={t('اسم الحملة')} rules={[{ required: true }]}><Input /></Form.Item></Col>
           <Col xs={12} md={6}><Form.Item name="platform" label={t('المنصة')}><Select options={Object.entries(PLATFORM).map(([value, label]) => ({ value, label }))} /></Form.Item></Col>
@@ -222,9 +229,9 @@ export function CampaignsPage() {
           },
         ]} />
       <Modal title={t('حملة جديدة')} open={open} onCancel={() => { form.resetFields(); setOpen(false); }} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy}
-        onOk={() => form.validateFields().then((v) => run(() => api('/api/projects', { method: 'POST', body: v }), t('الحملة اتضافت ✅'),
-          () => { form.resetFields(); setOpen(false); reload(); }))}>
-        <Form form={form} layout="vertical">
+        onOk={() => form.submit()}>
+        <Form form={form} layout="vertical" onFinish={(v) => run(() => api('/api/projects', { method: 'POST', body: v }), t('الحملة اتضافت ✅'),
+          () => { form.resetFields(); setOpen(false); reload(); })}>
           <Form.Item name="name" label={t('اسم الحملة')} rules={[{ required: true, message: t('الاسم مطلوب') }]}><Input /></Form.Item>
           <Form.Item name="slug" label={t('كود قصير (إنجليزي)')} rules={[{ required: true, pattern: /^[a-z0-9-]+$/, message: t('حروف إنجليزي صغيرة وأرقام وشرطة بس') }]}>
             <Input dir="ltr" placeholder="crm-clinics-sep" />

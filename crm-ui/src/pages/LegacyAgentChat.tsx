@@ -21,10 +21,10 @@ function Rich({ text }: { text: string }) {
 /** «برق»: مساعد الإدارة — بيسأل القاعدة ويقترح إجراءات بتتأكد قبل التنفيذ. */
 export function LegacyAgentChatPage() {
   const brief = useApi<any>('/api/agent/briefing');
-  const mode = useApi<any>('/api/agent/mode');
+  const { me } = useMe();
+  const mode = useApi<any>(isManager(me) ? '/api/agent/mode' : null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState('');
-  const { me } = useMe();
   const tel = useApi<any>(isManager(me) ? '/api/agent/telemetry?days=7' : null);
   const [img, setImg] = useState<{ b64: string; mime: string; name: string } | null>(null);
   const [phase, setPhase] = useState('');

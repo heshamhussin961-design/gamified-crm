@@ -97,3 +97,14 @@ def test_salma_forced_search_returns_actual_provider_citation(monkeypatch):
     meta=adapter.last_run_meta();assert meta['web_calls']==1 and len(meta['sources'])==1
 
 
+
+
+def test_direct_peer_and_self_assignment_use_separate_request_fingerprints():
+    from company_chat_handoff import request_fingerprint
+    request = {'persona': 'yusuf', 'message': 'Draft a synthetic brief'}
+    baseline = request_fingerprint(request)
+    assert baseline == request_fingerprint(dict(request, assign_to_persona=False))
+    fingerprints = {baseline, request_fingerprint(dict(request, assign_to_persona=True))}
+    for peer in ('dareen', 'mirna'):
+        fingerprints.add(request_fingerprint(dict(request, direct_target=peer)))
+    assert len(fingerprints) == 4

@@ -38,3 +38,13 @@ test('collection is compared with commission and never sale value, distinguishin
   assert.deepEqual(collectedCommission({amount:500000,commission_amount:10000,collected_amount:'0'}), ['0',10000]);
   assert.deepEqual(collectedCommission({amount:500000,commission_amount:null}), [undefined,null]);
 });
+
+test('only a legacy collected marker infers a full commission when the original amount is absent or zero', () => {
+  const {collectedCommission} = data(sample);
+  const settled = {payment_status:'collected', commission_amount:'400.00'};
+  for (const collected_amount of [undefined,null,0,'0.00']) {
+    assert.equal(collectedCommission({...settled,collected_amount})[0], '400.00');
+    assert.equal(collectedCommission({...settled,collected_amount,payment_status:'due'})[0], collected_amount);
+  }
+  assert.equal(collectedCommission({...settled,collected_amount:'225.25'})[0],'225.25');
+});

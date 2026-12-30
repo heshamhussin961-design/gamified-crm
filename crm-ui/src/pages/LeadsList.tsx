@@ -1,7 +1,7 @@
 import { LeadPeek, LeadIdentity, LeadScore, LeadsHeading, LeadControls } from '../WorkspaceTools';
 import { isEn as previewEnglish } from '../i18n';
 import { t } from '../i18n';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTable } from '@refinedev/antd';
 import { useNavigation } from '@refinedev/core';
 import {
@@ -12,11 +12,12 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { api, apiUpload, SOURCE, STATUS } from '../api';
-import { ago, downloadCsv, POLL, useAction, useApi } from '../hooks';
+import { ago, downloadCsv, Err, POLL, useAction, useApi } from '../hooks';
 import { isManager, useMe } from '../me';
 import { useLive } from '../live';
 import { LeadCreate } from './LeadCreate';
 import { empName, useEmployees } from './shared';
+import { LeadBatchProgress } from '../components/LeadBatchProgress';
 
 /** أولوية الليد: أحمر = جديد بقاله يوم من غير تواصل، برتقالي = ساخن. */
 export function leadPriority(l: any): 'late' | 'hot' | null {
@@ -49,6 +50,7 @@ export function LeadsList() {
         <Button type="primary" icon={<PlusOutlined />} onClick={() => setAdding(true)}>{t('ليد جديد')}</Button>
       </Space>
       </LeadsHeading>
+      {!document.getElementById('office-scope') && <LeadBatchProgress />}
       {view === 'table' ? <LeadsTable key={'t' + bump} /> : <LeadsKanban key={'k' + bump} />}
       <LeadCreate open={adding} onClose={() => setAdding(false)} onDone={() => setBump((b) => b + 1)} />
       <ImportModal open={importing} onClose={() => { setImporting(false); setBump((b) => b + 1); }} />
@@ -62,29 +64,54 @@ function LeadsTable() {
   const emps = useEmployees();
   const { run, busy } = useAction();
   const [sel, setSel] = useState<React.Key[]>([]);
+  const [selectedRows, setSelectedRows] = useState<any[]>([]);
   const mobile = !Grid.useBreakpoint().md;
   const colleagues = useApi<any>(isManager(me) ? null : '/api/partnerships/colleagues');
-  const { tableProps, setFilters, filters, tableQuery, setCurrentPage } = useTable({
+  const batchPolicy = useApi<any>(document.getElementById('office-scope') ? null : '/api/lead-batches');
+  const { tableProps, setFilters, filters, tableQuery, currentPage, pageCount, setCurrentPage, setPageSize } = useTable({
     resource: 'leads', pagination: { pageSize: 25 }, filters: { mode: 'server' }, syncWithLocation: true,
     queryOptions: { refetchInterval: POLL * 4 },
   });
   const val = (f: string) => (filters as any[])?.find((x) => x.field === f)?.value;
-  const setF = (field: string, value: unknown) => {
-    setSel([]);
+  const setF = useCallback((field: string, value: unknown) => {
+    setSel([]); setSelectedRows([]);
     setCurrentPage(1);
     setFilters([{ field, operator: 'eq', value }], 'merge');
-  };
+  }, [setCurrentPage, setFilters]);
+  // A bookmarked page can disappear after a deletion or reassignment.
+  useEffect(() => {
+    if (tableQuery.isSuccess && !tableQuery.isPlaceholderData && currentPage > Math.max(1, pageCount)) {
+      setCurrentPage(1);
+    }
+  }, [currentPage, pageCount, setCurrentPage, tableQuery.isSuccess, tableQuery.isPlaceholderData]);
+  const batchDefault = useRef(false);
+  useEffect(() => {
+    if (!batchDefault.current && batchPolicy.data) {
+      batchDefault.current = true;
+      if (batchPolicy.data.enabled && !(filters as any[])?.some(f => f.field === 'group')) {
+        if (batchPolicy.data.fresh_routing || !isManager(me))
+          setF('group', batchPolicy.data.fresh_routing ? 'new_inbound' : 'batch');
+      }
+    }
+  }, [batchPolicy.data, filters, me, setF]);
   const advanced = ['status','source','quality','assigned_to'].filter(field=>val(field)).length;
   const rows: any[] = (tableProps.dataSource as any[]) || [];
-  const done = () => { setSel([]); tableQuery.refetch(); };
+  const done = () => { setSel([]); setSelectedRows([]); tableQuery.refetch(); };
   // ليد اتغيّر عند أي حد → الجدول يتحدّث خلال ثواني (الـrefetchInterval فوق احتياطي)
   const refetchLive = useCallback(() => { if (!document.hidden) tableQuery.refetch(); }, [tableQuery]);
   useLive(['leads'], refetchLive);
   const bulk = (label: string, fn: (id: string) => Promise<unknown>) => run(async () => {
-    let ok = 0;
-    for (const id of sel) { try { await fn(String(id)); ok++; } catch { /* نكمّل الباقي */ } }
-    if (!ok) throw new Error(t('ماتنفّذش على ولا ليد'));
-  }, label, done);
+    const failed: React.Key[] = [];
+    let reason = '';
+    for (const id of sel) {
+      try { await fn(String(id)); }
+      catch (e: any) { failed.push(id); reason ||= e.message || t('حصلت مشكلة'); }
+    }
+    setSel(failed);
+    tableQuery.refetch();
+    if (failed.length) throw new Error(t('اتنفّذ على {0} ليد، وفشل {1}: {2}', sel.length - failed.length, failed.length, reason));
+    setSelectedRows([]);
+  }, label);
 
   const exportRows = (list: any[]) => downloadCsv(t('ليدز-{0}', dayjs().format('YYYY-MM-DD')),
     [t('الاسم'), t('الموبايل'), t('الإيميل'), t('الحالة'), t('المصدر'), t('الموظف'), t('التقييم'), t('اتضاف')],
@@ -99,6 +126,8 @@ function LeadsTable() {
   return (
     <>
       <div className="lead-bar"><Segmented className="lead-groups" value={val('group') || ''} onChange={(v) => setF('group', v || undefined)} options={[
+        ...(batchPolicy.data?.fresh_routing ? [{ value: 'new_inbound', label: t('الليدز الجديدة / الإعلانات') }, { value: 'backlog', label: t('الليدز القديمة') }] : []),
+        ...(batchPolicy.data?.enabled ? [{ value: 'batch', label: t('الدفعة الحالية') }, { value: 'batch_followups', label: t('متابعات الدفعات السابقة') }] : []),
         { value: '', label: t('المتوزّعة') }, { value: 'active', label: t('شغّالة') }, { value: 'deal', label: t('صفقات') },
         ...(isManager(me) ? [{ value: 'pool', label: t('غير موزّعة') }] : []),
       ]} /></div>
@@ -128,30 +157,32 @@ function LeadsTable() {
         <Card size="small" style={{ marginBottom: 12, borderColor: '#2563EB' }}>
           <Space wrap>
             <b>{t(t('مختار {0}'), sel.length)}</b>
-            {isManager(me) && <Select aria-label={t('حوّل لـ…')} placeholder={t('حوّل لـ…')} style={{ width: 160 }} showSearch optionFilterProp="label" value={null as any}
+            {isManager(me) && <Select disabled={busy} aria-label={t('حوّل لـ…')} placeholder={t('حوّل لـ…')} style={{ width: 160 }} showSearch optionFilterProp="label" value={null as any}
               options={emps.map((e) => ({ value: e.id, label: e.full_name }))}
               onChange={(emp) => bulk(t('اتحوّلوا ✅'), (id) => api(`/api/leads/${id}`, { method: 'PATCH', body: { assigned_to: emp } }))} />}
-            {!isManager(me) && <Select aria-label={t('حوّل لزميل…')} placeholder={t('حوّل لزميل…')} style={{ width: 160 }} value={null as any}
+            {!isManager(me) && <Select disabled={busy} aria-label={t('حوّل لزميل…')} placeholder={t('حوّل لزميل…')} style={{ width: 160 }} value={null as any}
               options={(colleagues.data?.colleagues || []).map((c: any) => ({ value: c.id, label: c.full_name }))}
               onChange={(target) => run(() => api('/api/leads/my-transfer', { method: 'POST', body: { lead_ids: sel, target } }), t('اتحوّلوا ✅'), done)} />}
-            <Select aria-label={t('غيّر الحالة لـ…')} placeholder={t('غيّر الحالة لـ…')} style={{ width: 160 }} value={null as any}
+            <Select disabled={busy} aria-label={t('غيّر الحالة لـ…')} placeholder={t('غيّر الحالة لـ…')} style={{ width: 160 }} value={null as any}
               options={Object.entries(STATUS).map(([k, s]) => ({ value: k, label: s.label }))}
               onChange={(st) => bulk(t('الحالة اتغيّرت ✅'), (id) => api(`/api/leads/${id}/status`, { method: 'PATCH', body: { status: st } }))} />
-            <Button icon={<DownloadOutlined />} onClick={() => exportRows(rows.filter((r) => sel.includes(r.id)))}>{t(t('تصدير المحدد'))}</Button>
+            <Button disabled={busy} icon={<DownloadOutlined />} onClick={() => exportRows(selectedRows.filter((r) => sel.includes(r.id)))}>{t(t('تصدير المحدد'))}</Button>
             {isManager(me) && (
               <Popconfirm title={t('نمسح {0} ليد؟', sel.length)} description={t('المسح نهائي')} okText={t('مسح')} cancelText={t('لأ')}
                 onConfirm={() => run(() => api('/api/leads/delete-multiple', { method: 'POST', body: { ids: sel } }), t('اتمسحوا'), done)}>
                 <Button danger icon={<DeleteOutlined />} loading={busy}>{t('مسح')}</Button>
               </Popconfirm>
             )}
-            <Button type="text" onClick={() => setSel([])}>{t('إلغاء')}</Button>
+            <Button disabled={busy} type="text" onClick={() => { setSel([]); setSelectedRows([]); }}>{t('إلغاء')}</Button>
           </Space>
         </Card>
       )}
 
+      <Err error={tableQuery.error?.message} />
       {mobile ? (
         <AList dataSource={rows} loading={tableProps.loading as boolean}
-          pagination={tableProps.pagination ? { ...(tableProps.pagination as any), size: 'small', simple: true } : false}
+          pagination={tableProps.pagination ? { ...tableProps.pagination, position: 'bottom', size: 'small', simple: true,
+            onChange: (page, size) => { setCurrentPage(page); setPageSize(size); } } : false}
           renderItem={(l: any) => (
             <Card size="small" style={{ marginBottom: 8, ...PRIO_STYLE[leadPriority(l) || ''] }} onClick={() => show('leads', l.id)}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
@@ -169,7 +200,7 @@ function LeadsTable() {
           )} />
       ) : (
       <Table {...tableProps} rowKey="id" scroll={{ x: 940 }}
-        rowSelection={{ selectedRowKeys: sel, onChange: setSel, preserveSelectedRowKeys: true, getCheckboxProps: (row: any) => ({ title: row.name || String(row.id), 'aria-label': t('تحديد الليد {0}', row.name || row.id) }) }}
+        rowSelection={{ selectedRowKeys: sel, onChange: (keys, records) => { setSel(keys); setSelectedRows(records); }, preserveSelectedRowKeys: true, getCheckboxProps: (row: any) => ({ disabled: busy, title: row.name || String(row.id), 'aria-label': t('تحديد الليد {0}', row.name || row.id) }) }}
         onRow={(r: any) => ({ onClick: () => show('leads', r.id), style: { cursor: 'pointer', ...PRIO_STYLE[leadPriority(r) || ''] } })}
         columns={[
           {
@@ -199,14 +230,17 @@ function LeadsTable() {
   );
 }
 
-const KANBAN = ['new', 'contacted', 'interested', 'meeting_set', 'negotiation', 'closed_won', 'closed_lost'];
+const KANBAN = Object.keys(STATUS);
 
 /** مراحل (كانبان): اسحب الليد من عمود لعمود = تغيير حالة. */
 function LeadsKanban() {
   const { show } = useNavigation();
   const { message } = App.useApp();
   const [q, setQ] = useState('');
-  const a = useApi<any>(`/api/leads?per_page=200${q ? '&search=' + encodeURIComponent(q) : ''}`, [], { poll: POLL, live: ['leads'] });
+  const policy = useApi<any>(document.getElementById('office-scope') ? null : '/api/lead-batches');
+  const [group, setGroup] = useState<string | null>(null);
+  const currentGroup = group ?? (policy.data?.fresh_routing ? 'new_inbound' : '');
+  const a = useApi<any>(`/api/leads?per_page=200&group=${currentGroup}${q ? '&search=' + encodeURIComponent(q) : ''}`, [], { poll: POLL, live: ['leads'] });
   const [rows, setRows] = useState<any[] | null>(null);
   const list: any[] = rows ?? a.data?.leads ?? [];
   const [drag, setDrag] = useState<string | null>(null);
@@ -228,7 +262,13 @@ function LeadsKanban() {
   };
   return (
     <>
+      {policy.data?.fresh_routing && <Segmented style={{ marginBottom: 12, display: 'block' }} value={currentGroup}
+        onChange={(v) => { setRows(null); setGroup(String(v)); }} options={[
+          { value: 'new_inbound', label: t('الليدز الجديدة / الإعلانات') },
+          { value: 'backlog', label: t('الليدز القديمة') }, { value: '', label: t('المتوزّعة') },
+        ]} />}
       <Input.Search allowClear placeholder={t('دوّر بالاسم أو الرقم')} style={{ width: 260, marginBottom: 12 }} onSearch={(v) => { setRows(null); setQ(v); }} />
+      <Err error={a.error} />
       <div className="kanban">
         {KANBAN.map((st) => {
           const col = list.filter((l) => l.status === st);

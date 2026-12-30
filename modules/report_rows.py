@@ -33,7 +33,7 @@ def iter_report_rows(build_query, page_size=1000):
             return
 
 
-def read_revenue_page(build_query, start, size, *, expected_revision, accumulate):
+def read_revenue_page(build_query, start, size, *, expected_revision, accumulate, project=None):
     """Verify a complete, stable ledger before exposing either a page or its totals."""
     import hashlib
     import json
@@ -55,7 +55,8 @@ def read_revenue_page(build_query, start, size, *, expected_revision, accumulate
     def scan(capture):
         seen = set()
         digest = hashlib.sha256()
-        for row in iter_report_rows(build):
+        source = iter_report_rows(build)
+        for row in (project(source) if project else source):
             key = str(row["id"])
             if key in seen:
                 raise ReportRowsChanged("Repeated revenue")
@@ -75,6 +76,6 @@ def read_revenue_page(build_query, start, size, *, expected_revision, accumulate
     count, revision = scan(True)
     if expected_revision is not None and expected_revision != revision:
         raise ReportRowsChanged("Ledger revision expired")
-    if reads > 1 and scan(False) != (count, revision):
+    if (project or reads > 1) and scan(False) != (count, revision):
         raise ReportRowsChanged("Ledger changed during pagination")
     return rows, count, revision

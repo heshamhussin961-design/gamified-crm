@@ -381,7 +381,8 @@ def team_performance(days=30, **_):
         try:
             p['days_silent'] = (now - datetime.fromisoformat(
                 str(last).replace('Z', '+00:00')).replace(tzinfo=None)).days if last else None
-        except Exception:
+        except (TypeError, ValueError, OverflowError):
+            logger.debug('team_performance: invalid last action timestamp')
             p['days_silent'] = None
     team_contacts = sum(contact_by.values())
     return {
@@ -489,7 +490,7 @@ def marketing_inputs(days=30, **_):
     try:
         rows = db.table('leads').select(
             'source, utm_campaign, status, created_at').eq(
-            'is_active', True).limit(20000).execute()
+            'is_active', True).gte('created_at', since).limit(20000).execute()
         by_src = {}
         for r in (getattr(rows, 'data', None) or []):
             key = _safe(r.get('utm_campaign') or r.get('source')) or 'غير معروف'
@@ -508,8 +509,8 @@ def marketing_inputs(days=30, **_):
         srcs.sort(key=lambda x: -x['leads'])
         out['lead_sources'] = srcs[:15]
     except Exception as e:
-        logger.warning('marketing_inputs: مصادر الليدز فشلت: %s', e)
-        out['lead_sources_error'] = str(e)[:200]
+        logger.warning('marketing_inputs: lead_sources failed (%s)', type(e).__name__)
+        out['lead_sources_error'] = 'تعذر حساب مصادر الليدز للفترة المطلوبة'
 
     # ── ٢) الإعلانات: صرف مقابل نتيجة ──
     #
@@ -521,9 +522,11 @@ def marketing_inputs(days=30, **_):
         if summ.get('ok'):
             out['ads'] = summ.get('summary')
         else:
-            out['ads_error'] = _safe(summ.get('error'))[:200]
+            logger.warning('marketing_inputs: ads report unavailable')
+            out['ads_error'] = 'تقرير الإعلانات غير متاح'
     except Exception as e:
-        out['ads_error'] = str(e)[:200]
+        logger.warning('marketing_inputs: ads failed (%s)', type(e).__name__)
+        out['ads_error'] = 'تعذّر تحميل تقرير الإعلانات'
 
     # ── ٣) الطاقة الحقيقية للفريق ──
     #
@@ -539,13 +542,15 @@ def marketing_inputs(days=30, **_):
             'leads_never_contacted': tp['totals']['leads_never_contacted'],
         }
     except Exception as e:
-        out['capacity_error'] = str(e)[:200]
+        logger.warning('marketing_inputs: capacity failed (%s)', type(e).__name__)
+        out['capacity_error'] = 'تعذّر حساب طاقة الفريق'
 
     # ── ٤) الإيراد ──
     try:
         out['revenue'] = revenue_summary(days=days)
     except Exception as e:
-        out['revenue_error'] = str(e)[:200]
+        logger.warning('marketing_inputs: revenue failed (%s)', type(e).__name__)
+        out['revenue_error'] = 'تعذّر تحميل تقرير الإيرادات'
 
     out['how_to_use'] = (
         'الخطة تتبني على الأرقام دي بالاسم والرقم. أي اقتراح لازم '

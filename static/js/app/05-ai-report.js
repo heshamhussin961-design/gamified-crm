@@ -1518,7 +1518,7 @@ async function loadOffers(){
         <td style="font-size:var(--fs-sm);">${esc(o.agents?.full_name || '—')}</td>
         <td style="min-width:230px;">${offerTracking(o)}</td>
         <td style="white-space:nowrap;">
-          <button ${__on('click', () => { openOfferSend((o.id),(esc(o.public_url||''))) })} class="btn btn-primary btn-sm" title="إرسال">📨</button>
+          ${o.can_share ? `<button ${__on('click', () => openOfferSend(o.id, o.public_url))} class="btn btn-primary btn-sm" title="إرسال">📨</button>` : `<span>${o.expired?'العرض منتهي':'راجع التوفر والسعر قبل الإرسال'}</span>`}
           <button ${__on('click', () => { openPublicUrl((esc(o.public_url||''))) })} class="btn btn-ghost btn-sm" title="معاينة">👁️</button>
           <button ${__on('click', () => { deleteOffer((o.id)) })} class="btn btn-ghost btn-sm" style="color:var(--color-danger);" title="حذف">🗑️</button>
         </td></tr>`).join('') : `<tr><td colspan="7" style="padding:var(--space-6);text-align:center;color:var(--color-text-dim);">لا توجد عروض — اضغط «عرض جديد»</td></tr>`;
@@ -1587,94 +1587,9 @@ async function deleteOffer(id){
 
 // ── Create modal ──
 async function showOfferModal(){
-  _of.picked.clear();
-  ['of-title','of-cname','of-cphone','of-cemail','of-note','of-disc','of-discnote','of-valid','of-search'].forEach(id=>{ const el=$('#'+id); if(el) el.value=''; });
-  $('#of-plan-rows').innerHTML = '';
-  document.getElementById('offer-modal')?.classList.remove('hidden');
-  // العقارات المتاحة
-  try {
-    const d = await api('/api/listings?per_page=200');
-    _of.listings = (d.listings || d.data?.listings || []).filter(l => l.status==='available' || !l.status);
-  } catch(e){ _of.listings = []; }
-  renderOfferPicker();
-  // قائمة الليدز
-  try {
-    const sel = $('#of-lead');
-    if (sel && sel.options.length <= 1) {
-      const d = await api('/api/leads?per_page=200');
-      (d.leads||[]).forEach(l => sel.add(new Option(`${esc(l.name||'—')} · ${esc(l.phone||'')}`, l.id)));
-      window._ofLeads = d.leads || [];
-    }
-  } catch(e){}
-}
-function hideOfferModal(){ document.getElementById('offer-modal')?.classList.add('hidden'); }
-function offerLeadPicked(){
-  const id = $('#of-lead').value;
-  const l = (window._ofLeads||[]).find(x=>x.id===id);
-  if (l) { $('#of-cname').value = l.name||''; $('#of-cphone').value = l.phone||''; $('#of-cemail').value = l.email||''; }
-}
-function renderOfferPicker(){
-  const q = ($('#of-search')?.value||'').trim().toLowerCase();
-  const list = _of.listings.filter(l => !q || `${esc(l.title||'')} ${l.location||''} ${l.district||''} ${l.reference_number||''}`.toLowerCase().includes(q));
-  $('#of-count').textContent = _of.picked.size ? `(${_of.picked.size} مختار)` : '';
-  $('#of-picker').innerHTML = list.length ? list.slice(0,80).map(l => {
-    const img = Array.isArray(l.images)&&l.images.length ? (typeof l.images[0]==='string'?l.images[0]:l.images[0].url) : null;
-    const sel = _of.picked.has(l.id);
-    return `<div class="of-pick ${sel?'sel':''}" ${__on('click', () => { toggleOfferPick((l.id)) })}>
-      ${img?`<img loading="lazy" decoding="async" src="${esc(img)}" alt="">`:'<div class="of-noimg">🏢</div>'}
-      <div style="flex:1;min-width:0;">
-        <div style="font-weight:var(--fw-semibold);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(l.title||'عقار')}</div>
-        <div style="font-size:11px;color:var(--color-text-muted);">${esc([l.district,l.location,l.city].filter(Boolean).join('، '))}</div>
-      </div>
-      <div style="font-family:var(--font-mono);font-weight:bold;font-size:var(--fs-sm);white-space:nowrap;">${l.price?Number(l.price).toLocaleString():'—'}</div>
-      <div style="font-size:18px;">${sel?'✅':'⬜'}</div>
-    </div>`;
-  }).join('') : `<div style="padding:var(--space-4);text-align:center;color:var(--color-text-dim);font-size:var(--fs-sm);">لا توجد عقارات</div>`;
-}
-function toggleOfferPick(id){
-  _of.picked.has(id) ? _of.picked.delete(id) : _of.picked.add(id);
-  renderOfferPicker();
-}
-function addPlanRow(){
-  const wrap = $('#of-plan-rows');
-  const div = document.createElement('div');
-  div.className = 'grid grid-cols-4 gap-2';
-  div.innerHTML = `<input class="input pl-label" placeholder="الدفعة (مقدم)" />
-    <input class="input pl-pct" type="number" min="0" max="100" placeholder="%" />
-    <input class="input pl-amt" type="number" min="0" placeholder="المبلغ" />
-    <div style="display:flex;gap:4px;"><input class="input pl-due" placeholder="الموعد" style="flex:1;" />
-    <button type="button" ${__on('click', function (event) { this.closest('.grid').remove() })} class="btn btn-ghost btn-sm" style="color:var(--color-danger);">✕</button></div>`;
-  wrap.appendChild(div);
-}
-async function submitOffer(ev){
-  ev.preventDefault();
-  if (!_of.picked.size) { toast('اختر عقار واحد على الأقل', 'error'); return; }
-  const plan = Array.from(document.querySelectorAll('#of-plan-rows > .grid')).map(r => ({
-    label: r.querySelector('.pl-label').value || '',
-    pct: parseFloat(r.querySelector('.pl-pct').value) || null,
-    amount: parseFloat(r.querySelector('.pl-amt').value) || null,
-    due: r.querySelector('.pl-due').value || '',
-  })).filter(p => p.label || p.pct || p.amount);
-  const body = {
-    title: $('#of-title').value || 'عرض عقاري',
-    lead_id: $('#of-lead').value || null,
-    client_name: $('#of-cname').value || null,
-    client_phone: $('#of-cphone').value || null,
-    client_email: $('#of-cemail').value || null,
-    note: $('#of-note').value || null,
-    discount_pct: parseFloat($('#of-disc').value) || 0,
-    discount_note: $('#of-discnote').value || null,
-    valid_until: $('#of-valid').value || null,
-    payment_plan: plan,
-    listing_ids: Array.from(_of.picked),
-  };
-  try {
-    const r = await api('/api/offers', { method:'POST', body });
-    toast('✅ اتعمل العرض');
-    hideOfferModal(); loadOffers();
-    const o = r.offer || {};
-    if (o.id) openOfferSend(o.id, o.public_url || '');
-  } catch(e){ toast(e.message, 'error'); }
+  try { await ensureLib('offerEditor'); }
+  catch(e){ return; } // ensureLib displays a retry message
+  startOfferEditor();
 }
 
 // ── Send modal ──
@@ -1683,22 +1598,33 @@ function openOfferSend(id, url){
   $('#of-link').value = url || '';
   document.getElementById('offer-send-modal')?.classList.remove('hidden');
 }
-function hideOfferSend(){ document.getElementById('offer-send-modal')?.classList.add('hidden'); }
-function copyOfferLink(){
-  const el = $('#of-link');
-  el.select();
-  navigator.clipboard.writeText(el.value).then(()=>toast('✅ اتنسخ اللينك')).catch(()=>{ document.execCommand('copy'); toast('✅ اتنسخ'); });
+function hideOfferSend(){ _of.sendId = null; document.getElementById('offer-send-modal')?.classList.add('hidden'); }
+async function copyOfferLink(){
+  const id = _of.sendId;
+  try {
+    const {offer} = await api('/api/offers/' + id);
+    if (id !== _of.sendId) return;
+    if (!offer?.can_share || !offer.public_url) {
+      hideOfferSend(); loadOffers();
+      toast('راجع التوفر والسعر قبل الإرسال', 'error'); return;
+    }
+    await navigator.clipboard.writeText(offer.public_url);
+    toast('✅ اتنسخ اللينك');
+  } catch(e){ toast(e.message, 'error'); }
 }
 async function doSendOffer(){
+  if (_of.sending) return;
   const ch = [];
   if ($('#of-ch-wa').checked) ch.push('whatsapp');
   if ($('#of-ch-email').checked) ch.push('email');
   if (!ch.length) { toast('اختر طريقة إرسال، أو انسخ اللينك', 'error'); return; }
+  _of.sending = true;
   try {
     const r = await api(`/api/offers/${_of.sendId}/send`, { method:'POST', body:{ channels: ch } });
     toast(r.sent?.length ? ('✅ اتبعت عبر: ' + r.sent.join(', ')) : '⚠️ متبعتش — انسخ اللينك وابعته يدوي', r.sent?.length ? 'ok' : 'error');
     hideOfferSend(); loadOffers();
   } catch(e){ toast(e.message, 'error'); }
+  finally { _of.sending = false; }
 }
 
 // ============================================================

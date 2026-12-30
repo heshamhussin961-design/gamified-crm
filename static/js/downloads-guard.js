@@ -35,6 +35,7 @@
     'exportAttendanceCsv', 'exportAttendancePDF', 'exportAttendanceXlsx',
     'exportTransactionsCSV', 'exportTransactionsPDF',
     'exportStaffReport', 'exportMasterReport', 'exportKpiReport',
+    'exportMasterReportPDF', 'exportMasterReportXlsx', 'exportMonthlyPDF', 'exportMonthlyXlsx', 'exportTeamPDF',
     'downloadReport', 'exportSelected', 'exportCSV', 'exportPDF', 'exportXlsx',
   ];
 
@@ -73,9 +74,21 @@
   }
 
   // ② الزراير اللي معالجها بينده تصدير + روابط التحميل المباشرة
+  function hideDownload(el) {
+    if (el.classList.contains('hidden')) return;
+    el.setAttribute('data-download-hidden', '1');
+    el.classList.add('hidden');
+  }
   function hideButtons(root) {
-    if (canDownload()) return;
     var scope = (root && root.querySelectorAll) ? root : document;
+    if (canDownload()) {
+      // Only undo our own pre-login hiding. Other UI conditions stay intact.
+      scope.querySelectorAll('[data-download-hidden]').forEach(function (el) {
+        el.removeAttribute('data-download-hidden');
+        el.classList.remove('hidden');
+      });
+      return;
+    }
     var H = window.__H || {};
     try {
       scope.querySelectorAll('[data-h-click]').forEach(function (el) {
@@ -83,11 +96,11 @@
         if (!h) return;
         var src = String(h);
         for (var i = 0; i < EXPORT_FNS.length; i++) {
-          if (src.indexOf(EXPORT_FNS[i]) !== -1) { el.classList.add('hidden'); return; }
+          if (src.indexOf(EXPORT_FNS[i]) !== -1) { hideDownload(el); return; }
         }
       });
       scope.querySelectorAll('a[download]').forEach(function (a) {
-        a.classList.add('hidden');
+        hideDownload(a);
       });
     } catch (e) { /* مايوقفش الصفحة */ }
   }
@@ -100,6 +113,7 @@
   }, true);
 
   function run() { wrap(); hideButtons(document); }
+  document.addEventListener('crm-permissions-ready', run);
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', run);

@@ -54,6 +54,24 @@ def test_idempotency_tenant_fence_and_cancelled_usage(ledger):
     assert result['status']=='cancelled' and result['cost_usd']==Decimal('.02')
     with pytest.raises(WorkflowError):store.save_plan(job,{'steps':[]},0)
 
+def test_review_count_matches_waiting_steps_in_the_same_company(ledger):
+    org, actor, other, outsider, conn = ledger
+    job, _ = store.create(org, actor, str(uuid.uuid4()), 'follow up', Decimal('0.5'))
+    with conn.cursor() as cur:
+        cur.execute("UPDATE company_agent_workflows SET status='blocked' WHERE id=%s", (job['id'],))
+        cur.execute("""INSERT INTO company_agent_steps
+            (organization_id, workflow_id, step_key, agent, title, instruction)
+            VALUES (%s,%s,'report','hana','Report','Prepare report')""", (org, job['id']))
+        cur.execute("INSERT INTO company_agent_worker_state(worker_key) VALUES('internal-team')")
+    state = store.operations(org, actor)
+    assert state['available'] and state['last_seen']
+    assert state['blocked'] == 1 and state['waiting'] == 1 and state['needs_review'] == 0
+    assert store.listing(org, actor, history=True)[0]['waiting_steps'] == state['waiting']
+    assert store.operations(other, outsider)['waiting'] == 0
+    with pytest.raises(WorkflowError):
+        store.operations(org, outsider)
+
+
 def test_step_receipts_ticket_and_lease_fencing(ledger):
     org,actor,_,_,_=ledger
     store.create(org,actor,str(uuid.uuid4()),'support',Decimal('.8'))
@@ -104,11 +122,15 @@ def test_expired_paid_run_never_requeued(ledger):
     assert store.claim() is None
     assert store.get(org,actor,str(job['id']))['status']=='needs_review'
 
-def test_eleven_roles_handoff_results_through_durable_worker(ledger,monkeypatch):
+@pytest.mark.parametrize("budget", [Decimal(".8"), None])
+def test_eleven_roles_handoff_results_through_durable_worker(ledger,monkeypatch,budget):
     import json
     import company_workflow_runner as runner
     from company_workflows import AGENTS
-    org,actor,_,_,_=ledger
+    org,actor,_,_,conn=ledger
+    if budget is None:
+        with conn.cursor() as cur:
+            cur.execute((Path(__file__).parents[1]/'migrations/2026_12_11_company_agent_optional_budget.sql').read_text())
     keys=[key for key in AGENTS if key!='barq']
     steps=[{'id':key,'agent':key,'title':key,'instruction':'Return grounded internal result for '+key,
       'depends_on':keys[max(0,index-1):index],'deliverable':'ticket' if key=='noor' else 'text'} for index,key in enumerate(keys)]
@@ -127,7 +149,7 @@ def test_eleven_roles_handoff_results_through_durable_worker(ledger,monkeypatch)
         return 'Verified result from '+name,Decimal('.01'),{'state':'ok'}
     monkeypatch.setattr(runner,'context_block',lambda persona,role:'Synthetic company context')
     monkeypatch.setattr(runner.company_agent_runtime,'budget_ok',lambda:True)
-    store.create(org,actor,str(uuid.uuid4()),'Execute synthetic company task',Decimal('.8'))
+    store.create(org,actor,str(uuid.uuid4()),'Execute synthetic company task',budget)
     job=store.claim();runner.run_job(job,run=provider)
     result=store.get(org,actor,str(job['id']))
     assert result['status']=='succeeded'
@@ -144,7 +166,10 @@ def test_eleven_roles_handoff_results_through_durable_worker(ledger,monkeypatch)
     farah_text=next(text for name,text in calls if name=='Farah')
     assert '2027-10-31' in farah_text and 'Verified result from Yusuf' in farah_text
     import re
-    assert Decimal(re.search(r'enforced task budget is ([0-9.]+) USD',farah_text).group(1))==Decimal('.8')
+    if budget is None:
+        assert all('enforced task budget is' not in text for _,text in calls)
+    else:
+        assert Decimal(re.search(r'enforced task budget is ([0-9.]+) USD',farah_text).group(1))==Decimal('.8')
     assert 'resp_private' not in calls[-1][1] and '"cost_usd"' not in calls[-1][1]
     receipt=result['result']['outputs']['salma']['provider_receipt']
     assert receipt['response_id']=='resp_private' and receipt['timezone']=='Asia/Dubai'
@@ -352,3 +377,21 @@ def test_explicit_two_way_text_round_trip_and_public_metadata(ledger,monkeypatch
     assert not {'inputs','fingerprint','lease_token'} & row.keys()
     assert set(row['chat_origin'])=={'agent','targets'}
     assert not store.claim()
+
+
+def test_office_shows_authorized_assignment_from_queue_to_completion(ledger):
+    org,actor,other_org,other_actor,conn = ledger
+    with conn.cursor() as cur:
+        cur.execute((Path(__file__).parents[1]/'migrations/2026_12_11_company_agent_optional_budget.sql').read_text())
+    job,_ = store.create(org,actor,str(uuid.uuid4()),'calculate',None,{'chat_origin':{'targets':['hana']}})
+    assert store.office(org,actor) == [dict(agent='hana',id=job['id'],title='calculate',status='queued')]
+    assert store.office(other_org,other_actor) == []
+    with conn.cursor() as cur:
+        cur.execute("UPDATE company_agent_workflows SET status='succeeded' WHERE id=%s",(job['id'],))
+        cur.execute("""INSERT INTO company_agent_steps
+            (organization_id, workflow_id, step_key, agent, title, instruction, deliverable, status)
+            VALUES (%s,%s,'rate','hana','Conversion','calculate','text','succeeded')""",(org,job['id']))
+    assert store.office(org,actor) == [dict(agent='hana',id=job['id'],title='Conversion',status='succeeded')]
+    with conn.cursor() as cur:
+        cur.execute("UPDATE employees SET role='accountant' WHERE id=%s",(actor,))
+    assert store.office(org,actor) == []

@@ -7,7 +7,7 @@ AUTH = {'Authorization': 'Bearer fake-token'}
 @pytest.mark.parametrize('response,code,state', [
     ({'ok': False, 'skipped': True}, 503, 'skipped'),
     ({'ok': False}, 502, 'failed'),
-    ({'ok': True, 'message_id': None}, 502, 'unconfirmed'),
+    ({'ok': True, 'message_id': None}, 409, 'unknown'),
     ({'ok': True, 'message_id': 'fake-id'}, 200, 'sent'),
 ])
 def test_template_action_rewards_only_provider_acceptance(client, admin_supabase, monkeypatch, response, code, state):
@@ -22,6 +22,8 @@ def test_template_action_rewards_only_provider_acceptance(client, admin_supabase
     res = client.post('/api/actions/whatsapp', headers=AUTH, json={'lead_id': 'fake', 'template_id': 'example'})
     assert res.status_code == code
     assert res.get_json()['success'] is (code == 200)
+    if state == 'unknown':
+        assert res.get_json()['retryable'] is False
     writes = [c['data'] for c in admin_supabase.calls()
               if c['op'] in ('update', 'insert') and isinstance(c['data'], dict)]
     assert [w['wa_status'] for w in writes if 'wa_status' in w] == [state]

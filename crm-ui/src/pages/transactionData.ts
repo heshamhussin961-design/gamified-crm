@@ -37,6 +37,10 @@ export async function readDeals(path: string): Promise<DealPage> {
 
 // /collect settles agency commission, not the property's sale or rental price.
 type Amount = number | string | null;
-export function collectedCommission(txn: {collected_amount?: Amount; commission_amount?: Amount}) {
-  return [txn.collected_amount, txn.commission_amount] as const;
+export function collectedCommission(txn: {collected_amount?: Amount; commission_amount?: Amount; payment_status?: string}) {
+  // Legacy settled rows can have a null or zero balance. Mirror transaction_finance.recorded.
+  const amount = txn.collected_amount;
+  const missing = amount == null || (String(amount).trim() !== '' && Number(amount) === 0);
+  const received = txn.payment_status === 'collected' && missing ? txn.commission_amount : amount;
+  return [received, txn.commission_amount] as const;
 }

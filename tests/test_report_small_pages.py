@@ -28,7 +28,16 @@ class _Page:
         self.rows = [row for row in self.rows if row[field] is not None]
         return self
 
-    def gte(self, *args):
+    def lt(self, key, value):
+        self.rows = [r for r in self.rows if r[key] < value]
+        return self
+
+    def lte(self, key, value):
+        self.rows = [r for r in self.rows if r[key] <= value]
+        return self
+
+    def gte(self, key, value):
+        self.rows = [r for r in self.rows if r[key] >= value]
         return self
 
     def range(self, start, end):
@@ -43,15 +52,18 @@ class _Page:
 
 @pytest.fixture
 def request_report(admin_supabase, client, monkeypatch):
+    from report_dates import dubai_today
+    day = dubai_today().isoformat()
+    now = day + 'T12:00:00+00:00'
     scores = [84, 78, 72, 66, 60, 54, 48, 42]
     demo = {
-        'leads': [dict(id=i, lead_score=value, is_active=i != 9)
+        'leads': [dict(id=i, lead_score=value, is_active=i != 9, created_at=now)
                   for i, value in enumerate(scores + [None, 100])],
         'transactions': [dict(id=i, amount=125.5, commission_amount=3,
-                              status='completed', agent_id='test-user-id') for i in range(8)],
-        'expenses': [dict(id=i, amount=5, status='paid', category='other') for i in range(8)],
-        'revenues': [dict(id=i, amount=20, status='paid') for i in range(8)],
-        'actions_log': [dict(id=i, employee_id='test-user-id', xp_earned=2) for i in range(8)],
+                              contract_date=day, status='completed', agent_id='test-user-id') for i in range(8)],
+        'expenses': [dict(id=i, expense_date=day, amount=5, status='paid', category='other') for i in range(8)],
+        'revenues': [dict(id=i, entry_date=day, amount=20, status='paid') for i in range(8)],
+        'actions_log': [dict(id=i, employee_id='test-user-id', created_at=now, xp_earned=2) for i in range(8)],
     }
     admin_supabase.set_table_default('employees', [
         {'id': 'test-user-id', 'role': 'admin', 'full_name': 'Synthetic'}])
@@ -82,6 +94,7 @@ def test_master_and_weekly_all_pages(request_report):
     result = request_report('reports/master')
     assert result['leads']['total'] == 9
     assert result['financial'] == {
+        'deals': 8, 'sales_total': 1004, 'commission_total': 24,
         'revenue_total': 160, 'expense_total': 40, 'net_profit': 120,
         'expense_by_category': {'other': 40},
     }
@@ -95,18 +108,27 @@ def test_master_and_weekly_all_pages(request_report):
 def test_kpi_same_cohort_and_actual_close_dates(admin_supabase, client, monkeypatch):
     from datetime import datetime, timedelta, timezone
 
-    first = datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    from report_dates import dubai_today
+    today = dubai_today()
+    first = datetime(today.year, today.month, 1, tzinfo=timezone.utc)
     prior = first - timedelta(days=5)
     demo = {
         'leads': [
-            dict(status='closed_won', created_at=prior.isoformat(),
+            dict(id=1, is_active=True, status='closed_won', created_at=prior.isoformat(),
                  last_status_change=first.isoformat()),
-            dict(status='closed_won', created_at=first.isoformat(),
+            dict(id=2, is_active=True, status='closed_won', created_at=first.isoformat(),
                  last_status_change=first.isoformat()),
-            *[dict(status='new', created_at=first.isoformat()) for _ in range(3)],
+            *[dict(id=i+3, is_active=True, status='new', created_at=first.isoformat()) for i in range(3)],
         ],
-        'transactions': [dict(amount=125.5, created_at=first.isoformat())] * 8,
+        'transactions': [dict(id=i, lead_id=i, status='completed' if i <= 2 else 'pending',
+                              amount=125.5, commission_amount=1, created_at=first.isoformat())
+                         for i in range(1, 9)],
+        'revenues': [dict(id=i, amount=125.5, status='paid', entry_date=first.date().isoformat())
+                     for i in range(8)],
     }
+
+    admin_supabase.set_table_default('employees', [
+        {'id': 'test-user-id', 'role': 'admin', 'full_name': 'Synthetic'}])
 
     class Dated(_Page):
         def gte(self, column, value):

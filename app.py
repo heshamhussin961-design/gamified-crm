@@ -24,6 +24,7 @@ from datetime import datetime, timedelta
 
 from flask import (
     Flask,
+    g,
     Response,
     jsonify,
     redirect,
@@ -237,6 +238,12 @@ def csrf_check():
     # API requests must have Authorization header (JWT) OR X-Requested-With
     if not request.headers.get('Authorization') and not request.headers.get('X-Requested-With'):
         return jsonify({'status': 'error', 'message': 'CSRF check failed'}), 403
+
+
+# Store reviewers authenticate normally but never reach CRM customer handlers.
+from mobile_review import bp as mobile_review_bp, guard as mobile_review_guard
+app.register_blueprint(mobile_review_bp)
+app.before_request(mobile_review_guard)
 
 
 # ==================== Asset Versioning ====================
@@ -810,6 +817,11 @@ def admin_panel():
     return render_template('admin.html', brand=brand)
 
 
+@app.route('/notifications')
+def notifications_redirect():
+    return redirect('/app/notifications', code=302)
+
+
 @app.route('/agent')
 def agent_app():
     """[مؤرشف] صفحة الموظف اتشالت — النظام اتوحّد؛ تحويل للوحة الموحّدة."""
@@ -1035,70 +1047,61 @@ for _bp in (accounting_bp, offers_bp, messaging_bp, gamification_bp,
 
 @app.errorhandler(Exception)
 def handle_global_exception(e):
-    """Global exception handler to capture all unhandled 500 errors.
-    Logs to Python logger and persists in Supabase system_error_logs table."""
-    import traceback
+    """Keep the original exception for the shared 5xx response reporter."""
     from werkzeug.exceptions import HTTPException
 
     status_code = e.code if isinstance(e, HTTPException) else 500
-
-    # أخطاء 4xx (زي 404/405) أغلبها بوتات أو طلبات غلط — نرجّعها من غير ضجيج
-    # ومن غير ما نسجّلها في system_error_logs عشان مايتلوّثش جدول الأخطاء الحقيقية.
-    if isinstance(e, HTTPException) and status_code < 500:
+    if status_code < 500:
         return error_response(str(e), status_code)
+    g.server_error_exception = e
+    return error_response("Internal server error occurred.", status_code)
 
-    logger.exception("Unhandled exception occurred: %s", e)
 
-    # ══════════════════════════════════════════════════════════════
-    #  إنذار برّه النظام — عطل حقيقي، مش ضجيج
-    # ══════════════════════════════════════════════════════════════
-    #
-    #  ⚠️ الوصول لهنا معناه إن **طلب فشل بالكامل** والمستخدم شاف
-    #  خطأ. ده بالظبط النوع اللي المفروض يوصلك على طول بدل ما تكتشفه
-    #  لما حد يشتكي.
-    #
-    #  **ومش هيبعت عمّال على بطّال:** المفتاح هو
-    #  `نوع الاستثناء + المسار` **من غير أي أرقام أو معرّفات**. يعني
-    #  نفس العطل على ١٠٠ ليد مختلف = رسالة واحدة، مش مية. والكتم
-    #  ٣٠ دقيقة لكل مفتاح لوحده، فعطل تاني مختلف بيوصل فورًا.
-    #
-    #  4xx مابيوصلش خالص — اتصفّى فوق. دي طلبات غلط أو بوتات، مش
-    #  أعطال.
+@app.after_request
+def record_server_error_response(response):
+    """Report returned and unhandled 5xx once, in the request's tenant context."""
+    if response.status_code < 500 or getattr(g, 'server_error_recorded', False):
+        return response
+    g.server_error_recorded = True
+    import traceback
+    from core import get_tenant
+
+    e = getattr(g, 'server_error_exception', None)
+    payload = response.get_json(silent=True) if response.is_json else None
+    message = (payload.get('message') if isinstance(payload, dict) else None)
+    message = str(e) if e is not None else str(message or response.status)
+    error_stack = ''.join(traceback.format_exception(type(e), e, e.__traceback__)) if e else ''
+    logger.error('HTTP %s %s %s: %s', response.status_code, request.method,
+                 request.path, message,
+                 exc_info=(type(e), e, e.__traceback__) if e else None)
+
+    row = {
+        'error_message': message,
+        'error_stack': error_stack,
+        'endpoint': request.path,
+        'method': request.method,
+        'user_id': getattr(request, 'user_id', None),
+        'ip_address': _client_ip(),
+        'user_agent': request.headers.get('User-Agent', '')[:500],
+    }
+    org_id = get_tenant() or os.getenv('DEFAULT_ORG_ID')
+    if org_id:
+        row['organization_id'] = str(org_id)
+    try:
+        # No background thread: keep the tenant context and persist before returning.
+        db.table('system_error_logs').insert(row).execute()
+    except Exception as db_err:
+        logger.error('Failed to save server error log: %s', db_err, exc_info=True)
+
     with quiet('إنذار خطأ السيرفر'):
         import alerting
-        _sig = '%s@%s' % (type(e).__name__, request.path)
+        error_type = type(e).__name__ if e else 'HTTP%s' % response.status_code
+        route = request.url_rule.rule if request.url_rule else request.path
         alerting.send(
-            'عطل في السيرفر — %s' % type(e).__name__,
-            f'المسار: {request.method} {request.path}  |  الخطأ: {str(e)[:300]}',
-            key='http500:' + _sig)
-
-    # Extract details
-    error_msg = str(e)
-    error_stack = traceback.format_exc()
-    endpoint = request.path
-    method = request.method
-    user_id = getattr(request, 'user_id', None)
-    ip_address = _client_ip()   # مش الهيدر الخام — العميل بيكتبه
-    user_agent = request.headers.get('User-Agent', '')[:500]
-
-    # Save to database in a non-blocking thread
-    def _save_log():
-        try:
-            db.table('system_error_logs').insert({
-                'error_message': error_msg,
-                'error_stack': error_stack,
-                'endpoint': endpoint,
-                'method': method,
-                'user_id': user_id,
-                'ip_address': ip_address,
-                'user_agent': user_agent
-            }).execute()
-        except Exception as db_err:
-            logger.warning('Failed to save error log to Supabase: %s', db_err)
-
-    threading.Thread(target=_save_log, daemon=True).start()
-
-    return error_response("Internal server error occurred.", status_code)
+            'عطل في السيرفر — %s' % error_type,
+            f'المسار: {request.method} {request.path}  |  الخطأ: {message[:300]}',
+            key='http500:%s@%s' % (error_type, route))
+    return response
 
 
 def _render_template_vars(text, lead):
@@ -1301,7 +1304,7 @@ def train_ml_model():
         msgs = []
         for i in range(0, len(lead_ids), 100):
             chunk = lead_ids[i:i+100]
-            msg_res = db.table('whatsapp_messages').select('lead_id,direction').in_('lead_id', chunk).execute()
+            msg_res = db.table('whatsapp_messages').select('lead_id,direction,wa_status').in_('lead_id', chunk).execute()
             if msg_res.data:
                 msgs.extend(msg_res.data)
 
@@ -1314,7 +1317,7 @@ def train_ml_model():
                 msg_counts[lid] = {'inbound': 0, 'outbound': 0}
             if dir_ == 'inbound':
                 msg_counts[lid]['inbound'] += 1
-            elif dir_ == 'outbound':
+            elif dir_ == 'outbound' and whatsapp_client.is_contact(m):
                 msg_counts[lid]['outbound'] += 1
 
         X = []
@@ -1440,6 +1443,22 @@ def score_lead_ml_endpoint(lead_id):
 
 # ==================== ACTIONS ENDPOINTS ====================
 
+def _whatsapp_send_status(result):
+    """A provider ID confirms acceptance. A lost acknowledgement must not cause a resend."""
+    if not isinstance(result, dict):
+        return 'unknown'
+    if result.get('skipped') is True:
+        return 'skipped'
+    if result.get('ok') is True:
+        message_id = result.get('message_id')
+        return 'sent' if isinstance(message_id, str) and message_id.strip() else 'unknown'
+    status = result.get('status')
+    if (result.get('ok') is not False or result.get('error') == 'request_failed'
+            or (isinstance(status, int) and 200 <= status < 300)):
+        return 'unknown'
+    return 'failed'
+
+
 @app.route('/api/actions/whatsapp', methods=['POST'])
 @rate_limit('whatsapp_send', max_per_min=30)
 def send_whatsapp():
@@ -1452,41 +1471,39 @@ def send_whatsapp():
     if not lead_id:
         return jsonify({'error': 'lead_id required'}), 400
 
+    blocked = lead_guard(lead_id)
+    if blocked:
+        return blocked
+
     # جيب بيانات الليد
     lead = db.table('leads').select('*').eq('id', lead_id).single().execute()
     if not lead.data:
         return jsonify({'error': 'Lead not found'}), 404
 
-    # لو في قالب، جهز الرسالة
+    template = None
     if template_id:
-        template = db.table('message_templates').select('*').eq(
+        templates = db.table('message_templates').select('*').eq(
             'id', template_id
-        ).single().execute()
-        if template.data:
-            message = template.data['template_text']
-            message = _render_template_vars(message, lead.data)
-        else:
-            return jsonify({'success': False, 'error': 'Template not found'}), 404
+        ).limit(1).execute().data
+        if not templates:
+            return error_response('قالب واتساب غير موجود', 404)
+        template = templates[0]
+        message = _render_template_vars(template['template_text'], lead.data)
     elif not isinstance(message, str) or not message.strip():
-        return jsonify({'success': False, 'error': 'Message required'}), 400
+        return error_response('محتاجين المستلم ونص الرسالة', 400)
+    if not lead.data.get('phone_clean'):
+        return error_response('رقم الواتساب غير صحيح', 400)
 
-    # 📱 إرسال فعلي عبر WhatsApp Business API
-    if template_id and template.data:
-        wa_resp = whatsapp_client.send_template(
-            lead.data['phone_clean'],
-            template.data['name'],
-            language=template.data.get('language', 'ar'),
-        )
-    else:
-        wa_resp = whatsapp_client.send_text(lead.data['phone_clean'], message or '')
-
-    wa_resp = wa_resp if isinstance(wa_resp, dict) else {}
-    if wa_resp.get('skipped'):
-        wa_status = 'skipped'
-    elif wa_resp.get('ok') is not True:
-        wa_status = 'failed'
-    else:
-        wa_status = 'sent' if wa_resp.get('message_id') else 'unconfirmed'
+    try:
+        if template:
+            wa_resp = whatsapp_client.send_template(
+                lead.data['phone_clean'], template['name'], language=template.get('language', 'ar'))
+        else:
+            wa_resp = whatsapp_client.send_text(lead.data['phone_clean'], message)
+    except Exception as exc:
+        logger.warning('WhatsApp send outcome unknown (%s)', type(exc).__name__)
+        wa_resp = None
+    wa_status = _whatsapp_send_status(wa_resp)
 
     # سجل الرسالة
     db.table('whatsapp_messages').insert({
@@ -1495,17 +1512,22 @@ def send_whatsapp():
         'direction': 'outbound',
         'message_text': message,
         'message_type': 'template' if template_id else 'text',
-        'template_name': template.data['name'] if template_id and template.data else None,
-        'wa_message_id': wa_resp.get('message_id'),
+        'template_name': template['name'] if template else None,
+        'wa_message_id': wa_resp['message_id'] if wa_status == 'sent' else None,
         'wa_status': wa_status,
     }).execute()
     if wa_status != 'sent':
-        return jsonify({'success': False, 'wa_status': wa_status,
-                        'error': 'WhatsApp did not confirm sending. Check before retrying.'}), (
-            503 if wa_status == 'skipped' else 502)
-    if template_id:
+        message, code = {
+            'skipped': ('واتساب الشركة لسه مش متربط', 503),
+            'failed': ('لم يكتمل إرسال رسالة واتساب', 502),
+            'unknown': ('حالة الإرسال غير مؤكدة، راجع واتساب قبل إعادة الإرسال', 409),
+        }[wa_status]
+        return jsonify(status='error', success=False, message=message, wa_status=wa_status,
+                       retryable=False, timestamp=datetime.utcnow().isoformat()), code
+
+    if template:
         db.table('message_templates').update({
-            'times_used': (template.data.get('times_used') or 0) + 1
+            'times_used': (template.get('times_used') or 0) + 1
         }).eq('id', template_id).execute()
     _public_feed(request.user_id, 'whatsapp_sent', 'أرسل واتساب', '💬', lead_id)
 
@@ -1513,7 +1535,7 @@ def send_whatsapp():
     db.table('leads').update({
         'status': 'contacted' if lead.data['status'] == 'new' else lead.data['status'],
         'last_contact_at': datetime.utcnow().isoformat(),
-        'contact_count': lead.data.get('contact_count', 0) + 1,
+        'contact_count': (lead.data.get('contact_count') or 0) + 1,
         'updated_at': datetime.utcnow().isoformat()
     }).eq('id', lead_id).execute()
 
@@ -1552,6 +1574,7 @@ def send_whatsapp():
 
     return jsonify({
         'success': True,
+        'wa_status': wa_status,
         'xp': xp_result.data if xp_result.data else xp_config
     })
 
@@ -3024,130 +3047,12 @@ def my_today():
 @app.route('/api/admin/dashboard/stats', methods=['GET'])
 @check_role(['admin', 'manager'])
 def admin_stats_advanced():
-    """
-    Complex Admin Analytics including conversion funnel and performance trends.
-    This query is designed to be heavy but highly detailed for a CEO level overview.
-    """
+    from modules.reports import dashboard_stats
     try:
-        # 1. Pipeline Overview
-        #  `get_pipeline_stats` بيرجّع **الكل** (`is_active` بس). والتقسيمة
-        #  «مسحوب / أرشيف» ليها دالتين موجودين في السكيما ومحدش كان بينده
-        #  عليهم — فالداشبورد كان بيقول ١٠,٤٨٣ من غير ما يوضّح إن ٥ منهم
-        #  بس عند مناديب. الرقمين لازم يتعرضوا مع بعض مش واحد بدل التاني.
-        counts = db.rpc('get_pipeline_stats').execute()
-        assigned_n, pool_n = None, None
-        with quiet():
-            assigned_n = db.rpc('get_assigned_count').execute().data
-        with quiet():
-            pool_n = db.rpc('get_pool_count').execute().data
-
-        # 2. Daily Performance (Last 7 days)
-        today = datetime.utcnow().date()
-        week_ago = (today - timedelta(days=7)).isoformat()
-
-        # ⚠️ كان من `actions_log` بـ`deal_closed` — وده أكشن مابيتكتبش
-        # تقريبًا (الصفقات بتتسجّل في «المعاملات»)، فالرسم كان صفر دايمًا.
-        # المصدر الحقيقي: `transactions` بتاريخ العقد (أو الإنشاء لو فاضي).
-        deals_trend = db.table('transactions') \
-            .select('created_at, contract_date') \
-            .or_(f'and(contract_date.gte.{pgrst_lit(week_ago)},contract_date.lte.{pgrst_lit(today.isoformat())}),'
-                 f'and(contract_date.is.null,created_at.gte.{pgrst_lit(week_ago)})') \
-            .limit(5000).execute()
-        for _t in (deals_trend.data or []):
-            _t['created_at'] = _t.get('contract_date') or _t.get('created_at')
-
-        # 3. Top Performers (XP Based)
-        # `total_messages`/`total_calls` لازمين لرسم مقارنة الفريق —
-        # من غيرهم المحورين كانوا صفر لكل الناس.
-        top_hunters = db.table('employees') \
-            .select('full_name, level, total_xp, total_deals, total_messages, total_calls') \
-            .in_('role', ['sales_agent', 'telesales']) \
-            .eq('is_active', True) \
-            .order('total_xp', desc=True) \
-            .limit(5) \
-            .execute()
-
-        # عدد الفريق الحقيقي. الواجهة كانت بتعرض `hunters.length` تحت
-        # عنوان «فريق نشط» — و`top_hunters` محدودة بـ٥، فالرقم كان
-        # بيقول ٥ دايماً مهما كان الفريق ١٣ أو ١٧. مقياس ثابت بيدّعي
-        # إنه بيقيس حاجة.
-        team_active = 0
-        with quiet():
-            _t = db.table('employees').select('id', count='exact').in_(
-                'role', ['sales_agent', 'telesales']).eq('is_active', True).limit(1).execute()
-            team_active = _t.count or 0
-
-        # 4. Lead Efficiency (Conversion Rate)
-        # Logic: (Deals Won / Total Contacted Leads) * 100
-        # We perform these calculations on the backend to keep the Flutter UI light
-
-        # 5. Conversion Funnel
-        # ⚠️ القمع على الليدز **المتوزّعة** بس. كان على الكل، فـ«جديد»
-        # بيقول ١٠,٤٢٥ — منهم ~٩,٠٠٠ في المخزن محدش لمسهم، والقمع
-        # بيبان كأن الفريق فاقد ٩٩٪ من ليداته. المخزن رقمه جنب المسار.
-        funnel_order = ['new', 'no_answer', 'contacted', 'interested', 'meeting_set',
-                        'negotiation', 'hot', 'closed_won', 'closed_lost', 'rejected']
-        funnel = {}
-        for st in funnel_order:
-            with quiet():
-                _r = db.table('leads').select('id', count='exact').eq('is_active', True).eq(
-                    'status', st).not_.is_('assigned_to', 'null').limit(1).execute()
-                funnel[st] = _r.count or 0
-
-        # 6. Campaign Performance
-        # ⚠️ كانت من جدول `projects` — وهو فاضي، فالكارت كان «لا توجد
-        # حملات» دايمًا. الحملة الحقيقية على الليد هي `utm_campaign`
-        # (جاية من فيسبوك). بنجمّع بالاسم بعد توحيد الحروف.
-        campaign_stats = []
-        try:
-            rows = db.table('leads').select('utm_campaign, status').eq(
-                'is_active', True).not_.is_('utm_campaign', 'null').limit(20000).execute().data or []
-            agg = {}
-            for r in rows:
-                nm = (r.get('utm_campaign') or '').strip()
-                if not nm:
-                    continue
-                a = agg.setdefault(nm.lower(), {'name': nm, 'total': 0, 'won': 0})
-                a['total'] += 1
-                if r.get('status') == 'closed_won':
-                    a['won'] += 1
-            for a in sorted(agg.values(), key=lambda x: -x['total'])[:10]:
-                a['rate'] = round(a['won'] / a['total'] * 100, 1) if a['total'] else 0
-                campaign_stats.append(a)
-        except Exception:
-            logger.warning('لوحة التحكم: أداء الحملات فشل', exc_info=True)
-
-        # 7. Agent Activity (last 7 days)
-        try:
-            actions_7d = db.table('actions_log').select(
-                'employee_id, action, created_at'
-            ).gte('created_at', week_ago).execute()
-            action_counts = {}
-            for a in (actions_7d.data or []):
-                act = a.get('action', 'other')
-                action_counts[act] = action_counts.get(act, 0) + 1
-        except Exception:
-            action_counts = {}
-
-        return success_response({
-            'pipeline': counts.data,
-            'assigned_count': assigned_n,
-            'pool_count': pool_n,
-            'team_active': team_active,
-            'trends': deals_trend.data,
-            'leaderboard_mini': top_hunters.data,
-            'funnel': [{'status': s, 'count': funnel.get(s, 0)} for s in funnel_order],
-            'campaigns': campaign_stats,
-            'action_breakdown': action_counts,
-            'summary': {
-                'total_xp_pool': sum(h.get('total_xp', 0) for h in (top_hunters.data or [])),
-                'total_leads': sum(funnel.values()),
-                'total_won': funnel.get('closed_won', 0),
-                'conversion_rate': round(funnel.get('closed_won', 0) / max(1, sum(funnel.values())) * 100, 1),
-            }
-        })
-    except Exception as e:
-        return error_response(f"Analytics Engine Error: {str(e)}", 500)
+        return success_response(dashboard_stats())
+    except Exception as exc:
+        app.logger.error('Dashboard totals unavailable (%s)', type(exc).__name__)
+        return error_response('تعذّر تحميل التقرير', 503)
 
 
 # ==================== SECURITY HELPERS ====================
@@ -3936,8 +3841,13 @@ def my_notifications():
         if since:
             query = query.gt('created_at', since)
         result = query.execute()
+        import push_i18n
+        events = result.data or []
+        for event in events:
+            event['title_en'] = push_i18n.inbox_english(event.get('title'), 'Work update')
+            event['message_en'] = push_i18n.inbox_english(event.get('message'), 'Open the related item to view details.')
         return success_response({
-            'events': result.data or [],
+            'events': events,
             'count':  len(result.data or []),
             'server_time': datetime.utcnow().isoformat(),
         })
@@ -5042,27 +4952,41 @@ def set_developer_commission_rate(dev_id):
 @require_auth
 def get_offplan():
     try:
+        from offer_inventory import availability, evidence
+
+        for_offer = request.args.get('offerable') == '1'
         status = request.args.get('status')
         search = request.args.get('search', '').strip()
         rows = []
+        offset = 0
         while True:
             # Lists need one cover and summary fields. Full descriptions, amenity
             # payloads and payment plans belong to the selected project only.
             cols = 'id,name,developer,location,city,lat,lng,total_units,sold_units,handover_date,price_from,price_to,status,images,source,created_at'
+            if for_offer:
+                cols = ('id,name,developer,location,price_from,total_units,sold_units,status,source,'
+                        'source_sale_status,source_synced_at,source_updated_at,price_recorded_at,updated_at')
             q = db.table('offplan_projects').select(cols).order('created_at', desc=True).order('id')
-            if status:
+            if for_offer:
+                q = q.eq('status', 'active').gt('price_from', 0)
+            elif status:
                 q = q.eq('status', status)
             if search:
                 q = q.or_(or_ilike(('name', 'developer', 'location'), search))
-            batch = q.range(len(rows), len(rows) + 999).execute().data or []
+            batch = q.range(offset, offset + 999).execute().data or []
+            offset += len(batch)
             for row in batch:
                 row = {k: v for k, v in row.items() if k in cols.split(',')}
+                if for_offer:
+                    if availability(row, project=True) == 'available':
+                        rows.append({**row, **evidence(row, project=True)})
+                    continue
                 row['images'] = (row.get('images') or [])[:1]
                 row['_list_summary'] = True
                 rows.append(row)
             if len(batch) < 1000:
                 break
-        if any(r.get('source') == 'reelly_chrome' for r in rows):
+        if not for_offer and any(r.get('source') == 'reelly_chrome' for r in rows):
             import core
             from offplan_assets import replace_urls
             rows, _ = replace_urls(str(core.get_tenant() or core._org_for_user(request.user_id)), rows)
@@ -5362,103 +5286,75 @@ TARGET_METRICS = {
 
 
 def _month_bounds(now=None):
-    """أول الشهر الحالي وأول اللي بعده — UTC زي باقي النظام."""
-    now = now or datetime.utcnow()
+    """Dubai midnight on the first day of this month and the next."""
+    from report_dates import dubai_time, dubai_today
+    now = dubai_time(now if now is not None else dubai_today())
     start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    if start.month == 12:
-        nxt = start.replace(year=start.year + 1, month=1)
-    else:
-        nxt = start.replace(month=start.month + 1)
-    return start, nxt
+    return start, (start + timedelta(days=32)).replace(day=1)
 
 
 def _achieved_this_month(employee_ids):
-    """
-    الإنجاز الفعلي للشهر الحالي لكل موظف.
+    """Count calls and meetings by event, deals and commission by recognized contract."""
+    from flask import has_request_context
+    from report_dates import dubai_today, report_period
+    from transaction_finance import contract_day, iter_rows, money, recognized
 
-    ⚠️ **الميتنجز بتتعدّ من `actions_log` مش من حالة الليد.**
-
-    حالة الليد بتقول «فيه ميتنج دلوقتي». لو العميل اتحرّك بعدها
-    لـ`negotiation`، الحالة بتتغيّر والميتنج بيختفي من العدّ —
-    يعني المندوب الشاطر اللي بيحرّك عملاءه للمرحلة اللي بعدها
-    كان هيبان أقل من اللي واقف مكانه. سجل الأفعال بيقول «اتعمل
-    ميتنج يوم كذا» وده اللي بيتقاس عليه التارجت.
-
-    استعلام واحد لكل مصدر — مش واحد لكل موظف.
-    """
-    start, nxt = _month_bounds()
-    since, until = start.isoformat(), nxt.isoformat()
+    today = dubai_today()
+    month = report_period(today.day, end=today)
     ids = [i for i in (employee_ids or []) if i]
-    out = {i: {k: 0.0 for k in TARGET_METRICS} for i in ids}
+    out = {i: dict.fromkeys(TARGET_METRICS, 0) for i in ids}
     if not ids:
         return out
 
-    # ── الأفعال: ميتنجز + مكالمات + صفقات ──
-    #
-    # ⚠️ الفلترة على **نوع الفعل في الاستعلام نفسه**.
-    #
-    # النسخة الأولى كانت بتسحب كل أفعال الشهر وترمي أغلبها هنا.
-    # في بيانات النهاردة ده ٥٥ صف من ٧٠٠ — يعني ٩٢٪ من اللي
-    # اتسحب اترمى. والأخطر إن السقف ٢٠,٠٠٠: السيستم معمول
-    # لـ١٠٠–١٠٠٠ ليد في اليوم، وفريق شغّال بيعدّي الرقم ده في
-    # شهر بسهولة (ملاحظات + تغيير حالة + بصمات حضور).
-    #
-    # ولو عدّاه، الصفوف الزيادة بتتقص **في صمت** والتارجت يقول
-    # «٣ ميتنجز» والحقيقة ١٢ — رقم غلط في تقييم موظف، ومحدش
-    # يعرف إن فيه حاجة اتقصّت.
-    KIND = {'meeting_booked': 'meetings', 'call_made': 'calls',
-            'deal_closed': 'deals'}
-    ACT_LIMIT = 20000
-    try:
-        acts = db.table('actions_log').select('employee_id, action').in_(
-            'employee_id', ids).in_('action', list(KIND)).gte(
-            'created_at', since).lt('created_at', until).limit(
-            ACT_LIMIT).execute()
-        rows = getattr(acts, 'data', None) or []
-        # ولو حصل ووصلنا للسقف رغم الفلترة — نقولها بدل ما نكذب
-        if len(rows) >= ACT_LIMIT:
-            app.logger.error(
-                'التارجت: عدد الأفعال وصل السقف (%s) — الأرقام ناقصة',
-                ACT_LIMIT)
-        for r in rows:
-            key = KIND.get(r.get('action'))
-            eid = r.get('employee_id')
-            if key and eid in out:
-                out[eid][key] += 1
-    except Exception as e:
-        app.logger.warning('التارجت: عدّ الأفعال فشل: %s', e)
+    # The first page is usable only when the exact count proves it is complete.
+    # If a PostgREST cap intervenes, re-read the result in stable ID order.
+    ACT_LIMIT = 1000
 
-    # ── الصفقات من الليدز كمان ──
-    #
-    # `deal_closed` مش دايماً بيتكتب في `actions_log` (الاستيراد
-    # والتحويلات القديمة)، فبناخد **الأكبر** من المصدرين — عدّ
-    # ناقص في التارجت أسوأ من تكرار.
-    try:
-        won = db.table('leads').select('assigned_to').in_(
-            'assigned_to', ids).eq('status', 'closed_won').gte(
-            'updated_at', since).lt('updated_at', until).limit(20000).execute()
-        by_lead = {}
-        for r in (getattr(won, 'data', None) or []):
-            eid = r.get('assigned_to')
-            if eid in out:
-                by_lead[eid] = by_lead.get(eid, 0) + 1
-        for eid, n in by_lead.items():
-            out[eid]['deals'] = max(out[eid]['deals'], n)
-    except Exception as e:
-        app.logger.warning('التارجت: عدّ الصفقات فشل: %s', e)
+    def complete(build):
+        res = build().limit(ACT_LIMIT).execute()
+        rows = res.data or []
+        if res.count is not None and res.count == len(rows):
+            return rows
+        app.logger.info('التارجت: الاستعلام وصل السقف، جاري جلب كل الصفحات')
+        return iter_rows(lambda: build().order('id'))
 
-    # ── العمولة ──
-    try:
-        txns = db.table('transactions').select(
-            'agent_id, commission_amount').in_('agent_id', ids).gte(
-            'created_at', since).lt('created_at', until).limit(5000).execute()
-        for r in (getattr(txns, 'data', None) or []):
-            eid = r.get('agent_id')
-            if eid in out:
-                out[eid]['commission'] += float(r.get('commission_amount') or 0)
-    except Exception as e:
-        app.logger.warning('التارجت: عدّ العمولات فشل: %s', e)
+    kind = {'meeting_booked': 'meetings', 'call_made': 'calls', 'deal_closed': 'deals'}
+    actions = complete(lambda: db.table('actions_log').select(
+        'employee_id,action', count='exact').in_('employee_id', ids).in_('action', list(kind))
+        .gte('created_at', month.start_utc).lt('created_at', month.stop_utc))
+    for row in actions:
+        key, eid = kind.get(row.get('action')), row.get('employee_id')
+        if key and eid in out:
+            out[eid][key] += 1
 
+    # Legacy action/lead counters may predate the transactions ledger. Once an
+    # employee has ledger history, cancelled or pending deals cannot earn credit.
+    with_ledger = set()
+    transactions = complete(lambda: db.table('transactions').select(
+        'agent_id,status,commission_amount,contract_date,created_at', count='exact').in_('agent_id', ids))
+    for row in transactions:
+        eid = row.get('agent_id')
+        if eid not in out:
+            continue
+        if eid not in with_ledger:
+            out[eid]['deals'] = 0
+            with_ledger.add(eid)
+        if recognized(row) and month.contains(contract_day(row)):
+            out[eid]['deals'] += 1
+            out[eid]['commission'] += money(row.get('commission_amount'))
+
+    hidden = hidden_lead_owner_ids(request.user_id) if has_request_context() else set()
+    legacy = [i for i in ids if i not in with_ledger and str(i) not in hidden]
+    if legacy:
+        from collections import Counter
+        won = complete(lambda: db.table('leads').select('assigned_to', count='exact')
+                       .in_('assigned_to', legacy).eq('is_active', True).eq('status', 'closed_won')
+                       .gte('updated_at', month.start_utc).lt('updated_at', month.stop_utc))
+        for eid, count in Counter(r.get('assigned_to') for r in won).items():
+            if eid in legacy:
+                out[eid]['deals'] = max(out[eid]['deals'], count)
+    for record in out.values():
+        record['commission'] = float(record['commission'])
     return out
 
 
@@ -5467,22 +5363,17 @@ def _achieved_this_month(employee_ids):
 def list_staff_targets():
     """الفريق + تاريخ التعيين + تارجتات الشهر + الإنجاز الفعلي."""
     try:
-        emps = db.table('employees').select(
-            'id, full_name, email, role, title, job_title, phone, hire_date, is_active'
-        ).eq('is_active', True).order('full_name').limit(500).execute()
-        people = getattr(emps, 'data', None) or []
+        from transaction_finance import iter_rows
+
+        people = list(iter_rows(lambda: db.table('employees').select(
+            'id,full_name,email,role,title,job_title,phone,hire_date,is_active', count='exact'
+        ).eq('is_active', True).order('full_name').order('id')))
         ids = [p['id'] for p in people if p.get('id')]
 
         targets = {}
-        try:
-            rows = db.table('kpi_targets').select(
-                'agent_id, metric, target_value').eq(
-                'period', 'monthly').in_('agent_id', ids).limit(5000).execute()
-            for r in (getattr(rows, 'data', None) or []):
-                targets.setdefault(r['agent_id'], {})[r['metric']] = float(
-                    r.get('target_value') or 0)
-        except Exception as e:
-            app.logger.warning('قراءة التارجتات فشلت: %s', e)
+        for row in iter_rows(lambda: db.table('kpi_targets').select(
+                'agent_id,metric,target_value', count='exact').eq('period', 'monthly').order('id')):
+            targets.setdefault(row['agent_id'], {})[row['metric']] = float(row.get('target_value') or 0)
 
         achieved = _achieved_this_month(ids)
 
@@ -5495,9 +5386,9 @@ def list_staff_targets():
         # بيتبعت لكل مدير هو تسريب مستني يحصل.
         prof = {}
         try:
-            rows = db.table('personal_records').select(
-                'employee_id, ' + ', '.join(_PR_REQUIRED)).in_(
-                'employee_id', ids).limit(1000).execute().data or []
+            rows = iter_rows(lambda: db.table('personal_records').select(
+                'employee_id, ' + ', '.join(_PR_REQUIRED), count='exact'
+            ).eq('subject_type', 'employee').order('id'))
             for r in rows:
                 miss = [k for k in _PR_REQUIRED if not r.get(k)]
                 prof[r['employee_id']] = {
@@ -5567,88 +5458,13 @@ def set_staff_targets(user_id):
 @app.route('/api/kpi', methods=['GET'])
 @check_role(['admin', 'manager'])
 def get_kpi():
+    from modules.reports import monthly_kpi
     try:
-        now = datetime.utcnow()
-        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
+        return success_response(monthly_kpi(TARGET_METRICS))
+    except Exception as exc:
+        app.logger.error('KPI totals unavailable (%s)', type(exc).__name__)
+        return error_response('تعذّر تحميل التقرير', 503)
 
-        from modules.report_rows import iter_report_rows
-        # A note edited later must not change the recorded month of a win.
-        monthly_deals = avg_close_days = None
-        try:
-            durations = []
-            wins = iter_report_rows(lambda: db.table('leads').select(
-                'created_at,last_status_change', count='exact'
-            ).eq('status', 'closed_won').gte('last_status_change', month_start))
-            win_count = 0
-            for win in wins:
-                win_count += 1
-                if win.get('created_at') and win.get('last_status_change'):
-                    start = datetime.fromisoformat(win['created_at'].replace('Z', '+00:00'))
-                    end = datetime.fromisoformat(win['last_status_change'].replace('Z', '+00:00'))
-                    if end >= start:
-                        durations.append((end - start).total_seconds() / 86400)
-            monthly_deals = win_count
-            if durations and len(durations) == win_count:
-                avg_close_days = round(sum(durations) / len(durations), 1)
-        except Exception:
-            logger.warning('KPI win dates unavailable')
-
-        # Monthly revenue from transactions
-        try:
-            txns = iter_report_rows(lambda: db.table('transactions').select(
-                'amount', count='exact').gte('created_at', month_start))
-            monthly_revenue = sum(float(t.get('amount') or 0) for t in txns)
-        except Exception as exc:
-            logger.warning('Dashboard monthly_revenue unavailable (%s)', type(exc).__name__)
-            monthly_revenue = None
-
-        # Same acquisition cohort on both sides, independent of wins on older leads.
-        try:
-            cohort = iter_report_rows(lambda: db.table('leads').select(
-                'status', count='exact').gte('created_at', month_start))
-            won = total = 0
-            for item in cohort:
-                total += 1
-                won += item.get('status') == 'closed_won'
-            conversion_rate = round(won * 100 / total, 1) if total else None
-        except Exception as exc:
-            logger.warning('Dashboard conversion_rate unavailable (%s)', type(exc).__name__)
-            conversion_rate = None
-
-        # Team performance
-        try:
-            # نفس باج الدور: 'agent' مش قيمة صالحة — الودجت كان فاضي دايماً
-            team = db.table('employees').select('id, full_name, total_deals, total_xp').eq('role', 'sales_agent').order('total_deals', desc=True).limit(10).execute()
-            team_performance = [{'employee_id': t.get('id'), 'name': t['full_name'], 'deals': t.get('total_deals', 0)} for t in (team.data or [])]
-        except Exception:
-            team_performance = []
-
-        # KPI Targets
-        try:
-            targets = db.table('kpi_targets').select('*').eq('period', 'monthly').execute()
-            # ⚠️ `metric` متخزّن بالإنجليزي (deals/calls/...) — نفس
-            # مفتاح TARGET_METRICS فوق. من غير الترجمة هنا كان بيوصل
-            # للواجهة خام، فكارت «أهداف الشهر» كان بيعرض كلمات
-            # إنجليزي جوّه شاشة عربي بالكامل.
-            targets_data = [
-                {**row, 'metric': TARGET_METRICS.get(row.get('metric'), row.get('metric'))}
-                for row in (targets.data or [])
-            ]
-        except Exception:
-            targets_data = []
-
-        return success_response({
-            'kpis': {
-                'monthly_deals': monthly_deals,
-                'monthly_revenue': monthly_revenue,
-                'conversion_rate': conversion_rate,
-                'avg_close_days': avg_close_days,
-            },
-            'team_performance': team_performance,
-            'targets': targets_data,
-        })
-    except Exception:
-        return error_response('KPI data unavailable', 503)
 
 # ==================== CUSTOM FIELDS ====================
 
@@ -7384,23 +7200,27 @@ def transfer_lead_secure(lead_id):
 import queue as _queue_notify
 import threading as _th_notify
 import time as _time_notify
+import core as _activity_core
 
-_admin_ids_cache = {'ids': [], 'exp': 0.0}
+_admin_ids_cache = {}
 _admin_ids_lock = _th_notify.Lock()
 
 def _notify_admin_ids():
     now = _time_notify.time()
+    org = _activity_core.get_tenant() or _activity_core.tenant_default()
     with _admin_ids_lock:
-        if _admin_ids_cache['exp'] > now:
-            return _admin_ids_cache['ids']
+        cached = _admin_ids_cache.get(org)
+        if cached and cached[1] > now:
+            return cached[0]
     try:
-        r = db.table('employees').select('id').eq('role', 'admin').eq('is_active', True).execute()
+        r = db.table('employees').select('id').in_('role', ['admin', 'owner']).eq('is_active', True).execute()
         ids = [x['id'] for x in (r.data or [])]
     except Exception:
         ids = []
     with _admin_ids_lock:
-        _admin_ids_cache['ids'] = ids
-        _admin_ids_cache['exp'] = now + 300
+        if len(_admin_ids_cache) > 500:
+            _admin_ids_cache.clear()
+        _admin_ids_cache[org] = (ids, now + 300)
     return ids
 
 # ⚠️ الكاش ده كان **بلا قفل وبلا سقف**.
@@ -7448,6 +7268,8 @@ def _notify_actor(uid):
     return (role, nm)
 
 _ACT_LABELS = [
+    (re.compile(r'/api/actions/call$'), 'سجّل مكالمة'),
+    (re.compile(r'/api/actions/whatsapp$'), 'بعت واتساب'),
     (re.compile(r'/api/leads/[^/]+/transfer'), 'حوّل ليد لموظف'),
     (re.compile(r'/api/leads/[^/]+/status'), 'غيّر حالة ليد'),
     (re.compile(r'/api/leads/[^/]+/note'), 'أضاف ملاحظة على ليد'),
@@ -7473,7 +7295,7 @@ def _notify_label(path, method):
     verb = {'POST': 'أضاف', 'PATCH': 'عدّل', 'PUT': 'عدّل', 'DELETE': 'حذف'}.get(method, 'نفّذ إجراء')
     return verb + ' (' + path.replace('/api/', '') + ')'
 
-_ACT_DENY = re.compile(r'/(lock|unlock|position|presence|virtual-office$|heartbeat|keepalive|notifications|high[-_]?five|stamina|typing|ping|seen|read|_clientlog)\b')
+_ACT_DENY = re.compile(r'/(lock|unlock|position|presence|virtual-office$|heartbeat|keepalive|notifications|push-token|push-test|high[-_]?five|stamina|typing|ping|seen|read|_clientlog)\b')
 _admin_push_throttle = {}
 _ADMIN_PUSH_MIN_GAP = 10
 
@@ -7493,7 +7315,8 @@ def _notify_admins_action(uid, actor, method, path):
             if now - _admin_push_throttle.get(a, 0) >= _ADMIN_PUSH_MIN_GAP:
                 _admin_push_throttle[a] = now
                 with quiet():
-                    send_push_to_employee(a, '🔔 نشاط موظف', msg, '/admin')
+                    send_push_to_employee(a, '🔔 نشاط موظف', msg, '/notifications',
+                                          staff_activity=True)
         # سقف: عدد الأدمنز محدود، بس القاموس ده مالوش أي تنضيف
         # وبيفضل عايش طول عمر العملية.
         if len(_admin_push_throttle) > 500:
@@ -7522,7 +7345,8 @@ def _notify_worker():
     while True:
         item = _notify_q.get()
         try:
-            _notify_admins_action(*item)
+            org, *args = item
+            _activity_core.run_with_tenant(org, _notify_admins_action, *args)
         except Exception:
             logger.debug('عطل مكتوم في عامل الإشعارات', exc_info=True)
         finally:
@@ -7535,7 +7359,8 @@ _th_notify.Thread(target=_notify_worker, daemon=True,
 
 def _queue_notify_action(uid, actor, method, path):
     try:
-        _notify_q.put_nowait((uid, actor, method, path))
+        org = _activity_core.get_tenant() or _activity_core.tenant_default()
+        _notify_q.put_nowait((org, uid, actor, method, path))
     except _queue_notify.Full:
         logger.warning('طابور إشعارات الأدمن اتملى — اترمى إشعار %s %s',
                        method, path)
@@ -7570,6 +7395,23 @@ def _owner_ids():
     return []
 
 
+def _presence_notice(owner, event, title, message, employee, session_id=None):
+    """Keep presence visible in the inbox even when a device is offline."""
+    if session_id is not None:
+        existing = db.table('activity_feed').select('id').eq(
+            'employee_id', owner).eq('event_type', event).eq(
+                'metadata->>session_id', str(session_id)).limit(1).execute()
+        if existing.data:
+            return
+    db.table('activity_feed').insert({
+        'employee_id': owner, 'event_type': event, 'title': title,
+        'message': message, 'icon': '🔵' if event == 'employee_signed_in' else '⚪',
+        'is_public': False,
+        'metadata': {'actor_id': employee, 'session_id': session_id, 'url': '/notifications'},
+    }).execute()
+    send_push_to_employee(owner, title, message, url='/notifications', staff_presence=True)
+
+
 def _log_activity(uid, method, path, status, duration_ms, ip, ua):
     with quiet('تسجيل النشاط', level='debug'):
         db.table('activity_log').insert({
@@ -7577,6 +7419,9 @@ def _log_activity(uid, method, path, status, duration_ms, ip, ua):
             'status': status, 'duration_ms': duration_ms,
             'ip_address': ip, 'user_agent': (ua or '')[:200],
         }).execute()
+
+    if status >= 400:
+        return
 
     # ─── فتح/تمديد الجلسة ───
     #
@@ -7599,10 +7444,12 @@ def _log_activity(uid, method, path, status, duration_ms, ip, ua):
         emp = db.table('employees').select('full_name, email').eq(
             'id', uid).single().execute()
         name = (emp.data or {}).get('full_name') or (emp.data or {}).get('email') or 'موظف'
+        session = db.table('work_sessions').select('id').eq('employee_id', uid).order(
+            'last_seen_at', desc=True).limit(1).execute().data or []
+        session_id = session[0]['id'] if session else None
         for oid in owners:
-            send_push_to_employee(
-                oid, '🔵 دخول للنظام', f'{name} فتح النظام دلوقتي',
-                url='/admin#activity')
+            _presence_notice(oid, 'employee_signed_in', '🔵 دخول للنظام',
+                             f'{name} فتح النظام دلوقتي', uid, session_id)
 
 
 @app.before_request
@@ -7629,8 +7476,9 @@ def _activity_record(response):
             return response
         dur = int((time.time() - getattr(request, '_t0', time.time())) * 1000)
         threading.Thread(
-            target=_log_activity,
-            args=(uid, request.method, path[:300], response.status_code,
+            target=_activity_core.run_with_tenant,
+            args=(_activity_core.get_tenant() or _activity_core.tenant_default(),
+                  _log_activity, uid, request.method, path[:300], response.status_code,
                   dur, _client_ip(), request.headers.get('User-Agent')),
             daemon=True).start()
     except Exception:
@@ -7811,6 +7659,9 @@ def sweep_finished_sessions():
                 .execute().data or [])
         sent = 0
         for s in rows:
+            if s.get('employee_id') in owners:
+                db.rpc('mark_session_notified', {'p_session': s['session_id']}).execute()
+                continue
             mins = s.get('minutes') or 0
             reqs = s.get('requests') or 0
             work = s.get('real_work') or 0
@@ -7823,8 +7674,9 @@ def sweep_finished_sessions():
             body = f'قعد {mins} دقيقة · {reqs} طلب · {tail}'
 
             for oid in owners:
-                send_push_to_employee(oid, f'⚪ {name} خرج', body,
-                                      url='/admin#activity')
+                _presence_notice(oid, 'employee_session_ended',
+                                 f'⚪ انتهى نشاط {name}', body,
+                                 s['employee_id'], s['session_id'])
             with quiet('تعليم الجلسة'):
                 db.rpc('mark_session_notified',
                        {'p_session': s['session_id']}).execute()

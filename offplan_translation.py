@@ -138,7 +138,17 @@ def translate_batch(org,wanted):
  reserve=Decimal(len((PROMPT+body).encode())+2500)*INPUT_RATE+Decimal(output_limit)*OUTPUT_RATE
  with connection() as conn,conn.cursor() as q:
   q.execute('INSERT INTO offplan_translation_batches(organization_id,batch_key,status,reserved_usd,original) VALUES(%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING batch_key',(org,batch_key,'preparing',reserve,Json(wanted)))
-  if not q.fetchone():raise RuntimeError('This translation batch already has a recorded attempt; inspect its receipt before retrying')
+  if not q.fetchone():
+   q.execute('SELECT status,original,output FROM offplan_translation_batches WHERE organization_id=%s AND batch_key=%s',(org,batch_key));receipt=q.fetchone()
+   if not receipt or receipt[0]!='completed':raise RuntimeError('This translation batch already has a recorded attempt; inspect its receipt before retrying')
+   # Protected numbers intentionally share a provider template. Reuse only a
+   # completed receipt, revalidating its output against the current literals;
+   # never retry a POST, alter its ledger, or release an unknown reservation.
+   if prepare_batch(receipt[1])[0]!=items:raise ValueError('Recorded translation template differs')
+   values=batch_values(receipt[2],aliases)
+   translated={aliases[alias]:restore(value,literals[aliases[alias]],wanted[aliases[alias]]) for alias,value in values.items()}
+   for key,value in translated.items():q.execute('INSERT INTO offplan_translation_cache(organization_id,source_hash,original,arabic,model) VALUES(%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING',(org,key,wanted[key],value,MODEL))
+   return translated,0.0
  try:reserve_budget(org,reserve)
  except Exception:
   with connection() as conn,conn.cursor() as q:q.execute("DELETE FROM offplan_translation_batches WHERE organization_id=%s AND batch_key=%s AND status='preparing'",(org,batch_key))

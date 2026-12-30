@@ -3,6 +3,7 @@ from flask import Blueprint,request,send_file,Response
 import core
 from core import check_role
 import offplan_catalog as catalog
+from source_health import refresh_status
 bp=Blueprint('offplan_catalog',__name__)
 
 def organization():
@@ -26,7 +27,7 @@ def catalogue_search():
 def catalogue_status():
  try:
   org=organization();result=catalog.overview(org)
-  result['server_refresh']=core.get_setting('source_refresh_server:'+org,None,fresh=True)
+  result['server_refresh']=refresh_status(org)
   return core.success_response(result)
  except Exception:return core.error_response('تعذر قراءة حالة تحديث المشاريع',503)
 

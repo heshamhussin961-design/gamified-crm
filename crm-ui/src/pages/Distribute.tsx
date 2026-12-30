@@ -5,6 +5,7 @@ import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { api } from '../api';
 import { Err, Kpis, PageTitle, useAction, useApi } from '../hooks';
 import { useEmployees } from './shared';
+import { LeadBatchProgress } from '../components/LeadBatchProgress';
 
 /** توزيع الليدز: أوتوماتيك بالدور، أو شريحة لموظف بعينه، وقواعد التدوير. */
 export function DistributePage() {
@@ -13,8 +14,9 @@ export function DistributePage() {
     <>
       <PageTitle title={t('توزيع الليدز')} sub={t('الليدز اللي مش عند حد، إزاي تتقسم على الفريق')} />
       <Kpis loading={pool.loading} items={[[t('ليدز مستنية توزيع'), pool.data?.total ?? 0]]} />
+      <LeadBatchProgress />
       <Card>
-        <Tabs items={[
+        <Tabs defaultActiveKey={new URLSearchParams(location.search).get('tab') === 'rules' ? 'rules' : 'auto'} items={[
           { key: 'auto', label: t('توزيع بالدور'), children: <AutoTab onDone={pool.reload} /> },
           { key: 'range', label: t('شريحة لموظف'), children: <RangeTab onDone={pool.reload} /> },
           { key: 'rules', label: t('قواعد التدوير'), children: <RotationTab /> },
@@ -31,6 +33,11 @@ function ProjectSelect(props: any) {
 
 function AutoTab({ onDone }: { onDone: () => void }) {
   const { run, busy } = useAction();
+  const batches = useApi<any>('/api/lead-batches');
+  if (batches.data?.enabled) return <>
+    <Alert type="info" message={t('الدفعة التالية تفتح بعد تسجيل نتائج الـ٥٠. التحديث يحافظ على الحد والأولوية للإعلانات الجديدة.')} style={{ marginBottom: 16 }} />
+    <Button loading={busy} onClick={() => run(() => api('/api/leads/bulk-assign', { method: 'POST', body: {} }), t('تم تحديث دفعات الليدز'), onDone)}>{t('تحديث الدفعات')}</Button>
+  </>;
   return (
     <>
       <Alert type="info" showIcon style={{ marginBottom: 16 }} message={t('بيوزّع على مندوبي المبيعات النشطين بالدور. لو الفريق مفيهوش مندوبين، مفيش حاجة هتتوزّع.')} />
@@ -90,9 +97,9 @@ function RotationTab() {
           },
         ]} />
       <Modal title={t('قاعدة تدوير جديدة')} open={open} onCancel={() => setOpen(false)} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy}
-        onOk={() => form.validateFields().then((v) => run(() => api('/api/rotation-rules', { method: 'POST', body: v }), t('اتضافت ✅'),
-          () => { form.resetFields(); setOpen(false); reload(); }))}>
-        <Form form={form} layout="vertical" initialValues={{ method: 'round_robin' }}>
+        onOk={() => form.submit()}>
+        <Form form={form} layout="vertical" initialValues={{ method: 'round_robin' }} onFinish={(v) => run(() => api('/api/rotation-rules', { method: 'POST', body: v }), t('اتضافت ✅'),
+          () => { form.resetFields(); setOpen(false); reload(); })}>
           <Form.Item name="name" label={t('اسم القاعدة')} rules={[{ required: true }]}><Input /></Form.Item>
           <Form.Item name="method" label={t('الطريقة')}><Select options={Object.entries(METHOD).map(([value, label]) => ({ value, label }))} /></Form.Item>
           <Form.Item name="agents" label={t('الموظفين')} rules={[{ required: true, message: t('اختار موظف واحد على الأقل') }]}>

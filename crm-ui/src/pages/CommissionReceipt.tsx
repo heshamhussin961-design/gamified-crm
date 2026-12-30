@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Alert, App, Button, Drawer, Input, Space } from 'antd';
 import { api } from '../api';
+import { collectedCommission } from './transactionData';
 import { money } from '../hooks';
 import { t } from '../i18n';
 
@@ -34,7 +35,8 @@ function decimal(amount: number) {
 }
 
 function balance(txn: Transaction) {
-  const previous = cents(txn.collected_amount === null ? 0 : txn.collected_amount);
+  const [recorded] = collectedCommission(txn);
+  const previous = cents(recorded === null ? 0 : recorded);
   const commission = cents(txn.commission_amount);
   if (txn.payment_status === 'cancelled' || commission == null || previous == null || previous > commission) return null;
   return { previous, commission, remaining: commission - previous };
