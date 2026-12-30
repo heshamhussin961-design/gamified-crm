@@ -48,6 +48,9 @@ def _gotrue(path, body=None, token=None, method='POST'):
 
 def _set_session(resp, s):
     """يحط توكنات جلسة Supabase في الكوكيز."""
+    import core
+    if core.BARQ_REQUIRE_MFA and core._jwt_aal(s.get('access_token') or '') != 'aal2':
+        return error_response(core.MFA_REQUIRED_MSG, 401)
     exp = int(s.get('expires_in') or 3600)
     resp.set_cookie(AT, s['access_token'], max_age=exp, secure=True, httponly=True, samesite='Lax', path='/')
     resp.set_cookie(RT, s['refresh_token'], max_age=_RT_AGE, secure=True, httponly=True, samesite='Lax', path='/')

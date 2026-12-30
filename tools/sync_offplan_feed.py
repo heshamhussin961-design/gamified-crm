@@ -40,6 +40,7 @@ import argparse
 import csv
 import io
 import json
+import math
 import os
 import sys
 
@@ -119,6 +120,63 @@ def _changed(old, new):
     return out
 
 
+def _prepare(rows):
+    """Map sparse CSV/JSON rows. Defaults apply to inserts only."""
+    by_name = {}
+    for index, row in enumerate(rows, 1):
+        columns, _ = _map_headers(row.keys())
+        values = {}
+        for key, column in columns.items():
+            value = row[column]
+            if isinstance(value, list) and key in ('amenities', 'image_url'):
+                if not all(isinstance(x, str) for x in value):
+                    raise ValueError(f'Invalid {key} at row {index}')
+                value = '|'.join(value)
+            if value is None:
+                continue
+            if isinstance(value, (bool, list, dict)):
+                raise ValueError(f'Invalid {key} at row {index}')
+            text = str(value).strip()
+            if text:
+                values[key] = text
+        if 'name' not in values:
+            continue
+        units = values.get('total_units')
+        if units and not units.replace(',', '').isdigit():
+            raise ValueError(f'Invalid total_units at row {index}')
+        project = _row_to_project(values, {k: k for k in values})
+        for price in ('price_from', 'price_to'):
+            if price in values and ('-' in values[price] or not math.isfinite(project.get(price, math.nan))):
+                raise ValueError(f'Invalid {price} at row {index}')
+        key = project['name'].casefold()
+        combined = by_name.setdefault(key, {'name': project['name']})
+        for field, value in project.items():
+            if field == 'name' or (field not in values and field != '_image_url'):
+                continue
+            if field in combined and combined[field] != value:
+                raise ValueError(f'Conflicting project fields at row {index}: {field}')
+            combined[field] = value
+    if not by_name:
+        raise ValueError('No project names in the feed')
+    return by_name
+
+
+def _existing(db, requested):
+    # A missing page must never be interpreted as permission to insert again.
+    from modules.report_rows import iter_report_rows
+
+    have = {}
+    columns = ','.join(('id', 'name', 'images', *_UPDATABLE))
+    for row in iter_report_rows(
+            lambda: db.table('offplan_projects').select(columns, count='exact'), page_size=500):
+        key = (row.get('name') or '').strip().casefold()
+        if key in requested:
+            if key in have:
+                raise ValueError('Multiple existing projects have the same name')
+            have[key] = row
+    return have
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--url', default=os.getenv('OFFPLAN_FEED_URL', ''))
@@ -152,34 +210,53 @@ def main():
         print('  \033[33m⚠ المصدر رجع فاضي — مش هنلمس أي مشروع.\033[0m')
         return 0
 
-    cmap, _unknown = _map_headers(rows[0].keys())
-    if 'name' not in cmap:
-        print('\033[31m✗ مفيش عمود لاسم المشروع في المصدر.\033[0m')
-        _alert('مزامنة المشاريع فشلت', 'مفيش عمود اسم في الملف')
+    try:
+        incoming = _prepare(rows)
+    except (TypeError, ValueError, OverflowError) as exc:
+        print('تعذّر التحقق من صفوف المصدر: %s' % str(exc)[:120])
+        _alert('مزامنة المشاريع فشلت', 'بيانات المصدر غير صالحة')
         return 1
-
-    incoming = [p for p in (_row_to_project(r, cmap) for r in rows) if p]
     print('  المصدر  : %d صف · %d مشروع صالح' % (len(rows), len(incoming)))
 
     from app import db
     try:
-        cur = db.table('offplan_projects').select('*').limit(5000).execute()
-        have = {(r.get('name') or '').strip().lower(): r for r in (cur.data or [])}
+        have = _existing(db, incoming)
     except Exception as e:
         print('\033[31m✗ مقدرناش نقرا الموجود: %s\033[0m' % str(e)[:120])
         return 1
-    print('  عندنا   : %d مشروع' % len(have))
+    print('  مطابق   : %d مشروع' % len(have))
     print()
 
     added = updated = same = failed = 0
     dev_cache = {}
-    for p in incoming:
+    for key, p in incoming.items():
         raw_images = p.pop('_image_url', '')
-        key = p['name'].strip().lower()
         old = have.get(key)
-
+        images = []
+        if raw_images and not args.dry_run:
+            images, _, errors = _download_images(p['name'], raw_images)
+            if errors or not images:
+                failed += 1
+                print('  ⚠ تعذّر تنزيل بعض صور المشروع')
+                if not images:
+                    continue
         if old:
             delta = _changed(old, p)
+            if images:
+                saved = old.get('images') or []
+                if not isinstance(saved, list):
+                    failed += 1
+                    print('  ⚠ تنسيق الصور الحالي غير معروف')
+                    continue
+                merged = list(saved)
+                for path in images:
+                    if path not in merged:
+                        merged.append(path)
+                if merged != saved:
+                    delta['images'] = merged
+            elif raw_images and args.dry_run:
+                # Preview only: do not download or print external URLs.
+                delta['images'] = 'pending comparison'
             if not delta:
                 same += 1
                 continue
@@ -203,10 +280,9 @@ def main():
             print('  \033[32m+\033[0m %s' % p['name'])
             added += 1
             continue
-        if raw_images:
-            paths, _ok, _f = _download_images(p['name'], raw_images)
-            if paths:
-                p['images'] = paths
+        p = {'city': 'Dubai', 'total_units': 0, 'status': 'upcoming', 'amenities': [], **p}
+        if images:
+            p['images'] = list(dict.fromkeys(images))
         if p.get('developer'):
             _link_developer(db, p['developer'], dev_cache)
         try:

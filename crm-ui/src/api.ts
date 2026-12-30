@@ -42,9 +42,20 @@ function refreshSession(): Promise<number> {
 // ونقلة واحدة لصفحة الدخول. النت الواقع أو 429 مش «جلسة ميتة» — مابنطلّعوش.
 let _dead = false;
 export const isSessionDead = () => _dead;
+function notifyLogout() {
+  // No identifiers or session data. Other tabs verify their own current session.
+  try {
+    localStorage.setItem('barq:estate:session-change', 'ended');
+    localStorage.removeItem('barq:estate:session-change');
+  } catch {
+    // Storage can be unavailable. The page still rechecks on restoration.
+  }
+}
 function sessionDead() {
   if (_dead) return;
   _dead = true;
+  notifyLogout();
+  window.dispatchEvent(new Event('barq:profile-reset'));
   window.location.assign(import.meta.env.BASE_URL);
 }
 
@@ -70,7 +81,10 @@ export async function authLogin(email: string, password: string): Promise<{ mfa_
   return api('/api/auth/login', { method: 'POST', body: { email, password } });
 }
 export async function authMfa(code: string) { return api('/api/auth/mfa', { method: 'POST', body: { code } }); }
-export async function authLogout() { await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined); }
+export async function authLogout() {
+  window.dispatchEvent(new Event('barq:profile-reset'));
+  await api('/api/auth/logout', { method: 'POST' }).then(notifyLogout, () => undefined);
+}
 
 /** رفع ملف (FormData) بنفس الجلسة. */
 export async function apiUpload<T = any>(path: string, fd: FormData): Promise<T> {
@@ -92,9 +106,9 @@ export class ApiError extends Error {
 // أي GET لنفس المسار وهو لسه شغّال → نفس الوعد، من غير طلب تاني للسيرفر.
 const _inflight = new Map<string, Promise<any>>();
 
-export function api<T = any>(path: string, opts: { method?: string; body?: unknown; raw?: boolean } = {}): Promise<T> {
+export function api<T = any>(path: string, opts: { method?: string; body?: unknown; signal?: AbortSignal; raw?: boolean; dedupe?: boolean } = {}): Promise<T> {
   const isGet = (opts.method || 'GET') === 'GET' && opts.body === undefined;
-  if (!isGet) return _api<T>(path, opts);
+  if (!isGet || opts.signal || opts.dedupe === false) return _api<T>(path, opts);
   const k = `${path}|${opts.raw ? 1 : 0}`;
   const hit = _inflight.get(k);
   if (hit) return hit;
@@ -103,8 +117,9 @@ export function api<T = any>(path: string, opts: { method?: string; body?: unkno
   return p;
 }
 
-async function _api<T = any>(path: string, opts: { method?: string; body?: unknown; raw?: boolean } = {}): Promise<T> {
+async function _api<T = any>(path: string, opts: { method?: string; body?: unknown; signal?: AbortSignal; raw?: boolean } = {}): Promise<T> {
   const res = await authFetch(path, {
+    signal: opts.signal,
     method: opts.method || 'GET',
     headers: opts.body !== undefined ? { 'Content-Type': 'application/json' } : {},
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,

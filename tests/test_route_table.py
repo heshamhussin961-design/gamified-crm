@@ -84,3 +84,13 @@ def test_the_check_can_actually_fail(tables):
     fake[('/api/__ghost__', 'ghost')] = {'rule': '/api/__ghost__', 'endpoint': 'ghost',
                                          'methods': ['GET'], 'guards': ["@check_role(['admin'])"]}
     assert [k for k in fake if k not in now] == [('/api/__ghost__', 'ghost')]
+
+
+def test_queue_and_market_roles_are_recorded(tables):
+    expected, current = tables
+    for key in (('/api/agent/workflows/<uuid:workflow>/queue', 'update_workflow_queue'),
+                ('/api/market-data/choices', 'market_choices'),
+                ('/api/market-data/status', 'market_status'),
+                ('/api/market-data/sales', 'market_sales')):
+        assert current[key] == expected[key]
+        assert any('check_role(' in guard for guard in current[key]['guards'])

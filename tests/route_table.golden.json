@@ -949,6 +949,28 @@
   ]
  },
  {
+  "rule": "/api/agent/chat-actions/<uuid:action_id>",
+  "endpoint": "execute_chat_action",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['owner','admin','manager'])",
+   "@core.audit_log('assistant_employee_create',target_type='employee')",
+   "@rate_limit('company_chat_action',max_per_min=6)"
+  ]
+ },
+ {
+  "rule": "/api/agent/chat-actions/<uuid:action_id>",
+  "endpoint": "get_chat_action",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['owner','admin','manager'])"
+  ]
+ },
+ {
   "rule": "/api/agent/chat-requests/<uuid:rid>",
   "endpoint": "chat_receipt",
   "methods": [
@@ -1108,6 +1130,17 @@
   ],
   "guards": [
    "@check_role(['owner','admin','manager','accountant'])"
+  ]
+ },
+ {
+  "rule": "/api/agent/workflows/<uuid:workflow>/queue",
+  "endpoint": "update_workflow_queue",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@check_role(['owner','admin'])",
+   "@rate_limit('company_workflow_queue',max_per_min=30)"
   ]
  },
  {
@@ -2678,6 +2711,36 @@
   ]
  },
  {
+  "rule": "/api/market-data/choices",
+  "endpoint": "market_choices",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@core.check_role(ROLES)"
+  ]
+ },
+ {
+  "rule": "/api/market-data/sales",
+  "endpoint": "market_sales",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@core.check_role(ROLES)"
+  ]
+ },
+ {
+  "rule": "/api/market-data/status",
+  "endpoint": "market_status",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@core.check_role(ROLES)"
+  ]
+ },
+ {
   "rule": "/api/me",
   "endpoint": "get_profile",
   "methods": [
@@ -3724,6 +3787,16 @@
   ]
  },
  {
+  "rule": "/api/shared-projects",
+  "endpoint": "shared_projects",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@core.require_auth"
+  ]
+ },
+ {
   "rule": "/api/skills",
   "endpoint": "list_skills",
   "methods": [
@@ -4039,6 +4112,28 @@
   "guards": [
    "@audit_log('collect_transaction', 'transaction')",
    "@check_role(['admin', 'manager', 'accountant'])"
+  ]
+ },
+ {
+  "rule": "/api/virtual-office",
+  "endpoint": "virtual_office",
+  "methods": [
+   "GET"
+  ],
+  "guards": [
+   "@check_role(['owner', 'admin', 'manager'])"
+  ]
+ },
+ {
+  "rule": "/api/virtual-office/break",
+  "endpoint": "virtual_office_break",
+  "methods": [
+   "POST"
+  ],
+  "guards": [
+   "@audit_log('office_agent_break', 'agent')",
+   "@check_role(['owner', 'admin'])",
+   "@rate_limit('office_agent_break', max_per_min=20)"
   ]
  },
  {

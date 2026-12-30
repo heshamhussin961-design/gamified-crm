@@ -1,5 +1,7 @@
 /** Existing server response translations; customer records are never passed here. */
+export const WORKFLOW_RECORDED='التكليف مسجل بالفعل؛ بنعرض حالته ونتيجته هنا من غير تكرار التنفيذ.';
 export const SERVER_EN: Record<string,string> = {
+  [WORKFLOW_RECORDED]: 'This task is already recorded. You can follow its progress here without submitting it again.',
   "إجمالي الصفقات": "Total deals",
   "إجمالي المبيعات": "Total sales",
   "احتياطي؟": "Fallback?",

@@ -27,6 +27,7 @@ def ledger(monkeypatch):
             cur.execute('CREATE TABLE dev_projects(id uuid PRIMARY KEY,organization_id uuid,name text)')
             cur.execute('CREATE TABLE dev_project_tasks(id uuid PRIMARY KEY,organization_id uuid,title text)')
             cur.execute((Path(__file__).parents[1]/'migrations/2026_11_06_company_agent_workflows.sql').read_text())
+            cur.execute((Path(__file__).parents[1]/'migrations/2026_12_27_company_agent_breaks.sql').read_text(encoding='utf8'))
             org,actor,other_org,other_actor=(str(uuid.uuid4()) for _ in range(4))
             cur.execute('INSERT INTO organizations VALUES(%s),(%s)',(org,other_org))
             cur.execute("INSERT INTO employees VALUES(%s,%s,'owner',true),(%s,%s,'owner',true)",(actor,org,other_actor,other_org))
@@ -70,6 +71,29 @@ def test_step_receipts_ticket_and_lease_fencing(ledger):
     store.finish_step(job,'support',{'ticket':ticket},Decimal('.01'),{})
     store.finish(job,'succeeded',result={'ticket':ticket})
     assert store.get(org,actor,str(job['id']))['steps'][0]['status']=='succeeded'
+
+def test_expiry_keeps_partial_and_cost_but_stops_running_step(ledger):
+    org, actor, _, _, conn = ledger
+    store.create(org, actor, str(uuid.uuid4()), 'support', Decimal('.8'))
+    job = store.claim()
+    store.save_plan(job, {'title': 'Support', 'steps': [
+        {'id': 'support', 'agent': 'noor', 'title': 'Ticket', 'instruction': 'Review',
+         'depends_on': [], 'deliverable': 'ticket'}]}, 0)
+    store.start_step(job, 'support')
+    store.charge(job, 'support', Decimal('.01'))
+    store.record_partial(job, 'support', 'Synthetic reply', {'state': 'ok'}, Decimal('.01'), {})
+    with conn.cursor() as cur:
+        cur.execute("UPDATE company_agent_workflows SET lease_until=now()-interval '1 minute' WHERE id=%s", (job['id'],))
+    assert store.claim() is None and store.claim() is None
+    row = store.get(org, actor, str(job['id']))
+    step, = row['steps']
+    assert row['status'] == step['status'] == 'needs_review'
+    assert step['error'] and step['output']['partial'] and step['output']['reply'] == 'Synthetic reply'
+    assert row['cost_usd'] == step['cost_usd'] == Decimal('.01')
+    assert sum(v['kind'] == 'lease_expired' for v in row['events']) == 1
+    with pytest.raises(WorkflowError):
+        store.finish_step(job, 'support', {}, Decimal('.01'), {})
+
 
 def test_expired_paid_run_never_requeued(ledger):
     org,actor,_,_,conn=ledger
@@ -183,3 +207,148 @@ def test_chat_handoff_blocks_a_plan_that_omits_requested_colleague(ledger,monkey
     job=store.claim();runner.run_job(job,run=provider)
     result=store.get(org,actor,str(job['id']))
     assert result['status']=='blocked' and 'الزملاء المطلوبين' in result['error'] and not result['steps']
+
+
+def _break(conn, org, actor, agent):
+    with conn.cursor() as cur:
+        cur.execute("""INSERT INTO company_agent_breaks (organization_id,agent,minutes,started_at,requested_by)
+                       VALUES(%s,%s,15,now(),%s)""", (org, agent, actor))
+
+
+def test_held_job_does_not_block_queue_or_other_company(ledger):
+    org, actor, other_org, other_actor, conn = ledger
+    _break(conn, org, actor, 'salma')
+    inputs = {'chat_origin': {'agent': 'yusuf', 'targets': ['salma']}}
+    first, _ = store.create(org, actor, str(uuid.uuid4()), 'Research', Decimal('.8'), inputs)
+    second, _ = store.create(other_org, other_actor, str(uuid.uuid4()), 'Research', Decimal('.8'), inputs)
+    with conn.cursor() as cur:
+        cur.execute("UPDATE company_agent_workflows SET created_at=now()-interval '1 hour' WHERE id=%s", (first['id'],))
+    assert store.claim()['id'] == second['id']
+    assert store.claim() is None
+    assert store.get(org, actor, first['id'])['status'] == 'queued'
+    assert store.cancel(org, actor, first['id'])
+
+
+@pytest.mark.parametrize('pause_at', ['planning', 'first_step'])
+def test_worker_parks_and_resumes_without_replaying_paid_calls(ledger, monkeypatch, pause_at):
+    import json
+    import company_workflow_runner as runner
+    org, actor, _, _, conn = ledger
+    monkeypatch.setattr(runner, 'context_block', lambda *_: 'Synthetic context')
+    monkeypatch.setattr(runner.company_agent_runtime, 'budget_ok', lambda: True)
+    steps = [{'id': 'research', 'agent': 'salma', 'title': 'Research', 'instruction': 'Research',
+              'depends_on': [], 'deliverable': 'text'},
+             {'id': 'final', 'agent': 'barq', 'title': 'Review', 'instruction': 'Summarize',
+              'depends_on': ['research'], 'deliverable': 'text'}]
+    calls = []
+
+    def provider(name, text, session, attachments=None):
+        calls.append((name, text, Decimal(session['request_budget_usd'])))
+        if len(calls) == 1:
+            if pause_at == 'planning':
+                _break(conn, org, actor, 'salma')
+            return json.dumps({'title': 'Test', 'steps': steps, 'human_actions': []}), Decimal('.01'), {'state': 'ok'}
+        if name == 'Salma' and pause_at == 'first_step':
+            _break(conn, org, actor, 'barq')
+        return 'Verified result from ' + name, Decimal('.01'), {'state': 'ok'}
+
+    store.create(org, actor, str(uuid.uuid4()), 'Run team', Decimal('.8'))
+    job = store.claim()
+    runner.run_job(job, run=provider)
+    paused = store.get(org, actor, job['id'])
+    assert paused['status'] == 'queued' and paused['lease_until'] is None
+    assert paused['cost_usd'] == (Decimal('.01') if pause_at == 'planning' else Decimal('.02'))
+    assert not store.heartbeat(job)
+    assert store.claim() is None
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM company_agent_breaks WHERE organization_id=%s", (org,))
+    resumed = store.claim()
+    assert resumed['lease_token'] != job['lease_token']
+    runner.run_job(resumed, run=provider)
+    finished = store.get(org, actor, job['id'])
+    assert finished['status'] == 'succeeded'
+    assert [name for name, _, _ in calls] == ['Barq', 'Salma', 'Barq']
+    assert 'Verified result from Salma' in calls[-1][1]
+    assert calls[-1][2] == Decimal('.78')
+    assert finished['cost_usd'] == Decimal('.03')
+    assert [e['kind'] for e in finished['events']].count('paused_for_break') == 1
+
+
+def test_expired_worker_cannot_revive_before_reviewer_claims(ledger):
+    org, actor, _, _, conn = ledger
+    store.create(org, actor, str(uuid.uuid4()), 'late', Decimal('.8'))
+    job = store.claim()
+    with conn.cursor() as cur:
+        cur.execute("UPDATE company_agent_workflows SET lease_until=now()-interval '1 second' WHERE id=%s", (job['id'],))
+    assert not store.heartbeat(job)
+    with pytest.raises(WorkflowError) as late:
+        store.finish(job, 'succeeded', result={'reply': 'late'})
+    assert late.value.status == 409
+    assert store.claim() is None
+    assert store.get(org, actor, job['id'])['status'] == 'needs_review'
+
+
+@pytest.mark.parametrize('fn,kind,field', [
+    (store.charge, 'usage', 'cost_usd'),
+    (store.uncertain_usage, 'usage_uncertain', 'uncertain_reserved_usd'),
+])
+def test_usage_reference_replay_and_amount_conflict(ledger, fn, kind, field):
+    org, actor, *_ = ledger
+    store.create(org, actor, str(uuid.uuid4()), 'single usage', Decimal('.8'))
+    job = store.claim()
+    for _ in range(2):
+        fn(job, 'planning', Decimal('.017'))
+    with pytest.raises(WorkflowError) as conflict:
+        fn(job, 'planning', Decimal('.031'))
+    assert conflict.value.status == 409
+    entry = store.get(org, actor, job['id'])
+    assert entry[field] == Decimal('.017')
+    assert sum(e['kind'] == kind for e in entry['events']) == 1
+
+
+@pytest.mark.parametrize('sender,peer',[('yusuf','dareen'),('barq','salma'),('mahmoud','barq')])
+def test_explicit_two_way_text_round_trip_and_public_metadata(ledger,monkeypatch,sender,peer):
+    import company_workflow_runner as runner
+    import company_chat_handoff as chat
+    from modules import company_agents
+    from flask import Flask
+
+    org,actor,other_org,other_actor,_=ledger
+    monkeypatch.setattr(company_agents,'identity',lambda:(org,actor))
+    monkeypatch.setattr(store,'worker_status',lambda:{'available':True})
+    monkeypatch.setattr(runner,'context_block',lambda *a:'')
+    monkeypatch.setattr(runner.company_agent_runtime,'budget_ok',lambda:True)
+    rid=str(uuid.uuid4())
+    body={'message':'راجع المسودة','persona':sender,'request_id':rid,'direct_target':peer}
+    with Flask(__name__).test_request_context(json=body):
+        receipt=chat.dispatch(sender,dict(targets=[peer],instruction=body['message'],new_image=False))
+        assert chat.existing(sender,rid)['workflow_id']==receipt['workflow_id']
+    with Flask(__name__).test_request_context(json={**body,'direct_target':'mirna'}):
+        with pytest.raises(WorkflowError) as exc:chat.existing(sender,rid)
+        assert exc.value.status==409
+    wid=receipt['workflow_id']
+    assert store.get(org,actor,wid)['chat_origin']=={'agent':sender,'targets':[peer]}
+    with pytest.raises(WorkflowError):store.get(other_org,other_actor,wid)
+    job=store.claim()
+    calls=[]
+    def receive(name,text,session,attachments):
+        import json
+        i=len(calls)
+        snapshot=store.get(org,actor,wid)['steps']
+        assert [r['step_key'] for r in snapshot]==['request','draft','review','final']
+        assert [r['status'] for r in snapshot]==['succeeded']*i+['running']+['waiting']*(3-i)
+        assert 'response_schema' not in session and not attachments
+        assert name==[sender,peer,sender,'barq'][i].title()
+        deps=json.loads(text.split('<colleague_outputs_data>')[1].split('</colleague_outputs_data>')[0])
+        assert list(deps)==['request','draft','review'][:i]
+        assert [row['reply'] for row in deps.values()]==calls
+        calls.append('reply-'+str(i))
+        return calls[-1], Decimal('0.01'), {'state':'ok'}
+    runner.run_job(job,run=receive)
+    row=store.get(org,actor,wid)
+    assert row['status']=='succeeded' and row['result']['summary']=='reply-3'
+    assert [step['output']['reply'] for step in row['steps']]==calls and len(calls)==4
+    assert row['cost_usd']==Decimal('0.04') and not row['result']['external_actions_executed']
+    assert not {'inputs','fingerprint','lease_token'} & row.keys()
+    assert set(row['chat_origin'])=={'agent','targets'}
+    assert not store.claim()

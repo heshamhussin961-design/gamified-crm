@@ -170,7 +170,7 @@ function LeadShowInner({ id }: { id?: string | number }) {
 
         <Col xs={24} lg={16}>
           <Card>
-            <Tabs items={[
+            <Tabs className="bq-lead-tabs" items={[
               {
                 key: 't', label: t('الخط الزمني ({0})', timeline.length), children: (
                   <>

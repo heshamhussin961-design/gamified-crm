@@ -52,8 +52,8 @@ export const dataProvider: DataProvider = {
       return { data: rows, total: typeof d.total === 'number' ? d.total : rows.length };
     }
     if (resource === 'team-chat') {
-      const d = await api<any>('/api/team-chat');
-      const rows = (d.threads || []).map((t: any) => ({ id: t.phone, ...t }));
+      const d = await api<{ conversations: { id: string }[] }>('/api/chat/conversations');
+      const rows = d.conversations;
       return { data: rows, total: rows.length };
     }
     throw new Error(t('resource مش متوصّل: ') + resource);

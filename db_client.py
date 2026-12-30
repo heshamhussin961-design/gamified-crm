@@ -62,7 +62,7 @@ _PGRST_ROLE = os.getenv('POSTGREST_DB_ROLE', 'alsaeb_api').strip()
 #
 # ⛔ أمان سيرفر فيه أكتر من شركة مش معتمد على ده: `core.tenant_mode_is_unsafe()`
 # بيرفض أي طلب لو ظهرت شركة تانية والعزل التطبيقي (MULTI_TENANT) مقفول.
-_DEFAULT_ORG = os.getenv('DEFAULT_ORG_ID', '').strip()
+_DEFAULT_ORG = '' if os.getenv('BARQ_STRICT_ORG') == '1' else os.getenv('DEFAULT_ORG_ID', '').strip()
 _TOKEN_TTL = 60
 
 db = None  # initialized lazily or by init_clients()

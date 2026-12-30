@@ -13,6 +13,8 @@ Env vars:
 
 import logging
 import os
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 import requests
 
@@ -21,6 +23,17 @@ log = logging.getLogger('alsaeb')
 GATEWAY_URL    = os.getenv('WA_GATEWAY_URL', '').rstrip('/')
 GATEWAY_SECRET = os.getenv('WA_GATEWAY_SECRET', '')
 _TIMEOUT = 10
+_inbound_permit = ContextVar('wa_inbound_reply_permit', default=None)
+
+
+@contextmanager
+def inbound_reply_permit(account_id, to, text, job_id):
+    """Only the durable inbound worker grants a one-recipient, one-body capability."""
+    token = _inbound_permit.set((account_id, to, text, job_id))
+    try:
+        yield
+    finally:
+        _inbound_permit.reset(token)
 
 
 def _configured() -> bool:
@@ -105,7 +118,13 @@ def send_message(account_id: str, to: str, text: str | None = None,
     `_ALLOWED_WHEN_LOCKED` بيترفض ويتسجّل — مايفشلش في صمت،
     عشان لو حاجة اتقفلت بالغلط تبان في اللوج.
     """
-    if _send_locked() and reason not in _ALLOWED_WHEN_LOCKED:
+    dedicated = os.getenv('WA_INBOUND_ONLY_ACCOUNT_ID', '').strip()
+    permit = _inbound_permit.get()
+    authorized_reply = bool(dedicated and account_id == dedicated and reason == 'inbound_reply'
+                            and permit and permit[:3] == (account_id, to, text) and permit[3] and not media)
+    if dedicated and reason != 'manual' and not authorized_reply:
+        return {'ok': False, 'skipped': True, 'reason': 'inbound_only'}
+    if _send_locked() and reason not in _ALLOWED_WHEN_LOCKED and not authorized_reply:
         log.warning(
             'wa: إرسال متوقّف (WA_SEND_ONLY_QUAL=1) — السبب "%s" مش مسموح. '
             'المستقبِل %s، أول ٤٠ حرف: %s', reason, to, (text or '')[:40])

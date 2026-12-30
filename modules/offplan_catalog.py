@@ -89,3 +89,32 @@ def catalogue_asset(org,key):
   response=send_file(path(org,key),mimetype=kind,as_attachment=force_download or not inline,download_name=filename,conditional=True)
  response.headers.update({'X-Content-Type-Options':'nosniff','Cache-Control':'private, max-age=3600','Content-Security-Policy':"sandbox; default-src 'none'"})
  return response
+
+
+@bp.route('/api/shared-projects', methods=['GET'])
+@core.require_auth
+def shared_projects():
+    """Member-only, read-only directory. The tenant's own projects never populate this feed."""
+    from shared_project_directory import catalogue_page
+    try:
+        if not organization():
+            return core.error_response('مطلوب حساب شركة', 403)
+    except PermissionError:
+        return core.error_response('مطلوب حساب شركة', 403)
+    except Exception:
+        return core.error_response('تعذر التأكد من الشركة', 503)
+    try:
+        query = request.args.get('q', '')
+        offset = int(request.args.get('offset', 0))
+        limit = int(request.args.get('limit', 12))
+        if len(query) > 96 or offset < 0 or not 1 <= limit <= 60:
+            raise ValueError
+    except ValueError:
+        return core.error_response('قيم البحث غير صالحة', 400)
+    try:
+        data = catalogue_page(query, offset, limit, with_revision=request.args.get("with_revision") == "1")
+    except (OSError, ValueError, TypeError, RecursionError):
+        return core.error_response('تعذر تحميل دليل المشاريع المشتركة', 503)
+    response, status = core.success_response(data)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response, status

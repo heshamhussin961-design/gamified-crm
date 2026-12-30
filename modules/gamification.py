@@ -738,27 +738,67 @@ def export_leads_csv():
         date_from = request.args.get('date_from')
         date_to = request.args.get('date_to')
 
-        query = db.table('leads').select(
-            'id, name, phone, status, quality, source, contact_count,'
-            ' last_contact_at, created_at, assigned_to,'
-            ' projects(name)'
-        ).eq('is_active', True).limit(10000)
-        if status:
-            query = query.eq('status', status)
-        if project_id:
-            query = query.eq('project_id', project_id)
-        if assigned_to:
-            query = query.eq('assigned_to', assigned_to)
-        if source:
-            query = query.eq('source', source)
-        if quality:
-            query = query.eq('quality', quality)
-        if date_from:
-            query = query.gte('created_at', date_from)
-        if date_to:
-            query = query.lte('created_at', date_to + 'T23:59:59')
+        # A PostgREST row cap may be smaller than the requested page.
+        # Keep the existing owner-only 10,000-row export limit and every filter.
+        def read_page(start):
+            query = db.table('leads').select(
+                'id, name, phone, status, quality, source, contact_count,'
+                ' last_contact_at, created_at, assigned_to,'
+                ' projects(name)', count='exact'
+            ).eq('is_active', True)
+            if status:
+                query = query.eq('status', status)
+            if project_id:
+                query = query.eq('project_id', project_id)
+            if assigned_to:
+                query = query.eq('assigned_to', assigned_to)
+            if source:
+                query = query.eq('source', source)
+            if quality:
+                query = query.eq('quality', quality)
+            if date_from:
+                query = query.gte('created_at', date_from)
+            if date_to:
+                query = query.lte('created_at', date_to + 'T23:59:59')
+            return (query.order('created_at', desc=True).order('id', desc=True)
+                    .range(start, min(start + 499, 9999)).execute())
 
-        rows = query.execute().data or []
+        rows = []
+        seen = set()
+        total = None
+        pages = []
+        while len(rows) < 10000:
+            start = len(rows)
+            result = read_page(start)
+            pages.append((start, result.data or []))
+            count = getattr(result, 'count', None)
+            if isinstance(count, int):
+                if total is not None and total != count:
+                    return error_response('تغيّرت سجلات التصدير. أعد المحاولة.', 409)
+                total = count
+            batch = result.data or []
+            if not batch:
+                if total is not None and start < min(total, 10000):
+                    return error_response('لم تكتمل قراءة سجلات التصدير. أعد المحاولة.', 409)
+                break
+            for item in batch[:10000 - start]:
+                key = item.get('id')
+                if key is None or key in seen:
+                    return error_response('تغيّرت سجلات التصدير. أعد المحاولة.', 409)
+                seen.add(key)
+                rows.append(item)
+            if total is not None and len(rows) >= total:
+                break
+
+        # A replacement can preserve both the total and uniqueness across offsets.
+        # Reject observable drift before emitting a multi-page CSV.
+        if len(pages) > 1:
+            for offset, original in pages:
+                current = read_page(offset)
+                count = getattr(current, 'count', None)
+                if ((current.data or []) != original
+                        or (isinstance(count, int) and total is not None and count != total)):
+                    return error_response('تغيّرت سجلات التصدير. أعد المحاولة.', 409)
 
         buf = io.StringIO()
         writer = csv.writer(buf)

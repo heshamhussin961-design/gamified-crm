@@ -87,7 +87,7 @@ def _source_guards():
                 rule = m.group(1)
                 guards, name = [], None
                 for nxt in lines[i + 1:i + 25]:
-                    d = re.match(r'\s*@(\w+)', nxt)
+                    d = re.match(r'\s*@(?:core\.)?(\w+)', nxt)
                     if d:
                         if d.group(1) in GUARD_DECORATORS:
                             guards.append(nxt.strip())

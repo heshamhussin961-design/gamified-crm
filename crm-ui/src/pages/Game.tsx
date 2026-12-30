@@ -7,7 +7,8 @@ import { ArrowLeftOutlined, ArrowRightOutlined, CheckOutlined, DeleteOutlined, G
 import dayjs from 'dayjs';
 import { api } from '../api';
 import { dateText, ago, Err, PageTitle, POLL, useAction, useApi } from '../hooks';
-import { isManager, useMe } from '../me';
+import { isManager, roleAllows, useMe } from '../me';
+import { useSearchParams } from 'react-router';
 import { ROLE } from '../labels';
 
 const PH: Record<string, string> = { happy_hour: t('🔥 ساعة سعيدة (نقاط ×2)'), lightning_round: t('⚡ جولة سريعة (×1.5)'), sniper_mode: t('🎯 وضع القنّاص (شارات)') };
@@ -152,17 +153,43 @@ export function FeedPage() {
 /** شات الفريق الداخلي (رسايل بين الموظفين). */
 export function ChatPage() {
   const { me } = useMe();
+  if (!me?.id || !me.role || !roleAllows(me, 'chat')) return null;
+  return <PeerChat key={me.id} myId={me.id} />;
+}
+
+function PeerChat({ myId }: { myId: string }) {
+  const [params, setParams] = useSearchParams();
+  const peerId = params.get('peer');
   const convs = useApi<any>('/api/chat/conversations', [], { poll: 15000 });
-  const [peer, setPeer] = useState<any | null>(null);
-  const msgs = useApi<any>(peer ? `/api/chat/messages/${peer.id}` : null, [], { poll: 5000 });
-  const [text, setText] = useState('');
+  // A link selects only an active peer the server returned for this user.
+  const peer = peerId && convs.data?.conversations?.find((c: any) => c.id === peerId && c.id !== myId);
+  const setPeer = (next: { id: string } | null) => {
+    const search = new URLSearchParams(params);
+    if (next) search.set('peer', next.id); else search.delete('peer');
+    setParams(search, { replace: true });
+  };
+  const msgs = useApi<any>(peer ? `/api/chat/messages/${encodeURIComponent(peer.id)}` : null, [], { poll: 5000 });
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const text = peer ? drafts[peer.id] || '' : '';
+  const setText = (value: string) => setDrafts(old => ({ ...old, [peer.id]: value }));
   const { run, busy } = useAction();
   const box = useRef<HTMLDivElement>(null);
   // على الموبايل: القايمة أو المحادثة (زي واتساب) — كانوا فوق بعض والكتابة بتنزل تحت الشاشة
   const mobile = !Grid.useBreakpoint().md;
   const list: any[] = msgs.data?.messages || [];
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [list.length]);
-  const send = () => text.trim() && run(() => api('/api/chat/messages', { method: 'POST', body: { receiver_id: peer.id, content: text.trim() } }), undefined, () => { setText(''); msgs.reload(); convs.reload(); });
+  const send = () => {
+    if (!peer || !text.trim() || busy) return;
+    const id = peer.id;
+    return run(() => api('/api/chat/messages', {
+      method: 'POST', body: { receiver_id: id, content: text.trim() },
+    }), undefined, () => {
+      // The user may already be composing another message during this request.
+      setDrafts(current => current[id] === text ? { ...current, [id]: '' } : current);
+      msgs.reload();
+      convs.reload();
+    });
+  };
   return (
     <>
       <PageTitle title={t('شات الفريق')} />
@@ -170,21 +197,34 @@ export function ChatPage() {
         {!(mobile && peer) && <Col xs={24} md={8}>
           <Card styles={{ body: { padding: 8, maxHeight: '70vh', overflowY: 'auto' } }}>
             <List dataSource={convs.data?.conversations || []} renderItem={(c: any) => (
-              <List.Item onClick={() => setPeer(c)} style={{ cursor: 'pointer', padding: 10, borderRadius: 10, background: peer?.id === c.id ? 'rgba(37,99,235,.15)' : undefined }}>
-                <List.Item.Meta avatar={<Badge dot color={c.is_online ? 'green' : 'gray'}><Avatar src={c.avatar_url} style={{ background: c.avatar_color }}>{c.full_name?.[0]}</Avatar></Badge>}
-                  title={<span>{c.full_name} {c.unread ? <Badge count={c.unread} /> : null}</span>}
-                  description={c.last_message ? t('{0}{1}', c.last_from_me ? t('إنت: ') : '', c.last_message.slice(0, 40)) : ROLE[c.role] || c.role} />
+              <List.Item style={{ padding: 0 }}>
+                <button type="button" aria-label={c.full_name || t('فتح المحادثة')}
+                  aria-current={peer?.id === c.id ? 'true' : undefined}
+                  onClick={() => setPeer(c)}
+                  style={{ display: 'flex', gap: 12, alignItems: 'center', width: '100%', textAlign: 'start',
+                    font: 'inherit', color: 'inherit', border: 0, cursor: 'pointer', padding: 10,
+                    borderRadius: 10, background: peer?.id === c.id ? 'rgba(37,99,235,.15)' : 'transparent' }}>
+                  <Badge dot color={c.is_online ? 'green' : 'gray'}>
+                    <Avatar src={c.avatar_url} style={{ background: c.avatar_color }}>{c.full_name?.[0]}</Avatar>
+                  </Badge>
+                  <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                    <b>{c.full_name}</b> {c.unread ? <Badge count={c.unread} /> : null}
+                    <span style={{ display: 'block', fontSize: 13 }}>
+                      {c.last_message ? t('{0}{1}', c.last_from_me ? t('إنت: ') : '', c.last_message.slice(0, 40)) : ROLE[c.role] || c.role}
+                    </span>
+                  </span>
+                </button>
               </List.Item>
             )} />
           </Card>
         </Col>}
         {!(mobile && !peer) && <Col xs={24} md={16}>
           {!peer ? <Card><Empty description={t('اختار حد تكلّمه')} /></Card> : (
-            <Card title={<Space>{mobile && <Button type="text" aria-label={t('رجوع')} icon={isEn ? <ArrowLeftOutlined /> : <ArrowRightOutlined />} onClick={() => setPeer(null)} />}<Avatar src={peer.avatar_url} style={{ background: peer.avatar_color }}>{peer.full_name?.[0]}</Avatar>{peer.full_name}
+            <Card title={<Space>{mobile && <Button className="peer-back" type="text" aria-label={t('رجوع')} icon={isEn ? <ArrowLeftOutlined /> : <ArrowRightOutlined />} onClick={() => setPeer(null)} />}<Avatar src={peer.avatar_url} style={{ background: peer.avatar_color }}>{peer.full_name?.[0]}</Avatar>{peer.full_name}
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>{peer.is_online ? t('أونلاين') : t('آخر ظهور {0}', ago(peer.last_seen_at))}</Typography.Text></Space>}>
-              <div ref={box} style={{ height: mobile ? 'max(160px, calc(100dvh - 340px - env(safe-area-inset-bottom)))' : '55vh', overflowY: 'auto', display: 'grid', gap: 8, alignContent: 'start', marginBottom: 12 }}>
+              <div ref={box} role="log" aria-label={peer.full_name} aria-live="polite" style={{ height: mobile ? 'max(160px, calc(100dvh - 340px - env(safe-area-inset-bottom)))' : '55vh', overflowY: 'auto', display: 'grid', gap: 8, alignContent: 'start', marginBottom: 12 }}>
                 {list.map((m) => {
-                  const mine = m.sender_id === me?.id;
+                  const mine = m.sender_id === myId;
                   return (
                     <div key={m.id} style={{ display: 'flex', justifyContent: mine ? 'flex-end' : 'flex-start' }}>
                       <div className="chat-bubble" style={{ maxWidth: '75%', padding: '8px 12px', borderRadius: 12, background: mine ? '#1D4ED8' : 'var(--bubble-in)', color: mine ? '#fff' : undefined }}>
@@ -197,9 +237,9 @@ export function ChatPage() {
                 })}
               </div>
               <Space.Compact style={{ width: '100%' }}>
-                <Input.TextArea value={text} onChange={(e) => setText(e.target.value)} autoSize={{ minRows: 1, maxRows: 4 }} placeholder={t('اكتب رسالة…')}
-                  onPressEnter={(e) => { if (!e.shiftKey) { e.preventDefault(); send(); } }} />
-                <Button type="primary" icon={<SendOutlined />} loading={busy} onClick={send} />
+                <Input.TextArea aria-label={t('اكتب رسالة…')} value={text} onChange={(e) => setText(e.target.value)} autoSize={{ minRows: 1, maxRows: 4 }} placeholder={t('اكتب رسالة…')}
+                  onPressEnter={(e) => { if (!e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
+                <Button type="primary" aria-label={t('إرسال')} icon={<SendOutlined />} loading={busy} disabled={busy || !text.trim()} onClick={send} />
               </Space.Compact>
             </Card>
           )}

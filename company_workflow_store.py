@@ -58,6 +58,43 @@ def create(org, actor, request_id, instruction, budget, inputs=None):
         return row,True
 
 
+def _queue(inputs, role, status):
+    return {
+        'held': inputs.get('_queue_held') is True,
+        'urgent': inputs.get('_queue_urgent') is True,
+        'can_manage': status == 'queued' and role in ('owner','admin'),
+    }
+
+
+def set_queue(org, actor, workflow, action):
+    """Only change unclaimed rows. A running provider call must never be replayed."""
+    controls = {'hold': ('held', True), 'resume': ('held', False),
+                'urgent': ('urgent', True), 'normal': ('urgent', False)}
+    if not isinstance(action, str) or action not in controls:
+        raise WorkflowError('اختيار غير صالح',400)
+    with connection() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+        role = actor_role(cur, org, actor)
+        if role not in ('owner','admin'):
+            raise WorkflowError('إدارة الطابور للمالك أو المسؤول فقط',403)
+        cur.execute("""SELECT status,inputs FROM company_agent_workflows
+            WHERE organization_id=%s AND id=%s FOR UPDATE""", (org, workflow))
+        row = cur.fetchone()
+        if not row:
+            raise WorkflowError('التكليف غير موجود',404)
+        if row['status'] != 'queued':
+            raise WorkflowError('تغيّرت حالة التكليف. حدّث التفاصيل',409)
+        queue = _queue(row['inputs'] or {}, role, row['status'])
+        field, value = controls[action]
+        if queue[field] != value:
+            # Keep the original submission fingerprint. Never replace the payload.
+            cur.execute("""UPDATE company_agent_workflows SET inputs=inputs || %s::jsonb,
+                updated_at=now() WHERE organization_id=%s AND id=%s""",
+                (Json({'_queue_'+field:value}), org, workflow))
+            event(cur, org, workflow, 'queue_changed', {'actor':str(actor),'action':action})
+            queue[field] = value
+        return {'id':str(workflow),'queue':queue}
+
+
 def get(org, actor, workflow):
     with connection() as conn,conn.cursor(cursor_factory=RealDictCursor) as cur:
         role=actor_role(cur,org,actor)
@@ -67,6 +104,13 @@ def get(org, actor, workflow):
             raise WorkflowError('التكليف غير موجود',404)
         row=dict(row)
         inputs=row.pop('inputs',None) or {}
+        row['queue']=_queue(inputs,role,row['status'])
+        if inputs.get('chat_origin'):
+            from company_workflows import visible_handoff
+            from company_workflow_runner import allowed_agents
+            visible = visible_handoff(inputs['chat_origin'], allowed_agents(role))
+            if visible:
+                row['chat_origin'] = visible
         if inputs.get('dataset_report'):row['dataset_report']=inputs['dataset_report']
         if inputs.get('whatsapp_file_receipts'):row['whatsapp_file_receipts']=inputs['whatsapp_file_receipts']
         row.pop('fingerprint',None);row.pop('lease_token',None)
@@ -74,9 +118,32 @@ def get(org, actor, workflow):
           started_at,completed_at FROM company_agent_steps WHERE organization_id=%s AND workflow_id=%s
           ORDER BY started_at NULLS LAST,id''',(org,workflow))
         row['steps']=[dict(r) for r in cur.fetchall()]
+        # Waiting steps have no start time. A transaction can also timestamp multiple
+        # steps identically. Use the validated workflow order rather than random UUIDs.
+        plan = row.get('plan')
+        if isinstance(plan, dict) and isinstance(plan.get('steps'), list):
+            positions = {step['id']: index for index, step in enumerate(plan['steps'])
+                         if isinstance(step, dict) and isinstance(step.get('id'), str)}
+            row['steps'].sort(key=lambda step: positions.get(step['step_key'], len(plan['steps'])))
         cur.execute('SELECT kind,details,created_at FROM company_agent_events WHERE organization_id=%s AND workflow_id=%s ORDER BY id',(org,workflow))
         row['events']=[dict(r) for r in cur.fetchall()]
         return row
+
+
+def prior_chat_receipt(org, actor, request_id):
+    """Resolve an older unscoped client reference without starting or repeating any work."""
+    with connection() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+        actor_role(cur, org, actor)
+        cur.execute('''SELECT id, status, inputs->'chat_origin'->>'agent' AS persona
+                       FROM company_agent_workflows
+                       WHERE organization_id=%s AND created_by=%s AND request_id=%s''',
+                    (org, actor, request_id))
+        row = cur.fetchone()
+        if not row or not row['persona']:
+            raise WorkflowError('الطلب غير موجود', 404)
+        return {'organization_id': str(org), 'actor_id': str(actor),
+                'request_id': str(request_id), 'workflow_id': str(row['id']),
+                'status': row['status'], 'persona': row['persona']}
 
 
 def listing(org, actor):
@@ -110,12 +177,44 @@ def claim():
         cur.execute("""UPDATE company_agent_workflows SET status='needs_review',
           error='انقطع العامل أثناء التنفيذ؛ يلزم مراجعة النتيجة قبل إعادة التكليف',updated_at=now()
           WHERE status IN ('planning','running') AND lease_until<now() RETURNING organization_id,id""")
-        for row in cur.fetchall():event(cur,row['organization_id'],row['id'],'lease_expired')
-        cur.execute("SELECT * FROM company_agent_workflows WHERE status='queued' ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1")
+        for row in cur.fetchall():
+            # Fence the active step in the same transaction. Keep any partial output
+            # and known charges for review, without guessing the unreported cost.
+            cur.execute('''UPDATE company_agent_steps SET status='needs_review',
+              error='انقطع العامل قبل تأكيد الخطوة. راجع النتيجة والتكلفة قبل أي تكليف جديد.',
+              completed_at=now()
+              WHERE organization_id=%s AND workflow_id=%s AND status='running' ''',
+              (row['organization_id'],row['id']))
+            event(cur,row['organization_id'],row['id'],'lease_expired')
+        import company_breaks
+        installed = company_breaks.installed(cur)
+        # Filter before LIMIT, so a resting specialist never stalls unrelated work.
+        available = ' AND NOT (' + company_breaks.held_sql('w') + ')' if installed else ''
+        # Limit priority to a five-minute head start to avoid starving regular work.
+        cur.execute("""SELECT w.* FROM company_agent_workflows w WHERE w.status='queued'
+                    AND NOT (w.inputs @> '{"_queue_held":true}'::jsonb)""" + available + """
+                    ORDER BY w.created_at - CASE WHEN w.inputs @> '{"_queue_urgent":true}'::jsonb
+                      THEN interval '5 minutes' ELSE interval '0' END, w.created_at,w.id
+                    FOR UPDATE OF w SKIP LOCKED LIMIT 1""")
         row=cur.fetchone()
         if not row:return None
+        if installed:
+            origin = (row.get('inputs') or {}).get('chat_origin') or {}
+            if row.get('plan'):
+                cur.execute('''SELECT agent FROM company_agent_steps
+                    WHERE organization_id=%s AND workflow_id=%s AND status='waiting' ''',
+                    (row['organization_id'], row['id']))
+                agents = {step['agent'] for step in cur.fetchall()}
+            else:
+                agents = {'barq', *(origin.get('targets') or [])}
+                if origin.get('agent'):
+                    agents.add(origin['agent'])
+            # Recheck behind the break request's transaction lock to close the claim race.
+            if company_breaks.blocked(cur, row['organization_id'], agents):
+                return None
         token=str(uuid.uuid4())
-        cur.execute("""UPDATE company_agent_workflows SET status='planning',lease_token=%s,
+        cur.execute("""UPDATE company_agent_workflows SET
+          status=CASE WHEN plan IS NULL THEN 'planning' ELSE 'running' END,lease_token=%s,
           lease_until=now()+interval '10 minutes',updated_at=now() WHERE organization_id=%s AND id=%s RETURNING *""",
           (token,row['organization_id'],row['id']))
         result=dict(cur.fetchone());event(cur,row['organization_id'],row['id'],'claimed')
@@ -123,6 +222,8 @@ def claim():
 
 
 def worker_tick():
+    import company_breaks
+    company_breaks.advance()
     with connection() as conn,conn.cursor() as cur:
         cur.execute("INSERT INTO company_agent_worker_state(worker_key) VALUES('internal-team') ON CONFLICT(worker_key) DO UPDATE SET last_seen=now()")
 
@@ -136,14 +237,15 @@ def worker_status():
 def heartbeat(job):
     with connection() as conn,conn.cursor() as cur:
         cur.execute("""UPDATE company_agent_workflows SET lease_until=now()+interval '10 minutes'
-          WHERE organization_id=%s AND id=%s AND lease_token=%s AND status IN ('planning','running')""",
+          WHERE organization_id=%s AND id=%s AND lease_token=%s AND status IN ('planning','running')
+          AND lease_until > clock_timestamp()""",
           (job['organization_id'],job['id'],job['lease_token']))
         return cur.rowcount==1
 
 
 def ensure_active(cur,job):
     cur.execute("""SELECT status FROM company_agent_workflows WHERE organization_id=%s AND id=%s
-      AND lease_token=%s FOR UPDATE""",(job['organization_id'],job['id'],job['lease_token']))
+      AND lease_token=%s AND lease_until > clock_timestamp() FOR UPDATE""",(job['organization_id'],job['id'],job['lease_token']))
     row=cur.fetchone()
     if not row or row['status'] not in ('planning','running'):
         raise WorkflowError('التكليف ألغي أو انتهت صلاحية العامل',409)
@@ -160,15 +262,57 @@ def save_plan(job, plan, cost):
         event(cur,job['organization_id'],job['id'],'plan_validated',{'steps':len(plan['steps'])})
 
 
+def completed_outputs(job, plan):
+    """Only a committed prefix is reusable. Never retry a partial or uncertain step."""
+    with connection() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+        ensure_active(cur, job)
+        cur.execute("""SELECT step_key,agent,status,output,started_at FROM company_agent_steps
+                       WHERE organization_id=%s AND workflow_id=%s""",
+                    (job['organization_id'], job['id']))
+        rows = {row['step_key']: row for row in cur.fetchall()}
+    outputs = {}
+    waiting = False
+    if set(rows) != {step['id'] for step in plan['steps']}:
+        raise WorkflowError('تعذّر مطابقة خطوات المهمة المحفوظة', 409)
+    for step in plan['steps']:
+        row = rows[step['id']]
+        if row['agent'] != step['agent']:
+            raise WorkflowError('تغيّر منفذ الخطوة المحفوظة', 409)
+        if row['status'] == 'waiting' and row['started_at'] is None and row['output'] is None:
+            waiting = True
+        elif (not waiting and row['status'] == 'succeeded' and isinstance(row['output'], dict)
+              and not row['output'].get('partial') and row['output'].get('reply')):
+            outputs[step['id']] = row['output']
+        else:
+            raise WorkflowError('حالة التنفيذ السابقة غير مؤكدة؛ لا يمكن تكرار الخطوة', 409)
+    return outputs
+
+
 def start_step(job,key):
     with connection() as conn,conn.cursor(cursor_factory=RealDictCursor) as cur:
         ensure_active(cur,job)
         actor_role(cur,job['organization_id'],job['created_by'])
+        import company_breaks
+        cur.execute("""SELECT agent FROM company_agent_steps WHERE organization_id=%s AND workflow_id=%s
+                       AND step_key=%s AND status='waiting' FOR UPDATE""",
+                    (job['organization_id'], job['id'], key))
+        step = cur.fetchone()
+        if not step:
+            raise WorkflowError('المهمة بدأت من قبل؛ لا تكرر التنفيذ', 409)
+        if company_breaks.installed(cur) and company_breaks.blocked(cur, job['organization_id'], [step['agent']]):
+            # Commit the pause before returning; raising here would roll it back.
+            cur.execute("""UPDATE company_agent_workflows SET status='queued',lease_token=NULL,
+                           lease_until=NULL,updated_at=now()
+                           WHERE organization_id=%s AND id=%s AND lease_token=%s""",
+                        (job['organization_id'], job['id'], job['lease_token']))
+            event(cur, job['organization_id'], job['id'], 'paused_for_break', {'step':key, 'agent':step['agent']})
+            return False
         cur.execute("""UPDATE company_agent_steps SET status='running',started_at=now()
           WHERE organization_id=%s AND workflow_id=%s AND step_key=%s AND status='waiting' RETURNING id""",
           (job['organization_id'],job['id'],key))
         if not cur.fetchone():raise WorkflowError('المهمة بدأت من قبل؛ لا تكرر التنفيذ',409)
         event(cur,job['organization_id'],job['id'],'step_started',{'step':key})
+        return True
 
 
 def finish_step(job,key,output,cost,session):
@@ -190,6 +334,22 @@ def record_partial(job,key,reply,meta,cost,session):
            job['organization_id'],job['id'],key))
 
 
+def _usage_exists(cur, job, phase, kind, amount):
+    """The caller holds the workflow row lock for the entire check and write."""
+    cur.execute("""SELECT details FROM company_agent_events
+                   WHERE organization_id=%s AND workflow_id=%s AND kind=%s
+                     AND details->>'phase'=%s""",
+                (job['organization_id'], job['id'], kind, phase))
+    entries = cur.fetchall()
+    if not entries:
+        return False
+    field = 'usd' if kind == 'usage' else 'reserved_usd'
+    # The event stores a JSON number. A different amount isn't a retry.
+    if len(entries) != 1 or entries[0]['details'].get(field) != float(amount):
+        raise WorkflowError('تعارض في تكلفة الخطوة، راجع سجل الاستخدام قبل المتابعة', 409)
+    return True
+
+
 def charge(job,phase,cost):
     """Account for known usage even if the owner cancelled during the provider call."""
     if cost<0:raise ValueError('negative usage')
@@ -197,9 +357,8 @@ def charge(job,phase,cost):
         cur.execute('SELECT id FROM company_agent_workflows WHERE organization_id=%s AND id=%s AND lease_token=%s FOR UPDATE',
                     (job['organization_id'],job['id'],job['lease_token']))
         if not cur.fetchone():raise WorkflowError('صلاحية العامل انتهت',409)
-        cur.execute("SELECT 1 FROM company_agent_events WHERE organization_id=%s AND workflow_id=%s AND kind='usage' AND details->>'phase'=%s",
-                    (job['organization_id'],job['id'],phase))
-        if cur.fetchone():return
+        if _usage_exists(cur, job, phase, 'usage', cost):
+            return
         cur.execute('UPDATE company_agent_workflows SET cost_usd=cost_usd+%s,updated_at=now() WHERE organization_id=%s AND id=%s',
                     (cost,job['organization_id'],job['id']))
         event(cur,job['organization_id'],job['id'],'usage',{'phase':phase,'usd':float(cost)})
@@ -221,6 +380,8 @@ def finish(job,status,result=None,error=None,step=None):
 def uncertain_usage(job,phase,amount):
     with connection() as conn,conn.cursor(cursor_factory=RealDictCursor) as cur:
         ensure_active(cur,job)
+        if _usage_exists(cur, job, phase, 'usage_uncertain', amount):
+            return
         cur.execute('UPDATE company_agent_workflows SET uncertain_reserved_usd=uncertain_reserved_usd+%s WHERE organization_id=%s AND id=%s',
                     (amount,job['organization_id'],job['id']))
         event(cur,job['organization_id'],job['id'],'usage_uncertain',{'phase':phase,'reserved_usd':float(amount)})
@@ -230,9 +391,19 @@ def open_ticket(job,key,title,description):
     with connection() as conn,conn.cursor(cursor_factory=RealDictCursor) as cur:
         ensure_active(cur,job)
         cur.execute('''INSERT INTO company_support_tickets(organization_id,workflow_id,step_key,created_by,title,description)
-          VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT(workflow_id,step_key) DO UPDATE SET step_key=EXCLUDED.step_key
+          VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT(workflow_id,step_key) DO NOTHING
           RETURNING id,status,title''',(job['organization_id'],job['id'],key,job['created_by'],title,description))
-        ticket=dict(cur.fetchone())
+        row = cur.fetchone()
+        if row is None:
+            # A replay reads the current ticket, without updating it or announcing a second opening.
+            cur.execute('''SELECT id,status,title FROM company_support_tickets
+                           WHERE organization_id=%s AND workflow_id=%s AND step_key=%s''',
+                        (job['organization_id'], job['id'], key))
+            row = cur.fetchone()
+            if row is None:
+                raise WorkflowError('تعذر تأكيد حالة التذكرة', 409)
+        else:
+            event(cur, job['organization_id'], job['id'], 'support_ticket_opened', {'ticket_id': str(row['id'])})
+        ticket = dict(row)
         ticket['id']=str(ticket['id'])
-        event(cur,job['organization_id'],job['id'],'support_ticket_opened',{'ticket_id':str(ticket['id'])})
         return ticket

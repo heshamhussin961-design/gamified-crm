@@ -3288,3 +3288,8 @@ DO $$ BEGIN ALTER TYPE action_type ADD VALUE IF NOT EXISTS 'minigame'; EXCEPTION
 
 -- 2026_09_22: الفرق الخاصة
 DO $$ BEGIN ALTER TABLE teams ADD COLUMN IF NOT EXISTS is_private BOOLEAN NOT NULL DEFAULT false; EXCEPTION WHEN others THEN NULL; END $$;
+
+-- Preserve the source timestamp exactly, including NULL for undated historical prices.
+-- This does not infer a price change from the import date or backfill existing data.
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS price_recorded_at timestamptz;
+ALTER TABLE offplan_projects ADD COLUMN IF NOT EXISTS price_recorded_at timestamptz;

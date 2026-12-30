@@ -1,5 +1,6 @@
 import L from 'leaflet';
 import { t } from '../i18n';
+import { watchProjectTiles, type TileStatus } from './ProjectTiles';
 
 // Leaflet 1.9's 250ms zoom completion and wheel debounce can outlive a route.
 // Guard this map instance instead of disabling animation for every interaction.
@@ -14,7 +15,7 @@ class ProjectMap extends L.Map {
   }
 }
 
-export function createProjectMap(container: HTMLElement) {
+export function createProjectMap(container: HTMLElement, notify: (status: TileStatus) => void) {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const map = new ProjectMap(container, {
     zoomControl: false, zoomAnimation: !reduced, fadeAnimation: !reduced,
@@ -23,9 +24,11 @@ export function createProjectMap(container: HTMLElement) {
     wheelDebounceTime: 40, minZoom: 3, maxZoom: 19,
   }).setView([25.2, 55.3], 10);
   L.control.zoom({ zoomInTitle: t('تكبير الخريطة'), zoomOutTitle: t('تصغير الخريطة') }).addTo(map);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  const imagery = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '© OpenStreetMap', maxZoom: 19, updateWhenZooming: false,
-  }).addTo(map);
+  });
+  const monitor = watchProjectTiles(imagery, notify);
+  imagery.addTo(map);
 
   let paused = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -47,7 +50,9 @@ export function createProjectMap(container: HTMLElement) {
   return {
     map,
     canPreview: () => !paused,
+    retryTiles: monitor.retry,
     dispose: () => {
+      monitor.dispose();
       observer.disconnect(); cancelAnimationFrame(frame); clearTimeout(timer);
       container.removeEventListener('wheel', wheel, true);
       container.removeEventListener('mousedown', focus, true);

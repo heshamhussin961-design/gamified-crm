@@ -240,11 +240,12 @@ def get_my_stats():
     since = (datetime.utcnow() - timedelta(days=days)).isoformat()
 
     try:
-        actions = db.table('actions_log').select('action, xp_earned, coins_earned, created_at').eq(
-            'employee_id', request.user_id
-        ).gte('created_at', since).execute()
+        from modules.report_rows import iter_report_rows
+        actions = list(iter_report_rows(lambda: db.table('actions_log').select(
+            'action, xp_earned, coins_earned, created_at', count='exact'
+        ).eq('employee_id', request.user_id).gte('created_at', since)))
     except Exception:
-        return success_response({'stats': {'messages_sent':0,'calls_made':0,'deals_closed':0,'meetings_booked':0,'total_xp':0,'total_coins':0,'daily_breakdown':{},'deals_closed_total':0}, 'period_days': days})
+        return error_response('تعذر تحميل إحصائيات النشاط', 503)
 
     # حسب الإحصائيات
     stats = {
@@ -257,7 +258,7 @@ def get_my_stats():
         'daily_breakdown': {}
     }
 
-    for action in (actions.data or []):
+    for action in actions:
         stats['total_xp'] += action['xp_earned']
         stats['total_coins'] += action['coins_earned']
 
@@ -367,40 +368,87 @@ def request_document_download(doc_id):
 def list_documents():
     """قائمة المستندات (مع تصفية حسب entity_type + entity_id + category)."""
     try:
-        q = db.table('documents').select('*, employees(full_name)').is_('deleted_at', 'null').order('uploaded_at', desc=True)
+        # Page over visible documents only. Older clients still use limit alone.
+        paged = 'page' in request.args or 'per_page' in request.args
+        try:
+            page = int(request.args.get('page', 1))
+            size = min(int(request.args.get('per_page', request.args.get('limit', 100))), 500)
+        except (ValueError, TypeError):
+            return error_response('رقم الصفحة أو حجمها غير صحيح', 400)
+        if page < 1 or size < 1:
+            return error_response('رقم الصفحة أو حجمها غير صحيح', 400)
+        skip = (page - 1) * size
         et = request.args.get('entity_type')
         eid = request.args.get('entity_id')
         cat = request.args.get('category')
-        if et:
-            q = q.eq('entity_type', et)
-        if eid:
-            q = q.eq('entity_id', eid)
-        if cat:
-            q = q.eq('category', cat)
-        limit = min(int(request.args.get('limit', 100)), 500)
-        result = q.limit(limit).execute()
-        rows = result.data or []
 
-        # 🔒 المستندات الشخصية (جواز/هوية/إقامة/شهادة راتب/عقد) — لصاحبها وللأدمن فقط
-        if not _is_admin_user():
-            uid = str(request.user_id)
-            rows = [
-                d for d in rows
-                if not (d.get('entity_type') in ('employee', 'lead')
-                        and d.get('category') in _PERSONAL_DOC_CATS
-                        and not (d.get('entity_type') == 'employee' and str(d.get('entity_id')) == uid))
-            ]
+        def read_page(offset):
+            q = db.table('documents').select('*, employees(full_name)').is_('deleted_at', 'null').order('uploaded_at', desc=True)
+            if et:
+                q = q.eq('entity_type', et)
+            if eid:
+                q = q.eq('entity_id', eid)
+            if cat:
+                q = q.eq('category', cat)
+            if paged:
+                return q.order('id', desc=True).range(offset, offset + size - 1).execute()
+            return q.limit(size).execute()
 
-        # 🔒 المستندات الشخصية تظهر في صفحة الملف الشخصي بس — حتى للأدمن.
-        # المكتبة العامة بتتفتح جنب صور العقارات وفي اجتماعات وعلى شاشة
-        # مشاركة؛ جواز موظف مالوش لازمة يبان هناك. الوصول ليها من
-        # /api/personal-records اللي بيطلب entity_id صريح.
-        if not (eid and et in ('employee', 'lead')):
-            rows = [
-                d for d in rows
-                if not (d.get('entity_type') in ('employee', 'lead')
-                        and d.get('category') in _PERSONAL_DOC_CATS)
-            ]
+        def fingerprint(items):
+            # Keep only bounded per-page comparisons for the skipped records.
+            from hashlib import sha256
+            import json
+            return sha256(json.dumps(items, sort_keys=True, default=str).encode()).digest()
+
+        offset = 0
+        seen = set()
+        selected = []
+        pages = []
+        while len(selected) < size:
+            result = read_page(offset)
+            if paged:
+                pages.append((offset, fingerprint(result.data or [])))
+            rows = result.data or []
+            if not rows:
+                break
+            if paged:
+                for row in rows:
+                    key = row.get('id')
+                    if key is None or key in seen:
+                        return error_response('تغيّرت قائمة المستندات. أعد المحاولة.', 409)
+                    seen.add(key)
+                offset += len(rows)
+            # 🔒 المستندات الشخصية (جواز/هوية/إقامة/شهادة راتب/عقد) — لصاحبها وللأدمن فقط
+            if not _is_admin_user():
+                uid = str(request.user_id)
+                rows = [
+                    d for d in rows
+                    if not (d.get('entity_type') in ('employee', 'lead')
+                            and d.get('category') in _PERSONAL_DOC_CATS
+                            and not (d.get('entity_type') == 'employee' and str(d.get('entity_id')) == uid))
+                ]
+
+            # 🔒 المستندات الشخصية تظهر في صفحة الملف الشخصي بس — حتى للأدمن.
+            # المكتبة العامة بتتفتح جنب صور العقارات وفي اجتماعات وعلى شاشة
+            # مشاركة؛ جواز موظف مالوش لازمة يبان هناك. الوصول ليها من
+            # /api/personal-records اللي بيطلب entity_id صريح.
+            if not (eid and et in ('employee', 'lead')):
+                rows = [
+                    d for d in rows
+                    if not (d.get('entity_type') in ('employee', 'lead')
+                            and d.get('category') in _PERSONAL_DOC_CATS)
+                ]
+            hidden_prefix = min(skip, len(rows))
+            skip -= hidden_prefix
+            selected.extend(rows[hidden_prefix:hidden_prefix + size - len(selected)])
+            if not paged:
+                break
+        # Verify offset stability before resolving owner names or signing any link.
+        if len(pages) > 1:
+            for start, original in pages:
+                if fingerprint(read_page(start).data or []) != original:
+                    return error_response('تغيّرت قائمة المستندات. أعد المحاولة.', 409)
+        rows = selected
         # ── اسم صاحب الملف ──
         # ⚠️ بيتحسب **بعد** فلاتر الخصوصية فوق، على الصفوف اللي
         # فضلت بس. لو اتحسب قبلها، كنا هنجيب أسماء أصحاب ملفات

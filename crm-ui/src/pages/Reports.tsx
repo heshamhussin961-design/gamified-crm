@@ -1,7 +1,7 @@
 import { FilePdfOutlined } from '@ant-design/icons';
 import { t, systemText } from '../i18n';
 import { useState } from 'react';
-import { Alert, Button, Card, Col, Descriptions, Drawer, Empty, List, Progress, Row, Segmented, Select, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Col, Descriptions, Drawer, Empty, List, Row, Segmented, Select, Space, Table, Tag, Typography } from 'antd';
 import { DownloadOutlined, EyeOutlined } from '@ant-design/icons';
 import { api, SOURCE, STATUS } from '../api';
 import { ago, downloadCsv, downloadPdf, dt, Err, Kpis, money, PageTitle, useAction, useApi } from '../hooks';
@@ -12,32 +12,51 @@ export function KpiPage() {
   const { data, error, loading } = useApi<any>('/api/kpi');
   const sc = useApi<any>('/api/analytics/lead-scores');
   const k = data?.kpis || {};
+  const scores=sc.data?.distribution;
+  const count=sc.data?.total_scored;
+  const valid=!sc.error && typeof count==='number' && Number.isInteger(count) && count>=0 &&
+    scores!=null && typeof scores==='object' && !Array.isArray(scores) &&
+    ['0-20','21-40','41-60','61-80','81-100'].every(key=>key in scores) && Object.keys(scores).length===5 &&
+    Object.values(scores).every(n=>typeof n==='number' && Number.isInteger(n) && n>=0) &&
+    Object.values(scores).reduce<number>((sum,v)=>sum+Number(v),0)===count;
   return (
-    <>
-      <PageTitle title={t('مؤشرات الأداء')} sub={t('الشهر الحالي')} />
+    <section className="pulse-kpi">
+      <PageTitle title={t('مؤشرات الأداء')} sub={t('ملخص الشهر الحالي وتوزيع التقييمات لكل الفترات')} />
       <Err error={error} />
       <Kpis loading={loading} items={[
-        [t('صفقات الشهر'), k.monthly_deals ?? 0], [t('إيراد الشهر'), money(k.monthly_revenue)],
-        [t('نسبة التحويل'), `${k.conversion_rate ?? 0}%`], [t('متوسط أيام الإغلاق'), k.avg_close_days ?? 0],
+        [t('صفقات الشهر'), k.monthly_deals ?? '—'], [t('قيمة معاملات الشهر'), k.monthly_revenue==null?'—':money(k.monthly_revenue)],
+        [t('تحويل ليدز الشهر'), k.conversion_rate==null?'—':`${k.conversion_rate}%`], [t('متوسط أيام الإغلاق'), k.avg_close_days ?? '—'],
       ]} />
-      <Card title={t('توزيع تقييم الليدز ({0} ليد متقيّم)', sc.data?.total_scored ?? 0)} style={{ marginBottom: 16 }}>
-        {Object.entries(sc.data?.distribution || {}).map(([k, v]: any) => (
-          <div key={k} style={{ display: 'grid', gridTemplateColumns: '70px 1fr 40px', gap: 8, alignItems: 'center', marginBottom: 6 }}>
-            <span dir="ltr">{k}</span><Progress percent={sc.data?.total_scored ? Math.round((v / sc.data.total_scored) * 100) : 0} showInfo={false} /><b>{v}</b>
+      <div className="pulse-panels">
+        <Card title={t('توزيع تقييم الليدز')} className="pulse-stats">
+          <div className="pulse-meta">
+            <span>{t('الليدز النشطة ذات التقييم · كل الفترات')}</span>
+            {valid && <b aria-live="polite">{t('{0} ليد متقيّم',count)}</b>}
           </div>
-        ))}
-      </Card>
-      <Card title={t('أداء الفريق')}>
-        <Table rowKey={(r: any) => r.employee_id || r.name} loading={loading} dataSource={data?.team_performance || []} pagination={false}
-          columns={[{ title: t('الموظف'), dataIndex: 'name' }, { title: t('الصفقات'), dataIndex: 'deals' }, { title: t('القيمة'), dataIndex: 'value', render: money }]} />
-      </Card>
-    </>
+          {sc.loading&&!valid?<p role="status">{t('جاري التحميل…')}</p>:!valid?
+            <div role="alert">{t('توزيع التقييمات غير متاح')} <Button onClick={()=>void sc.reload()}>{t('إعادة المحاولة')}</Button></div>:
+            count===0?<Empty description={t('لا توجد تقييمات مسجّلة')}/>:
+            Object.entries(scores).map(([range,n])=>{
+              const total=Number(n);
+              return <div className="pulse-row" key={range}>
+                <bdi dir="ltr">{range}</bdi>
+                <progress aria-label={range} max={count} value={total}/>
+                <bdi>{total}</bdi><span>{Math.round(total/count*1000)/10}%</span>
+              </div>;
+            })}
+        </Card>
+        <Card title={t('أعلى ١٠ مندوبين · كل الفترات')}>
+          <Table rowKey={(r: any) => r.employee_id || r.name} loading={loading} dataSource={data?.team_performance || []} pagination={false}
+            columns={[{ title: t('الموظف'), dataIndex: 'name' }, { title: t('الصفقات'), dataIndex: 'deals' }]} />
+        </Card>
+      </div>
+    </section>
   );
 }
 
 /** الأداء الأسبوعي للمندوبين. */
 export function WeeklyReportPage() {
-  const { data, error, loading } = useApi<any>('/api/reports/weekly-performance');
+  const { data, error, loading, reload } = useApi<any>('/api/reports/weekly-performance');
   const [ai, setAi] = useState<any>(null);
   const { run, busy } = useAction();
   const a = data?.average || {};
@@ -48,7 +67,8 @@ export function WeeklyReportPage() {
       {ai && <Card title={t('تقرير الأسبوع')} style={{ marginBottom: 16 }} extra={<Typography.Text type="secondary">{dt(ai.generated_at)}</Typography.Text>}>
         <div className="note-text">{String(ai.ai_report || '').replace(/\*\*/g, '')}</div></Card>}
       <Err error={error} />
-      <Kpis loading={loading} items={[[t('متوسط الأنشطة'), a.actions ?? 0], [t('متوسط الصفقات'), a.deals ?? 0], [t('متوسط العمولة'), money(a.commission)], [t('متوسط النقاط'), a.xp ?? 0]]} />
+      {error && <Button onClick={() => void reload()}>{t('إعادة المحاولة')}</Button>}
+      <Kpis loading={loading} items={[[t('متوسط الأنشطة'), a.actions ?? '—'], [t('متوسط الصفقات'), a.deals ?? '—'], [t('متوسط العمولة'), money(a.commission)], [t('متوسط النقاط'), a.xp ?? '—']]} />
       <Table rowKey="employee_id" loading={loading} dataSource={data?.agents || []}
         columns={[{ title: t('المندوب'), dataIndex: 'name' }, { title: t('الأنشطة'), dataIndex: 'actions' }, { title: t('الصفقات'), dataIndex: 'deals' },
           { title: t('العمولة'), dataIndex: 'commission', render: money }, { title: t('النقاط'), dataIndex: 'xp' }]} />
@@ -59,7 +79,7 @@ export function WeeklyReportPage() {
 /** التقرير الشامل: فلوس + ليدز + موظفين. */
 export function MasterReportPage() {
   const [days, setDays] = useState(30);
-  const { data, error, loading } = useApi<any>(`/api/reports/master?days=${days}`);
+  const { data, error, loading, reload } = useApi<any>(`/api/reports/master?days=${days}`);
   const f = data?.financial || {};
   const L = data?.leads || {};
   const pairs = (o: Record<string, number> = {}, lab: Record<string, any> = {}) =>
@@ -69,7 +89,8 @@ export function MasterReportPage() {
       <PageTitle title={t('التقرير الشامل')} extra={<Segmented value={days} onChange={(v) => setDays(v as number)}
         options={[{ value: 7, label: t('أسبوع') }, { value: 30, label: t('شهر') }, { value: 90, label: t('٣ شهور') }, { value: 365, label: t('سنة') }]} />} />
       <Err error={error} />
-      <Kpis loading={loading} items={[[t('الإيرادات'), money(f.revenue_total)], [t('المصروفات'), money(f.expense_total)], [t('صافي الربح'), money(f.net_profit)], [t('الليدز'), L.total ?? 0]]} />
+      {error && <Button onClick={() => void reload()}>{t('إعادة المحاولة')}</Button>}
+      <Kpis loading={loading} items={[[t('الإيرادات'), money(f.revenue_total)], [t('المصروفات'), money(f.expense_total)], [t('صافي الربح'), money(f.net_profit)], [t('الليدز'), L.total ?? '—']]} />
       <Row gutter={16}>
         {[[t('الليدز حسب المصدر'), pairs(L.by_source, SOURCE)], [t('الليدز حسب الحالة'), pairs(L.by_status, STATUS)], [t('المصروفات حسب الفئة'), pairs(f.expense_by_category, EXPENSE_CAT)]]
           .map(([title, rows]: any, idx: number) => (
@@ -98,7 +119,7 @@ export function ReportsCenterPage() {
   return (
     <>
       <PageTitle title={t('مركز التقارير')} sub={t('البيانات بتيجي كاملة من السيرفر، مش الصفحة المعروضة بس')}
-        extra={<Select value={days} onChange={setDays} style={{ width: 140 }}
+        extra={<Select aria-label={t('فترة التقارير')} value={days} onChange={setDays} style={{ width: 140 }}
           options={[{ value: 1, label: t('النهاردة') }, { value: 7, label: t('آخر أسبوع') }, { value: 30, label: t('آخر شهر') }, { value: 90, label: t('آخر ٣ شهور') }, { value: 365, label: t('آخر سنة') }, { value: 3650, label: t('كل الوقت') }]} />} />
       <Err error={sec.error} />
       <List grid={{ gutter: 16, xs: 1, md: 2, lg: 3 }} dataSource={sec.data?.sections || []} loading={sec.loading}
@@ -215,4 +236,3 @@ export function ActivityPage() {
 export function EmptyPage({ title }: { title: string }) {
   return <><PageTitle title={title} /><Empty /></>;
 }
-

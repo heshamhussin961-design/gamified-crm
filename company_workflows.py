@@ -48,6 +48,45 @@ def fingerprint(instruction, budget):
     return hashlib.sha256(json.dumps([instruction, str(budget)], ensure_ascii=False).encode()).hexdigest()
 
 
+def visible_handoff(origin, allowed):
+    """Return only valid participants. Do not expose raw requests or fingerprints."""
+    if not isinstance(origin, dict):
+        return None
+    sender, targets = origin.get('agent'), origin.get('targets')
+    if not isinstance(targets, list) or not 1 <= len(targets) <= len(AGENTS):
+        return None
+    if any(not isinstance(key, str) or key not in AGENTS or key not in allowed
+           for key in [sender, *targets]) or len(set(targets)) != len(targets):
+        return None
+    return {'agent': sender, 'targets': targets.copy()}
+
+
+def direct_plan(origin):
+    """A selected pair uses the same worker, dependencies, budget and step receipts."""
+    pair = visible_handoff(origin, set(AGENTS))
+    if not pair or len(pair['targets']) != 1 or pair['agent'] == pair['targets'][0]:
+        raise WorkflowError('اختار زميل مختلف للمحادثة المباشرة', 422)
+    sender, target = pair['agent'], pair['targets'][0]
+    asker, colleague = AGENTS[sender][0], AGENTS[target][0]
+    def step(key, agent, title, task, dependencies):
+        return {'id':key, 'agent':agent, 'title':title, 'instruction':task,
+                'deliverable':'text', 'depends_on':dependencies}
+
+    return {'title':f'مراجعة داخلية بين {asker} و{colleague}', 'human_actions':[], 'steps':[
+        step('request', sender, 'سؤال الزميل',
+             f'صغ سؤال صاحب الطلب إلى {colleague} بوضوح من زاوية تخصصك. اطلب ردًا نصيًا فقط.', []),
+        step('draft', target, 'رد الزميل',
+             f'أجب {asker} عن سؤاله في خطوة request. وضّح حدود المعلومات المتاحة من غير إجراء خارجي.',
+             ['request']),
+        step('review', sender, 'مراجعة الرد',
+             f'راجع إجابة {colleague} في draft مقارنة بسؤالك. اذكر ما تم توضيحه وما لا يزال معلقًا.',
+             ['request','draft']),
+        step('final', 'barq', 'خلاصة المحادثة',
+             'لخّص السؤال والرد والمراجعة لصاحب الطلب. لا تدّع قراءة بشرية أو تنفيذ إجراء خارجي.',
+             ['request','draft','review']),
+    ]}
+
+
 def parse_plan(value, allowed_agents=None):
     """Model output is data; it cannot add tools, identities or arbitrary execution."""
     if isinstance(value, str):

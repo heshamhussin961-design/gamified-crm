@@ -37,25 +37,52 @@ FEED_TOKEN = os.getenv('FEED_TOKEN', '')
 @bp.route('/api/listings', methods=['GET'])
 @require_auth
 def get_listings():
+    args = request.args
     try:
-        per_page = min(int(request.args.get('per_page', 50)), 200)
-        listing_type = request.args.get('listing_type')
-        status = request.args.get('status')
-        search = request.args.get('search', '').strip()
+        page = int(args.get('page', 1))
+        per_page = min(int(args.get('per_page', 50)), 200)
+        rooms = args.get('bedrooms')
+        # Accept both the encoded 5+ label and the previous numeric 5 option.
+        bedrooms = 5 if rooms == '5+' else int(rooms) if rooms else None
+        if page < 1 or per_page < 1 or (bedrooms is not None and bedrooms < 0):
+            raise ValueError
+    except ValueError:
+        return error_response('Invalid listing filters or pagination', 400)
 
-        q = db.table('listings').select('*, owners(name, phone), agents:employees!listings_agent_id_fkey(full_name)').order('created_at', desc=True).limit(per_page)
-        if listing_type:
-            q = q.eq('listing_type', listing_type)
-        if status:
-            q = q.eq('status', status)
-        if search:
-            q = q.or_(or_ilike(
-                ('title', 'location', 'building_name', 'reference_number'),
-                search))
-        data = q.execute()
-        return success_response({'listings': data.data})
-    except Exception:
-        return success_response({'listings': []})
+    try:
+        columns = '*, owners(name, phone), agents:employees!listings_agent_id_fkey(full_name)'
+        if args.get('fields') == 'selector':
+            columns = 'id,title,reference_number,owner_id,location,price,listing_type,status'
+
+        def filtered_query():
+            q = db.table('listings').select(columns, count='exact')
+            for key in ('listing_type', 'property_type', 'status'):
+                if args.get(key):
+                    q = q.eq(key, args[key])
+            if bedrooms is not None:
+                q = q.gte('bedrooms', 5) if bedrooms == 5 else q.eq('bedrooms', bedrooms)
+            search = args.get('search', '').strip()
+            if search:
+                q = q.or_(or_ilike(
+                    ('title', 'location', 'building_name', 'reference_number'),
+                    search))
+            return q.order('created_at', desc=True).order('id', desc=True)
+
+        start = (page - 1) * per_page
+        try:
+            result = filtered_query().range(start, start + per_page - 1).execute()
+        except Exception as exc:
+            # PostgREST may reject a now-empty last page after a deletion.
+            if page == 1 or getattr(exc, 'code', None) != 'PGRST103':
+                raise
+            result = filtered_query().range(0, 0).execute()
+            return success_response({'listings': [], 'total': int(result.count),
+                                     'page': page, 'per_page': per_page})
+        return success_response({'listings': result.data, 'total': int(result.count),
+                                 'page': page, 'per_page': per_page})
+    except Exception as exc:
+        logger.warning('Listing query failed: %s', type(exc).__name__)
+        return error_response('تعذر تحميل العقارات', 503)
 
 
 @bp.route('/api/listings', methods=['POST'])

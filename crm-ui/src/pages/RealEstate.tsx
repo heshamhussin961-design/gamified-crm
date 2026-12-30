@@ -1,15 +1,18 @@
+import { type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { readListingPage, readProject, useAllListings, useCatalogRead } from './listingData';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import {
-  App, Button, Card, Checkbox, Col, DatePicker, Descriptions, Drawer, Empty, Form, Image, Input, InputNumber, List, Modal, Popconfirm, Row, Segmented,
+  App, Button, Card, Checkbox, Col, DatePicker, Descriptions, Drawer, Empty, Form, Image, Input, InputNumber, List, Modal, Pagination, Popconfirm, Row, Segmented, Spin,
   Select, Space, Table, Tag, Typography, Upload,
 } from 'antd';
-import { AppstoreOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, LinkOutlined, PlusOutlined, SendOutlined, TableOutlined, UploadOutlined } from '@ant-design/icons';
+import { AppstoreOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, LinkOutlined, PlusOutlined, SaveOutlined, SendOutlined, TableOutlined, UploadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import OffplanCatalog from '../components/OffplanCatalog';
 import { projectMapCard } from '../components/ProjectMapCard';
 import { bindProjectMapPreview } from '../components/ProjectMapPreview';
 import { createProjectMap } from '../components/ProjectMapNavigation';
+import type { TileStatus } from '../components/ProjectTiles';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { api, apiUpload } from '../api';
@@ -30,13 +33,55 @@ async function uploadFile(file: File, category: string, entityType = 'general', 
 }
 
 /* ═══════════════ العقارات ═══════════════ */
+function openCard(label: string, open: () => void) {
+  return {
+    role: 'button', tabIndex: 0, 'aria-label': label, 'aria-haspopup': 'dialog' as const, onClick: open,
+    onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        if (!event.repeat) open();
+      }
+    },
+  };
+}
+
+function listingKind(kind?: string | null) {
+  return kind === 'sale' ? t('بيع') : kind === 'rent' ? t('إيجار') : '—';
+}
+
+function hasNumber(value: unknown): value is string | number {
+  return (typeof value === 'number' || (typeof value === 'string' && value.trim() !== ''))
+    && Number.isFinite(Number(value));
+}
+
+function unitArea(squareFeet: unknown, legacyArea: unknown) {
+  if (hasNumber(squareFeet)) return `${squareFeet} sqft`;
+  // A bare legacy area does not specify square feet or metres.
+  return hasNumber(legacyArea) ? t('{0} (وحدة القياس غير محددة)', legacyArea) : '—';
+}
+
+function projectPrice(from: unknown, to: unknown) {
+  if (!hasNumber(from)) return hasNumber(to) ? t('حتى {0}', money(to)) : '—';
+  return hasNumber(to) ? `${money(from)} – ${money(to)}` : t('من {0}', money(from));
+}
+
+function unitCounts(total: unknown, sold: unknown) {
+  return t('{0} وحدة — {1} مباعة', hasNumber(total) ? total : '—', hasNumber(sold) ? sold : '—');
+}
+
 export function ListingsPage() {
   const { me } = useMe();
-  const [f, setF] = useState<{ q?: string; listing_type?: string; property_type?: string; status?: string; bedrooms?: number }>({});
+  const [f, applyFilters] = useState<{ q?: string; listing_type?: string; property_type?: string; status?: string; bedrooms?: number }>({});
   const [view, setView] = useState<'grid' | 'table'>('grid');
-  const qs = new URLSearchParams({ per_page: '300' });
-  Object.entries(f).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k === 'q' ? 'search' : k, String(v)));
-  const { data, error, loading, reload } = useApi<any>('/api/listings?' + qs, [], { poll: POLL });
+  const [page, setPage] = useState(1);
+  const [draft, setDraft] = useState('');
+  const setF = (filters: typeof f) => { applyFilters(filters); setPage(1); };
+  const qs = new URLSearchParams({ per_page: '24', page: String(page) });
+  Object.entries(f).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k === 'q' ? 'search' : k, k === 'bedrooms' && v === 5 ? '5+' : String(v)));
+  const { data, error, loading, reload } = useCatalogRead('/api/listings?' + qs, readListingPage, POLL);
+  useEffect(() => {
+    if (data && !data.listings.length && page > 1) setPage(Math.max(1, Math.ceil(data.total / data.per_page)));
+  }, [data, page]);
   const { run, busy } = useAction();
   const [edit, setEdit] = useState<any | null>(null);
   const [open, setOpen] = useState<any | null>(null);
@@ -54,25 +99,27 @@ export function ListingsPage() {
         <Button type="primary" icon={<PlusOutlined />} onClick={() => setEdit({})}>{t('عقار جديد')}</Button>
       </Space>} />
       <Err error={error} />
-      <Kpis loading={loading && !data} items={[[t('كل العقارات'), rows.length], [t('متاح'), avail], [t('بيع'), rows.filter((l) => l.listing_type === 'sale').length], [t('إيجار'), rows.filter((l) => l.listing_type === 'rent').length]]} />
+      {error && <Button onClick={() => reload()}>{t('إعادة المحاولة')}</Button>}
+      {!error && <Kpis loading={loading && !data} items={[[t('إجمالي النتائج'), data?.total ?? '—'], [t('متاح في الصفحة'), avail], [t('للبيع في الصفحة'), rows.filter((l) => l.listing_type === 'sale').length], [t('للإيجار في الصفحة'), rows.filter((l) => l.listing_type === 'rent').length]]} />}
       <Space wrap style={{ marginBottom: 12 }}>
-        <Input.Search allowClear placeholder={t('دوّر بالعنوان أو المنطقة')} style={{ width: 240 }} onSearch={(q) => setF({ ...f, q })} />
-        <Select allowClear placeholder={t('بيع وإيجار')} style={{ width: 130 }} options={[{ value: 'sale', label: t('بيع') }, { value: 'rent', label: t('إيجار') }]} onChange={(listing_type) => setF({ ...f, listing_type })} />
-        <Select allowClear placeholder={t('نوع العقار')} style={{ width: 140 }} options={opts(PROPERTY_TYPE)} onChange={(property_type) => setF({ ...f, property_type })} />
-        <Select allowClear placeholder={t('الحالة')} style={{ width: 140 }} options={opts(LISTING_STATUS)} onChange={(status) => setF({ ...f, status })} />
-        <Select allowClear placeholder={t('الغرف')} style={{ width: 110 }} options={[0, 1, 2, 3, 4, 5].map((n) => ({ value: n, label: n === 0 ? t('استوديو') : n === 5 ? '5+' : String(n) }))} onChange={(bedrooms) => setF({ ...f, bedrooms })} />
-        <Segmented value={view} onChange={(v) => setView(v as any)} options={[{ value: 'grid', icon: <AppstoreOutlined /> }, { value: 'table', icon: <TableOutlined /> }]} />
+        <Input.Search allowClear value={draft} onChange={e => setDraft(e.target.value)} aria-label={t('دوّر بالعنوان أو المنطقة')} placeholder={t('دوّر بالعنوان أو المنطقة')} style={{ width: 240 }} onSearch={(q) => setF({ ...f, q })} />
+        <Select allowClear value={f.listing_type} aria-label={t('بيع وإيجار')} placeholder={t('بيع وإيجار')} style={{ width: 130 }} options={[{ value: 'sale', label: t('بيع') }, { value: 'rent', label: t('إيجار') }]} onChange={(listing_type) => setF({ ...f, listing_type })} />
+        <Select allowClear value={f.property_type} aria-label={t('نوع العقار')} placeholder={t('نوع العقار')} style={{ width: 140 }} options={opts(PROPERTY_TYPE)} onChange={(property_type) => setF({ ...f, property_type })} />
+        <Select allowClear value={f.status} aria-label={t('الحالة')} placeholder={t('الحالة')} style={{ width: 140 }} options={opts(LISTING_STATUS)} onChange={(status) => setF({ ...f, status })} />
+        <Select allowClear value={f.bedrooms} aria-label={t('الغرف')} placeholder={t('الغرف')} style={{ width: 110 }} options={[0, 1, 2, 3, 4, 5].map((n) => ({ value: n, label: n === 0 ? t('استوديو') : n === 5 ? '5+' : String(n) }))} onChange={(bedrooms) => setF({ ...f, bedrooms })} />
+        <Button onClick={() => { setDraft(''); setF({}); }}>{t('مسح الفلاتر')}</Button>
+        <Segmented aria-label={t('عرض العقارات')} value={view} onChange={(v) => setView(v as any)} options={[{ value: 'grid', icon: <AppstoreOutlined aria-label={t('بطاقات')} /> }, { value: 'table', icon: <TableOutlined aria-label={t('جدول')} /> }]} />
       </Space>
-      {view === 'grid' ? (
+      {!error && (view === 'grid' ? (
         <List grid={{ gutter: 16, xs: 1, sm: 2, lg: 3, xl: 4 }} loading={loading && !data} dataSource={rows} renderItem={(l: any) => (
           <List.Item>
-            <Card hoverable onClick={() => setOpen(l)} cover={
+            <Card hoverable {...openCard(l.title || t('العقار'), () => setOpen(l))} cover={
               <div style={{ height: 160, background: 'var(--hover)', display: 'grid', placeItems: 'center', overflow: 'hidden' }}>
                 {l.images?.[0] ? <img src={l.images[0]} alt="" style={{ width: '100%', height: 160, objectFit: 'cover' }} /> : <span style={{ fontSize: 40, opacity: 0.3 }}>🏠</span>}
               </div>}>
               <Space direction="vertical" size={4} style={{ width: '100%' }}>
                 <Space wrap size={4}>
-                  <Tag color={l.listing_type === 'sale' ? 'blue' : 'purple'}>{l.listing_type === 'sale' ? t('بيع') : t('إيجار')}</Tag>
+                  <Tag color={l.listing_type === 'sale' ? 'blue' : l.listing_type === 'rent' ? 'purple' : 'default'}>{listingKind(l.listing_type)}</Tag>
                   <Tag color={LISTING_STATUS[l.status]?.color}>{LISTING_STATUS[l.status]?.label || l.status}</Tag>
                 </Space>
                 <Typography.Text strong ellipsis>{l.title}</Typography.Text>
@@ -86,15 +133,17 @@ export function ListingsPage() {
           </List.Item>
         )} />
       ) : (
-        <Table rowKey="id" loading={loading && !data} dataSource={rows} scroll={{ x: 900 }} onRow={(r: any) => ({ onClick: () => setOpen(r), style: { cursor: 'pointer' } })}
+        <Table rowKey="id" pagination={false} loading={loading && !data} dataSource={rows} scroll={{ x: 900 }} onRow={(r: any) => ({ onClick: () => setOpen(r), style: { cursor: 'pointer' } })}
           columns={[
-            { title: t('العقار'), dataIndex: 'title' }, { title: t('النوع'), render: (_, r: any) => `${PROPERTY_TYPE[r.property_type] || r.property_type || '—'} · ${r.listing_type === 'sale' ? t('بيع') : t('إيجار')}` },
+            { title: t('العقار'), dataIndex: 'title', render: (title, row) => <Button type="link" onClick={e => { e.stopPropagation(); setOpen(row); }}>{title || t('العقار')}</Button> }, { title: t('النوع'), render: (_, r: any) => `${PROPERTY_TYPE[r.property_type] || r.property_type || '—'} · ${listingKind(r.listing_type)}` },
             { title: t('المكان'), render: (_, r: any) => [r.location, r.city].filter(Boolean).join(t("، ")) },
             { title: t('السعر'), dataIndex: 'price', render: money }, { title: t('الغرف'), dataIndex: 'bedrooms' },
             { title: t('الحالة'), dataIndex: 'status', render: (v) => <Tag color={LISTING_STATUS[v]?.color}>{LISTING_STATUS[v]?.label || v}</Tag> },
             { title: t('المرجع'), dataIndex: 'reference_number' },
           ]} />
-      )}
+      ))}
+      {data && <Pagination responsive hideOnSinglePage showSizeChanger={false} style={{ marginBlock: 16 }}
+        current={page} pageSize={data.per_page} total={data.total} onChange={setPage} />}
       <ListingForm value={edit} onClose={() => setEdit(null)} onDone={reload} />
       <ListingDrawer listing={open} onClose={() => setOpen(null)} onEdit={(l) => { setEdit(l); setOpen(null); }} onDeleted={() => { setOpen(null); reload(); }} />
     </>
@@ -115,13 +164,13 @@ function ListingDrawer({ listing: open, onClose, onEdit, onDeleted }: { listing:
       {open && <>
         {!!open.images?.length && <Image.PreviewGroup><Space wrap style={{ marginBottom: 12 }}>{open.images.map((src: string) => <Image key={src} src={src} width={130} height={95} style={{ objectFit: 'cover', borderRadius: 8 }} />)}</Space></Image.PreviewGroup>}
         <Descriptions column={2} bordered size="small">
-          <Descriptions.Item label={t('النوع')}>{open.listing_type === 'sale' ? t('بيع') : t('إيجار')}</Descriptions.Item>
+          <Descriptions.Item label={t('النوع')}>{listingKind(open.listing_type)}</Descriptions.Item>
           <Descriptions.Item label={t('الحالة')}><Tag color={LISTING_STATUS[open.status]?.color}>{LISTING_STATUS[open.status]?.label}</Tag></Descriptions.Item>
           <Descriptions.Item label={t('نوع العقار')}>{PROPERTY_TYPE[open.property_type] || open.property_type}</Descriptions.Item>
           <Descriptions.Item label={t('السعر')}>{money(open.price)}</Descriptions.Item>
           <Descriptions.Item label={t('الغرف')}>{open.bedrooms ?? '—'}</Descriptions.Item>
           <Descriptions.Item label={t('الحمامات')}>{open.bathrooms ?? '—'}</Descriptions.Item>
-          <Descriptions.Item label={t('المساحة')}>{open.area_sqft ? `${open.area_sqft} sqft` : '—'}</Descriptions.Item>
+          <Descriptions.Item label={t('المساحة')}>{unitArea(open.area_sqft, open.area)}</Descriptions.Item>
           <Descriptions.Item label={t('الدور')}>{open.floor_number ?? '—'}</Descriptions.Item>
           <Descriptions.Item label={t('المكان')} span={2}>{[open.building_name, open.location, open.district, open.city].filter(Boolean).join(t("، ")) || '—'}</Descriptions.Item>
           <Descriptions.Item label={t('المالك')}>{open.owners?.name || '—'}</Descriptions.Item>
@@ -177,7 +226,7 @@ function ListingForm({ value, onClose, onDone }: { value: any | null; onClose: (
   const isEdit = !!value?.id;
   return (
     <Modal title={isEdit ? t('تعديل العقار') : t('عقار جديد')} open={!!value} onCancel={onClose} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy} width={760} destroyOnHidden
-      afterOpenChange={(o) => { if (o) { form.setFieldsValue({ listing_type: 'sale', status: 'available', property_type: 'apartment', ...value }); setImgs(value?.images || []); } }}
+      afterOpenChange={(o) => { if (o) { form.resetFields(); form.setFieldsValue({ listing_type: 'sale', status: 'available', property_type: 'apartment', ...value }); setImgs(value?.images || []); } }}
       onOk={() => form.validateFields().then((v) => run(() => api(isEdit ? `/api/listings/${value.id}` : '/api/listings', { method: isEdit ? 'PATCH' : 'POST', body: { ...v, images: imgs } }),
         isEdit ? t('اتعدّل ✅') : t('العقار اتضاف ✅'), () => { onDone(); onClose(); }))}>
       <Form form={form} layout="vertical">
@@ -220,12 +269,12 @@ const OWNER_TYPE: Record<string, string> = { individual: t('فرد'), company: t
 export function OwnersPage() {
   const [q, setQ] = useState('');
   const { data, error, loading, reload } = useApi<any>(`/api/owners?per_page=500${q ? '&search=' + encodeURIComponent(q) : ''}`);
-  const listings = useApi<any>('/api/listings?per_page=2000');
+  const listings = useAllListings(true);
   const { run, busy } = useAction();
   const [edit, setEdit] = useState<any | null>(null);
   const [open, setOpen] = useState<any | null>(null);
   const [form] = Form.useForm();
-  const count = (id: string) => (listings.data?.listings || []).filter((l: any) => l.owner_id === id).length;
+  const count = (id: string) => !listings.data ? '—' : listings.data.listings.filter((l: any) => l.owner_id === id).length;
   return (
     <>
       <PageTitle title={t('الملّاك')} sub={t('ملاك العقارات وربطهم بالوحدات')} extra={<Space wrap>
@@ -238,7 +287,8 @@ export function OwnersPage() {
         <Button icon={<DownloadOutlined />} href="/api/owners/template">{t('نموذج Excel')}</Button>
         <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEdit({}); form.setFieldsValue({ type: 'individual', name: '', phone: '', email: '', company_name: '', notes: '' }); }}>{t('مالك جديد')}</Button>
       </Space>} />
-      <Err error={error} />
+      <Err error={error || listings.error} />
+      {listings.error && <Button onClick={() => listings.reload()}>{t('تحديث العقارات')}</Button>}
       <Input.Search allowClear placeholder={t('دوّر بالاسم أو الرقم')} style={{ width: 260, marginBottom: 12 }} onSearch={setQ} />
       <Table rowKey="id" loading={loading} dataSource={data?.owners || []} scroll={{ x: 800 }} onRow={(r: any) => ({ onClick: (e) => { if (!(e.target as HTMLElement).closest('button')) setOpen(r); }, style: { cursor: 'pointer' } })}
         columns={[
@@ -273,7 +323,7 @@ export function OwnersPage() {
             <Descriptions.Item label={t('ملاحظات')}>{open.notes || '—'}</Descriptions.Item>
           </Descriptions>
           <Typography.Title level={5} style={{ marginTop: 16 }}>{t('عقاراته')}</Typography.Title>
-          <List size="small" dataSource={(listings.data?.listings || []).filter((l: any) => l.owner_id === open.id)} locale={{ emptyText: t('مفيش عقارات') }}
+          <List loading={listings.loading} size="small" dataSource={(listings.data?.listings || []).filter((l: any) => l.owner_id === open.id)} locale={{ emptyText: listings.error || t('مفيش عقارات') }}
             renderItem={(l: any) => <List.Item><List.Item.Meta title={l.title} description={`${money(l.price)} · ${LISTING_STATUS[l.status]?.label || l.status}`} /></List.Item>} />
           <Typography.Title level={5} style={{ marginTop: 16 }}>{t('المستندات')}</Typography.Title>
           <Documents entityType="owner" entityId={open.id} />
@@ -298,32 +348,39 @@ function ManualOffplanPage() {
   const [st, setSt] = useState<string>();
   const { run, busy } = useAction();
   const [edit, setEdit] = useState<any | null>(null);
-  const [open, setOpen] = useState<any | null>(null);
+  const [selected, setSelected] = useState<any | null>(null);
+  const detail = useCatalogRead(selected ? '/api/offplan/' + encodeURIComponent(selected.id) : null, readProject);
+  const open = detail.data;
   const [form] = Form.useForm();
   const rows = (data?.projects || []).filter((p: any) => (!dev || p.developer === dev) && (!st || p.status === st));
   const devNames = [...new Set((data?.projects || []).map((p: any) => p.developer).filter(Boolean))] as string[];
   return (
     <>
-      <PageTitle title={t('المشاريع')} sub={t('مشاريع على الخريطة من المطورين')} extra={isManager(me) && <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEdit({}); form.resetFields(); form.setFieldsValue({ status: 'upcoming' }); }}>{t('مشروع جديد')}</Button>} />
+      <PageTitle title={t('المشاريع')} sub={t('مشاريع على الخريطة من المطورين')} extra={isManager(me) && <Button type="primary" icon={<PlusOutlined />} onClick={() => setEdit({})}>{t('مشروع جديد')}</Button>} />
       <Err error={error} />
       <Space wrap style={{ marginBottom: 12 }}>
         <Select allowClear showSearch placeholder={t('كل المطورين')} style={{ width: 200 }} options={devNames.map((n) => ({ value: n, label: n }))} onChange={setDev} />
         <Select allowClear placeholder={t('كل الحالات')} style={{ width: 150 }} options={opts(OFFPLAN_STATUS)} onChange={setSt} />
       </Space>
       <Row gutter={[16, 16]}>
-        {!loading && !rows.length && <Col span={24}><Empty /></Col>}
+        {loading && <Col span={24}><Spin /></Col>}
+        {!error && !loading && !rows.length && <Col span={24}><Empty /></Col>}
         {rows.map((p: any) => (
           <Col xs={24} md={12} xl={8} key={p.id}>
-            <Card hoverable onClick={() => setOpen(p)} cover={p.images?.[0] ? <img src={p.images[0]} alt="" style={{ height: 150, objectFit: 'cover' }} /> : undefined}>
+            <Card hoverable {...openCard(t('فتح تفاصيل المشروع') + ' ' + p.name, () => setSelected(p))} cover={p.images?.[0] ? <img src={p.images[0]} alt="" style={{ height: 150, objectFit: 'cover' }} /> : undefined}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b>{p.name}</b><Tag color={OFFPLAN_STATUS[p.status]?.color}>{OFFPLAN_STATUS[p.status]?.label || p.status}</Tag></div>
               <div style={{ opacity: 0.7, marginTop: 4 }}>🏗️ {p.developer || '—'} · 📍 {p.location || p.city || '—'}</div>
-              <div style={{ marginTop: 6 }}>{p.price_from ? t('من {0}', money(p.price_from)) : ''} {p.handover_date ? `· ${t('التسليم')} ${d(p.handover_date)}` : ''}</div>
-              <div style={{ fontSize: 12, opacity: 0.7 }}>🏢 {t('{0} وحدة — {1} مباعة', p.total_units || 0, p.sold_units || 0)}</div>
+              <div style={{ marginTop: 6 }}>{projectPrice(p.price_from, p.price_to)} {p.handover_date ? `· ${t('التسليم')} ${d(p.handover_date)}` : ''}</div>
+              <div style={{ fontSize: 12, opacity: 0.7 }}>🏢 {unitCounts(p.total_units, p.sold_units)}</div>
             </Card>
           </Col>
         ))}
       </Row>
-      <Modal title={edit?.id ? t('تعديل المشروع') : t('مشروع جديد')} open={!!edit} onCancel={() => setEdit(null)} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy} width={680}
+      <Modal afterOpenChange={visible => {
+        if (!visible || !edit) return;
+        form.resetFields();
+        form.setFieldsValue({ status: 'upcoming', ...edit, handover_date: edit.handover_date ? dayjs(edit.handover_date) : undefined });
+      }} title={edit?.id ? t('تعديل المشروع') : t('مشروع جديد')} open={!!edit} onCancel={() => setEdit(null)} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy} width={680}
         onOk={() => form.validateFields().then((v) => run(() => api(edit.id ? `/api/offplan/${edit.id}` : '/api/offplan', {
           method: edit.id ? 'PATCH' : 'POST', body: { ...v, handover_date: v.handover_date ? dayjs(v.handover_date).format('YYYY-MM-DD') : null },
         }), t('اتحفظ ✅'), () => { setEdit(null); reload(); }))}>
@@ -344,21 +401,23 @@ function ManualOffplanPage() {
           <Form.Item name="description" label={t('الوصف')}><Input.TextArea autoSize={{ minRows: 2 }} /></Form.Item>
         </Form>
       </Modal>
-      <Drawer open={!!open} onClose={() => setOpen(null)} width={600} title={open?.name} extra={open && isManager(me) && <Space>
-        <Button icon={<EditOutlined />} onClick={() => { setEdit(open); form.setFieldsValue({ ...open, handover_date: open.handover_date ? dayjs(open.handover_date) : undefined }); setOpen(null); }}>{t('تعديل')}</Button>
-        <Popconfirm title={t('نمسح المشروع؟')} okText={t('مسح')} cancelText={t('لأ')} onConfirm={() => run(() => api(`/api/offplan/${open.id}`, { method: 'DELETE' }), t('اتمسح'), () => { setOpen(null); reload(); })}>
+      <Drawer open={!!selected} onClose={() => setSelected(null)} width={600} title={open?.name || selected?.name} extra={open && isManager(me) && <Space>
+        <Button icon={<EditOutlined />} onClick={() => { setEdit(open); setSelected(null); }}>{t('تعديل')}</Button>
+        <Popconfirm title={t('نمسح المشروع؟')} okText={t('مسح')} cancelText={t('لأ')} onConfirm={() => run(() => api(`/api/offplan/${open.id}`, { method: 'DELETE' }), t('اتمسح'), () => { setSelected(null); reload(); })}>
           <Button danger icon={<DeleteOutlined />} /></Popconfirm>
       </Space>}>
+        {detail.loading && <Spin />}
+        {detail.error && <><Err error={t('تعذر تحميل تفاصيل المشروع')} /><Button onClick={() => detail.reload()}>{t('إعادة المحاولة')}</Button></>}
         {open && <>
           {!!open.images?.length && <Image.PreviewGroup><Space wrap style={{ marginBottom: 12 }}>{open.images.slice(0, 8).map((src: string) => <Image key={src} src={src} width={120} height={85} style={{ objectFit: 'cover', borderRadius: 8 }} />)}</Space></Image.PreviewGroup>}
           <Descriptions column={2} bordered size="small">
             <Descriptions.Item label={t('المطور')}>{open.developer}</Descriptions.Item>
             <Descriptions.Item label={t('الحالة')}>{OFFPLAN_STATUS[open.status]?.label}</Descriptions.Item>
             <Descriptions.Item label={t('المكان')} span={2}>{[open.location, open.city].filter(Boolean).join(t("، "))}</Descriptions.Item>
-            <Descriptions.Item label={t('السعر')}>{open.price_from ? `${money(open.price_from)}${open.price_to ? ' – ' + money(open.price_to) : ''}` : '—'}</Descriptions.Item>
+            <Descriptions.Item label={t('السعر')}>{projectPrice(open.price_from, open.price_to)}</Descriptions.Item>
             <Descriptions.Item label={t('التسليم')}>{d(open.handover_date)}</Descriptions.Item>
-            <Descriptions.Item label={t('الوحدات')}>{t('{0} وحدة — {1} مباعة', open.total_units || 0, open.sold_units || 0)}</Descriptions.Item>
-            <Descriptions.Item label={t('خطة الدفع')}>{open.payment_plan && typeof open.payment_plan === 'object' ? Object.entries(open.payment_plan).map(([k, v]) => `${k}: ${v}`).join(' · ') : '—'}</Descriptions.Item>
+            <Descriptions.Item label={t('الوحدات')}>{unitCounts(open.total_units, open.sold_units)}</Descriptions.Item>
+            <Descriptions.Item label={t('خطة الدفع')}>{typeof open.payment_plan === 'string' ? open.payment_plan : open.payment_plan && typeof open.payment_plan === 'object' ? Object.entries(open.payment_plan).map(([k, v]) => `${k}: ${v}`).join(' · ') : '—'}</Descriptions.Item>
           </Descriptions>
           {open.description && <Typography.Paragraph className="note-text" style={{ marginTop: 12 }}>{open.description}</Typography.Paragraph>}
           {open.brochure_url && <Button href={open.brochure_url} target="_blank" icon={<DownloadOutlined />}>{t('البروشور')}</Button>}
@@ -369,19 +428,50 @@ function ManualOffplanPage() {
 }
 
 /* ═══════════════ دليل المطورين ═══════════════ */
+function CommissionEditor({ developer, reload }: { developer: any; reload: () => Promise<void> }) {
+  const initial = developer.default_commission_rate;
+  const [draft, setDraft] = useState(String(initial ?? ''));
+  const { run, busy } = useAction();
+  const saving = useRef(false);
+  const label = t('العمولة %') + ' · ' + developer.name;
+  const normalized = draft.trim().replace(',', '.');
+  const rate = Number(normalized);
+  const valid = /^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/.test(normalized) && rate <= 100;
+  const changed = initial == null || initial === '' || rate !== Number(initial);
+  const save = async () => {
+    if (!valid || !changed || saving.current) return;
+    saving.current = true;
+    try {
+      await run(() => api('/api/developers/' + developer.id + '/commission-rate', {
+        method: 'PATCH', body: { rate, default_commission_rate: rate },
+      }), t('اتحفظت ✅'), reload);
+    } finally {
+      saving.current = false;
+    }
+  };
+  return <Space.Compact>
+    <Input size="small" inputMode="decimal" dir="ltr" value={draft} aria-label={label} disabled={busy}
+      status={valid || draft === String(initial ?? '') ? undefined : 'error'}
+      aria-invalid={!valid && draft !== String(initial ?? '')} style={{ width: 82 }}
+      onChange={e => setDraft(e.target.value)} onPressEnter={save}
+      onKeyDown={e => { if (e.key === 'Escape') setDraft(String(initial ?? '')); }} />
+    <Button size="small" icon={<SaveOutlined />} aria-label={t('حفظ') + ' · ' + label}
+      title={t('حفظ')} loading={busy} disabled={!valid || !changed} onClick={save} />
+  </Space.Compact>;
+}
+
 export function DevelopersPage() {
   const { me } = useMe();const navigate=useNavigate();const [params,setParams]=useSearchParams();
   const { data, error, loading, reload } = useApi<any>('/api/developers');
   const offplan = useApi<any>('/api/offplan/catalog/developers');
   const [q, setQ] = useState('');
-  const { run } = useAction();
   const rows = (data?.developers || []).filter((x:any)=>(!params.get('developer')||String(x.id)===params.get('developer'))&&(!q||`${x.name} ${x.name_ar||''}`.toLowerCase().includes(q.toLowerCase())));
   const projCount = (n: string) => (offplan.data?.developers || []).find((p:any)=>p.name===n)?.project_count||0;
   return (
     <>
       <PageTitle title={t('دليل المطورين')} sub={t('{0} مطور', (data?.developers || []).length)} />
       <Err error={error||offplan.error} />{params.get('developer')&&<Button onClick={()=>{setParams({});setQ('');}} style={{marginBottom:12}}>{t("عرض كل المطورين")}</Button>}
-      <Input.Search allowClear placeholder={t('دوّر باسم المطور')} style={{ width: 260, marginBottom: 12 }} onChange={(e) => setQ(e.target.value)} />
+      <Input.Search allowClear aria-label={t('دوّر باسم المطور')} placeholder={t('دوّر باسم المطور')} style={{ width: 260, marginBottom: 12 }} onChange={(e) => setQ(e.target.value)} />
       <Table rowKey="id" loading={loading} dataSource={rows} scroll={{ x: 800 }}
         columns={[
           { title: t('المطور'), render: (_, r: any) => <Space>{r.logo_url && <img src={r.logo_url} alt="" style={{ width: 28, height: 28, objectFit: 'contain' }} />}<span><b>{(isEn?r.name:r.name_ar||r.name)}</b>{!isEn&&r.name_ar&&<div>{r.name}</div>}</span></Space> },
@@ -390,8 +480,7 @@ export function DevelopersPage() {
           { title: t('الموقع'), dataIndex: 'website', render: (v) => (v ? <a href={v} target="_blank" rel="noreferrer">{String(v).replace(/^https?:\/\//, '').slice(0, 30)}</a> : '—') },
           {
             title: t('العمولة %'), dataIndex: 'default_commission_rate', render: (v, r: any) => isManager(me)
-              ? <InputNumber size="small" min={0} max={100} defaultValue={v} style={{ width: 80 }}
-                onBlur={(e) => { const n = Number(e.target.value); if (n !== v) run(() => api(`/api/developers/${r.id}/commission-rate`, { method: 'PATCH', body: { rate: n, default_commission_rate: n } }), t('اتحفظت ✅'), reload); }} />
+              ? <CommissionEditor key={String(r.id) + ':' + String(v)} developer={r} reload={reload} />
               : (v ?? '—'),
           },
         ]} />
@@ -483,13 +572,14 @@ export function ArchivePage() {
 /* ═══════════════ الخريطة ═══════════════ */
 export function MapPage() {
   const navigate=useNavigate();const [params]=useSearchParams();
-  const listings=useApi<any>('/api/listings?per_page=2000'),offplan=useApi<any>('/api/offplan/catalog/map');
+  const listings=useAllListings(true, 'map'),offplan=useApi<any>('/api/offplan/catalog/map');
   const [open,setOpen]=useState<any|null>(null),[edit,setEdit]=useState<any|null>(null);
   const [show,setShow]=useState<'all'|'listings'|'offplan'>('offplan');const [type,setType]=useState<string>();
   const ref=useRef<HTMLDivElement>(null),map=useRef<L.Map|null>(null),layer=useRef<L.LayerGroup|null>(null);
   const navigation=useRef<ReturnType<typeof createProjectMap>|null>(null),framed=useRef<string|null>(null);
+  const [tileStatus,setTileStatus]=useState<TileStatus>('ready');
   const pts=useMemo(()=>{
-    const a=(show!=='offplan'?(listings.data?.listings||[]):[]).filter((l:any)=>l.lat&&l.lng&&(!type||l.listing_type===type)).map((l:any)=>({lat:Number(l.lat),lng:Number(l.lng),color:l.listing_type==='sale'?'#2563EB':'#9333EA',title:l.title||t("عقار"),count:1,onOpen:undefined as (()=>void)|undefined,node:()=>popupNode({img:l.images?.[0],title:l.title||t("عقار"),tag:l.listing_type==='sale'?t("بيع"):t("إيجار"),tagColor:'#2563EB',lines:[money(l.price),[l.location,l.city].filter(Boolean).join(t("، "))],cta:t("فتح العقار"),onOpen:()=>setOpen(l)})}));
+    const a=(show!=='offplan'?(listings.data?.listings||[]):[]).filter((l:any)=>l.lat&&l.lng&&(!type||l.listing_type===type)).map((l:any)=>({lat:Number(l.lat),lng:Number(l.lng),color:l.listing_type==='sale'?'#2563EB':l.listing_type==='rent'?'#9333EA':'#64748b',title:l.title||t("عقار"),count:1,onOpen:()=>setOpen(l),node:()=>popupNode({img:l.images?.[0],title:l.title||t("عقار"),tag:listingKind(l.listing_type),tagColor:'#2563EB',lines:[money(l.price),[l.location,l.city].filter(Boolean).join(t("، "))],cta:t("فتح العقار"),onOpen:()=>setOpen(l)})}));
     const groups=new Map<string,any[]>();
     for(const p of show!=='listings'?(offplan.data?.projects||[]):[]){const key=Number(p.lat)+':'+Number(p.lng);groups.set(key,[...(groups.get(key)||[]),p]);}
     const b=[...groups.values()].map(group=>{
@@ -499,7 +589,7 @@ export function MapPage() {
   },[listings.data,offplan.data,show,type,navigate,params]);
   useEffect(()=>{
     if(!ref.current||map.current)return;
-    navigation.current=createProjectMap(ref.current);map.current=navigation.current.map;
+    navigation.current=createProjectMap(ref.current,setTileStatus);map.current=navigation.current.map;
     layer.current=L.layerGroup().addTo(map.current);
     return ()=>{navigation.current?.dispose();navigation.current=null;map.current=null;layer.current=null;framed.current=null;};
   },[]);
@@ -528,9 +618,30 @@ export function MapPage() {
     return ()=>previews.forEach(dispose=>dispose());
   },[pts,params,offplan.data]);
   const mapped=pts.reduce((sum,p)=>sum+p.count,0),total=(show!=='offplan'?(listings.data?.listings||[]).length:0)+(show!=='listings'?(offplan.data?.total||0):0);
+  const alternatives=useMemo(()=>tileStatus==='ready'?[]:pts.flatMap<{title:string;kind:string;open:()=>void}>(point=>
+    'projects' in point ? point.projects.map((p:any)=>({
+      title:(isEn?p.name:p.name_ar||p.name)||t('المشروع'),kind:t("مشاريع Off-plan"),
+      open:()=>navigate('/offplan/'+encodeURIComponent(p.id)),
+    })) : [{title:point.title,kind:t("عقار"),open:point.onOpen}]
+  ),[tileStatus,pts,navigate]);
+  const loadingResults=(show!=='listings'&&offplan.loading)||(show!=='offplan'&&listings.loading);
   return <>
     <PageTitle title={t("الخريطة")} sub={t("{0} عقار ومشروع ظاهر من {1}", mapped.toLocaleString(isEn?'en-AE':'ar-AE'), total.toLocaleString(isEn?'en-AE':'ar-AE'))} extra={<Space wrap><Segmented value={show} onChange={v=>setShow(v as any)} options={[{value:'all',label:t("الكل")},{value:'listings',label:t("العقارات")},{value:'offplan',label:t("مشاريع Off-plan")}]}/><Select allowClear placeholder={t("بيع وإيجار")} style={{width:130}} options={[{value:'sale',label:t("بيع")},{value:'rent',label:t("إيجار")}]} onChange={setType}/></Space>}/>
     <Err error={offplan.error||listings.error}/>
+    {tileStatus!=='ready'&&<Card className="project-map-fallback">
+      <div className="project-map-fallback__header">
+        <span role="status">{tileStatus==='retrying'?t("جارٍ تحميل صور الخريطة…"):t("تعذّر تحميل بعض صور الخريطة. يمكنك فتح النتائج من القائمة.")}</span>
+        <Button disabled={tileStatus==='retrying'} onClick={()=>navigation.current?.retryTiles()}>{t("إعادة تحميل صور الخريطة")}</Button>
+      </div>
+      <section aria-label={t("قائمة نتائج الخريطة")}>
+        <List key={show+String(type)} size="small" dataSource={alternatives} loading={loadingResults}
+          locale={{emptyText:loadingResults||offplan.error||listings.error?null:t("لا توجد نتائج")}}
+          pagination={alternatives.length>5?{pageSize:5,simple:true,showSizeChanger:false}:false}
+          renderItem={item=><List.Item><button type="button" className="project-map-fallback__result" onClick={item.open}>
+            <Tag>{item.kind}</Tag> <bdi>{item.title}</bdi>
+          </button></List.Item>}/>
+      </section>
+    </Card>}
     <Card className="project-map-shell" styles={{body:{padding:0}}}><div ref={ref} aria-label={t("خريطة العقارات وكل مشاريع Off-plan")} data-offplan-projects={offplan.data?.mapped||0} style={{height:'72vh',minHeight:420,borderRadius:12}}/></Card>
     <Typography.Paragraph style={{marginTop:12}}>{t("مرّر المؤشر فوق نقطة المشروع، أو المسها على الموبايل، لعرض صورته وسعره وموعد تسليمه. اضغط الكارت لفتح التفاصيل، واستخدم الأسهم لتصفح المشاريع في نفس الموقع.")}</Typography.Paragraph>
     {!!offplan.data?.missing_coordinates&&<Typography.Text type="secondary">{offplan.data.missing_coordinates} {' '}{t("مشروع لا توجد له إحداثيات؛ يظهر في كتالوج المشاريع.")}</Typography.Text>}
@@ -581,13 +692,16 @@ export function OffersPage() {
 function OfferForm({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
   const [form] = Form.useForm();
   const { run, busy } = useAction();
-  const listings = useApi<any>(open ? '/api/listings?per_page=2000&status=available' : null);
+  const listings = useAllListings(open, 'available');
   const offplan = useApi<any>(open ? '/api/offplan' : null);
   const leads = useApi<any>(open ? '/api/leads?per_page=200' : null);
   const emps = useEmployees();
   const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  useEffect(() => { if (!open) { setQ(''); setPage(1); } }, [open]);
   const all: any[] = listings.data?.listings || [];
-  const ls = all.filter((l: any) => !q || `${l.title} ${l.location}`.toLowerCase().includes(q.toLowerCase())).slice(0, 200);
+  const matches = all.filter((l: any) => !q || `${l.title} ${l.location}`.toLowerCase().includes(q.toLowerCase()));
+  const ls = matches.slice((page - 1) * 50, page * 50);
   // Checkbox.Group بيرمي القيم اللي مالهاش checkbox ظاهر — فالمختار اللي البحث خبّاه بيفضل موجود بس مستخبي
   const picked: string[] = Form.useWatch('listing_ids', form) || [];
   const shown = new Set(ls.map((l: any) => l.id));
@@ -611,12 +725,15 @@ function OfferForm({ open, onClose, onDone }: { open: boolean; onClose: () => vo
         </Row>
         <Form.Item name="note" label={t('رسالة للعميل')}><Input.TextArea autoSize={{ minRows: 2 }} /></Form.Item>
         <Form.Item label={t('العقارات')}>
-          <Input.Search allowClear placeholder={t('دوّر على عقار…')} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 8 }} />
+          <Err error={listings.error} />
+          {listings.error && <Button onClick={() => listings.reload()}>{t('إعادة المحاولة')}</Button>}
+          <Input.Search allowClear loading={listings.loading} value={q} placeholder={t('دوّر على عقار…')} onChange={(e) => { setQ(e.target.value); setPage(1); }} style={{ marginBottom: 8 }} />
           <Form.Item name="listing_ids" noStyle>
             <Checkbox.Group style={{ display: 'grid', gap: 6, maxHeight: 220, overflowY: 'auto' }}
               options={[...ls.map((l: any) => ({ value: l.id, label: `${l.title} — ${money(l.price)} · ${l.location || ''}` })),
                 ...kept.map((l: any) => ({ value: l.id, label: l.title, style: { display: 'none' } }))]} />
           </Form.Item>
+          <Pagination hideOnSinglePage responsive showSizeChanger={false} current={page} total={matches.length} pageSize={50} onChange={setPage} />
         </Form.Item>
         <Form.Item name="offplan_ids" label={t('مشاريع')}>
           <Select mode="multiple" allowClear options={(offplan.data?.projects || []).map((p: any) => ({ value: p.id, label: `${p.name} · ${p.developer || ''}` }))} />

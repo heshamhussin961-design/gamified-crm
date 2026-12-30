@@ -245,6 +245,24 @@ def _auto_create_lead_from_whatsapp(phone_clean: str, msg: dict) -> dict | None:
         return None
 
 
+def _record_delivery_updates(payload):
+    # Filter the previous state in the database. Retries and out-of-order events
+    # cannot take a read message back to delivered, sent or failed.
+    allowed = {'sent': ['pending', 'queued', 'unconfirmed'],
+               'delivered': ['pending', 'queued', 'unconfirmed', 'sent'],
+               'read': ['pending', 'queued', 'unconfirmed', 'sent', 'delivered'],
+               'failed': ['pending', 'queued', 'unconfirmed', 'sent']}
+    for entry in payload.get('entry') or []:
+        for change in entry.get('changes') or []:
+            for item in (change.get('value') or {}).get('statuses') or []:
+                state, message_id = item.get('status'), item.get('id')
+                if state not in allowed or not message_id:
+                    continue
+                (db.table('whatsapp_messages').update({'wa_status': state})
+                    .eq('wa_message_id', message_id).eq('direction', 'outbound')
+                    .in_('wa_status', allowed[state]).execute())
+
+
 @bp.route('/api/webhooks/whatsapp', methods=['POST'])
 def whatsapp_inbound():
     """
@@ -296,6 +314,7 @@ def whatsapp_inbound():
         payload = request.json or {}
         # يدعم صيغة Meta الأصلية (entry[].changes[]) والصيغة المبسطة
         if 'entry' in payload:
+            _record_delivery_updates(payload)
             msgs = whatsapp_client.parse_webhook(payload)
         else:
             msgs = [{
@@ -1419,6 +1438,8 @@ def _wa_refresh_analysis(account_id, chat_id, chat_jid, min_gap_min=10):
     على كل واحدة تكلفة من غير فايدة: الملخّص مابيتغيّرش بين
     «تمام» و«اوك».
     """
+    if os.getenv('WA_AUTO_ANALYZE', '1').lower() not in ('1', 'true', 'yes', 'on'):
+        return False
     if not chat_id:
         return False
     try:
@@ -1459,6 +1480,8 @@ def datetime_now_iso():
 
 def _wa_analyze_chats(account_id, chats):
     """Run AI analysis over a batch of chats and store summary/score on wa_chats."""
+    if os.getenv('WA_AUTO_ANALYZE', '1').lower() not in ('1', 'true', 'yes', 'on'):
+        return
     for ch in chats or []:
         try:
             res = ai_client.analyze_chat(ch.get('name'), ch.get('phone'), ch.get('messages') or [])
@@ -1941,12 +1964,31 @@ def wa_send_message():
     text = (data.get('text') or '').strip()
     if not account_id or not to or not text:
         return error_response('account_id و to و text مطلوبين', 400)
+    dedicated = os.getenv('WA_INBOUND_ONLY_ACCOUNT_ID', '').strip()
+    if dedicated:
+        if account_id != dedicated:
+            return error_response('This number is not configured for this company', 400)
+        # Keep the canonical LID chat when the UI submits its resolved phone.
+        known = db.table('wa_chats').select('chat_jid,phone,name').eq('account_id', dedicated).eq('phone', str(to).split('@')[0].lstrip('+')).limit(1).execute().data or []
+        chat = known[0] if known else {}
+        jid = chat.get('chat_jid') or (str(to) if '@' in str(to) else str(to).lstrip('+') + '@s.whatsapp.net')
+        res = wa_gateway.send_message(account_id, jid, text, reason='manual')
+        if not isinstance(res, dict) or res.get('ok') is not True or not res.get('message_id'):
+            return error_response('WhatsApp did not confirm sending; do not repeat automatically', 503)
+        from wa_inbound_only import ingest
+        import time
+        ingest(os.getenv('DEFAULT_ORG_ID'), {'account_id': account_id, 'chat_jid': jid,
+            'from': chat.get('phone') or str(to).split('@')[0], 'name': chat.get('name'),
+            'body': text, 'direction': 'outbound', 'wa_msg_id': res['message_id'], 'timestamp': time.time()})
+        return success_response(res)
     # إرسال يدوي — موظف ضاغط زرار، مش رسالة آلية
     res = wa_gateway.send_message(account_id, to, text, reason='manual')
+    if not isinstance(res, dict) or res.get('ok') is not True or res.get('skipped'):
+        return error_response('WhatsApp did not confirm sending. Check before retrying.', 502)
     # ✋ موظف رد بنفسه من شاشة الـCRM → البوت يسكت في الشات ده، زي
     # الرد من الموبايل (الرسالة دي مابترجعش من البوابة فلازم هنا).
     _to_phone = str(to).split('@')[0].lstrip('+')
-    if (res or {}).get('ok') is not False and _to_phone.isdigit() and '@g.us' not in str(to):
+    if _to_phone.isdigit() and '@g.us' not in str(to):
         try:
             from bot_agents import mark_human_takeover
             mark_human_takeover(db, _to_phone)
@@ -2486,6 +2528,14 @@ def wa_gateway_inbound():
     if not _verify_gateway_secret():
         return error_response('unauthorized', 401)
     data = request.json or {}
+    # Dedicated new installations have a durable, metered inbound-only worker.
+    # Return before every legacy qualification, escalation or analysis path.
+    if os.getenv('WA_INBOUND_ONLY_ACCOUNT_ID', '').strip():
+        from wa_inbound_only import ingest
+        try:
+            return success_response(ingest(os.getenv('DEFAULT_ORG_ID'), data))
+        except ValueError as error:
+            return error_response(str(error), 400)
     acc_id = data.get('account_id')
     chat_jid = data.get('chat_jid')
     from_phone = (data.get('from') or '').lstrip('+')

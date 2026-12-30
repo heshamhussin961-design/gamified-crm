@@ -15,6 +15,9 @@ ALIASES={
 
 def request_fingerprint(body):
     value={key:body.get(key) for key in ('persona','message','file','mime_type','image_choice','budget_usd')}
+    # Keep historical request identities stable while binding new requests to their recipient.
+    if 'direct_target' in body:
+        value['direct_target']=body['direct_target']
     return hashlib.sha256(json.dumps(value,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 
 
@@ -58,10 +61,22 @@ def dispatch(origin,value,request_id=None):
     targets=value['targets'];instruction=value['instruction']
     if not isinstance(targets,list) or not 1<=len(targets)<=11 or any(not isinstance(x,str) or x not in AGENTS for x in targets):
         raise WorkflowError('أسماء الزملاء غير صالحة',400)
-    if not set(targets)<=allowed_for_request():raise WorkflowError('صلاحيات حسابك لا تسمح بالتخصص المطلوب',403)
+    allowed=allowed_for_request()
+    if not set(targets)<=allowed:raise WorkflowError('صلاحيات حسابك لا تسمح بالتخصص المطلوب',403)
     if not isinstance(instruction,str) or not 1<=len(instruction.strip())<=4000 or not isinstance(value['new_image'],bool):
         raise WorkflowError('تفاصيل التكليف غير صالحة',400)
     body=request.get_json(silent=True) or {}
+    if 'direct_target' in body:
+        target=body['direct_target']
+        if not isinstance(target,str) or target not in AGENTS or target==origin or targets!=[target]:
+            raise WorkflowError('اختار زميل واحد مختلف للمحادثة',422)
+        if origin not in allowed:
+            raise WorkflowError('صلاحيات حسابك لا تسمح بتخصص المرسل',403)
+        named=explicit_targets(instruction)
+        if named and named!=[target]:
+            raise WorkflowError('اسم الزميل في الرسالة مختلف عن اختيارك. راجع المستلم.',422)
+        if value['new_image'] or any(body.get(k) for k in ('file','mime_type','image_choice','eval','reset')):
+            raise WorkflowError('المحادثة المباشرة نصية فقط، استخدم المحادثة العادية لهذا الطلب',422)
     original=str(body.get('message') or '').strip()
     if value['new_image'] and body.get('image_choice')!='new':
         return {'reply':'التكليف محتاج صورة جديدة. اختار توليدها عشان يبدأ التصميم داخل سقف الشركة.',
@@ -72,7 +87,11 @@ def dispatch(origin,value,request_id=None):
     payload={'instruction':instruction.strip(),'request_id':rid,'budget_usd':body.get('budget_usd',default_budget),
       **{k:body[k] for k in ('file','mime_type') if k in body}}
     if value['new_image']:payload['image_choice']='new'
-    result=submit(payload,chat_origin={'agent':origin,'targets':sorted(set(targets)),'owner_request':original,'request_fingerprint':request_fingerprint(body)})
+    context={'agent':origin,'targets':sorted(set(targets)),'owner_request':original,
+             'request_fingerprint':request_fingerprint(body)}
+    if 'direct_target' in body:
+        context['direct']=True
+    result=submit(payload,chat_origin=context)
     names='، '.join(AGENTS[k][0] for k in targets)
     result['reply']='اتسجل التكليف مع '+names+'؛ النتيجة هتظهر هنا بعد التنفيذ.'
     result['persona']=origin

@@ -1,3 +1,5 @@
+import { useWorkspaceEntrance } from './CoastScene';
+import { ClusterOutlined as OfficeIcon } from '@ant-design/icons';
 import { companyBrand } from './companyBrand';
 import { AccessNotice } from './components/AccessNotice';
 import { t } from './i18n';
@@ -5,8 +7,8 @@ import { lazy, Suspense, useMemo } from 'react';
 import { Refine, Authenticated } from '@refinedev/core';
 import { ThemedLayout, ThemedSider, ErrorComponent, useNotificationProvider } from '@refinedev/antd';
 import routerProvider, { CatchAllNavigate, NavigateToResource } from '@refinedev/react-router';
-import { BrowserRouter, Outlet, Route, Routes } from 'react-router';
-import { App as AntdApp, ConfigProvider, Empty, Grid, Spin, theme } from 'antd';
+import { BrowserRouter, Outlet, Route, Routes, useLocation } from 'react-router';
+import { App as AntdApp, ConfigProvider, Empty, Grid, Spin } from 'antd';
 import arEG from 'antd/locale/ar_EG';
 import enUS from 'antd/locale/en_US';
 import { dir, isEn } from './i18n';
@@ -25,8 +27,9 @@ import '@refinedev/antd/dist/reset.css';
 
 import { authProvider, dataProvider } from './providers';
 import { MeProvider, roleAllows, useMe } from './me';
-import { ThemeModeProvider, useThemeMode } from './theme';
+import { ThemeModeProvider, useWorkspaceTheme } from './theme';
 import { Header } from './components/Header';
+import { SectionContext } from './components/SectionLayout';
 import { BottomNav } from './components/BottomNav';
 import { LoginPage } from './pages/Login';
 
@@ -49,6 +52,7 @@ const EmpReportPage = lazy(() => import('./pages/Team').then((m) => ({ default: 
 const LeaderboardPage = lazy(() => import('./pages/Team').then((m) => ({ default: m.LeaderboardPage })));
 const PartnershipsPage = lazy(() => import('./pages/Team').then((m) => ({ default: m.PartnershipsPage })));
 const TargetsPage = lazy(() => import('./pages/Team').then((m) => ({ default: m.TargetsPage })));
+const OfficePage = lazy(() => import('./office/OfficePage'));
 const TeamPage = lazy(() => import('./pages/Team').then((m) => ({ default: m.TeamPage })));
 const WorkflowPage = lazy(() => import('./pages/Team').then((m) => ({ default: m.WorkflowPage })));
 const ActivityPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.ActivityPage })));
@@ -88,6 +92,7 @@ const AR: Record<string, string> = {
 
 // كل شاشة: [اسم (نفس اسم الواجهة القديمة للصلاحيات)، مسار، عنوان، أيقونة، القسم، المكوّن]
 type Page = [string, string, string, React.ReactNode, string | null, React.ReactNode];
+const SharedProjects = lazy(() => import('./pages/SharedProjects'));
 const PAGES: Page[] = [
   ['dashboard', '/', t('الرئيسية'), <DashboardOutlined />, null, <DashboardPage />],
   ['leads', '/leads', t('الليدز'), <TeamOutlined />, 'sec-sales', <LeadsList />],
@@ -96,7 +101,8 @@ const PAGES: Page[] = [
   ['distribute', '/distribute', t('توزيع الليدز'), <SendOutlined />, 'sec-sales', <DistributePage />],
   ['listings', '/listings', t('العقارات'), <HomeOutlined />, 'sec-props', <ListingsPage />],
   ['owners', '/owners', t('الملّاك'), <UsergroupAddOutlined />, 'sec-props', <OwnersPage />],
-  ['offplan', '/offplan', t('المشاريع'), <ApartmentOutlined />, 'sec-props', <OffplanPage />],
+  ['shared-projects', '/shared-projects', t('المشاريع المشتركة'), <BankOutlined />, 'sec-props', <SharedProjects />],
+  ['offplan', '/offplan', t('الأوف بلان'), <ApartmentOutlined />, 'sec-props', <OffplanPage />],
   ['market-data', '/market-data', t('السوق وحركات البيع'), <BarChartOutlined />, 'sec-props', <MarketDataPage />],
   ['developers', '/developers', t('دليل المطورين'), <BankOutlined />, 'sec-props', <DevelopersPage />],
   ['external-sales', '/external-sales', t('سيلز خارجي'), <ShopOutlined />, 'sec-props', <ExternalSalesPage />],
@@ -111,6 +117,7 @@ const PAGES: Page[] = [
   ['bot-chats', '/bot-chats', t('محادثات البوتات'), <RobotOutlined />, 'sec-wa', <BotChatsPage />],
   ['job-apps', '/job-apps', t('طلبات التوظيف'), <SolutionOutlined />, 'sec-wa', <JobAppsPage />],
   ['integrations', '/integrations', t('الربط'), <NodeIndexOutlined />, 'sec-wa', <IntegrationsPage />],
+  ['virtual-office', '/office', t('المكتب الافتراضي'), <OfficeIcon />, 'sec-team', <OfficePage />],
   ['team', '/team', t('الفريق'), <UserOutlined />, 'sec-team', <TeamPage />],
   ['attendance', '/attendance', t('الحضور والانصراف'), <ClockCircleOutlined />, 'sec-team', <AttendancePage />],
   ['workflow', '/approvals', t('الموافقات'), <CheckSquareOutlined />, 'sec-team', <WorkflowPage />],
@@ -150,21 +157,35 @@ const SECTIONS: [string, string, React.ReactNode][] = [
 ];
 
 // شاشات جديدة مش في قايمة الصلاحيات القديمة — بتاخد صلاحية أقرب شاشة ليها
-const ALIAS: Record<string, string> = { targets: 'team' };
+const ALIAS: Record<string, string> = { 'shared-projects':'dashboard', targets: 'team', 'virtual-office': 'team' };
 
 const Title = ({ collapsed }: { collapsed: boolean }) => (
   <div className="brand-title">
-    {companyBrand.logo_url && <img src={companyBrand.logo_url} alt="" />}
-    {!collapsed && <span>{t('الصائب CRM')}</span>}
+    {companyBrand.logo_url ? <img src={companyBrand.logo_url} alt="" /> : <span className="bq-mark bq-mark--property" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3 21h18M5 21V9l6-3v15m3 0V3l5 3v15M7 13h2m-2 4h2"/></svg></span>}
+    {!collapsed && <span dir="auto" className="ws-brand">{companyBrand.company_name === 'BARQ360 Real Estate'
+      ? <>BARQ360 <small>Real Estate</small></> : companyBrand.company_name}</span>}
   </div>
 );
 
+const WorkspaceSider = (props: React.ComponentProps<typeof ThemedSider>) => (
+  <ThemedSider {...props} Title={Title} render={({ items }) => <>{items}</>} />
+);
+
 function Shell() {
-  const { me } = useMe();
-  const { mode } = useThemeMode();
+  const { me, revision } = useMe();
   // الموبايل: الأزرار والخانات أطول سوا (لمسة أسهل، وزرار البحث على نفس طول الخانة)
   const mobile = Grid.useBreakpoint().md === false;
-  const visible = PAGES.filter((p) => !me || roleAllows(me, ALIAS[p[0]] || p[0]));
+  const workspaceTheme = useWorkspaceTheme(mobile);
+  const visible = useMemo(() => PAGES.filter(p => roleAllows(me, ALIAS[p[0]] || p[0])), [me]);
+  // Preserve search state and notification polling across route changes.
+  const WorkspaceHeader = useMemo(() => {
+    const links = visible.map(([name,path,label]) => ({ name,path,label }));
+    return function WorkspaceHeader() { return <Header pages={links} />; };
+  }, [visible]);
+  const { pathname } = useLocation();
+  useWorkspaceEntrance(pathname);
+  const page = visible.find(p => p[1] === pathname || (p[1] !== '/' && pathname.startsWith(p[1] + '/')));
+  const section = SECTIONS.find(([key]) => key === page?.[4])?.[1];
   const resources = useMemo(() => {
     const res = ([name, path, label, icon, parent]: Page) => ({
       name, list: path, ...(name === 'leads' ? { show: '/leads/:id' } : {}), meta: { label, icon, ...(parent ? { parent } : {}) },
@@ -177,8 +198,7 @@ function Shell() {
       }),
       ...visible.filter((p) => p[0] === 'my-account').map(res),
     ];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [me?.role, me?.perms?.marketing]);
+  }, [visible]);
 
   return (
     <ConfigProvider
@@ -186,19 +206,10 @@ function Shell() {
       direction={dir}
       locale={isEn ? enUS : arEG}
       renderEmpty={() => <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('مفيش بيانات لسه')} />}
-      theme={{
-        algorithm: mode === 'dark' ? theme.darkAlgorithm : theme.defaultAlgorithm,
-        token: {
-          colorPrimary: '#2563EB',
-          ...(mode === 'dark' ? { colorBgBase: '#0A0F1F', colorBgContainer: '#0F172A', colorBgElevated: '#111A2E', colorTextPlaceholder: 'rgba(226,232,240,.55)' } : { colorBgLayout: '#F1F5F9' }),
-          ...(mobile ? { controlHeight: 40 } : {}),
-          borderRadius: 10,
-          fontFamily: "'IBM Plex Sans Arabic', Tahoma, sans-serif",
-        },
-      }}
+      theme={workspaceTheme}
     >
       <AntdApp>
-        <Refine
+        <Refine key={revision}
           routerProvider={routerProvider}
           dataProvider={dataProvider}
           authProvider={authProvider}
@@ -207,16 +218,23 @@ function Shell() {
           options={{ syncWithLocation: true, disableTelemetry: true }}
           resources={resources}
         >
-          <Routes>
+          <SectionContext.Provider value={{ icon: page?.[3], section }}>
+            <Routes>
             <Route
               element={
                 <Authenticated key="app" fallback={<CatchAllNavigate to="/login" />}>
+                  <>
+                  <a href="#workspace-main" className="ws-skip" onClick={e=>{
+                    e.preventDefault();
+                    document.getElementById('workspace-main')?.focus();
+                  }}>{t('تخطَّ إلى المحتوى')}</a>
                   <ThemedLayout Title={Title}
-                    Header={() => <Header pages={visible.map(([name, path, label]) => ({ name, path, label }))} />}
-                    Sider={(p) => <ThemedSider {...p} Title={Title} render={({ items }) => <>{items}</>} />}>
-                    <div className="page-fade"><AccessNotice /><Suspense fallback={<div style={{ padding: 48, textAlign: 'center' }}><Spin /></div>}><Outlet /></Suspense></div>
-                    <BottomNav pages={visible.map(([name, path]) => ({ name, path }))} />
+                    Header={WorkspaceHeader}
+                    Sider={WorkspaceSider}>
+                    <div className="page-fade" id="workspace-main" tabIndex={-1}><AccessNotice /><Suspense fallback={<div style={{ padding: 48, textAlign: 'center' }}><Spin /></div>}><Outlet /></Suspense></div>
+                    <BottomNav sections={SECTIONS} pages={me ? visible.map(([name, path, label, icon, section]) => ({ name, path, label, icon, section })) : []} />
                   </ThemedLayout>
+                  </>
                 </Authenticated>
               }
             >
@@ -228,7 +246,8 @@ function Shell() {
             <Route element={<Authenticated key="auth" fallback={<Outlet />}><NavigateToResource resource="dashboard" /></Authenticated>}>
               <Route path="/login" element={<LoginPage />} />
             </Route>
-          </Routes>
+            </Routes>
+          </SectionContext.Provider>
         </Refine>
       </AntdApp>
     </ConfigProvider>

@@ -38,10 +38,10 @@ export function LeadPoolPage() {
         <Segmented value={tab} onChange={(v) => { setTab(v as any); setSel([]); }}
           options={[{ value: 'pool', label: t('المتاحة') }, { value: 'mine', label: t('اللي استلمتها') }]} />
         {tab === 'pool' && <>
-          <Input.Search allowClear placeholder={t('دوّر بالاسم أو الرقم')} style={{ width: 240 }} onSearch={(v) => { setQ(v); setPage(1); }} />
-          <Select allowClear placeholder={t('كل الحالات')} style={{ width: 150 }} value={status} onChange={(v) => { setStatus(v); setPage(1); }}
+          <Input.Search allowClear aria-label={t('دوّر بالاسم أو الرقم')} placeholder={t('دوّر بالاسم أو الرقم')} style={{ width: 240 }} onSearch={(v) => { setQ(v); setPage(1); }} />
+          <Select allowClear aria-label={t('كل الحالات')} placeholder={t('كل الحالات')} style={{ width: 150 }} value={status} onChange={(v) => { setStatus(v); setPage(1); }}
             options={Object.entries(STATUS).map(([value, s]) => ({ value, label: s.label }))} />
-          <Select allowClear placeholder={t('كل المصادر')} style={{ width: 150 }} value={source} onChange={(v) => { setSource(v); setPage(1); }}
+          <Select allowClear aria-label={t('كل المصادر')} placeholder={t('كل المصادر')} style={{ width: 150 }} value={source} onChange={(v) => { setSource(v); setPage(1); }}
             options={Object.entries(SOURCE).map(([value, label]) => ({ value, label }))} />
         </>}
       </Space>

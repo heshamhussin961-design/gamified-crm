@@ -355,6 +355,26 @@
     '➕ دفعة': '➕ Payment',
     '💵 تسجيل تحصيل': '💵 Record a collection',
     'تسجيل تحصيل': 'Record a collection',
+    'المتبقي': 'Remaining',
+    'لا يوجد رصيد مستحق صالح للتحصيل. راجع العملية.':
+      'No valid outstanding balance. Review the transaction.',
+    'اكتب مبلغ الدفعة الحالية': 'Enter this payment',
+    'اكتب مبلغًا من 0.01 إلى': 'Enter 0.01 to',
+    'درهم بحد أقصى منزلتين عشريتين.': 'AED with at most two decimals.',
+    'اكتب مرجع التحويل البنكي أو رقم الإيصال لهذه الدفعة. استخدم نفس المرجع عند إعادة المحاولة.':
+      'Enter the bank or receipt reference for this payment. Use the same reference if retrying.',
+    'اكتب من ٣ إلى ٦٤ حرفًا أو رقمًا إنجليزيًا. ابدأ بحرف أو رقم، ويمكن إضافة . _ / -':
+      'Use 3–64 English letters or digits. Start with a letter or digit. You can also use . _ / -',
+    'تعذّر تأكيد الإيصال': 'Could not confirm receipt',
+    '. راجع الرصيد واستخدم نفس المرجع عند إعادة المحاولة.':
+      '. Review the balance and keep the same reference if retrying.',
+    'تعارض في التحصيل للمرجع': 'Payment conflict for',
+    '. راجع الإيصال والرصيد المحدّث قبل المتابعة.':
+      '. Review the receipt and updated balance before proceeding.',
+    'الإيصال': 'Receipt',
+    'مسجّل من قبل. لم تُضَف دفعة جديدة.': 'already recorded. No new payment added.',
+    'تم تسجيل الدفعة بالإيصال': 'Payment recorded. Receipt',
+    'مزامنة الإيراد معلّقة. لا تُعِد تسجيل الدفعة.': 'Revenue sync pending. Do not resubmit.',
     'اكتب المبلغ المُحصّل الآن (فاضي = المتبقي كامل):':
       'Enter the amount collected now (blank = the full remaining balance):',
     'المحصّل': 'Collected',

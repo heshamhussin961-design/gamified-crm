@@ -101,7 +101,7 @@ def audit_handlers():
 #  ٢. نداءات الواجهة مقابل مسارات السيرفر
 # ══════════════════════════════════════════════════════════════════
 CALL_RE = re.compile(
-    r"""(?:api|fetch)\s*\(\s*(['"`])(/api/[^'"`]+)\1""")
+    r"""(?:api|fetch|useApi|useRead)(?:<[^>\n]+>)?\s*\(\s*(['"`])(/api/[^'"`]+)\1""")
 
 # ⚠️ أي نص فيه `/api/...` مهما كان مكانه — للاتجاه التاني.
 #
@@ -119,13 +119,13 @@ ANY_PATH_RE = re.compile(r"""['"`](/api/[^'"`\s]+)['"`]""")
 # كل الواجهات اللي بتنده السيرفر — مش `static/js` بس.
 # لعبة الـ3D وتطبيق الموبايل بينادوا مسارات مالهاش أي ذِكر في
 # لوحة الأدمن، وإغفالهم بيخلّي ٥٠+ مسار يبانوا مهجورين وهما شغّالين.
-SCAN_ROOTS = ['static/js', 'static/game', 'templates', 'apps/mobile']
+SCAN_ROOTS = ['static/js', 'static/game', 'templates', 'apps/mobile', 'crm-ui/src']
 
 
 def frontend_calls(pattern=CALL_RE, roots=None):
     """كل نداء `/api/...` في الواجهة → (المسار الخام، الملف)."""
     out = []
-    for r in (roots or ['static/js', 'templates']):
+    for r in (roots or SCAN_ROOTS):
         base = os.path.join(ROOT, r)
         if not os.path.isdir(base):
             continue
@@ -133,7 +133,7 @@ def frontend_calls(pattern=CALL_RE, roots=None):
             if 'node_modules' in d or 'vendor' in d:
                 continue
             for f in files:
-                if not f.endswith(('.js', '.html')):
+                if not f.endswith(('.js', '.html', '.ts', '.tsx')):
                     continue
                 if f in ('xlsx.min.js',):
                     continue

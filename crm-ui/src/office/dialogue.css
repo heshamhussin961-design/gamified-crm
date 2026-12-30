@@ -1,0 +1,11 @@
+.vo-office .vo-peer{display:flex;align-items:center;gap:8px;font-size:13px;margin-block-end:8px}
+.vo-office .vo-peer select{min-width:0;flex:1;min-height:36px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding-inline:7px}
+.bq-dialogue{margin-block:10px;min-width:0;text-align:start;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.bq-dialogue article{border-inline-start:3px solid #7691ac;background:rgba(113,146,184,.1);border-radius:11px;padding:8px 11px;margin:8px 0}
+.bq-dialogue article[data-ready=true]{border-inline-start-color:#468fc6;background:rgba(62,137,221,.11)}
+.bq-dialogue article[data-received=true]{border-inline-start-color:#159d8b;background:rgba(35,171,150,.12)}
+.bq-dialogue article[data-turn=draft]{margin-inline-start:12px}
+.bq-dialogue article>div{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:3px 8px}
+.bq-dialogue article p{white-space:pre-wrap;user-select:text;margin:4px 0 0}
+.bq-dialogue small{font-size:12px;font-weight:600}
+@media(prefers-reduced-motion:no-preference){.bq-dialogue article{transition:background-color .24s,border-color .24s}}

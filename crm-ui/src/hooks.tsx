@@ -1,7 +1,7 @@
 import { companyBrand } from './companyBrand';
 import { isEn, t } from './i18n';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, App, Card, Col, Row, Skeleton, Statistic, Typography } from 'antd';
+import { Alert, App } from 'antd';
 import { api } from './api';
 import { type Topic, useLive } from './live';
 import { isNativeApp } from './native';
@@ -74,32 +74,10 @@ export const POLL = 45000;
 export const money = (v: unknown) =>
   v == null || v === '' ? '—' : `${Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${t('د.إ')}`;
 
-export function PageTitle({ title, sub, extra }: { title: string; sub?: string; extra?: React.ReactNode }) {
-  return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
-      <div>
-        <Typography.Title level={3} style={{ margin: 0 }}>{title}</Typography.Title>
-        {sub && <Typography.Text type="secondary">{sub}</Typography.Text>}
-      </div>
-      {extra}
-    </div>
-  );
-}
+export { PageTitle, Kpis } from './components/SectionLayout';
 
 export function Err({ error }: { error?: string }) {
   return error ? <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} /> : null;
-}
-
-export function Kpis({ items, loading }: { items: [string, React.ReactNode][]; loading?: boolean }) {
-  return (
-    <Row gutter={[12, 12]} className="kpi-row" style={{ marginBottom: 16 }}>
-      {items.map(([t, v]) => (
-        <Col xs={12} md={Math.max(6, Math.floor(24 / items.length))} key={t}>
-          <Card size="small" className="kpi">{loading ? <Skeleton active paragraph={false} /> : <Statistic title={t} value={v as any ?? '—'} />}</Card>
-        </Col>
-      ))}
-    </Row>
-  );
 }
 
 /** تحميل بيانات كـCSV (بـBOM عشان إكسل يقرا العربي). */

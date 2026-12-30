@@ -264,44 +264,80 @@ def accounting_summary():
 @bp.route('/api/revenues', methods=['GET'])
 @require_auth
 def get_revenues():
+    from modules.report_rows import ReportRowsChanged, read_revenue_page
+
     if not _can_view_accounts():
         return error_response('غير مصرّح', 403)
     try:
-        month = request.args.get('month')
-        status = request.args.get('status')
-        category = request.args.get('category')
-        q = db.table('revenues').select(
-            '*, creators:employees!revenues_created_by_fkey(full_name)'
-        ).order('entry_date', desc=True).limit(1000)
-        if month and len(month) == 7:
-            y, m = int(month[:4]), int(month[5:7])
-            nm = f'{y + 1}-01-01' if m == 12 else f'{y}-{m + 1:02d}-01'
-            q = q.gte('entry_date', month + '-01').lt('entry_date', nm)
+        page = int(request.args.get('page', 1))
+        size = min(1000, int(request.args.get('per_page', 1000)))
+        if page < 1 or size < 1:
+            raise ValueError
+    except ValueError:
+        return error_response('Invalid revenue pagination', 400)
+    month = request.args.get('month')
+    status = request.args.get('status')
+    category = request.args.get('category')
+    start = (page - 1) * size
+    if month:
+        try:
+            first = datetime.strptime(month, '%Y-%m')
+        except ValueError:
+            return error_response('Invalid revenue month', 400)
+        if first.year == 9999 and first.month == 12:
+            return error_response('Invalid revenue month', 400)
+        next_month = first.replace(year=first.year + (first.month == 12), month=first.month % 12 + 1)
+
+    def query(fields):
+        q = db.table('revenues').select(fields, count='exact').order('entry_date', desc=True)
+        if month:
+            q = q.gte('entry_date', first.date().isoformat()).lt('entry_date', next_month.date().isoformat())
         if status:
             q = q.eq('status', status)
         if category:
             q = q.eq('category', category)
-        try:
-            rows = q.execute().data or []
-        except Exception:
-            rows = db.table('revenues').select('*').order('entry_date', desc=True).limit(1000).execute().data or []
-        total = paid = pending = 0.0
+        return q
+
+    def summarize(fields):
+        total = paid = pending = Decimal(0)
         by_cat = {}
-        for r in rows:
-            a = float(r.get('amount') or 0); st = r.get('status') or 'paid'
+
+        def accumulate(r):
+            nonlocal total, paid, pending
+            st = r.get('status') or 'paid'
             if st == 'cancelled':
-                continue
-            total += a
+                return
+            amount = Decimal(str(r.get('amount') or 0))
+            total += amount
             if st == 'pending':
-                pending += a
+                pending += amount
             else:
-                paid += a
-            c = r.get('category') or 'other'
-            by_cat[c] = by_cat.get(c, 0) + a
-        return success_response({'revenues': rows, 'total': total, 'paid': paid,
-                                 'pending': pending, 'count': len(rows), 'by_category': by_cat})
+                paid += amount
+            key = r.get('category') or 'other'
+            by_cat[key] = by_cat.get(key, Decimal(0)) + amount
+
+        rows, count, revision = read_revenue_page(
+            lambda: query(fields), start, size, accumulate=accumulate,
+            expected_revision=request.args.get('expected_revision'),
+        )
+        return success_response({'revenues': rows, 'total': float(total), 'paid': float(paid),
+                                 'revision': revision,
+                                 'pending': float(pending), 'count': count, 'page': page, 'per_page': size,
+                                 'by_category': {k: float(v) for k, v in by_cat.items()}})
+
+    try:
+        try:
+            return summarize('*, creators:employees!revenues_created_by_fkey(full_name)')
+        except Exception as exc:
+            # Older schemas may lack this optional join. Keep all filters on retry.
+            if getattr(exc, 'code', None) != 'PGRST200':
+                raise
+            return summarize('*')
+    except ReportRowsChanged:
+        return error_response('Revenue list changed. Reload from the first page.', 409)
     except Exception:
-        return success_response({'revenues': [], 'total': 0, 'paid': 0, 'pending': 0, 'count': 0, 'by_category': {}})
+        logger.warning('Incomplete revenue query', exc_info=True)
+        return error_response('Revenue query unavailable', 503)
 
 
 @bp.route('/api/revenues', methods=['POST'])
@@ -493,6 +529,14 @@ def delete_offplan(project_id):
 @bp.route('/api/transactions', methods=['GET'])
 @require_auth
 def get_transactions():
+    paged = 'page' in request.args or 'per_page' in request.args
+    try:
+        page = int(request.args.get('page', 1))
+        size = min(200, int(request.args.get('per_page', 25)))
+        if page < 1 or size < 1:
+            raise ValueError
+    except ValueError:
+        return error_response('Invalid transaction pagination', 400)
     try:
         status = request.args.get('status')
         search = request.args.get('search', '').strip()
@@ -500,33 +544,55 @@ def get_transactions():
         # ⚠️ الترتيب بتاريخ العقد (الأحدث فوق). كان بـ`created_at` — والـ٥٥
         # صفقة المستوردة كلهم متسجّلين في نفس اللحظة (٢٩ أغسطس)، فالترتيب
         # كان عشوائي والتاريخ المعروض واحد لكل الصفوف.
-        q = db.table('transactions').select(
-            '*, listings(title), leads(name, phone), owners(name), agents:employees!transactions_agent_id_fkey(full_name)'
-        ).order('contract_date', desc=True).order('created_at', desc=True).limit(2000)
         # ⚠️ المندوب/التيلي سيلز يشوف صفقاته هو بس — مش مبلغ ولا عمولة
         # زمايله. أدمن/مدير/أونر/محاسب يشوفوا الكل، زي ما هو مطلوب
         # لشغلهم. من غير الفلتر ده، إجمالي عمولات الشركة كان بيوصل
         # لأي مندوب يفتح الشاشة.
-        if not _can_see_all_transactions():
-            q = q.eq('agent_id', request.user_id)
-        if status:
-            q = q.eq('status', status)
-        # فلتر بيع/إيجار — الواجهة كانت بتبعته والسيرفر بيتجاهله، فالمربعات
-        # كانت بتفضل تعرض إجمالي الكل مهما اخترت.
-        if ttype in ('sale', 'rent'):
-            q = q.eq('type', ttype)
-        if search:
-            q = q.or_(or_ilike(('transaction_type', 'notes'), search))
-        data = q.execute()
-        txns = data.data or []
+        own_only = not _can_see_all_transactions()
+
+        def filtered():
+            options = {'count': 'exact'} if paged else {}
+            q = db.table('transactions').select(
+                '*, listings(title), leads(name, phone), owners(name), agents:employees!transactions_agent_id_fkey(full_name)',
+                **options,
+            )
+            if own_only:
+                q = q.eq('agent_id', request.user_id)
+            if status:
+                q = q.eq('status', status)
+            if ttype in ('sale', 'rent'):
+                q = q.eq('type', ttype)
+            if search:
+                q = q.or_(or_ilike(('transaction_type', 'notes'), search))
+            return q.order('contract_date', desc=True).order('created_at', desc=True).order('id', desc=True)
+
+        pagination = {}
+        if paged:
+            start = (page - 1) * size
+            try:
+                data = filtered().range(start, start + size - 1).execute()
+                txns = data.data or []
+            except Exception as exc:
+                if page == 1 or getattr(exc, 'code', None) != 'PGRST103':
+                    raise
+                # Count the same scoped query again if the final page disappeared.
+                data = filtered().range(0, 0).execute()
+                txns = []
+            total = int(data.count)
+            if len(txns) != max(0, min(size, total - start)):
+                raise ValueError('Incomplete transaction page')
+            pagination = {'page': page, 'per_page': size, 'total': total}
+        else:
+            txns = filtered().limit(2000).execute().data or []
 
         # الملغي مابيدخلش في المبالغ — صفقة اتلغت مش فلوس.
         live = [t for t in txns if t.get('status') != 'cancelled']
-        total_amount = sum(float(t.get('amount', 0) or 0) for t in live)
-        total_commission = sum(float(t.get('commission_amount', 0) or 0) for t in live)
+        total_amount = float(_q2(sum((Decimal(str(t.get('amount') or 0)) for t in live), Decimal(0))))
+        total_commission = float(_q2(sum((Decimal(str(t.get('commission_amount') or 0)) for t in live), Decimal(0))))
         pending_count = sum(1 for t in txns if t.get('status') == 'pending')
 
         return success_response({
+            **pagination,
             'transactions': txns,
             'summary': {
                 'total_count': len(txns),
@@ -535,11 +601,9 @@ def get_transactions():
                 'pending_count': pending_count,
             },
         })
-    except Exception:
-        return success_response({
-            'transactions': [],
-            'summary': {'total_count': 0, 'total_amount': 0, 'total_commission': 0, 'pending_count': 0},
-        })
+    except Exception as exc:
+        logger.warning('Transaction query failed: %s', type(exc).__name__)
+        return error_response('تعذر تحميل الصفقات', 503)
 
 
 def _money(v):
@@ -851,34 +915,139 @@ def approve_transaction(txn_id):
         return error_response(f'خطأ: {str(e)}', 500)
 
 
+def _receipt_amount(value):
+    """Validate a plain, nonnegative amount that fits NUMERIC(15,2) exactly."""
+    import re
+    text = str(value).strip()
+    if not re.fullmatch(r'[0-9]{1,13}(?:\.[0-9]{1,2})?', text):
+        raise ValueError('invalid receipt')
+    return Decimal(text)
+
+
+def _record_installment(txn_id, body, amount, expected):
+    """One authoritative mutation. A lost response must never trigger a second credit."""
+    import re
+    from datetime import date
+
+    raw = body.get('receipt_reference')
+    if not isinstance(raw, str) or not re.fullmatch('[a-zA-Z0-9][a-zA-Z0-9._/-]{2,63}', raw.strip()):
+        return error_response('أدخل مرجع الإيصال المطبوع أو مرجع التحويل الصحيح', 422)
+    ref = raw.strip().upper()
+    method = body.get('payment_method')
+    if method is not None and (not isinstance(method, str) or len(method) > 80):
+        return error_response('راجع طريقة الدفع', 422)
+    paid_on = body.get('collected_date')
+    if paid_on is not None:
+        try:
+            paid_on = date.fromisoformat(paid_on).isoformat()
+        except (ValueError, TypeError):
+            return error_response('راجع تاريخ الإيصال', 422)
+
+    review = body.get('reconcile_only') is True
+    if review:
+        result = db.rpc('reconcile_commission_receipt', {
+            'p_transaction_id': txn_id, 'p_reference': ref,
+        }).execute().data
+    else:
+        result = db.rpc('collect_commission_receipt', {
+            'p_transaction_id': txn_id, 'p_reference': ref, 'p_amount': str(amount),
+            'p_expected': str(expected), 'p_date': paid_on, 'p_method': method,
+        }).execute().data
+    if not isinstance(result, dict):
+        result = {}
+    outcome = result.get('outcome')
+    if outcome == 'missing':
+        return error_response('الإيصال غير موجود لهذه الصفقة' if review else 'الصفقة غير موجودة', 404)
+    if outcome == 'conflict':
+        return error_response('راجع الرصيد ومرجع الإيصال قبل إعادة المحاولة', 409)
+    if outcome == 'invalid':
+        return error_response('راجع مبلغ التحصيل ومرجع الإيصال', 422)
+    row, receipt = result.get('transaction'), result.get('receipt')
+    if not (outcome == 'ok' and isinstance(row, dict) and str(row.get('id')) == txn_id
+            and row.get('collected_amount') is not None and isinstance(receipt, dict)
+            and receipt.get('reference') == ref and isinstance(receipt.get('duplicate'), bool)
+            and isinstance(receipt.get('revenue_synced'), bool)
+            and (not review or receipt['duplicate'])):
+        logger.warning('Receipt response needs review')
+        return error_response('تعذر تأكيد الإيصال. راجع الرصيد واستخدم نفس المرجع.', 503)
+    message = 'الإيصال مسجّل بالفعل' if receipt['duplicate'] else 'تم تسجيل التحصيل'
+    if not receipt['revenue_synced']:
+        logger.warning('Commission revenue reconciliation pending for %s', txn_id)
+        message = 'الإيصال مسجل ومطابقة الإيراد معلّقة. راجع نفس المرجع.'
+    return success_response({'transaction': row, 'receipt': receipt}, message)
+
+
 @bp.route('/api/transactions/<txn_id>/collect', methods=['POST'])
 @check_role(['admin', 'manager', 'accountant'])
 @audit_log('collect_transaction', 'transaction')
 def collect_transaction(txn_id):
-    """تسجيل تحصيل عملية (كليًا أو جزئيًا) — المحاسب من ضمن اللي يقدروا."""
+    """Add one installment against the balance the operator actually reviewed."""
+    from datetime import date
+
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not isinstance(body.get('add_to_previous', False), bool):
+        return error_response('بيانات التحصيل غير صالحة', 422)
+    if 'reconcile_only' in body and (
+        body['reconcile_only'] is not True or set(body) != {'receipt_reference', 'reconcile_only'}
+    ):
+        return error_response('المطابقة تتطلب مرجع الإيصال فقط', 422)
+    additive = body.get('add_to_previous', False)
+    conflict = 'تغيّر الرصيد أو الدفعة أكبر من المتبقي. راجع المبالغ قبل إعادة المحاولة.'
+    if additive and 'expected_collected_amount' not in body:
+        return error_response(conflict, 409)
     try:
-        from datetime import date
-        body = request.get_json() or {}
-        cur = db.table('transactions').select('commission_amount, collected_amount').eq('id', txn_id).single().execute()
-        commission = float((cur.data or {}).get('commission_amount') or 0)
-        add = body.get('amount')
-        collected = float(add) if add is not None else commission
-        prev = float((cur.data or {}).get('collected_amount') or 0)
-        total_collected = round(prev + collected, 2) if body.get('add_to_previous') else round(collected, 2)
-        status = 'collected' if (commission > 0 and total_collected >= commission) else ('partial' if total_collected > 0 else 'due')
+        expected = (_receipt_amount(body['expected_collected_amount'])
+                    if 'expected_collected_amount' in body else None)
+        amount = _receipt_amount(body.get('amount')) if additive or 'amount' in body else None
+        if amount is not None and amount <= 0:
+            raise ValueError('empty receipt')
+    except ValueError:
+        return error_response('أدخل مبلغًا موجبًا بحد أقصى منزلتين عشريتين', 422)
+
+    try:
+        if additive or body.get('reconcile_only'):
+            return _record_installment(txn_id, body, amount, expected)
+        if 'receipt_reference' in body:
+            return error_response('يجب تسجيل الإيصال كدفعة مستقلة', 422)
+        current = (db.table('transactions').select('id, commission_amount, collected_amount, payment_status')
+                   .eq('id', txn_id).limit(1).execute().data)
+        if not current:
+            return error_response('الصفقة غير موجودة', 404)
+        current = current[0] if isinstance(current, list) else current
+        raw = current.get('collected_amount')
+        try:
+            commission = _receipt_amount(current.get('commission_amount'))
+            previous = _receipt_amount(0 if raw is None else raw)
+        except ValueError:
+            return error_response('راجع رصيد الصفقة قبل التحصيل', 409)
+        if expected is not None and expected != previous:
+            return error_response(conflict, 409)
+        total = commission if amount is None else amount
+        if total > commission or total < previous or total <= 0 or current.get('payment_status') == 'cancelled':
+            return error_response(conflict, 409)
+        if total == previous:
+            return success_response({'transaction': current}, 'المبلغ مسجل بالفعل')
         row = {
-            'collected_amount': total_collected,
+            'collected_amount': float(total),
             'collected_date': body.get('collected_date') or date.today().isoformat(),
-            'payment_status': status,
+            'payment_status': 'collected' if total == commission else 'partial',
             'payment_method': body.get('payment_method'),
             'updated_at': datetime.utcnow().isoformat(),
         }
-        row = {k: v for k, v in row.items() if v is not None}
-        data = db.table('transactions').update(row).eq('id', txn_id).execute()
+        # Match both values in the write so even simultaneous requests cannot both win.
+        update = (db.table('transactions').update({k: v for k, v in row.items() if v is not None})
+                  .eq('id', txn_id).eq('commission_amount', current['commission_amount']))
+        update = update.is_('collected_amount', 'null') if raw is None else update.eq('collected_amount', raw)
+        status = current.get('payment_status')
+        update = update.is_('payment_status', 'null') if status is None else update.eq('payment_status', status)
+        saved = update.execute().data
+        if not saved:
+            return error_response(conflict, 409)
         _sync_revenue_from_transaction(txn_id)
-        return success_response({'transaction': data.data[0] if data.data else {}}, 'تم تسجيل التحصيل')
-    except Exception as e:
-        return error_response(f'خطأ: {str(e)}', 500)
+        return success_response({'transaction': saved[0]}, 'تم تسجيل التحصيل')
+    except Exception:
+        logger.exception('Transaction collection failed')
+        return error_response('تعذر تأكيد التحصيل. راجع الرصيد قبل تكرار العملية.', 500)
 
 
 @bp.route('/api/accounts/overview', methods=['GET'])
@@ -892,11 +1061,12 @@ def accounts_overview():
         from collections import defaultdict
         from datetime import date
         today = date.today().isoformat()
-        tx = db.table('transactions').select(
+        from modules.report_rows import iter_report_rows
+        tx = iter_report_rows(lambda: db.table('transactions').select(
             'amount, commission_amount, status, payment_status, collected_amount, due_date, '
             'created_at, agent_id, lead_id, '
-            'agents:employees!transactions_agent_id_fkey(full_name), leads(source)'
-        ).limit(5000).execute().data or []
+            'agents:employees!transactions_agent_id_fkey(full_name), leads(source)',
+            count='exact'))
 
         revenue = collected = outstanding = overdue_amt = deal_volume = 0.0
         overdue_cnt = pending_cnt = 0
@@ -931,7 +1101,8 @@ def accounts_overview():
                 by_source[src]['commission'] += comm; by_source[src]['deals'] += 1
 
         # المصروفات
-        exp_rows = db.table('expenses').select('amount, expense_date, category').limit(5000).execute().data or []
+        exp_rows = iter_report_rows(lambda: db.table('expenses').select(
+            'amount, expense_date, category', count='exact'))
         expenses_total = 0.0; exp_m = defaultdict(float); exp_by_cat = defaultdict(float)
         for e in exp_rows:
             a = float(e.get('amount') or 0); expenses_total += a
@@ -942,9 +1113,8 @@ def accounts_overview():
 
         # إنفاق الإعلانات لحساب ROI لكل مصدر
         ad_spend = 0.0
-        with quiet():
-            for c in (db.table('ad_campaigns').select('spent').limit(2000).execute().data or []):
-                ad_spend += float(c.get('spent') or 0)
+        for campaign in iter_report_rows(lambda: db.table('ad_campaigns').select('spent', count='exact')):
+            ad_spend += float(campaign.get('spent') or 0)
 
         months = sorted(set(list(rev_m) + list(col_m) + list(exp_m)))[-6:]
         monthly = [{
@@ -962,6 +1132,8 @@ def accounts_overview():
             key=lambda x: x['commission'], reverse=True)
 
         return success_response({
+            # Advertise the existing ledger gate, including the designated accountant.
+            'can_edit_ledger': _is_accountant(),
             'kpis': {
                 'revenue': round(revenue, 2),
                 'collected': round(collected, 2),

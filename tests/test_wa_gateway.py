@@ -77,7 +77,10 @@ def test_send_validation(client, admin_supabase):
     assert res.status_code == 400
 
 
-def test_send_message_graceful(client, admin_supabase):
+def test_send_message_graceful(client, admin_supabase, monkeypatch):
+    import wa_gateway
+    monkeypatch.delenv('WA_INBOUND_ONLY_ACCOUNT_ID', raising=False)
+    monkeypatch.setattr(wa_gateway, 'send_message', lambda *a, **k: {'ok': True, 'message_id': 'fake-id'})
     res = client.post('/api/wa/send', headers=_auth(),
                       json={'account_id': 'acc-1', 'to': '201000', 'text': 'مرحبا'})
     assert res.status_code == 200

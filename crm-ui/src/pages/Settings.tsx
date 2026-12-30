@@ -83,21 +83,21 @@ export function WebhooksPage() {
           { title: t('الأحداث'), dataIndex: 'events', render: (v: string[]) => (v || []).map((e) => <Tag key={e}>{EVENTS[e] || e}</Tag>) },
           {
             title: t('شغّالة'), dataIndex: 'is_active', render: (v, r: any) => (
-              <Switch checked={v} onChange={(is_active) => run(() => api(`/api/webhooks/${r.id}`, { method: 'PATCH', body: { is_active } }), undefined, reload)} />
+              <Switch aria-label={t('تفعيل وصلة {0}', r.id)} checked={v} onChange={(is_active) => run(() => api(`/api/webhooks/${r.id}`, { method: 'PATCH', body: { is_active } }), undefined, reload)} />
             ),
           },
           {
             title: '', width: 100, render: (_, r: any) => <Space>
-              <Button size="small" type="text" icon={<SendOutlined />} title={t('تجربة')}
+              <Button aria-label={t('اختبار وصلة {0}', r.id)} size="small" type="text" icon={<SendOutlined />} title={t('تجربة')}
                 onClick={() => run(() => api(`/api/webhooks/test/${r.id}`, { method: 'POST' }), t('اتبعت حدث تجربة'))} />
               <Popconfirm title={t('نمسح الوصلة؟')} okText={t('مسح')} cancelText={t('لأ')}
                 onConfirm={() => run(() => api(`/api/webhooks/${r.id}`, { method: 'DELETE' }), t('اتمسحت'), reload)}>
-                <Button size="small" type="text" danger icon={<DeleteOutlined />} />
+                <Button aria-label={t('حذف وصلة {0}', r.id)} size="small" type="text" danger icon={<DeleteOutlined />} />
               </Popconfirm>
             </Space>,
           },
         ]} />
-      <Modal title={t('وصلة جديدة')} open={open} onCancel={() => setOpen(false)} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy}
+      <Modal title={t('وصلة جديدة')} open={open} onCancel={() => { form.resetFields(); setOpen(false); }} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy}
         onOk={() => form.validateFields().then((v) => run(() => api('/api/webhooks', { method: 'POST', body: v }), t('اتضافت ✅'),
           () => { form.resetFields(); setOpen(false); reload(); }))}>
         <Form form={form} layout="vertical" initialValues={{ events: ['lead.created'] }}>
@@ -166,7 +166,15 @@ export function AuditPage() {
       <PageTitle title={t('سجل الأدمن')} />
       <Err error={error} />
       <Table rowKey="id" loading={loading} dataSource={data?.entries || []} scroll={{ x: 800 }}
-        expandable={{ expandedRowRender: (r: any) => <pre style={{ margin: 0, whiteSpace: 'pre-wrap' }} dir="ltr">{JSON.stringify(r.details, null, 2)}</pre> }}
+        expandable={{
+          expandIcon: ({ expanded, record, onExpand }) => (
+            <Button type="text" size="small" aria-expanded={expanded}
+              aria-label={expanded ? t('إخفاء تفاصيل العملية {0}', record.id) : t('عرض تفاصيل العملية {0}', record.id)}
+              onClick={(event) => onExpand(record, event)}>
+              <span aria-hidden="true">{expanded ? '−' : '+'}</span>
+            </Button>
+          ),
+          expandedRowRender: (r: any) => <pre style={{ margin: 0, whiteSpace: 'pre-wrap' }} dir="ltr">{r.details == null ? t('لا توجد تفاصيل إضافية') : JSON.stringify(r.details, null, 2)}</pre> }}
         columns={[
           { title: t('الوقت'), dataIndex: 'created_at', render: dt },
           { title: t('مين'), render: (_, r: any) => r.admin?.full_name || '—' },

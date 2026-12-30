@@ -140,23 +140,11 @@ def report_section(name):
         days = min(max(int(request.args.get('days', 90)), 1), 3650)
         english = request.accept_languages.best_match(['ar', 'en']) == 'en'
         cutoff = (datetime.utcnow() - timedelta(days=days)).isoformat()
-        LIM = 5000
 
-        # ⚠️ **PostgREST بيقصّ عند حد أقصى ومابيقولش.** الليدز ٢٠ ألف صف
-        # والتقرير كان بيطلع ٥٠٠٠ — يعني نص البيانات ناقصة والملف
-        # شكله سليم، وده أسوأ من تقرير بيفشل: المحاسب بيبني قرار على
-        # أرقام ناقصة وهو فاكرها كاملة. الدالة دي بتجيب على دفعات
-        # لحد ما الدفعة ترجع أقل من المطلوب (يعني خلصت).
-        def fetch_all(build_query, page=1000, cap=60000):
-            out = []
-            start = 0
-            while start < cap:
-                chunk = build_query().range(start, start + page - 1).execute().data or []
-                out.extend(chunk)
-                if len(chunk) < page:
-                    break
-                start += page
-            return out
+        # The server can return smaller pages. Follow the exact count, with ID as a tie-breaker.
+        def fetch_all(build_query, page=1000):
+            from modules.report_rows import iter_report_rows
+            return list(iter_report_rows(build_query, page))
 
         def fmt_d(v):
             return (str(v) if v else '')[:10]
@@ -174,7 +162,7 @@ def report_section(name):
 
         def emp_map():
             return {e['id']: e.get('full_name') for e in
-                    (db.table('employees').select('id, full_name').execute().data or [])}
+                    fetch_all(lambda: db.table('employees').select('id, full_name', count='exact'))}
 
         headers, rows, summary = [], [], []
         groups = []   # تجميعات التقرير (توزيعات) — بتتعرض تحت الجدول
@@ -182,8 +170,7 @@ def report_section(name):
         if name == 'leads':
             data = fetch_all(lambda: db.table('leads').select(
                 'name, phone, email, status, source, quality, lead_score, budget, '
-                'property_type, preferred_location, assigned_to, contact_count, created_at'
-            ).eq('is_active', True).gte('created_at', cutoff).order('created_at', desc=True))
+                'property_type, preferred_location, assigned_to, contact_count, created_at', count='exact').eq('is_active', True).gte('created_at', cutoff).order('created_at', desc=True))
             emp = emp_map()
             headers = ['#', 'الاسم', 'الموبايل', 'الإيميل', 'الحالة', 'المصدر', 'الجودة',
                        'التقييم', 'الميزانية', 'نوع العقار', 'المنطقة', 'الموظف',
@@ -220,7 +207,7 @@ def report_section(name):
         elif name == 'transactions':
             data = fetch_all(lambda: db.table('transactions').select(
                 'created_at, contract_date, type, amount, commission_rate, commission_amount, '
-                'status, payment_status, collected_amount, agent_id'
+                'status, payment_status, collected_amount, agent_id', count='exact'
             ).gte('created_at', cutoff).order('created_at', desc=True))
             emp = emp_map()
             headers = ['#', 'التاريخ', 'تاريخ العقد', 'النوع', 'المبلغ', 'نسبة العمولة%',
@@ -258,7 +245,7 @@ def report_section(name):
 
         elif name in ('expenses', 'revenues'):
             date_col = 'expense_date' if name == 'expenses' else 'entry_date'
-            data = fetch_all(lambda: db.table(name).select('*').gte(
+            data = fetch_all(lambda: db.table(name).select('*', count='exact').gte(
                 date_col, fmt_d(cutoff)).order(date_col, desc=True))
             headers = ['#', 'التاريخ', 'البيان', 'الفئة', 'المبلغ', 'العملة',
                        'طريقة الدفع', 'الحالة', 'ملاحظات']
@@ -283,7 +270,7 @@ def report_section(name):
             ]
 
         elif name == 'listings':
-            data = fetch_all(lambda: db.table('listings').select('*').order(
+            data = fetch_all(lambda: db.table('listings').select('*', count='exact').order(
                 'created_at', desc=True))
             headers = ['#', 'العنوان', 'النوع', 'الحالة', 'السعر', 'العملة', 'المنطقة',
                        'غرف', 'حمامات', 'المساحة', 'التاريخ']
@@ -298,8 +285,8 @@ def report_section(name):
             summary = [f'عدد العقارات: {len(data)}']
 
         elif name == 'offplan':
-            data = fetch_all(lambda: db.table('offplan_projects').select('*').order(
-                'created_at', desc=True).order('id'))
+            data = fetch_all(lambda: db.table('offplan_projects').select('*', count='exact').order(
+                'created_at', desc=True))
             headers = ['#', 'المشروع', 'المطور', 'المنطقة', 'المدينة', 'الحالة',
                        'وحدات', 'مباع', 'من سعر', 'لسعر', 'التسليم']
             for i, r in enumerate(data, 1):
@@ -311,7 +298,7 @@ def report_section(name):
             summary = [f'عدد المشاريع: {len(data)}']
 
         elif name == 'developers':
-            data = fetch_all(lambda: db.table('developers').select('*').order('name'))
+            data = fetch_all(lambda: db.table('developers').select('*', count='exact').order('name'))
             headers = ['#', 'الاسم', 'التليفون', 'الإيميل', 'الموقع', 'نسبة العمولة%']
             for i, r in enumerate(data, 1):
                 rate = r.get('default_commission_rate')
@@ -321,8 +308,8 @@ def report_section(name):
             summary = [f'عدد المطورين: {len(data)}']
 
         elif name == 'owners':
-            data = db.table('owners').select('*').order(
-                'created_at', desc=True).limit(LIM).execute().data or []
+            data = fetch_all(lambda: db.table('owners').select('*', count='exact').order(
+                'created_at', desc=True))
             headers = ['#', 'الاسم', 'الموبايل', 'الإيميل', 'النوع', 'الجنسية', 'التاريخ']
             for i, r in enumerate(data, 1):
                 rows.append([i, r.get('name') or '—', r.get('phone') or '—',
@@ -331,13 +318,13 @@ def report_section(name):
             summary = [f'عدد الملّاك: {len(data)}']
 
         elif name == 'employees':
-            emps = db.table('employees').select(
-                'id, full_name, email, role, title, level, total_xp'
-            ).eq('is_active', True).execute().data or []
-            acts = db.table('actions_log').select('employee_id').gte(
-                'created_at', cutoff).limit(LIM).execute().data or []
-            txs = db.table('transactions').select('agent_id, commission_amount').gte(
-                'created_at', cutoff).eq('status', 'completed').limit(LIM).execute().data or []
+            emps = fetch_all(lambda: db.table('employees').select(
+                'id, full_name, email, role, title, level, total_xp', count='exact'
+            ).eq('is_active', True))
+            acts = fetch_all(lambda: db.table('actions_log').select('employee_id', count='exact').gte(
+                'created_at', cutoff))
+            txs = fetch_all(lambda: db.table('transactions').select('agent_id, commission_amount', count='exact').gte(
+                'created_at', cutoff).eq('status', 'completed'))
             act_n, deal_n, comm_n = {}, {}, {}
             for a in acts:
                 k = a.get('employee_id')
@@ -359,7 +346,7 @@ def report_section(name):
                        f'إجمالي العمولات: {_money(sum(comm_n.values()))} د.إ']
 
         elif name == 'attendance':
-            data = fetch_all(lambda: db.table('attendance').select('*').gte(
+            data = fetch_all(lambda: db.table('attendance').select('*', count='exact').gte(
                 'date', fmt_d(cutoff)).order('date', desc=True))
             emp = emp_map()
             headers = ['#', 'التاريخ', 'الموظف', 'الحضور', 'الانصراف', 'الساعات', 'الحالة']
@@ -377,7 +364,7 @@ def report_section(name):
 
         elif name == 'bot':
             data = fetch_all(lambda: db.table('bot_messages').select(
-                'role, bot_name, content, is_fallback, handoff, created_at'
+                'role, bot_name, content, is_fallback, handoff, created_at', count='exact'
             ).gte('created_at', cutoff).order('created_at', desc=True))
             headers = ['#', 'التاريخ', 'الطرف', 'البوت', 'الرسالة', 'احتياطي؟', 'تحويل؟']
             for i, r in enumerate(data, 1):
@@ -408,18 +395,22 @@ def master_report():
     try:
         from collections import defaultdict
 
+        from modules.report_rows import iter_report_rows
+
         # ── المالية (نفس منطق ledger-overview) ──
-        rev = db.table('revenues').select('amount, status, category').limit(5000).execute().data or []
-        exp = db.table('expenses').select('amount, status, category').limit(5000).execute().data or []
+        rev = iter_report_rows(lambda: db.table('revenues').select('amount, status, category', count='exact'))
+        exp = iter_report_rows(lambda: db.table('expenses').select('amount, status, category', count='exact'))
         rev_total = sum(float(r.get('amount') or 0) for r in rev if r.get('status') != 'cancelled')
-        exp_total = sum(float(e.get('amount') or 0) for e in exp if e.get('status') != 'cancelled')
+        exp_total = 0.0
         exp_by_cat = defaultdict(float)
         for e in exp:
             if e.get('status') != 'cancelled':
-                exp_by_cat[e.get('category') or 'other'] += float(e.get('amount') or 0)
+                amount = float(e.get('amount') or 0)
+                exp_total += amount
+                exp_by_cat[e.get('category') or 'other'] += amount
 
         # ── الليدز حسب الحالة والمصدر ──
-        leads = db.table('leads').select('status, source').eq('is_active', True).limit(10000).execute().data or []
+        leads = iter_report_rows(lambda: db.table('leads').select('status, source', count='exact').eq('is_active', True))
         by_status = defaultdict(int); by_source = defaultdict(int)
         for ld in leads:
             by_status[ld.get('status') or 'new'] += 1
@@ -427,12 +418,12 @@ def master_report():
 
         # ── أداء الموظفين آخر ٣٠ يوم ──
         cutoff = (datetime.utcnow() - timedelta(days=30)).isoformat()
-        agents = db.table('employees').select('id, full_name, role').in_(
-            'role', ['sales_agent', 'telesales']).eq('is_active', True).execute().data or []
-        actions = db.table('actions_log').select('employee_id, xp_earned').gte(
-            'created_at', cutoff).execute().data or []
-        deals = db.table('transactions').select('agent_id, commission_amount').gte(
-            'created_at', cutoff).eq('status', 'completed').execute().data or []
+        agents = iter_report_rows(lambda: db.table('employees').select('id, full_name, role', count='exact').in_(
+            'role', ['sales_agent', 'telesales']).eq('is_active', True))
+        actions = iter_report_rows(lambda: db.table('actions_log').select('employee_id, xp_earned', count='exact').gte(
+            'created_at', cutoff))
+        deals = iter_report_rows(lambda: db.table('transactions').select('agent_id, commission_amount', count='exact').gte(
+            'created_at', cutoff).eq('status', 'completed'))
         stats = {a['id']: {'name': a['full_name'], 'xp': 0, 'actions': 0, 'deals': 0, 'commission': 0.0} for a in agents}
         for row in actions:
             s = stats.get(row.get('employee_id'))
@@ -452,7 +443,7 @@ def master_report():
                 'expense_by_category': dict(exp_by_cat),
             },
             'leads': {
-                'total': len(leads), 'by_status': dict(by_status), 'by_source': dict(by_source),
+                'total': sum(by_status.values()), 'by_status': dict(by_status), 'by_source': dict(by_source),
             },
             'employees': sorted(stats.values(), key=lambda x: x['commission'], reverse=True),
             'period_days': 30,
@@ -467,13 +458,14 @@ def weekly_performance_report():
     """أداء كل مندوب في آخر ٧ أيام مقابل متوسط الفريق — شاشة يفتحها
     المدير/الأدمن وقت ما يحب، مش بس لما ييجي الإشعار."""
     try:
+        from modules.report_rows import iter_report_rows
         cutoff = (datetime.utcnow() - timedelta(days=7)).isoformat()
-        agents = db.table('employees').select('id, full_name').in_(
-            'role', ['sales_agent', 'telesales']).eq('is_active', True).execute().data or []
-        actions = db.table('actions_log').select('employee_id, xp_earned').gte(
-            'created_at', cutoff).execute().data or []
-        deals = db.table('transactions').select('agent_id, commission_amount').gte(
-            'created_at', cutoff).eq('status', 'completed').execute().data or []
+        agents = iter_report_rows(lambda: db.table('employees').select('id, full_name', count='exact').in_(
+            'role', ['sales_agent', 'telesales']).eq('is_active', True))
+        actions = iter_report_rows(lambda: db.table('actions_log').select('employee_id, xp_earned', count='exact').gte(
+            'created_at', cutoff))
+        deals = iter_report_rows(lambda: db.table('transactions').select('agent_id, commission_amount', count='exact').gte(
+            'created_at', cutoff).eq('status', 'completed'))
 
         stats = {a['id']: {'employee_id': a['id'], 'name': a['full_name'],
                             'xp': 0, 'actions': 0, 'deals': 0, 'commission': 0.0} for a in agents}

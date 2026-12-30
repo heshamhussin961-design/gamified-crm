@@ -1,0 +1,260 @@
+.property-home {
+  --property-aqua: var(--ws-aqua, #178683);
+  --property-violet: var(--ws-violet, #8265c3);
+  --property-amber: var(--ws-amber, #ae7023);
+  --property-gutter: clamp(16px, 2.1cqi, 30px);
+}
+.property-hero {
+  margin-bottom: 16px;
+  background: var(--ws-surface);
+  border: 1px solid var(--ws-rule);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: var(--ws-shadow);
+}
+.property-day {
+  position: relative;
+  isolation: isolate;
+  --property-sky: radial-gradient(ellipse at 87% 76%, color-mix(in srgb, var(--property-aqua) 14%, transparent), transparent 34%);
+  background: var(--property-sky), linear-gradient(105deg, var(--ws-surface), var(--ws-row) 42%, var(--ws-tint));
+  padding: 22px var(--property-gutter) 24px;
+  padding-inline-end: 31%;
+}
+.property-day:dir(rtl) {
+  --property-sky: radial-gradient(ellipse at 13% 76%, color-mix(in srgb, var(--property-aqua) 14%, transparent), transparent 34%);
+  background: var(--property-sky), linear-gradient(255deg, var(--ws-surface), var(--ws-row) 42%, var(--ws-tint));
+}
+.property-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--ws-blue);
+  font: 600 13px/1.55 var(--ws-font);
+  margin-bottom: 6px;
+}
+.property-eyebrow::before {content: ""; width: 22px; height: 2px; background: var(--property-aqua)}
+.property-day .overview-intro {padding: 0; align-items: center; gap: 16px}
+.property-day .overview-intro > div {min-width: 0; flex: 1 1 180px}
+.property-day .overview-intro p {margin-top: 4px}
+.property-day .overview-intro dl {padding: 0; background: transparent; gap: 12px 0}
+.property-day .overview-intro dl:empty {display: none}
+.property-day .overview-intro dl > div {padding-inline: clamp(10px, 1.55cqi, 24px)}
+.property-day .overview-intro dl > div:first-child {padding-inline-start: 0}
+.property-day .overview-intro dl > div:last-child {padding-inline-end: 0}
+.property-day .overview-intro dd {font-size: 24px}
+.property-day .overview-intro dl > div:nth-child(2) dd {color:var(--ws-blue)}
+.property-day .overview-intro dl > div:nth-child(3) dd {color:var(--property-aqua)}
+.property-skyline {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: 0;
+  width: 30%;
+  max-height: 100%;
+  color: var(--ws-blue);
+  pointer-events: none;
+  opacity: .9;
+  z-index: -1;
+}
+.property-skyline:dir(rtl) {transform: scaleX(-1)}
+.property-skyline {--property-sunset:#b75c1c; --property-window:#ac561b}
+html[data-theme=dark] .property-skyline {--property-sunset:#ffb97a; --property-window:#ffcc87}
+.property-sun {stroke:var(--property-aqua); stroke-opacity:.38}
+.property-air {opacity:.42}
+.property-flight {opacity:.85}
+.property-towers {fill:url(#propertyStone); fill-opacity:.8; stroke-width:1.25}
+.property-lights {stroke:var(--property-window); stroke-width:1.8}
+.property-lights circle {fill:var(--property-window); stroke-width:.5}
+.property-trace {stroke:var(--property-aqua); stroke-width:1.8; opacity:0}
+.property-water {opacity:.65}
+.property-water path:last-child {stroke:var(--property-aqua)}
+.property-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--ws-rule);
+}
+.property-links > a {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 7px 10px;
+  text-align: center;
+  color: var(--ws-ink);
+  font: 600 14px/1.45 var(--ws-font);
+  text-decoration: none;
+  border-radius: 12px;
+  transition: color .18s ease, background-color .18s ease;
+}
+.property-links > a .anticon {font-size: 18px; color: var(--ws-blue)}
+.property-links > a:last-child .anticon {color:var(--property-aqua)}
+.property-links > a:hover, .property-links > a:focus-visible {background: var(--ws-tint); color: var(--ws-blue)}
+.property-links > a:focus-visible, .property-home .overview-lead:focus-visible {outline: 2px solid var(--ws-blue); outline-offset: 1px}
+.property-home .overview-metric {
+  --metric-accent: var(--ws-blue);
+  border: 1px solid var(--ws-rule);
+  border-radius: 16px;
+  background: var(--ws-surface);
+}
+.property-home .overview-metric:is([data-kind=won], [data-kind=calls]) {--metric-accent: var(--property-aqua)}
+.property-home .overview-metric[data-kind=revenue] {--metric-accent: var(--property-amber)}
+.property-home .overview-metric:is([data-kind=conversion], [data-kind=messages]) {--metric-accent: var(--property-violet)}
+.property-home .overview-metric {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--metric-accent) 4%, var(--ws-surface)), var(--ws-surface) 68%);
+  font-variant-numeric: tabular-nums;
+}
+.property-mini {width: 100%; height: 32px; margin-top: auto; flex: none}
+.property-mini:dir(rtl) {transform: scaleX(-1)}
+.property-home .overview-value {letter-spacing: -0.018em}
+.property-home .overview-metric .trend-up bdi, .property-home .overview-metric .trend-down bdi {font-weight: 700}
+.property-home .overview-metric .overview-label .anticon {
+  background: color-mix(in srgb, var(--metric-accent) 12%, var(--ws-surface));
+  color: var(--metric-accent);
+}
+.property-home .overview-pair > :only-child {grid-column: 1 / -1}
+.property-home .overview-body .ant-list-item-meta {min-width: 0}
+.property-home .overview-body .ant-list-item-meta-content {overflow-wrap: anywhere}
+.property-home .overview-body .ant-list-item-action {flex-shrink: 0}
+.property-home .overview-lead {display:inline-flex; align-items:center; min-height: 44px; overflow-wrap: anywhere; max-width: 100%; text-decoration:none}
+.property-home .property-tasks .ant-list-item {padding-block: 7px 12px}
+.property-home .property-tasks .ant-list-item-meta-title {margin-bottom:0}
+.property-home .property-tasks .ant-btn {min-width:44px; min-height:44px}
+.property-task-meta {display:flex; gap:6px; align-items:center; flex-wrap:wrap; color:var(--ws-muted); font-size:13px}
+.property-task-meta .ant-tag {margin:0}
+.property-task-meta[data-bucket=urgent] > span:last-child {color:var(--property-amber)}
+.property-count {
+  display:inline-grid; place-items:center;
+  font-size:14px; color:var(--ws-blue); background:var(--ws-tint);
+  padding-inline: 7px; min-width:24px; min-height:24px; border-radius:8px; margin-inline-start:5px;
+}
+.property-note {display:block; font-weight:500; font-size:13px; color:var(--ws-muted); margin-bottom:14px}
+.property-home .overview-charts .ant-space {min-width:0; overflow-wrap:anywhere}
+.property-home .overview-charts .ant-list-item > b {margin-inline-start:10px; flex:none}
+.property-home .ant-pro-card-body {scrollbar-width: thin; scrollbar-color: var(--ws-rule) transparent}
+.property-home .recharts-wrapper {direction: ltr}
+.property-home .recharts-tooltip-wrapper {direction: inherit}
+.property-home:dir(rtl) .recharts-default-tooltip {direction: rtl}
+.property-legend, .property-legend span, .property-source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ws-ink);
+  font-variant-numeric: tabular-nums;
+}
+.property-legend {gap: 8px 18px; margin: 0 2px 17px; flex-wrap: wrap; font-size: 13px}
+.property-legend i {height: 3px; width: 16px; border-radius: 3px}
+.property-legend small {margin-inline-start: auto; color: var(--ws-muted); font-size: 13px}
+.property-source {justify-content: space-between; padding: 5px 0}
+.property-source > :first-child {overflow-wrap: anywhere}
+.property-source > :last-child {flex: none}
+.property-source-chart {position:relative}
+.property-source-chart .recharts-tooltip-wrapper {z-index:1}
+.property-total {
+  display:grid; position:absolute; inset:0; align-content:center; text-align:center;
+  color:var(--ws-muted); font-size:13px; pointer-events:none;
+}
+.property-total b {font-size:22px; line-height:1.2; font-variant-numeric:tabular-nums; color:var(--ws-ink)}
+.property-sources {max-height:232px; overflow-y:auto; scrollbar-width:thin}
+.property-values {font-size:14px; margin-top:8px; border-top:1px solid var(--ws-rule)}
+.property-values summary {
+  cursor:pointer; color:var(--ws-blue); list-style:none; display:flex;
+  align-items:center; gap:8px; min-height:44px; font-weight:600;
+}
+.property-values summary::-webkit-details-marker {display:none}
+.property-values summary::after {
+  content:""; width:8px; height:8px; margin-inline:auto 7px; border:solid currentColor;
+  border-width:0 1.5px 1.5px 0; transform:rotate(45deg);
+}
+.property-values[open] summary::after {transform:rotate(225deg)}
+.property-values summary:focus-visible {outline:2px solid var(--ws-blue); outline-offset:1px; border-radius:5px}
+.property-values > div {overflow:auto; max-height:235px; scrollbar-width:thin}
+.property-values table {width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums}
+.property-values th,.property-values td {text-align:end; padding:9px 8px; color:var(--ws-ink); border-bottom:1px solid var(--ws-rule)}
+.property-values tbody th,.property-values thead th:first-child {text-align:start}
+.property-values thead th {position:sticky; top:0; background:var(--ws-row)}
+.property-funnel {
+  display: grid;
+  grid-template-columns: minmax(0, 35%) minmax(0, 1fr) auto;
+  gap: 12px;
+  margin-bottom: 13px;
+  align-items: center;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width: 920px) {
+  .property-day {padding-inline-end: 35%; padding-block: 18px}
+  .property-day .overview-intro {display: grid; grid-template-columns: minmax(0,1fr)}
+  .property-skyline {width: 35%}
+  .property-links > a {flex: 1 1 29%}
+}
+@container (max-width: 670px) {
+  .property-hero {margin-bottom: 10px; border-radius: 16px}
+  .property-day {padding: 15px 14px 14px}
+  .property-day .overview-intro > div, .property-eyebrow {padding-inline-end: 32%}
+  .property-skyline {width: 34%; top: 11px; bottom: auto; height: 86px}
+  .property-towers {stroke-width:1.8}
+  .property-day .overview-intro dl {padding-top: 12px; border-top: 1px solid var(--ws-rule); gap: 8px}
+  .property-day .overview-intro dl > div {padding: 0; overflow-wrap: anywhere}
+  .property-day .overview-intro dd {font-size: 19px}
+  .property-links {gap: 3px; padding: 5px}
+  .property-links > a {flex: 1 1 44%; justify-content: flex-start; font-size: 13px; padding-inline: 8px; gap: 7px}
+  .property-links > a .anticon {font-size: 16px}
+  .property-home .overview-metric {border-radius: 14px}
+  .property-home .property-mini {height:24px}
+  .property-values {font-size:13px}
+  .property-values th,.property-values td {padding:9px 4px}
+  .property-home .property-tasks .ant-list-item-action > li {padding-inline:0}
+  .property-home .property-tasks .ant-list-item-action-split {display:none}
+  .property-home .overview-tabs .ant-segmented-item-label {min-height: 42px; display: grid; align-items: center}
+  .property-legend {gap: 7px 12px}
+}
+@container (max-width: 350px) {
+  .property-home .overview-label {flex-wrap: wrap}
+  .property-links > a {padding-inline: 4px}
+}
+/* The sky stays behind the controls. Only the illustration loops. */
+@keyframes property-cloud-drift {from {transform:translateX(-10px)} to {transform:translateX(13px)}}
+@keyframes property-flight-path {
+  0% {transform:translate(-85px,16px); opacity:0}
+  6%,58% {opacity:.86}
+  73%,100% {transform:translate(248px,-45px); opacity:0}
+}
+@keyframes property-sundown {to {transform:translateY(6px); opacity:.74}}
+@keyframes property-lamps {0%,24% {opacity:.25} 53%,100% {opacity:.95}}
+@keyframes property-shimmer {from {transform:translateX(-5px); opacity:.48} to {transform:translateX(7px); opacity:1}}
+@keyframes property-first-light {
+  0% {stroke-dashoffset:1; opacity:.9}
+  70% {stroke-dashoffset:0; opacity:.9}
+  100% {stroke-dashoffset:0; opacity:0}
+}
+@keyframes property-spark-line {
+  from {stroke-dasharray:1 1; stroke-dashoffset:1}
+  to {stroke-dasharray:1 1; stroke-dashoffset:0}
+}
+@keyframes property-spark-wash {from {opacity:0} to {opacity:1}}
+@media (prefers-reduced-motion:no-preference) {
+  .property-air path {animation:property-cloud-drift 14s ease-in-out infinite alternate}
+  .property-air path:last-child {animation-direction:alternate-reverse; animation-duration:20s}
+  .property-flight {animation:property-flight-path 22s linear -5s infinite}
+  .property-sun {animation:property-sundown 12s ease-in-out infinite alternate}
+  .property-lights path {animation:property-lamps 6.2s ease-in-out infinite alternate}
+  .property-lights path:nth-child(2) {animation-delay:-5s; animation-duration:7s}
+  .property-lights circle {animation:property-lamps 2.8s ease-in-out infinite alternate}
+  .property-water path {animation:property-shimmer 5s ease-in-out infinite alternate}
+  .property-water path:last-child {animation-delay:-3s}
+  html:not([data-motion=paused]) .property-trace {
+    stroke-dasharray:1 1;
+    animation:property-first-light 2.1s ease-out;
+  }
+  html:not([data-motion=paused]) .property-mini polyline {
+    animation:property-spark-line .82s cubic-bezier(.3,.1,.25,1);
+  }
+  html:not([data-motion=paused]) .property-mini polygon {animation:property-spark-wash .5s .28s backwards}
+  html[data-motion=paused] .property-skyline * {animation-play-state:paused}
+}
+@media (prefers-reduced-motion: reduce) {
+  .property-home *, .property-home *::before, .property-home *::after {transition: none !important; animation: none !important}
+}

@@ -1,0 +1,346 @@
+/* BARQ 360 — desktop and handset share the same paper, ink and action colors.
+   Keep theme selection and density in appearance.ts / the original workspace. */
+html.barq-ui:root[data-theme] {
+  --coast-paper: #fcfaf3;
+  --coast-sage: #d7e7de;
+  --coast-pine: #073e3b;
+  --coast-coral: #c54924;
+  --coast-rust: #973515;
+  --coast-soft: #f8e6d6;
+  --coast-field: #829e91;
+  --coast-head: #f4f3eae8;
+  --coast-hover: #155d53;
+  --coast-selected: #07453f;
+  --coast-water: #c2dcd2;
+  --coast-on-action: #fffdf5;
+  --coast-shadow: #193d3410;
+  --ws-page: #eff1e9;
+  --ws-surface: var(--coast-paper);
+  --ws-pane: #f5f4eb;
+  --ws-nav: #e2ede4;
+  --ws-row: #e9efe6;
+  --ws-rule: #c1d1c7;
+  --ws-glint: #fffef487;
+  --ws-ink: var(--coast-pine);
+  --ws-muted: #405f57;
+  --ws-blue: #0b6057;
+  --ws-aqua: #12654d;
+  --ws-violet: #735089;
+  --ws-amber: #934617;
+  --ws-red: #a8333d;
+  --ws-tint: var(--coast-sage);
+  --ws-cta: #073e3b;
+  --ws-aura: #82baa12b;
+  --ws-second: #f7bc852d;
+  --ws-shadow: 0 1px 2px var(--coast-shadow), 0 6px 16px #092e2510, inset 0 1px var(--ws-glint);
+  --ws-font: 'IBM Plex Sans Arabic','Segoe UI',Tahoma,Arial,sans-serif;
+  --focus: #9d3e1b;
+  --st-new:#085849; --st-new-bg:#d8ece4;
+  --st-contacted:#14546d; --st-contacted-bg:#dfeef0;
+  --st-interested:#74411f; --st-interested-bg:#fae5ce;
+}
+html.barq-ui:root[data-theme=dark] {
+  --coast-paper: #193431;
+  --coast-sage: #244943;
+  --coast-pine: #edf4e9;
+  --coast-coral: #fa9b71;
+  --coast-rust: #ffb28e;
+  --coast-soft: #53392e;
+  --coast-field: #648e84;
+  --coast-head: #162f2de8;
+  --coast-hover: #16715f;
+  --coast-selected: #195d52;
+  --coast-water: #2d5853;
+  --coast-shadow: #0514113d;
+  --ws-page: #102522;
+  --ws-pane: #1b3935;
+  --ws-nav: #142e2c;
+  --ws-row: #21423c;
+  --ws-rule: #365751;
+  --ws-glint: #bff5dc14;
+  --ws-muted: #b6cec4;
+  --ws-blue: #93e6d4;
+  --ws-aqua: #86dfb4;
+  --ws-violet: #ddc0f1;
+  --ws-amber: #ffbe85;
+  --ws-red: #ffabb0;
+  --ws-cta: #12604f;
+  --ws-aura: #278c7828;
+  --ws-second: #dfa17b12;
+  --ws-shadow: 0 4px 12px var(--coast-shadow), inset 0 1px var(--ws-glint);
+  --focus: #ffb58c;
+  --st-new:#9ce8d1; --st-new-bg:#224c40;
+  --st-contacted:#a5ddec; --st-contacted-bg:#23474e;
+  --st-interested:#ffca9b; --st-interested-bg:#53392e;
+}
+html.barq-ui[data-theme] body {
+  --primary:var(--ws-cta);
+  --on-primary:var(--coast-on-action);
+  --link:var(--ws-blue);
+  --glass-tint-strong:var(--ws-surface);
+  --glass-radius:12px;
+  --glass-radius-lg:16px;
+  accent-color:var(--ws-blue);
+  font-variant-numeric:tabular-nums;
+  -webkit-font-smoothing:antialiased;
+}
+html.barq-ui[data-theme][lang^=en] {
+  --ws-font: 'Plus Jakarta Sans','Segoe UI',Arial,'IBM Plex Sans Arabic',sans-serif;
+}
+html.barq-ui[lang^=en] :is(h1,h2,.ant-page-header-heading-title,.brand-title,.overview-value,.sd-figures bdi) {
+  letter-spacing:-.025em;
+}
+html.barq-ui[data-theme] :is(.ant-layout,.ant-menu,.ant-page-header,.ant-table,.ant-typography,.ant-input,.ant-form,.ant-picker,.ant-btn,.ant-card,.ant-dropdown,.ant-modal,.ant-select,.ant-drawer) {
+  font-family:var(--ws-font);
+}
+
+/* A solid navigation rail and a translucent top bar over the water. */
+html.barq-ui[data-theme] #root .ant-layout-content,
+html.barq-ui #root :is(.m-app,.sales-desk,.ws-login) {
+  background:linear-gradient(180deg,var(--coast-sage),transparent 33rem),var(--ws-page)!important;
+}
+html.barq-ui[data-theme] #root .ant-layout .ant-layout-sider,
+html.barq-ui[data-theme] #root .sales-desk .b-rail {
+  background:linear-gradient(175deg,var(--coast-water),transparent 15rem),var(--ws-nav)!important;
+  border-inline-end:1px solid var(--ws-rule)!important;
+  color:var(--ws-ink)!important;
+}
+html.barq-ui[data-theme] #root .ant-layout .ant-layout-sider .ant-layout-sider-trigger {
+  color:var(--ws-blue)!important; background:var(--ws-pane)!important;
+}
+html.barq-ui[data-theme] #root .ant-layout-sider .ant-menu :is(.ant-menu-item,.ant-menu-submenu-title),
+html.barq-ui[data-theme] #root .sales-desk .b-rail button {
+  font-weight:500; color:var(--ws-ink)!important; border-radius:9px!important;
+}
+html.barq-ui[data-theme] #root .ant-layout-sider .ant-menu :is(.ant-menu-item:hover,.ant-menu-submenu-title:hover,.ant-menu-submenu-open>.ant-menu-submenu-title),
+html.barq-ui[data-theme] #root .sales-desk .b-rail nav button:enabled:hover {
+  background:var(--coast-water)!important; color:var(--ws-ink)!important;
+}
+html.barq-ui[data-theme] #root .ant-layout .ant-layout-sider .ant-menu .ant-menu-item.ant-menu-item-selected,
+html.barq-ui[data-theme] #root .sales-desk .b-rail nav button[aria-pressed=true] {
+  border-radius:9px!important; font-weight:650; background:var(--coast-selected)!important;
+  color:var(--coast-on-action)!important; box-shadow:0 3px 7px var(--coast-shadow)!important;
+}
+html.barq-ui[data-theme] #root .ant-layout-sider .ant-menu .ant-menu-item-selected :is(a,.anticon,.ant-menu-title-content),
+html.barq-ui[data-theme] #root .sales-desk .b-rail nav button[aria-pressed=true] .anticon {
+  color:inherit!important;
+}
+html.barq-ui #root .ant-layout-sider .ant-menu .ant-menu-item-selected::after {border-color:#f5a079!important}
+html.barq-ui[data-theme] #root .ant-layout .ant-layout-header,
+html.barq-ui[data-theme] #root :is(.m-top,.m-tabs,.bottom-nav) {
+  background:var(--ws-pane)!important; border-color:var(--ws-rule)!important;
+  box-shadow:0 2px 10px var(--coast-shadow)!important;
+}
+@supports(backdrop-filter:blur(12px)) {
+  @media (min-width:900px) and (prefers-reduced-transparency:no-preference) and (prefers-contrast:no-preference) {
+    html.barq-ui[data-theme]:not(.low-end) #root .ant-layout .ant-layout-header {
+      background:var(--coast-head)!important; backdrop-filter:blur(14px)!important;
+    }
+  }
+}
+html.barq-ui #root .bq-mark,html.barq-ui #root .bq-mark--property {
+  color:#fff6e8; background:var(--coast-selected); border-radius:10px; box-shadow:var(--ws-shadow);
+}
+html.barq-ui[data-theme] #root .ant-layout-sider .brand-title img {
+  border-radius:10px; padding:3px; box-shadow:none; background:#f1f2e8;
+}
+html.barq-ui #root .ant-layout-header .ant-avatar:not(.ant-avatar-image),
+html.barq-ui #root :is(.ws-thread,.company-chat-messages) .ant-avatar:not(.ant-avatar-image) {
+  color:var(--coast-on-action)!important; background:var(--coast-selected)!important;
+}
+html.barq-ui[data-theme] #root .ant-layout-header .ant-btn-text:not(.ant-btn-dangerous) {
+  color:var(--ws-ink)!important;
+}
+html.barq-ui #root .ant-layout-header .ws-open-search {
+  border:1px solid var(--ws-rule)!important;background:var(--ws-surface)!important;
+  box-shadow:none!important;color:var(--ws-muted)!important;
+}
+html.barq-ui[data-theme] #root .ant-layout-header .ws-open-search kbd {
+  background:var(--ws-row); border-color:var(--ws-rule); color:var(--ws-muted);
+}
+
+/* Operational hierarchy stays readable in compact mode and under long Arabic labels. */
+html.barq-ui #root .page-fade :is(.section-icon,.lead-initial,.overview-metric .overview-label .anticon),
+html.barq-ui #root .ws-team button .ws-avatar {
+  color:var(--ws-blue); background:var(--ws-tint); border-radius:11px;
+}
+html.barq-ui #root .page-fade :is(.overview-metric[data-kind=revenue],.overview-metric[data-kind=followups]) .overview-label .anticon,
+html.barq-ui #root .ws-team button:nth-child(3n+2) .ws-avatar {
+  color:var(--coast-rust);background:var(--coast-soft);
+}
+html.barq-ui #root .page-fade :is(.overview-metric[data-kind=conversion],.overview-metric[data-kind=meetings]) .overview-label .anticon {
+  color:var(--ws-violet);background:color-mix(in srgb,var(--ws-violet) 12%,var(--ws-surface));
+}
+html.barq-ui #root .section-metrics dt::before,html.barq-ui #root .sd-head p::before,
+html.barq-ui #root .property-eyebrow::before {background:var(--coast-coral)}
+html.barq-ui[data-theme] #root .page-fade :is(.ant-pro-card,.ant-card,.sd-block,.sd-figures article,.sd-queue,.property-hero,.section-metrics>div,.overview-metric),
+html.barq-ui #root .m-app :is(.m-kpi,.m-card,.m-lead) {
+  border:1px solid var(--ws-rule)!important; border-radius:14px!important;
+  box-shadow:var(--ws-shadow)!important;
+}
+html.barq-ui[data-theme] #root .page-fade .ant-card .ant-card {box-shadow:none!important}
+html.barq-ui[data-theme] #root .page-fade :is(.sd-figures article:not(:first-child),.property-home .overview-metric,.section-metrics>div) {
+  background:linear-gradient(130deg,var(--ws-surface) 51%,var(--ws-pane))!important;
+}
+html.barq-ui #root .sd-figures article:first-child {
+  background:radial-gradient(ellipse at 95% 112%,#397869,transparent 64%),linear-gradient(125deg,#073e3b,#10554c);
+  color:#fffdf5; --tone:#fbbe90;
+}
+html.barq-ui #root .sd-figures article:first-child :is(div,small) {color:#d5eee5}
+html.barq-ui #root .sd-figures article:first-child .sd-orbit {color:#89d8bf85}
+html.barq-ui #root .sd-queue {background:var(--ws-pane)}
+html.barq-ui #root .bq-mast:not(:has(.coast-scene)),html.barq-ui #root .property-home .property-day:not(:has(.coast-scene)) {
+  background:linear-gradient(125deg,var(--coast-sage),var(--ws-surface) 75%,var(--coast-soft));
+}
+html.barq-ui #root .bq-mast {border-radius:14px}
+html.barq-ui #root .property-home .property-links {background:var(--ws-pane)}
+html.barq-ui #root .property-home .property-links a,html.barq-ui #root .sd-root .sd-head a {
+  color:var(--ws-ink);border-radius:9px;
+}
+html.barq-ui #root .property-home .property-links a .anticon {color:var(--ws-blue)}
+html.barq-ui #root .property-home .property-links a[href$="/shared-projects"] {
+  color:var(--ws-blue); background:var(--ws-tint);
+}
+html.barq-ui #root :is(.sd-head a:not(.sd-primary),.property-home .property-links a):hover {
+  background:var(--coast-water); color:var(--ws-ink);
+}
+html.barq-ui #root .overview-finance-nav a {background:var(--ws-tint)}
+html.barq-ui #root .overview-finance-nav a:hover {background:var(--coast-water)}
+html.barq-ui #root .page-fade .lead-bar {border-radius:14px 14px 0 0}
+html.barq-ui #root .lead-score[data-tone=mid] i span {background:#a16937}
+html.barq-ui #root .lead-score[data-tone=high] i span {background:#19856e}
+html.barq-ui[data-theme=dark] #root .lead-score[data-tone=mid] i span {background:#ffb47d}
+html.barq-ui[data-theme=dark] #root .lead-score[data-tone=high] i span {background:#77d8c3}
+
+/* Forms, popovers and selected rows also exist in document.body portals. */
+html.barq-ui[data-theme] :is(.ant-table,.ant-table-container,.ant-table-cell-fix-left,.ant-table-cell-fix-right,.ant-pro-table-list-toolbar,.ant-modal-content,.ant-modal-header,.ant-drawer-content,.ant-drawer-header,.ant-dropdown-menu,.ant-select-dropdown,.ant-picker-panel-container,.ant-popover-inner,.ant-popconfirm-inner-content) {
+  color:var(--ws-ink); background:var(--ws-surface)!important; border-color:var(--ws-rule)!important;
+}
+html.barq-ui[data-theme] :is(.ant-modal-title,.ant-drawer-title,.ant-popover-title,.ant-card-head-title,.ant-pro-card-title,.ant-form-item-label>label,.ant-select-item,.ant-dropdown-menu-item,.ant-picker-input>input,.ant-dropdown-menu-submenu-title,.ant-table-tbody td,.ant-pagination-item a) {
+  color:var(--ws-ink);
+}
+html.barq-ui[data-theme] .ant-table-wrapper .ant-table-thead>tr>th {
+  background:var(--ws-row)!important;color:var(--ws-muted)!important;
+  border-color:var(--ws-rule)!important; font-weight:650;
+}
+html.barq-ui[data-theme] #root .page-fade .ant-table-tbody>tr.ant-table-row-selected>td,
+html.barq-ui[data-theme] #root .page-fade .ant-table-tbody>tr.ant-table-row-selected:hover>td {
+  background:var(--ws-tint)!important;
+}
+html.barq-ui[data-theme] .ant-dropdown-menu .ant-dropdown-menu-item:not(.ant-dropdown-menu-item-danger):not(.ant-dropdown-menu-item-disabled):hover,
+html.barq-ui[data-theme] .ant-select-dropdown .ant-select-item-option-active:not(.ant-select-item-option-disabled) {
+  color:var(--ws-ink)!important; background:var(--ws-row)!important;
+}
+html.barq-ui[data-theme] :is(.ant-select-item-option-selected:not(.ant-select-item-option-disabled),.ant-segmented-item-selected,.ant-pagination-item-active,.ant-dropdown-menu-item-selected) {
+  color:var(--ws-blue)!important; background:var(--ws-tint)!important; border-color:var(--ws-blue)!important;
+}
+html.barq-ui[data-theme] :is(.ant-pagination-item-active a,.ant-tabs-tab-active .ant-tabs-tab-btn,.ant-btn-link:not(.ant-btn-dangerous):enabled,.ant-select-item-option-selected .ant-select-item-option-state) {
+  color:var(--ws-blue)!important;
+}
+html.barq-ui[data-theme] :is(.ant-tabs-ink-bar,.ant-checkbox-checked .ant-checkbox-inner,.ant-switch-checked:not(.ant-switch-disabled),.ant-radio-checked .ant-radio-inner) {
+  background:var(--ws-cta)!important;border-color:var(--coast-field)!important;
+}
+html.barq-ui[data-theme] body :is(.ant-input:not(.ant-input-affix-wrapper input),.ant-input-affix-wrapper,.ant-select:not(.ant-select-disabled) .ant-select-selector,.ant-picker,.ant-input-number,.sales-desk input,.sales-desk select,.sales-desk textarea,.sd-filters select,.sd-filters form) {
+  background-color:var(--ws-surface)!important;border-color:var(--coast-field)!important;
+  color:var(--ws-ink); border-radius:9px;
+}
+html.barq-ui[data-theme] .ant-input-affix-wrapper>.ant-input {color:var(--ws-ink)}
+html.barq-ui[data-theme] body :is(.ant-input,.ant-input-affix-wrapper,.ant-picker,.ant-select-selector,.ant-input-number):focus-within {
+  border-color:var(--ws-blue)!important; box-shadow:0 0 0 3px color-mix(in srgb,var(--ws-blue) 17%,transparent)!important;
+}
+html.barq-ui[data-theme] body :is(.ant-input-status-error,.ant-input-affix-wrapper-status-error,.ant-select-status-error .ant-select-selector,.ant-picker-status-error,.ant-input-number-status-error,[aria-invalid=true]:not(.ant-select-selection-search-input)) {
+  border-color:var(--ws-red)!important;
+}
+html.barq-ui[data-theme] body :is(.ant-input,.ant-picker-input input,.sd-filters input,.vo-office :is(input,textarea))::placeholder,
+html.barq-ui[data-theme] body :is(.ant-select-selection-placeholder,.ant-select-arrow,.ant-picker-suffix,.ant-input-password-icon,.ant-drawer-close,.ant-modal-close) {
+  color:var(--ws-muted)!important;
+}
+html.barq-ui[data-theme] body .ant-btn-default:not(.ant-btn-dangerous):not(:disabled) {
+  background:var(--ws-surface)!important;color:var(--ws-ink)!important;border-color:var(--coast-field)!important;
+}
+html.barq-ui[data-theme] body .ant-btn-default:not(.ant-btn-dangerous):not(:disabled):hover {
+  background:var(--ws-row)!important;border-color:var(--ws-blue)!important;
+}
+html.barq-ui[data-theme] #root :is(.sd-head a.sd-primary,.ant-btn-primary:not(.ant-btn-dangerous):not(:disabled)),
+html.barq-ui[data-theme] body .ant-btn-primary:not(.ant-btn-dangerous):not(:disabled) {
+  background:var(--ws-cta)!important;color:var(--coast-on-action)!important;
+  border-color:transparent!important;box-shadow:inset 0 1px #ffffff1f,0 3px 7px var(--coast-shadow)!important;
+}
+html.barq-ui[data-theme] #root :is(.sd-head a.sd-primary,.ant-btn-primary:not(.ant-btn-dangerous):not(:disabled)):hover,
+html.barq-ui[data-theme] body .ant-btn-primary:not(.ant-btn-dangerous):enabled:hover {
+  background:var(--coast-hover)!important;
+}
+html.barq-ui[data-theme] .ant-btn {border-radius:9px}
+html.barq-ui[data-theme] .ant-btn-circle {border-radius:50%}
+html.barq-ui[data-theme] :is(.ant-btn-round,.chip,.ant-tag) {border-radius:999px}
+html.barq-ui[data-theme] #root .page-fade :focus-visible,
+html.barq-ui[data-theme] :is(.ant-modal,.ant-drawer,.ant-dropdown-menu,.bottom-nav,.m-tabs) :focus-visible {
+  outline:2px solid var(--focus);outline-offset:3px;
+}
+
+/* Login, team directory, two-way conversations and the virtual office. */
+html.barq-ui[data-theme] #root :is(.ws-login,.sales-desk) .b-art:not(:has(.coast-scene)) {
+  background:radial-gradient(ellipse at 75% 12%,var(--coast-soft),transparent 62%),
+    linear-gradient(152deg,var(--coast-water),var(--coast-sage));
+}
+html.barq-ui[data-theme] #root :is(.ws-login,.sales-desk) .b-orb {
+  background:var(--ws-pane);border:1px solid var(--ws-rule);
+  color:var(--ws-ink);box-shadow:0 18px 48px var(--coast-shadow),inset 0 1px var(--ws-glint);
+}
+html.barq-ui[data-theme] #root .ws-team button[aria-selected=true] .ws-avatar {
+  background:var(--coast-selected);color:var(--coast-on-action);
+}
+html.barq-ui[data-theme] .vo-office {
+  --panel:var(--ws-surface);--row:var(--ws-row);--page:var(--ws-page);
+  --glass:color-mix(in srgb,var(--panel) 95%,transparent);
+  --glint:var(--ws-glint);--shade:var(--coast-shadow);--solid:var(--ws-cta);
+  --label:#17443f;--tag:var(--ws-pane);--tag-line:var(--coast-field);
+  --focus:var(--ws-blue);--aqua:var(--ws-aqua);--lagoon:var(--ws-tint);
+  --amber:var(--ws-amber);--warm:var(--coast-soft);
+  --warm-line:color-mix(in srgb,var(--coast-rust) 35%,var(--coast-soft));
+  --red:var(--ws-red);--glow:var(--ws-aura);--halo:var(--ws-second);
+  --dot:color-mix(in srgb,var(--ws-blue) 15%,transparent);
+}
+html.barq-ui[data-theme] .vo-office .vo-head {
+  background:linear-gradient(105deg,var(--ws-tint),var(--ws-surface));
+}
+html.barq-ui[data-theme] .bq-dialogue article[data-ready=true] {
+  border-inline-start-color:var(--coast-rust);background:var(--coast-soft);
+}
+html.barq-ui[data-theme] .bq-dialogue article[data-received=true] {
+  border-inline-start-color:var(--ws-aqua);background:var(--ws-tint);
+}
+
+@media(max-width:767px) {
+  html.barq-ui[data-theme] #root :is(.m-top,.m-tabs,.bottom-nav) {
+    background:var(--ws-pane)!important;box-shadow:none!important;
+  }
+  html.barq-ui[data-theme] #root .ant-layout-header .ant-btn-text,
+  html.barq-ui[data-theme] #root .vo-office .vo-peer select {min-height:44px;min-width:44px}
+  html.barq-ui #root :is(.vo-office,.ws-login) :is(textarea,input,select) {font-size:16px}
+  html.barq-ui[data-theme] #root :is(.overview-metric,.section-metrics>div,.m-card,.m-lead,.m-kpi) {
+    border-radius:12px!important;
+  }
+  html.barq-ui[data-theme] #root .section-label h1 {text-wrap:balance}
+}
+@media(prefers-contrast:more) {
+  html.barq-ui:root[data-theme] {--ws-rule:var(--ws-muted);--coast-field:var(--ws-ink)}
+}
+@media(forced-colors:active) {
+  html.barq-ui #root :is(.ant-menu-item-selected,.ant-table-row-selected,.ant-segmented-item-selected,.m-tabs .on,.bottom-nav .on) {
+    outline:2px solid Highlight;outline-offset:-2px;
+  }
+}
+
+
+/* Keep the touch target on the wrapper; a second 44px input shifts the text below center. */
+html.barq-ui[data-theme] #root .lead-find .ant-input-search .ant-input-affix-wrapper > input.ant-input {
+  min-height:0!important; align-self:center; padding-block:0;line-height:1.5;
+}
+html.barq-ui[data-theme] #root .lead-find .ant-input-search .ant-btn.ant-input-search-button:enabled {
+  background:var(--ws-cta)!important;color:var(--coast-on-action)!important;
+  border-color:var(--ws-cta)!important;
+}
+html.barq-ui[data-theme] #root .lead-find .ant-input-search .ant-btn.ant-input-search-button:enabled:hover {
+  background:var(--coast-hover)!important;
+}

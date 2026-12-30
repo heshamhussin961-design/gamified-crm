@@ -62,7 +62,7 @@ function MetaLive() {
               <Popconfirm title={r.status === 'ACTIVE' ? t('نوقف الحملة؟') : t('نشغّل الحملة؟')} description={r.status === 'ACTIVE' ? undefined : t('⚠️ التشغيل بيبدأ صرف فلوس حقيقية فورًا')}
                 okText={t('أيوه')} cancelText={t('لأ')}
                 onConfirm={() => run(() => api(`/api/admin/ads/${r.id}/status`, { method: 'POST', body: { active: r.status !== 'ACTIVE' } }), r.status === 'ACTIVE' ? t('الحملة وقفت') : t('الحملة اشتغلت'), live.reload)}>
-                <Switch checked={r.status === 'ACTIVE'} />
+                <Switch aria-label={t('تشغيل حملة {0}', r.name || r.id)} checked={r.status === 'ACTIVE'} />
               </Popconfirm>
             ),
           },
@@ -221,7 +221,7 @@ export function CampaignsPage() {
             ),
           },
         ]} />
-      <Modal title={t('حملة جديدة')} open={open} onCancel={() => setOpen(false)} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy}
+      <Modal title={t('حملة جديدة')} open={open} onCancel={() => { form.resetFields(); setOpen(false); }} okText={t('حفظ')} cancelText={t('إلغاء')} confirmLoading={busy}
         onOk={() => form.validateFields().then((v) => run(() => api('/api/projects', { method: 'POST', body: v }), t('الحملة اتضافت ✅'),
           () => { form.resetFields(); setOpen(false); reload(); }))}>
         <Form form={form} layout="vertical">

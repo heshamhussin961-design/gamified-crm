@@ -1,0 +1,48 @@
+/* All decoration stays outside the data, never grabs a pointer or keyboard focus. */
+html.barq-ui #root :is(.property-home .property-day,.sd-head.bq-mast,.overview-intro.coast-intro):has(>.coast-scene) {
+ --coast-h:clamp(85px,8.4vw,150px);
+ position:relative;isolation:isolate;overflow:hidden;
+ padding-inline:clamp(16px,2vw,30px);
+ padding-block:19px calc(var(--coast-h) + 8px);
+ background:linear-gradient(148deg,#d9e8df,#eceddd);
+ border-radius:15px;
+}
+html.barq-ui #root .property-home .property-day:has(.coast-scene){border-radius:0}
+html.barq-ui #root .sd-head.bq-mast:has(.coast-scene)::after{content:none}
+html.barq-ui[data-theme=dark] #root :is(.property-home .property-day,.sd-head.bq-mast,.overview-intro.coast-intro):has(>.coast-scene){background:linear-gradient(145deg,#14312f,#244240)}
+html.barq-ui #root .coast-scene{
+ position:absolute;inset:auto 0 0;z-index:0;height:var(--coast-h);width:100%;isolation:isolate;
+ overflow:hidden;pointer-events:none;user-select:none;
+ background:linear-gradient(transparent,#ffdaa7 72%,#f7b68a 80%,#9abeb2 81%,#cde3d8);
+}
+.coast-scene>*{position:absolute;inset:auto 0 0;width:100%;height:100%;pointer-events:none}
+.coast-scene .coast-light{inset:auto 19% 23% auto;height:65%;width:auto;aspect-ratio:1;border-radius:50%;background:linear-gradient(#f9ae83,#de663b)}
+.coast-scene .coast-haze{width:130%;left:-15%;background:radial-gradient(ellipse 18% 3% at 15% 32%,#fff9e8aa,transparent),radial-gradient(ellipse 16% 3% at 76% 42%,#fffde6bd,transparent)}
+.coast-scene .coast-city{background:url('./barq-horizon.svg') center bottom/100% 100% no-repeat}
+.coast-scene .coast-sail{inset:auto auto 7% 46%;width:auto;height:42%}
+.coast-scene .coast-gulls{inset:auto auto 50% 36%;width:auto;height:28%;color:#1c5d5a}
+.coast-scene .coast-water{height:17%;background:repeating-linear-gradient(179deg,#fffbdf6e 0 1px, transparent 2px 5px);width:150%;left:-25%;mask-image:linear-gradient(90deg,transparent 23%,#000 52%,transparent 78%)}
+html[data-theme=dark].barq-ui #root .coast-scene{background:linear-gradient(transparent,#406261 53%,#bb825a 80%,#285454 81%,#153739)}
+html[data-theme=dark] .coast-scene .coast-city{filter:brightness(.82) saturate(.86)}
+html[data-theme=dark] .coast-scene .coast-gulls{color:#f7dcbb}
+@media(prefers-reduced-motion:no-preference){
+ html.barq-ui[data-motion=on] #root .coast-scene .coast-gulls{animation:barqGulls 18s ease-in-out infinite alternate}
+ html.barq-ui[data-motion=on] #root .coast-scene .coast-water{animation:barqTide 4s ease-in-out infinite alternate}
+ html.barq-ui[data-motion=on] #root .coast-scene .coast-sail{animation:barqSailing 20s ease-in-out infinite alternate}
+ html.barq-ui[data-motion=on] #root .coast-scene .coast-light{animation:barqDawn 14s ease-in-out infinite alternate}
+ html.barq-ui[data-motion=on] #root .coast-scene .coast-haze{animation:barqMist 14s ease-in-out infinite alternate}
+ html.barq-ui[data-motion=on] #root #workspace-main :is(.sd-figures>article,.overview-grid>*,.ant-table-tbody>tr:not(.ant-table-measure-row):nth-child(-n+7)){animation:coastAppear .32s cubic-bezier(.24,.75,.25,1) backwards}
+ html.barq-ui[data-motion=on] #root #workspace-main :is(.sd-figures>article,.overview-grid>*,.ant-table-tbody>tr):nth-child(2){animation-delay:35ms}
+ html.barq-ui[data-motion=on] #root #workspace-main :is(.sd-figures>article,.overview-grid>*,.ant-table-tbody>tr):nth-child(3){animation-delay:70ms}
+ html.barq-ui[data-motion=on] #root #workspace-main :is(.sd-figures>article,.overview-grid>*,.ant-table-tbody>tr):nth-child(4){animation-delay:105ms}
+ html.barq-ui[data-motion=on][data-background] #root .coast-scene>*{animation-play-state:paused}
+}
+@media(max-width:620px){
+ html.barq-ui #root :is(.property-home .property-day,.sd-head.bq-mast,.overview-intro.coast-intro):has(>.coast-scene){--coast-h:83px;padding-inline:15px;padding-block-start:15px}
+}
+@keyframes barqGulls{0%{translate:-2vw 4px}50%{translate:7vw -5px}100%{translate:17vw 3px}}
+@keyframes barqTide{from{translate:-3% 1px;opacity:.2}to{translate:4% -1px;opacity:.9}}
+@keyframes barqSailing{from{transform:translateX(-7vw)}to{transform:translateX(8vw)}}
+@keyframes barqDawn{from{translate:0 8%}to{translate:0 -10%}}
+@keyframes barqMist{from{translate:-6% 0}to{translate:6% 0}}
+@keyframes coastAppear{from{opacity:.32}to{opacity:1}}

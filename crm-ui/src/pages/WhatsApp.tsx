@@ -148,21 +148,21 @@ function QrAccounts() {
           { title: t('الرقم'), render: (_, r: any) => <><b>{r.label || '—'}</b><div dir="ltr" style={{ opacity: 0.6 }}>{r.phone || ''}</div></> },
           { title: t('الحالة'), dataIndex: 'status', render: (v) => <Tag color={v === 'connected' ? 'green' : v === 'qr' ? 'gold' : 'default'}>{v === 'connected' ? t('متوصّل') : v === 'qr' ? t('مستني QR') : v}</Tag> },
           {
-            title: t('صاحبه'), render: (_, r: any) => <Select size="small" allowClear style={{ width: 140 }} value={r.owner_employee_id || r.employee_id || undefined}
+            title: t('صاحبه'), render: (_, r: any) => <Select size="small" aria-label={t('مسؤول الرقم {0}', r.label || r.phone || '')} allowClear style={{ width: 140 }} value={r.owner_employee_id || r.employee_id || undefined}
               options={emps.map((e) => ({ value: e.id, label: e.full_name }))}
               onChange={(employee_id) => run(() => api(`/api/wa/accounts/${r.id}/owner`, { method: 'PUT', body: { employee_id: employee_id || null } }), t('اتحدّث'), reload)} />,
           },
-          { title: t('البوت'), render: (_, r: any) => <Switch size="small" checked={!!r.bot_enabled} onChange={(enabled) => run(() => api(`/api/wa/accounts/${r.id}/bot`, { method: 'POST', body: { enabled } }), undefined, reload)} /> },
+          { title: t('البوت'), render: (_, r: any) => <Switch size="small" aria-label={t('البوت للرقم {0}', r.label || r.phone || '')} checked={!!r.bot_enabled} onChange={(enabled) => run(() => api(`/api/wa/accounts/${r.id}/bot`, { method: 'POST', body: { enabled } }), undefined, reload)} /> },
           { title: t('آخر نشاط'), dataIndex: 'last_seen', render: ago },
           {
             title: '', render: (_, r: any) => <Space size={0}>
               {r.status !== 'connected' && <Button size="small" type="text" icon={<QrcodeOutlined />} onClick={() => setQrFor(r.id)} title={t(t('امسح QR'))} />}
               <Button size="small" type="text" icon={<ReloadOutlined />} title={t('إعادة اتصال')} onClick={() => run(() => api(`/api/wa/accounts/${r.id}/reconnect`, { method: 'POST' }), t('بيعيد الاتصال'), reload)} />
               <Popconfirm title={t('نفصل الرقم؟')} okText={t('فصل')} cancelText={t('لأ')} onConfirm={() => run(() => api(`/api/wa/accounts/${r.id}/logout`, { method: 'POST' }), t('اتفصل'), reload)}>
-                <Button size="small" type="text" icon={<LogoutOutlined />} />
+                <Button size="small" type="text" aria-label={t('فصل الرقم {0}', r.label || r.phone || '')} icon={<LogoutOutlined />} />
               </Popconfirm>
               <Popconfirm title={t('نمسح الرقم من السيستم؟')} okText={t('مسح')} cancelText={t('لأ')} onConfirm={() => run(() => api(`/api/wa/accounts/${r.id}`, { method: 'DELETE' }), t('اتمسح'), reload)}>
-                <Button size="small" type="text" danger icon={<DeleteOutlined />} />
+                <Button size="small" type="text" danger aria-label={t('حذف الرقم {0}', r.label || r.phone || '')} icon={<DeleteOutlined />} />
               </Popconfirm>
             </Space>,
           },

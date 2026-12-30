@@ -1868,13 +1868,13 @@ async function loadTransactions() {
         <td style="font-size: var(--fs-sm);">${esc(t.leads?.name || '—')}</td>
         <td><span class="badge ${typeBadge}">${typeLabel}</span></td>
         <td style="text-align: end; font-family: var(--font-mono); font-weight: var(--fw-bold); color: var(--color-text);">${Number(t.amount||0).toLocaleString()}</td>
-        <td style="text-align: end; font-family: var(--font-mono); color: var(--color-success); font-weight: var(--fw-semibold);">${Number(t.commission_amount||0).toLocaleString()}</td>
+        <td style="text-align: end; font-family: var(--font-mono); color: var(--color-success); font-weight: var(--fw-semibold);">${Number(t.commission_amount||0).toLocaleString()}<br><small>${txnCollectedLabel(t.collected_amount)}</small></td>
         <td><span class="badge ${statusBadge}">${statusLabel}</span><br><span class="badge ${pm[0]}" style="font-size:10px;margin-top:3px;display:inline-block;">${pm[1]}</span></td>
         <td style="display:flex;gap:4px;align-items:center;flex-wrap:wrap" ${__on('click', (event) => { event.stopPropagation() })}>
           ${canEditDelete ? `<button ${__on('click', () => { editTransaction((t.id)) })} class="btn btn-ghost btn-sm" title="تعديل">✏️</button>` : ''}
           ${canEditDelete ? `<button ${__on('click', () => { deleteTransaction((t.id)) })} class="btn btn-ghost btn-sm" title="حذف" style="color:var(--color-danger)">🗑️</button>` : ''}
           ${(canApprove && t.status === 'pending') ? `<button ${__on('click', () => { approveTxn((t.id)) })} class="btn btn-success btn-sm" title="موافقة">✅</button>` : ''}
-          ${canCollect ? `<button ${__on('click', () => { collectTxn((t.id), (Number(t.commission_amount||0)), (Number(t.collected_amount||0))) })} class="btn btn-secondary btn-sm" title="تسجيل تحصيل">💵</button>` : ''}
+          ${canCollect ? `<button ${__on('click', () => collectTxn(t.id, t.commission_amount, t.collected_amount))} class="btn btn-secondary btn-sm" title="${getLang() === 'en' ? 'Record payment' : 'تسجيل تحصيل'}">💵</button>` : ''}
         </td>
       </tr>`;
     }).join('');
@@ -1891,18 +1891,108 @@ async function approveTxn(id) {
   } catch (err) { toast(err.message, 'error'); }
 }
 
+const collectingTxnIds = new Set();
+
+// Parse the entered decimal exactly in fils; never round a third decimal into a payment.
+function txnFils(raw) {
+  if (typeof raw !== 'number' && typeof raw !== 'string') return null;
+  const text = String(raw).trim().replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 1632))
+    .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 1776)).replace('٫', '.');
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(text);
+  if (!match) return null;
+  const value = Number(match[1] + (match[2] || '').padEnd(2, '0'));
+  return Number.isSafeInteger(value) && value < 1e15 ? value : null;
+}
+
+function txnCollectedLabel(value) {
+  const previous = txnFils(value === null ? 0 : value);
+  const label = getLang() === 'en' ? 'Collected' : 'المحصّل';
+  return label + ' ' + (previous === null ? '—' : (previous / 100).toFixed(2));
+}
+
 async function collectTxn(id, commission, collected) {
-  const remaining = Math.max((commission || 0) - (collected || 0), 0);
-  const input = prompt(`💵 تسجيل تحصيل\nالعمولة: ${Number(commission||0).toLocaleString()} AED\nمحصّل سابقًا: ${Number(collected||0).toLocaleString()} AED\nالمتبقي: ${remaining.toLocaleString()} AED\n\nاكتب المبلغ المُحصّل الآن (فاضي = المتبقي كامل):`, remaining ? String(remaining) : '');
+  if (collectingTxnIds.has(id)) return;
+  const en = getLang() === 'en';
+  const total = txnFils(commission);
+  const previous = txnFils(collected === null ? 0 : collected);
+  if (total === null || previous === null || previous >= total) {
+    toast(en ? 'No valid outstanding balance. Review the transaction.' : 'لا يوجد رصيد مستحق صالح للتحصيل. راجع العملية.', 'error');
+    return;
+  }
+  const remaining = total - previous;
+  const balance = (remaining / 100).toFixed(2);
+  const amountLabel = en ? 'Enter this payment' : 'اكتب مبلغ الدفعة الحالية';
+  const input = prompt([
+    (en ? 'Commission ' : 'العمولة ') + (total / 100).toFixed(2) + ' AED',
+    txnCollectedLabel(collected) + ' AED',
+    (en ? 'Remaining ' : 'المتبقي ') + balance + ' AED',
+    amountLabel,
+  ].join('\n'), balance);
   if (input === null) return;
-  const amount = input.trim() === '' ? remaining : parseFloat(input);
-  if (isNaN(amount) || amount <= 0) { toast('مبلغ غير صحيح', 'error'); return; }
+  const payment = txnFils(input);
+  if (payment === null || payment <= 0 || payment > remaining) {
+    toast(en ? `Enter 0.01 to ${balance} AED with at most two decimals.`
+      : `اكتب مبلغًا من 0.01 إلى ${balance} درهم بحد أقصى منزلتين عشريتين.`, 'error');
+    return;
+  }
+  const entered = prompt(en
+    ? 'Enter the bank or receipt reference for this payment. Use the same reference if retrying.'
+    : 'اكتب مرجع التحويل البنكي أو رقم الإيصال لهذه الدفعة. استخدم نفس المرجع عند إعادة المحاولة.', '');
+  if (entered === null) return;
+  const raw = entered.trim();
+  // Check ASCII first. Uppercasing some non-ASCII letters would silently change an external ID.
+  if (!/^[A-Za-z0-9][A-Za-z0-9._/-]{2,63}$/.test(raw)) {
+    toast(en ? 'Use 3–64 English letters or digits. Start with a letter or digit. You can also use . _ / -'
+      : 'اكتب من ٣ إلى ٦٤ حرفًا أو رقمًا إنجليزيًا. ابدأ بحرف أو رقم، ويمكن إضافة . _ / -', 'error');
+    return;
+  }
+  const reference = raw.toUpperCase();
+  const uncertain = en
+    ? `Could not confirm receipt ${reference}. Review the balance and keep the same reference if retrying.`
+    : `تعذّر تأكيد الإيصال ${reference}. راجع الرصيد واستخدم نفس المرجع عند إعادة المحاولة.`;
+  collectingTxnIds.add(id);
   try {
-    await api(`/api/transactions/${id}/collect`, { method: 'POST', body: { amount, add_to_previous: true } });
-    toast('✅ اتسجّل التحصيل', 'success');
-    loadTransactions();
+    let data;
+    try {
+      data = await api(`/api/transactions/${id}/collect`, {
+        method: 'POST',
+        body: {
+          amount: payment / 100, add_to_previous: true,
+          expected_collected_amount: previous / 100, receipt_reference: reference,
+        },
+      });
+    } catch (err) {
+      if (err.status === 409) {
+        await loadTransactions();
+        toast(en ? `Payment conflict for ${reference}. Review the receipt and updated balance before proceeding.`
+          : `تعارض في التحصيل للمرجع ${reference}. راجع الإيصال والرصيد المحدّث قبل المتابعة.`, 'warn');
+      } else if (!err.status || err.status >= 500) {
+        await loadTransactions();
+        toast(uncertain, 'warn');
+      } else {
+        toast(err.message, 'error');
+      }
+      return;
+    }
+    const receipt = data?.receipt;
+    if (data?.transaction?.id !== id || receipt?.reference !== reference ||
+        typeof receipt.duplicate !== 'boolean' || typeof receipt.revenue_synced !== 'boolean') {
+      await loadTransactions();
+      toast(uncertain, 'warn');
+      return;
+    }
+    let message = receipt.duplicate
+      ? (en ? `Receipt ${reference} already recorded. No new payment added.` : `الإيصال ${reference} مسجّل من قبل. لم تُضَف دفعة جديدة.`)
+      : (en ? `Payment recorded. Receipt ${reference}.` : `تم تسجيل الدفعة بالإيصال ${reference}.`);
+    if (!receipt.revenue_synced) {
+      message += en ? ' Revenue sync pending. Do not resubmit.' : ' مزامنة الإيراد معلّقة. لا تُعِد تسجيل الدفعة.';
+    }
+    toast(message, receipt.duplicate || !receipt.revenue_synced ? 'warn' : 'success');
+    await loadTransactions();
     if (typeof loadSolAccounts === 'function' && document.querySelector('.sol-panel[data-sol="accounts"]')?.style.display !== 'none') loadSolAccounts();
-  } catch (err) { toast(err.message, 'error'); }
+  } finally {
+    collectingTxnIds.delete(id);
+  }
 }
 
 async function editTransaction(id) {

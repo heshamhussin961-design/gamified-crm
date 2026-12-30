@@ -1,5 +1,11 @@
 .ant-card.project-map-shell,.ant-card.project-map-shell:hover { transform:none; }
 .project-map-shell .leaflet-container { overscroll-behavior:contain; }
+.project-map-fallback { margin-block-end:12px; }
+.project-map-fallback__header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+.project-map-fallback__header .ant-btn { min-height:44px; white-space:normal; height:auto; max-width:100%; }
+.project-map-fallback__result { width:100%; min-height:44px; border:none; background:transparent; padding:6px; font:inherit; color:inherit; text-align:start; cursor:pointer; overflow-wrap:anywhere; }
+.project-map-fallback__result:is(:hover,:focus-visible) { text-decoration:underline; text-underline-offset:4px; }
+.project-map-fallback__result:focus-visible { outline:2px solid currentColor; outline-offset:2px; border-radius:5px; }
 @media (prefers-reduced-motion:reduce) { .project-map-shell .leaflet-zoom-animated { transition:none!important; } }
 .project-map-popup .leaflet-popup-content-wrapper { background:#fff; color:#17191f; border-radius:10px; padding:0; box-shadow:0 8px 30px #11182730; }
 .project-map-popup .leaflet-popup-content { margin:0; width:320px!important; max-width:calc(100vw - 76px); }

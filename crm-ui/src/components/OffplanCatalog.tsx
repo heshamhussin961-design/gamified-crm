@@ -3,7 +3,23 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Alert, Button, Card, Col, Collapse, Descriptions, Empty, Image, Input, InputNumber, Pagination, Row, Segmented, Select, Space, Spin, Statistic, Tag, Typography } from 'antd';
 import { useApi, PageTitle, Err } from '../hooks';
+import { api } from '../api';
+import { useCatalogRead } from '../pages/listingData';
 import { SourceRefreshStatus } from './SourceRefreshStatus';
+
+async function readCatalog(path: string) {
+  const result = await api<any>(path);
+  if (!Array.isArray(result?.projects) || !Number.isSafeInteger(result.total) || result.total < 0) {
+    throw new Error(t('تعذر تحميل العقارات'));
+  }
+  return result;
+}
+
+async function readCatalogProject(path: string) {
+  const result = await api<any>(path);
+  if (!result?.project?.id) throw new Error(t('تعذر تحميل تفاصيل المشروع'));
+  return result;
+}
 
 const REGIONS = ['Dubai', 'Abu Dhabi', 'Sharjah', 'Ajman', 'Ras Al Khaimah', 'Umm Al Quwain', 'Fujairah'];
 const REGION_AR: Record<string,string> = {'Dubai':t("دبي"),'Abu Dhabi':t("أبوظبي"),'Sharjah':t("الشارقة"),'Ajman':t("عجمان"),'Ras Al Khaimah':t("رأس الخيمة"),'Umm Al Quwain':t("أم القيوين"),'Fujairah':t("الفجيرة")};
@@ -42,10 +58,10 @@ function Value({value, ar, depth=0, field=''}:{value:any;ar:boolean;depth?:numbe
 
 export function OffplanProjectPage() {
  const {id}=useParams();const navigate=useNavigate();const location=useLocation();const back=()=>navigate('/offplan'+(location.state?.catalogueSearch?'?'+location.state.catalogueSearch:''));
- const result=useApi<any>(id?`/api/offplan/catalog/${encodeURIComponent(id)}`:null);
+ const result=useCatalogRead(id?`/api/offplan/catalog/${encodeURIComponent(id)}`:null,readCatalogProject);
  const [language,setLanguage]=useState<string>(lang);const p=result.data?.project;const ar=language==='ar';
  useEffect(()=>{setLanguage(lang);window.scrollTo(0,0);},[id]);
- if(!p)return <><Button onClick={back}>{t("العودة للمشاريع")}</Button><Err error={result.error}/>{result.loading&&<Spin/>}</>;
+ if(!p)return <><Button onClick={back}>{t("العودة للمشاريع")}</Button><Err error={result.error}/>{result.error&&<Button onClick={()=>result.reload()}>{t("إعادة المحاولة")}</Button>}{result.loading&&<Spin/>}</>;
  const original=p.original?.sections||{},translated=p.arabic||{},fresh=p.source_hash===p.translation_source_hash;
  const part=(key:string)=>ar&&fresh&&translated[key]!==undefined?translated[key]:original[key]?.data;
  const files:any[]=p.download_files||[],documents=files.filter(f=>!f.is_image),photos=(p.images||[]).filter(url);
@@ -90,12 +106,12 @@ export default function OffplanCatalog({onManual}:{onManual:()=>void}) {
  const dateField=value('date_field','construction_start'),sortOrder=value('sort_order','desc');
  const params=new URLSearchParams({q,developer_id:developer,region,offset:String((page-1)*24),limit:'24',date_field:dateField,sort_order:sortOrder});
  for(const key of ['max_price','sale_status','construction_status','date_from','date_to'])if(value(key))params.set(key,value(key));
- const list=useApi<any>('/api/offplan/catalog?'+params),status=useApi<any>('/api/offplan/catalog/status'),developers=useApi<any>('/api/offplan/catalog/developers');
+ const list=useCatalogRead('/api/offplan/catalog?'+params,readCatalog),status=useApi<any>('/api/offplan/catalog/status'),developers=useApi<any>('/api/offplan/catalog/developers');
  const rows=list.data?.projects||[],s=status.data;
  const statusOptions=(items:any[],labels:Record<string,string>)=>(items||[]).map((r:any)=>({value:r.status||'__missing__',label:`${r.status?labels[r.status]||VALUES[r.status]||r.status:t("غير محددة بالمصدر")} (${r.count})`}));
  return <>
   <PageTitle title={t("مشاريع الإمارات على الخريطة")} sub={t("كل المشاريع المحفوظة في النظام — صور وتفاصيل وملفات ومصدر كل معلومة")} extra={<Button onClick={onManual}>{t("إدارة المشاريع اليدوية")}</Button>}/>
-  <Err error={list.error||status.error}/>
+  <Err error={list.error||status.error||developers.error}/>
   <SourceRefreshStatus value={s?.server_refresh} sources={['reelly']} />
   {s&&<Card style={{marginBottom:16}}><Row gutter={16}><Col xs={12} md={6}><Statistic title={t("إجمالي المشاريع")} value={s.all_projects??s.total}/></Col><Col xs={12} md={6}><Statistic title={t("إجمالي المطورين")} value={s.all_developers??s.developers}/></Col><Col xs={12} md={6}><Statistic title={t("تفاصيلها مترجمة للعربية")} value={s.translated}/></Col><Col xs={12} md={6}><Typography.Text>{t("آخر حفظ ناجح")}<br/>{date(s.latest_sync)}</Typography.Text></Col></Row><div style={{marginTop:12}}>{t("التحديث كل ٢٤ ساعة ·")}{' '}{s.total} {' '}{t("مشروع من المصدر")}{Number(s.all_projects)>Number(s.total)?t(" و{0} مشاريع مضافة يدويًا", Number(s.all_projects)-Number(s.total)):''}</div><div>{t("نسخ الصور والملفات المحفوظة:")}{' '}{s.assets?.saved||0} {' '}{t("من")}{' '}{s.assets?.total||0} {' '}{t("· الصور المضغوطة:")}{' '}{s.assets?.compressed_images||0} {' '}{t("· البروشورات المضغوطة:")}{' '}{s.assets?.compressed_brochures||0} {' '}{t("· المستندات المحفوظة بلغتها الأصلية:")}{' '}{s.documents?.total||0}</div><div>{t("ميزانية الترجمة المستقلة:")}{' '}{Number(s.translation_budget?.spent_and_reserved_usd||0).toFixed(3)}{t("$ مستخدم أو محجوز من")}{' '}{Number(s.translation_budget?.approved_usd||0).toFixed(2)}$</div></Card>}
   {s?.incomplete_source_projects>0&&<Alert type="warning" showIcon style={{marginBottom:16}} message={t("{0} مشروع به أقسام غير متاحة بسبب عطل بالمصدر؛ التفاصيل المتاحة محفوظة والجزء الناقص موضح داخل المشروع", s.incomplete_source_projects)}/>}
@@ -110,9 +126,9 @@ export default function OffplanCatalog({onManual}:{onManual:()=>void}) {
    <Col xs={24} md={12} xl={6}><Select aria-label={t("ترتيب المشاريع")} value={sortOrder} onChange={v=>update('sort_order',v)} options={[{value:'desc',label:t("الأحدث أولًا")},{value:'asc',label:t("الأقدم أولًا")}]} style={{width:'100%'}}/></Col>
    <Col xs={12} md={6}><label htmlFor="project-date-from">{t("من")}</label><Input id="project-date-from" aria-label={t("تاريخ المشروع من")} type="date" value={value('date_from')} max={value('date_to')||undefined} onChange={e=>update('date_from',e.target.value)}/></Col>
    <Col xs={12} md={6}><label htmlFor="project-date-to">{t("إلى")}</label><Input id="project-date-to" aria-label={t("تاريخ المشروع إلى")} type="date" value={value('date_to')} min={value('date_from')||undefined} onChange={e=>update('date_to',e.target.value)}/></Col>
-   <Col xs={24} md={12}><Space wrap style={{marginTop:20}}><Button onClick={()=>{list.reload();status.reload();}}>{t("تحديث العرض")}</Button><Button onClick={()=>setFilters(new URLSearchParams())}>{t("مسح الفلاتر")}</Button>{developer&&<Button onClick={()=>navigate('/developers?developer='+encodeURIComponent(developer))}>{t("المطور في الدليل")}</Button>}</Space></Col>
+   <Col xs={24} md={12}><Space wrap style={{marginTop:20}}><Button onClick={()=>{list.reload();status.reload();developers.reload();}}>{t("تحديث العرض")}</Button><Button onClick={()=>setFilters(new URLSearchParams())}>{t("مسح الفلاتر")}</Button>{developer&&<Button onClick={()=>navigate('/developers?developer='+encodeURIComponent(developer))}>{t("المطور في الدليل")}</Button>}</Space></Col>
   </Row><div style={{marginTop:12}}>{list.data?.total??'—'} {' '}{t("مشروع مطابق · الترتيب حسب")}{' '}{dateField==='handover'?t("موعد التسليم"):t("تاريخ بدء البناء")}{list.data?.missing_date_count>0&&t(" · {0} مشروع بلا تاريخ محدد يظهر في نهاية النتائج", list.data.missing_date_count)}</div></Card>
-  <Spin spinning={list.loading}><Row gutter={[16,16]}>{rows.map((p:any)=><Col xs={24} sm={12} xl={8} key={p.id}><Card hoverable role="button" tabIndex={0} aria-label={t("فتح تفاصيل {0}", (isEn?p.name:p.name_ar||p.name))} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setOpen(p.id);}}} onClick={()=>setOpen(p.id)} cover={url(p.images?.[0])?<img loading="lazy" alt={(isEn?p.name:p.name_ar||p.name)} src={p.images[0]} style={{height:200,objectFit:'cover'}}/>:undefined}><Typography.Title level={5}>{(isEn?p.name:p.name_ar||p.name)}</Typography.Title><div>{(isEn?p.developer:p.developer_ar||p.developer)}</div><div>{[(isEn?p.location:p.location_ar||p.location),(isEn?p.city:p.city_ar||REGION_AR[p.city]||p.city)].filter(Boolean).join(' · ')}</div><div style={{margin:'10px 0',fontWeight:700}}>{price(p.price_from)}</div><Space wrap><Tag color={p.source_sale_status==='on_sale'?'green':undefined}>{SALE[p.source_sale_status]||p.source_sale_status||t("حالة البيع غير محددة")}</Tag><Tag color={p.source_construction_status==='under_construction'?'blue':undefined}>{CONSTRUCTION[p.source_construction_status]||p.source_construction_status||t("حالة الإنشاء غير محددة")}</Tag>{p.translation_status!=='translated'&&p.source&&<Tag>{t("الترجمة قيد الإعداد")}</Tag>}</Space><div style={{marginTop:10}}>{t("بدء البناء:")}{' '}{projectDate(p.source_construction_start)}<br/>{t("موعد التسليم:")}{' '}{projectDate(p.handover_date)}</div><div style={{fontSize:12,opacity:.7,marginTop:8}}>{t("آخر تحديث بالمصدر:")}{' '}{date(p.source_updated_at||p.source_synced_at)}</div></Card></Col>)}</Row>{!list.loading&&!rows.length&&<Empty description={t("لا توجد مشاريع مطابقة")}/>}</Spin>
+  <Spin spinning={list.loading}><Row gutter={[16,16]}>{rows.map((p:any)=><Col xs={24} sm={12} xl={8} key={p.id}><Card hoverable role="button" tabIndex={0} aria-label={t("فتح تفاصيل {0}", (isEn?p.name:p.name_ar||p.name))} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setOpen(p.id);}}} onClick={()=>setOpen(p.id)} cover={url(p.images?.[0])?<img loading="lazy" alt={(isEn?p.name:p.name_ar||p.name)} src={p.images[0]} style={{height:200,objectFit:'cover'}}/>:undefined}><Typography.Title level={5}>{(isEn?p.name:p.name_ar||p.name)}</Typography.Title><div>{(isEn?p.developer:p.developer_ar||p.developer)}</div><div>{[(isEn?p.location:p.location_ar||p.location),(isEn?p.city:p.city_ar||REGION_AR[p.city]||p.city)].filter(Boolean).join(' · ')}</div><div style={{margin:'10px 0',fontWeight:700}}>{price(p.price_from)}</div><Space wrap><Tag color={p.source_sale_status==='on_sale'?'green':undefined}>{SALE[p.source_sale_status]||p.source_sale_status||t("حالة البيع غير محددة")}</Tag><Tag color={p.source_construction_status==='under_construction'?'blue':undefined}>{CONSTRUCTION[p.source_construction_status]||p.source_construction_status||t("حالة الإنشاء غير محددة")}</Tag>{p.translation_status!=='translated'&&p.source&&<Tag>{t("الترجمة قيد الإعداد")}</Tag>}</Space><div style={{marginTop:10}}>{t("بدء البناء:")}{' '}{projectDate(p.source_construction_start)}<br/>{t("موعد التسليم:")}{' '}{projectDate(p.handover_date)}</div><div style={{fontSize:12,opacity:.7,marginTop:8}}>{t("آخر تحديث بالمصدر:")}{' '}{date(p.source_updated_at||p.source_synced_at)}</div></Card></Col>)}</Row>{!list.error&&!list.loading&&!rows.length&&<Empty description={t("لا توجد مشاريع مطابقة")}/>}</Spin>
   <Pagination current={page} pageSize={24} showSizeChanger={false} total={list.data?.total||0} onChange={v=>update('page',String(v))} style={{margin:'24px 0'}} showTotal={n=>t("{0} مشروع", n)}/>
  </>;
 }

@@ -116,6 +116,9 @@ class quiet:
 #  الوضع مطفي افتراضيًا (MULTI_TENANT=0) عشان النشر الحالي
 #  ميتأثرش. يتفعّل بعد الهجرة.
 
+# Pending profile. Enable only after enrollment and tenant provisioning.
+BARQ_STRICT_ORG = os.getenv('BARQ_STRICT_ORG', '0') == '1'
+BARQ_REQUIRE_MFA = os.getenv('BARQ_REQUIRE_MFA', '0') == '1'
 MULTI_TENANT = os.getenv('MULTI_TENANT', '0').strip() in ('1', 'true', 'yes')
 
 TENANT_COLUMN = 'organization_id'   # الاسم الموجود في schema_local.sql
@@ -136,7 +139,7 @@ _default_ok = None
 def tenant_default():
     """الشركة الافتراضية لو آمنة (شركة واحدة بس في القاعدة)، وإلا None."""
     global _default_ok
-    if not DEFAULT_ORG_ID:
+    if BARQ_STRICT_ORG or not DEFAULT_ORG_ID:
         return None
     if _default_ok is None:
         try:
@@ -630,7 +633,11 @@ def cached_response(ttl=15):
         @wraps(f)
         def decorated(*args, **kwargs):
             uid = getattr(request, 'user_id', None) or 'anon'
-            cache_key = (uid, request.path, request.query_string.decode('utf-8', 'ignore'))
+            # One user can have multiple memberships. Keep uid first for invalidation.
+            tenant = get_tenant()
+            if not tenant and globals().get('MULTI_TENANT', False):
+                return f(*args, **kwargs)
+            cache_key = (uid, tenant, request.path, request.query_string.decode('utf-8', 'ignore'))
             now_ts = time.time()
             with _resp_cache_lock:
                 entry = _resp_cache.get(cache_key)
@@ -1027,8 +1034,16 @@ def _has_verified_factor(user) -> bool:
     return False
 
 
+def _verified_workspace(identity):
+    from verified_org import bind_member
+
+    return bind_member(identity[0], identity[1])
+
+
 def mfa_incomplete(token: str, user) -> bool:
     """المستخدم مفعّل 2FA بس التوكن لسه بمستوى كلمة السر وحدها."""
+    if BARQ_REQUIRE_MFA:
+        return _jwt_aal(token) != 'aal2'
     if not MFA_ENFORCE:
         return False
     return _jwt_aal(token) == 'aal1' and _has_verified_factor(user)
@@ -1064,7 +1079,12 @@ def require_auth(f):
         #
         # الشركة بتتحدد من سجل الموظف — مش من أي حاجة جاية من العميل.
         # لو جت من الطلب، أي حد يقدر يقرا بيانات شركة تانية بتغيير رقم.
-        if MULTI_TENANT:
+        if BARQ_STRICT_ORG:
+            if not MULTI_TENANT:
+                return error_response(_TENANT_MODE_MSG, 503)
+            if not _verified_workspace(result):
+                return error_response('حسابك مش مربوط بشركة', 403)
+        elif MULTI_TENANT:
             org = _org_for_user(result[0])
             if not org:
                 return error_response('حسابك مش مربوط بشركة', 403)

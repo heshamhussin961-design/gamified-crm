@@ -54,20 +54,60 @@ def chat_receipt(rid):
     from company_chat_store import receipt
     return safe_action(lambda:success_response(receipt(*identity(),str(rid))))
 
-def _answer(body,p,org,actor,role):
+def _queue_break_text(body, persona, message, waiting=True):
+    """Queue an internal text job only. The dispatcher preserves role and request checks."""
     import company_agent_runtime as runtime
-    from company_workflows import WorkflowError,MANAGED_NAMES
-    from company_chat_handoff import explicit_targets,dispatch,existing
-    from company_context import context_block
-    from company_workflow_runner import allowed_agents
+    from company_chat_handoff import dispatch, explicit_targets
+    from company_workflows import WorkflowError
+
+    # dispatch reads the original request too. Never forward redacted credentials or
+    # reinterpret an attachment, image confirmation or account action as a text job.
+    if (body.get('file') or body.get('image_choice') or _wants_image(message)
+            or _local_image_request(message)):
+        if 'direct_target' in body:
+            raise WorkflowError('المحادثة المباشرة نصية فقط. استخدم المحادثة العادية للصور والمرفقات.', 422)
+        raise WorkflowError('الإيجنت في استراحة. المرفقات وطلبات الصور لم تُسجّل، أعد إرسالها بعد رجوعه.', 422)
+    if re.search(r'بيانات الدخول مخفية|باس\s*و[رو]د|باسوورد|كلم[ةه]\s*(?:ال)?(?:سر|مرور)|'
+                 r'\b(?:pass(?:word|wd|code)|pwd|api[_ -]?key|secret|token)\b', message, re.I):
+        raise WorkflowError('لم يُسجّل الطلب. استخدم الخانة المخصصة لبيانات الدخول.', 422)
+    if not runtime.budget_ok():
+        raise WorkflowError('وصلنا لسقف صرف المساعد اليوم؛ النتائج السابقة محفوظة', 429)
+    targets = [body['direct_target']] if 'direct_target' in body else explicit_targets(message) or [persona]
+    result = dispatch(persona, {'targets': targets,
+                                'instruction': message, 'new_image': False}, body.get('request_id'))
+    if waiting and result.get('workflow_id') and result.get('created', True):
+        result['reply'] = 'الإيجنت في استراحة. اتسجّل طلبك في قائمة الانتظار، وهتظهر النتيجة هنا بعد رجوعه وتنفيذ الطلب.'
+    return result
+
+
+def _answer(body,p,org,actor,role):
+    import company_breaks
+    from company_chat_handoff import existing
     import company_chat_actions as actions
     text=str(body.get('message') or '').strip()
+    if 'direct_target' in body and (actions.account_intent(text) or body.get('_credentials_removed')):
+        from company_workflows import WorkflowError
+        raise WorkflowError('استخدم شاشة الحسابات لطلبات الإدارة وبيانات الدخول',422)
     if actions.account_intent(text):
         return actions.prepare(org,actor,p,body['request_id'],actions.defaults_from_text(text))
     if body.get('_credentials_removed'):
         return {'reply':'بيانات الدخول اتشالت من الرسالة. لإنشاء حساب جديد، اطلب إنشاء حساب موظف واكتب الباسورد في الخانة المخصصة داخل المحادثة.','cost_usd':0}
     prior=existing(p,body['request_id'])
     if prior:return prior
+    with company_breaks.chat_slot(org,p) as waiting:
+        if 'direct_target' in body:
+            return _queue_break_text(body,p,text,waiting=waiting)
+        if waiting:
+            return _queue_break_text(body,p,text)
+        return _answer_now(body,p,org,actor,role,text)
+
+
+def _answer_now(body,p,org,actor,role,text):
+    import company_agent_runtime as runtime
+    from company_workflows import WorkflowError,MANAGED_NAMES
+    from company_chat_handoff import explicit_targets,dispatch
+    from company_context import context_block
+    from company_workflow_runner import allowed_agents
     key='company_chat_session_'+org+'_'+actor+'_'+p
     session=core.get_setting(key,{},fresh=True) or {}
     target=explicit_targets(text)
@@ -102,7 +142,7 @@ def _answer(body,p,org,actor,role):
             if not raw or len(raw)>10000000:raise ValueError()
         except (ValueError,TypeError):raise WorkflowError('المرفق غير صالح أو أكبر من 10 ميجابايت',400) from None
         attachments=[{'type':'document' if mime=='application/pdf' else 'image','source':{'type':'base64','media_type':mime,'data':body['file']}}]
-    session.update(enable_team_handoff=True,team_allowed_agents=sorted(allowed_agents(role)),chat_persona=p,chat_request_id=body['request_id'],enable_account_form=bool(core.ROLE_GRANTS.get(role)),enable_catalog=p=='salma' and role!='accountant',ui_language='en' if body.get('language')=='en' else 'ar')
+    session.update(enable_team_handoff=True,team_allowed_agents=sorted(allowed_agents(role)),chat_persona=p,chat_request_id=body['request_id'],enable_account_form=bool(core.ROLE_GRANTS.get(role)),enable_catalog=p in ('salma','yusuf') and role!='accountant',ui_language='en' if body.get('language')=='en' else 'ar')
     session['prefer_catalog']=bool(p=='salma' and re.search(r'مشروع|مشاريع|عقار|وحدات|شقق|فيلا|مطو[رّ]|أوف.?بلان|اوف.?بلان|off.?plan|catalog|propert|project',text,re.I))
     if p=='salma' and re.search(r'ابحث|إبحث|بحثي|دور|دوّر|research|search|look\s+up',text,re.I):session['require_web']=True
     try:

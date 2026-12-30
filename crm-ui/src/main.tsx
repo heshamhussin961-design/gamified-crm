@@ -6,10 +6,15 @@ import { createRoot } from 'react-dom/client';
 import './csp'; // لازم أول حاجة — قبل أي ستايل يتحط
 import { adoptLegacySession, hasSession } from './api';
 import { loadCompanyBrand } from './companyBrand';
+import './appearance';
 import './styles.css';
+document.documentElement.classList.add('barq-ui');
 import './tokens.css';
 import './glass.css';
 import './glass2.css';
+import './workspace.css';
+import './studio2027.css';
+import './barq-coast.css';
 document.documentElement.classList.add('ui-glass');
 if (navigator.hardwareConcurrency <= 4) document.documentElement.classList.add('glass-lite');
 

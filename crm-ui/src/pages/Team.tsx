@@ -1,5 +1,6 @@
 import { t, systemText } from '../i18n';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import {
   Avatar, Button, Card, Col, DatePicker, Form, Grid, Input, InputNumber, List, Modal, Popconfirm, Row, Segmented, Select, Space, Table, Tag, Typography, message,
 } from 'antd';
@@ -50,16 +51,16 @@ export function TeamPage() {
           { title: t('الصفقات'), dataIndex: 'total_deals' },
           {
             title: '', width: 160, render: (_, r: any) => <Space>
-              <Button size="small" type="text" icon={<UserOutlined />} title={t('الملف')} onClick={() => setProfile(r)} />
-              {canManage && <Button size="small" type="text" icon={<EditOutlined />} onClick={() => setEdit(r)} />}
+              <Button size="small" type="text" icon={<UserOutlined />} title={t('الملف')} aria-label={t('الملف') + ' · ' + r.full_name} onClick={() => setProfile(r)} />
+              {canManage && <Button size="small" type="text" aria-label={t('تعديل') + ' · ' + r.full_name} icon={<EditOutlined />} onClick={() => setEdit(r)} />}
               <Popconfirm title={r.is_locked ? t('نفتح الحساب؟') : t('نقفل الحساب؟')} okText={t('أيوه')} cancelText={t('لأ')}
                 onConfirm={() => run(() => api(`/api/admin/employees/${r.id}/${r.is_locked ? 'unlock' : 'lock'}`, { method: 'POST' }),
                   r.is_locked ? t('الحساب اتفتح') : t('الحساب اتقفل'), reload)}>
-                <Button size="small" type="text" icon={r.is_locked ? <UnlockOutlined /> : <LockOutlined />} />
+                <Button size="small" type="text" aria-label={(r.is_locked ? t('فتح الحساب') : t('قفل الحساب')) + ' · ' + r.full_name} icon={r.is_locked ? <UnlockOutlined /> : <LockOutlined />} />
               </Popconfirm>
               <Popconfirm title={t('نمسح الموظف؟')} description={t('الليدز بتاعته هترجع من غير مسؤول')} okText={t('مسح')} cancelText={t('لأ')}
                 onConfirm={() => run(() => api(`/api/admin/employees/${r.id}`, { method: 'DELETE' }), t('اتمسح'), reload)}>
-                <Button size="small" type="text" danger icon={<DeleteOutlined />} />
+                <Button size="small" type="text" danger aria-label={t('مسح') + ' · ' + r.full_name} icon={<DeleteOutlined />} />
               </Popconfirm>
             </Space>,
           },
@@ -107,6 +108,18 @@ export function TargetsPage() {
   const { run } = useAction();
   const metrics: Record<string, string> = Object.fromEntries(Object.entries(data?.metrics || {}).map(([k, v]) => [k, systemText(String(v))]));
   const [edit, setEdit] = useState<any | null>(null);
+  // During the opening animation focus can still be on the launcher.
+  // Once focus enters a dialog Ant Design owns Escape, including nested controls.
+  useEffect(() => {
+    if (!edit) return;
+    const earlyCancel = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+      if (event.target instanceof Element && event.target.closest('[role="dialog"]')) return;
+      setEdit(null);
+    };
+    document.addEventListener('keydown', earlyCancel);
+    return () => document.removeEventListener('keydown', earlyCancel);
+  }, [edit]);
   const [form] = Form.useForm();
   const mobile = !Grid.useBreakpoint().md;
   // setFieldsValue بيدمج بس — من غير resetFields أرقام الموظف اللي قبله كانت بتفضل وتتحفظ على اللي بعده
@@ -116,7 +129,7 @@ export function TargetsPage() {
     return tg ? <div style={{ minWidth: 110 }}><div>{a} / {tg}</div><Progress percent={Math.min(100, Math.round((a / tg) * 100))} size="small" showInfo={false} /></div>
       : <span>{a} <Typography.Text type="secondary">{t('(مفيش تارجت)')}</Typography.Text></span>;
   };
-  const editBtn = (r: any) => <Button size="small" type="text" icon={<EditOutlined />} onClick={() => openEdit(r)} />;
+  const editBtn = (r: any) => <Button size="small" type="text" aria-label={t('تعديل') + ' · ' + r.full_name} icon={<EditOutlined />} onClick={() => openEdit(r)} />;
   return (
     <>
       <PageTitle title={t('التارجت الشهري')} sub={t('المطلوب من كل موظف الشهر ده واللي اتحقق')} />
@@ -152,12 +165,21 @@ export function TargetsPage() {
 
 /** تقرير الموظفين: ليدز كل واحد بالحالات + المكالمات والرسايل. */
 export function EmpReportPage() {
+  const { me } = useMe();
+  if (!me?.id || !isManager(me)) return null;
+  return <EmployeeReport key={me.id} />;
+}
+
+function EmployeeReport() {
+  const [params] = useSearchParams();
+  const employee = params.get('employee');
   const { data, error, loading } = useApi<any>('/api/admin/employees/report');
+  const rows = data?.report || [];
   return (
     <>
-      <PageTitle title={t('تقرير الموظفين')} sub={data ? t('ليدز من غير مسؤول: {0}', data.unassigned) : undefined} />
+      <PageTitle title={t('تقرير الموظفين')} sub={employee === null && data ? t('ليدز من غير مسؤول: {0}', data.unassigned) : undefined} />
       <Err error={error} />
-      <Table rowKey="id" loading={loading} dataSource={data?.report || []} scroll={{ x: 800 }}
+      <Table rowKey="id" loading={loading} dataSource={employee === null ? rows : rows.filter((row: { id: string }) => row.id === employee)} scroll={{ x: 800 }}
         columns={[
           { title: t('الموظف'), dataIndex: 'name' }, { title: t('الدور'), dataIndex: 'role', render: (v) => ROLE[v] || v },
           { title: t('الليدز'), dataIndex: 'total_leads' }, { title: t('مكالمات'), dataIndex: 'calls' }, { title: t('رسايل'), dataIndex: 'messages' }, { title: t('صفقات'), dataIndex: 'deals' },
@@ -233,8 +255,8 @@ export function AttendancePage() {
       ) : <>
       <Space style={{ marginBottom: 12 }} wrap>
         <Segmented value={tab} onChange={(v) => setTab(v as any)} options={[{ value: 'day', label: t('يوم') }, { value: 'month', label: t('الشهر') }]} />
-        {tab === 'day' ? <DatePicker value={day} onChange={(v) => v && setDay(v)} allowClear={false} />
-          : <DatePicker picker="month" value={month} onChange={(v) => v && setMonth(v)} allowClear={false} />}
+        {tab === 'day' ? <DatePicker aria-label={t('يوم الحضور')} value={day} onChange={(v) => v && setDay(v)} allowClear={false} />
+          : <DatePicker aria-label={t('شهر الحضور')} picker="month"  value={month} onChange={(v) => v && setMonth(v)} allowClear={false} />}
       </Space>
       <OfficeGps />
       <Err error={tab === 'day' ? daily.error : monthly.error} />

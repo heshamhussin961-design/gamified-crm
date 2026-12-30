@@ -29,6 +29,7 @@
     'تصغير': 'Minimize',
     'قص': 'Crop',
     'كاميرا': 'Camera',
+    'تعذر تحميل تفاصيل المشروع': 'Could not load project details',
     'دخول': 'Log in',
     'اللغة': 'Language',
     'Language / اللغة': 'Language',

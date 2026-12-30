@@ -1,63 +1,136 @@
+import { CoastScene } from '../CoastScene';
+import { DashboardHeading, DashboardMetric, readLeadReport } from '../DashboardParts';
 import { isEn, t } from '../i18n';
 import { useMemo, useState } from 'react';
-import { Avatar, Badge, Button, Grid, Empty, List, Progress, Segmented, Skeleton, Space, Tag, Typography, theme } from 'antd';
-import { ArrowDownOutlined, ArrowUpOutlined, MessageOutlined, PhoneOutlined } from '@ant-design/icons';
-import { PageContainer, ProCard, StatisticCard } from '@ant-design/pro-components';
-import { useNavigation } from '@refinedev/core';
+import { Avatar, Badge, Button, Empty, List, Progress, Segmented, Skeleton, Space, Tag, Typography, theme } from 'antd';
+import { Link } from 'react-router';
+import { HomeOutlined, ApartmentOutlined, EnvironmentOutlined, TeamOutlined, FileDoneOutlined, ClusterOutlined, ThunderboltOutlined, MessageOutlined, PhoneOutlined, TableOutlined } from '@ant-design/icons';
+import { ProCard } from '@ant-design/pro-components';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import dayjs from 'dayjs';
 import { SOURCE, STATUS } from '../api';
 import { ago, money, POLL, useApi } from '../hooks';
-import { isManager, useMe } from '../me';
+import { isManager, roleAllows, useMe } from '../me';
 import { ROLE } from '../labels';
+import './propertyHome.css';
 
-/*
- * الداشبورد على قالب Ant Design Pro (ant-design/ant-design-pro — صفحتين Analysis + Workplace):
- * فوق: ترحيب + أرقام سريعة (Workplace header) · صف ٤ كروت إحصائيات بترند (IntroduceRow)
- * · كارت الرسم بتبويبات + ترتيب (SalesCard) · توزيع المصادر (ProportionSales) · المطلوب + النشاط (Workplace).
- */
+const COLORS = ['var(--ws-blue)', 'var(--ws-aqua, #11817e)', 'var(--ws-violet, #8861d3)', 'var(--ws-amber, #c58125)', '#5898c3', '#b96794', '#84954b', '#7589a2'];
+const axis = { fill: 'var(--ws-muted)', fontSize: 12 };
+const formatAxis = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+const tip = { background: 'var(--ws-surface)', color: 'var(--ws-ink)', border: '1px solid var(--ws-rule)', borderRadius: 12 };
+const chartTip = { contentStyle: tip, itemStyle: { color: 'var(--ws-ink)' }, isAnimationActive: false };
+const axisStyle = { tick: axis, axisLine: false, tickLine: false, tickMargin: 7 };
+const plotGrid = <CartesianGrid vertical={false} strokeDasharray="3 5" stroke="var(--ws-rule)" />;
 
-const COLORS = ['#2563EB', '#7C3AED', '#22C55E', '#F97316', '#06B6D4', '#EAB308', '#EF4444', '#64748B'];
+function PropertyHeader({items, subtitle}: {items: {label: string; value?: number | null}[]; subtitle: string}) {
+  const { me } = useMe();
+  const links = [
+    { view:'listings', path:'/listings', label:t('الوحدات العقارية'), icon:HomeOutlined },
+    { view:'dashboard', path:'/shared-projects', label:t('المشاريع المشتركة'), icon:ApartmentOutlined },
+    { view:'offplan', path:'/offplan', label:t('الأوف بلان'), icon:ApartmentOutlined },
+    { view:'map', path:'/map-view', label:t('خريطة العقارات'), icon:EnvironmentOutlined },
+    { view:'leads', path:'/leads', label:t('الليدز'), icon:TeamOutlined },
+    { view:'transactions', path:'/deals', label:t('الصفقات والعقود'), icon:FileDoneOutlined },
+    { view:'team', path:'/office', label:t('المكتب الافتراضي'), icon:ClusterOutlined },
+    { view:'accounts', path:'/accounts', label:t('لوحة الحسابات'), icon:FileDoneOutlined, accountantOnly:true },
+  ].filter(({view,accountantOnly}) => roleAllows(me, view) && (!accountantOnly || me?.role==='accountant') && (view !== 'team' || isManager(me)));
+  return <div className="property-hero">
+    <div className="property-day">
+      <div className="property-eyebrow">{t('مكتب الوساطة العقارية')}</div>
+      <DashboardHeading title={t('أهلاً {0}', me?.full_name || '')} subtitle={subtitle} items={items}/>
+      <CoastScene/>
+    </div>
+    {!!links.length && <nav className="property-links" aria-label={t('اختصارات المكتب العقاري')}>
+      {links.map(({path, label, icon: Icon}) => <Link key={path} to={path}><Icon aria-hidden="true"/>{label}</Link>)}
+    </nav>}
+  </div>;
+}
+
+function PlotLabels({moneyTab}: {moneyTab: boolean}) {
+  const labels = moneyTab ? [t('الإيرادات'), t('المصروفات')] : [t('ليدز'), t('ليدز تحوّلت لصفقات')];
+  return <div className="property-legend">
+    {labels.map((label, i) => <span key={label}><i style={{background: COLORS[moneyTab ? (i ? 3 : 1) : i]}}/>{label}</span>)}
+    <small>{moneyTab ? t('شهريًا') : t('حسب تاريخ إنشاء الليد')}</small>
+  </div>;
+}
+
 const pct = (cur?: number, prev?: number) => (cur != null && prev ? Math.round(((cur - prev) / prev) * 100) : null);
 
 function Trend({ cur, prev }: { cur?: number; prev?: number }) {
   const d = pct(cur, prev);
-  if (d == null) return <Typography.Text type="secondary">—</Typography.Text>;
-  // ألوان الترند في pro-components صيني (طالع = أحمر) — هنا طالع = أخضر
+  if (d == null) return null;
   return (
-    <span style={{ color: d >= 0 ? '#22C55E' : '#EF4444', fontSize: 13 }}>
-      {d >= 0 ? <ArrowUpOutlined /> : <ArrowDownOutlined />} {Math.abs(d)}% <Typography.Text type="secondary">{t('عن الفترة اللي فاتت')}</Typography.Text>
+    <span className={d>=0?'trend-up':'trend-down'}>
+      <bdi dir="ltr">{d > 0 ? '+' : ''}{d}%</bdi> <Typography.Text type="secondary">{t('عن الفترة اللي فاتت')}</Typography.Text>
     </span>
   );
 }
 
-function KDiv() { return Grid.useBreakpoint().lg ? <StatisticCard.Divider type="vertical" /> : <StatisticCard.Divider type="horizontal" />; }
-
 function Mini({ data, k, color }: { data: any[]; k: string; color: string }) {
+  // These decorative traces share the values of the accessible chart below.
+  // A tiny SVG avoids one responsive chart observer per metric.
+  const values = data.map(d => d[k]);
+  if (values.length < 2 || !values.every(Number.isFinite)) return null;
+  const floor = Math.min(0, ...values);
+  const range = Math.max(...values) - floor;
+  if (!range) return null;
+  const line = values.map((value, i) => `${200*i/(values.length-1)},${32-28*(value-floor)/range}`).join(' ');
   return (
-    <ResponsiveContainer width="100%" height={46}>
-      <AreaChart data={data} margin={{ top: 4, bottom: 0, left: 0, right: 0 }}>
-        <Area type="monotone" dataKey={k} stroke={color} fill={color + '33'} strokeWidth={2} isAnimationActive={false} />
-      </AreaChart>
-    </ResponsiveContainer>
+    <svg className="property-mini" aria-hidden="true" focusable="false" viewBox="0 0 200 34" preserveAspectRatio="none">
+      <polygon points={`0,34 ${line} 200,34`} fill={color} fillOpacity=".10"/>
+      <polyline pathLength="1" points={line} stroke={color} strokeWidth="1.8" vectorEffect="non-scaling-stroke" strokeLinejoin="round" fill="none"/>
+    </svg>
   );
 }
 
-/** «اعمل دلوقتي» — قايمة العملاء اللي محتاجين حركة، وجنب كل واحد واتساب واتصال (Workplace → المهام). */
+function PlotNumbers({ rows, columns, currency=false }: {
+  rows:{day:string; [key:string]:string|number}[]; columns:string[]; currency?:boolean;
+}) {
+  return <details className="property-values">
+    <summary><TableOutlined aria-hidden="true"/>{t('عرض الأرقام')}</summary>
+    <div>
+      <table>
+        <thead><tr><th scope="col">{t('الفترة')}</th>{columns.map(key=><th key={key} scope="col">{key}</th>)}</tr></thead>
+        <tbody>{rows.map(row=><tr key={row.day}><th scope="row"><bdi>{row.day}</bdi></th>
+          {columns.map(key=><td key={key}><bdi>{currency ? money(row[key]) : row[key]}</bdi></td>)}
+        </tr>)}</tbody>
+      </table>
+    </div>
+  </details>;
+}
+
+function todayList(data: any) {
+  const categories = [['urgent',t('متابعات عاجلة')],['untouched',t('بدون تواصل')],['stale',t('متابعة متأخرة')]];
+  const seen = new Set();
+  const rows = [];
+  for (const [bucket, label] of categories) {
+    for (const lead of data?.[bucket] ?? []) {
+      if (!lead.id || seen.has(lead.id)) continue;
+      seen.add(lead.id);
+      rows.push({...lead, label, bucket});
+    }
+  }
+  return rows;
+}
+
 function TodoCard({ todo, title }: { todo: any[]; title: string }) {
-  const { show } = useNavigation();
   return (
-    <ProCard title={<span>{title} <Badge count={todo.length} style={{ marginInlineStart: 6 }} /></span>} headerBordered bodyStyle={{ maxHeight: 420, overflowY: 'auto', paddingBlock: 4 }}>
-      {!todo.length ? <Empty description={t('مفيش حاجة متأخرة 👌')} image={Empty.PRESENTED_IMAGE_SIMPLE} /> : (
-        <List dataSource={todo} renderItem={(l: any) => {
-          const ph = String(l.phone || '').replace(/\D/g, '');
+    <ProCard title={<span>{title} <span className="property-count">{todo.length}</span></span>} headerBordered bodyStyle={{ maxHeight: 420, overflowY: 'auto', paddingBlock: 4 }}>
+      {!todo.length ? <Empty description={t('لا توجد متابعات متأخرة')} image={Empty.PRESENTED_IMAGE_SIMPLE} /> : (
+        <List className="property-tasks" rowKey="id" dataSource={todo} renderItem={(l: any) => {
+          const raw = String(l.phone || '').replace(/[\s()-]/g,'');
+          const ph = /^\+?[0-9]{7,15}$/.test(raw) ? raw.replace(/^\+/,'') : '';
+          const name = l.name || l.phone || t('افتح الليد');
           return (
             <List.Item actions={ph ? [
-              <Button key="w" size="large" type="text" icon={<MessageOutlined style={{ color: '#22C55E' }} />} href={`https://wa.me/${ph}`} target="_blank" aria-label="WhatsApp" />,
-              <Button key="c" size="large" type="text" icon={<PhoneOutlined />} href={`tel:+${ph}`} aria-label={t('اتصال')} />,
+              <Button key="w" size="large" type="text" icon={<MessageOutlined style={{color: COLORS[1]}} />} href={`https://wa.me/${ph}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp · ${name}`} />,
+              <Button key="c" size="large" type="text" icon={<PhoneOutlined />} href={`tel:+${ph}`} aria-label={`${t('اتصال')} · ${name}`} />,
             ] : []}>
-              <List.Item.Meta style={{ cursor: 'pointer' }} title={<a onClick={() => show('leads', l.id)}>{l.name || <span dir="ltr">{l.phone}</span>}</a>}
-                description={<Tag color={STATUS[l.status]?.color}>{STATUS[l.status]?.label || l.status}</Tag>} />
+              <List.Item.Meta title={<Link className="overview-lead" to={`/leads/${encodeURIComponent(l.id)}`}><bdi>{name}</bdi></Link>}
+                description={<span className="property-task-meta" data-bucket={l.bucket}>
+                  <Tag color={STATUS[l.status]?.color}>{STATUS[l.status]?.label || l.status}</Tag>
+                  <span>{l.label}</span>
+                </span>} />
             </List.Item>
           );
         }} />
@@ -66,13 +139,20 @@ function TodoCard({ todo, title }: { todo: any[]; title: string }) {
   );
 }
 
+function LoadIssue({retry}:{retry:()=>unknown}) {
+  return <div className="overview-retry" role="alert">
+    {t('تعذر عرض البيانات')} <Button size="small" onClick={()=>retry()}>{t('حاول مرة تانية')}</Button>
+  </div>;
+}
+
 function FeedCard() {
   const feed = useApi<any>('/api/feed?limit=10', [], { poll: POLL, live: ['feed'] });
   return (
     <ProCard title={t('آخر النشاط')} headerBordered bodyStyle={{ maxHeight: 420, overflowY: 'auto', paddingBlock: 4 }}>
-      <List size="small" dataSource={feed.data?.events || []} locale={{ emptyText: t('لسه مفيش نشاط') }} renderItem={(e: any) => (
-        <List.Item><List.Item.Meta avatar={<span style={{ fontSize: 18 }}>{e.icon || '⚡'}</span>} title={e.title || e.message} description={ago(e.created_at)} /></List.Item>
-      )} />
+      {feed.error ? <LoadIssue retry={feed.reload}/> :
+      <List loading={feed.loading} size="small" dataSource={feed.data?.events || []} locale={{ emptyText: t('لسه مفيش نشاط') }} renderItem={(e: any) => (
+        <List.Item><List.Item.Meta avatar={<span className="overview-event" aria-hidden="true">{e.icon || <ThunderboltOutlined/>}</span>} title={e.title || e.message} description={ago(e.created_at)} /></List.Item>
+      )} />}
     </ProCard>
   );
 }
@@ -83,203 +163,264 @@ export function DashboardPage() {
   return isManager(me) ? <ManagerDashboard /> : <AgentDashboard />;
 }
 
+// The report dates are ISO calendar days. Comparing the keys avoids per-row date
+// parsing, and keeps the two 30-day cohorts equal through midnight and DST.
+function leadSummary(report: Parameters<typeof readLeadReport>[0], today: string) {
+  const rows = readLeadReport(report);
+  if (!rows) return null;
+  const anchor = dayjs(today);
+  const first = anchor.subtract(29, 'day').format('YYYY-MM-DD');
+  const previous = anchor.subtract(59, 'day').format('YYYY-MM-DD');
+  const days: Record<string, { l: number; w: number }> = {};
+  for (let i = 29; i >= 0; i--) days[anchor.subtract(i, 'day').format('YYYY-MM-DD')] = { l: 0, w: 0 };
+  let cur = 0, prev = 0, wonCur = 0, wonPrev = 0;
+  const bySource: Record<string, number> = Object.create(null), byAgent: Record<string, number> = Object.create(null);
+  for (const {date, won, source, agent} of rows) {
+    if (date > today || date < previous) continue;
+    if (date < first) {
+      prev++;
+      if (won) wonPrev++;
+      continue;
+    }
+    cur++;
+    days[date].l++;
+    if (won) {
+      wonCur++;
+      days[date].w++;
+    }
+    const sn = Object.prototype.hasOwnProperty.call(SOURCE, source) ? SOURCE[source] : source ? t(source) : t('غير محدد');
+    bySource[sn] = (bySource[sn] || 0) + 1;
+    if (agent) byAgent[agent] = (byAgent[agent] || 0) + 1;
+  }
+  const ranked = (group: Record<string, number>) => Object.entries(group).map(([name, value]) => ({ name, value })).sort((a,b) => b.value-a.value);
+  return {
+    daily: Object.entries(days).map(([k,v]) => ({day:dayjs(k).format('D/M'), [t('ليدز')]:v.l, [t('ليدز تحوّلت لصفقات')]:v.w})),
+    cur, prev, wonCur, wonPrev, todayN: days[today].l,
+    sources: ranked(bySource), agents: ranked(byAgent).slice(0,7),
+  };
+}
+
+type AccountMonth = {month:string; revenue:number; expenses:number};
+function financeSummary(rows: AccountMonth[] | undefined, today: string) {
+  // The service omits inactive months. A gap must not shift old revenue
+  // into this month or compare two unrelated months.
+  if (!Array.isArray(rows)) return null;
+  const month = today.slice(0,7);
+  const previous = dayjs(today).subtract(1,'month').format('YYYY-MM');
+  const history = rows.filter(row=>/^\d{4}-(0[1-9]|1[0-2])$/.test(row.month) && row.month<=month)
+    .sort((a,b)=>a.month.localeCompare(b.month)).slice(-6);
+  return {
+    current: history.find(m=>m.month===month)?.revenue,
+    previous: history.find(m=>m.month===previous)?.revenue,
+    monthly: history.map(m => ({day:m.month, [t('الإيرادات')]:m.revenue,[t('المصروفات')]:m.expenses})),
+  };
+}
+
 function ManagerDashboard() {
   const { token } = theme.useToken();
   const { me } = useMe();
   const stats = useApi<any>('/api/admin/dashboard/stats', [], { poll: POLL, live: ['leads'] });
   const rep = useApi<any>('/api/reports/section/leads?days=60', [], { poll: POLL * 4 });
-  const acc = useApi<any>(me?.perms?.accounts !== false ? '/api/accounts/overview' : null);
+  const showFinance = roleAllows(me,'accounts') && me?.perms?.accounts !== false;
+  const acc = useApi<{monthly: AccountMonth[]}>(showFinance ? '/api/accounts/overview' : null, [], {poll:POLL*4});
   const today = useApi<any>('/api/me/today', [], { poll: POLL, live: ['leads'] });
   const online = useApi<any>('/api/admin/online-users', [], { poll: POLL });
-  const [tab, setTab] = useState<'leads' | 'money'>('leads');
-  const lg = Grid.useBreakpoint().lg;
-
-  const s = useMemo(() => {
-    const r = rep.data;
-    if (!r) return null;
-    const H = r.headers || [];
-    const di = H.indexOf(t("التاريخ")), si = H.indexOf(t("الحالة")), src = H.indexOf(t("المصدر")), ai = H.indexOf(t("الموظف"));
-    const cut = dayjs().subtract(30, 'day');
-    const days: Record<string, { l: number; w: number }> = {};
-    for (let i = 29; i >= 0; i--) days[dayjs().subtract(i, 'day').format('YYYY-MM-DD')] = { l: 0, w: 0 };
-    let cur = 0, prev = 0, wonCur = 0, wonPrev = 0, todayN = 0, yestN = 0;
-    const bySource: Record<string, number> = {}, byAgent: Record<string, number> = {};
-    const t0 = dayjs().format('YYYY-MM-DD'), y0 = dayjs().subtract(1, 'day').format('YYYY-MM-DD');
-    for (const row of r.rows || []) {
-      const k = String(row[di]).slice(0, 10), d = dayjs(k);
-      const won = row[si] === t("صفقة ناجحة") || row[si] === t("فاز");
-      if (k === t0) todayN++; if (k === y0) yestN++;
-      if (d.isAfter(cut)) {
-        cur++; if (won) wonCur++;
-        if (days[k]) { days[k].l++; if (won) days[k].w++; }
-        const sn = SOURCE[row[src]] || t(row[src] || t("غير محدد")); bySource[sn] = (bySource[sn] || 0) + 1;
-        if (ai >= 0 && row[ai] && row[ai] !== t("غير مسند")) byAgent[row[ai]] = (byAgent[row[ai]] || 0) + 1;
-      } else { prev++; if (won) wonPrev++; }
-    }
-    const daily = Object.entries(days).map(([k, v]) => ({ day: dayjs(k).format('D/M'), [t('ليدز')]: v.l, [t('صفقات')]: v.w }));
-    return {
-      daily, cur, prev, wonCur, wonPrev, todayN, yestN,
-      sources: Object.entries(bySource).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value),
-      agents: Object.entries(byAgent).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, 7),
-    };
-  }, [rep.data]);
-
-  const monthly = (acc.data?.monthly || []).slice(-6).map((m: any) => ({ day: m.month, [t('الإيرادات')]: m.revenue || 0, [t('المصروفات')]: m.expenses || 0 }));
-  const thisM = acc.data?.monthly?.at(-1), lastM = acc.data?.monthly?.at(-2);
+  const [selectedTab, setTab] = useState<'leads' | 'money'>('leads');
+  const date = dayjs().format('YYYY-MM-DD');
+  const s = useMemo(() => leadSummary(rep.data, date), [rep.data, date]);
+  const finance = useMemo(() => showFinance ? financeSummary(acc.data?.monthly,date) : null, [showFinance,acc.data,date]);
+  const monthly = finance?.monthly || [];
+  const tab = monthly.length ? selectedTab : 'leads';
   const funnel: any[] = stats.data?.funnel || [];
   const maxF = Math.max(1, ...funnel.map((f) => f.count));
-  const todo = [...(today.data?.urgent || []), ...(today.data?.untouched || []), ...(today.data?.stale || [])];
-  const axis = { stroke: token.colorTextTertiary, fontSize: 12 };
-  const tip = { background: token.colorBgElevated, border: 'none', borderRadius: 8 };
-  const conv = s && s.cur ? Math.round((s.wonCur / s.cur) * 100) : 0;
+  const todo = todayList(today.data);
+  const conv = s?.cur ? Math.round((s.wonCur / s.cur) * 1000) / 10 : undefined;
+  const onlineFailed = !!(online.error || online.data?.error);
+  const onlineCount = onlineFailed ? undefined : online.data?.active_count;
+  const reportLoading = !rep.error && !rep.data;
+  const sources = s?.sources ?? [];
 
   return (
-    <PageContainer
-      header={{ title: t('أهلاً {0} 👋', me?.full_name), subTitle: dayjs().locale(isEn ? 'en' : 'ar').format('dddd D MMMM YYYY') }}
-      content={
-        <Space size={32} wrap>
-          <StatisticCard.Statistic title={t('ليدز النهاردة')} value={s?.todayN ?? '—'} />
-          <StatisticCard.Statistic title={t('محتاجين حركة')} value={todo.length} />
-          <StatisticCard.Statistic title={t('أونلاين دلوقتي')} value={online.data?.active_count ?? 0} />
-        </Space>
-      }>
-      <div style={{ display: 'grid', gap: 16 }}>
-        <StatisticCard.Group direction={Grid.useBreakpoint().lg ? 'row' : 'column'}>
-          <StatisticCard loading={!s} statistic={{ title: t('ليدز جديدة · {0} يوم', 30), value: s?.cur ?? 0, description: <Trend cur={s?.cur} prev={s?.prev} /> }}
-            chart={s && <Mini data={s.daily} k={t('ليدز')} color="#2563EB" />} />
-          <KDiv />
-          <StatisticCard loading={!s} statistic={{ title: t('صفقات ناجحة · {0} يوم', 30), value: s?.wonCur ?? 0, description: <Trend cur={s?.wonCur} prev={s?.wonPrev} /> }}
-            chart={s && <Mini data={s.daily} k={t('صفقات')} color="#22C55E" />} />
-          <KDiv />
-          <StatisticCard loading={acc.loading && !acc.data} statistic={{ title: t('إيرادات الشهر'), value: thisM?.revenue != null ? money(thisM.revenue) : '—', description: <Trend cur={thisM?.revenue} prev={lastM?.revenue} /> }} />
-          <KDiv />
-          <StatisticCard loading={!s} statistic={{ title: t('نسبة التحويل'), value: `${conv}%`, description: <Typography.Text type="secondary">{t('{0} مستنيين توزيع', stats.data?.pool_count ?? 0)}</Typography.Text> }}
-            chart={<Progress percent={conv} showInfo={false} strokeColor="#7C3AED" />} />
-        </StatisticCard.Group>
+    <section className="ws-dashboard property-home">
+      <PropertyHeader
+        subtitle={dayjs().locale(isEn?'en':'ar').format('dddd D MMMM YYYY')}
+        items={[
+          {label:t('ليدز النهاردة'),value:s?.todayN},
+          {label:t('مطلوب متابعة'),value:today.data ? todo.length : undefined},
+          {label:t('متصلون الآن'),value:onlineCount},
+        ]}/>
+      <div className="overview-body">
+        {showFinance && (acc.error || (acc.data && !finance)) && <LoadIssue retry={acc.reload}/>}
+        {!s && !reportLoading && <LoadIssue retry={rep.reload}/>}
+        <div className="overview-grid">
+          <DashboardMetric kind="leads" name={t('ليدز جديدة · 30 يوم')} value={s?.cur}>
+            <Trend cur={s?.cur} prev={s?.prev}/>
+            {!!s?.cur && <Mini data={s.daily} k={t('ليدز')} color={COLORS[0]}/>}
+          </DashboardMetric>
+          <DashboardMetric kind="won" name={t('ليدز تحوّلت لصفقات')} value={s?.wonCur}>
+            <Trend cur={s?.wonCur} prev={s?.wonPrev}/>
+            {s && !s.wonPrev && <Typography.Text type="secondary">{t('آخر 30 يوم')}</Typography.Text>}
+            {!!s?.wonCur && <Mini data={s.daily} k={t('ليدز تحوّلت لصفقات')} color={COLORS[1]}/>}
+          </DashboardMetric>
+          {showFinance && <DashboardMetric kind="revenue" name={t('إيرادات الشهر')}
+            value={money(finance?.current)}>
+            <Trend cur={finance?.current} prev={finance?.previous}/>
+            {finance && finance.current==null && <Typography.Text type="secondary">{t('لا توجد بيانات لهذه الفترة')}</Typography.Text>}
+            {finance?.current!=null && <Mini data={monthly} k={t('الإيرادات')} color={COLORS[3]}/>}
+          </DashboardMetric>}
+          <DashboardMetric kind="conversion" name={t('نسبة التحويل')} value={conv!=null ? conv+'%' : undefined}>
+            {stats.data?.pool_count!=null && <Typography.Text type="secondary">{t('{0} مستنيين توزيع',stats.data.pool_count)}</Typography.Text>}
+            {conv!=null && <Progress aria-label={t('نسبة التحويل')} percent={conv} showInfo={false} strokeColor={COLORS[2]}/>}
+          </DashboardMetric>
+        </div>
+        <div className="overview-pair">
+          {today.error ? <LoadIssue retry={today.reload}/> : !today.data ? <Skeleton active/> : <TodoCard todo={todo} title={t('متابعات اليوم')}/>}
+          <FeedCard/>
+        </div>
 
-        <ProCard gutter={[16, 16]} wrap ghost>
-          <ProCard colSpan={{ xs: 24, lg: 14 }} ghost><TodoCard todo={todo} title={t('اعمل دلوقتي')} /></ProCard>
-          <ProCard colSpan={{ xs: 24, lg: 10 }} ghost><FeedCard /></ProCard>
-        </ProCard>
-
-        <ProCard split={lg ? "vertical" : "horizontal"} headerBordered title={
-          <Segmented value={tab} onChange={(v) => setTab(v as any)} options={[{ label: t('الليدز والصفقات'), value: 'leads' }, ...(monthly.length ? [{ label: t('الإيرادات والمصروفات'), value: 'money' }] : [])]} />
-        }>
-          <ProCard colSpan={{ xs: 24, lg: 16 }}>
-            {!s ? <Skeleton active /> : tab === 'leads' ? (
+        <div className="overview-pair overview-charts">
+          <ProCard headerBordered title={
+            monthly.length ? <Segmented className="overview-tabs" value={tab} onChange={(v) => setTab(v==='money'?'money':'leads')} options={[{label:t('الليدز والصفقات'),value:'leads'},{label:t('الإيرادات والمصروفات'),value:'money'}]} /> : t('الليدز والصفقات')
+          }>
+            <PlotLabels moneyTab={tab==='money'}/>
+            {tab==='leads' && !s?.cur ? (reportLoading ? <Skeleton active/> : <Empty description={s ? t('مفيش ليدز الفترة دي') : t('تعذر عرض البيانات')}/>) : tab === 'leads' ? (
               <ResponsiveContainer width="100%" height={280}>
-                <AreaChart data={s.daily}>
-                  <defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#2563EB" stopOpacity={0.45} /><stop offset="100%" stopColor="#2563EB" stopOpacity={0} /></linearGradient></defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke={token.colorBorderSecondary} />
-                  <XAxis dataKey="day" reversed={!isEn} tick={axis} /><YAxis orientation={isEn ? 'left' : 'right'} allowDecimals={false} tick={axis} />
-                  <Tooltip contentStyle={tip} />
-                  <Area type="monotone" dataKey={t('ليدز')} stroke="#2563EB" fill="url(#g1)" strokeWidth={2} />
-                  <Area type="monotone" dataKey={t('صفقات')} stroke="#22C55E" fill="#22C55E22" strokeWidth={2} />
+                <AreaChart data={s?.daily || []}>
+                  <defs><linearGradient id="propertyDailyFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={COLORS[0]} stopOpacity={0.22} /><stop offset="100%" stopColor={COLORS[0]} stopOpacity={0} /></linearGradient></defs>
+                  {plotGrid}
+                  <XAxis dataKey="day" reversed={!isEn} {...axisStyle} /><YAxis orientation={isEn ? 'left' : 'right'} allowDecimals={false} {...axisStyle} />
+                  <Tooltip {...chartTip} />
+                  <Area type="monotone" dataKey={t('ليدز')} stroke={COLORS[0]} isAnimationActive={false} fill="url(#propertyDailyFill)" strokeWidth={2} />
+                  <Area type="monotone" dataKey={t('ليدز تحوّلت لصفقات')} strokeDasharray="5 4" stroke={COLORS[1]} fill={COLORS[1]} fillOpacity={0.1} isAnimationActive={false} strokeWidth={2} />
                 </AreaChart>
               </ResponsiveContainer>
             ) : (
               <ResponsiveContainer width="100%" height={280}>
                 <BarChart data={monthly}>
-                  <CartesianGrid strokeDasharray="3 3" stroke={token.colorBorderSecondary} />
-                  <XAxis dataKey="day" reversed={!isEn} tick={axis} /><YAxis orientation={isEn ? 'left' : 'right'} tick={axis} />
-                  <Tooltip formatter={(v: any) => money(v)} contentStyle={tip} />
-                  <Bar dataKey={t('الإيرادات')} fill="#22C55E" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey={t('المصروفات')} fill="#EF4444" radius={[6, 6, 0, 0]} />
+                  {plotGrid}
+                  <XAxis dataKey="day" reversed={!isEn} {...axisStyle} /><YAxis orientation={isEn ? 'left' : 'right'} tickFormatter={v=>formatAxis.format(v)} {...axisStyle} />
+                  <Tooltip formatter={(v: any) => money(v)} {...chartTip} />
+                  <Bar dataKey={t('الإيرادات')} fill={COLORS[1]} isAnimationActive={false} maxBarSize={32} radius={[6, 6, 0, 0]} />
+                  <Bar dataKey={t('المصروفات')} fill={COLORS[3]} isAnimationActive={false} maxBarSize={32} radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             )}
+            {tab==='money' ? <PlotNumbers rows={monthly} columns={[t('الإيرادات'),t('المصروفات')]} currency/>
+              : !!s?.cur && <PlotNumbers rows={s.daily} columns={[t('ليدز'),t('ليدز تحوّلت لصفقات')]}/>}
           </ProCard>
-          <ProCard colSpan={{ xs: 24, lg: 8 }} title={t('ترتيب الفريق · ليدز')}>
-            {!s ? <Skeleton active /> : !s.agents.length ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} /> : (
+          <ProCard title={t('ترتيب الوسطاء حسب الليدز')}>
+            {!s ? (reportLoading ? <Skeleton active/> : <Empty description={t('تعذر عرض البيانات')}/>) : !s.agents.length ? <Empty description={t('لا توجد بيانات لهذه الفترة')} image={Empty.PRESENTED_IMAGE_SIMPLE} /> : (
               <List size="small" split={false} dataSource={s.agents} renderItem={(a: any, i) => (
                 <List.Item>
-                  <Space><Avatar size={22} style={{ background: i < 3 ? '#2563EB' : token.colorFillSecondary, color: i < 3 ? '#fff' : token.colorText, fontSize: 12 }}>{i + 1}</Avatar>{a.name}</Space>
+                  <Space><Avatar size={22} style={{ background: i < 3 ? 'var(--ws-tint)' : token.colorFillSecondary, color: i < 3 ? COLORS[0] : token.colorText, fontSize: 12 }}>{i + 1}</Avatar>{a.name}</Space>
                   <b>{a.value}</b>
                 </List.Item>
               )} />
             )}
           </ProCard>
-        </ProCard>
+        </div>
 
-        <ProCard gutter={[16, 16]} wrap ghost>
-          <ProCard colSpan={{ xs: 24, lg: 8 }} title={t('الليدز جت منين')} headerBordered>
-            {!s ? <Skeleton active /> : !s.sources.length ? <Empty description={t('مفيش ليدز الفترة دي')} /> : (
+        <div className="overview-trio">
+          <ProCard title={t('مصادر العملاء المحتملين')} headerBordered>
+            {!s ? (reportLoading ? <Skeleton active/> : <Empty description={t('تعذر عرض البيانات')}/>) : !sources.length ? <Empty description={t('مفيش ليدز الفترة دي')} /> : (
               <>
+                <div className="property-source-chart">
                 <ResponsiveContainer width="100%" height={190}>
                   <PieChart>
-                    <Pie isAnimationActive={false} data={s.sources} dataKey="value" nameKey="name" innerRadius={52} outerRadius={82} paddingAngle={s.sources.length > 1 ? 2 : 0}>
-                      {s.sources.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
+                    <Pie isAnimationActive={false} data={sources} dataKey="value" nameKey="name" innerRadius={64} outerRadius={81} stroke="var(--ws-surface)" paddingAngle={sources.length > 1 && sources.length <= 10 ? 2 : 0}>
+                      {sources.map((source, i) => <Cell key={source.name} fill={COLORS[i % COLORS.length]} />)}
                     </Pie>
-                    <Tooltip contentStyle={tip} />
+                    <Tooltip {...chartTip} />
                   </PieChart>
                 </ResponsiveContainer>
-                {s.sources.slice(0, 6).map((x, i) => (
-                  <div key={x.name} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
+                <span className="property-total"><b>{s.cur.toLocaleString('en-US')}</b>{t('ليدز')}</span>
+                </div>
+                <div className="property-sources">
+                {sources.map((x, i) => (
+                  <div key={x.name} className="property-source">
                     <span><Badge color={COLORS[i % COLORS.length]} /> {x.name}</span>
                     <span>{x.value} <Typography.Text type="secondary">· {Math.round((x.value / s.cur) * 100)}%</Typography.Text></span>
                   </div>
                 ))}
+                </div>
               </>
             )}
           </ProCard>
-          <ProCard colSpan={{ xs: 24, lg: 8 }} title={t('مراحل البيع')} headerBordered>
-            {!stats.data ? <Skeleton active /> : funnel.map((f, i) => (
-              <div key={f.status} style={{ display: 'grid', gridTemplateColumns: '100px 1fr 36px', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+          <ProCard title={t('مراحل البيع')} headerBordered>
+            {!stats.data ? (stats.error ? <LoadIssue retry={stats.reload}/> : <Skeleton active/>) : !funnel.length ? <Empty description={t('لا توجد بيانات لهذه الفترة')}/> : <>
+              <span className="property-note">{t('الليدز المسندة')}</span>
+              {funnel.map((f, i) => (
+              <div key={f.status} className="property-funnel">
                 <span>{STATUS[f.status]?.label || f.status}</span>
-                <Progress percent={Math.round((f.count / maxF) * 100)} showInfo={false} strokeColor={COLORS[i % COLORS.length]} />
+                <Progress aria-label={STATUS[f.status]?.label || f.status} aria-valuetext={String(f.count)} percent={Math.round((f.count / maxF) * 100)} showInfo={false} strokeColor={COLORS[i % COLORS.length]} />
                 <b style={{ textAlign: 'end' }}>{f.count}</b>
               </div>
-            ))}
+              ))}
+            </>}
           </ProCard>
-          <ProCard colSpan={{ xs: 24, lg: 8 }} title={<span>{t('أونلاين دلوقتي')} <Badge color="green" text={online.data?.active_count ?? 0} /></span>} headerBordered bodyStyle={{ maxHeight: 330, overflowY: 'auto' }}>
-            <List size="small" dataSource={online.data?.users || []} locale={{ emptyText: t('مفيش حد') }} renderItem={(u: any) => (
+          <ProCard title={<span>{t('أونلاين دلوقتي')} <span className="property-count">{onlineCount ?? '—'}</span></span>} headerBordered bodyStyle={{ maxHeight: 330, overflowY: 'auto' }}>
+            {onlineFailed ? <LoadIssue retry={online.reload}/> : <>
+            <span className="property-note">{t('آخر 5 دقائق')}</span>
+            <List loading={online.loading} size="small" dataSource={online.data?.users || []} locale={{ emptyText: t('مفيش حد') }} renderItem={(u: any) => (
               <List.Item>
-                <List.Item.Meta avatar={<Badge dot color={u.minutes_ago <= 5 ? 'green' : 'gray'}><Avatar src={u.avatar_url} style={{ background: u.avatar_color }}>{u.full_name?.[0]}</Avatar></Badge>}
+                <List.Item.Meta avatar={<Badge dot color={(u.is_active ?? u.minutes_ago < 2) ? 'green' : 'gray'}><Avatar src={u.avatar_url} style={{ background: u.avatar_color }}>{u.full_name?.[0]}</Avatar></Badge>}
                   title={u.full_name} description={t('{0} · {1}', ROLE[u.role] || u.role, u.minutes_ago <= 1 ? t('دلوقتي') : ago(u.last_seen_at))} />
               </List.Item>
-            )} />
+            )} /></>}
           </ProCard>
-        </ProCard>
-
+        </div>
       </div>
-    </PageContainer>
+    </section>
   );
+}
+
+function activitySeries(daily: Record<string, number | {actions?:number; total?:number}> = {}) {
+  return Object.keys(daily).sort().flatMap(key => {
+    const day = daily[key];
+    const actions = typeof day === 'number' ? day : (day?.actions ?? day?.total);
+    if (actions==null || !Number.isFinite(actions) || !dayjs(key).isValid()) return [];
+    return [{day: dayjs(key).format('D/M'), [t('نشاط')]: actions}];
+  });
 }
 
 function AgentDashboard() {
   const { me } = useMe();
   const sum = useApi<any>('/api/me/summary', [], { poll: POLL, live: ['leads'] });
   const st = useApi<any>('/api/me/stats?days=30');
-  const today = useApi<any>('/api/me/today', [], { poll: POLL, live: ['leads'] });
+  const canFollow = roleAllows(me, 'leads');
+  const today = useApi<any>(canFollow ? '/api/me/today' : null, [], { poll: POLL, live: ['leads'] });
   const s = st.data?.stats || {};
-  const todo = [...(today.data?.urgent || []), ...(today.data?.untouched || []), ...(today.data?.stale || [])];
-  const daily = Object.entries(s.daily_breakdown || {}).map(([k, v]: any) => ({ day: dayjs(k).format('D/M'), [t('نشاط')]: typeof v === 'number' ? v : (v?.total ?? 0) }));
+  const todo = todayList(today.data);
+  const daily = activitySeries(s.daily_breakdown);
   return (
-    <PageContainer
-      header={{ title: t('أهلاً {0} 👋', me?.full_name), subTitle: t('المستوى {0} · {1} نقطة', sum.data?.me?.level ?? me?.level ?? 1, sum.data?.me?.total_xp ?? 0) }}
-      content={<StatisticCard.Statistic title={t('محتاجين حركة النهاردة')} value={todo.length} />}>
-      <div style={{ display: 'grid', gap: 16 }}>
-        <StatisticCard.Group direction={Grid.useBreakpoint().lg ? 'row' : 'column'}>
-          <StatisticCard loading={!sum.data} statistic={{ title: t('ليدزي'), value: sum.data?.total_leads ?? 0 }} />
-          <KDiv />
-          <StatisticCard loading={!sum.data} statistic={{ title: t('صفقاتي'), value: sum.data?.won ?? 0 }} />
-          <KDiv />
-          <StatisticCard loading={!st.data} statistic={{ title: t('مكالمات الشهر'), value: s.calls_made ?? 0 }} />
-          <KDiv />
-          <StatisticCard loading={!st.data} statistic={{ title: t('رسايل الشهر'), value: s.messages_sent ?? 0 }} />
-        </StatisticCard.Group>
-        <ProCard gutter={[16, 16]} wrap ghost>
-          <ProCard colSpan={{ xs: 24, lg: 12 }} ghost><TodoCard todo={todo} title={t('اعمل دلوقتي')} /></ProCard>
-          <ProCard colSpan={{ xs: 24, lg: 12 }} title={t('نشاطك آخر {0} يوم', 30)} headerBordered>
-            {!daily.length ? <Empty description={t('لسه مفيش نشاط')} /> : (
-              <ResponsiveContainer width="100%" height={300}>
-                <AreaChart data={daily}><XAxis dataKey="day" reversed={!isEn} /><YAxis orientation={isEn ? 'left' : 'right'} allowDecimals={false} /><Tooltip />
-                  <Area type="monotone" dataKey={t('نشاط')} stroke="#2563EB" fill="#2563EB33" /></AreaChart>
+    <section className="ws-dashboard property-home">
+      <PropertyHeader
+        subtitle={t('المستوى {0} · {1} نقطة',sum.data?.me?.level ?? me?.level ?? '—',sum.data?.me?.total_xp ?? me?.total_xp ?? '—')}
+        items={canFollow ? [{label:t('مطلوب متابعة'),value:today.data ? todo.length : undefined}] : []}/>
+      <div className="overview-body">
+        {sum.error && <LoadIssue retry={sum.reload}/>}
+        {st.error && <LoadIssue retry={st.reload}/>}
+        <div className="overview-grid">
+          <DashboardMetric kind="leads" name={t('ليدزي')} value={sum.data?.total_leads}/>
+          <DashboardMetric kind="won" name={t('صفقاتي')} value={sum.data?.won}/>
+          <DashboardMetric kind="calls" name={t('مكالمات · 30 يوم')} value={s.calls_made}/>
+          <DashboardMetric kind="messages" name={t('رسائل · 30 يوم')} value={s.messages_sent}/>
+        </div>
+        <div className="overview-pair">
+          {canFollow && (today.error ? <LoadIssue retry={today.reload}/> : !today.data ? <Skeleton active/> : <TodoCard todo={todo} title={t('متابعات اليوم')}/>)}
+          <ProCard title={t('نشاطك آخر {0} يوم', 30)} headerBordered>
+            {!daily.length ? (st.loading ? <Skeleton active/> : <Empty description={st.error ? t('تعذر عرض البيانات') : t('لسه مفيش نشاط')}/>) : (
+              <>
+              <ResponsiveContainer width="100%" height={270}>
+                <BarChart data={daily}>{plotGrid}<XAxis dataKey="day" reversed={!isEn} {...axisStyle} /><YAxis orientation={isEn ? 'left' : 'right'} allowDecimals={false} {...axisStyle} /><Tooltip {...chartTip} />
+                  <Bar dataKey={t('نشاط')} fill={COLORS[0]} isAnimationActive={false} maxBarSize={34} radius={[6,6,0,0]} /></BarChart>
               </ResponsiveContainer>
+              <PlotNumbers rows={daily} columns={[t('نشاط')]}/>
+              </>
             )}
           </ProCard>
-        </ProCard>
+        </div>
       </div>
-    </PageContainer>
+    </section>
   );
 }

@@ -1,5 +1,9 @@
+import { useThemeMode } from '../theme';
+import { MoonOutlined, SunOutlined } from '@ant-design/icons';
+import { Artwork } from '../Artwork';
 import { companyBrand } from '../companyBrand';
-import { t } from '../i18n';
+import { t, setLang, isEn } from '../i18n';
+import { EyeOutlined, EyeInvisibleOutlined } from '@ant-design/icons';
 import { useState } from 'react';
 import { Alert, Button, Card, Form, Input, Typography } from 'antd';
 import { authLogin, authMfa } from '../api';
@@ -10,6 +14,7 @@ import { authLogin, authMfa } from '../api';
  * الدخول الناجح = تحميل كامل للصفحة، فالتطبيق بيبدأ نضيف بالجلسة الجديدة.
  */
 export function LoginPage() {
+  const {mode,toggle}=useThemeMode();
   const [step, setStep] = useState<'password' | 'code'>('password');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -34,12 +39,15 @@ export function LoginPage() {
   };
 
   return (
-    <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 16,
-      background: 'radial-gradient(circle at 30% 20%, #1E3A8A55, transparent 50%), #0A0F1F' }}>
-      <Card style={{ width: '100%', maxWidth: 380 }}>
-        <div style={{ textAlign: 'center', marginBottom: 24 }}>
+    <main className="ws-login">
+      <Button className="ws-appearance" type="text" onClick={toggle}
+        aria-label={mode==='dark'?t('وضع فاتح'):t('وضع غامق')} icon={mode==='dark'?<SunOutlined/>:<MoonOutlined/>}/>
+      <Button type="text" onClick={() => setLang(isEn ? 'ar' : 'en')} aria-label={isEn ? t('العربية') : 'English'}
+        className="ws-language">{isEn ? t('ع') : 'EN'}</Button>
+      <Card className="ws-signin">
+        <div className="ws-intro">
           {companyBrand.logo_url && <img src={companyBrand.logo_url} alt={companyBrand.company_name} style={{ width: 64, height: 64, borderRadius: 14 }} />}
-          <Typography.Title level={1} style={{ margin: '12px 0 4px', fontSize: 24 }}>{t('الصائب CRM')}</Typography.Title>
+          <Typography.Title level={1}>{t('الصائب CRM')}</Typography.Title>
           <Typography.Text type="secondary">
             {step === 'code' ? t('اكتب الكود اللي في تطبيق التحقق') : t('سجّل دخولك عشان تكمّل')}
           </Typography.Text>
@@ -55,7 +63,7 @@ export function LoginPage() {
                 <Input.Password size="large" dir="ltr" autoComplete="current-password" aria-required="true"
                   iconRender={(v) => <span role="button" tabIndex={0} aria-label={v ? t('إخفاء الباسورد') : t('إظهار الباسورد')}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}
-                    style={{ cursor: 'pointer' }}>{v ? '🙈' : '👁'}</span>} />
+                    style={{ cursor: 'pointer' }}>{v ? <EyeInvisibleOutlined/> : <EyeOutlined/>}</span>} />
               </Form.Item>
             </>
           ) : (
@@ -66,6 +74,7 @@ export function LoginPage() {
           <Button type="primary" htmlType="submit" size="large" block loading={busy}>{step === 'code' ? t('تأكيد') : t('دخول')}</Button>
         </Form>
       </Card>
+      <Artwork logo={companyBrand.logo_url}/>
     </main>
   );
 }

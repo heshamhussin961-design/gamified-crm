@@ -62,12 +62,34 @@ def create_workflow():
 @bp.route('/api/agent/workflows',methods=['GET'])
 @check_role(['owner','admin','manager','accountant'])
 def list_workflows():
-    return safe_action(lambda:core.success_response({'workflows':store.listing(*identity())}))
+    def read():
+        org, actor = identity()
+        if 'prior_request' not in request.args:
+            return core.success_response({'workflows': store.listing(org, actor)})
+        try:
+            rid = str(uuid.UUID(request.args['prior_request']))
+        except ValueError:
+            raise WorkflowError('معرف الطلب غير صالح', 400) from None
+        return core.success_response({'receipt': store.prior_chat_receipt(org, actor, rid)})
+    return safe_action(read)
 
 @bp.route('/api/agent/workflows/<uuid:workflow>',methods=['GET'])
 @check_role(['owner','admin','manager','accountant'])
 def get_workflow(workflow):
     return safe_action(lambda:core.success_response(store.get(*identity(),str(workflow))))
+
+@bp.route('/api/agent/workflows/<uuid:workflow>/queue',methods=['POST'])
+@check_role(['owner','admin'])
+@rate_limit('company_workflow_queue',max_per_min=30)
+def update_workflow_queue(workflow):
+    def change():
+        body = request.get_json(silent=True)
+        if not isinstance(body,dict) or set(body) != {'action'}:
+            raise WorkflowError('إجراء واحد مطلوب',400)
+        updated = store.set_queue(*identity(),str(workflow),body['action'])
+        return core.success_response(updated)
+    return safe_action(change)
+
 
 @bp.route('/api/agent/workflows/<uuid:workflow>/cancel',methods=['POST'])
 @check_role(['owner','admin','manager','accountant'])
@@ -77,9 +99,10 @@ def cancel_workflow(workflow):
 @bp.route('/api/agent/workflows/readiness',methods=['GET'])
 @check_role(['owner','admin','manager','accountant'])
 def readiness():
+    from openai_company_agents import key_configured
     from modules.company_chat import _file_key
     return safe_action(lambda:core.success_response({'provider':'openai','roles':list(AGENTS),'worker':store.worker_status(),
-      'openai_configured':bool(os.environ.get('OPENAI_API_KEY')),'ledger_configured':bool(os.environ.get('LOCAL_PG_DSN')),
+      'openai_configured':key_configured(),'ledger_configured':bool(os.environ.get('LOCAL_PG_DSN')),
       'artifact_signing_configured':bool(_file_key()),'operations_enabled':False,'configuration_is_not_connectivity_proof':True}))
 
 @bp.route('/api/agent/usage',methods=['GET'])
@@ -99,3 +122,32 @@ def usage_cap():
         core.set_setting('company_agents_daily_usd',float(value),request.user_id)
         return core.success_response({'cap':float(value)})
     return safe_action(save)
+
+
+@bp.route('/api/virtual-office', methods=['GET'])
+@check_role(['owner', 'admin', 'manager'])
+def virtual_office():
+    from modules.virtual_office import snapshot
+
+    def load():
+        response, status = core.success_response(snapshot(*identity()))
+        response.headers['Cache-Control'] = 'private, no-store'
+        return response, status
+
+    return safe_action(load)
+
+
+@bp.route('/api/virtual-office/break', methods=['POST'])
+@check_role(['owner', 'admin'])
+@audit_log('office_agent_break', 'agent')
+@rate_limit('office_agent_break', max_per_min=20)
+def virtual_office_break():
+    import company_breaks
+
+    def perform():
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict) or set(payload) != {'agent', 'minutes'}:
+            raise WorkflowError('حدّد الإيجنت ومدة الراحة فقط')
+        return core.success_response(company_breaks.change(*identity(), payload['agent'], payload['minutes']))
+
+    return safe_action(perform)

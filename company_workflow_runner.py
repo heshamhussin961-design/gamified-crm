@@ -154,29 +154,45 @@ def run_job(job,run=provider_call):
         roles=allowed_agents(role)
         if not company_agent_runtime.budget_ok():raise WorkflowError('سقف صرف الإيجنتات الحالي لا يسمح ببدء المهمة',409)
         operations=False
-        plan_session={'request_budget_usd':str(job['budget_usd']),'response_schema':plan_schema(roles,operations)}
-        text=planner_prompt(job['instruction'],roles,operations)+context_block('barq',role)
         origin=(job.get('inputs') or {}).get('chat_origin')
-        if origin:
-            text+='\nSERVER chat handoff: '+json.dumps(origin,ensure_ascii=False)+'. Include actual steps for every named target. Return results to the originating chat. Colleagues may collaborate internally; never ask the owner to open another agent chat.'
-        if operations:
-            from company_operations import prompt_catalog
-            text+='\n'+prompt_catalog()
         dataset=(job.get('inputs') or {}).get('dataset_report')
-        if dataset:
-            text+='\n<uploaded_dataset_report_data>'+json.dumps(dataset,ensure_ascii=False)+'</uploaded_dataset_report_data>'
-        reply,cost,meta=run('Barq',text,plan_session)
-        store.charge(job,'planning',cost);total+=cost
-        if meta.get('state') not in (None,'ok') or not reply:
-            raise WorkflowError('تعذر تأكيد اكتمال تخطيط منسق الفريق؛ لم يبدأ تنفيذ التخصصات',409)
+        resumed = job.get('plan') is not None
+        total = Decimal(str(job.get('cost_usd') or 0))
+        if job.get('uncertain_reserved_usd') or (total and not resumed):
+            raise WorkflowError('تكلفة سابقة غير مؤكدة؛ يلزم مراجعة المهمة قبل التنفيذ', 409)
+        if resumed:
+            reply = job['plan']
+        elif origin and origin.get('direct') is True:
+            from company_workflows import direct_plan
+            reply = direct_plan(origin)
+            cost = Decimal(0)  # The selected text route has no planning provider call.
+        else:
+            plan_session={'request_budget_usd':str(job['budget_usd']),'response_schema':plan_schema(roles,operations)}
+            text=planner_prompt(job['instruction'],roles,operations)+context_block('barq',role)
+            if origin:
+                text+='\nSERVER chat handoff: '+json.dumps(origin,ensure_ascii=False)+'. Include actual steps for every named target. Return results to the originating chat. Colleagues may collaborate internally; never ask the owner to open another agent chat.'
+            if operations:
+                from company_operations import prompt_catalog
+                text+='\n'+prompt_catalog()
+            if dataset:
+                text+='\n<uploaded_dataset_report_data>'+json.dumps(dataset,ensure_ascii=False)+'</uploaded_dataset_report_data>'
+            reply,cost,meta=run('Barq',text,plan_session)
+            store.charge(job,'planning',cost);total+=cost
+            if meta.get('state') not in (None,'ok') or not reply:
+                raise WorkflowError('تعذر تأكيد اكتمال تخطيط منسق الفريق؛ لم يبدأ تنفيذ التخصصات',409)
         plan=parse_plan(reply,roles)
         if origin and not set(origin['targets'])<={s['agent'] for s in plan['steps']}:
             raise WorkflowError('الخطة لم تتضمن الزملاء المطلوبين؛ لم يبدأ تنفيذ ناقص',409)
         if not operations and any(step.get('operation') for step in plan['steps']):
             raise WorkflowError('اقتراح العمليات غير متاح لهذا الدور أو التثبيت',403)
-        store.save_plan(job,plan,cost)
-        outputs={}
+        if resumed:
+            outputs = store.completed_outputs(job, plan)
+        else:
+            store.save_plan(job,plan,cost)
+            outputs={}
         for step in plan['steps']:
+            if step['id'] in outputs:
+                continue
             current=step['id']
             if not store.heartbeat(job):return
             if total>=Decimal(str(job['budget_usd'])) or not company_agent_runtime.budget_ok():
@@ -186,7 +202,8 @@ def run_job(job,run=provider_call):
                 fresh_role=store.actor_role(cur,job['organization_id'],job['created_by'])
                 if step['agent'] not in allowed_agents(fresh_role):
                     raise WorkflowError('صلاحية تخصص المهمة تغيرت؛ التنفيذ متوقف',403)
-            store.start_step(job,current)
+            if not store.start_step(job,current):
+                return
             deps={key:outputs[key] for key in dependency_keys(step,plan['steps'])}
             data=json.dumps(dependency_context(deps),ensure_ascii=False,default=str)
             if len(data)>100000:
@@ -256,7 +273,7 @@ def run_job(job,run=provider_call):
                   '\n<server_operation_receipts_snapshot>'+json.dumps(receipts,ensure_ascii=False,default=str)+'</server_operation_receipts_snapshot>')
             if step.get('operation'):
                 text+='\nThis validated operation specification will be registered by the server after this draft, not by your text. '+json.dumps(step['operation'],ensure_ascii=False)+' Explain it as a proposal, never claim execution.'
-            session={'request_budget_usd':str(Decimal(str(job['budget_usd']))-total),'enable_catalog':step['agent']=='salma' and fresh_role!='accountant'}
+            session={'request_budget_usd':str(Decimal(str(job['budget_usd']))-total),'enable_catalog':step['agent'] in ('salma','yusuf') and fresh_role!='accountant'}
             social_step=(step.get('operation') or {}).get('kind')=='social_publish'
             if social_step:
                 session['response_schema']=social_draft_schema()

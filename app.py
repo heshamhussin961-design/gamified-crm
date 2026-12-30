@@ -1465,11 +1465,10 @@ def send_whatsapp():
         if template.data:
             message = template.data['template_text']
             message = _render_template_vars(message, lead.data)
-
-            # حدّث عداد استخدام القالب
-            db.table('message_templates').update({
-                'times_used': template.data['times_used'] + 1
-            }).eq('id', template_id).execute()
+        else:
+            return jsonify({'success': False, 'error': 'Template not found'}), 404
+    elif not isinstance(message, str) or not message.strip():
+        return jsonify({'success': False, 'error': 'Message required'}), 400
 
     # 📱 إرسال فعلي عبر WhatsApp Business API
     if template_id and template.data:
@@ -1481,7 +1480,13 @@ def send_whatsapp():
     else:
         wa_resp = whatsapp_client.send_text(lead.data['phone_clean'], message or '')
 
-    wa_status = 'sent' if wa_resp.get('ok') else ('skipped' if wa_resp.get('skipped') else 'failed')
+    wa_resp = wa_resp if isinstance(wa_resp, dict) else {}
+    if wa_resp.get('skipped'):
+        wa_status = 'skipped'
+    elif wa_resp.get('ok') is not True:
+        wa_status = 'failed'
+    else:
+        wa_status = 'sent' if wa_resp.get('message_id') else 'unconfirmed'
 
     # سجل الرسالة
     db.table('whatsapp_messages').insert({
@@ -1494,6 +1499,14 @@ def send_whatsapp():
         'wa_message_id': wa_resp.get('message_id'),
         'wa_status': wa_status,
     }).execute()
+    if wa_status != 'sent':
+        return jsonify({'success': False, 'wa_status': wa_status,
+                        'error': 'WhatsApp did not confirm sending. Check before retrying.'}), (
+            503 if wa_status == 'skipped' else 502)
+    if template_id:
+        db.table('message_templates').update({
+            'times_used': (template.data.get('times_used') or 0) + 1
+        }).eq('id', template_id).execute()
     _public_feed(request.user_id, 'whatsapp_sent', 'أرسل واتساب', '💬', lead_id)
 
     # حدّث الليد
@@ -2662,12 +2675,13 @@ def _calculate_lead_score(lead: dict) -> int:
 def get_lead_score_distribution():
     """Distribution of lead scores for analytics."""
     try:
-        leads = db.table('leads').select(
-            'lead_score, status'
-        ).eq('is_active', True).not_.is_('lead_score', 'null').execute()
+        from modules.report_rows import iter_report_rows
+        leads = iter_report_rows(lambda: db.table('leads').select(
+            'lead_score', count='exact'
+        ).eq('is_active', True).not_.is_('lead_score', 'null'))
 
         buckets = {'0-20': 0, '21-40': 0, '41-60': 0, '61-80': 0, '81-100': 0}
-        for lead in (leads.data or []):
+        for lead in leads:
             s = lead.get('lead_score', 0)
             if s <= 20:
                 buckets['0-20'] += 1
@@ -2682,10 +2696,10 @@ def get_lead_score_distribution():
 
         return success_response({
             'distribution': buckets,
-            'total_scored': len(leads.data or []),
+            'total_scored': sum(buckets.values()),
         })
-    except Exception as e:
-        return error_response(str(e), 500)
+    except Exception:
+        return error_response('Lead scores unavailable', 503)
 
 
 # ==================== ADMIN: IMPORT ====================
@@ -5555,35 +5569,57 @@ def set_staff_targets(user_id):
 def get_kpi():
     try:
         now = datetime.utcnow()
-        month_start = now.replace(day=1, hour=0, minute=0, second=0).isoformat()
+        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
 
-        # Monthly deals
+        from modules.report_rows import iter_report_rows
+        # A note edited later must not change the recorded month of a win.
+        monthly_deals = avg_close_days = None
         try:
-            deals = db.table('leads').select('id', count='exact').eq('status', 'closed_won').gte('updated_at', month_start).execute()
-            monthly_deals = deals.count or 0
+            durations = []
+            wins = iter_report_rows(lambda: db.table('leads').select(
+                'created_at,last_status_change', count='exact'
+            ).eq('status', 'closed_won').gte('last_status_change', month_start))
+            win_count = 0
+            for win in wins:
+                win_count += 1
+                if win.get('created_at') and win.get('last_status_change'):
+                    start = datetime.fromisoformat(win['created_at'].replace('Z', '+00:00'))
+                    end = datetime.fromisoformat(win['last_status_change'].replace('Z', '+00:00'))
+                    if end >= start:
+                        durations.append((end - start).total_seconds() / 86400)
+            monthly_deals = win_count
+            if durations and len(durations) == win_count:
+                avg_close_days = round(sum(durations) / len(durations), 1)
         except Exception:
-            monthly_deals = 0
+            logger.warning('KPI win dates unavailable')
 
         # Monthly revenue from transactions
         try:
-            txns = db.table('transactions').select('amount').gte('created_at', month_start).execute()
-            monthly_revenue = sum(float(t.get('amount', 0) or 0) for t in (txns.data or []))
-        except Exception:
-            monthly_revenue = 0
+            txns = iter_report_rows(lambda: db.table('transactions').select(
+                'amount', count='exact').gte('created_at', month_start))
+            monthly_revenue = sum(float(t.get('amount') or 0) for t in txns)
+        except Exception as exc:
+            logger.warning('Dashboard monthly_revenue unavailable (%s)', type(exc).__name__)
+            monthly_revenue = None
 
-        # Conversion rate
+        # Same acquisition cohort on both sides, independent of wins on older leads.
         try:
-            total_leads = db.table('leads').select('id', count='exact').gte('created_at', month_start).execute()
-            total_count = total_leads.count or 1
-            conversion_rate = round(monthly_deals / total_count * 100, 1) if total_count > 0 else 0
-        except Exception:
-            conversion_rate = 0
+            cohort = iter_report_rows(lambda: db.table('leads').select(
+                'status', count='exact').gte('created_at', month_start))
+            won = total = 0
+            for item in cohort:
+                total += 1
+                won += item.get('status') == 'closed_won'
+            conversion_rate = round(won * 100 / total, 1) if total else None
+        except Exception as exc:
+            logger.warning('Dashboard conversion_rate unavailable (%s)', type(exc).__name__)
+            conversion_rate = None
 
         # Team performance
         try:
             # نفس باج الدور: 'agent' مش قيمة صالحة — الودجت كان فاضي دايماً
-            team = db.table('employees').select('full_name, total_deals, total_xp').eq('role', 'sales_agent').order('total_deals', desc=True).limit(10).execute()
-            team_performance = [{'name': t['full_name'], 'deals': t.get('total_deals', 0)} for t in (team.data or [])]
+            team = db.table('employees').select('id, full_name, total_deals, total_xp').eq('role', 'sales_agent').order('total_deals', desc=True).limit(10).execute()
+            team_performance = [{'employee_id': t.get('id'), 'name': t['full_name'], 'deals': t.get('total_deals', 0)} for t in (team.data or [])]
         except Exception:
             team_performance = []
 
@@ -5606,18 +5642,13 @@ def get_kpi():
                 'monthly_deals': monthly_deals,
                 'monthly_revenue': monthly_revenue,
                 'conversion_rate': conversion_rate,
-                'avg_close_days': 0,
+                'avg_close_days': avg_close_days,
             },
             'team_performance': team_performance,
             'targets': targets_data,
         })
     except Exception:
-        return success_response({
-            'kpis': {'monthly_deals': 0, 'monthly_revenue': 0, 'conversion_rate': 0, 'avg_close_days': 0},
-            'team_performance': [],
-            'targets': [],
-        })
-
+        return error_response('KPI data unavailable', 503)
 
 # ==================== CUSTOM FIELDS ====================
 
@@ -7442,7 +7473,7 @@ def _notify_label(path, method):
     verb = {'POST': 'أضاف', 'PATCH': 'عدّل', 'PUT': 'عدّل', 'DELETE': 'حذف'}.get(method, 'نفّذ إجراء')
     return verb + ' (' + path.replace('/api/', '') + ')'
 
-_ACT_DENY = re.compile(r'/(lock|unlock|position|presence|heartbeat|keepalive|notifications|high[-_]?five|stamina|typing|ping|seen|read|_clientlog)\b')
+_ACT_DENY = re.compile(r'/(lock|unlock|position|presence|virtual-office$|heartbeat|keepalive|notifications|high[-_]?five|stamina|typing|ping|seen|read|_clientlog)\b')
 _admin_push_throttle = {}
 _ADMIN_PUSH_MIN_GAP = 10
 
@@ -7954,4 +7985,3 @@ if __name__ == '__main__':
     _debug = _os.getenv('FLASK_DEBUG', '0') in ('1', 'true', 'True')
     app.run(host='0.0.0.0', port=_port, debug=_debug)
 # end of app.py
-

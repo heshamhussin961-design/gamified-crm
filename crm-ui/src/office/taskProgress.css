@@ -1,0 +1,25 @@
+.vo-office .vo-receipt {
+  max-height:clamp(165px,32dvh,360px);overflow:auto;scrollbar-width:thin;
+  max-width:100%;min-width:0;text-align:start;padding:10px 12px;margin-block:6px;
+  background:var(--panel);border:1px solid var(--line);border-inline-start:3px solid var(--aqua);
+  border-radius:12px;overflow-wrap:anywhere;color:var(--ink);font-size:13px;line-height:1.55;
+}
+.vo-receipt > div[role=status] { display:flex;flex-wrap:wrap;gap:4px 9px;align-items:center;justify-content:space-between;margin:0 }
+.vo-receipt strong { color:var(--aqua) }
+.vo-receipt .vo-queue { display:grid;gap:8px }
+.vo-queue-flags,.vo-queue-actions { display:flex;gap:6px;flex-wrap:wrap }
+.vo-queue-flags span { border-radius:9px;color:var(--sub);background:var(--row);padding:3px 8px;font-size:12px }
+.vo-queue-flags span[data-active=true] { color:var(--amber);font-weight:700 }
+.vo-office .vo-queue-actions button { flex:1 1 102px;min-width:0;white-space:normal;overflow-wrap:anywhere }
+.vo-office .vo-queue button:focus-visible { outline:2px solid var(--blue);outline-offset:1px }
+.vo-office .vo-queue p[role=alert] { color:var(--red);margin:0 }
+@media (prefers-reduced-motion:reduce) { .vo-office .vo-queue .anticon-spin { animation:none } }
+.vo-receipt progress { display:block;accent-color:var(--aqua);margin-block:6px;width:100%;height:7px }
+.vo-receipt > div + div { border-top:1px solid var(--line);padding-top:8px }
+.vo-office .vo-receipt p { line-height:1.6;margin-block:5px;font-size:13px;font-weight:400 }
+.vo-office button.vo-track, .vo-office .vo-receipt button { min-height:44px;border-color:var(--line);color:var(--blue);font-size:13px;font-weight:600 }
+.vo-office button.vo-track[aria-expanded=true] { background:var(--lagoon);color:var(--aqua);border-color:transparent }
+.vo-office .vo-tracked>strong {
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+  overflow-wrap:anywhere;color:var(--sub);text-align:start;font-size:13px;line-height:1.6;
+}
